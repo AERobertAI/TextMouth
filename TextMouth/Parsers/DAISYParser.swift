@@ -265,7 +265,7 @@ package class ArchiveFileProvider: DAISYFileProvider {
     package func readFile(at path: String) throws -> Data {
         let entry = try entry(at: path)
         return try withinBounds(of: entry) {
-            try ArchiveEntryReader.read(entry, in: archive, holdingToDeclaredSize: holdsToDeclaredSizes).data
+            try ArchiveEntryReader.readDocumentPart(entry, in: archive, holdingToDeclaredSize: holdsToDeclaredSizes)
         }
     }
 
@@ -1198,8 +1198,7 @@ package enum DAISYParser {
         guard !PublicationSemantics.isExcludedFromReadingFlow(element) else { return "" }
         var words = ""
         appendInlineWords(of: element, to: &words, ledger: ledger)
-        return words.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return DAISY202NCCParser.normalizedWhitespace(words)
     }
 
     /// Append the text of `node`'s children to `words`, in source order.

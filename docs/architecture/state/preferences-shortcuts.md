@@ -75,7 +75,8 @@ A config.json already in the new form, holding an entry that follows the default
 The file's entries (SettingsPolicy.keyboardShortcuts, whose KeyedSettingRule reads an action's name in any letter case through ShortcutAction.named(_:)) are ShortcutListing values (Models/KeyboardShortcut.swift).
 The exact spelling wins over another, and a name ending in an ellipsis is read with three periods or none.
 A list is an edited action's keys.
-An object (.object(keys:worksIn:)) is an edited action's keys and the scope it works in, written with ShortcutScope.title and read by ShortcutScope.named(_:), its field names in any letter case (ShortcutJSONKey), and "keys" also as one shortcut written as text.
+An object (`.object(keys:worksIn:)`) holds the action's keys and the scope it works in, written with `ShortcutScope.title` and read by `ShortcutScope.named(_:)`.
+`ShortcutListing` ignores case and whitespace in field names and accepts a single shortcut as text in `keys`.
 Text beginning with "default" is an action following the defaults, whose other words are never read, naming a Library, reader or Headings default after it ("default in reader windows: …", ShortcutScope.isSaidAsADefault).
 Any other text is one shortcut.
 A former name, as the Record window's buttons' "Recording Window: …" or the bookmark command's "Add Bookmark" (its case is still addBookmark, its name Toggle Bookmark), is read as its action's.

@@ -36,6 +36,8 @@ package enum CAFMarkerReader {
         /// count, when the packets vary in size, and with no `pakt` chunk or
         /// no whole packet of audio.
         package let unstatedPacketCount: PacketCount?
+        /// Text from the file's information chunk, for the converted file's tags.
+        package var tags = OwnAudioTags()
 
         /// The audio's length in seconds, or 0 when it isn't known (a length
         /// `NeroChapterReader.bookChapters(from:fileDuration:)` makes no
@@ -95,6 +97,7 @@ package enum CAFMarkerReader {
         static let data = fourCharacterCode("data")
         static let markers = fourCharacterCode("mark")
         static let strings = fourCharacterCode("strg")
+        static let information = fourCharacterCode("info")
         static let packetTable = fourCharacterCode("pakt")
         static let file = fourCharacterCode("caff")
     }
@@ -128,6 +131,7 @@ package enum CAFMarkerReader {
         // its whole length, which says how many markers it may hold.
         var markChunk: (bytes: [UInt8], length: UInt64)?
         var stringsChunk: [UInt8]?
+        var tags: OwnAudioTags?
         var position: UInt64 = 8
         for _ in 0..<maxChunks {
             // A header that doesn't fit in what remains ends the walk.
@@ -168,6 +172,10 @@ package enum CAFMarkerReader {
                 markChunk = (chunk, length)
             case ChunkType.strings where length <= UInt64(maxStringsChunkLength):
                 stringsChunk = handle.exactBytes(at: body, count: Int(length))
+            case ChunkType.information where tags == nil:
+                // The chunk may reserve space after its entries. Read only a bounded prefix.
+                let count = Int(min(length, UInt64(OwnAudioTagReader.maximumTagBytes)))
+                tags = handle.exactBytes(at: body, count: count).map(information)
             default:
                 break
             }
@@ -199,10 +207,34 @@ package enum CAFMarkerReader {
             unstatedPacketCount = PacketCount(
                 offset: statedPackets.offset, packets: Int64(clamping: audioBytes / UInt64(bytesPerPacket)))
         }
-        return Contents(sampleRate: sampleRate, frames: frames, markers: markers, unstatedPacketCount: unstatedPacketCount)
+        return Contents(sampleRate: sampleRate, frames: frames, markers: markers, unstatedPacketCount: unstatedPacketCount,
+                        tags: tags ?? OwnAudioTags())
     }
 
     // MARK: - Reading the chunks
+
+    /// A big-endian count, then zero-terminated UTF-8 key and value pairs (CAF specification, Information
+    /// chunk). A missing terminator ends the list. Bound the number of entries and the text kept from each.
+    private static func information(_ chunk: [UInt8]) -> OwnAudioTags {
+        guard chunk.count >= 4 else { return OwnAudioTags() }
+        var bytes = chunk.dropFirst(4)
+        /// Takes the next string, preserving empty fields so the following keys stay in place.
+        func next() -> String? {
+            guard let end = bytes.firstIndex(of: 0) else { return nil }
+            defer { bytes = bytes[(end + 1)...] }
+            // Back up to the start of a split scalar. An invalid field is empty,
+            // so its terminator still leads to the next pair.
+            var cut = min(end, bytes.startIndex + OwnAudioTagReader.maximumFieldBytes)
+            while cut > bytes.startIndex, bytes[cut] & 0xC0 == 0x80 { cut -= 1 }
+            return String(bytes: bytes[..<cut], encoding: .utf8) ?? ""
+        }
+        var fields: [String: String] = [:]
+        for _ in 0..<min(512, Int(BigEndianBytes.uint32(chunk, at: 0))) {
+            guard let key = next()?.lowercased(), let value = next() else { break }
+            if !key.isEmpty, fields[key] == nil, !value.isEmpty { fields[key] = value }
+        }
+        return OwnAudioTags(fields: fields)
+    }
 
     /// The places a `mark` chunk's markers mark, in their order, each with
     /// the ID of the string that names it; nil when the chunk is damaged:

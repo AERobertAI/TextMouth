@@ -352,8 +352,7 @@ final class AudioFilterPresetLibrary: ObservableObject {
                 break
             }
         }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        let encoder = StoredJSON.encoder([.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
         let bytes = try encoder.encode(File(version: Self.currentVersion, presets: edited))
         try Self.write(bytes, to: url)
         presets = edited

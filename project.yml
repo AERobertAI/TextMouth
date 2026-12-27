@@ -1282,15 +1282,9 @@ targets:
       # the iPhone starts no helper, so the formats only FFmpeg reads convert
       # in the app itself.
       - target: FFmpeg_iOS
-    # The iPhone app's scheme, committed, so that `xcodebuild test -scheme
-    # TextMouthiOS` runs both of its test bundles in the simulator: the one
-    # Xcode made by itself held only the UI tests. The Mac's schemes are
-    # still Xcode's own, made when none is committed for a target.
-    scheme:
-      testTargets:
-        - TextMouthiOSTests
-        - TextMouthiOSUITests
-      gatherCoverageData: false
+    # The iPhone app's scheme lives under `schemes:` at the end of this file,
+    # beside the Mac's, so both test actions pin `language: en` and `region: US`
+    # without pinning the app's own LaunchAction.
   # liblouis 3.39.0, the braille translator (FMT21), vendored in
   # Vendor/liblouis and built as a static library that the Mac's braille
   # helper links: liblouis is C that reads untrusted braille and text, it has
@@ -1603,6 +1597,7 @@ targets:
       - TextMouthModuleTests/ArchiveEntryNameTests.swift
       - TextMouthProductionTests/ArchiveListingTests.swift
       - TextMouthProductionTests/AudioEditTimelineTests.swift
+      - TextMouthProductionTests/AudioExportCoverTests.swift
       - TextMouthProductionTests/AudioPitchTapReading.swift
       - TextMouthProductionTests/AudioPitchTapTests.swift
       - TextMouthProductionTests/AudioSeekAndObserverTests.swift
@@ -2061,16 +2056,14 @@ targets:
     dependencies:
       - target: TextMouthiOS
 
-# The Mac app's scheme, TextMouth, which every Mac build and test names
-# (TL43). Without it xcodebuild makes one of its own, which tests only the
-# bundles the app hosts, so the host-free bundle, TextMouthModuleTests, would
-# never run. This one runs both bundles, the hosted bundle first, each in its
-# own process; xcodebuild prints each bundle's own suites and totals, and the
-# test tools add them up (Scripts/agents/test_bundles.py). It sets what
-# xcodebuild's own scheme set: Debug tests, no coverage, and testables that
-# are not run in parallel (the tools pass -parallel-testing-enabled NO as
-# well). The hosted bundle's environment, sandbox, and options come from the
-# bundle and the command line, so they are as they were.
+# The Mac and iPhone apps' schemes, TextMouth and TextMouthiOS, which every
+# build and test names (TL43, TL14). Without them xcodebuild makes schemes of
+# its own that leave out host-free or unit test bundles (`TextMouthModuleTests`
+# on the Mac, `TextMouthiOSTests` on the iPhone). Each test action pins
+# `language: en` and `region: US` so tests never follow the test Mac's or
+# simulator's locale (for example, a Finnish Mac writing 4.59 for 4:59), while
+# keeping LaunchAction unpinned and letting UI tests override via
+# `launchArguments` (`SpanishUITests`).
 schemes:
   TextMouth:
     build:
@@ -2078,6 +2071,19 @@ schemes:
         TextMouth: all
     test:
       gatherCoverageData: false
+      language: en
+      region: US
       targets:
         - TextMouthProductionTests
         - TextMouthModuleTests
+  TextMouthiOS:
+    build:
+      targets:
+        TextMouthiOS: all
+    test:
+      gatherCoverageData: false
+      language: en
+      region: US
+      targets:
+        - TextMouthiOSTests
+        - TextMouthiOSUITests

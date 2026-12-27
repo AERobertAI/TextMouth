@@ -264,15 +264,8 @@ extension LibraryViewModel {
     /// whose listing does not hold the item.
     private func feedItemBooksBeyond(_ book: Book, of feedID: UUID, going direction: ReadingList.Direction) -> [Book] {
         guard let items = feeds.store.record(of: feedID)?.listedItems else { return [] }
-        let itemID = book.feedLink?.itemID
-        guard let current = items.firstIndex(where: { $0.state.bookID == book.id || $0.id == itemID }) else { return [] }
-        // Each item's row, found by one pass over the library.
-        let rows = Dictionary(library.books.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        // The listing's positions stand for its items: the item was found
-        // by its book or its item ID, so the search is by position.
-        let beyond = ListNeighbors.beyond(current, going: direction, in: Array(items.indices)) ?? []
-        return beyond.compactMap { position in
-            guard let bookID = items[position].state.bookID, let row = rows[bookID], row.feedLink?.feedID == feedID else { return nil }
+        return itemsBeyond(book, in: items, going: direction).compactMap { item in
+            guard let bookID = item.state.bookID, let row = bookByID(bookID), row.feedLink?.feedID == feedID else { return nil }
             return row
         }
     }

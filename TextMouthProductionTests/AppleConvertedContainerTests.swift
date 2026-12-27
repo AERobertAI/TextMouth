@@ -322,34 +322,67 @@ final class AppleConvertedContainerTests: XCTestCase {
     /// a file without them has none.
     func testTheChaptersAreThoseTheMacsConversionKeeps() throws {
         let ogg = try requireFile("format-samples/ogg/tones-chapters.ogg")
-        let oggChapters = FFmpegAudioConverter.chaptersTheMacKeeps(of: ogg, as: .ogg)
+        let metadata = ImportAudioConverter.convertedMetadata(of: ogg, as: .ogg)
+        XCTAssertEqual(metadata.tags, OwnAudioTags(title: "Three Tones", artist: "TextMouth Test"))
+        let oggChapters = metadata.chapters
         XCTAssertEqual(oggChapters.map(\.title), ["Tone 440 Hz", "Tone 660 Hz - second", "Tone 880 Hz (café)"])
         XCTAssertEqual(oggChapters.map(\.start), [0, 1, 2])
-        XCTAssertEqual(FFmpegAudioConverter.chaptersTheMacKeeps(of: try requireFile("audio/ogg-vorbis-tone.ogg"), as: .ogg), [])
+        XCTAssertEqual(ImportAudioConverter.convertedMetadata(of: try requireFile("audio/ogg-vorbis-tone.ogg"), as: .ogg).chapters, [])
 
         let caf = try AppleConvertedSamples.markedCAF(in: try makeSandboxDirectory("apple-converted-caf"))
-        let cafChapters = FFmpegAudioConverter.chaptersTheMacKeeps(of: caf, as: .caf)
+        let cafChapters = ImportAudioConverter.convertedMetadata(of: caf, as: .caf).chapters
         XCTAssertEqual(cafChapters.map(\.title), AppleConvertedSamples.cafMarkers.map(\.name))
         XCTAssertEqual(cafChapters.map(\.start), [0, 1.5])
-        XCTAssertEqual(FFmpegAudioConverter.chaptersTheMacKeeps(of: try requireFile("format-samples/caf/tones-alac.caf"), as: .caf), [])
+        XCTAssertEqual(ImportAudioConverter.convertedMetadata(of: try requireFile("format-samples/caf/tones-alac.caf"), as: .caf).chapters, [])
 
         let aifc = try AppleConvertedSamples.markedAIFC(in: try makeSandboxDirectory("apple-converted-aifc"))
-        let aifcChapters = FFmpegAudioConverter.chaptersTheMacKeeps(of: aifc, as: .aiff)
+        let aifcChapters = ImportAudioConverter.convertedMetadata(of: aifc, as: .aiff).chapters
         XCTAssertEqual(aifcChapters.map(\.title), AppleConvertedSamples.aifcMarkers.map(\.name))
         XCTAssertEqual(aifcChapters.map(\.start), AppleConvertedSamples.aifcMarkers.map { Double($0.frame) / 8_000 })
 
-        let list = MPEG4TestFile.userData(chapters: [("Flood", 1.5), ("Ebb", 0.25)])
+        let tags = MPEG4TestFile.iTunesList([MPEG4TestFile.iTunesTag("©nrt", "P. Hall"), MPEG4TestFile.iTunesTag("©mvn", "Talks")])
+        let list = MPEG4TestFile.userData(chapters: [("Flood", 1.5), ("Ebb", 0.25)], tags)
         let movie = try makeSandboxDirectory("apple-converted-mpeg4").appendingPathComponent("Tides.m4b")
         try Data(MPEG4TestFile.fileType() + MPEG4TestFile.movie([MPEG4TestFile.opus()], rest: list)).write(to: movie)
         for container: FFmpegContainer in [.mpeg4, .threeGPP] {
-            let chapters = FFmpegAudioConverter.chaptersTheMacKeeps(of: movie, as: container)
+            let read = ImportAudioConverter.convertedMetadata(of: movie, as: container)
+            XCTAssertEqual(read.tags.details, NamedDetails(series: "Talks", narrators: ["P. Hall"]))
+            let chapters = read.chapters
             XCTAssertEqual(chapters.map(\.title), ["Flood", "Ebb"], "\(container)")
             XCTAssertEqual(chapters.map(\.start), [1.5, 0], "\(container)")
         }
 
         // Read as any other container, a file keeps none, whatever it holds.
         for container: FFmpegContainer in [.ac3, .eac3, .mpegAudio, .amr, .threeGPP, .mpeg4, .au, .wave64, .wave, .flac, .adts, .asf] {
-            XCTAssertEqual(FFmpegAudioConverter.chaptersTheMacKeeps(of: caf, as: container), [], "\(container)")
+            XCTAssertEqual(ImportAudioConverter.convertedMetadata(of: caf, as: container).chapters, [], "\(container)")
         }
+    }
+
+    /// Raw audio may start with ID3 frames. Use the same bytes an export writes, with no audio to decode.
+    func testTheAppleRecipeReadsID3BeforeRawAudio() throws {
+        let source = try makeSandboxDirectory("raw-tags").appendingPathComponent("Talk.mp2")
+        let details = NamedDetails(series: "Interviews", number: "12", narrators: ["A. Roy"])
+        let tag = MP3Tag(title: "Guests", artist: "J. Soto", details: details)
+        try tag.encoded().write(to: source)
+        XCTAssertEqual(ImportAudioConverter.convertedMetadata(of: source, as: .mpegAudio).tags,
+                       OwnAudioTags(title: "Guests", artist: "J. Soto", details: details))
+    }
+
+    /// A 3GP file can have an author and a performer without an iTunes list.
+    /// Its language code comes before either UTF-8 or marked UTF-16 text.
+    func testNative3GPTitleAuthorAndReaderReachTheConversion() throws {
+        typealias File = MPEG4TestFile
+        let source = try makeSandboxDirectory("3gp-tags").appendingPathComponent("Talk.3gp")
+        let language: [UInt8] = [0, 0, 0, 0, 0x15, 0xC7]
+        let fields = File.box("udta",
+                              File.box("auth", [1]), File.box("perf", language, Array("C. Dunn\0".utf8)),
+                              File.box("titl", language, Array("Guest lecture\0".utf8)),
+                              File.box("auth", language, [0xFE, 0xFF, 0, 65, 0, 46, 0, 0]),
+                              File.box("gnre", language, Array("Audiobook\0".utf8)))
+        try Data(File.fileType("3gp4") + File.movie([File.mp4a()], rest: fields)).write(to: source)
+        let tags = ImportAudioConverter.convertedMetadata(of: source, as: .threeGPP).tags
+        XCTAssertEqual(tags.title, "Guest lecture")
+        XCTAssertEqual(tags.artist, "A.")
+        XCTAssertEqual(tags.details.narrator, "C. Dunn")
     }
 }

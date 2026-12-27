@@ -477,6 +477,8 @@ enum ImportAudioConverter {
         /// A conversion that keeps chapters writes them into the .m4a's
         /// chapter track (`ChapterTrackWriter`).
         var chapters: [NeroChapterReader.Chapter] = []
+        /// The book tags afconvert leaves out. The other converters write their own.
+        var tags = OwnAudioTags()
         /// How the samples of linear PCM are stored (`AudioFileInfo.sampleForm`), or nil for other audio: when
         /// the converter fails on a form no decoder reads, the failure names it (`Failure.unsupportedSamples`, B15).
         var sampleForm: AudioSampleForm? = nil
@@ -543,16 +545,17 @@ enum ImportAudioConverter {
                 formatID: formatID(of: header.codec), bitsPerSample: header.bitsPerSample,
                 // FLAC keeps every bit of its source, so it becomes Apple Lossless; Vorbis and Opus are lossy.
                 isLossless: header.codec == .flac,
-                chapters: header.tags.chapters
+                chapters: header.tags.chapters, tags: header.tags.book
             )
         }
         guard let facts = try await AudioFileInfo.read(url, using: afinfo) else { return nil }
         let markers = facts.markerChapters
+        let metadata = convertedMetadata(of: url, as: FFmpegContainer.ofAppleConverted(fileAt: url))
         return SourceInfo(
             sampleRate: facts.sampleRate, channels: facts.channels, duration: facts.duration,
             formatID: facts.formatID, bitsPerSample: facts.bitsPerSample, isLossless: facts.isLossless,
             hasChannelLayout: facts.hasChannelLayout,
-            chapters: markers.isEmpty ? NeroChapterReader.chaptersToKeep(of: url) : markers, sampleForm: facts.sampleForm
+            chapters: markers.isEmpty ? metadata.chapters : markers, tags: metadata.tags, sampleForm: facts.sampleForm
         )
     }
 
@@ -1008,6 +1011,7 @@ enum ImportAudioConverter {
                 _ = try await check(staged, against: frames, from: name)
                 (isShort, lasts) = (false, frames)
             }
+            keepTags(info.tags, in: staged)
             if keepingChapters, !info.chapters.isEmpty {
                 try await keepChapters(info.chapters, in: staged, lasting: lasts, from: name)
             }
@@ -1220,7 +1224,7 @@ enum ImportAudioConverter {
     /// `source`, comes to without the ID3v2 tag before its raw AC-3 or
     /// Enhanced AC-3 frames; nil for every other file.
     static func lengthPastTag(_ stated: TimeInterval, of source: URL) -> TimeInterval? {
-        let tag = OwnAudioLeadingTag.id3v2Length(in: AudioContentSniffer.firstBytes(of: source, upTo: 10) ?? [])
+        let tag = ID3v2Header.leadingLength(in: AudioContentSniffer.firstBytes(of: source, upTo: 10) ?? [])
         let size = fileSize(of: source)
         // Both formats' frames begin with the sync word 0x0B77.
         guard tag > 0, size > tag, AudioContentSniffer.firstBytes(of: source, upTo: 2, from: tag) == [0x0B, 0x77] else {

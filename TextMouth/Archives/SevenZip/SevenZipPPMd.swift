@@ -12,6 +12,9 @@ package struct SevenZipPPMdRangeDecoder: PPMdRangeDecoder {
     private var range: UInt32 = .max
     private var code: UInt32 = 0
 
+    /// Unprimed until the stream's first read.
+    package init() {}
+
     /// A decoder primed with the stream's first five bytes, the first of
     /// which is always 0.
     /// - Throws: `damaged(.ppmd)` for a start no stream has.
@@ -64,7 +67,7 @@ package struct SevenZipPPMdRangeDecoder: PPMdRangeDecoder {
 package final class SevenZipPPMdStream: SevenZipMemoryHolder {
     /// The most memory it may hold: its model's memory.
     package let reservedMemory: Int64
-    private var model = PPMdModel()
+    private var model = PPMdModel<SevenZipPPMdRangeDecoder>()
     private var input: SevenZipByteReader
     /// The model's longest context, and its memory in bytes.
     private let order: Int
@@ -99,8 +102,7 @@ package final class SevenZipPPMdStream: SevenZipMemoryHolder {
         guard left > 0 else { return [] }
         do {
             if !started {
-                let coder = try SevenZipPPMdRangeDecoder(from: &input)
-                try model.start(coder: coder, maxOrder: order, memoryBytes: memoryBytes)
+                try model.start(coder: SevenZipPPMdRangeDecoder(from: &input), maxOrder: order, memoryBytes: memoryBytes)
                 started = true
             }
             let count = Int(min(left, Int64(sevenZipChunkSize)))

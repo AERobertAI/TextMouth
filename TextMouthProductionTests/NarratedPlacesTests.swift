@@ -186,9 +186,7 @@ final class NarratedPlacesTests: XCTestCase {
         let position = try XCTUnwrap(audio.readingPosition)
         let model = LibraryViewModel(initializeServices: false)
         model.library.books = [audio]
-        let reader = ReaderViewModel(
-            book: audio, libraryViewModel: model, settingsViewModel: SettingsViewModel(initializeServices: false)
-        )
+        let reader = stoppedAudioReader(for: audio, in: model)
         defer { reader.close() }
         let index = try XCTUnwrap(BookInfo.load(from: audio.tmbDirectory).contentIndex)
         reader.content = try XCTUnwrap(index.makeAudioDocumentContent(title: audio.title, author: audio.author))
@@ -426,6 +424,18 @@ final class NarratedPlacesTests: XCTestCase {
         })
         XCTAssertEqual(existing.skippedHeadings?.map(\.label), ["A Note on Bells", "The Crossing"])
 
+        // A heading can wrap differently in the text. Keep its original spelling while it waits,
+        // but match, announce and sync it with each run of white space counted as one space.
+        var wrapped = existing
+        wrapped.setSkippedHeadings(existing.skippedHeadings?.map {
+            var skip = $0
+            skip.label = skip.label.replacingOccurrences(of: " ", with: "\u{a0}\r\n")
+            return skip
+        })
+        let moved = try NarratedPlaces.moved(
+            placesOf: wrapped, to: { try NarratedPlaces.narration(of: copy) }, oldText: text, oldIndex: nil
+        )
+
         let preparation = try DuplicateReplacement.prepare(replacing: existing, with: copy), replaced = preparation.book
 
         let recording = try XCTUnwrap(BookInfo.load(from: replaced.tmbDirectory).contentIndex)
@@ -433,8 +443,13 @@ final class NarratedPlacesTests: XCTestCase {
         XCTAssertEqual(replaced.skippedHeadingIDs, [crossing.id])
         XCTAssertEqual(replaced.waitingSkippedHeadings?.map(\.label), ["A Note on Bells"])
         XCTAssertEqual(
-            preparation.putNear.sentence, "TextMouth couldn't find where to skip “A Note on Bells” in the recording."
+            preparation.putNear.sentence,
+            "TextMouth will play any recorded parts of “A Note on Bells”. It couldn't find where to skip them."
         )
+        XCTAssertEqual(moved.places.skippedHeadings.map(\.id), [crossing.id])
+        XCTAssertEqual(moved.places.waitingSkippedHeadings.map(\.label), ["A\u{a0}\r\nNote\u{a0}\r\non\u{a0}\r\nBells"])
+        XCTAssertEqual(moved.putNear.sentence, preparation.putNear.sentence)
+        XCTAssertEqual(SyncSkippedHeadingsValue(wrapped).labels, SyncSkippedHeadingsValue(replaced).labels)
     }
 
     /// The same file, read as text by an earlier TextMouth and now an audiobook whose recording reads no words, as a picture
@@ -546,7 +561,8 @@ final class NarratedPlacesTests: XCTestCase {
         ), wording.message)
         XCTAssertEqual(
             ImportDecisionChoiceWording.replaceExisting(keeping: wording.replacingKeeps).hint,
-            "Moves your reading position and bookmarks into the recording, estimating times if needed."
+            "Replaces the copy in your library with the recording. "
+                + "Your reading position and bookmarks move to matching words or estimated times."
         )
     }
 }

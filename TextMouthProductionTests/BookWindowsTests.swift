@@ -147,6 +147,58 @@ final class BookWindowsTests: XCTestCase {
         )
     }
 
+    // MARK: - Find Duplicate Books
+
+    /// Selects just the open book in a same-title pair. The Mac finder must give the Library's warning before it acts.
+    private func finderRemoving(_ book: Book, from library: LibraryViewModel) throws -> DuplicateFinderModel {
+        keepDeletionsOutOfTheTrash()
+        library.library.addBook(try makePackagedBook(book.title))
+        let finder = DuplicateFinderModel(library: library, sayOutcome: { _ in })
+        finder.setFilter(.md5Hash, isOn: false)
+        finder.setFilter(.title, isOn: true)
+        _ = recordingAnnouncements { finder.performScan() }
+        XCTAssertEqual(finder.scanResults.first?.books.count, 2)
+        finder.selectedForRemoval = [book.id]
+        finder.requestRemoval(preferences: RemovalPreferences(confirmsFirst: true, movesToTrash: false))
+        let question = try XCTUnwrap(finder.pendingRemoval).question
+        XCTAssertTrue(question.hasSuffix("“\(book.title)”, which is open, closes."), question)
+        XCTAssertNotNil(library.bookByID(book.id))
+        return finder
+    }
+
+    /// The finder goes through the same close as Remove, even when the book is open but paused.
+    func testRemovingADuplicateClosesItsReaderAfterConfirmation() async throws {
+        let world = try makeWorld("Duplicate Reader")
+        let open = try await openBook("Slipway", in: world)
+        let finder = try finderRemoving(open.book, from: world.library)
+        XCTAssertFalse(open.reader.hasClosed)
+
+        finder.confirm(try XCTUnwrap(finder.pendingRemoval))
+
+        XCTAssertTrue(open.reader.hasClosed)
+        XCTAssertEqual(open.window.closings, 1)
+        XCTAssertNil(world.library.bookByID(open.book.id))
+        XCTAssertEqual(world.library.library.books.count, 1)
+    }
+
+    /// Confirming the duplicate does not authorize discarding the editor's unsaved work.
+    func testCancellingTheEditorsQuestionKeepsTheDuplicateAndItsEdits() async throws {
+        let editor = try await openEditor()
+        editor.answer = .cancel
+        let finder = try finderRemoving(editor.book, from: editor.library)
+        XCTAssertTrue(editor.asked.isEmpty)
+
+        finder.confirm(try XCTUnwrap(finder.pendingRemoval))
+
+        let asked = await eventually(timeout: 10) { !editor.asked.isEmpty }
+        XCTAssertTrue(asked)
+        XCTAssertEqual(editor.asked, [editor.book.title])
+        XCTAssertTrue(editor.model.session.hasUnsavedEdits)
+        XCTAssertEqual(editor.window.closings, 0)
+        XCTAssertEqual(editor.library.library.books.count, 2)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: editor.book.filePath))
+    }
+
     // MARK: - The Audio Editor
 
     /// Unsaved edits are asked about before anything is stopped, and Cancel

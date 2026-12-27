@@ -48,6 +48,7 @@ extension ConfigService.AppConfig {
         config.includeSpeedWithTimes = true
         config.showsPageInReader = false
         config.saysPageInWhereAmI = false
+        config.usesPrintPageNumbers = true
         config.highlightsEachWord = false
         config.playsFromVoiceOverPlace = true
         config.asksBeforeOpeningWebLinks = false

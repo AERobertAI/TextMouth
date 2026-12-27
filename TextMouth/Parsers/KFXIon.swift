@@ -230,7 +230,7 @@ package enum IonReader {
                 throw MOBIError.damaged("a value runs past the end of its container")
             }
             let end = position + length
-            let body = try view.slice(position, length, "a value")
+            let body = try view.window(position, length, "a value") // l10n: no (a parser's damage reason)
 
             switch type {
             case 0:

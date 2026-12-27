@@ -258,24 +258,12 @@ package final class SevenZipBCJ2Stream: SevenZipStream {
 
     /// Decodes one bit with the probability at `index`, and adapts it.
     private func bit(_ index: Int) throws -> Bool {
-        let probability = UInt32(probabilities[index])
-        let bound = (range >> 11) &* probability
-        let bit: Bool
-        if code < bound {
-            range = bound
-            probabilities[index] = UInt16(truncatingIfNeeded: probability &+ ((2048 &- probability) >> 5))
-            bit = false
-        } else {
-            range &-= bound
-            code &-= bound
-            probabilities[index] = UInt16(truncatingIfNeeded: probability &- (probability >> 5))
-            bit = true
-        }
+        let bit = LZMADecoder.decodeBit(&probabilities[index], range: &range, code: &code)
         if range < 1 << 24 {
             range <<= 8
             code = code << 8 | (try rangeByte())
         }
-        return bit
+        return bit != 0
     }
 
     package func read() throws -> [UInt8] {

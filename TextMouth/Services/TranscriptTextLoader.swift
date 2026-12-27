@@ -568,7 +568,7 @@ enum TranscriptTextLoader {
     /// escapes it or breaks its lines and paragraphs.
     private static func readingText(of chapters: [Chapter]) -> [[String]] {
         chapters.map { chapter in
-            [chapter.title, chapter.text].map { $0.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+            [chapter.title, chapter.text].map { $0.whitespaceCollapsed }
         }
     }
 

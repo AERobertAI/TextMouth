@@ -986,9 +986,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
         // Read and save through the same opening path as the listener.
         func listen(in book: Book, at offset: Int) async throws -> AudioEditPlaces.Mark {
-            let reader = ReaderViewModel(book: book, libraryViewModel: model,
-                                         settingsViewModel: SettingsViewModel(initializeServices: false),
-                                         autoplayRequests: ReaderAutoplayRequests())
+            let reader = stoppedAudioReader(for: book, in: model)
             defer { reader.close() }
             let loaded = await eventually(timeout: 10) { !reader.isLoading }
             XCTAssertTrue(loaded)

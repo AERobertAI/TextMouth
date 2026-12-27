@@ -94,6 +94,6 @@ package enum WebVTTReader {
     private static func line(_ line: TimedTextMarkup.Line, isWord word: String) -> Bool {
         guard line.starts(with: word.utf8) else { return false }
         guard let next = line.dropFirst(word.utf8.count).first else { return true }
-        return TimedTextMarkup.Byte.isSpaceOrTab(next)
+        return Ascii.isSpaceOrTab(next)
     }
 }

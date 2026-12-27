@@ -666,9 +666,10 @@ final class EPUBExportWriterTests: XCTestCase {
     /// fail it; the count of files is what notices a file never ended.
     func testALongRunOfPagesIsWrittenQuicklyInFilesNearTheLimit() throws {
         let markers = (1...60_000).map { "<!-- page: \($0) -->" }.joined(separator: "\n\n")
-        let started = ContinuousClock.now
-        let url = try export("Words.\n\n\(markers)\n\n# End\n\nMore.", writer: Self.writer(maximumFileBytes: 20_000))
-        XCTAssertLessThan(started.duration(to: .now), .seconds(90))
+        let (url, elapsed) = try ThreadCPUClock.measure {
+            try export("Words.\n\n\(markers)\n\n# End\n\nMore.", writer: Self.writer(maximumFileBytes: 20_000))
+        }
+        XCTAssertLessThan(elapsed, 90)
         XCTAssertEqual(try navLinks("page-list", in: url).count, 60_000)
         // About 8.4 MB of page elements, in files of about 80 KB.
         let files = try chapterPaths(of: url).count

@@ -23,7 +23,7 @@ The edit history (FR04): an edited audiobook's audioEdits/edits.json, and a reco
 - Who may write it: only AudioEditHistoryStore, whose update reads, changes, and writes a history under one lock for the whole process, so an editing session, a render, and the original policy's sweep never write over one another.
   Then it deletes the takes that one of its edits named and none can use any more; a take that no edit names stays.
   When it could not read the history that knew the takes in use, it first copies those takes to takes-set-aside, which nothing deletes.
-  A sync that keeps a device's unsent edits also keeps the takes those edits use at their original paths, even after Start Over elsewhere (FU108).
+  After Start Over elsewhere, sync leaves the takes of unsent edits in place (FU108).
   A recording's take stays recorded in its origin record, origin.json, as the Record window saved it, until the history holds more than it.
   The write that adds an edit, a marker, or a policy of the book's own, writes edits.json and strikes the take from origin.json, so exactly one record describes it.
   A history that can't be used is preserved beside itself (SavedFile.preserveUnusable, AUDIO_EDITS_FILE), and one of a later layout is left alone; neither is written over, and an editing session starts over only when asked to (startingOver).
@@ -72,14 +72,14 @@ From the list to sound: previewing, saving, and exporting edited audio.
   The edits are rendered into a hidden file beside the book's file, in its own format where TextMouth can write it (AudioRenderFormat.inPlace), and read back and checked for length.
   Once its bytes are on the disk it is put in the file's place in one step, or under a new name, the old file then deleted only once the book's record names the new one (LibraryPersistenceService.writePendingBookInfoNow).
   Under the lock again, the list notes what the file holds.
-  The book's audio is analyzed afresh (BookContentAnalysisService.analyzeAudio), and its row, record, and index saved with the [new checksum](imports-duplicates.md) of the file or folder.
+  After BookContentAnalysisService.analyzeAudio, the row and record take the new index and [checksum](imports-duplicates.md).
   Its bookmarks and saved reading position follow the sound (AudioEditPlaces.follow).
   The session keeps the route from the file as last saved to the audio edited now (AudioEditSession.savedFileRoute, an AudioEditorTimeMap.Route: each edit, undo, and redo a crossing with the audio's lengths around it, an undo of the newest crossing taking it back).
   It works the route out from the list as it opens, and knows none when the file holds edits the list no longer has.
   The save (saveAudioEdits) reads the chapters as the reader lays them over the file before the render (BookContentAnalysisService.load), and moves each place through that layout, along the route, and through the new one.
   A place is a time on the whole file in a book of one file, or on its track in a book of several, where only the saved track's places move.
   A moved position is dated one second after its reading (`ReadingPosition.dateOnceMoved`), so it wins over older copies of itself and loses to any later reading (B197).
-  Before clearing the save note, `AudioEditHistoryStore.finishSave` keeps the route and both checksums in `audioEdits/places.json` so [other devices can follow the sound](library-sync.md#places-in-edited-recordings) even after the undo list changes (B213).
+  `AudioEditHistoryStore.finishSave` keeps routes and checksums in `audioEdits/places.json` for [sync](library-sync.md#places-in-edited-recordings) before clearing the note (B213).
   Without a route, nothing moves, and an AUDIO_EDITS_SAVED line says why.
 - How others observe it: the book's row and record take its new file, fingerprint, length, chapters, and index, with an AUDIO_EDITS_SAVED line; the reading text kept for it is dropped, and a transcript made of the old audio no longer matches its fingerprints, so it is stale.
   AudioEditSession.export writes the edits as they stand, saved or not, to a new file in an AudioExportFormat, MP3 among them without ffmpeg, leaving the book's file alone.
@@ -116,6 +116,7 @@ An MP3 file TextMouth writes (FR04): an MP3 book's save, or an export.
   The file starts with MP3Tag's ID3v2.3 tag, which holds the title (TIT2) and author (TPE1) in UTF-16.
   It holds one top-level table of contents (CTOC) listing a chapter frame (CHAP) for each chapter marker, at most 255 (maximumChapters), since AVFoundation reads only a top-level table and a table counts its entries in one byte, the 255th then running to the end.
   It holds the iTunes gapless comment, iTunSMPB (MP3GaplessInfo), which AVFoundation honours, written at a fixed width first and again in place once finish() knows the numbers.
+  An export puts the [book's cover](exports.md#audio-in-another-format) in an APIC frame after the chapter and timing information (FR124).
   LAME's own Info tag goes in the frame LAME leaves for it, when that frame has room.
   An encoder that doesn't finish removes its file.
 - Who may write it: AudioEditRenderer.renderMP3, for an MP3 book's save and for an export.

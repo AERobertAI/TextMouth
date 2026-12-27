@@ -279,9 +279,10 @@ final class WordStartTests: XCTestCase {
     func testAPlaceInAVeryLongParagraphCostsAShortLook() {
         for paragraph in UnspacedParagraph.all {
             let text = String(repeating: paragraph.text, count: 100_000 / paragraph.text.count + 1)
-            let started = Date()
-            for place in (text.utf16.count - 1_000)..<text.utf16.count { _ = text.snappedWordStart(at: place) }
-            XCTAssertLessThan(Date().timeIntervalSince(started), TestMachine.allowed(2), paragraph.language)
+            let (_, elapsed) = ThreadCPUClock.measure {
+                for place in (text.utf16.count - 1_000)..<text.utf16.count { _ = text.snappedWordStart(at: place) }
+            }
+            XCTAssertLessThan(elapsed, TestMachine.allowed(2), paragraph.language)
         }
     }
 

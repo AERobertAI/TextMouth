@@ -48,10 +48,7 @@ enum EditedTextTravel {
 
     /// How the file is written: sorted keys and whole seconds, so one edit is always the same bytes.
     private static func encoded(_ envelope: EditedTextEnvelope) throws -> Data {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.sortedKeys]
-        return try encoder.encode(envelope)
+        try StoredJSON.encoder(.sortedKeys, isoDates: true).encode(envelope)
     }
 
     /// The traveling edit in the package at `package`; nil when there is none, when it is only in
@@ -59,8 +56,7 @@ enum EditedTextTravel {
     static func read(in package: URL) -> EditedTextEnvelope? {
         let data = DatalessFiles.withoutDownloading { try? Data(contentsOf: url(in: package)) }
         guard let data else { return nil }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
+        let decoder = StoredJSON.decoder(isoDates: true)
         guard let envelope = try? decoder.decode(EditedTextEnvelope.self, from: data),
               envelope.formatVersion == EditedTextEnvelope.currentVersion else { return nil }
         return envelope

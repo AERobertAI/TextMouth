@@ -306,8 +306,10 @@ enum PageReaderVersions {
             // "vitamin C--that" instead of "vitamin C--t" and "Fr-Frieda"
             // instead of "Friend-Frieda" (B338). 1.5.0 shipped in 0.6.14,
             // and only a book in one of these three tables is read again
-            // for this (`tablesReadBetter`).
-            return "1.5.1"
+            // for this (`tablesReadBetter`). At "1.6.0" both names of
+            // a braille page are kept. A text without page markers needs
+            // no new names (`changeToldByText(of:)`, FR68).
+            return "1.6.0"
         case .txt:
             // Plain text's form feeds begin pages (PG13), and its own case
             // reads again only plain text books (V07). Most hold no form
@@ -482,6 +484,7 @@ enum PageReaderVersions {
     private static let toldByText: [BookFormat: (before: String, now: String)] = [
         .epub: ("1.0.4", "1.0.5"), .html: ("1.0.6", "1.0.7"), .mobi: ("1.1.3", "1.1.4"), .daisy: ("1.0.2", "1.0.3"),
         .docx: ("1.5.0", "1.6.0"),
+        .braille: ("1.5.1", "1.6.0"),
     ]
 
     /// Whether the Word reader of now may write `markdown`, a stored text, in
@@ -514,6 +517,12 @@ enum PageReaderVersions {
               !stamp.contains(noteSeparator), current(for: book.format) == reader.now else { return nil }
         // Where a page file's pages begin has changed too (B82), and no text tells.
         if book.format == .mobi, KindlePageFile.companion(of: book.bookFileURL) != nil { return nil }
+        // BRF and PEF need their source for the second names. A BRL has
+        // no pages. eBraille's own page list already prefers print names.
+        if book.format == .braille {
+            if BrailleBookReader.isEBrailleSource(book.bookFileURL) { return { _ in false } }
+            return { $0.contains(MarkdownPageMarker.prefix) }
+        }
         return book.format == .docx ? wordTextMayChange : textChanges
     }
 

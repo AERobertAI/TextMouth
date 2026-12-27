@@ -23,7 +23,7 @@ enum ScanReadingWording {
         switch question {
         case .readAgain:
             // Translators: Message of the question titled "Read This Book's Pages Again?". %@ is the book's title. Its buttons are Read Again and Leave As It Is. "Play" is the reader's Play button.
-            InterfaceText.line("scanReading.readAgain.message", "TextMouth will read the scanned pages of “\(bookTitle)” again in the background, which can take several minutes. It may find more text. You can press Play at once. Your place and bookmarks are kept. Closing the book stops the reading and leaves the text as it is.")
+            InterfaceText.line("scanReading.readAgain.message", "TextMouth will look for missed text on the scanned pages of “\(bookTitle)”. You can press Play at once. Closing the book stops the check without changing the text.")
         case .lessText(let pages): lessTextMessage(pages)
         }
     }
@@ -79,6 +79,12 @@ enum ScanReadingWording {
             // Translators: Button of the question titled "Some Pages Came Back With Less Text": the book keeps all of its old text.
             InterfaceText.line("scanReading.lessText.nothing", "Change Nothing")
         }
+    }
+
+    /// A Mac reader has already asked, but another window is in front of it.
+    static func questionOpen(in title: String) -> String {
+        // Translators: VoiceOver announcement when the question about pages with less text is already open in another window. %@ is the book title.
+        InterfaceText.line("scanReading.lessText.questionOpen", "A question about pages with less text is open in “\(title)”.")
     }
 
     /// What Redo Text Extraction adds to what it did when it can't ask at once

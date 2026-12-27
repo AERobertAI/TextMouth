@@ -49,7 +49,7 @@ enum AppleConvertedSamples {
     /// `cafSampleRate` (a square wave of 441 Hz, so it is sound and not silence), with
     /// a `mark` chunk of `cafMarkers` and the `strg` chunk that names them
     /// before the audio: what an audio editor writes.
-    static func markedCAF(in folder: URL) throws -> URL {
+    static func markedCAF(in folder: URL, tags: [(String, String)] = []) throws -> URL {
         var marks = big(UInt32(0)) + big(UInt32(cafMarkers.count))
         var table = big(UInt32(cafMarkers.count))
         var names: [UInt8] = []
@@ -67,7 +67,11 @@ enum AppleConvertedSamples {
         for frame in 0..<66_150 {
             samples += big(Int16(frame / 25 % 2 == 0 ? 4_096 : -4_096))
         }
-        let bytes = cafStart(format: "lpcm", bytesPerPacket: 2, framesPerPacket: 1, bits: 16)
+        // The optional information chunk holds a count and pairs of zero-terminated UTF-8 strings.
+        let info = tags.isEmpty ? [] : cafChunk("info", big(UInt32(clamping: tags.count)) + tags.flatMap {
+            Array("\($0.0)\0\($0.1)\0".utf8)
+        })
+        let bytes = cafStart(format: "lpcm", bytesPerPacket: 2, framesPerPacket: 1, bits: 16) + info
             + cafChunk("mark", marks) + cafChunk("strg", table + names) + cafData(samples)
         return try write(bytes, named: "Harbour Talk.caf", in: folder)
     }

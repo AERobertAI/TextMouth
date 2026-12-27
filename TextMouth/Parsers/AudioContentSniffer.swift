@@ -96,7 +96,7 @@ package enum AudioContentSniffer {
         let found = kind(of: head)
         guard found == .unknown else { return found }
         let start = audioStart(in: head)
-        if start >= head.count, text(in: head, at: 0, is: "ID3"),
+        if start >= head.count, head.holds("ID3"),
            let next = firstBytes(of: url, upTo: windowLength, from: start) {
             if let format = OwnAudioFormat.starting(next) { return .ownReader(format) }
             return mpegAudioKind(in: next) ?? .unknown
@@ -173,22 +173,22 @@ package enum AudioContentSniffer {
     /// The kind of a container that announces itself in its first bytes, or
     /// nil when the bytes begin with none (MPEG audio is looked for next).
     private static func containerKind(of bytes: [UInt8]) -> Kind? {
-        if bytes.starts(with: Array("OggS".utf8)) { return .ogg }
+        if bytes.holds("OggS") { return .ogg }
         if bytes.starts(with: [0x0B, 0x77]) { return .ac3 }
-        if bytes.starts(with: Array("caff".utf8)) { return .caf }
-        if bytes.starts(with: Array("FORM".utf8)) {
-            if text(in: bytes, at: 8, is: "AIFC") { return .aifc }
-            if text(in: bytes, at: 8, is: "AIFF") { return .aiff }
+        if bytes.holds("caff") { return .caf }
+        if bytes.holds("FORM") {
+            if bytes.holds("AIFC", at: 8) { return .aifc }
+            if bytes.holds("AIFF", at: 8) { return .aiff }
         }
-        if bytes.starts(with: Array(".snd".utf8)) { return .au }
+        if bytes.holds(".snd") { return .au }
         if bytes.starts(with: wave64Signature) { return .wave64 }
-        if bytes.starts(with: Array("#!AMR".utf8)) { return .amr }
+        if bytes.holds("#!AMR") { return .amr }
         if let boxKind = mpeg4Kind(of: bytes) { return boxKind }
-        if ["RIFF", "RF64", "BW64"].contains(where: { bytes.starts(with: Array($0.utf8)) }),
-           text(in: bytes, at: 8, is: "WAVE") {
+        if ["RIFF", "RF64", "BW64"].contains(where: { bytes.holds($0) }),
+           bytes.holds("WAVE", at: 8) {
             return .wave
         }
-        if bytes.starts(with: Array("fLaC".utf8)) { return .flac }
+        if bytes.holds("fLaC") { return .flac }
         if let format = OwnAudioFormat.starting(bytes) { return .ownReader(format) }
         return nil
     }
@@ -207,19 +207,12 @@ package enum AudioContentSniffer {
     /// of `openingBoxTypes`, nil otherwise. A box starts with its size (four
     /// bytes) and its type (four more); an `ftyp` box's brand follows.
     private static func mpeg4Kind(of bytes: [UInt8]) -> Kind? {
-        if text(in: bytes, at: 4, is: "ftyp") {
+        if bytes.holds("ftyp", at: 4) {
             let brand = bytes.count >= 12 ? String(decoding: bytes[8..<12], as: UTF8.self) : ""
             return brand.hasPrefix("3gp") || brand.hasPrefix("3g2") ? .threeGPP : .mpeg4
         }
-        if openingBoxTypes.contains(where: { text(in: bytes, at: 4, is: $0) }) { return .mpeg4 }
+        if openingBoxTypes.contains(where: { bytes.holds($0, at: 4) }) { return .mpeg4 }
         return nil
-    }
-
-    /// Whether `bytes` holds the ASCII `word` at `offset`, all inside the bytes.
-    private static func text(in bytes: [UInt8], at offset: Int, is word: String) -> Bool {
-        let expected = Array(word.utf8)
-        guard offset >= 0, offset + expected.count <= bytes.count else { return false }
-        return Array(bytes[offset..<(offset + expected.count)]) == expected
     }
 
     // MARK: - MPEG Audio
@@ -312,13 +305,8 @@ package enum AudioContentSniffer {
         var offset = 0
         // A few tags in a row are allowed; no more, so no loop is unbounded.
         for _ in 0..<4 {
-            guard text(in: bytes, at: offset, is: "ID3"), offset + 10 <= bytes.count else { break }
-            let sizeBytes = bytes[(offset + 6)..<(offset + 10)]
-            // A size byte with its top bit set is not synchsafe: no tag.
-            guard sizeBytes.allSatisfy({ $0 & 0x80 == 0 }) else { break }
-            let size = sizeBytes.reduce(0) { ($0 << 7) | Int($1) }
-            let footer = bytes[offset + 5] & 0x10 != 0 ? 10 : 0
-            offset += 10 + size + footer
+            guard let length = ID3v2Header.length(in: bytes, at: offset) else { break }
+            offset += length
         }
         return offset
     }

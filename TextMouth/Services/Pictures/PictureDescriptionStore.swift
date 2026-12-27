@@ -47,19 +47,10 @@ enum PictureDescriptionStore {
     /// How descriptions.json is written: compact, with sorted keys, so one
     /// record is always written as the same bytes, and with ISO 8601 dates,
     /// as transcript.json writes its own.
-    private static let encoder: JSONEncoder = {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        return encoder
-    }()
+    private static let encoder = StoredJSON.encoder([.sortedKeys, .withoutEscapingSlashes], isoDates: true)
 
     /// How descriptions.json is read.
-    private static let decoder: JSONDecoder = {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return decoder
-    }()
+    private static let decoder = StoredJSON.decoder(isoDates: true)
 
     // MARK: Reading
 

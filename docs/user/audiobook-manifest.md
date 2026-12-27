@@ -217,7 +217,7 @@ TextMouth keeps the archive, so you can still open the whole spreadsheet.
 - The first time, TextMouth explains what will happen.
   The manifest opens in your default app for JSON, or in the app you choose.
 - A book imported without a manifest is given one first: its tracks in the order they play, each with its heading's title, its title, author, series, number in series, and narrator (when it has them), and "pauseBetweenTracksMs": 0, so it still plays straight on from track to track.
-- Each time you save, TextMouth checks the manifest as an import does.
+- TextMouth checks each save as it checks an import, even when two track orders have the same size and date.
   A mistake changes nothing: VoiceOver says "Manifest not updated" and the mistake, in the import's words, and the book keeps its headings until you save again.
   A good manifest rearranges the book, and VoiceOver says "Manifest updated", or says it when you come back to TextMouth.
 - Your place, bookmarks, and skipped headings stay on their tracks, at the same time into each; titles and group headings change only the headings.

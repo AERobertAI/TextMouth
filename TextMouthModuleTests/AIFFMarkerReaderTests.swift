@@ -85,6 +85,29 @@ final class AIFFMarkerReaderTests: XCTestCase {
 
     // MARK: - Reading Markers
 
+    /// Name and author are available even without markers or a readable ID3 tag.
+    func testAIFCTextChunksSurviveATruncatedID3Tag() throws {
+        let bytes = AIFF.file(type: "AIFC", AIFF.common(compressed: true), AIFF.chunk("NAME", Array("Essai".utf8)),
+                              AIFF.chunk("AUTH", Array("P. Noël".utf8)), AIFF.chunk("ID3 ", Array("ID3".utf8)))
+        let read = try XCTUnwrap(AIFFMarkerReader.read(at: write(bytes)))
+        XCTAssertEqual(read.tags, OwnAudioTags(title: "Essai", artist: "P. Noël"))
+    }
+
+    /// Padding or a cover can take the ID3 chunk past the read limit.
+    /// Text frames wholly before the cut still override the AIFF fields.
+    func testAIFCKeepsTheTitleBeforeALargeID3PaddingArea() throws {
+        let size = OwnAudioTagReader.maximumTagBytes
+        // ID3v2.3 counts the body in four seven-bit bytes. TIT2 holds Latin-1.
+        var tag = Array("ID3".utf8) + [3, 0, 0] + [21, 14, 7, 0].map { UInt8((size >> $0) & 127) }
+        let frame = Array("TIT2".utf8) + AIFF.big(UInt32(6)) + [0, 0, 0] + Array("Title".utf8)
+        tag += frame + [UInt8](repeating: 0, count: max(0, size - frame.count))
+        let file = AIFF.file(type: "AIFC", AIFF.common(compressed: true), AIFF.chunk("NAME", Array("Old".utf8)),
+                             AIFF.chunk("ID3 ", tag), AIFF.marks(three))
+        let read = try XCTUnwrap(AIFFMarkerReader.read(at: write(file)))
+        XCTAssertEqual(read.tags.title, "Title")
+        XCTAssertEqual(read.markers.map(\.name), three.map(\.name))
+    }
+
     /// The markers come back in their order with their names, at their
     /// frames, with the file's rate, from an AIFF file and an AIFF-C file,
     /// whether the MARK chunk comes before the sound or after it.

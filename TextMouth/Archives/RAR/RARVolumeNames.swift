@@ -42,9 +42,8 @@ package enum RARVolumeNames {
         }
         // A number too long to count starts again at 0, as rardecode's does.
         let next = Int(String(decoding: bytes[number], as: UTF8.self)).map { $0 &+ 1 } ?? 0
-        let digitsOfNext = String(max(next, 0))
-        let padding = String(repeating: "0", count: max(0, number.count - digitsOfNext.count))
-        return String(decoding: bytes[..<number.lowerBound], as: UTF8.self) + padding + digitsOfNext
+        let digitsOfNext = max(next, 0).zeroPadded(toDigits: number.count)
+        return String(decoding: bytes[..<number.lowerBound], as: UTF8.self) + digitsOfNext
             + String(decoding: bytes[number.upperBound...], as: UTF8.self)
     }
 
@@ -187,9 +186,9 @@ package enum RARVolumeNames {
     /// write no zeros; and "book.rar" for "book.r00".
     package static func firstNames(ofSetWith later: String) -> [String] {
         guard let part = part(in: later) else { return [(later as NSString).deletingPathExtension + ".rar"] }
-        let padding = String(repeating: "0", count: max(0, part.digits.count - 1))
-        return (padding.isEmpty || part.digits.hasPrefix("0") ? [padding] : [padding, ""]).map {
-            part.before + $0 + "1" + part.after + "." + (later as NSString).pathExtension
+        let first = 1.zeroPadded(toDigits: part.digits.count)
+        return (first == "1" || part.digits.hasPrefix("0") ? [first] : [first, "1"]).map {
+            part.before + $0 + part.after + "." + (later as NSString).pathExtension
         }
     }
 

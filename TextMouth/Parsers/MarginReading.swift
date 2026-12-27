@@ -119,7 +119,7 @@ package struct MarginText: Equatable, Sendable {
         // Stop before splitting or normalizing the rest of a long part.
         linesLoop: for line in lines {
             for piece in line.split(whereSeparator: { $0 == "\t" || $0.isNewline }) {
-                let part = piece.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+                let part = piece.whitespaceCollapsed
                 bytesLeft -= part.utf8.count
                 guard bytesLeft >= 0 else { break linesLoop }
                 let words = Self.words(of: part, pageNumber: "")
@@ -304,7 +304,7 @@ package enum MarginWording {
     /// What begins a comment, before its words: who wrote it, when the
     /// document says.
     package static func comment(by author: String) -> String {
-        let author = author.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let author = author.whitespaceCollapsed
         guard !author.isEmpty else {
             // Translators: Read aloud in a document's book before the words of a comment somebody put on the document (a remark beside the text), when the document doesn't say who wrote it. The comment's words follow.
             return InterfaceText.line("marginWording.comment", "Comment:")

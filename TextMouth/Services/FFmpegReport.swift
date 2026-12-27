@@ -249,15 +249,7 @@ struct FFmpegReport: Equatable, Sendable {
     /// carries these (`OwnAudioConverter.metadataItems(for:)`), and the import
     /// names a book of one file by them (`AudioPlaybackService.extractFullMetadata`).
     func bookTags(in container: FFmpegContainer) -> OwnAudioTags {
-        let tags = tags(in: container)
-        var book = OwnAudioTags()
-        book.title = tags["title"] ?? ""
-        book.artist = tags["artist"] ?? tags["author"] ?? tags["album_artist"] ?? ""
-        book.album = tags["album"] ?? ""
-        book.genre = tags["genre"] ?? ""
-        book.date = tags["date"] ?? tags["year"] ?? ""
-        book.details = AudiobookTags.details(of: tags, author: book.artist)
-        return book
+        OwnAudioTags(fields: tags(in: container))
     }
 
     /// The chapters as a conversion keeps them (`ImportAudioConverter.keepChapters`):

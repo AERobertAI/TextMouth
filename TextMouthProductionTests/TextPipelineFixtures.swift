@@ -939,9 +939,8 @@ enum TextPipelineFixtures {
     static func fastestTime(of runs: Int, _ body: () throws -> Void) rethrows -> Double {
         var fastest = Double.infinity
         for _ in 0..<max(1, runs) {
-            let start = DispatchTime.now().uptimeNanoseconds
-            try body()
-            fastest = min(fastest, Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000_000)
+            let (_, elapsed) = try ThreadCPUClock.measure(body)
+            fastest = min(fastest, elapsed)
         }
         return fastest
     }

@@ -6,7 +6,7 @@ Part of [TextMouth's documentation](../../README.md).
 The reader window itself and its menus are in [Reader windows](reader-windows.md), and the iPhone's search in [The reader on the iPhone](reader-on-iphone.md#book-actions-and-the-sleep-timer).
 
 ## Search in Book
-<!-- id: reader-windows-search-book; keys: find in book, BookSearchModel, regular expression, Match Case, Command-F, Search Results rotor; src: TextMouth/Views/Reader/BookSearchView.swift, TextMouth/ViewModels/BookSearchModel.swift, TextMouth/Views/Reader/ReaderView.swift -->
+<!-- id: reader-windows-search-book; keys: find in book, BookSearchModel, regular expression, Match Case, Command-F, Search Results rotor; src: TextMouth/Views/Reader/BookSearchView.swift, TextMouth/ViewModels/BookSearchModel.swift, TextMouth/Models/BookSearchTiming.swift, TextMouth/Search/BookSearchEngine.swift, TextMouth/Views/Reader/ReaderView.swift -->
 
 Search in Book, in the Playback menu (Command-F) and as the toolbar's Search button, which VoiceOver calls "Search in book", opens a sheet with VoiceOver in the field "Search text".
 After it come the search's status and two checkboxes, Match Case and "Use regular expression", both unchecked unless you check them.
@@ -15,6 +15,13 @@ It lists the first 500, saying so when it finds more, in a list that keeps every
 For a text book each result gives its words in context, the heading it is under, and where it is, as a percentage, a time or, in a book with several pages, a page, as the picker VoiceOver calls "Position display mode" chooses, as in "a drowned harbour, The Battle, at 12.5 percent of book".
 For an audiobook that has a transcript, Search in Book searches the transcript's text, and every result is timed exactly: the field's hint is "Type to search the book's transcript", the sheet has no such picker, and a result's row shows when it is heard, as 1:03:45 or, under an hour, 3:45.
 VoiceOver reads the row, and the Search Results rotor lists it, as "a drowned harbour, The Battle, at 1 hour, 3 minutes, 45 seconds", the chapter named only when it has a title of its own that is not the book's title.
+
+On the Mac and iPhone, type a time from the start of a transcribed audiobook, such as 1:03:45 or 63:45, to find the words spoken then.
+The first result gives the sentence and the time it began.
+In a pause or past the end you get the preceding sentence, and before anyone has spoken you get the first.
+Any matches for the text you typed follow in book order.
+A number on its own searches only for that number.
+
 Back to Book, or Escape, closes the sheet, and VoiceOver goes [where it was](reader-windows.md#the-readers-panels).
 
 ## Search Library from a reader

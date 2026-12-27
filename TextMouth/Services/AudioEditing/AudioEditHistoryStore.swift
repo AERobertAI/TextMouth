@@ -69,19 +69,10 @@ enum AudioEditHistoryStore {
     /// recovering a book may read it, with sorted keys, so one history is
     /// always written as the same bytes, and with ISO 8601 dates, as
     /// bookInfo.json writes its own.
-    private static let encoder: JSONEncoder = {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        return encoder
-    }()
+    private static let encoder = StoredJSON.encoder([.prettyPrinted, .sortedKeys, .withoutEscapingSlashes], isoDates: true)
 
     /// How edits.json is read.
-    private static let decoder: JSONDecoder = {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return decoder
-    }()
+    private static let decoder = StoredJSON.decoder(isoDates: true)
 
     // MARK: Reading
 

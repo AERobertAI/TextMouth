@@ -219,7 +219,7 @@ enum PhoneReaderWording {
         // or with the chapter.
         let next = ReaderViewModel.nextSentenceStart(in: text, after: text.utf16Offset(of: start))
         let end = next.map { text.index(atUTF16Offset: $0) } ?? text.endIndex
-        return capped(text[start..<end].split(whereSeparator: \.isWhitespace).joined(separator: " "))
+        return capped(text[start..<end].whitespaceCollapsed)
     }
 
     /// `sentence` within `movedSentenceCharacterLimit`: as it is when short

@@ -49,6 +49,16 @@ package struct OwnAudioTags: Equatable, Sendable {
         )
     }
 
+    /// Lowercase fields in a CAF information chunk or a report from FFmpeg.
+    package init(fields: [String: String]) {
+        title = fields["title"] ?? ""
+        artist = fields["artist"] ?? fields["author"] ?? fields["album_artist"] ?? ""
+        album = fields["album"] ?? ""
+        genre = fields["genre"] ?? ""
+        date = fields["date"] ?? fields["year"] ?? ""
+        details = AudiobookTags.details(of: fields, author: artist)
+    }
+
     /// Whether no tag gave anything.
     package var isEmpty: Bool { self == OwnAudioTags() }
 
@@ -98,11 +108,11 @@ package enum OwnAudioTagReader {
     package static func apeTags(of bytes: OwnAudioBytes) -> OwnAudioTags {
         var tags = OwnAudioTags()
         var end = bytes.count
-        if OwnAudioLittleEndian.holds(bytes.readUpTo(at: end - id3v1Length, count: 3), "TAG", at: 0) {
+        if bytes.readUpTo(at: end - id3v1Length, count: 3).holds("TAG") {
             end -= id3v1Length
         }
         let footer = bytes.readUpTo(at: end - apeFooterLength, count: apeFooterLength)
-        guard footer.count == apeFooterLength, OwnAudioLittleEndian.holds(footer, "APETAGEX", at: 0),
+        guard footer.count == apeFooterLength, footer.holds("APETAGEX"),
               let size = OwnAudioLittleEndian.uint32(footer, 12),
               let itemCount = OwnAudioLittleEndian.uint32(footer, 16) else { return tags }
         // The size counts the items and the footer, not the header.
@@ -171,7 +181,7 @@ package enum OwnAudioTagReader {
     package static func id3v1Tags(of bytes: OwnAudioBytes) -> OwnAudioTags {
         var tags = OwnAudioTags()
         let tag = bytes.readUpTo(at: bytes.count - id3v1Length, count: id3v1Length)
-        guard tag.count == id3v1Length, OwnAudioLittleEndian.holds(tag, "TAG", at: 0) else { return tags }
+        guard tag.count == id3v1Length, tag.holds("TAG") else { return tags }
         tags.title = latin1(tag[3..<33])
         tags.artist = latin1(tag[33..<63])
         tags.album = latin1(tag[63..<93])
@@ -230,7 +240,7 @@ package enum OwnAudioTagReader {
     package static func id3v2Tags(of bytes: OwnAudioBytes) -> OwnAudioTags {
         var tags = OwnAudioTags()
         let head = bytes.readUpTo(at: 0, count: 10)
-        let total = OwnAudioLeadingTag.id3v2Length(in: head)
+        let total = ID3v2Header.leadingLength(in: head)
         guard total > 10, head[3] >= 2, head[3] <= 4, head[5] & 0xC0 == 0 else { return tags }
         let version = Int(head[3])
         // The footer of a 2.4 tag repeats the header and holds no frames.
@@ -258,13 +268,13 @@ package enum OwnAudioTagReader {
     /// byte still count. A partial or unfamiliar tag proves nothing.
     static func mp3ForTranscript(_ chunk: Data) -> Data? {
         let head = Array(chunk.prefix(10))
-        let total = OwnAudioLeadingTag.id3v2Length(in: head)
+        let total = ID3v2Header.length(in: head, at: 0) ?? 0
         guard total <= maximumTagBytes, total < chunk.count else { return nil }
         let sound = Array(chunk.dropFirst(total).prefix(AudioContentSniffer.frameSearchLength))
         guard AudioContentSniffer.mpegLayer(startingAt: sound) == 3,
               AudioContentSniffer.kind(of: sound) == .mpegLayerIII else { return nil }
         if total == 0 { return chunk }  // An MP3 can have just a trailing ID3v1 tag.
-        guard (2...4).contains(head[3]), head[5] == 0, head[6...].allSatisfy({ $0 < 128 }) else { return nil }
+        guard (2...4).contains(head[3]), head[5] == 0 else { return nil }
 
         let body = Array(chunk.prefix(total).dropFirst(10))
         var kept = Data(head)

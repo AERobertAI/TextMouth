@@ -39,6 +39,45 @@ final class SyncProjectionTests: XCTestCase {
         XCTAssertEqual(projection.values[.book(book.id, .content)]?["manifest"], .string("m1"))
     }
 
+    /// Changing the manifest alone keeps the file's fields. A new edition
+    /// must supply its own, without replacing the listener's editable fields.
+    func testAnotherEditionForgetsOnlyTheDetailsDerivedFromItsFile() {
+        var book = Fixtures.book(md5: "first")
+        book.epubISBN = "9780000000002"
+        book.epubLanguage = "nl"
+        book.epubIdentifier = "first-edition"
+        book.epubVersion = "2.0"
+        book.epubPublisher = "De Bezige Bij"
+        book.epubPublicationDate = "1993"
+        var content = Fixtures.content(of: book, manifest: "new pictures")
+        let original = book
+        book.takeFiles(of: content)
+        XCTAssertEqual(book.epubISBN, original.epubISBN)
+        XCTAssertEqual(book.epubLanguage, original.epubLanguage)
+        XCTAssertEqual(book.epubIdentifier, original.epubIdentifier)
+        XCTAssertEqual(book.epubVersion, original.epubVersion)
+
+        content.md5Hash = "second"
+        book.takeFiles(of: content)
+        XCTAssertNil(book.epubISBN)
+        XCTAssertNil(book.epubLanguage)
+        XCTAssertNil(book.epubIdentifier)
+        XCTAssertNil(book.epubVersion)
+        XCTAssertEqual(book.epubPublisher, original.epubPublisher)
+        XCTAssertEqual(book.epubPublicationDate, original.epubPublicationDate)
+
+        // Two absent checksums do not establish that the editions match.
+        book = original
+        book.md5Hash = ""
+        book.takeFiles(of: Fixtures.content(of: book))
+        XCTAssertNil(book.epubLanguage)
+        book = original
+        content = Fixtures.content(of: book)
+        content.format = .txt
+        book.takeFiles(of: content)
+        XCTAssertNil(book.epubVersion)
+    }
+
     /// A detail edited by hand is marked, and only that detail.
     func testHandEditedDetailsAreMarked() {
         var book = Fixtures.book()

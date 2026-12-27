@@ -46,6 +46,23 @@ final class SyncWordingTests: XCTestCase {
         XCTAssertEqual(SyncWording.backingUp(done: 612, total: 750), "Backing up books: 612 of 750.")
     }
 
+    /// The title tells the listener which places are waiting. The device follows in the sentence.
+    func testWaitingPlacesNameTheBookBeforeTheDevice() throws {
+        for language in ["de", "nl", "pl", "ru", "sv"] {
+            try InterfaceLanguage.$scopedLanguage.withValue(language) {
+                for phone in [false, true] {
+                    let device = SyncWording.thisDevice(isPhone: phone)
+                    let line = SyncWording.placesWaiting(of: ["Atlas"], device: device)
+                    let book = try XCTUnwrap(line.range(of: "Atlas"), line)
+                    let whereKept = try XCTUnwrap(line.range(of: device), line)
+                    XCTAssertLessThan(book.lowerBound, whereKept.lowerBound, line)
+                    XCTAssertFalse(line.contains("("), line)
+                    XCTAssertTrue(line.contains("iCloud Drive"), line)
+                }
+            }
+        }
+    }
+
     /// What Sync Now announces.
     func testAnnouncements() {
         XCTAssertEqual(SyncWording.announceSyncing, "Syncing.")

@@ -25,6 +25,29 @@ final class HostedTestIsolationTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(TestMachine.timeScale, 1)
     }
 
+    /// `ThreadCPUClock.measure` counts processor work done on the calling
+    /// thread and not time spent asleep, so a slow reader still fails its
+    /// limit while a paused machine does not (Q79).
+    func testThreadCPUClockCountsWorkAndNotSleep() {
+        let worked = ThreadCPUClock.measure { () -> Int in
+            let start = ThreadCPUClock.nanoseconds()
+            var count = 0
+            while ThreadCPUClock.seconds(since: start) < 0.05 {
+                count &+= 1
+            }
+            return count
+        }
+        XCTAssertGreaterThan(worked.result, 0)
+        XCTAssertGreaterThanOrEqual(worked.seconds, 0.05)
+
+        let slept = ThreadCPUClock.measure {
+            Thread.sleep(forTimeInterval: 0.05)
+            return "awake"
+        }
+        XCTAssertEqual(slept.result, "awake")
+        XCTAssertLessThan(slept.seconds, 0.01)
+    }
+
     /// This process hosts the tests, so its runtime is the isolated one: a
     /// home in the temporary directory named after the process, and
     /// preferences that are not the user's.

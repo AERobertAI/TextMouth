@@ -4,8 +4,8 @@ import Foundation
 
 /// What one completed search found.
 package enum BookSearchOutcome: Equatable, Sendable {
-    /// Matches in reading order. `isTruncated` is true when the book holds
-    /// more matches than the result limit, so only the first ones are listed.
+    /// A time match, if any, then text matches in reading order.
+    /// `isTruncated` says there were more results than the list can hold.
     case matches([BookSearchResult], isTruncated: Bool)
     /// The query is not a valid regular expression; the text says why.
     case invalidPattern(String)

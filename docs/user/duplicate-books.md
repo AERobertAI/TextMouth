@@ -113,7 +113,8 @@ Replace Existing makes the new copy the same book as the existing one, under the
 - VoiceOver names the bookmarks whose words weren't found, as in "2 bookmarks moved to estimated times in the recording.
   Bookmark 2 and Bookmark 5."
   For your place it says "Your reading position in the recording is approximate."
-  A heading you chose to skip that it can't find is named too, as in "TextMouth couldn't find where to skip “Notes” in the recording."
+  If a heading you chose to skip can't be found, you hear "TextMouth will play any recorded parts of “Notes”.
+  It couldn't find where to skip them."
 - When TextMouth can't work out where the places are, it replaces nothing and says "TextMouth couldn't find your saved places in the recording.
   Both copies are unchanged."
 - The other way round, a text that replaces a recording keeps neither your place nor your bookmarks, and the question says so.

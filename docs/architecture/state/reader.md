@@ -152,6 +152,8 @@ A book's pages (PG01 to PG04): where each page of the book begins, and the reade
 <!-- id: book-pages-observers; keys: page button, Go to Page, Navigation unit, SkipUnit, Where Am I? page label, readerHasPages; src: TextMouth/ViewModels/ReaderViewModel+Pages.swift, TextMouth/ViewModels/ReaderViewModel+Navigation.swift, TextMouth/ViewModels/ReaderViewModel+WhereAmI.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Views/Reader/PlaybackControlsView.swift, TextMouth/Views/Settings/SettingsView.swift, TextMouth/Views/Reader/BookReaderWindowView.swift, TextMouth/App/MenuCommands.swift -->
 
 - How others observe it: BookInfoBar draws the page button from displayPagePosition, the throttled mirror of the cursor, while SettingsViewModel.showsPageInReader is on and the book has pages.
+  `ReaderViewModel.bookPages` uses `DocumentContent.printPages` for a braille book when available and `SettingsViewModel.usesPrintPageNumbers` is on (FR68).
+  Both lists are built at load in the same order with identical offsets, so the setting changes only the names and the total, including in Search in Book on both devices.
   Where Am I? puts currentPagePosition.label after the heading number while saysPageInWhereAmI is on (whereAmIPageLabel).
   And the Navigate menu's Go to Page… is enabled by the scene value FocusedValues.readerHasPages, which BookReaderWindowView publishes.
   Its default is ShortcutAction's (Option-Command-G).

@@ -447,6 +447,6 @@ package struct PictureEvidence: Equatable, Sendable, Codable {
     /// `text` on one line: each run of whitespace and line breaks as one
     /// space, with none at either end.
     package static func collapsingWhitespace(_ text: String) -> String {
-        text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        text.whitespaceCollapsed
     }
 }

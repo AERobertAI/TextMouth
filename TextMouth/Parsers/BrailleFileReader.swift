@@ -377,8 +377,7 @@ package enum BrailleFileError: LocalizedError, LogDescribing, Equatable {
     /// `value` in uppercase hexadecimal after `prefix`, padded with zeros
     /// to at least `minimumDigits` digits.
     private static func hex(_ prefix: String, _ value: UInt32, minimumDigits: Int) -> String {
-        let digits = String(value, radix: 16, uppercase: true)
-        return prefix + String(repeating: "0", count: max(0, minimumDigits - digits.count)) + digits
+        prefix + value.zeroPadded(toDigits: minimumDigits, hexadecimal: true)
     }
 }
 

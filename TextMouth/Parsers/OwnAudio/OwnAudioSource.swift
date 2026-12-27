@@ -1,6 +1,7 @@
 import Darwin
 import Foundation
 import os
+import TextMouthArchives
 import TextMouthBase
 
 // The parts TextMouth's own audio readers share: the bytes of a file read
@@ -229,58 +230,42 @@ package final class OwnAudioBytes: Sendable {
 package enum OwnAudioLittleEndian {
     /// The unsigned 16-bit number at `offset`.
     package static func uint16(_ bytes: [UInt8], _ offset: Int) -> UInt16? {
-        guard offset >= 0, bytes.count >= 2, offset <= bytes.count - 2 else { return nil }
-        return UInt16(bytes[offset]) | UInt16(bytes[offset + 1]) << 8
+        bytes.littleEndian(UInt16.self, at: offset)
     }
 
     /// The unsigned 32-bit number at `offset`.
     package static func uint32(_ bytes: [UInt8], _ offset: Int) -> UInt32? {
-        guard offset >= 0, bytes.count >= 4, offset <= bytes.count - 4 else { return nil }
-        return UInt32(bytes[offset]) | UInt32(bytes[offset + 1]) << 8
-            | UInt32(bytes[offset + 2]) << 16 | UInt32(bytes[offset + 3]) << 24
-    }
-
-    /// Whether `bytes` holds the ASCII text `text` at `offset`.
-    package static func holds(_ bytes: [UInt8], _ text: String, at offset: Int) -> Bool {
-        let wanted = Array(text.utf8)
-        guard offset >= 0, bytes.count >= wanted.count, offset <= bytes.count - wanted.count else { return false }
-        return bytes[offset..<offset + wanted.count].elementsEqual(wanted)
+        bytes.littleEndian(UInt32.self, at: offset)
     }
 }
 
 /// The standard CRC-32 (polynomial 0xEDB88320), which True Audio and
 /// Monkey's Audio put after their headers and frames.
 package enum OwnAudioCRC32 {
-    /// The 256 values a byte steps the checksum by.
-    private static let table: [UInt32] = (0..<256).map { index in
-        var value = UInt32(index)
-        for _ in 0..<8 { value = value & 1 != 0 ? (value >> 1) ^ 0xEDB8_8320 : value >> 1 }
-        return value
-    }
-
-    /// The checksum of `bytes[range]`; the range must lie inside the bytes.
+    /// The same CRC-32 as an archive member, over the caller's checked range.
     package static func checksum(_ bytes: [UInt8], in range: Range<Int>) -> UInt32 {
-        var crc: UInt32 = 0xFFFF_FFFF
-        table.withUnsafeBufferPointer { table in
-            bytes.withUnsafeBufferPointer { bytes in
-                for index in range { crc = (crc >> 8) ^ table[Int((crc ^ UInt32(bytes[index])) & 0xFF)] }
-            }
-        }
-        return crc ^ 0xFFFF_FFFF
+        ArchiveCRC32.checksum(bytes[range])
     }
 }
 
 /// The ID3v2 tag some files carry ahead of their audio.
-package enum OwnAudioLeadingTag {
-    /// The length in bytes of an ID3v2 tag that starts `head`, the first
-    /// bytes of a file, or 0 when it starts with none: the ten-byte header,
-    /// the size its four 7-bit bytes give, and a footer when flagged, unless
-    /// `countsFooter` is false.
-    package static func id3v2Length(in head: [UInt8], countsFooter: Bool = true) -> Int {
-        guard head.count >= 10, OwnAudioLittleEndian.holds(head, "ID3", at: 0) else { return 0 }
+package enum ID3v2Header {
+    /// The sniffer requires four seven-bit size bytes. Count the header and
+    /// any flagged footer even when the tag extends beyond the read window.
+    static func length(in bytes: [UInt8], at offset: Int, strict: Bool = true, countsFooter: Bool = true) -> Int? {
+        guard offset >= 0, bytes.count - offset >= 10, bytes.holds("ID3", at: offset) else { return nil }
         var size = 0
-        for index in 6..<10 { size = size << 7 | Int(head[index] & 0x7F) }
-        return size + 10 + (countsFooter && head[5] & 0x10 != 0 ? 10 : 0)
+        for byte in bytes[(offset + 6)..<(offset + 10)] {
+            if strict && byte & 0x80 != 0 { return nil }
+            size = size << 7 | Int(byte & 0x7F)
+        }
+        return size + 10 + (countsFooter && bytes[offset + 5] & 0x10 != 0 ? 10 : 0)
+    }
+
+    /// Own audio and FLAC mask stray high bits. XiphAudio also skips the
+    /// footer count to follow where the system looks for the audio.
+    package static func leadingLength(in head: [UInt8], countsFooter: Bool = true) -> Int {
+        length(in: head, at: 0, strict: false, countsFooter: countsFooter) ?? 0
     }
 }
 

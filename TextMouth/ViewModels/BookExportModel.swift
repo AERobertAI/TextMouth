@@ -849,15 +849,10 @@ final class BookExportModel: ObservableObject, Identifiable {
         }
     }
 
-    /// The format an audiobook's audio is converted to (FMT30): the one chosen
-    /// beside the Audio checkbox; nil while it is copied unchanged.
-    private var audioFormat: AudioExportFormat? {
-        AudioExportFormat(choiceID: conversionID(for: .audio))
-    }
-
     /// Whether an export now converts audio (FMT30), which can take minutes.
     var convertsAudio: Bool {
-        isChecked(.audio) && audioFormat != nil
+        guard isChecked(.audio), case .audio = selectedConversion(for: .audio) else { return false }
+        return true
     }
 
     /// Whether the option of joining tracks shows: the audio is converted, and
@@ -905,66 +900,52 @@ final class BookExportModel: ObservableObject, Identifiable {
         return conversionChoices(for: kind).first { $0.id == id }
     }
 
-    /// The name of the writer `kind`'s text is converted to; nil on Markdown
-    /// and for a kind with no picker, which the checkbox says as it is, and
-    /// for the transcript, whose checkbox names its own conversion
-    /// (`transcriptFormat(for:)`, `transcriptWriter(for:)`).
-    private func conversionName(for kind: BookExportKind) -> String? {
-        if let format = chapterListFormat(for: kind) {
-            return format.name
+    /// The picker's choice before a checked writer takes its current options.
+    /// A missing conversion leaves Markdown, a transcript or audio as offered.
+    private enum SelectedConversion {
+        case text(any TextExportWriter)
+        case captions(TranscriptExportFormat)
+        case chapterList(ChapterListFormat, ChapterListSource)
+        case audio(AudioExportFormat)
+    }
+
+    /// Resolve one ID for the checkbox, its hint and the export. A list always
+    /// uses a format, even when bookmarks have just one and no picker.
+    private func selectedConversion(for kind: BookExportKind) -> SelectedConversion? {
+        let id = conversionID(for: kind)
+        if let source = kind.chapterListSource {
+            let formats = ChapterListFormat.formats(for: source)
+            let format = formats.first { $0.choiceID == id } ?? formats.first
+            return format.map { .chapterList($0, source) }
         }
-        if kind == .audio { return audioFormat?.title }
-        guard kind.convertsText else { return nil }
-        return writer(id: conversionID(for: kind))?.name
-    }
-
-    /// The format an audiobook's headings or bookmarks are written in
-    /// (FMT24, FMT06): the one chosen beside the checkbox, the kind's first
-    /// until another is; nil for every other kind.
-    private func chapterListFormat(for kind: BookExportKind) -> ChapterListFormat? {
-        guard let source = kind.chapterListSource else { return nil }
-        let formats = ChapterListFormat.formats(for: source)
-        return formats.first { $0.choiceID == conversionID(for: kind) } ?? formats.first
-    }
-
-    /// The format of captions the transcript is written in (FMT23): the one
-    /// chosen beside the Transcript checkbox; nil on JSON and Markdown, on a
-    /// text writer, and for every other kind.
-    private func transcriptFormat(for kind: BookExportKind) -> TranscriptExportFormat? {
-        guard kind == .transcript else { return nil }
-        return TranscriptExportFormat(choiceID: conversionID(for: kind))
-    }
-
-    /// The text writer the transcript's text is written by (TODO 3984): the
-    /// one chosen beside the Transcript checkbox; nil on JSON and Markdown,
-    /// on a format of captions, and for every other kind.
-    private func transcriptWriter(for kind: BookExportKind) -> (any TextExportWriter)? {
-        guard kind == .transcript else { return nil }
-        return writer(id: conversionID(for: kind))
+        if kind == .audio { return AudioExportFormat(choiceID: id).map(SelectedConversion.audio) }
+        if kind == .transcript, let format = TranscriptExportFormat(choiceID: id) { return .captions(format) }
+        guard kind.convertsText || kind == .transcript else { return nil }
+        return writer(id: id).map(SelectedConversion.text)
     }
 
     /// The label of `choice`'s checkbox, saying the conversion chosen.
     func label(for choice: BookExportChoice) -> String {
-        let transcriptConversion = transcriptFormat(for: choice.kind)?.name ?? transcriptWriter(for: choice.kind)?.name
-        return choice.label(
-            convertedTo: conversionName(for: choice.kind), transcriptAs: transcriptConversion,
-            isJoined: choice.kind == .audio && audioFormat != nil && joinsTracks
-        )
+        switch selectedConversion(for: choice.kind) {
+        case .audio(let format): choice.label(convertedTo: format.title, isJoined: joinsTracks)
+        case .chapterList(let format, _): choice.label(convertedTo: format.name)
+        case .captions(let format): choice.label(convertedTo: nil, transcriptAs: format.name)
+        case .text(let writer) where choice.kind == .transcript: choice.label(convertedTo: nil, transcriptAs: writer.name)
+        case .text(let writer): choice.label(convertedTo: writer.name)
+        case nil: choice.label
+        }
     }
 
     /// The hint of the checkbox of `kind`, saying the conversion chosen.
     func hint(for kind: BookExportKind) -> String {
-        if let format = transcriptFormat(for: kind) {
-            return BookExportWording.transcriptHint(as: format)
+        switch selectedConversion(for: kind) {
+        case .audio(let format): AudioExportWording.hint(for: format)
+        case .chapterList(let format, let source): BookExportWording.chapterListChoiceHint(for: format, source: source)
+        case .captions(let format): BookExportWording.transcriptHint(as: format)
+        case .text(let writer) where kind == .transcript: BookExportWording.transcriptTextHint(as: writer.name)
+        case .text(let writer): BookExportWording.hint(for: kind, convertedTo: writer.name)
+        case nil: BookExportWording.hint(for: kind)
         }
-        if let format = chapterListFormat(for: kind), let source = kind.chapterListSource {
-            return BookExportWording.chapterListChoiceHint(for: format, source: source)
-        }
-        if let textWriter = transcriptWriter(for: kind) {
-            return BookExportWording.transcriptTextHint(as: textWriter.name)
-        }
-        if kind == .audio, let audioFormat { return AudioExportWording.hint(for: audioFormat) }
-        return BookExportWording.hint(for: kind, convertedTo: conversionName(for: kind))
     }
 
     /// The options view to show under the checkbox of `kind`: spoken audio's
@@ -1023,21 +1004,16 @@ final class BookExportModel: ObservableObject, Identifiable {
     var conversions: [BookExportKind: BookExportConversion] {
         var made: [BookExportKind: BookExportConversion] = [:]
         for kind in checked {
-            if let state = optionsStates[conversionID(for: kind)] {
-                made[kind] = .text(state.conversion())
-            }
-            if let format = transcriptFormat(for: kind) {
-                made[kind] = .timedText(format)
-            }
-            if let format = chapterListFormat(for: kind), let source = kind.chapterListSource {
-                made[kind] = .chapterList(format, of: source)
+            switch selectedConversion(for: kind) {
+            case .text(let writer): made[kind] = optionsStates[writer.id].map { .text($0.conversion()) }
+            case .captions(let format): made[kind] = .timedText(format)
+            case .chapterList(let format, let source): made[kind] = .chapterList(format, of: source)
+            case .audio(let format): made[kind] = .audio(AudioExportConversion(format: format, joinsTracks: joinsTracks))
+            case nil: break
             }
         }
         if isChecked(.spokenAudio), let request = speechRequest {
             made[.spokenAudio] = .speech(request)
-        }
-        if isChecked(.audio), let audioFormat {
-            made[.audio] = .audio(AudioExportConversion(format: audioFormat, joinsTracks: joinsTracks))
         }
         return made
     }

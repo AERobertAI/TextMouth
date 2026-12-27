@@ -145,15 +145,10 @@ package enum RTFSizeHeadings {
         // The beginning stops only once it has `beginningBytes` bytes: any
         // shorter is the whole text already.
         let isWhole = beginning.utf8.count < beginningBytes
-        let beginningLabel = collapsedLabel(of: beginning)
+        let beginningLabel = beginning.whitespaceCollapsed
         if !isWhole, beginningLabel.count > longestHeading { return false }
-        let label = isWhole ? beginningLabel : collapsedLabel(of: paragraph.plainText)
+        let label = isWhole ? beginningLabel : paragraph.plainText.whitespaceCollapsed
         guard !label.isEmpty, label.count <= longestHeading else { return false }
         return !(label.count == 1 && label.first?.isLetter == true)
-    }
-
-    /// `text`'s words, split at white space and joined by single spaces.
-    private static func collapsedLabel(of text: String) -> String {
-        text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 }

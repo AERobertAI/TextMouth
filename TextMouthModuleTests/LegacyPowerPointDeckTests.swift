@@ -47,11 +47,12 @@ final class LegacyPowerPointDeckTests: XCTestCase {
     /// two refusals, and in no more than
     /// `LegacyOfficeTestLimits.mostSecondsForOneRead`: the contract for any file.
     private func assertSurvives(_ data: Data, _ message: String, file: StaticString = #filePath, line: UInt = #line) {
-        let start = Date()
-        do { _ = try LegacyPowerPointDeck.read(data) } catch {
-            XCTAssertTrue(error is OLEDamage || error is PasswordProtectedDocument, "\(message): \(error)", file: file, line: line)
+        let (_, elapsed) = ThreadCPUClock.measure {
+            do { _ = try LegacyPowerPointDeck.read(data) } catch {
+                XCTAssertTrue(error is OLEDamage || error is PasswordProtectedDocument, "\(message): \(error)", file: file, line: line)
+            }
         }
-        XCTAssertLessThan(Date().timeIntervalSince(start), LegacyOfficeTestLimits.mostSecondsForOneRead, message, file: file, line: line)
+        XCTAssertLessThan(elapsed, LegacyOfficeTestLimits.mostSecondsForOneRead, message, file: file, line: line)
     }
 
     /// Asserts that reading `data` ends with `OLEDamage`.

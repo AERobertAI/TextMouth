@@ -46,7 +46,7 @@ final class ReadingTextCacheTests: XCTestCase {
         let chapters = [
             Chapter(title: "One", text: "😀😀 one two three", pages: [
                 PageBreak(label: "xii", characterOffset: 0),
-                PageBreak(label: "13", characterOffset: 9),
+                PageBreak(label: "13", characterOffset: 9, printLabel: "a7"),
             ]),
             Chapter(title: "Two", text: "Four five.", pages: [
                 PageBreak(label: "A-3", chapterIndex: 1, characterOffset: 5),
@@ -59,6 +59,7 @@ final class ReadingTextCacheTests: XCTestCase {
         let read = try XCTUnwrap(found(cache.chapters(for: book, key: key)))
         XCTAssertEqual(read.map(\.pages), chapters.map(\.pages))
         XCTAssertEqual(read.first?.pages.last?.characterOffset, 9)
+        XCTAssertEqual(read.first?.pages.last?.printLabel, "a7")
     }
 
     /// Pictures kept are read back exactly: where each one's words stand,
@@ -83,7 +84,7 @@ final class ReadingTextCacheTests: XCTestCase {
 
         let read = try XCTUnwrap(found(cache.chapters(for: book, key: key)))
         XCTAssertEqual(read.map(\.pictures), chapters.map(\.pictures))
-        XCTAssertEqual(ReadingTextCache.formatVersion, 3)
+        XCTAssertEqual(ReadingTextCache.formatVersion, 4)
     }
 
     /// A book is read back as often as it is asked for, and each store

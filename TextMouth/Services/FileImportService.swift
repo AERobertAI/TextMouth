@@ -1704,7 +1704,16 @@ enum FileImportService {
             // is read, so no copy of its text or headings is written
             // (FR41). The person is asked for the password afterwards, and
             // may leave it locked (Import Locked).
-            if ProtectionDetector.scheme(ofFileAt: stagedFile, format: format) != nil {
+            if let scheme = ProtectionDetector.scheme(ofFileAt: stagedFile, format: format) {
+                // An unlocked copy contains only the counted entries. Check
+                // here, since a locked import skips the book's ordinary reader
+                // and an older copy must still open as far as it goes.
+                if scheme == .zip {
+                    guard try ZipCentralDirectory.records(
+                        ofFileAt: stagedFile, checkingCancellation: ImportCancellation.throwIfCancelled, listingFollows: false,
+                        onUncounted: { throw FileImportError.unreadableArchive }
+                    ) != nil else { throw FileImportError.unreadableArchive }
+                }
                 return try publishLockedBook(staged, from: staging, run: &run)
             }
             // The one import that guesses (FMT16): a file the user chose, whose
@@ -3680,8 +3689,7 @@ enum FileImportService {
             let chapterNaming = try nameChapters(
                 of: &conversion, audioDirectory: audioDirectory, by: chapterNames, run: &run, in: staging.directory
             )
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            let encoder = StoredJSON.encoder([.prettyPrinted, .sortedKeys])
             try encoder.encode(conversion.manifest).write(to: audioDirectory.appendingPathComponent("manifest.json"))
 
             let staged = stagedAudioBook(

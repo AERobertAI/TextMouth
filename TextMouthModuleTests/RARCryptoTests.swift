@@ -36,6 +36,12 @@ final class RARCryptoTests: XCTestCase {
         let first = try RARCrypto.decryptCBC(encrypted.prefix(16), key: key, iv: iv)
         let second = try RARCrypto.decryptCBC(encrypted.suffix(16), key: key, iv: Array(encrypted.prefix(16)))
         XCTAssertEqual(first + second, plain)
+        // An incomplete block waits for the next piece, even across a
+        // volume boundary. The following block must use the first as IV.
+        var chain = ArchiveCBC(key: key, iv: iv)
+        XCTAssertEqual(try chain.decrypt(Array(encrypted.prefix(5))), [])
+        XCTAssertEqual(try chain.decrypt(Array(encrypted.dropFirst(5).prefix(16))), first)
+        XCTAssertEqual(try chain.decrypt(Array(encrypted.dropFirst(21))), second)
         // Bytes past the last whole block are dropped.
         XCTAssertEqual(try RARCrypto.decryptCBC(encrypted.prefix(21), key: key, iv: iv), Array(plain.prefix(16)))
         XCTAssertEqual(try RARCrypto.decryptCBC(encrypted.prefix(15), key: key, iv: iv), [])
