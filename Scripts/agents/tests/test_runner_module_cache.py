@@ -197,6 +197,17 @@ class PrepareTests(CacheTestCase):
 class EmptyingTests(CacheTestCase):
     """Emptying removes the named folders inside the derived-data folder and nothing outside it."""
 
+    def test_the_volume_decides_if_two_spellings_of_the_build_folder_are_the_same(self):
+        """A case change can put new reports in the very folder a retry removes."""
+        root = self.folder / "work"
+        self.derived.mkdir(parents=True)
+        alternate = self.derived.with_name(self.derived.name.swapcase())
+        alternate.mkdir(exist_ok=True)
+        expected = None if alternate.samefile(self.derived) else self.derived
+        with mock.patch("builtins.print"):
+            actual = cache.build_path(root, self.derived.relative_to(root), alternate / "reports")
+        self.assertEqual(actual, expected)
+
     def test_preparing_a_build_never_empties_or_stamps_through_a_link(self):
         """The first stamp check happens before the retry can refuse the linked folder."""
         self.fill_caches()

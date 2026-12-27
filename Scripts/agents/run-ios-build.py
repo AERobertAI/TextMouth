@@ -488,13 +488,12 @@ def main(argv):
     out = (ROOT / args.out).resolve()
     # Only the device subfolder can be cleared by a size-only job.
     folder = Path(args.derived_data) / DEVICE_FOLDER if args.size_only else args.derived_data
-    derived = runner_module_cache.build_path(ROOT, folder, out)
-    if derived is None:
-        return 2
     try:
-        out.mkdir(parents=True, exist_ok=True)
+        derived = runner_module_cache.build_path(ROOT, folder, out)
     except OSError as error:
         print(f"run-ios-build: cannot make {out}: {error}", file=sys.stderr)
+        return 2
+    if derived is None:
         return 2
     if args.size_only:
         return run_size_only(out, args, derived)

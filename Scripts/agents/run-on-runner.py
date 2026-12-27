@@ -586,7 +586,6 @@ def main(argv):
     derived = runner_module_cache.build_path(ROOT, "build/remote-DerivedData", out)
     if derived is None:
         return 2
-    out.mkdir(parents=True, exist_ok=True)
     try:
         request = read_request(ROOT / args.request)
     except (OSError, ValueError) as error:

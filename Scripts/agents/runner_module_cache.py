@@ -206,10 +206,16 @@ def describe(derived, modulemap_time):
 
 
 def build_path(root, folder, out):
-    """Keep the resolved output path outside any folder a clean retry could remove."""
+    """Prepare the reports folder and return the build path only when a retry cannot erase it."""
     # Resolve only the checkout. Links below it must stay visible to checkout_folder.
     derived = Path(root).resolve() / folder
-    if out.is_relative_to(derived):
+    overlap = out.is_relative_to(derived)
+    if not overlap:
+        # Creating the reports folder can also create the build folder under another spelling.
+        # Ask this volume whether they overlap, even when only case or Unicode normalization differs.
+        out.mkdir(parents=True, exist_ok=True)
+        overlap = derived.is_dir() and any(derived.samefile(path) for path in (out, *out.parents))
+    if overlap:
         print(f"--out must be outside the derived-data folder {derived}", file=sys.stderr)
         return None
     return derived
