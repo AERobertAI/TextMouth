@@ -42,7 +42,8 @@ The rest of the audio import is in [Imports: audio](imports-audio.md).
   For a late Matroska track, `FFmpegReport` subtracts its start from the segment end, Lavf's end tag and chapter times.
   A track length that already measures the sound stays as given.
   The session asks for picture packets only when decoding ASF, FLV or a Matroska file with no sound track length.
-  It uses only their timestamps. In MPEG-4, 3GP and AVI the demuxer can skip the picture data.
+  It uses only their timestamps.
+  In MPEG-4, 3GP and AVI the demuxer can skip the picture data.
   When only the picture reaches the stated end of a film with no separate sound length, `FFmpegReport.lengthToCheck` holds the conversion to the span of the sound packets.
   If both tracks stop early, the [usual length check](imports-audio.md#what-watches-a-conversion) still applies.
   The file is opened by the session itself (`tmff_open_regular_file`), a regular file only, and FFmpeg reads it through the session's own callbacks, with no FFmpeg protocol built and the demuxer named from FFmpegContainer.demuxer.

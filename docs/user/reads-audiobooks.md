@@ -215,10 +215,10 @@ Not yet checked:
   For several files it says "Part of 2 files, “a.wma” and “b.wma”, could not be decoded and is kept as silence."
   Damage inside a piece that the decoder took leaves no silence, and it then says "Part of “Lecture.wma” could not be decoded."
   It says so, too, when the converted recording it accepts is more than 0.2 seconds short of the stated length of the sound.
+  When it gives that warning, TextMouth keeps [the original](adding-books.md#the-original-file-after-an-import) where it is the only copy of that sound.
   An estimate from the file's size gives no such warning.
-  If the picture continues to the end of a film after its sound stops, TextMouth checks the recording against the sound alone.
+  In a film that gives only the length of the picture, TextMouth checks the recording against the sound alone if the picture continues to the end.
   When a Matroska recording starts late, its book and its chapter times start with the sound.
-  Either way TextMouth keeps [the original](adding-books.md#the-original-file-after-an-import) where it is the only copy of that sound.
 - A file with a piece of sound too large for TextMouth to decode, as no good file has, is refused with "TextMouth can't convert “NAME”: part of its sound is in one piece too large to decode."
 - For a file with no length the converter can use, it allows up to 50 times the file's size, or 64 MB if that is more.
   Before it starts, it checks for that much free space and 512 MB more.
