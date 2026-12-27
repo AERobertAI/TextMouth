@@ -54,6 +54,29 @@ final class LineEndTests: XCTestCase {
 
     // MARK: - The Rule
 
+    /// A chapter line is a place to move to, even with no blank lines
+    /// around it. No letter or space of the label changes in the cache.
+    func testNumberedChapterLinesInChineseJapaneseAndKorean() throws {
+        let labels = ["第一章", "第十二章　帰り道", "第３話", "第20话：车站", "제1장", "제 2 장 도착", "제삼장", "第4章: Stop"]
+        let source = labels.map { "\($0)\n本文。" }.joined(separator: "\n")
+        let direct = try XCTUnwrap(PlainTextParser.parse(text: source).chapters.first)
+        XCTAssertEqual(direct.headings.map(\.text), labels)
+        XCTAssertTrue(direct.headings.allSatisfy { $0.level == 2 })
+        let cached = try MarkdownDocParser.parseChapter(markdown: PlainTextParser.markdown(text: source))
+        XCTAssertEqual(cached.text, direct.text)
+        XCTAssertEqual(cached.headings, direct.headings)
+    }
+
+    /// A mention inside a sentence, an ordinary short line, or a word
+    /// between the markers cannot bring back B198. Explicit levels win.
+    func testAnOrdinalInProseIsNotAChapterLine() {
+        let prose = ["读第一章。", "第一章里说过。", "第三話の続きです。", "第章", "第十天", "제3장에서는", "제작장", "제장"]
+        let source = (prose + ["제1장 " + String(repeating: "가", count: 80), "第一章", "==="]).joined(separator: "\n")
+        let headings = PlainTextParser.parse(text: source).chapters.flatMap(\.headings)
+        XCTAssertEqual(headings.map(\.text), ["第一章"])
+        XCTAssertEqual(headings.map(\.level), [1])
+    }
+
     /// Nine characters and fewer are a line its writer ended, ten and more
     /// one that a page's width did.
     func testAShortLineKeepsItsSpace() {

@@ -370,10 +370,8 @@ package enum PlainTextParser {
         var isUnderlined: Bool
     }
 
-    /// Apply the heading heuristics to one trimmed line. The rules and their
-    /// order are the plain-text heading detection TextMouth has always used,
-    /// so existing books keep the same headings, but for the lines without
-    /// capitals that rule 3 took for some (`isMostlyCapitals(_:)`).
+    /// Apply the heading heuristics to one trimmed line. Explicit heading
+    /// levels take precedence over a numbered chapter or a line of capitals.
     private static func heading(at index: Int, in lines: [String], underlines: Set<Int>) -> HeadingLine? {
         let line = lines[index]
 
@@ -397,7 +395,13 @@ package enum PlainTextParser {
             return HeadingLine(level: level, label: line, isUnderlined: true)
         }
 
-        // 3. Short all-caps lines, likely section headers. A line holding an
+        // 3. A short chapter line, even if its title uses lowercase letters.
+        if (line.hasPrefix("第") || line.hasPrefix("제")), line.prefix(81).count <= 80,
+           hasNumberedChapter(in: line) {
+            return HeadingLine(level: 2, label: line, isUnderlined: false)
+        }
+
+        // 4. Short all-caps lines, likely section headers. A line holding an
         // ASCII small letter never is one, so most prose is turned away
         // here, before its Characters are counted and an uppercase copy is
         // made (PERF23). Uppercasing maps each scalar on its own, and no
@@ -415,6 +419,20 @@ package enum PlainTextParser {
         }
 
         return nil
+    }
+
+    /// The number of a Chinese or Japanese chapter or episode, or of a
+    /// Korean chapter (FU96). A title needs a separator: in 第三章里 or
+    /// 제3장에서는 the chapter reference is part of a sentence.
+    ///
+    /// Plain-text caches keep each line. The same check can therefore
+    /// spare a book without these lines a reread. There an ASCII colon
+    /// or dash is escaped, and a page marker may follow the final word.
+    @Sendable package static func hasNumberedChapter(in text: String) -> Bool {
+        let han = #"第[\t\p{Zs}]*[\d〇零一二三四五六七八九十百千万萬两兩壱弐参壹贰貳叁參肆伍陆陸柒捌玖拾佰仟]+[\t\p{Zs}]*[章話话]"#
+        let korean = #"제[\t\p{Zs}]*[\d영공일이삼사오육륙칠팔구십백천만]+[\t\p{Zs}]*장"#
+        let end = #"(?=$|[\t\p{Zs}:：—–-]|\\[:-]|<!-- page:)"#
+        return text.range(of: "(?m)^(?:" + han + "|" + korean + ")" + end, options: .regularExpression) != nil
     }
 
     /// Whether `line` holds at least three capitals, and more of them than of

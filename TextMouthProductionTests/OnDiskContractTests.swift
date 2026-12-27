@@ -830,7 +830,8 @@ final class OnDiskContractTests: XCTestCase {
                     // Plain text went to 1.0.1 with the text decoder's steps for unmarked Unicode, and to
                     // 1.1.0 (December 22, 2026) when a line in a script without capitals stopped being a
                     // heading (B198) and a text with a paragraph on each line got its paragraphs (B210).
-                    "txt": "1.1.0",
+                    // 1.1.1 recognizes numbered Chinese, Japanese and Korean chapter lines (FU96).
+                    "txt": "1.1.1",
                     // DAISY was at 1.0.1: a page with no words is labelled by its place in the
                     // whole book, not in its DTBook file.
                     "daisy": "1.0.4",

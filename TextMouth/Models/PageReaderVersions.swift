@@ -336,8 +336,10 @@ enum PageReaderVersions {
             // speech, begins a paragraph (B198); and so does every line of a
             // text with a paragraph on each (B210). Every plain text book is
             // read again once more, one without such lines byte for byte as
-            // before.
-            return "1.1.0"
+            // before. At 1.1.1 the chapter numbers of Chinese, Japanese
+            // and Korean books give them headings (FU96). Only a text
+            // holding one of these lines needs a new reading.
+            return "1.1.1"
         case .mobi:
             // A Kindle book of the MOBI family has pages when it is in KF8
             // (FMT48): that format keeps the page-break elements of the EPUB
@@ -499,6 +501,7 @@ enum PageReaderVersions {
     /// again: only its stamp is raised
     /// (`LibraryViewModel.pageUpgradeCheck(of:access:)`).
     private static let toldByText: [BookFormat: (before: String, now: String)] = [
+        .txt: ("1.1.0", "1.1.1"),
         .epub: ("1.0.4", "1.0.6"), .html: ("1.0.6", "1.0.8"), .mobi: ("1.1.3", "1.1.5"), .daisy: ("1.0.2", "1.0.4"),
         .docx: ("1.6.0", "1.6.1"), .doc: ("1.4.0", "1.4.1"), .wordml: ("1.4.0", "1.4.1"),
         .rtf: ("1.4.0", "1.4.1"), .rtfd: ("1.5.0", "1.5.1"), .odt: ("1.3.0", "1.3.1"),
@@ -551,6 +554,7 @@ enum PageReaderVersions {
             return { wordTextMayChange($0) || PictureMarkdown.hasLocalizedOfficeNote(in: $0) }
         }
         guard previous == reader.before else { return nil }
+        if book.format == .txt { return PlainTextParser.hasNumberedChapter }
         // A table row is an ordinary paragraph. Slide and sheet headings
         // can have numbers too, but they never come from cells.
         if sheetReaders.contains(book.format) {

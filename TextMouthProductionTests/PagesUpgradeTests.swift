@@ -54,6 +54,19 @@ final class PagesUpgradeTests: XCTestCase {
         }
     }
 
+    /// Plain text 1.1.0 kept every source line. An already marked heading
+    /// needs no work, while even a colon escaped by the cache can start a title.
+    func testOnlyUnmarkedNumberedChaptersNeedThePlainTextFile() throws {
+        let book = Book(title: "Ferry", format: .txt, filePath: "/Users/reader/Ferry.txt", md5Hash: "m", pageReaderVersion: "1.1.0")
+        let change = try XCTUnwrap(PageReaderVersions.changeToldByText(of: book))
+        for text in ["第一章", "前文\n第2話\n本文", "제 3 장", "第4章\\: Stop", "第一章<!-- page: 2 -->"] {
+            XCTAssertTrue(change(text), text)
+        }
+        for text in ["Books", "## 第一章", "前文\n第一章里说过。", "제2장에서는", "下一章"] {
+            XCTAssertFalse(change(text), text)
+        }
+    }
+
     /// Only a bullet in a legacy PowerPoint file might stand for a number.
     func testLegacyPowerPointNumbersOnlyRevisitDecksWithBullets() throws {
         for ext in ["ppt", "PPS", "pot", "odp"] {

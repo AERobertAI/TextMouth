@@ -105,7 +105,8 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
   EPUB is at "1.0.6" and HTML at "1.0.8".
   HTML was split from EPUB at 1.0.4: the text decoder then began to read unmarked UTF-16 and UTF-32 in every script, and an HTML file that declares ISO-2022-JP, unless the book recorded its encoding (TextFileDecoder.unmarkedUnicode(in:latinOnly:) and Evidence).
   That changes the text of HTML books and of no EPUB.
-  [Braille](imports-braille.md#the-reader-version) is at "1.6.0", pictures, comics, plain text and PDF at "1.1.0", DAISY at "1.0.4", and KFX at "1.0.0".
+  [Braille](imports-braille.md#the-reader-version) is at "1.6.0", pictures, comics and PDF at "1.1.0", DAISY at "1.0.4", and KFX at "1.0.0".
+  Plain text at "1.1.1" reads a "1.1.0" book again only if a line could be a numbered Chinese, Japanese or Korean chapter heading (`PlainTextParser.hasNumberedChapter(in:)`).
   DOCX is at "1.6.1", RTFD at "1.5.1", RTF, DOC and WordML at "1.4.1" and ODT at "1.3.1".
   Only a picture description ending in a known localized Office note needs the source for that change, also in slide decks and iWork books (FU118).
   Slide decks at "1.1.1" gain automatic numbers in PowerPoint 2000 lists (FU127).
