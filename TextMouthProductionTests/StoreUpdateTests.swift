@@ -46,12 +46,12 @@ final class StoreUpdateTests: XCTestCase {
     }
 
     /// Backs a book up from the first device and fetches it whole onto the second, which then
-    /// reads its own text from it, as each device does.
-    private func makeWorld() async throws -> World {
+    /// reads its own text from it, as each device does. The book's own file is called `source`.
+    private func makeWorld(source: String = Name.book) async throws -> World {
         let sandbox = try makeSandboxDirectory("store-update")
         let first = sandbox.appendingPathComponent("First.tmb", isDirectory: true)
         try FileManager.default.createDirectory(at: first, withIntermediateDirectories: true)
-        try write("The book, as it was first imported.", as: Name.book, in: first)
+        try write("The book, as it was first imported.", as: source, in: first)
         try write("{\"title\":\"First\"}", as: Name.record, in: first)
         try write("The first device's reading of the book.", as: Name.text, in: first)
         try write("{\"index\":1}", as: Name.index, in: first)
@@ -60,7 +60,7 @@ final class StoreUpdateTests: XCTestCase {
         let folder = SyncFolder(root: drive.root, access: drive)
         let storeID = UUID()
         let backup = StoreBackup(folder: folder, storeID: storeID, staging: sandbox.appendingPathComponent("StagingFirst"))
-        let result = try backup.back(up: first, bookID: bookID)
+        let result = try backup.back(up: first, bookID: bookID, source: source)
 
         let second = sandbox.appendingPathComponent("Second.tmb", isDirectory: true)
         try FileManager.default.createDirectory(at: second, withIntermediateDirectories: true)
@@ -1746,52 +1746,64 @@ final class StoreUpdateTests: XCTestCase {
     /// version, recorded before the new copy's backup, is taken first, as the
     /// backup's scan does it; the old file must not become the book again,
     /// as an entry away would make it, and the two changes go up together
-    /// (FU76).
+    /// (FU76). Only one device changed the book's file, so neither keeps the
+    /// old one as a copy and speaks of two, whatever an earlier TextMouth
+    /// called it (FU80).
     func testAReplacedRemovedDownloadStaysTheBookThroughAnotherDevicesVersion() async throws {
-        let world = try await makeWorld()
-        let manager = FileManager.default
-        // The first device removes its download: the pointer marks the book's file away, and the file goes.
-        var removed = try XCTUnwrap(StoreFetch.pointer(in: world.first))
-        let index = try XCTUnwrap(removed.files.firstIndex { $0.path == Name.book })
-        removed.files[index].onThisDevice = false
-        try StoreFetch.write(removed, in: world.first)
-        try manager.removeItem(at: world.first.appendingPathComponent(Name.book))
+        for old in [Name.book, "content.md.edited-notes.txt"] {
+            let world = try await makeWorld(source: old)
+            let manager = FileManager.default
+            // The first device removes its download: the pointer marks the book's file away, and the file goes.
+            var removed = try XCTUnwrap(StoreFetch.pointer(in: world.first))
+            let index = try XCTUnwrap(removed.files.firstIndex { $0.path == old })
+            removed.files[index].onThisDevice = false
+            try StoreFetch.write(removed, in: world.first)
+            try manager.removeItem(at: world.first.appendingPathComponent(old))
 
-        // The second device describes the pictures again, and its version is recorded first.
-        let described = "{\"pictures\":2,\"described\":\"a ferry at noon\"}"
-        try write(described, as: Name.descriptions, in: world.second)
-        let theirs = try world.secondBackup.back(up: world.second, bookID: bookID)
-        try world.secondBackup.markUploaded(package: world.second, bookID: bookID, result: theirs)
-        XCTAssertNotEqual(theirs.manifestName, world.manifest)
+            // The second device describes the pictures again, and its version is recorded first.
+            let described = "{\"pictures\":2,\"described\":\"a ferry at noon\"}"
+            try write(described, as: Name.descriptions, in: world.second)
+            let theirs = try world.secondBackup.back(up: world.second, bookID: bookID)
+            try world.secondBackup.markUploaded(package: world.second, bookID: bookID, result: theirs)
+            XCTAssertNotEqual(theirs.manifestName, world.manifest)
 
-        // The first device's new copy: its file under another name, and its own record.
-        let sandbox = try makeSandboxDirectory("store-update-replaced-removed")
-        let replacement = sandbox.appendingPathComponent("Replacement.tmb", isDirectory: true)
-        try manager.createDirectory(at: replacement, withIntermediateDirectories: true)
-        let page = "The page, loaded again from its address."
-        try write(page, as: "page.html", in: replacement)
-        try write("{\"title\":\"First\"}", as: Name.record, in: replacement)
-        try handOn(StoreFetch.pointer(in: world.first), to: replacement)
+            // The first device's new copy: its file under another name, and its own record.
+            let sandbox = try makeSandboxDirectory("store-update-replaced-removed")
+            let replacement = sandbox.appendingPathComponent("Replacement.tmb", isDirectory: true)
+            try manager.createDirectory(at: replacement, withIntermediateDirectories: true)
+            let page = "The page, loaded again from its address."
+            try write(page, as: "page.html", in: replacement)
+            try write("{\"title\":\"First\"}", as: Name.record, in: replacement)
+            try handOn(StoreFetch.pointer(in: world.first), to: replacement)
 
-        // The first device takes the second's version before its own backup.
-        let first = StoreFetch(folder: world.backup.folder, storeID: world.storeID, staging: sandbox.appendingPathComponent("Staging"))
-        let outcome = try await first.update(package: replacement, to: theirs.manifestName, takesDerivedText: false)
-        XCTAssertFalse(outcome.changedContent, "the row would name the old file again")
-        XCTAssertFalse(StoreFetch.isMissingFiles(replacement), "the new copy is whole, never In Cloud")
-        XCTAssertEqual(text(of: "page.html", in: replacement), page)
-        XCTAssertEqual(text(of: Name.descriptions, in: replacement), described)
+            // The first device takes the second's version before its own backup.
+            let first = StoreFetch(folder: world.backup.folder, storeID: world.storeID, staging: sandbox.appendingPathComponent("Staging"))
+            let outcome = try await first.update(package: replacement, to: theirs.manifestName, takesDerivedText: false)
+            XCTAssertFalse(outcome.changedContent, "the row would name the old file again")
+            XCTAssertFalse(outcome.keptBothFiles, "only this device changed the book's file: \(old)")
+            XCTAssertEqual(try keptFiles(in: replacement), [], old)
+            XCTAssertFalse(StoreFetch.isMissingFiles(replacement), "the new copy is whole, never In Cloud")
+            XCTAssertEqual(text(of: "page.html", in: replacement), page)
+            XCTAssertEqual(text(of: Name.descriptions, in: replacement), described)
 
-        // Its backup then sends the new copy with the second device's descriptions as the next version.
-        XCTAssertTrue(hasChange(replacement, world, recorded: theirs.manifestName, held: theirs.manifestName))
-        let next = try world.backup.back(up: replacement, bookID: bookID)
-        XCTAssertEqual(next.manifest.files.filter { $0.role == "content" }.map(\.path), ["page.html"])
-        let descriptions = try XCTUnwrap(next.manifest.files.first { $0.path == Name.descriptions })
-        XCTAssertEqual(descriptions.sha256, try FileDigest.sha256(of: world.second.appendingPathComponent(Name.descriptions)))
-        let theirsAfter = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
-        XCTAssertEqual(theirsAfter.contentPath, "page.html")
-        XCTAssertEqual(text(of: "page.html", in: world.second), page)
-        XCTAssertNil(text(of: Name.book, in: world.second))
-        XCTAssertEqual(text(of: Name.descriptions, in: world.second), described)
+            // Its backup then sends the new copy with the second device's descriptions as the next version.
+            XCTAssertTrue(hasChange(replacement, world, recorded: theirs.manifestName, held: theirs.manifestName))
+            let next = try world.backup.back(up: replacement, bookID: bookID)
+            XCTAssertEqual(next.manifest.files.filter { $0.role == "content" }.map(\.path), ["page.html"])
+            XCTAssertNil(next.manifest.madeWithout, "the new copy was made with the version that came in: \(old)")
+            let descriptions = try XCTUnwrap(next.manifest.files.first { $0.path == Name.descriptions })
+            XCTAssertEqual(descriptions.sha256, try FileDigest.sha256(of: world.second.appendingPathComponent(Name.descriptions)))
+            try world.backup.markUploaded(package: replacement, bookID: bookID, result: next)
+            XCTAssertEqual(look(replacement, world, recorded: next.manifestName, held: next.manifestName), .unchanged, old)
+            let theirsAfter = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
+            XCTAssertEqual(theirsAfter.contentPath, "page.html")
+            XCTAssertFalse(theirsAfter.keptBothFiles, old)
+            XCTAssertEqual(try keptFiles(in: world.second), [], old)
+            XCTAssertEqual(text(of: "page.html", in: world.second), page)
+            // A file with a reserved name is deleted for no other device (B135).
+            XCTAssertEqual(text(of: old, in: world.second) == nil, old == Name.book)
+            XCTAssertEqual(text(of: Name.descriptions, in: world.second), described)
+        }
     }
 
     /// Another device's version can come in before a replaced book's first backup. A new file with the old one's name,
