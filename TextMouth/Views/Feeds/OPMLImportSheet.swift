@@ -152,7 +152,7 @@ final class OPMLImportModel: ObservableObject, Identifiable {
     @discardableResult
     func start() -> Task<Void, Never>? {
         guard work == nil, summary == nil else { return nil }
-        let choice = FeedFolderChoice.newFolder(inParentPath: parentPath)
+        let parent = parentPath
         let work = Task {
             var summary = OPMLImportSummary()
             for (index, subscription) in subscriptions.enumerated() {
@@ -169,6 +169,9 @@ final class OPMLImportModel: ObservableObject, Identifiable {
                     }
                     continue
                 }
+                // Resolve the groups only when a new feed is ready to
+                // subscribe, after discovery, redirects and duplicate checks.
+                let choice = FeedFolderChoice.newFolder(inParentPath: parent, groups: subscription.folders)
                 await subscribe(subscription, into: choice, recordingIn: &summary)
             }
             progress = nil

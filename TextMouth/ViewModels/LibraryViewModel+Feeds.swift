@@ -388,23 +388,49 @@ extension LibraryViewModel: FeedLibraryHost {
     /// while a folder of that name is there already.
     /// - Throws: `FeedFolderError` when the parent folder is gone, or no
     ///   folder could be made there.
-    func makeFeedFolder(named title: String, inParentPath parentPath: String) throws(FeedFolderError) -> UUID {
+    func makeFeedFolder(
+        named title: String, inParentPath parentPath: String, groups: [String] = []
+    ) throws(FeedFolderError) -> UUID {
         // A parent path naming no folder would leave the new folder outside
         // the library's tree.
         guard parentPath.isEmpty || library.existingFolder(equivalentTo: parentPath) != nil else {
             throw FeedFolderError(message: FeedFolderNaming.parentMissingMessage)
         }
-        let base = FeedFolderNaming.baseName(for: title)
+        // Plan the whole path in a copy. No empty OPML groups are
+        // published if the feed's own folder cannot be made.
+        let names = FeedFolderNaming.names(for: title, groups: groups, in: parentPath)
+        var proposed = library
+        var parent = parentPath
+        for name in names.groups {
+            parent = try feedFolder(named: name, under: parent, in: &proposed, isGroup: true).fullPath
+        }
+        let folder = try feedFolder(named: names.leaf, under: parent, in: &proposed, isGroup: false)
+        do {
+            try publishFolder(folder, in: proposed)
+        } catch {
+            throw FeedFolderError(message: error.outcome.failureMessage ?? FeedFolderNaming.notMadeMessage)
+        }
+        return folder.id
+    }
+
+    /// Share an existing group at this path, using the volume's spelling
+    /// rules. A feed's own folder is always private, even after Unsubscribe.
+    /// Skip occupied names just as Add Feed does.
+    private func feedFolder(
+        named name: String, under parent: String, in proposed: inout Library, isGroup: Bool
+    ) throws(FeedFolderError) -> BookFolder {
+        let base = FeedFolderNaming.baseName(for: name)
         for name in FeedFolderNaming.candidates(for: base) {
             do {
-                return try createFolderReturningFolder(name: name, parentPath: parentPath).id
+                return try proposed.createFolderThrowing(name: name, parentPath: parent)
             } catch {
-                switch error {
-                case .refused(.nameInUse):
-                    // Taken: try the next name.
-                    continue
-                default:
-                    throw FeedFolderError(message: error.outcome.failureMessage ?? FeedFolderNaming.notMadeMessage)
+                guard case .nameInUse(_, let path) = error else {
+                    let outcome = FolderCreationFailure.refused(error).outcome
+                    throw FeedFolderError(message: outcome.failureMessage ?? FeedFolderNaming.notMadeMessage)
+                }
+                if isGroup, let existing = proposed.folders.first(where: { $0.fullPath == path }),
+                   !feeds.store.records.values.contains(where: { $0.feed.folderID == existing.id }) {
+                    return existing
                 }
             }
         }
@@ -474,6 +500,21 @@ enum FeedFolderNaming {
     static let maximumLength = 80
     /// How many numbered names are tried before giving up: " 2" to " 99".
     static let maximumNumber = 99
+
+    /// Reserve the last level for the feed. Join excess OPML names on the
+    /// deepest available group, or on the feed itself when the listener
+    /// chose a parent just one level above the library's limit.
+    static func names(for title: String, groups: [String], in parentPath: String) -> (groups: [String], leaf: String) {
+        let room = BookFolder.maxDepth - FolderSubtree.components(of: parentPath).count - 1
+        guard !groups.isEmpty, groups.count > room else { return (groups, title) }
+        let separator = " – " // l10n: no (separator in a folder name kept on disk)
+        guard room > 0 else {
+            return ([], title + separator + groups.joined(separator: separator))
+        }
+        var kept = Array(groups.prefix(room - 1))
+        kept.append(groups.dropFirst(room - 1).joined(separator: separator))
+        return (kept, title)
+    }
 
     /// What a new subscription's folder is called, before any number: the
     /// feed's title as a folder name may hold it (`BookFolder.normalizedName`,

@@ -193,9 +193,10 @@ protocol FeedLibraryHost: AnyObject {
     /// Makes a new library folder for a feed titled `title`, inside the
     /// folder at `parentPath` ("" for the library's top level), named after
     /// the feed, with " 2", " 3", and so on added when that name is taken
-    /// there, and returns its ID.
+    /// there, and returns its ID. An OPML subscription first makes or
+    /// shares the named groups inside the chosen parent.
     /// - Throws: `FeedFolderError`, saying why no folder could be made.
-    func makeFeedFolder(named title: String, inParentPath parentPath: String) throws(FeedFolderError) -> UUID
+    func makeFeedFolder(named title: String, inParentPath parentPath: String, groups: [String]) throws(FeedFolderError) -> UUID
     /// Every row of the feed `feedID` the library holds, each once (FR14):
     /// its downloads among the books, then the rows kept on its shelf after
     /// their downloads went.
@@ -269,9 +270,9 @@ enum FeedFolderChoice: Equatable, Sendable {
     /// A new folder of the feed's own, named after the feed once it has been
     /// read, made inside the library folder at this path ("" for the
     /// library's top level): the listener's choice of October 4, "a new
-    /// feed's folder goes anywhere". Nothing is made unless the subscription
-    /// succeeds.
-    case newFolder(inParentPath: String)
+    /// feed's folder goes anywhere". An OPML file can group the feeds
+    /// inside that parent. Nothing is made unless the subscription succeeds.
+    case newFolder(inParentPath: String, groups: [String] = [])
 }
 
 /// How subscribing to an address ended (FR03).
@@ -833,9 +834,9 @@ final class FeedCenter: ObservableObject {
             // The folder may have gone while the feed was fetched.
             guard library.feedFolderPath(forFolderID: folderID) != nil else { throw FeedSubscribeError.folderMissing }
             return folderID
-        case .newFolder(let parentPath):
+        case .newFolder(let parentPath, let groups):
             do {
-                return try library.makeFeedFolder(named: feed.title, inParentPath: parentPath)
+                return try library.makeFeedFolder(named: feed.title, inParentPath: parentPath, groups: groups)
             } catch {
                 throw FeedSubscribeError.folderNotMade(error)
             }

@@ -211,6 +211,110 @@ final class FeedUIOPMLTests: XCTestCase {
 
     // MARK: - Importing
 
+    /// Real library folders carry the grouping. Two spellings of Café
+    /// share an existing folder, Articles under another parent stays
+    /// separate, and the first occurrence of a feed wins.
+    func testImportKeepsTheGroupsUnderTheChosenParent() async throws {
+        let world = try FeedTestWorld(self, label: "FeedUIOPMLGroups")
+        await world.start()
+        let parent = world.folder.path
+        let cafe = try world.library.createFolderReturningFolder(name: "Café", parentPath: parent)
+        for name in ["One", "Two", "Three"] {
+            world.server.serve("/\(name).xml", .feed(FeedXML.rss(title: name, items: [Self.item])))
+        }
+        let data = Data("""
+        <opml><body>
+          <outline text="Café"><outline text="Articles">
+            <outline xmlUrl="\(world.server.url("/One.xml"))"/>
+          </outline></outline>
+          <outline text="Cafe\u{301}"><outline text="Articles">
+            <outline xmlUrl="\(world.server.url("/Two.xml"))"/>
+          </outline></outline>
+          <outline text="読書"><outline text="Articles">
+            <outline xmlUrl="\(world.server.url("/One.xml"))"/>
+            <outline xmlUrl="\(world.server.url("/Three.xml"))"/>
+          </outline></outline>
+          <outline text="Empty"/>
+        </body></opml>
+        """.utf8)
+        let model = OPMLImportModel(
+            fileName: "groups.opml", subscriptions: try FeedOPML.subscriptions(in: data),
+            center: world.center, parentPath: parent, announce: { _ in }
+        )
+        await model.start()?.value
+
+        XCTAssertEqual(model.summary?.subscribed, ["One", "Two", "Three"])
+        let folders = world.library.library.folders
+        XCTAssertEqual(folders.filter { $0.fullPath == "\(parent)/Café" }.map(\.id), [cafe.id])
+        XCTAssertEqual(folders.filter { $0.name == "Articles" }.count, 2)
+        XCTAssertFalse(folders.contains { $0.name == "Empty" })
+        for feed in world.center.feeds {
+            let group = feed.title == "Three" ? "読書" : "Café"
+            let path = "\(group)/Articles/\(feed.title)"
+            XCTAssertEqual(world.library.feedFolderPath(forFolderID: feed.folderID), "\(parent)/\(path)")
+            XCTAssertTrue(FileManager.default.fileExists(atPath: world.folder.url.appendingPathComponent(path).path))
+        }
+    }
+
+    /// An OPML group never takes a feed's folder, even a feed kept after
+    /// Unsubscribe. Both feeds get their own numbered leaf if necessary.
+    func testAGroupAndItsFeedsDoNotShareAFeedsFolder() async throws {
+        let world = try FeedTestWorld(self, label: "FeedUIOPMLOccupied")
+        let parent = world.folder.path
+        await world.start()
+        world.server.serve("/old.xml", .feed(FeedXML.rss(title: "Serials", items: [Self.item])))
+        let old = try await world.center.subscribe(to: world.server.url("/old.xml").absoluteString, into: .newFolder(inParentPath: parent))
+        guard case .subscribed(let feed) = old else { return XCTFail("missing original subscription") }
+        world.center.unsubscribe(feed.id)
+        for n in 1...2 {
+            let path = "/new\(n).xml"
+            world.server.serve(path, .feed(FeedXML.rss(title: "Weekly", items: [Self.item])))
+            let outcome = try await world.center.subscribe(
+                to: world.server.url(path).absoluteString, into: .newFolder(inParentPath: parent, groups: ["Serials"])
+            )
+            guard case .subscribed(let added) = outcome else { return XCTFail("missing weekly subscription") }
+            let leaf = n == 1 ? "Weekly" : "Weekly 2"
+            XCTAssertEqual(world.library.feedFolderPath(forFolderID: added.folderID), "\(parent)/Serials 2/\(leaf)")
+        }
+        XCTAssertEqual(world.library.feedFolderPath(forFolderID: feed.folderID), "\(parent)/Serials")
+    }
+
+    /// A long path keeps the outer groups and joins only the levels that
+    /// cannot fit. A slash in a label never becomes a path separator.
+    func testGroupsAtTheLibraryDepthLimit() throws {
+        let world = try FeedTestWorld(self, label: "FeedUIOPMLDepth")
+        let parent = world.folder.path
+        let id = try world.library.makeFeedFolder(
+            named: "Weekly", inParentPath: parent, groups: ["A/B", "Second", "Third", "Fourth"]
+        )
+        let deepestGroup = "\(parent)/A-B/Second – Third – Fourth"
+        XCTAssertEqual(world.library.feedFolderPath(forFolderID: id), "\(deepestGroup)/Weekly")
+        let other = try world.library.makeFeedFolder(named: "Daily", inParentPath: deepestGroup, groups: ["Local", "Notes"])
+        XCTAssertEqual(world.library.feedFolderPath(forFolderID: other), "\(deepestGroup)/Daily – Local – Notes")
+
+        // A parent already four levels deep leaves no room for the feed.
+        let before = world.library.library.folders
+        XCTAssertThrowsError(try world.library.makeFeedFolder(
+            named: "Extra", inParentPath: "\(deepestGroup)/Weekly", groups: ["Do not create"]
+        ))
+        XCTAssertEqual(world.library.library.folders, before)
+    }
+
+    /// The library must not announce or sync an empty group if a file
+    /// on disk prevents the creation of the feed's folder.
+    func testAFileInTheWayLeavesNoGroupInTheLibrary() throws {
+        let world = try FeedTestWorld(self, label: "FeedUIOPMLFile")
+        let before = world.library.library.folders
+        try TextMouthPaths.ensureLibrarySubfolder(world.folder.path)
+        let file = world.folder.url.appendingPathComponent("Occupied")
+        try Data("keep".utf8).write(to: file)
+        XCTAssertThrowsError(try world.library.makeFeedFolder(
+            named: "Weekly", inParentPath: world.folder.path, groups: ["Occupied"]
+        ))
+        XCTAssertEqual(world.library.library.folders, before)
+        XCTAssertEqual(try Data(contentsOf: file), Data("keep".utf8))
+    }
+
     /// An import subscribes to each feed in turn, each into a folder of its
     /// own inside the folder picked, leaves a feed subscribed already as it
     /// was, names the failures and the plain-http feeds, and says how it
@@ -221,11 +325,11 @@ final class FeedUIOPMLTests: XCTestCase {
         world.server.serve("/harbour.xml", .feed(FeedXML.rss(title: "Harbour Notes", items: [Self.item])))
         world.server.serve("/old.xml", .feed(FeedXML.rss(title: "Old Friend", items: [Self.item])))
         world.server.serve("/gone.xml", StubResponse(status: 410))
-        _ = try await world.subscribe("/old.xml")
+        let old = try await world.subscribe("/old.xml")
         let subscriptions = [
             OPMLSubscription(title: "The Tactile Atlas", feedURL: world.server.url("/atlas.xml"), siteURL: nil),
-            OPMLSubscription(title: "Old Friend", feedURL: world.server.url("/old.xml"), siteURL: nil),
-            OPMLSubscription(title: "Gone Show", feedURL: world.server.url("/gone.xml"), siteURL: nil),
+            OPMLSubscription(title: "Old Friend", feedURL: world.server.url("/old.xml"), siteURL: nil, folders: ["Elsewhere"]),
+            OPMLSubscription(title: "Gone Show", feedURL: world.server.url("/gone.xml"), siteURL: nil, folders: ["Missing"]),
             OPMLSubscription(title: "Harbour Notes", feedURL: world.server.insecureURL("/harbour.xml"), siteURL: nil),
         ]
         var heard: [String] = []
@@ -243,6 +347,8 @@ final class FeedUIOPMLTests: XCTestCase {
         XCTAssertEqual(summary.subscribed, ["The Tactile Atlas", "Harbour Notes"])
         XCTAssertEqual(summary.alreadySubscribed, ["Old Friend"])
         XCTAssertEqual(summary.failed.map(\.title), ["Gone Show"])
+        XCTAssertEqual(world.center.store.record(of: old.id)?.feed.folderID, world.bookFolder.id)
+        XCTAssertFalse(world.library.library.folders.contains { ["Elsewhere", "Missing"].contains($0.name) })
         XCTAssertEqual(summary.insecure, ["Harbour Notes"])
         XCTAssertFalse(summary.stopped)
         XCTAssertNil(model.progress)
