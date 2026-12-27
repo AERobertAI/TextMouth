@@ -6,37 +6,22 @@ import XCTest
 /// name the columns, and which of its cells follow a name.
 final class HTMLTableNamesTests: XCTestCase {
 
-    /// A chapter read from HTML, with content.md as the reading wrote it.
-    private struct Reading {
-        let markdown: String
-        let chapter: Chapter
-    }
-
     /// The HTML `body` as a book of it reads, its tables read as `reading` says.
-    private func read(_ body: String, _ reading: TableReading = .columnNames) throws -> Reading {
-        let extraction = TableExtraction(reading: reading)
-        let markdown = try TableExtraction.$current.withValue(extraction) {
-            extraction.marked(try HTMLToMarkdownConverter.convert("<html><body>\(body)</body></html>"), mayContainPipeTables: false)
-        }
-        let content = try ContentMarkdown.parseMultiChapterMarkdownRefusing(markdown, bookTitle: "", bookAuthor: "")
-        return Reading(markdown: markdown, chapter: try XCTUnwrap(content.chapters.first))
+    private func read(_ body: String, _ reading: TableReading = .columnNames) throws -> TableNamesReading {
+        try TableNamesReading(reading) { try HTMLToMarkdownConverter.convert("<html><body>\(body)</body></html>") }
     }
 
     /// The paragraphs that `body` reads as with its columns' names. The same
     /// words without the names must be what it reads as with commas, and the
     /// direct reader must say the same.
     private func rows(_ body: String, file: StaticString = #filePath, line: UInt = #line) throws -> [String] {
-        let read = try read(body).chapter
-        let text = NSMutableString(string: read.text)
-        for name in read.columnNames.reversed() {
-            text.deleteCharacters(in: NSRange(name))
-        }
-        XCTAssertEqual(text as String, try self.read(body, .commas).chapter.text, "without the names", file: file, line: line)
+        let read = try read(body)
+        XCTAssertEqual(read.textWithoutNames, try self.read(body, .commas).chapter.text, "without the names", file: file, line: line)
         let direct = try TableExtraction.$current.withValue(TableExtraction(reading: .columnNames)) {
             try HTMLParser.parse(html: "<html><body>\(body)</body></html>")
         }
-        XCTAssertEqual(direct.chapters.first?.text, read.text, "read directly", file: file, line: line)
-        return read.text.components(separatedBy: "\n\n")
+        XCTAssertEqual(direct.chapters.first?.text, read.chapter.text, "read directly", file: file, line: line)
+        return read.rows
     }
 
     // MARK: - Which Rows Name the Columns

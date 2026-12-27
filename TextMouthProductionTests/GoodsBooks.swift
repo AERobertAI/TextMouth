@@ -10,8 +10,10 @@ import XCTest
 /// the same few words again and again, so that nothing but its cell tells
 /// where a place is. Every kind reads as one chapter of the same words, but
 /// for an empty cell.
-enum GoodsFile: String, CaseIterable {
-    case workbook, webPage, epub, kindle
+enum GoodsFile: CaseIterable {
+    case workbook, webPage, epub, kindle, document(TableDocument)
+
+    static var allCases: [GoodsFile] { [.workbook, .webPage, .epub, .kindle] + TableDocument.allCases.map(GoodsFile.document) }
 
     /// Those that are no spreadsheets.
     static var books: [GoodsFile] { allCases.filter { !$0.format.isSpreadsheet } }
@@ -37,6 +39,7 @@ enum GoodsFile: String, CaseIterable {
         case .webPage: return .html
         case .epub: return .epub
         case .kindle: return .mobi
+        case .document(let document): return document.format
         }
     }
 
@@ -46,6 +49,7 @@ enum GoodsFile: String, CaseIterable {
         case .webPage: return "html"
         case .epub: return "epub"
         case .kindle: return "mobi"
+        case .document(let document): return document.fileExtension
         }
     }
 
@@ -222,6 +226,10 @@ extension CloudMaintenanceTestCase {
             var book = MOBIFixture()
             book.html = "<html><head></head><body>\(markup())</body></html>"
             try Data(book.data()).write(to: url)
+        case .document(let document):
+            let table = TableDocument.Table(rows: rows.map { $0.map { TableDocument.Cell($0) } })
+            let parts = GoodsFile.headings.flatMap { [TableDocument.Part.heading($0), .table(table)] }
+            try Data(contentsOf: makeTableDocument(parts, as: document)).write(to: url)
         }
     }
 

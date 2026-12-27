@@ -1500,6 +1500,7 @@ targets:
       # by path so that both bundles compile them (as TextMouthiOSTests shares
       # Mac files); each needs nothing of the app.
       - TextMouthProductionTests/SourceScanTestSupport.swift
+      - TextMouthProductionTests/TableDocuments.swift
       - TextMouthProductionTests/ImportFuzzMutator.swift
       - TextMouthProductionTests/HostedSandboxCleanup.swift
       - TextMouthProductionTests/HostedTestIsolationSupport.swift
@@ -1657,6 +1658,11 @@ targets:
       - TextMouthModuleTests/DelimitedTextReaderTests.swift
       - TextMouthModuleTests/DAISYAudioFileTests.swift
       - TextMouthProductionTests/DAISYPackageFixtures.swift
+      - TextMouthModuleTests/DocumentTableNamesTests.swift
+      - TextMouthModuleTests/HTMLTableNamesTests.swift
+      - TextMouthModuleTests/TableNamesReading.swift
+      - TextMouthProductionTests/TableDocuments.swift
+      - TextMouthProductionTests/WordDocumentTestSupport.swift
       - TextMouthModuleTests/DOCXEmphasisTests.swift
       - TextMouthModuleTests/DOCXHiddenTextTests.swift
       - TextMouthModuleTests/DOCXLineBreakTests.swift
