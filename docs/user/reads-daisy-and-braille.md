@@ -197,7 +197,7 @@ These are read in a BRF, a PEF, and a BARD book; an eBraille book says itself wh
 <!-- id: english-braille-american-edition-words; keys: EBAE fixes, en_US table, numbers, decimals, initials, St., before, web addresses; src: TextMouth/Services/BrailleTranslator.swift, TextMouthBraille/TextMouthBrailleLibrary.c -->
 
 - A book in contracted (Grade 2) English Braille, American Edition, read with a table that writes it, such as an English EBAE table of this Mac's, is read with fixes for what liblouis's own EBAE table misreads.
-  Uncontracted EBAE gets the fixes for numbers, marks, and brackets.
+  Uncontracted EBAE gets the fixes for numbers, marks, brackets, and computer braille.
   Contracted Unified English Braille and contracted British braille have fixes of their own (below).
   Contracted Hungarian is read with fixes for its short words and endings, such as "kicsi", which came back as "kicsakis".
   Every other table is read as liblouis reads it.
@@ -233,6 +233,10 @@ These are read in a BRF, a PEF, and a BARD book; an eBraille book says itself wh
 - Longer words that hold the sign of a shorter one are read whole, "aftermath" and "roundabout", and letters that only look like such a sign are letters: "armchair" and "Lloyd", where the table read "armuchair" and "Littleoyd".
 - A word between two asterisks or underscores is read as the word: "*good*", where the table read "*gd*".
 - Computer braille, in which American books write web and mail addresses and file names, is read sign by sign: "info@aph.org", where the table read "infoàphorg".
+  A command can begin with capital letters, emphasis, or a picture of a key.
+  You hear the name on the key, such as "ENTER".
+  For other pictures you hear the letters the transcriber chose.
+- American braille uses one sign for every accent, so "café" can read as "cafè".
 
 ### Contracted Unified English Braille words
 <!-- id: contracted-ueb-words; keys: UEB fixes, en-ueb-g2, standing alone, a.m., e.g., brackets, http; src: TextMouthBraille/TextMouthBrailleLibrary.c, TextMouth/Services/BrailleTranslator.swift -->

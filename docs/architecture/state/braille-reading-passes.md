@@ -37,7 +37,7 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
   Bold italic is ⠨⠸⠨, italic's sign before bold's (Braille Formats 2011, 5.1.4); liblouis's, bold's before italic's, is not read: more ⠨ after a word's sign than a passage's is left to liblouis.
   A bold passage is counted in print's words, since contracted EBAE joins "to", "into", and "by" to the word after them (joined_word in TextMouthBraille/TextMouthBrailleLibrary.c), and "and", "for", "of", "the", "with", and "a" to one another.
   It leaves to liblouis a ⠨ inside a number (the decimal point) or a contraction, and ⠨⠅ or ⠨⠂ standing alone (liblouis's "=" and ">").
-  It also leaves to liblouis computer braille between ⠸⠬ and ⠸⠱ (a web or mail address, whose ⠨ is a period).
+  It leaves emphasis alone in computer braille between ⠸⠬ and ⠸⠱, where ⠨ is a period.
   It runs only for a table that reads ⠨ alone as punctuation (reads_cell_as_punctuation, in detect_codes): the Bharati tables, which also write italic as ⠨ before a word but read it as a letter, are read as before.
 - The safety net (keep_liblouis_words): leaving a sign out can still change how liblouis reads the cells around it, as "(" ⠶ and "be" ⠆ read together as "}" once the sign between them was gone ("(before" came back "}from").
   A record the pass left a cell out of is therefore also read by liblouis alone, but for the certain signs.
@@ -70,12 +70,18 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
   Measured on the Life of Pi's text through en_US.tbl, the words that did not match the print fell from 2.21 percent to 0.68 percent.
   - The gate: read_braille runs it, as its first step, only when uses_code(emphasis, CODE_EBAE) holds, the table writes EBAE's emphasis signs (found by translating a probe, never by the table's name), and table_emphasis.contracted does.
     It is set by reads_word_signs when the table reads each of the six cells ⠯ ⠿ ⠷ ⠮ ⠾ ⠁ alone as "and", "for", "of", "the", "with", and "a".
-    So uncontracted EBAE gets the rewriting of numbers and marks alone (below), and UEB has fixes of its own (above); with no memory the cells are read unfixed.
+    Both grades get the fixes for numbers, marks and computer braille.
+    UEB has fixes of its own (above).
+    With no memory the cells are read unfixed.
     The result goes to read_ebae and its safety net (keep_liblouis_words), which read it as given.
-  - How it goes: the numbers and marks are rewritten first; words are the cells between blanks, and fix_ebae_word gives each the first fix that fits it, in this order, through the marks that open it (is_leading_mark) and before the marks that may end it.
+  - Before reading initials, `write_computer_braille` gives the cells of computer braille dot 8, or dot 7 for a capital, so that each comes back as its sign in braille ASCII (B220).
+    Caps lock ⠸⠜, emphasis ⠸⠡ and a shape ⠸⠫ can take the place of ⠸⠬, but the passage must end in ⠸⠱ ([Computer Braille Code](https://www.brailleauthority.org/cbc/cbc2000.pdf), §§3.6 and 11.2).
+    A shape takes an end sign of its own.
+    The k before the label of a key is left out (§§13 and 16).
+    Each passage now has ⠸⠬ and ⠸⠱, so `touches_computer_braille` can keep contractions out of it.
+  - After initials, numbers and marks come the words, the cells between blanks.
+    `fix_ebae_word` gives each the first fix that fits it, in this order, through the marks that open it (is_leading_mark) and before the marks that may end it.
     A dash divides a word in two beside a letter set apart by an apostrophe, "capt'n--he", or beside joined word signs, "us--with a friend".
-    A word that begins inside computer braille, holds its indicators ⠸⠬ and ⠸⠱, or lies between them is left as it is (touches_computer_braille), since no cell there is a contraction.
-    `write_computer_braille` then gives each cell between the two signs dot 8, or dot 7 for a capital, so that it comes back as its sign in braille ASCII (B220).
     A word grows at most five times (a lone ⠌⠲ is spelled in seven cells from two), so the output buffer's 6 * n + 16 cells is room for any input.
   - split_word_signs: a run of two or more of the word signs ⠯ ⠿ ⠷ ⠮ ⠾ ⠁, each with the capital sign it may have, at least one of them not "a", and nothing but the marks that may end a word, is spaced into words.
     The pairs are ⠷⠮ "of the", ⠯⠮ "and the", ⠷⠁ "of a", ⠾⠁ "with a", ⠿⠮ "for the", and ⠾⠮ "with the", read as words where the table read the unit as "ofthe".

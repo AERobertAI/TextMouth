@@ -1273,7 +1273,7 @@ follows_number(const widechar *cells, int at) {
 static int spells(const widechar *cells, int from, int end, const char *letters);
 static int spells_one_of(const widechar *cells, int from, int end, const char *const *words, size_t count);
 static int dash_or_slash(const widechar *cells, int i, int end);
-static int end_of_computer_braille(const widechar *cells, int i, int n);
+static int end_of_computer_braille(const widechar *cells, int i, int n, int *after);
 
 /* A dash or slash ends this word. The marks beside it may already have
    been rewritten by sign_numbers, as in "(µ) -- now". */
@@ -2564,8 +2564,8 @@ sign_numbers(const widechar *cells, int start, int end, int n, int contracted, c
 		/* A filename may occupy only part of the word. Its punctuation
 		   outside the indicators is literary, as in "(.exe)-test". */
 		if (cells[i] == CELL_456 && i + 1 < end && cells[i + 1] == CELL_346) {
-			int stop = end_of_computer_braille(cells, i + 2, end);
-			int after = stop ? stop + 2 : end;
+			int after;
+			if (!end_of_computer_braille(cells, i, end, &after)) after = end;
 			put_cells(out, cells, i, after);
 			i = after;
 			memset(&part, 0, sizeof part);
@@ -2652,61 +2652,105 @@ sign_numbers(const widechar *cells, int start, int end, int n, int contracted, c
  */
 
 /*
- * Where the computer braille that begins at `cells[i]`, after its ⠸⠬, ends: the place of
- * its ⠸⠱. 0 when `cells[0..n)` has none before the next ⠸⠬, or when a blank stands on the
- * inner side of either sign: a book's list of special symbols has the two signs alone,
- * and the words between them say what they are, and ⠸⠱ after a blank is "whose". ⠸ and
- * the cell after it are one sign.
+ * BANA, Computer Braille Code (2000), §§3.6, 11.2. In text, caps lock ⠸⠜,
+ * emphasis ⠸⠡ and a shape ⠸⠫ can begin computer braille without ⠸⠬. The
+ * matching ⠸⠱ is still required. A shape takes an end sign of its own
+ * (§16.1), and emphasis ends with ⠸⠌ (§10.1). An inner blank can mean a
+ * list of signs, or "whose" (also ⠸⠱). A second ⠸⠬ starts a fresh search.
+ *
+ * Given the opening pair at i, sets *after just beyond the end and returns
+ * 1. On failure returns 0 with *after at the next place to look, so that
+ * repeated capitals with no end take only one scan. ⠸ and the cell after
+ * it are one sign, even in ⠸⠸⠱ ("_:").
  */
 static int
-end_of_computer_braille(const widechar *cells, int i, int n) {
-	if (i < n && cells[i] == CELL_BLANK) return 0;
-	for (; i + 1 < n; i += cells[i] == CELL_456 ? 2 : 1)
-		if (cells[i] == CELL_456 && (cells[i + 1] == CELL_156 || cells[i + 1] == CELL_346))
-			return cells[i + 1] == CELL_156 && cells[i - 1] != CELL_BLANK ? i : 0;
+end_of_computer_braille(const widechar *cells, int i, int n, int *after) {
+	int implicit = cells[i + 1] != CELL_346;
+	int shapes = 0, emphasis = 0, other_code = 0;
+	*after = i + 2;
+	if (*after >= n || cells[*after] == CELL_BLANK) return 0;
+	if (!implicit) i += 2;
+	for (; i + 1 < n; i++) {
+		if (cells[i] != CELL_456) continue;
+		widechar sign = cells[++i];
+		if (sign == CELL_346) {
+			*after = i - 1;
+			return 0;
+		}
+		/* Nemeth and half-line shifts also take ⠸⠱. Don't infer the
+		   beginning of a passage from their end (§§12, 15). */
+		if (is_one_of(sign, "%#?")) other_code = 1;
+		if (sign == CELL_1246) shapes++;
+		if (is_one_of(sign, "*")) emphasis = 1;
+		if (sign == CELL_34) emphasis = 0;
+		if (sign != CELL_156) continue;
+		if (shapes > 0) {
+			shapes--;
+			continue;
+		}
+		*after = i + 1;
+		return cells[i - 2] != CELL_BLANK && (!implicit || (!emphasis && !other_code));
+	}
+	*after = n;
 	return 0;
 }
 
 /*
- * Rewrites the computer braille in `cells[0..n)`, in place, as cells of TextMouth's own,
- * and returns how many cells there are then. ⠸⠬ and ⠸⠱ stay, since liblouis writes
- * nothing for them. ⠸⠜ makes all letters capitals up to ⠸⠣ or a blank (4.3, 4.4). What
- * print doesn't have is left out: the signs of emphasis ⠸⠡ and ⠸⠌ (10.1), ⠸ before a
- * mark that stands alone (8.1), and ⠸⠯ at a line's end (6.1), with the blank that joined
- * the next line to it.
+ * Gives every complete passage its ⠸⠬ and ⠸⠱, which protect it from the
+ * literary passes. Neither sign produces print. Returns a copy of at most
+ * n cells (each alternative opening replaces ⠸⠬), or NULL if none needed
+ * or out of memory. ⠸⠜ makes all letters capitals up to ⠸⠣ or a blank
+ * (§§4.3–4.4). Leave out the signs of emphasis, ⠸ before an isolated mark
+ * (§8.1), and ⠸⠯ and the blank at a line break (§6.1).
  */
-static int
-write_computer_braille(widechar *cells, int n) {
-	int count = 0;
-	/* Where the computer braille that `i` is in ends; not after `i` outside it. */
-	int end = 0;
-	int capitals = 0;
-	for (int i = 0; i < n; i++) {
-		widechar cell = cells[i];
-		if (i >= end) {
-			cells[count++] = cell;
-			if (cell != CELL_456 || i + 1 >= n || cells[i + 1] != CELL_346) continue;
-			cells[count++] = cells[++i];
-			end = end_of_computer_braille(cells, i + 1, n);
-			capitals = 0;
-		} else if (cell == CELL_BLANK) {
-			cells[count++] = cell;
-			capitals = 0;
-		} else if (cell != CELL_456) {
-			cells[count++] = cell | (capitals && is_letter_cell(cell) ? D7 : D8);
-		} else {
-			cell = cells[++i];
-			if (cell == CELL_345 || cell == CELL_126)
-				capitals = cell == CELL_345;
-			else if (cell == CELL_AND)
-				i += cells[i + 1] == CELL_BLANK;
-			else if (is_letter_cell(cell))
-				cells[count++] = cell | D7;
-			else if (!is_one_of(cell, "*/"))
-				cells[count++] = cell | (is_one_of(cell, "@[\\]^") ? OWN_DOTS : D8);
+static widechar *
+write_computer_braille(const widechar *cells, int n, int *count) {
+	cell_list out = {NULL, 0, NULL, 0};
+	int copied = 0;
+	for (int next = 0; next + 1 < n;) {
+		int start = next++;
+		if (cells[start] != CELL_456 || !is_one_of(cells[next], "+>*$")) continue;
+		if (!end_of_computer_braille(cells, start, n, &next)) continue;
+		if (out.cells == NULL) {
+			out.cells = malloc((size_t)n * sizeof *cells);
+			if (out.cells == NULL) return NULL;
 		}
+		put_cells(&out, cells, copied, start);
+		put_letters(&out, "_+");
+		int capitals = 0;
+		int end = next - 2;
+		for (int i = cells[start + 1] == CELL_346 ? start + 2 : start; i < end; i++) {
+			widechar cell = cells[i];
+			if (cell == CELL_BLANK) {
+				put_cell(&out, cell);
+				capitals = 0;
+			} else if (cell != CELL_456) {
+				put_cell(&out, cell | (capitals && is_letter_cell(cell) ? D7 : D8));
+			} else {
+				cell = cells[++i];
+				if (cell == CELL_345 || cell == CELL_126)
+					capitals = cell == CELL_345;
+				else if (cell == CELL_AND)
+					i += cells[i + 1] == CELL_BLANK;
+				else if (cell == CELL_1246)
+					/* A shape holds its description. On a key only the legend
+					   after the k is print (§§13.1–13.2). */
+					i += i + 3 < end && cells[i + 1] == letter_cell('k') &&
+							!(cells[i + 2] == CELL_456 && cells[i + 3] == CELL_156);
+				else if (is_letter_cell(cell))
+					put_cell(&out, cell | D7);
+				else if (!is_one_of(cell, "*/:"))
+					put_cell(&out, cell | (is_one_of(cell, "@[\\]^") ? OWN_DOTS : D8));
+			}
+		}
+		put_letters(&out, "_:");
+		copied = next;
 	}
-	return count;
+	if (out.cells != NULL) {
+		put_cells(&out, cells, copied, n);
+		*count = out.count;
+	}
+	return out.cells;
 }
 
 /*
@@ -4357,8 +4401,7 @@ fix_ebae_cells(const table_emphasis *emphasis, const widechar *cells, int n, int
 		free(words);
 		words = next;
 	}
-	/* After both, which copy computer braille as it is (`rewrite_words`). */
-	if (words != NULL) *count = signs ? write_computer_braille(words, n) : n;
+	if (words != NULL) *count = n;
 	return words;
 }
 
@@ -5491,13 +5534,16 @@ static int
 read_braille(const char *table, const table_emphasis *emphasis, const widechar *cells, int n,
 		translation *result) {
 	int has_initials = emphasis->rules == RULES_AMERICAN || emphasis->rules == RULES_BRITISH;
+	/* A command can itself look like initials or any other literary sign.
+	   Protect it first. Keep eight-dot input free of our own cells. */
+	int ebae = uses_code(emphasis, CODE_EBAE);
+	int signs = ebae && emphasis->signs_numbers && has_six_dots(cells, n);
+	widechar *computer = signs ? write_computer_braille(cells, n, &n) : NULL;
+	if (computer != NULL) cells = computer;
 	widechar *signed_cells = has_initials ? rewrite_words(cells, n, 0, sign_dotted_letters, &n) : NULL;
 	int ok;
 	if (signed_cells != NULL) cells = signed_cells;
-	if (uses_code(emphasis, CODE_EBAE)) {
-		/* What liblouis misreads is rewritten in the cells first. A record
-		   that has dots 7 or 8 itself is not given TextMouth's own cells. */
-		int signs = emphasis->signs_numbers && has_six_dots(cells, n);
+	if (ebae) {
 		int count = n;
 		widechar *fixed = fix_ebae_cells(emphasis, cells, n, signs, &count);
 		ok = read_ebae(table, emphasis, fixed != NULL ? fixed : cells, count, result);
@@ -5509,6 +5555,7 @@ read_braille(const char *table, const table_emphasis *emphasis, const widechar *
 		ok = translate(table, 0, cells, NULL, n, 1, result);
 	}
 	free(signed_cells);
+	free(computer);
 	return ok;
 }
 

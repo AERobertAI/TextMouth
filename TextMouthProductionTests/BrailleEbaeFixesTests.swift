@@ -92,6 +92,33 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         }
     }
 
+    /// BANA's Computer Braille Code (2000), examples 3.6.1, 3.6.2, 3.6.4, 11.2.2
+    /// and 10.1.1. The caps lock and emphasis signs can open the passage themselves.
+    func testComputerBrailleCanBeginWithCapitalsOrEmphasis() throws {
+        let samples = [
+            ("_>ACCOUNTS_:1", "ACCOUNTS,"), ("_>ROM TO _>RAM_:4", "ROM to RAM."),
+            ("_>ADD _>SALES-AMT _>TO _>TOTAL-AREA_:4", "ADD SALES-AMT TO TOTAL-AREA."),
+            ("IS _>ROGERJ_<@EAST.CNIB.CA_:4", "is ROGERJ@east.cnib.ca."),
+            ("_*CHKDSK A:*.* /V_/_:", "chkdsk a:*.* /v"),
+            // Lock survives a continued line (§4.3). A shifted underscore
+            // before a colon is text, so the capitals continue through it.
+            ("_>ABC_& DEF TO _>YZ_:", "ABCDEF to YZ"), ("_>FOO__:BAR_:", "FOO_:BAR"),
+        ]
+        try assertFixed(samples)
+        try assertReads(samples, uncontracted)
+    }
+
+    /// BANA examples 13.1.2, 13.2.1 and 16.1.1. One end sign closes a picture,
+    /// another the passage. A key has a label, other pictures have the transcriber's letters.
+    func testComputerBrailleReadsTheLabelOnAKey() throws {
+        let samples = [
+            ("_$CL_:_:", "cl"), (",HIT _$K_>ENTER_:_: KEY4", "Hit ENTER key."),
+            ("_+GET SANDY,D2 _$K_RETURN_:_:4", "get sandy,d2 Return."),
+        ]
+        try assertFixed(samples)
+        try assertReads(samples, uncontracted)
+    }
+
     /// ⠸⠬ begins computer braille only where ⠸⠱ ends it before another begins: else a
     /// missing sign would turn the rest of a paragraph into braille ASCII. Nor does it in a
     /// list of special symbols, where a blank follows it or stands before ⠸⠱, nor before
@@ -99,7 +126,9 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
     func testComputerBrailleWithoutItsEndIsNoComputerBraille() throws {
         let withoutEnd = ["_+a.b ! BOY", "_+a.b ! BOY _+", "! BOY_: _+a.b", "_+a.b ! BOY _: HAT"]
         let listOfSigns = ["_+ 2G9 ,-PUT] ,BRL ,CODE _: 5D", "_+1 : 2G9S1 & _: 5D"]
-        let samples = withoutEnd + listOfSigns
+        // An emphasis sign must have its end and a shape must have both.
+        let incomplete = ["_>ABC ! BOY", "_>ROM ! BOY _: HAT", "_*CHKDSK_:", ",HIT _$K_>ENTER_: KEY4"]
+        let samples = withoutEnd + listOfSigns + incomplete
         let readingsWithFixes = try readings(samples, contracted)
         let byLiblouis = try readings(samples, contracted, liblouisAlone: true)
         for (sample, (reading, unchanged)) in zip(samples, zip(readingsWithFixes, byLiblouis)) {
