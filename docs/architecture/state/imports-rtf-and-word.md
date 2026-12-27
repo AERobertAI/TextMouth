@@ -201,14 +201,14 @@ It differs from Word 97's in these steps:
 <!-- id: word-6-numbering-bin-tables; keys: ANLD, sprmPAnld, include previous, bin table, Fast Save, hostile files, comparison with textutil, speaksListNumbers; src: TextMouth/Parsers/WordDocumentLegacyNumbering.swift, TextMouth/Parsers/WordDocumentLists.swift, TextMouth/Parsers/WordDocumentProperties.swift, TextMouth/Parsers/WordDocumentSections.swift, TextMouth/Parsers/WordDocumentNotes.swift, TextMouth/Parsers/WordDocumentReader.swift -->
 
 4. Numbering has no list tables.
-   A numbered paragraph carries an ANLD of 52 bytes (sprmPAnld) and a level (sprmPNLvlAnm: 1 to 9 an outline, 10 a simple list, 11 a bullet), from the paragraph or else its style.
+   A numbered paragraph has an ANLD of 52 bytes (sprmPAnld) and a level (sprmPNLvlAnm: 1 to 9 an outline, 10 a simple list, 11 a bullet), each its own or else its style's.
+   No real file seen has a style with an ANLD, so only a made one tests that (DR21).
    WordLegacyNumbering turns them into the list tables Word 97 has, so the same counter and the same switch (speaksListNumbers) apply.
    The outline levels are one list for the document.
    A level whose ANLD says "include previous" (fPrev) writes the number of the level above first.
    A simple list or bullet is a list for each different ANLD and begins again after a paragraph of ordinary text.
    A simple list stands in for a missing first outline level only within the same run of numbered paragraphs.
    A paragraph with an ANLD and no level is not numbered.
-   The numbering a style carries is not followed.
 5. Bin tables (the pages of formatting) are read page by page, each page's count checked, and pages that follow the last the table lists are read from the counts at 0x18E and 0x190, in a file saved without Fast Save; a Fast Save file's formatting comes from the pieces' own Prm0 and Prm1.
    A style sheet, bin table, or section table that does not fit loses its formatting, not the document.
    Footnotes (table offsets 0x68 and 0x70, confirmed by 26 real files), endnotes, and text boxes are read as in Word 97, each as one range after the main text; no real file has endnotes.

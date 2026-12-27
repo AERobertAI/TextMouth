@@ -272,14 +272,14 @@ The running heads of a braille book are [left out](reads-daisy-and-braille.md) w
 - Text in the Symbol font is read as Greek letters and mathematical signs.
 
 ### Word 6 and Word 95 emphasis, notes, tables, and lists
-<!-- id: word-6-word-95-emphasis; keys: bold, italic, hidden text, tracked deletion, footnote, list numbering; src: TextMouth/Parsers/WordDocumentNotes.swift, TextMouth/Parsers/WordDocumentLegacyNumbering.swift, TextMouth/Parsers/WordDocumentLists.swift, TextMouth/Parsers/WordDocumentLegacySprm.swift; status: incomplete; issues: DR21 -->
+<!-- id: word-6-word-95-emphasis; keys: bold, italic, hidden text, tracked deletion, footnote, list numbering; src: TextMouth/Parsers/WordDocumentNotes.swift, TextMouth/Parsers/WordDocumentLegacyNumbering.swift, TextMouth/Parsers/WordDocumentLists.swift, TextMouth/Parsers/WordDocumentLegacySprm.swift -->
 
 - Bold and italic keep their emphasis and the marks that show it are never spoken.
 - Hidden text and tracked deletions are not read, and a note is read only if its reference is shown.
 - Footnotes, endnotes, and text boxes follow the main text.
 - A table is a table.
-- A paragraph that Word numbers or bullets is a real list item, with its number silent.
-- A numbering that a style carries is not followed, so a numbered heading reads without its number.
+- A paragraph that Word numbers or bullets, by itself or by its style, is a real list item, with its number silent.
+  A numbered heading stays a heading, and its number is silent too.
 - A field's result is read and its instruction never.
 
 ### What Word 6 and Word 95 reading leaves out
