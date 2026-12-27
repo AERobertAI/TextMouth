@@ -232,6 +232,17 @@ extension PhoneLibraryChoicesTests {
         feed.title = "The Weekly"
         let item = FeedItem(id: "guid:one", guid: "one", title: "The Interview", firstSeen: Date())
         model.feeds.store.add(FeedRecord(feed: feed, items: [item]))
+        // A view's folder condition and a search both need the path, without a title sort.
+        let episodes = LibraryViewEditorModel()
+        episodes.lists = [.episodes]
+        episodes.addCondition(.folder)
+        let location = LibraryLocation(view: episodes.definition(), folderPath: "")
+        let sorts = model.feeds.store.titleSortCount
+        XCTAssertEqual(model.filterContext(for: location)?.feedFolderPaths, [feed.id: folder.fullPath])
+        let place = LibrarySearchPlace(kind: .folder(path: folder.fullPath), name: folder.name)
+        _ = model.librarySearchSource.books(LibrarySearchRequest(place: place, includesFeeds: true))
+        XCTAssertEqual(model.feeds.store.titleSortCount, sorts)
+
         let draft = LibraryViewEditorModel()
         draft.name = "Subscriptions"
         draft.lists = [.feeds]

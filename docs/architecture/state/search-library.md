@@ -53,6 +53,7 @@ The Search Library window (libsearch): the one window that searches the text of 
 `refreshShownPlace` compares folder path or view name so a book leaving Unopened doesn't lose the row under VoiceOver.
 The next request reads current membership.
 `LibrarySearchSelection` tests a feed item's folder by the feed's path and filters downloads out unless requested.
+Search and a view's folder conditions use `feedFolderPathsByFeedID()` to look up all feeds in one index of folders without sorting the feeds.
 Cache cleanup uses all searchable IDs so a narrow search cannot evict other books.
 
 `LibrarySearchAudioPlaceReader` checks the index against the text and tracks anew even for cached timing.
