@@ -7268,7 +7268,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Dźwięk jest tylko w chmurze, jeszcze nie na tym komputerze Mac."
+            "value" : "Dźwięk jest tylko w chmurze, jeszcze nie na tym Macu."
           }
         },
         "pt-BR" : {
@@ -8360,7 +8360,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Historia edycji jest tylko w chmurze, jeszcze nie na tym komputerze Mac."
+            "value" : "Historia edycji jest tylko w chmurze, jeszcze nie na tym Macu."
           }
         },
         "pt-BR" : {
@@ -59420,7 +59420,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ustawienia wstępne z innego komputera Mac właśnie dotarły i zastąpiły te. Wprowadź zmianę ponownie."
+            "value" : "Ustawienia wstępne z innego Maca właśnie dotarły i zastąpiły te. Wprowadź zmianę ponownie."
           }
         },
         "pt-BR" : {
@@ -63476,7 +63476,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ten komputer Mac nie pozwala TextMouth używać mikrofonu: ogranicza to profil zarządzania urządzeniem lub Czas przed ekranem."
+            "value" : "Ten Mac nie pozwala TextMouth używać mikrofonu: ogranicza to profil zarządzania urządzeniem lub Czas przed ekranem."
           }
         },
         "pt-BR" : {
@@ -69716,7 +69716,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ nie informuje, czy kopia tej książki na tym komputerze Mac jest najnowsza, więc nie można usunąć pobranego pliku, a czekanie tego nie zmieni."
+            "value" : "%@ nie informuje, czy kopia tej książki na tym Macu jest najnowsza, więc nie można usunąć pobranego pliku, a czekanie tego nie zmieni."
           }
         },
         "pt-BR" : {
@@ -70028,7 +70028,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Aby mimo to zwolnić miejsce, wybierz Pokaż w programie Finder, a następnie %@."
+            "value" : "Aby mimo to zwolnić miejsce, wybierz Pokaż w Finderze, a następnie %@."
           }
         },
         "pt-BR" : {
@@ -70184,7 +70184,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ nie informuje, czy kopia tej książki na tym komputerze Mac jest najnowsza, więc nie można usunąć pobranego pliku."
+            "value" : "%@ nie informuje, czy kopia tej książki na tym Macu jest najnowsza, więc nie można usunąć pobranego pliku."
           }
         },
         "pt-BR" : {
@@ -70340,7 +70340,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ nie informuje, czy wszystkie pliki tej książki zostały przesłane, więc nie można usunąć pobranego pliku: jedyna kopia może być na tym komputerze Mac."
+            "value" : "%@ nie informuje, czy wszystkie pliki tej książki zostały przesłane, więc nie można usunąć pobranego pliku: jedyna kopia może być na tym Macu."
           }
         },
         "pt-BR" : {
@@ -71744,7 +71744,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Książka jest na liście czytelniczej, którą ten komputer Mac utrzymuje pobraną, więc nie można usunąć jej pobranego pliku."
+            "value" : "Książka jest na liście czytelniczej, którą ten Mac utrzymuje pobraną, więc nie można usunąć jej pobranego pliku."
           }
         },
         "pt-BR" : {
@@ -71900,7 +71900,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Książka jest zachowana na tym komputerze Mac, więc nie można usunąć jej pobranego pliku."
+            "value" : "Książka jest zachowana na tym Macu, więc nie można usunąć jej pobranego pliku."
           }
         },
         "pt-BR" : {
@@ -72056,7 +72056,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Książka jest zachowana na tym komputerze Mac i znajduje się na liście czytelniczej, którą ten komputer Mac utrzymuje pobraną, więc nie można usunąć jej pobranego pliku."
+            "value" : "Książka jest zachowana na tym Macu i znajduje się na liście czytelniczej, którą ten Mac utrzymuje pobraną, więc nie można usunąć jej pobranego pliku."
           }
         },
         "pt-BR" : {
@@ -72368,7 +72368,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ten komputer Mac jest offline, więc nie można pobrać książki (źródło: %@)."
+            "value" : "Ten Mac jest offline, więc nie można pobrać książki (źródło: %@)."
           }
         },
         "pt-BR" : {
@@ -72836,7 +72836,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pliki książki nie są jeszcze na tym komputerze Mac. %@ może je jeszcze synchronizować."
+            "value" : "Pliki książki nie są jeszcze na tym Macu. %@ może je jeszcze synchronizować."
           }
         },
         "pt-BR" : {
@@ -72992,7 +72992,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pliki książki nie są jeszcze na tym urządzeniu iPhone. %@ może je jeszcze synchronizować."
+            "value" : "Pliki książki nie są jeszcze na tym iPhonie. %@ może je jeszcze synchronizować."
           }
         },
         "pt-BR" : {
@@ -130724,7 +130724,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "„%@” — jedna z własnych tabel Braille’a komputera Mac"
+            "value" : "„%@” — jedna z własnych tabel Braille’a Maca"
           }
         },
         "pt-BR" : {
@@ -130880,7 +130880,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Komputer Mac odczytał tę książkę za pomocą jednej ze swoich własnych tabel Braille’a, której TextMouth na urządzeniu iPhone nie ma. Aby odczytać ją tutaj ponownie, wybierz inną tabelę Braille’a."
+            "value" : "Mac odczytał tę książkę za pomocą jednej ze swoich własnych tabel Braille’a, której TextMouth na iPhonie nie ma. Aby odczytać ją tutaj ponownie, wybierz inną tabelę Braille’a."
           }
         },
         "pt-BR" : {
@@ -138596,7 +138596,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth nie może użyć tabeli „%1$@” z tego komputera Mac: %2$@."
+            "value" : "TextMouth nie może użyć tabeli „%1$@” z tego Maca: %2$@."
           }
         },
         "pt-BR" : {
@@ -138752,7 +138752,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth nie mógł sprawdzić tabeli „%1$@” z tego komputera Mac: %2$@. Wybierz ją ponownie, aby spróbować jeszcze raz."
+            "value" : "TextMouth nie mógł sprawdzić tabeli „%1$@” z tego Maca: %2$@. Wybierz ją ponownie, aby spróbować jeszcze raz."
           }
         },
         "pt-BR" : {
@@ -138908,7 +138908,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ten komputer Mac nie ma już wybranej tabeli „%@”; wybierz inną."
+            "value" : "Ten Mac nie ma już wybranej tabeli „%@”; wybierz inną."
           }
         },
         "pt-BR" : {
@@ -139220,7 +139220,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Wybrana tabela jest jedną z tabel Braille’a VoiceOver tego komputera Mac (liblouis %@)."
+            "value" : "Wybrana tabela jest jedną z tabel Braille’a VoiceOver tego Maca (liblouis %@)."
           }
         },
         "pt-BR" : {
@@ -139376,7 +139376,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Wybrana tabela jest jedną z tabel Braille’a VoiceOver tego komputera Mac."
+            "value" : "Wybrana tabela jest jedną z tabel Braille’a VoiceOver tego Maca."
           }
         },
         "pt-BR" : {
@@ -167144,7 +167144,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pokaż w programie Finder"
+            "value" : "Pokaż w Finderze"
           }
         },
         "pt-BR" : {
@@ -179576,7 +179576,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Jej zawartości nie ma jeszcze na tym komputerze Mac, więc TextMouth nie sprawdził, co zawiera."
+            "value" : "Jej zawartości nie ma jeszcze na tym Macu, więc TextMouth nie sprawdził, co zawiera."
           }
         },
         "pt-BR" : {
@@ -200492,7 +200492,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Mógł zostać przeniesiony lub mogła zostać zmieniona jego nazwa albo usługa %@ nie zsynchronizowała go jeszcze z tym komputerem Mac."
+            "value" : "Mógł zostać przeniesiony lub mogła zostać zmieniona jego nazwa albo usługa %@ nie zsynchronizowała go jeszcze z tym Makiem."
           }
         },
         "pt-BR" : {
@@ -200804,7 +200804,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Niektóre pliki biblioteki są w usłudze (%@) i nie ma ich jeszcze na tym komputerze Mac."
+            "value" : "Niektóre pliki biblioteki są w usłudze (%@) i nie ma ich jeszcze na tym Macu."
           }
         },
         "pt-BR" : {
@@ -201116,7 +201116,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Możliwe, że funkcja iCloud Drive jest wyłączona, logowanie do niej wygasło albo ten komputer Mac jest offline. Sprawdź to, a następnie wybierz Spróbuj ponownie."
+            "value" : "Możliwe, że funkcja iCloud Drive jest wyłączona, logowanie do niej wygasło albo ten Mac jest offline. Sprawdź to, a następnie wybierz Spróbuj ponownie."
           }
         },
         "pt-BR" : {
@@ -201272,7 +201272,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Sprawdź, czy %@ działa i czy ten komputer Mac jest online, a następnie wybierz Spróbuj ponownie."
+            "value" : "Sprawdź, czy %@ działa i czy ten Mac jest online, a następnie wybierz Spróbuj ponownie."
           }
         },
         "pt-BR" : {
@@ -233252,7 +233252,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Tabela Braille’a „%1$@” tego komputera Mac zmieniła się z liblouis %2$@ na %3$@ od czasu odczytania książki, więc TextMouth zachowuje tekst książki bez zmian."
+            "value" : "Tabela Braille’a „%1$@” tego Maca zmieniła się z liblouis %2$@ na %3$@ od czasu odczytania książki, więc TextMouth zachowuje tekst książki bez zmian."
           }
         },
         "pt-BR" : {
@@ -233408,7 +233408,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Tabela Braille’a „%1$@” tego komputera Mac mogła się zmienić od czasu, gdy liblouis %2$@ odczytał książkę, więc TextMouth zachowuje tekst książki bez zmian."
+            "value" : "Tabela Braille’a „%1$@” tego Maca mogła się zmienić od czasu, gdy liblouis %2$@ odczytał książkę, więc TextMouth zachowuje tekst książki bez zmian."
           }
         },
         "pt-BR" : {
@@ -233564,7 +233564,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Tabela Braille’a „%@” w tym urządzeniu iPhone to liblouis %@, a nie liblouis %@ jak podczas czytania książki, więc TextMouth zachowuje tekst książki bez zmian."
+            "value" : "Tabela Braille’a „%@” na tym iPhonie to liblouis %@, a nie liblouis %@ jak podczas czytania książki, więc TextMouth zachowuje tekst książki bez zmian."
           }
         },
         "pt-BR" : {
@@ -235592,7 +235592,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth nie mógł sprawdzić tabeli Braille’a „%1$@” z tego komputera Mac: %2$@. Spróbuj ponownie."
+            "value" : "TextMouth nie mógł sprawdzić tabeli Braille’a „%1$@” z tego Maca: %2$@. Spróbuj ponownie."
           }
         },
         "pt-BR" : {
@@ -299300,7 +299300,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Na tym komputerze Mac nie ma miejsca na ten odcinek (%@)."
+            "value" : "Na tym Macu nie ma miejsca na ten odcinek (%@)."
           }
         },
         "pt-BR" : {
@@ -299456,7 +299456,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Na tym urządzeniu iPhone nie ma miejsca na ten odcinek (%@)."
+            "value" : "Na tym iPhonie nie ma miejsca na ten odcinek (%@)."
           }
         },
         "pt-BR" : {
@@ -306269,25 +306269,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld czekają, aż ten komputer Mac połączy się z siecią bez limitów danych"
+                  "value" : "%lld czekają, aż ten Mac połączy się z siecią bez limitów danych"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld czeka, aż ten komputer Mac połączy się z siecią bez limitów danych"
+                  "value" : "%lld czeka, aż ten Mac połączy się z siecią bez limitów danych"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld czeka, aż ten komputer Mac połączy się z siecią bez limitów danych"
+                  "value" : "%lld czeka, aż ten Mac połączy się z siecią bez limitów danych"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld czeka, aż ten komputer Mac połączy się z siecią bez limitów danych"
+                  "value" : "%lld czeka, aż ten Mac połączy się z siecią bez limitów danych"
                 }
               }
             }
@@ -306773,25 +306773,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld czekają, aż to urządzenie iPhone połączy się z siecią bez limitów danych"
+                  "value" : "%lld czekają, aż ten iPhone połączy się z siecią bez limitów danych"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld czeka, aż to urządzenie iPhone połączy się z siecią bez limitów danych"
+                  "value" : "%lld czeka, aż ten iPhone połączy się z siecią bez limitów danych"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld czeka, aż to urządzenie iPhone połączy się z siecią bez limitów danych"
+                  "value" : "%lld czeka, aż ten iPhone połączy się z siecią bez limitów danych"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld czeka, aż to urządzenie iPhone połączy się z siecią bez limitów danych"
+                  "value" : "%lld czeka, aż ten iPhone połączy się z siecią bez limitów danych"
                 }
               }
             }
@@ -307277,25 +307277,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld czekają na miejsce na tym komputerze Mac"
+                  "value" : "%lld czekają na miejsce na tym Macu"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld czeka na miejsce na tym komputerze Mac"
+                  "value" : "%lld czeka na miejsce na tym Macu"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld czeka na miejsce na tym komputerze Mac"
+                  "value" : "%lld czeka na miejsce na tym Macu"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld czeka na miejsce na tym komputerze Mac"
+                  "value" : "%lld czeka na miejsce na tym Macu"
                 }
               }
             }
@@ -307781,25 +307781,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld czekają na miejsce na tym urządzeniu iPhone"
+                  "value" : "%lld czekają na miejsce na tym iPhonie"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld czeka na miejsce na tym urządzeniu iPhone"
+                  "value" : "%lld czeka na miejsce na tym iPhonie"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld czeka na miejsce na tym urządzeniu iPhone"
+                  "value" : "%lld czeka na miejsce na tym iPhonie"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld czeka na miejsce na tym urządzeniu iPhone"
+                  "value" : "%lld czeka na miejsce na tym iPhonie"
                 }
               }
             }
@@ -311660,7 +311660,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "pobierze się, gdy ten komputer Mac będzie w sieci bez limitów danych"
+            "value" : "pobierze się, gdy ten Mac będzie w sieci bez limitów danych"
           }
         },
         "pt-BR" : {
@@ -311816,7 +311816,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "pobierze się, gdy to urządzenie iPhone będzie w sieci bez limitów danych"
+            "value" : "pobierze się, gdy ten iPhone będzie w sieci bez limitów danych"
           }
         },
         "pt-BR" : {
@@ -311972,7 +311972,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "potrzebuje miejsca na %@ na tym komputerze Mac"
+            "value" : "potrzebuje miejsca na %@ na tym Macu"
           }
         },
         "pt-BR" : {
@@ -312128,7 +312128,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "potrzebuje miejsca na %@ na tym urządzeniu iPhone"
+            "value" : "potrzebuje miejsca na %@ na tym iPhonie"
           }
         },
         "pt-BR" : {
@@ -313256,7 +313256,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pobieranie „%@” nastąpi, gdy ten komputer Mac będzie w sieci bez limitów danych."
+            "value" : "Pobieranie „%@” nastąpi, gdy ten Mac będzie w sieci bez limitów danych."
           }
         },
         "pt-BR" : {
@@ -313412,7 +313412,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pobieranie „%@” nastąpi, gdy to urządzenie iPhone będzie w sieci bez limitów danych."
+            "value" : "Pobieranie „%@” nastąpi, gdy ten iPhone będzie w sieci bez limitów danych."
           }
         },
         "pt-BR" : {
@@ -314504,7 +314504,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ten komputer Mac jest offline, więc nie można pobrać „%@”. Połącz się z internetem i spróbuj ponownie."
+            "value" : "Ten Mac jest offline, więc nie można pobrać „%@”. Połącz się z internetem i spróbuj ponownie."
           }
         },
         "pt-BR" : {
@@ -314660,7 +314660,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "To urządzenie iPhone jest offline, więc nie można pobrać „%@”. Połącz się z internetem i spróbuj ponownie."
+            "value" : "Ten iPhone jest offline, więc nie można pobrać „%@”. Połącz się z internetem i spróbuj ponownie."
           }
         },
         "pt-BR" : {
@@ -316376,7 +316376,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ten komputer Mac jest offline, więc nie można odświeżyć kanału %@. Połącz się z internetem i spróbuj ponownie."
+            "value" : "Ten Mac jest offline, więc nie można odświeżyć kanału %@. Połącz się z internetem i spróbuj ponownie."
           }
         },
         "pt-BR" : {
@@ -316532,7 +316532,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "To urządzenie iPhone jest offline, więc nie można odświeżyć kanału %@. Połącz się z internetem i spróbuj ponownie."
+            "value" : "Ten iPhone jest offline, więc nie można odświeżyć kanału %@. Połącz się z internetem i spróbuj ponownie."
           }
         },
         "pt-BR" : {
@@ -318440,7 +318440,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ten komputer Mac jest offline, więc nie można przeszukać katalogu. Połącz się z internetem i spróbuj ponownie."
+            "value" : "Ten Mac jest offline, więc nie można przeszukać katalogu. Połącz się z internetem i spróbuj ponownie."
           }
         },
         "pt-BR" : {
@@ -318596,7 +318596,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "To urządzenie iPhone jest offline, więc nie można przeszukać katalogu. Połącz się z internetem i spróbuj ponownie."
+            "value" : "Ten iPhone jest offline, więc nie można przeszukać katalogu. Połącz się z internetem i spróbuj ponownie."
           }
         },
         "pt-BR" : {
@@ -376316,7 +376316,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Plik %@ jest tylko w chmurze i nie ma go jeszcze na tym komputerze Mac, więc niczego nie nadpisano."
+            "value" : "Plik %@ jest tylko w chmurze i nie ma go jeszcze na tym Macu, więc niczego nie nadpisano."
           }
         },
         "pt-BR" : {
@@ -385436,7 +385436,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Konwertowanie tego rodzaju plików nie jest jeszcze dostępne na urządzeniu iPhone."
+            "value" : "Konwertowanie tego rodzaju plików nie jest jeszcze dostępne na iPhonie."
           }
         },
         "pt-BR" : {
@@ -385592,7 +385592,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pokazywanie dzienników w programie Finder nie jest jeszcze dostępne na urządzeniu iPhone."
+            "value" : "Pokazywanie dzienników w Finderze nie jest jeszcze dostępne na iPhonie."
           }
         },
         "pt-BR" : {
@@ -388748,7 +388748,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Zachowana na tym komputerze Mac z powodu listy czytelniczej"
+            "value" : "Zachowana na tym Macu z powodu listy czytelniczej"
           }
         },
         "pt-BR" : {
@@ -388904,7 +388904,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Zachowana na tym komputerze Mac"
+            "value" : "Zachowana na tym Macu"
           }
         },
         "pt-BR" : {
@@ -414368,7 +414368,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Książka %@ jest już zachowana na tym komputerze Mac."
+            "value" : "Książka %@ jest już zachowana na tym Macu."
           }
         },
         "pt-BR" : {
@@ -417248,7 +417248,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Biblioteka nie jest w folderze chmury, więc jej książki zawsze są na tym komputerze Mac."
+            "value" : "Biblioteka nie jest w folderze chmury, więc jej książki zawsze są na tym Macu."
           }
         },
         "pt-BR" : {
@@ -417404,7 +417404,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Książka %@ nie jest zachowana na tym komputerze Mac."
+            "value" : "Książka %@ nie jest zachowana na tym Macu."
           }
         },
         "pt-BR" : {
@@ -417560,7 +417560,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Zachowaj na tym komputerze Mac"
+            "value" : "Zachowaj na tym Macu"
           }
         },
         "pt-BR" : {
@@ -418532,7 +418532,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Zachowywanie na tym komputerze Mac: %@"
+            "value" : "Zachowywanie na tym Macu: %@"
           }
         },
         "pt-BR" : {
@@ -418889,25 +418889,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Zachowaj %lld książki na tym komputerze Mac"
+                  "value" : "Zachowaj %lld książki na tym Macu"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Zachowaj %lld książek na tym komputerze Mac"
+                  "value" : "Zachowaj %lld książek na tym Macu"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Zachowaj %lld książkę na tym komputerze Mac"
+                  "value" : "Zachowaj %lld książkę na tym Macu"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Zachowaj %lld książki na tym komputerze Mac"
+                  "value" : "Zachowaj %lld książki na tym Macu"
                 }
               }
             }
@@ -419192,7 +419192,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Książka %@ jest zachowana na tym komputerze Mac, ponieważ należy do listy czytelniczej."
+            "value" : "Książka %@ jest zachowana na tym Macu, ponieważ należy do listy czytelniczej."
           }
         },
         "pt-BR" : {
@@ -419861,25 +419861,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Żadna z %lld zaznaczonych książek nie jest zachowana na tym komputerze Mac."
+                  "value" : "Żadna z %lld zaznaczonych książek nie jest zachowana na tym Macu."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Żadna z %lld zaznaczonych książek nie jest zachowana na tym komputerze Mac."
+                  "value" : "Żadna z %lld zaznaczonych książek nie jest zachowana na tym Macu."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Zaznaczona książka (%lld) nie jest zachowana na tym komputerze Mac."
+                  "value" : "Zaznaczona książka (%lld) nie jest zachowana na tym Macu."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Żadna z %lld zaznaczonych książek nie jest zachowana na tym komputerze Mac."
+                  "value" : "Żadna z %lld zaznaczonych książek nie jest zachowana na tym Macu."
                 }
               }
             }
@@ -420365,25 +420365,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Żadna z %1$@ zaznaczonych książek nie jest zachowana na tym komputerze Mac z Twojego wyboru; z powodu listy czytelniczej zachowane są: %2$lld."
+                  "value" : "Żadna z %1$@ zaznaczonych książek nie jest zachowana na tym Macu z Twojego wyboru; z powodu listy czytelniczej zachowane są: %2$lld."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Żadna z %1$@ zaznaczonych książek nie jest zachowana na tym komputerze Mac z Twojego wyboru; z powodu listy czytelniczej zachowane są: %2$lld."
+                  "value" : "Żadna z %1$@ zaznaczonych książek nie jest zachowana na tym Macu z Twojego wyboru; z powodu listy czytelniczej zachowane są: %2$lld."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Żadna z %1$@ zaznaczonych książek nie jest zachowana na tym komputerze Mac z Twojego wyboru; z powodu listy czytelniczej zachowane są: %2$lld."
+                  "value" : "Żadna z %1$@ zaznaczonych książek nie jest zachowana na tym Macu z Twojego wyboru; z powodu listy czytelniczej zachowane są: %2$lld."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Żadna z %1$@ zaznaczonych książek nie jest zachowana na tym komputerze Mac z Twojego wyboru; z powodu listy czytelniczej zachowane są: %2$lld."
+                  "value" : "Żadna z %1$@ zaznaczonych książek nie jest zachowana na tym Macu z Twojego wyboru; z powodu listy czytelniczej zachowane są: %2$lld."
                 }
               }
             }
@@ -423821,25 +423821,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Zaznaczone książki (%lld) są już zachowane na tym komputerze Mac."
+                  "value" : "Zaznaczone książki (%lld) są już zachowane na tym Macu."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Zaznaczone książki (%lld) są już zachowane na tym komputerze Mac."
+                  "value" : "Zaznaczone książki (%lld) są już zachowane na tym Macu."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Zaznaczona książka (%lld) jest już zachowana na tym komputerze Mac."
+                  "value" : "Zaznaczona książka (%lld) jest już zachowana na tym Macu."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Zaznaczone książki (%lld) są już zachowane na tym komputerze Mac."
+                  "value" : "Zaznaczone książki (%lld) są już zachowane na tym Macu."
                 }
               }
             }
@@ -424325,25 +424325,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Zaznaczone książki (%lld) są zachowane na tym komputerze Mac z powodu listy czytelniczej."
+                  "value" : "Zaznaczone książki (%lld) są zachowane na tym Macu z powodu listy czytelniczej."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Zaznaczone książki (%lld) są zachowane na tym komputerze Mac z powodu listy czytelniczej."
+                  "value" : "Zaznaczone książki (%lld) są zachowane na tym Macu z powodu listy czytelniczej."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Zaznaczona książka (%lld) jest zachowana na tym komputerze Mac z powodu listy czytelniczej."
+                  "value" : "Zaznaczona książka (%lld) jest zachowana na tym Macu z powodu listy czytelniczej."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Zaznaczone książki (%lld) są zachowane na tym komputerze Mac z powodu listy czytelniczej."
+                  "value" : "Zaznaczone książki (%lld) są zachowane na tym Macu z powodu listy czytelniczej."
                 }
               }
             }
@@ -424829,25 +424829,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Pokaż %lld książki w programie Finder"
+                  "value" : "Pokaż %lld książki w Finderze"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Pokaż %lld książek w programie Finder"
+                  "value" : "Pokaż %lld książek w Finderze"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Pokaż %lld książkę w programie Finder"
+                  "value" : "Pokaż %lld książkę w Finderze"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Pokaż %lld książki w programie Finder"
+                  "value" : "Pokaż %lld książki w Finderze"
                 }
               }
             }
@@ -425288,7 +425288,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Przestań zachowywać na tym komputerze Mac"
+            "value" : "Przestań zachowywać na tym Macu"
           }
         },
         "pt-BR" : {
@@ -425645,25 +425645,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Przestań zachowywać %lld książki na tym komputerze Mac"
+                  "value" : "Przestań zachowywać %lld książki na tym Macu"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Przestań zachowywać %lld książek na tym komputerze Mac"
+                  "value" : "Przestań zachowywać %lld książek na tym Macu"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Przestań zachowywać %lld książkę na tym komputerze Mac"
+                  "value" : "Przestań zachowywać %lld książkę na tym Macu"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Przestań zachowywać %lld książki na tym komputerze Mac"
+                  "value" : "Przestań zachowywać %lld książki na tym Macu"
                 }
               }
             }
@@ -426104,7 +426104,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Przestano zachowywać na tym komputerze Mac: %@"
+            "value" : "Przestano zachowywać na tym Macu: %@"
           }
         },
         "pt-BR" : {
@@ -429680,7 +429680,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Porównanie biblioteki w chmurze może chwilę potrwać: jej pliki, które są tylko w chmurze, są pobierane na ten komputer Mac, aby można je było odczytać."
+            "value" : "Porównanie biblioteki w chmurze może chwilę potrwać: jej pliki, które są tylko w chmurze, są pobierane na tego Maca, aby można je było odczytać."
           }
         },
         "pt-BR" : {
@@ -444704,7 +444704,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth zapisuje %@ z tożsamością, którą ten komputer Mac zna dla biblioteki, i otwiera ją."
+            "value" : "TextMouth zapisuje %@ z tożsamością, którą ten Mac zna dla biblioteki, i otwiera ją."
           }
         },
         "pt-BR" : {
@@ -445796,7 +445796,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Indeks biblioteki jest na tym komputerze Mac, ale jej plik tożsamości, %1$@, nie dotarł (źródło: %2$@)."
+            "value" : "Indeks biblioteki jest na tym Macu, ale jej plik tożsamości, %1$@, nie dotarł (źródło: %2$@)."
           }
         },
         "pt-BR" : {
@@ -445952,7 +445952,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ten komputer Mac nie zna tożsamości biblioteki, więc nie może jej przywrócić."
+            "value" : "Ten Mac nie zna tożsamości biblioteki, więc nie może jej przywrócić."
           }
         },
         "pt-BR" : {
@@ -446108,7 +446108,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Plik tożsamości biblioteki jest na tym komputerze Mac, ale jej indeks, %1$@, nie dotarł (źródło: %2$@)."
+            "value" : "Plik tożsamości biblioteki jest na tym Macu, ale jej indeks, %1$@, nie dotarł (źródło: %2$@)."
           }
         },
         "pt-BR" : {
@@ -446576,7 +446576,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Jeśli własny plik %1$@ biblioteki dotrze później (źródło: %2$@), %3$@ może zachować dwie jego kopie, a ten komputer Mac i drugi będą się różnić co do tego, która to biblioteka."
+            "value" : "Jeśli własny plik %1$@ biblioteki dotrze później (źródło: %2$@), %3$@ może zachować dwie jego kopie, a ten Mac i drugi będą się różnić co do tego, która to biblioteka."
           }
         },
         "pt-BR" : {
@@ -446888,7 +446888,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Najpierw pyta, a potem zapisuje tożsamość, którą ten komputer Mac zna dla biblioteki, i otwiera ją."
+            "value" : "Najpierw pyta, a potem zapisuje tożsamość, którą ten Mac zna dla biblioteki, i otwiera ją."
           }
         },
         "pt-BR" : {
@@ -455312,7 +455312,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pokaż zapisaną kopię w programie Finder"
+            "value" : "Pokaż zapisaną kopię w Finderze"
           }
         },
         "pt-BR" : {
@@ -457028,7 +457028,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Zwolnij miejsce na tym urządzeniu iPhone i spróbuj ponownie."
+            "value" : "Zwolnij miejsce na tym iPhonie i spróbuj ponownie."
           }
         },
         "pt-BR" : {
@@ -481772,7 +481772,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "inny komputer Mac"
+            "value" : "inny Mac"
           }
         },
         "pt-BR" : {
@@ -482588,7 +482588,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Używanie jednej biblioteki na dwóch komputerach Mac jednocześnie może spowodować utratę pozycji czytania i zmian."
+            "value" : "Używanie jednej biblioteki na dwóch Macach jednocześnie może spowodować utratę pozycji czytania i zmian."
           }
         },
         "pt-BR" : {
@@ -482744,7 +482744,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth jest otwarty na innym komputerze Mac"
+            "value" : "TextMouth jest otwarty na innym Macu"
           }
         },
         "pt-BR" : {
@@ -491165,25 +491165,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld książki zachowane na tym komputerze Mac"
+                  "value" : "%lld książki zachowane na tym Macu"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld książek zachowanych na tym komputerze Mac"
+                  "value" : "%lld książek zachowanych na tym Macu"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld książka zachowana na tym komputerze Mac"
+                  "value" : "%lld książka zachowana na tym Macu"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld książki zachowane na tym komputerze Mac"
+                  "value" : "%lld książki zachowane na tym Macu"
                 }
               }
             }
@@ -495905,25 +495905,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld książki są zachowane na tym komputerze Mac"
+                  "value" : "%lld książki są zachowane na tym Macu"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld książek jest zachowanych na tym komputerze Mac"
+                  "value" : "%lld książek jest zachowanych na tym Macu"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld książka jest zachowana na tym komputerze Mac"
+                  "value" : "%lld książka jest zachowana na tym Macu"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld książki są zachowane na tym komputerze Mac"
+                  "value" : "%lld książki są zachowane na tym Macu"
                 }
               }
             }
@@ -537545,25 +537545,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy zostały %lld minuty lub mniej, pobiera następny artykuł, jeśli nie ma go jeszcze na tym komputerze Mac."
+                  "value" : "Gdy zostały %lld minuty lub mniej, pobiera następny artykuł, jeśli nie ma go jeszcze na tym Macu."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy zostało %lld minut lub mniej, pobiera następny artykuł, jeśli nie ma go jeszcze na tym komputerze Mac."
+                  "value" : "Gdy zostało %lld minut lub mniej, pobiera następny artykuł, jeśli nie ma go jeszcze na tym Macu."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy została %lld minuta lub mniej, pobiera następny artykuł, jeśli nie ma go jeszcze na tym komputerze Mac."
+                  "value" : "Gdy została %lld minuta lub mniej, pobiera następny artykuł, jeśli nie ma go jeszcze na tym Macu."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy zostało %lld minuty lub mniej, pobiera następny artykuł, jeśli nie ma go jeszcze na tym komputerze Mac."
+                  "value" : "Gdy zostało %lld minuty lub mniej, pobiera następny artykuł, jeśli nie ma go jeszcze na tym Macu."
                 }
               }
             }
@@ -538049,25 +538049,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy zostały %lld minuty lub mniej, pobiera następny artykuł, jeśli nie ma go jeszcze na tym urządzeniu iPhone."
+                  "value" : "Gdy zostały %lld minuty lub mniej, pobiera następny artykuł, jeśli nie ma go jeszcze na tym iPhonie."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy zostało %lld minut lub mniej, pobiera następny artykuł, jeśli nie ma go jeszcze na tym urządzeniu iPhone."
+                  "value" : "Gdy zostało %lld minut lub mniej, pobiera następny artykuł, jeśli nie ma go jeszcze na tym iPhonie."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy została %lld minuta lub mniej, pobiera następny artykuł, jeśli nie ma go jeszcze na tym urządzeniu iPhone."
+                  "value" : "Gdy została %lld minuta lub mniej, pobiera następny artykuł, jeśli nie ma go jeszcze na tym iPhonie."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy zostało %lld minuty lub mniej, pobiera następny artykuł, jeśli nie ma go jeszcze na tym urządzeniu iPhone."
+                  "value" : "Gdy zostało %lld minuty lub mniej, pobiera następny artykuł, jeśli nie ma go jeszcze na tym iPhonie."
                 }
               }
             }
@@ -538553,25 +538553,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy zostały %lld minuty lub mniej, pobiera następną książkę, jeśli nie ma jej jeszcze na tym komputerze Mac."
+                  "value" : "Gdy zostały %lld minuty lub mniej, pobiera następną książkę, jeśli nie ma jej jeszcze na tym Macu."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy zostało %lld minut lub mniej, pobiera następną książkę, jeśli nie ma jej jeszcze na tym komputerze Mac."
+                  "value" : "Gdy zostało %lld minut lub mniej, pobiera następną książkę, jeśli nie ma jej jeszcze na tym Macu."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy została %lld minuta lub mniej, pobiera następną książkę, jeśli nie ma jej jeszcze na tym komputerze Mac."
+                  "value" : "Gdy została %lld minuta lub mniej, pobiera następną książkę, jeśli nie ma jej jeszcze na tym Macu."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy zostało %lld minuty lub mniej, pobiera następną książkę, jeśli nie ma jej jeszcze na tym komputerze Mac."
+                  "value" : "Gdy zostało %lld minuty lub mniej, pobiera następną książkę, jeśli nie ma jej jeszcze na tym Macu."
                 }
               }
             }
@@ -539057,25 +539057,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy zostały %lld minuty lub mniej, pobiera następny odcinek, jeśli nie ma go jeszcze na tym komputerze Mac."
+                  "value" : "Gdy zostały %lld minuty lub mniej, pobiera następny odcinek, jeśli nie ma go jeszcze na tym Macu."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy zostało %lld minut lub mniej, pobiera następny odcinek, jeśli nie ma go jeszcze na tym komputerze Mac."
+                  "value" : "Gdy zostało %lld minut lub mniej, pobiera następny odcinek, jeśli nie ma go jeszcze na tym Macu."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy została %lld minuta lub mniej, pobiera następny odcinek, jeśli nie ma go jeszcze na tym komputerze Mac."
+                  "value" : "Gdy została %lld minuta lub mniej, pobiera następny odcinek, jeśli nie ma go jeszcze na tym Macu."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy zostało %lld minuty lub mniej, pobiera następny odcinek, jeśli nie ma go jeszcze na tym komputerze Mac."
+                  "value" : "Gdy zostało %lld minuty lub mniej, pobiera następny odcinek, jeśli nie ma go jeszcze na tym Macu."
                 }
               }
             }
@@ -539561,25 +539561,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy zostały %lld minuty lub mniej, pobiera następny odcinek, jeśli nie ma go jeszcze na tym urządzeniu iPhone."
+                  "value" : "Gdy zostały %lld minuty lub mniej, pobiera następny odcinek, jeśli nie ma go jeszcze na tym iPhonie."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy zostało %lld minut lub mniej, pobiera następny odcinek, jeśli nie ma go jeszcze na tym urządzeniu iPhone."
+                  "value" : "Gdy zostało %lld minut lub mniej, pobiera następny odcinek, jeśli nie ma go jeszcze na tym iPhonie."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy została %lld minuta lub mniej, pobiera następny odcinek, jeśli nie ma go jeszcze na tym urządzeniu iPhone."
+                  "value" : "Gdy została %lld minuta lub mniej, pobiera następny odcinek, jeśli nie ma go jeszcze na tym iPhonie."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy zostało %lld minuty lub mniej, pobiera następny odcinek, jeśli nie ma go jeszcze na tym urządzeniu iPhone."
+                  "value" : "Gdy zostało %lld minuty lub mniej, pobiera następny odcinek, jeśli nie ma go jeszcze na tym iPhonie."
                 }
               }
             }
@@ -540065,25 +540065,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy zostały %lld minuty lub mniej, pobiera następną pozycję, jeśli nie ma jej jeszcze na tym komputerze Mac."
+                  "value" : "Gdy zostały %lld minuty lub mniej, pobiera następną pozycję, jeśli nie ma jej jeszcze na tym Macu."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy zostało %lld minut lub mniej, pobiera następną pozycję, jeśli nie ma jej jeszcze na tym komputerze Mac."
+                  "value" : "Gdy zostało %lld minut lub mniej, pobiera następną pozycję, jeśli nie ma jej jeszcze na tym Macu."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy została %lld minuta lub mniej, pobiera następną pozycję, jeśli nie ma jej jeszcze na tym komputerze Mac."
+                  "value" : "Gdy została %lld minuta lub mniej, pobiera następną pozycję, jeśli nie ma jej jeszcze na tym Macu."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy zostało %lld minuty lub mniej, pobiera następną pozycję, jeśli nie ma jej jeszcze na tym komputerze Mac."
+                  "value" : "Gdy zostało %lld minuty lub mniej, pobiera następną pozycję, jeśli nie ma jej jeszcze na tym Macu."
                 }
               }
             }
@@ -540569,25 +540569,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy zostały %lld minuty lub mniej, pobiera następną pozycję, jeśli nie ma jej jeszcze na tym urządzeniu iPhone."
+                  "value" : "Gdy zostały %lld minuty lub mniej, pobiera następną pozycję, jeśli nie ma jej jeszcze na tym iPhonie."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy zostało %lld minut lub mniej, pobiera następną pozycję, jeśli nie ma jej jeszcze na tym urządzeniu iPhone."
+                  "value" : "Gdy zostało %lld minut lub mniej, pobiera następną pozycję, jeśli nie ma jej jeszcze na tym iPhonie."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy została %lld minuta lub mniej, pobiera następną pozycję, jeśli nie ma jej jeszcze na tym urządzeniu iPhone."
+                  "value" : "Gdy została %lld minuta lub mniej, pobiera następną pozycję, jeśli nie ma jej jeszcze na tym iPhonie."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy zostało %lld minuty lub mniej, pobiera następną pozycję, jeśli nie ma jej jeszcze na tym urządzeniu iPhone."
+                  "value" : "Gdy zostało %lld minuty lub mniej, pobiera następną pozycję, jeśli nie ma jej jeszcze na tym iPhonie."
                 }
               }
             }
@@ -542744,7 +542744,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "W folderze Dzienniki na tym komputerze Mac"
+            "value" : "W folderze Dzienniki na tym Macu"
           }
         },
         "pt-BR" : {
@@ -543212,7 +543212,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth nie mógł otworzyć folderu %@ w programie Finder."
+            "value" : "TextMouth nie mógł otworzyć folderu %@ w Finderze."
           }
         },
         "pt-BR" : {
@@ -543368,7 +543368,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Otwiera w programie Finder folder %@, do którego są teraz zapisywane dzienniki."
+            "value" : "Otwiera w Finderze folder %@, do którego są teraz zapisywane dzienniki."
           }
         },
         "pt-BR" : {
@@ -543524,7 +543524,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pokaż dzienniki w programie Finder"
+            "value" : "Pokaż dzienniki w Finderze"
           }
         },
         "pt-BR" : {
@@ -599324,7 +599324,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Plik „%@” pozostaje na tym urządzeniu iPhone, dopóki nie zostanie zaimportowany lub go nie usuniesz. Znajdziesz go w Ustawieniach, w sekcji Pamięć."
+            "value" : "Plik „%@” pozostaje na tym iPhonie, dopóki nie zostanie zaimportowany lub go nie usuniesz. Znajdziesz go w Ustawieniach, w sekcji Pamięć."
           }
         },
         "pt-BR" : {
@@ -599480,7 +599480,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pliki pozostają na tym urządzeniu iPhone, dopóki nie zostaną zaimportowane lub ich nie usuniesz. Znajdziesz je w Ustawieniach, w sekcji Pamięć."
+            "value" : "Pliki pozostają na tym iPhonie, dopóki nie zostaną zaimportowane lub ich nie usuniesz. Znajdziesz je w Ustawieniach, w sekcji Pamięć."
           }
         },
         "pt-BR" : {
@@ -600296,7 +600296,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ oznacza książkę przechowywaną w rozpakowanej postaci w swoim folderze, a TextMouth na urządzeniu iPhone potrafi odczytać tylko wybrany przez Ciebie plik. Aby dodać książkę, wybierz zamiast tego jej folder za pomocą polecenia %@."
+            "value" : "%@ oznacza książkę przechowywaną w rozpakowanej postaci w swoim folderze, a TextMouth na iPhonie potrafi odczytać tylko wybrany przez Ciebie plik. Aby dodać książkę, wybierz zamiast tego jej folder za pomocą polecenia %@."
           }
         },
         "pt-BR" : {
@@ -600452,7 +600452,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ wymaga tabeli „%2$@” — jednej z własnych tabel Braille’a komputera Mac, której TextMouth na urządzeniu iPhone nie ma."
+            "value" : "%1$@ wymaga tabeli „%2$@” — jednej z własnych tabel Braille’a Maca, której TextMouth na iPhonie nie ma."
           }
         },
         "pt-BR" : {
@@ -601232,7 +601232,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Dodaj go na komputerze Mac, a potem wyślij książkę tutaj."
+            "value" : "Dodaj go na Macu, a potem wyślij książkę tutaj."
           }
         },
         "pt-BR" : {
@@ -602672,7 +602672,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ to dokument programu Word starszy niż Word 6, którego TextMouth na urządzeniu iPhone nie potrafi odczytać."
+            "value" : "%@ to dokument programu Word starszy niż Word 6, którego TextMouth na iPhonie nie potrafi odczytać."
           }
         },
         "pt-BR" : {
@@ -609608,7 +609608,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Zachowuje pobrane książki z listy czytelniczej na tym urządzeniu iPhone; każde urządzenie wybiera osobno. Wyłączenie nie usuwa pobranych plików."
+            "value" : "Zachowuje pobrane książki z listy czytelniczej na tym iPhonie; każde urządzenie wybiera osobno. Wyłączenie nie usuwa pobranych plików."
           }
         },
         "pt-BR" : {
@@ -609764,7 +609764,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Zachowaj książki z listy czytelniczej na tym urządzeniu iPhone"
+            "value" : "Zachowaj książki z listy czytelniczej na tym iPhonie"
           }
         },
         "pt-BR" : {
@@ -611168,7 +611168,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Biblioteka na komputerze Mac pozostaje nietknięta."
+            "value" : "Biblioteka na Macu pozostaje nietknięta."
           }
         },
         "pt-BR" : {
@@ -617252,7 +617252,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Synchronizacja wymaga biblioteki przechowywanej na tym urządzeniu iPhone, a ta nie jest tu przechowywana."
+            "value" : "Synchronizacja wymaga biblioteki przechowywanej na tym iPhonie, a ta nie jest tu przechowywana."
           }
         },
         "pt-BR" : {
@@ -617564,7 +617564,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Niektóre zmiany z komputera Mac nie zostały jeszcze pobrane. TextMouth spróbuje ponownie."
+            "value" : "Niektóre zmiany z Maca nie zostały jeszcze pobrane. TextMouth spróbuje ponownie."
           }
         },
         "pt-BR" : {
@@ -617876,7 +617876,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Zatrzymać synchronizację tej biblioteki? Nic nie zostanie usunięte, ani na tym urządzeniu iPhone, ani w iCloud Drive."
+            "value" : "Zatrzymać synchronizację tej biblioteki? Nic nie zostanie usunięte, ani na tym iPhonie, ani w iCloud Drive."
           }
         },
         "pt-BR" : {
@@ -618500,7 +618500,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Modelu mowy dla języka %@ nie ma jeszcze na tym urządzeniu iPhone. Najpierw go pobierz."
+            "value" : "Modelu mowy dla języka %@ nie ma jeszcze na tym iPhonie. Najpierw go pobierz."
           }
         },
         "pt-BR" : {
@@ -618656,7 +618656,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Otwiera okno Transkrybuj dźwięk, które od razu zaczyna transkrybowanie, jeśli model języka jest na tym urządzeniu iPhone; w przeciwnym razie pobierz go tam, a potem wybierz Transkrybuj."
+            "value" : "Otwiera okno Transkrybuj dźwięk, które od razu zaczyna transkrybowanie, jeśli model języka jest na tym iPhonie; w przeciwnym razie pobierz go tam, a potem wybierz Transkrybuj."
           }
         },
         "pt-BR" : {
@@ -618968,7 +618968,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Transkrybuje dźwięk książki na tym urządzeniu iPhone, aby VoiceOver i pismo Braille’a mogły odczytać narrację jako tekst."
+            "value" : "Transkrybuje dźwięk książki na tym iPhonie, aby VoiceOver i pismo Braille’a mogły odczytać narrację jako tekst."
           }
         },
         "pt-BR" : {
@@ -625556,7 +625556,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth zakończył działanie, aby chronić komputer Mac"
+            "value" : "TextMouth zakończył działanie, aby chronić Maca"
           }
         },
         "pt-BR" : {
@@ -631640,7 +631640,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Zawiera tylko adresy internetowe, a TextMouth importuje tylko pliki na tym komputerze Mac."
+            "value" : "Zawiera tylko adresy internetowe, a TextMouth importuje tylko pliki na tym Macu."
           }
         },
         "pt-BR" : {
@@ -649940,7 +649940,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Rozdziału %@ nie ma na tym komputerze Mac."
+            "value" : "Rozdziału %@ nie ma na tym Macu."
           }
         },
         "pt-BR" : {
@@ -650096,7 +650096,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Rozdziału %@ nie ma na tym urządzeniu iPhone."
+            "value" : "Rozdziału %@ nie ma na tym iPhonie."
           }
         },
         "pt-BR" : {
@@ -650876,7 +650876,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Część plików książki %@ nie jest na tym komputerze Mac."
+            "value" : "Część plików książki %@ nie jest na tym Macu."
           }
         },
         "pt-BR" : {
@@ -651032,7 +651032,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Część plików książki %@ nie jest na tym urządzeniu iPhone."
+            "value" : "Część plików książki %@ nie jest na tym iPhonie."
           }
         },
         "pt-BR" : {
@@ -652436,7 +652436,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pliki książki %1$@ nie są jeszcze na tym komputerze Mac. %2$@ może je jeszcze synchronizować."
+            "value" : "Pliki książki %1$@ nie są jeszcze na tym Macu. %2$@ może je jeszcze synchronizować."
           }
         },
         "pt-BR" : {
@@ -652592,7 +652592,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pliki książki %1$@ nie są jeszcze na tym urządzeniu iPhone. %2$@ może je jeszcze synchronizować."
+            "value" : "Pliki książki %1$@ nie są jeszcze na tym iPhonie. %2$@ może je jeszcze synchronizować."
           }
         },
         "pt-BR" : {
@@ -677528,7 +677528,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Zachowuje pobrane książki z listy na tym komputerze Mac; każdy komputer Mac wybiera osobno. Odznaczenie nie usuwa pobranych plików."
+            "value" : "Zachowuje pobrane książki z listy na tym Macu; każdy Mac wybiera osobno. Odznaczenie nie usuwa pobranych plików."
           }
         },
         "pt-BR" : {
@@ -677684,7 +677684,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Zachowaj te książki na tym komputerze Mac"
+            "value" : "Zachowaj te książki na tym Macu"
           }
         },
         "pt-BR" : {
@@ -704996,7 +704996,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ten komputer Mac już jej nie ma"
+            "value" : "ten Mac już jej nie ma"
           }
         },
         "pt-BR" : {
@@ -727652,7 +727652,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pliku tej książki nie ma na tym komputerze Mac."
+            "value" : "Pliku tej książki nie ma na tym Macu."
           }
         },
         "pt-BR" : {
@@ -727808,7 +727808,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pliku tej książki nie ma na tym urządzeniu iPhone."
+            "value" : "Pliku tej książki nie ma na tym iPhonie."
           }
         },
         "pt-BR" : {
@@ -728744,7 +728744,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pliku tej książki nie ma na tym komputerze Mac i nie można było go pobrać."
+            "value" : "Pliku tej książki nie ma na tym Macu i nie można było go pobrać."
           }
         },
         "pt-BR" : {
@@ -728900,7 +728900,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pliku tej książki nie ma na tym urządzeniu iPhone i nie można było go pobrać."
+            "value" : "Pliku tej książki nie ma na tym iPhonie i nie można było go pobrać."
           }
         },
         "pt-BR" : {
@@ -787832,7 +787832,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Mowa generowana przez głosy komputera Mac jest przeznaczona do użytku osobistego i niekomercyjnego, zgodnie z licencją Apple."
+            "value" : "Mowa generowana przez głosy Maca jest przeznaczona do użytku osobistego i niekomercyjnego, zgodnie z licencją Apple."
           }
         },
         "pt-BR" : {
@@ -795272,7 +795272,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "To urządzenie iPhone"
+            "value" : "Ten iPhone"
           }
         },
         "pt-BR" : {
@@ -795428,7 +795428,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ten komputer Mac"
+            "value" : "Ten Mac"
           }
         },
         "pt-BR" : {
@@ -800216,7 +800216,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Mechanizm mowy komputera Mac odmówił odczytania części „%@”, nawet z wyciszonymi nawiasami."
+            "value" : "Mechanizm mowy Maca odmówił odczytania części „%@”, nawet z wyciszonymi nawiasami."
           }
         },
         "pt-BR" : {
@@ -800996,7 +800996,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Mowa zatrzymana: mechanizm mowy komputera Mac odrzucił ten tekst."
+            "value" : "Mowa zatrzymana: mechanizm mowy Maca odrzucił ten tekst."
           }
         },
         "pt-BR" : {
@@ -807836,7 +807836,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Folder %1$@ jest w chmurze (%2$@) i nie ma go jeszcze na tym komputerze Mac."
+            "value" : "Folder %1$@ jest w chmurze (%2$@) i nie ma go jeszcze na tym Macu."
           }
         },
         "pt-BR" : {
@@ -808772,7 +808772,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Książki pozostają na tym komputerze Mac, dopóki nie usuniesz ich pobranych plików lub macOS nie będzie potrzebował miejsca."
+            "value" : "Książki pozostają na tym Macu, dopóki nie usuniesz ich pobranych plików lub macOS nie będzie potrzebował miejsca."
           }
         },
         "pt-BR" : {
@@ -809552,7 +809552,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Otwórz go w programie Finder, aby go pobrać, a potem wybierz go ponownie."
+            "value" : "Otwórz go w Finderze, aby go pobrać, a potem wybierz go ponownie."
           }
         },
         "pt-BR" : {
@@ -845876,7 +845876,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Synchronizacja dotyczy biblioteki przechowywanej na tym komputerze Mac. Najpierw przenieś tę bibliotekę tutaj za pomocą polecenia Zmień lokalizację."
+            "value" : "Synchronizacja dotyczy biblioteki przechowywanej na tym Macu. Najpierw przenieś tę bibliotekę tutaj za pomocą polecenia Zmień lokalizację."
           }
         },
         "pt-BR" : {
@@ -848996,7 +848996,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Utrzymuje takie same książki, pozycje czytania i zakładki na komputerze Mac i na urządzeniu iPhone, przez iCloud Drive."
+            "value" : "Utrzymuje takie same książki, pozycje czytania i zakładki na Macu i iPhonie, przez iCloud Drive."
           }
         },
         "pt-BR" : {
@@ -850400,7 +850400,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Niektóre zmiany z urządzenia iPhone nie zostały jeszcze pobrane. TextMouth spróbuje ponownie."
+            "value" : "Niektóre zmiany z iPhone’a nie zostały jeszcze pobrane. TextMouth spróbuje ponownie."
           }
         },
         "pt-BR" : {
@@ -853628,7 +853628,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Zatrzymać synchronizację tej biblioteki? Nic nie zostanie usunięte ani na tym komputerze Mac, ani w iCloud Drive."
+            "value" : "Zatrzymać synchronizację tej biblioteki? Nic nie zostanie usunięte ani na tym Macu, ani w iCloud Drive."
           }
         },
         "pt-BR" : {
@@ -854252,7 +854252,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "to urządzenie iPhone"
+            "value" : "ten iPhone"
           }
         },
         "pt-BR" : {
@@ -854408,7 +854408,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ten komputer Mac"
+            "value" : "ten Mac"
           }
         },
         "pt-BR" : {
@@ -890408,7 +890408,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pobiera model mowy od Apple, przechowywany i udostępniany przez macOS. Nic więcej nie jest pobierane, a dźwięk książki nigdy nie opuszcza tego komputera Mac."
+            "value" : "Pobiera model mowy od Apple, przechowywany i udostępniany przez macOS. Nic więcej nie jest pobierane, a dźwięk książki nigdy nie opuszcza tego Maca."
           }
         },
         "pt-BR" : {
@@ -897884,7 +897884,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Otwiera okno Transkrybuj dźwięk, które od razu zaczyna transkrybowanie, jeśli model języka jest na tym komputerze Mac; w przeciwnym razie pobierz go tam, a potem wybierz Transkrybuj."
+            "value" : "Otwiera okno Transkrybuj dźwięk, które od razu zaczyna transkrybowanie, jeśli model języka jest na tym Macu; w przeciwnym razie pobierz go tam, a potem wybierz Transkrybuj."
           }
         },
         "pt-BR" : {
@@ -902288,7 +902288,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Transkrybuje dźwięk książki na tym komputerze Mac, aby VoiceOver i pismo Braille’a mogły odczytać narrację jako tekst."
+            "value" : "Transkrybuje dźwięk książki na tym Macu, aby VoiceOver i pismo Braille’a mogły odczytać narrację jako tekst."
           }
         },
         "pt-BR" : {
@@ -905444,7 +905444,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Modelu mowy dla języka %@ nie ma jeszcze na tym komputerze Mac. Najpierw go pobierz."
+            "value" : "Modelu mowy dla języka %@ nie ma jeszcze na tym Macu. Najpierw go pobierz."
           }
         },
         "pt-BR" : {
@@ -906224,7 +906224,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ten komputer Mac nie może uruchomić modelu mowy używanego do transkrybowania."
+            "value" : "Ten Mac nie może uruchomić modelu mowy używanego do transkrybowania."
           }
         },
         "pt-BR" : {
@@ -912692,7 +912692,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Jeszcze nie wczytano na tym komputerze Mac"
+            "value" : "Jeszcze nie wczytano na tym Macu"
           }
         },
         "pt-BR" : {
@@ -912848,7 +912848,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Jeszcze nie wczytano na tym urządzeniu iPhone"
+            "value" : "Jeszcze nie wczytano na tym iPhonie"
           }
         },
         "pt-BR" : {
