@@ -87,7 +87,7 @@ final class PhoneLibraryVocabularyTests: XCTestCase {
         }
         let phone = try Self.source("Platform/iOS/Views/Library/PhoneBookDetailsEditor.swift")
         XCTAssertTrue(phone.contains("PhoneActionButton(title: CommonWording.save)"))
-        XCTAssertTrue(phone.contains("PhoneSheetButton(title: CommonWording.cancel,"))
+        XCTAssertTrue(phone.contains("PhoneSheetButton(title: CommonWording.cancel)"))
         XCTAssertTrue(sheet.contains("Button(CommonWording.save, action: save)"))
         XCTAssertTrue(sheet.contains("Button(CommonWording.cancel)"))
         // The Mac reader's words after a save are its localized static, which the
