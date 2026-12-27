@@ -1923,12 +1923,6 @@ enum FileImportService {
         try ContentChecksum.md5Hash(of: url)
     }
 
-    /// `ContentChecksum.md5Hash(of:readingChunksWith:)`, for a test that
-    /// makes a read fail.
-    static func md5Hash(of url: URL, readingChunksWith readChunk: (FileHandle) throws -> Data?) throws -> String {
-        try ContentChecksum.md5Hash(of: url, readingChunksWith: readChunk)
-    }
-
     /// Whether the item at `url` is an RTFD: a folder named .rtfd, the one
     /// kind of folder, besides a folder of audio tracks, that a book's
     /// content can be. A plain file with that name is not (it is read and

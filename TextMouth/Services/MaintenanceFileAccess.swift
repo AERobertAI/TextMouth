@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import TextMouthBase
 import TextMouthParsers
@@ -494,7 +495,7 @@ struct BookFileReading: Equatable, Sendable {
         func digest(check: () throws -> Void) throws -> String {
             switch self {
             case .one(let file):
-                return try ContentChecksum.md5Hash(of: file) { handle in
+                return try FileDigest.hex(of: file, using: Insecure.MD5.self) { handle in
                     try check()
                     return try handle.read(upToCount: FileDigest.chunkSize)
                 }

@@ -685,7 +685,7 @@ final class StagedImportTests: XCTestCase {
         try Data(repeating: 0x5A, count: 4_096).write(to: source)
         var reads = 0
 
-        XCTAssertThrowsError(try FileImportService.md5Hash(of: source, readingChunksWith: { handle in
+        XCTAssertThrowsError(try FileDigest.hex(of: source, using: Insecure.MD5.self, readingChunksWith: { handle in
             reads += 1
             if reads == 2 { throw Unplugged() }
             return try handle.read(upToCount: 1_024)
