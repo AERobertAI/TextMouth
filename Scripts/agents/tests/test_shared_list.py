@@ -123,6 +123,15 @@ class RequestTests(unittest.TestCase):
             shared_list.from_letter({shared_list.MAIL_KEY: "7001", shared_list.LIST_KEY: [*old[1:], *more]}, 7001, old, done=done)
 
 
+    def test_a_letter_that_ends_the_run_may_leave_parts_out_but_keeps_the_done_ones_and_changes_none(self):
+        known = [practice(name) for name in names(4)]
+        letter = {shared_list.MAIL_KEY: "7001", shared_list.END_KEY: True, shared_list.LIST_KEY: [known[1]]}
+        # A done part stays: the job that did it may still have its results to send again.
+        self.assertEqual(shared_list.from_letter(letter, 7001, known, done={"a01"}), known[:2])
+        with self.assertRaisesRegex(ValueError, "leaves out or changes a02"):
+            shared_list.from_letter({**letter, shared_list.LIST_KEY: [practice("a02", 9)]}, 7001, known)
+
+
 class VoiceOverPartTests(unittest.TestCase):
     """The plan's look at the VoiceOver parts, whose bench is not in every commit."""
 
