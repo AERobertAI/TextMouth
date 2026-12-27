@@ -313,15 +313,15 @@ final class SettingsViewModel: ObservableObject {
     // the app only through the validating accessors further down.
 
     @AppStorage var selectedVoiceID: String {
-        didSet { broadcastChanges(); syncToConfig() }
+        didSet { broadcast(.speechSettingsChanged) }
     }
     /// Stored speed; use `wordsPerMinute`.
     @AppStorage private var storedWordsPerMinute: Double {
-        didSet { broadcastChanges(); syncToConfig() }
+        didSet { broadcast(.speechSettingsChanged) }
     }
     /// Stored pitch; use `pitchMultiplier`.
     @AppStorage private var storedPitchMultiplier: Double {
-        didSet { broadcastChanges(); syncToConfig() }
+        didSet { broadcast(.speechSettingsChanged) }
     }
     @AppStorage var selectedLanguage: String {
         didSet { syncToConfig() }
@@ -350,12 +350,12 @@ final class SettingsViewModel: ObservableObject {
     /// broadcast as the voice settings' are, so every open audiobook that
     /// follows it takes it at once (`ReaderViewModel.applyAudioSettingsOfTheBook()`).
     @AppStorage private var storedDefaultAudioSpeed: Double {
-        didSet { broadcastChanges(); syncToConfig() }
+        didSet { broadcast(.speechSettingsChanged) }
     }
     /// Stored default audiobook pitch; use `defaultAudioPitch`. Broadcast as
     /// the default audio speed is (FR81).
     @AppStorage private var storedDefaultAudioPitch: Double {
-        didSet { broadcastChanges(); syncToConfig() }
+        didSet { broadcast(.speechSettingsChanged) }
     }
     /// Stored smart-rewind threshold; use `rewindSmartThreshold`.
     @AppStorage private var storedRewindSmartThreshold: Double {
@@ -479,11 +479,11 @@ final class SettingsViewModel: ObservableObject {
     /// Whether to monitor Bluetooth device disconnections and suppress
     /// spurious media commands from macOS's rcd daemon.
     @AppStorage var bluetoothMonitoringEnabled: Bool {
-        didSet { broadcastBluetoothChanges(); syncToConfig() }
+        didSet { broadcast(.bluetoothSettingsChanged) }
     }
     /// Stored Bluetooth delay; use `bluetoothDisconnectDelay`.
     @AppStorage private var storedBluetoothDisconnectDelay: Double {
-        didSet { broadcastBluetoothChanges(); syncToConfig() }
+        didSet { broadcast(.bluetoothSettingsChanged) }
     }
 
     // MARK: - Restart Sleep Timer Gesture (Experimental)
@@ -494,18 +494,18 @@ final class SettingsViewModel: ObservableObject {
     /// surprise users who just want their headphone buttons to do
     /// what they normally do.
     @AppStorage var restartTimerGestureEnabled: Bool {
-        didSet { broadcastGestureChanges(); syncToConfig() }
+        didSet { broadcast(.restartTimerGestureSettingsChanged) }
     }
     /// Comma-separated event-type sequence (see `MediaGestureDetector.EventType`).
     /// Default "previousTrack,previousTrack,previousTrack" — three
     /// previous-track presses in a row, picked because it's
     /// vanishingly unlikely to occur accidentally during normal use.
     @AppStorage var restartTimerGesturePattern: String {
-        didSet { broadcastGestureChanges(); syncToConfig() }
+        didSet { broadcast(.restartTimerGestureSettingsChanged) }
     }
     /// Stored gesture window; use `restartTimerGestureWindow`.
     @AppStorage private var storedRestartTimerGestureWindow: Double {
-        didSet { broadcastGestureChanges(); syncToConfig() }
+        didSet { broadcast(.restartTimerGestureSettingsChanged) }
     }
 
     /// The voices the Voice picker offers: the shared catalog's voices for
@@ -1635,16 +1635,10 @@ final class SettingsViewModel: ObservableObject {
         (Double(volume) * 100).rounded() / 100
     }
 
-    private func broadcastChanges() {
-        notificationCenter.post(name: .speechSettingsChanged, object: nil)
-    }
-
-    private func broadcastBluetoothChanges() {
-        notificationCenter.post(name: .bluetoothSettingsChanged, object: nil)
-    }
-
-    private func broadcastGestureChanges() {
-        notificationCenter.post(name: .restartTimerGestureSettingsChanged, object: nil)
+    /// Tell the affected service immediately, then mirror the setting to config.json.
+    private func broadcast(_ name: Notification.Name) {
+        notificationCenter.post(name: name, object: nil)
+        syncToConfig()
     }
 }
 
