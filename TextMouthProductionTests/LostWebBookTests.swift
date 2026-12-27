@@ -245,6 +245,36 @@ final class LostWebBookTests: XCTestCase {
         try assertIsBack(book, in: model, with: "sails at six")
     }
 
+    /// Sync made a row, then stopped before this device saw the book.
+    /// Even a schedule since set back to manual leaves the first load to
+    /// the address. The reader must not report a missing local file.
+    func testOpeningAWebBookForTheFirstTimeAfterSyncStops() async throws {
+        let model = try makeLibrary()
+        let id = UUID()
+        var source = WebSource(address: Self.address)
+        source.awaitsFirstLoad = true
+        let waiting = try SyncPlaceholder.makeWebPackage(for: Book(
+            id: id, title: "Crossings", format: .html, filePath: "", md5Hash: "web-" + id.uuidString.lowercased(),
+            webSource: source
+        ))
+        model.library.books.append(waiting)
+        XCTAssertTrue(waiting.wasNeverFetchedHere)
+        OnePageServer.page.value = Self.page()
+
+        // ReaderFixture gives StoreBookStorage a switch that is always off.
+        let reader = ReaderFixture(book: waiting, library: model, settings: settings(), network: network).makeReader()
+        defer { reader.close() }
+        _ = await saidUntil { reader.content != nil || reader.errorMessage != nil || reader.cloudPhase?.endsTheOpening == true }
+        XCTAssertNil(reader.errorMessage)
+        XCTAssertNil(reader.cloudPhase)
+        let content = try XCTUnwrap(reader.content)
+        XCTAssertTrue(content.chapters.contains { $0.text.contains("Gulls follow") })
+        let fetched = try row(waiting, in: model)
+        XCTAssertFalse(fetched.awaitsFirstWebLoad)
+        XCTAssertNil(fetched.webSource?.reloadHours)
+        XCTAssertEqual(OnePageServer.validators.value, [nil])
+    }
+
     /// Without a connection, opening a lost book says so. The book keeps its place, its row says that it isn't loaded, on
     /// disk too, and Try Again opens it once there is a connection.
     func testWithoutAConnectionOpeningALostBookSaysSo() async throws {
