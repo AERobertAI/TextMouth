@@ -240,7 +240,10 @@ A child the kernel ends at that limit (SIGXCPU) is reported as KillReason.usedTo
 The same shell also sets the kernel's file-size limit (ulimit -f, whole kilobytes: fileSizeLimitForShell(_:)) from Limits.maximumOutputBytes, and the watchdog kills a child whose watched file passes that cap (KillReason.wroteTooMuch, "its output passed N MB").
 A child the kernel ends at the limit (SIGXFSZ) is reported the same way, since the watchdog's look (Limits.pollInterval, 0.25 s for every watched run) still lets a fast writer put hundreds of megabytes on the disk between two looks.
 For filters and MP3 encoding, the Mac starts the installed ffmpeg directly so a shell cannot interpret a damaged program as a script.
-The watchdog checks processor time with each memory reading, watches the output file for growth and keeps the first 64 KiB of standard error.
+The watchdog checks processor time with each memory reading and keeps the first 64 KiB of standard error.
+Both runs may take the length of the recording plus a minute.
+The MP3 encoder may hold 1 GiB and go a minute without writing.
+A filter such as areverse can read the whole stretch before it writes, so filters get the full time even without output and room for the stretch at double precision above the same 1 GiB.
 The call runCapturingOutput(_:arguments:limits:maximumOutputBytes:...) keeps what a child prints (afinfo's).
 Its standard output goes to a new hidden `.<UUID>.watched-output` file in the temporary directory.
 That file is the watched file, capped at maximumOutputBytes (1 MiB unless asked otherwise) and removed however the run ends, by an exit, a kill, a failure to start, or a cancellation.

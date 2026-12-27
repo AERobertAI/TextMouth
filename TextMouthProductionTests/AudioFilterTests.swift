@@ -1,4 +1,5 @@
 import AVFoundation
+import os
 import XCTest
 @testable import TextMouth
 
@@ -316,6 +317,46 @@ final class AudioFilterTests: XCTestCase {
                 XCTAssertEqual(error as? AudioFilterError, .ffmpegMissing)
             }
         }
+    }
+
+    /// Reversing an hour of stereo can keep all the samples and write
+    /// nothing for over a minute. An MP3 is still expected to grow.
+    func testFFmpegCanBufferAWholeStretchBeforeWriting() async throws {
+        let bytes: Int64 = 3_600 * 48_000 * 2 * 4
+        let limits = FFmpeg.limits(duration: 3_600, filterBytes: bytes)
+        XCTAssertGreaterThan(limits.maximumResidentBytes, 2 * bytes)
+        XCTAssertEqual(FFmpeg.limits(duration: 1, filterBytes: .max).maximumResidentBytes, .max)
+        let mp3 = FFmpeg.limits(duration: 3_600, filterBytes: nil)
+        XCTAssertEqual(mp3.maximumResidentBytes, 1 << 30)
+        XCTAssertEqual(mp3.maximumStalledSeconds, 60)
+
+        try await runQuietFilter(duration: 3_600, bytes: bytes)
+    }
+
+    /// The chain still has a deadline, and the listener hears which limit
+    /// stopped it, with the length of the stretch included.
+    func testFFmpegReportsTheFilterDeadlineToTheListener() async throws {
+        do {
+            try await runQuietFilter(duration: 2, bytes: 64_000)
+            XCTFail("An overdue chain succeeded")
+        } catch {
+            XCTAssertEqual(error.localizedDescription, "ffmpeg couldn't run the filters: it ran longer than 62 seconds.")
+        }
+    }
+
+    /// The stub sleeps through several polls. The first poll crosses a
+    /// minute of silence and the two-second stretch's 62-second deadline.
+    private func runQuietFilter(duration: TimeInterval, bytes: Int64) async throws {
+        let folder = try AudioTestFixtures.makeTemporaryDirectory()
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let stub = try writeStub(in: folder, body: "exec /bin/sleep 2")
+        let clock = OSAllocatedUnfairLock(initialState: 0.0)
+        try await FFmpeg(executable: stub).run(
+            ["-af", "areverse"], watching: folder.appendingPathComponent("out.caf"),
+            duration: duration, filterBytes: bytes,
+            uptime: { clock.withLock { $0 += 63; return $0 } }
+        )
+        XCTAssertGreaterThan(clock.withLock { $0 }, 63, "The watchdog must have polled the silent child")
     }
 
     /// The setting chooses the engine: an installed ffmpeg while it is on,

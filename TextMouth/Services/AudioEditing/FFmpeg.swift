@@ -62,7 +62,7 @@ struct FFmpeg: Equatable, Sendable {
             "-c:a", "pcm_f32le",
             "-f", "caf",
             output.path,
-        ], watching: output, duration: duration)
+        ], watching: output, duration: duration, filterBytes: FileStamp(of: input)?.byteCount ?? 0)
     }
 
     /// The constant bit rates, in kilobits a second, an MP3 can have; LAME
@@ -171,20 +171,34 @@ struct FFmpeg: Equatable, Sendable {
 
     // MARK: Running
 
+    /// Allow a real-time pass plus a minute for setup. An MP3 grows as
+    /// ffmpeg encodes it. A filter such as areverse can hold every sample
+    /// before writing its first one, so only the overall deadline measures
+    /// elapsed time for filters. Allow room above the encoder's budget for
+    /// the entire 32-bit float CAF (`filterBytes`) at double precision.
+    static func limits(duration: TimeInterval, filterBytes: Int64?) -> WatchedProcess.Limits {
+        let bytes = filterBytes ?? 0
+        return WatchedProcess.Limits(
+            maximumSeconds: 60 + duration,
+            maximumResidentBytes: Int64(1 << 30).clampedPlus(bytes).clampedPlus(bytes),
+            maximumStalledSeconds: filterBytes == nil ? 60 : .infinity
+        )
+    }
+
     /// Runs ffmpeg with `arguments` and waits for it to end, off the main
-    /// thread.
+    /// thread. A nil `filterBytes` selects the MP3 limits. Tests can advance
+    /// the watchdog's clock without waiting a minute.
     /// - Throws: `AudioFilterError.ffmpegMissing` when it can't be started,
     ///   `.ffmpegFailed` with its own words when it ends in failure, or
     ///   `CancellationError` when the task is cancelled, which stops it.
-    func run(_ arguments: [String], watching output: URL, duration: TimeInterval) async throws {
+    func run(
+        _ arguments: [String], watching output: URL, duration: TimeInterval, filterBytes: Int64? = nil,
+        uptime: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+    ) async throws {
         #if os(macOS)
-        // Allow a real-time pass plus a minute for setup. A filter chain
-        // can take much longer than an import of the same length.
-        let limits = WatchedProcess.Limits(
-            maximumSeconds: 60 + duration, maximumResidentBytes: 1 << 30, maximumStalledSeconds: 60
-        )
         let (outcome, errors) = try await WatchedProcess.runWatched(
-            executable, arguments: arguments, watching: output, launch: .installed, limits: limits
+            executable, arguments: arguments, watching: output, launch: .installed,
+            limits: Self.limits(duration: duration, filterBytes: filterBytes), uptime: uptime
         )
         switch outcome {
         case .couldNotStart: throw AudioFilterError.ffmpegMissing
