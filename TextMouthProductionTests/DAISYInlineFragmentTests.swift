@@ -124,6 +124,26 @@ final class DAISYInlineFragmentTests: XCTestCase {
         }
     }
 
+    /// A line of the file that ends inside Chinese or Japanese is no space
+    /// (FU96), beside a tag or on both sides of one: in a heading, in a
+    /// sentence read as plain words, in a block, and in what is left of a
+    /// block whose sentence was read before it. A space typed at a tag stays,
+    /// and two tags that touch get none.
+    func testLinesOfChineseAndJapaneseJoinInEveryFragment() throws {
+        let html = """
+        <h1 id="h">枕草
+        子</h1><div id="d"><span id="s">春は
+          <em>
+          曙</em>。</span>雲
+          <b>
+          細く</b> <i>たな</i><b>びき</b></div>
+        """
+
+        XCTAssertEqual(try spokenText(of: extract(["h", "d"], from: html)), "枕草子\n\n春は曙。雲細く たなびき")
+        XCTAssertEqual(try spokenText(of: extract(["h", "s", "d"], from: html)), "枕草子\n\n春は曙。\n\n雲細く たなびき")
+        XCTAssertEqual(try spokenText(of: extract(["s", ""], from: html)), "春は曙。\n\n枕草子\n\n雲細く たなびき")
+    }
+
     // MARK: - Overlapping References
 
     /// A sentence, then a word inside it: the word is already read.

@@ -229,7 +229,7 @@ final class DAISYAudioFileTests: XCTestCase {
     /// place in one is found in the other (B360).
     func testEachTimedSentenceStandsInTheBooksText() throws {
         let sentences = ["枕草子", "春は曙。やうやう白くなりゆく山ぎは、", "少し明りて、紫だちたる雲の細くたなびきたる。"]
-        for version in [DAISYVersion.daisy3] {
+        for version in Self.versions {
             let book = try timedBook(version, """
                   <sent id="s1">春は曙。やうやう
                     白くなりゆく<em>山ぎは</em>、</sent>
