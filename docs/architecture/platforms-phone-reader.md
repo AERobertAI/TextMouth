@@ -155,6 +155,7 @@ The listener sets a timer for their listening, not for one book, so the phone's 
 
 - A book's start takes the timer from the other reader before anything sounds (`ReaderViewModel.claimPlayback()`).
   A timer that fades out ends there instead, and VoiceOver hears `SleepTimerHandOverWording.fadeEndedByTheMove`.
+  Remote Play calls `ReaderViewModel.pauseOtherReadersForPlayback` before the old book's pause ends the fade, so the same announcement runs once.
 - A reader that closes while the other stays leaves its timer to that one (`close(_:leavingTimerTo:)`), halted unless that book plays.
 - `PhoneSession.play()` is the timer's own play, for its sheet, Reset Timer, and a shake.
   A book still to load (`ReaderViewModel.isYetToLoad`) plays once it has loaded (B148).

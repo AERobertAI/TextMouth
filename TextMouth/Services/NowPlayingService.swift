@@ -139,6 +139,7 @@ final class NowPlayingSession {
     }
 
     func setup(
+        prepareForRemotePlay: (() -> Void)? = nil,
         onPlay: @escaping () -> Void,
         onPause: @escaping () -> Void,
         onAudioRouteInvalidated: @escaping () -> Void,
@@ -153,6 +154,7 @@ final class NowPlayingSession {
         coordinator.setup(
             ownerID: ownerID,
             diagnosticLabel: diagnosticLabel,
+            prepareForRemotePlay: prepareForRemotePlay,
             onPlay: onPlay,
             onPause: onPause,
             onAudioRouteInvalidated: onAudioRouteInvalidated,
@@ -306,6 +308,8 @@ final class NowPlayingService {
     }
 
     struct Handlers {
+        /// A reader sees the shared sleep timer before pausing its owner.
+        let prepareForRemotePlay: () -> Void
         let onPlay: () -> Void
         let onPause: () -> Void
         /// Invalidates any backend graph prepared for the former output route.
@@ -536,6 +540,7 @@ final class NowPlayingService {
     func setup(
         ownerID: UUID,
         diagnosticLabel: String? = nil,
+        prepareForRemotePlay: (() -> Void)? = nil,
         onPlay: @escaping () -> Void,
         onPause: @escaping () -> Void,
         onAudioRouteInvalidated: @escaping () -> Void,
@@ -554,6 +559,7 @@ final class NowPlayingService {
             noteExternalRoutingChange()
         }
         handlersByOwner[ownerID] = Handlers(
+            prepareForRemotePlay: prepareForRemotePlay ?? { [weak self] in self?.prepareForPlayback(ownerID: ownerID) },
             onPlay: onPlay,
             onPause: onPause,
             onAudioRouteInvalidated: onAudioRouteInvalidated,
@@ -1195,7 +1201,7 @@ final class NowPlayingService {
             diagnostic("command play failed reason=no-owner")
             return .commandFailed
         }
-        prepareForPlayback(ownerID: targetOwnerID)
+        handlers.prepareForRemotePlay()
         handlers.onPlay()
         if handlers.isCurrentlyPlaying() {
             playingOwnerID = targetOwnerID
@@ -1300,7 +1306,7 @@ final class NowPlayingService {
         }
         if consumeForGesture(.togglePlayPause, receivedAt: receivedAt) { return .success }
         if !handlers.isCurrentlyPlaying() {
-            prepareForPlayback(ownerID: targetOwnerID)
+            handlers.prepareForRemotePlay()
         }
         handlers.onTogglePlayPause()
         if handlers.isCurrentlyPlaying() {
@@ -2126,7 +2132,7 @@ extension NowPlayingService {
             diagnostic("interruption resume ignored reason=no-owner")
             return
         }
-        prepareForPlayback(ownerID: ownerID)
+        handlers.prepareForRemotePlay()
         handlers.onPlay()
         if handlers.isCurrentlyPlaying() {
             playingOwnerID = ownerID

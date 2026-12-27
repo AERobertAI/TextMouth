@@ -1529,6 +1529,26 @@ final class PhoneSessionTests: XCTestCase {
         }
     }
 
+    /// Remote Play used to pause the first reader before the second could
+    /// see the fade. The pause ended the timer without the usual warning.
+    func testRemotePlayDuringAnotherBooksFadeAnnouncesCancellationOnce() throws {
+        preserveSleepTimers()
+        let media = NowPlayingService(installsSystemIntegrations: false, diagnosticSink: { _ in })
+        let pair = try makePlayingPair("PhoneRemoteFade", nowPlaying: media)
+        pair.world.settings.sleepFadeOutDuration = 10
+        let timer = startTimer(in: pair.first)
+        timer._expireForTesting()
+        XCTAssertTrue(timer.isFadingOut)
+
+        let recorder = recordingAnnouncements {
+            XCTAssertEqual(media.dispatchPlayCommand(isSuppressed: false), .success)
+            XCTAssertTrue(eventually(within: 30) { pair.first.hasClosed })
+        }
+        XCTAssertEqual(recorder.announcements.map(\.message), [SleepTimerHandOverWording.fadeEndedByTheMove])
+        XCTAssertFalse(timer.isActive)
+        XCTAssertTrue(pair.second.isPlaybackActivelyAdvancing)
+    }
+
     /// A timer set in a book that still loads, over one that plays, starts
     /// that book once it has loaded, as the Sleep Timer sheet asks once its
     /// words are said: the first book plays on with the timer until then, and
