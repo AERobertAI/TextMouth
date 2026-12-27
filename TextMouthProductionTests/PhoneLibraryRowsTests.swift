@@ -46,14 +46,16 @@ enum PhoneLibraryFixture {
     /// `listening`, and `reach` the book in reach. `defaultAudioSpeed` reads
     /// the speed an audiobook with none of its own plays at, at each build.
     /// Which books are transcribed comes from `transcribedBooks`, a store of
-    /// the test's own unless given, never the app's.
+    /// the test's own unless given, never the app's. The books' cloud states
+    /// are the app's unless `cloudStates` gives others.
     static func rows(
         of model: LibraryViewModel,
         at location: LibraryLocation = LibraryLocation(category: .folders, folderPath: ""),
         defaultAudioSpeed: @escaping @MainActor () -> Double = { AudioSpeed.normal },
         listening: CurrentValueSubject<PhoneLibraryListening, Never> = CurrentValueSubject(.nothingOpen),
         reach: @escaping @MainActor () -> Book? = { nil },
-        transcribedBooks: TranscribedBooks = TranscribedBooks()
+        transcribedBooks: TranscribedBooks = TranscribedBooks(),
+        cloudStates: BookCloudStates = .shared
     ) -> PhoneLibraryRows {
         PhoneLibraryRows(
             library: model,
@@ -63,7 +65,8 @@ enum PhoneLibraryFixture {
             removalPreferences: { phoneRemoval },
             bookInReach: reach,
             listening: listening.eraseToAnyPublisher(),
-            transcribedBooks: transcribedBooks
+            transcribedBooks: transcribedBooks,
+            cloudStates: cloudStates
         )
     }
 
@@ -649,17 +652,17 @@ final class PhoneLibraryRowsTests: XCTestCase {
         XCTAssertNil(rows.continueRow)
     }
 
-    // MARK: - Transcription (DR27)
+    // MARK: - What Changes One Row by Itself (DR27, FR43, FU60)
 
     /// A transcribed audiobook's row says Transcribed after its title, as the Mac's does, and offers Retranscribe
     /// Audio… and Delete Transcript…; one being transcribed says Transcribing. Each change of the rows' store of
-    /// transcribed books builds the rows afresh once, and a record that changes nothing builds nothing. The store is
-    /// the test's own, never the app's (`TranscribedBooks.shared`), which feed, import, and sync tests write to.
+    /// transcribed books changes that row alone. The store is the test's own, never the app's (`TranscribedBooks.shared`),
+    /// which feed, import, and sync tests write to.
     ///
-    /// Each build lists every row, so the library is a thousand books, held in memory and never read from a disk, and
-    /// what each change cost is printed on a line starting "PHONE_ROWS_TIMING:", for the train's log: it is what a
-    /// transcription's start, its saved transcript, and its end each cost every Library screen.
-    func testATranscriptionChangeBuildsTheRowsOnceInALibraryOfAThousandBooks() throws {
+    /// The library is a thousand books, held in memory and never read from a disk, and what each change cost is printed on
+    /// a line starting "PHONE_ROWS_TIMING:", beside a build of the whole list: it is what a transcription's start, its saved
+    /// transcript, and its end each cost every Library screen.
+    func testATranscriptionChangeBuildsOneRowInALibraryOfAThousandBooks() throws {
         let audiobooks = (0..<500).map { PhoneLibraryFixture.audiobook("Harbour Bells \($0)") }
         let textBooks = (0..<500).map { PhoneLibraryFixture.book("Almanac \($0)", percent: $0 % 100) }
         let model = PhoneLibraryFixture.model(books: audiobooks + textBooks)
@@ -673,9 +676,11 @@ final class PhoneLibraryRowsTests: XCTestCase {
         XCTAssertEqual(rows.sections.flatMap(\.rows).count, 1_000)
         XCTAssertEqual(row()?.commands.map(\.action).contains(.transcribe), true)
         XCTAssertEqual(row()?.label.contains("Transcribed"), false)
-        let builds = rows.buildCount
+        /// Every row but the book's, in order.
+        func others() -> [PhoneRowValue] { rows.sections.flatMap(\.rows).filter { $0.id != .book(book.id) } }
+        let (order, unchanged, builds) = (rows.rowIDs, others(), rows.buildCount)
 
-        // Each change, and the build it brings, timed from the change to the rows built.
+        // Each change timed from the change to its row built.
         let clock = ContinuousClock()
         var costs: [(change: String, time: Duration)] = []
         /// Makes `change`, named `name`, and lets the rows follow it.
@@ -687,27 +692,62 @@ final class PhoneLibraryRowsTests: XCTestCase {
         }
 
         timed("start") { transcribed.setTranscribing(book.id) }
-        XCTAssertEqual(rows.buildCount, builds + 1)
         XCTAssertEqual(row()?.label.contains("Transcribing"), true, row()?.label ?? "")
         timed("saved") { transcribed.record(book.id, isTranscribed: true) }
-        XCTAssertEqual(rows.buildCount, builds + 2)
         timed("end") { transcribed.setTranscribing(nil) }
-        XCTAssertEqual(rows.buildCount, builds + 3)
         XCTAssertEqual(row()?.label.contains("Transcribed"), true, row()?.label ?? "")
         XCTAssertEqual(row()?.detail?.contains("Transcribed"), true, row()?.detail ?? "")
         XCTAssertEqual(row()?.commands.map(\.action).contains(.retranscribe), true)
         XCTAssertEqual(row()?.commands.map(\.action).contains(.deleteTranscript), true)
 
-        // Transcribed again, the book is as it was: nothing is built for it.
-        transcribed.record(book.id, isTranscribed: true)
-        drainMainQueue()
-        XCTAssertEqual(rows.buildCount, builds + 3, "a record that changed nothing built a thousand rows again")
+        XCTAssertEqual(rows.buildCount, builds, "one book's change built a thousand rows again")
+        XCTAssertEqual(rows.rowIDs, order)
+        XCTAssertEqual(others(), unchanged)
+        timed("the whole list") { rows.rebuild() }
 
         let words = costs.map { cost in
             let milliseconds = Double(cost.time.components.seconds) * 1_000 + Double(cost.time.components.attoseconds) / 1e15
             return "\(cost.change) \(String(format: "%.1f", milliseconds)) ms"
         }
         print("PHONE_ROWS_TIMING: \(model.library.books.count) books, one Library screen: \(words.joined(separator: ", "))")
+    }
+
+    /// While a book downloads, its row follows each step of the progress, found by a search too, and the list isn't built again: a
+    /// title being typed in the Library, and the jump to it, last only until the next build. Turning sync on or off changes what
+    /// every row says, so it builds them all.
+    func testADownloadsProgressChangesItsRowAndNoOther() {
+        let books = ["Almanac", "Harbour Bells", "Tide Tables"].map { PhoneLibraryFixture.book($0) }
+        let states = BookCloudStates()
+        let rows = PhoneLibraryFixture.rows(of: PhoneLibraryFixture.model(books: books), cloudStates: states)
+        drainMainQueue()
+        states.record(.inCloud, for: books.map(\.id))
+        drainMainQueue()
+        XCTAssertEqual(rows.sections.flatMap(\.rows).filter { $0.label.contains("In Cloud") }.count, 0, "said with sync off")
+
+        var builds = rows.buildCount
+        states.setSyncIsOn(true)
+        drainMainQueue()
+        XCTAssertEqual(rows.buildCount, builds + 1)
+        XCTAssertEqual(rows.sections.flatMap(\.rows).filter { $0.label.contains("In Cloud") }.count, 3)
+
+        builds = rows.buildCount
+        for percent in [10, 40] {
+            states.record(
+                .downloading(BookDownloadProgress(completedFiles: 0, totalFiles: 1, completedBytes: Int64(percent), totalBytes: 100)),
+                for: books[1].id
+            )
+            drainMainQueue()
+            let labels = rows.sections.flatMap(\.rows).map(\.label)
+            XCTAssertEqual(labels.map { $0.contains("Downloading, \(percent) percent") }, [false, true, false], "\(labels)")
+        }
+        XCTAssertEqual(rows.buildCount, builds, "a download's progress built the whole list")
+
+        rows.search(for: "bells")
+        builds = rows.buildCount
+        states.record(.downloaded, for: books[1].id)
+        drainMainQueue()
+        XCTAssertEqual(rows.sections.flatMap(\.rows).map { $0.label.contains("Downloading") }, [false])
+        XCTAssertEqual(rows.buildCount, builds)
     }
 
     // MARK: - Helpers
