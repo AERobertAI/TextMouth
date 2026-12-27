@@ -508,7 +508,13 @@ extension LibraryViewModel {
             indexRecovery = recovery
             return outcome
         case .loaded(let loaded):
-            let merged = Self.carryingRecoverySessionState(from: library, into: loaded)
+            var merged = Self.carryingRecoverySessionState(from: library, into: loaded)
+            // The provisional shelf can be incomplete even for a feed it
+            // knew. Never save it over a newer or still unavailable index
+            // that Try Again found, even if no new packages joined.
+            for feedID in loaded.feedShelf.indexesLeftAlone {
+                merged.feedShelf.leaveIndexAlone(of: feedID)
+            }
             finishRecovery()
             library = merged
             resumeStartupWork()

@@ -110,6 +110,33 @@ final class PhoneIndexRecoveryTests: XCTestCase {
         XCTAssertEqual(shelf.rows.map(\.id), [episode.id, other.id])
     }
 
+    /// The provisional library knows this feed. A newer index can arrive
+    /// before Try Again with no additional readable package to stand in
+    /// for it. Saving the provisional rows would erase its other data.
+    func testTryAgainLeavesANewerFeedIndexAlone() throws {
+        let root = try makeCurrentDataDirectory("feed-newer")
+        let sandbox = try LibraryIndexSandbox.capture()
+        defer { sandbox.restore() }
+        let feed = UUID()
+        let file = FeedPaths.indexFile(of: feed, in: root)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FeedIndexFiles.encoded(FeedIndex(feedID: feed, books: [])).write(to: file)
+        try sandbox.stage(.truncated, at: sandbox.indexURL)
+        let model = LibraryViewModel(initializeServices: false)
+        model.loadLibraryIndex()
+        XCTAssertTrue(model.library.feedShelf.indexedFeedIDs.contains(feed))
+
+        let newer = try JSONSerialization.data(withJSONObject: ["formatVersion": FeedIndex.currentFormatVersion + 1])
+        try newer.write(to: file)
+        try sandbox.stageValid(Library(), at: sandbox.indexURL)
+        model.retryLibraryIndex()
+
+        XCTAssertNil(model.indexRecovery)
+        XCTAssertTrue(model.library.feedShelf.indexesLeftAlone.contains(feed))
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(model.library))
+        XCTAssertEqual(try Data(contentsOf: file), newer)
+    }
+
     /// Failed retries and every way out of the sheet leave the index
     /// untouched and sync paused. Reopening shows the same temporary list.
     func testRetryAndDismissProtectTheIndex() throws {
