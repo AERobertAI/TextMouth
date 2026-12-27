@@ -222,6 +222,8 @@ extension UnlockFailure {
         case .unsupported: ProtectionWording.unsupported
         // The generic size refusal is shared by compressed formats.
         case .tooLarge: TarWording.tooLarge
+        // Collections ask separately. Here a RAR is always a comic.
+        case .missingVolume: PageImageWording.splitArchive
         case .damaged, .notProtected: ProtectionWording.damaged
         }
     }

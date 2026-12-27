@@ -14,6 +14,16 @@ final class ArchiveBudgetTests: XCTestCase {
 
     // MARK: - Limits
 
+    /// Only a comic uses the single-book RAR password panel. Collecting
+    /// its missing volumes would still leave an unreadable split comic.
+    func testUnlockKeepsAnArchivesReasonForRefusing() {
+        XCTAssertEqual(UnlockFailure(archive: RARError.tooLarge(.member)), .tooLarge)
+        XCTAssertEqual(UnlockFailure(archive: SevenZipError.tooLarge(.dictionary)).words, TarWording.tooLarge)
+        XCTAssertEqual(UnlockFailure(archive: RARError.missingVolume).words, PageImageWording.splitArchive)
+        XCTAssertEqual(UnlockFailure(archive: RARError.missingVolumeNamed("part2.rar")).words, PageImageWording.splitArchive)
+        XCTAssertEqual(UnlockFailure(archive: RARError.unsupported(.oldFormat)), .unsupported)
+    }
+
     /// Two entries that would land on the same file stop a direct import.
     /// The first file is untouched and the message names what collided.
     func testDirectExtractionNamesTheRepeatedFile() throws {

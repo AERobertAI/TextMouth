@@ -51,6 +51,7 @@ A book whose own file has a password opens through the person's password, from m
   Its stored value is still "rar", the one the files already on disk (`ProtectionLooks.json`) hold, though the scheme now stands for every archive of TextMouth's own reader; a tar archive keeps no password, so none has this scheme.
   `UnlockedSources` holds its stand-in ZIP in memory, as it holds a protected ZIP's plain form, and tries the password as typed and then in each Unicode form (`ArchiveStandIn.plainArchive`).
   RAR 3 and 4 cannot tell a wrong password from damage, so they say so (`UnlockFailure.wrongPasswordOrDamaged`).
+  For a comic, the Unlock panel reports a size limit as such and a missing volume as a split comic, since the library keeps only single-file comics.
   Remove Password writes the stand-in (see [Imports: RAR archives](imports-rar.md)).
 - Passwords are `Secret`s: they print "redacted", are never logged or written to a file or record, and are wiped where they are held.
   A copy of a `Secret` keeps its own bytes until it is wiped too.

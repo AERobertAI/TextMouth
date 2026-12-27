@@ -392,6 +392,8 @@ final class CaseDescriptionTests: XCTestCase {
     func testCasesOfUnlockFailure() {
         assertText(UnlockFailure.wrongPassword, "wrongPassword", "TextMouthParsers.UnlockFailure")
         assertText(UnlockFailure.unsupported, "unsupported", "TextMouthParsers.UnlockFailure")
+        assertText(UnlockFailure.tooLarge, "tooLarge", "TextMouthParsers.UnlockFailure")
+        assertText(UnlockFailure.missingVolume, "missingVolume", "TextMouthParsers.UnlockFailure")
         assertText(UnlockFailure.damaged, "damaged", "TextMouthParsers.UnlockFailure")
         assertText(UnlockFailure.notProtected, "notProtected", "TextMouthParsers.UnlockFailure")
         assertText(UnlockFailure.wrongPasswordOrDamaged, "wrongPasswordOrDamaged", "TextMouthParsers.UnlockFailure")

@@ -216,8 +216,10 @@ package enum UnlockFailure: Error, Equatable, SelfDescribingCase {
     /// The file uses a scheme TextMouth does not open (strong encryption, a
     /// provider outside TextMouth).
     case unsupported
-    /// The protected ZIP-based book exceeds a byte limit of the in-memory reader.
+    /// The protected book exceeds a byte limit of the in-memory reader.
     case tooLarge
+    /// The comic needs another volume. Only a single file can be kept.
+    case missingVolume
     /// The file is damaged.
     case damaged
     /// The file has no password.
@@ -225,6 +227,18 @@ package enum UnlockFailure: Error, Equatable, SelfDescribingCase {
     /// The password does not fit, or the file is damaged: a RAR 3 or 4
     /// archive holds nothing that tells the two apart.
     case wrongPasswordOrDamaged
+
+    /// What the single-book password panel can tell from a RAR or 7z refusal.
+    package init(archive failure: any OwnArchiveError) {
+        switch failure.refusal {
+        case .wrongPassword, .passwordRequired: self = .wrongPassword
+        case .wrongPasswordOrDamaged: self = .wrongPasswordOrDamaged
+        case .unsupported: self = .unsupported
+        case .tooLarge: self = .tooLarge
+        case .missingVolume: self = .missingVolume
+        case .damaged: self = .damaged
+        }
+    }
 }
 
 /// The books unlocked for now: what a reader window holds while a protected
@@ -300,12 +314,7 @@ package enum UnlockedSources {
             do {
                 held = .archive(try ArchiveStandIn.plainArchive(ofFileAt: url, password: password))
             } catch let failure as any OwnArchiveError {
-                switch failure.refusal {
-                case .wrongPassword, .passwordRequired: throw UnlockFailure.wrongPassword
-                case .wrongPasswordOrDamaged: throw UnlockFailure.wrongPasswordOrDamaged
-                case .unsupported, .tooLarge, .missingVolume: throw UnlockFailure.unsupported
-                case .damaged: throw UnlockFailure.damaged
-                }
+                throw UnlockFailure(archive: failure)
             } catch {
                 throw UnlockFailure.damaged
             }
@@ -479,6 +488,7 @@ extension UnlockFailure {
         case .wrongPassword: return "wrongPassword"  // l10n: no (log text)
         case .unsupported: return "unsupported"  // l10n: no (log text)
         case .tooLarge: return "tooLarge"  // l10n: no (log text)
+        case .missingVolume: return "missingVolume"  // l10n: no (log text)
         case .damaged: return "damaged"  // l10n: no (log text)
         case .notProtected: return "notProtected"  // l10n: no (log text)
         case .wrongPasswordOrDamaged: return "wrongPasswordOrDamaged"  // l10n: no (log text)
