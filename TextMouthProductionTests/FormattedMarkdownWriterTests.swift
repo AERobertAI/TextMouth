@@ -422,8 +422,8 @@ final class FormattedMarkdownWriterTests: XCTestCase {
                 + "</tr></tbody></table>"
         )
 
-        // A window of the body's last row alone: the header row is left
-        // out with everything of it, and the table still has its body.
+        // A window of the body's last row alone: the row before it is left
+        // out with everything of it, and the columns keep their names.
         let part = try written("""
         | Name | Port |
         | --- | --- |
@@ -431,9 +431,55 @@ final class FormattedMarkdownWriterTests: XCTestCase {
         |  | 22 |
         """, range: 16..<18)
         XCTAssertTrue(
-            body(part.page).contains("<table><tbody><tr><td></td>" + block(0, "22", "td") + "</tr></tbody></table>"),
+            body(part.page).contains(
+                "<table>" + columnNames("Name", "Port") + "<tbody><tr><td></td>" + block(0, "22", "td") + "</tr></tbody></table>"
+            ),
             body(part.page)
         )
+    }
+
+    /// The header row that a part of a table repeats: cells that head their
+    /// columns, and are no blocks.
+    private func columnNames(_ names: String...) -> String {
+        "<thead><tr>" + names.map { "<th dir=\"auto\" scope=\"col\">\($0)</th>" }.joined() + "</tr></thead>"
+    }
+
+    /// A part that begins inside a table has its header row all the same
+    /// (FU45), so that VoiceOver still says the columns' names. Its words are
+    /// no blocks: the map, which the speech follows, is as without them.
+    func testAPartThatCutsATableRepeatsTheColumnsNames() throws {
+        let rows = "\n| --- | --- |\n| Ada | 7 |\n| Bo | 22 |"
+        let table = "| Name | Fish & chips |" + rows
+        let text = try written(table).chapter.text
+        XCTAssertEqual(text, "Name Fish & chips\n\nAda 7\n\nBo 22")
+        let end = text.utf16Length
+        let lastRow = "<tbody><tr>" + block(0, "Bo", "td") + block(1, "22", "td") + "</tr></tbody></table>"
+
+        let last = try written(table, range: (end - 5)..<end)
+        XCTAssertEqual(texts(last), ["Bo", "22"])
+        XCTAssertTrue(body(last.page).contains("<table>" + columnNames("Name", "Fish &amp; chips") + lastRow), body(last.page))
+
+        // A part that begins at the second name has the first one too, and
+        // one that ends there has both.
+        let second = try written(table, range: 5..<end)
+        XCTAssertEqual(texts(second).first, "Fish & chips")
+        XCTAssertTrue(
+            body(second.page).contains(
+                "<th dir=\"auto\" scope=\"col\">Name</th>" + block(0, "Fish &amp; chips", "th", extra: " scope=\"col\"") + "</tr></thead>"
+            ),
+            body(second.page)
+        )
+        let first = try written(table, range: 0..<4)
+        XCTAssertEqual(texts(first), ["Name"])
+        XCTAssertTrue(body(first.page).contains("<th dir=\"auto\" scope=\"col\">Fish &amp; chips</th></tr></thead></table>"), body(first.page))
+
+        // A header row without words stays out, also after a table that has one.
+        let unnamed = "\n\nThen\n\n|  |  |" + rows
+        let two = try written(table + unnamed)
+        let length = two.chapter.text.utf16Length
+        let other = try written(table + unnamed, range: (length - 5)..<length)
+        XCTAssertTrue(body(other.page).contains("<table>" + lastRow), body(other.page))
+        XCTAssertFalse(body(other.page).contains("<thead>"), body(other.page))
     }
 
     /// A table read with commas (B26), as a book added since reads its
