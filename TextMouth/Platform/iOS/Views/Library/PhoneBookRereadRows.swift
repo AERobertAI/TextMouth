@@ -150,27 +150,16 @@ struct PhoneBookRereadRow<Model: BookRereadChoosing>: View {
     /// The item chosen in the list, kept until the list has closed.
     @State private var chosen: Model.Item?
 
-    /// The row's value: the name of what the book is read with now.
-    private var value: String {
-        model.name(of: model.selection)
-    }
-
+    /// Omit the hint while the row is dimmed, since it describes an action that is unavailable.
     var body: some View {
-        Button {
-            isChoosing = true
-        } label: {
-            PhoneValueRow(name: label, value: value)
-        }
-        .disabled(!model.isEnabled)
-        .accessibilityLabel(label)
-        .accessibilityValue(value)
-        // A dimmed row has no hint, since the hint would say to do what can't be done now.
-        .accessibilityHint(model.isEnabled ? hint : "")
-        .accessibilityFocused(focusedRow, equals: row)
-        .sheet(isPresented: $isChoosing, onDismiss: choicesClosed) {
-            PhoneChoiceSheet(title: label, groups: choices(), selected: model.selection) { chosen = $0 }
-        }
-        .rereadConfirmation(of: model)
+        let isEnabled = model.isEnabled
+        PhoneValueRow(name: label, value: model.name(of: model.selection))
+            .choiceButton(hint: isEnabled ? hint : "", isDisabled: !isEnabled) { isChoosing = true }
+            .accessibilityFocused(focusedRow, equals: row)
+            .sheet(isPresented: $isChoosing, onDismiss: choicesClosed) {
+                PhoneChoiceSheet(title: label, groups: choices(), selected: model.selection) { chosen = $0 }
+            }
+            .rereadConfirmation(of: model)
     }
 
     /// The list of choices has closed. VoiceOver's focus returns to the row,

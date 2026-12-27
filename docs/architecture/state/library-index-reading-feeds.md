@@ -41,12 +41,13 @@ The reading list (FR09): books from any folder, in an order the user arranges, a
 ### Imports, removals, and how the list is seen
 <!-- id: reading-list-imports-removals; keys: import at the Reading List, Replace, Keep Both, finished books, Speak Info, In reading list; src: TextMouth/Models/ReadingList.swift, TextMouth/Models/ReadingListCommand.swift, TextMouth/Models/ReadingListWording.swift, TextMouth/Models/Library.swift, TextMouth/ViewModels/LibraryViewModel+ReadingList.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Views/Library/ReadingListOptionsBar.swift, TextMouth/Views/Library/LibraryView.swift -->
 
-  Both apps set `ImportRequest.addsToReadingList` from `addsImportedBooksToReadingList`, including for URL imports.
-  `addImportedBooksToReadingList(_:request:isToldNow:)` appends new books as they join the library, a ZIP batch together.
-  When a batch raises a folder question, `tellOfJoiningTheReadingList(_:afterQuestion:)` reports the folder after the answer or withdrawal.
-  `ReadingListWording.importedAnnouncement(added:folderPath:)` names the folder or Library Root.
+  Both apps set `ImportRequest.addsToReadingList` from `addsImportedBooksToReadingList`, including for URLs.
+  `addImportedBooksToReadingList` appends new books, a ZIP batch together.
+  `finishListedPackage` adds an existing book in its current folder, even if it arrived during the copy.
+  After a folder question ends or is withdrawn, `tellOfJoiningTheReadingList` names the folder or Library Root (`ReadingListWording.importedAnnouncement`).
   Entries already on the list stay put, with no announcement if none joins.
-  A duplicate's Replace calls ReadingList.replace(_:with:) before removeDeletedBook, so the new copy takes the old one's place before the old one leaves; a Replace at the Reading List of a book not on the list adds the copy to its end, as Keep Both does.
+  Replace calls `ReadingList.replace(_:with:)` before `removeDeletedBook` to keep the old copy's place.
+  At the Reading List, Replace adds a book missing from the list to the end, as Keep Both does.
   Library.removeBook(id:) and removeFolderAndContents(id:) take a removed book off the list, so every way a book leaves the library ends there, the books Remove from Library Only retired included (see [Retirement markers](library-index.md)).
   The list's order is its own: moving a book in it never touches a folder's manual order.
 - How others observe it: LibraryCategory.readingList, the Library window's fifth category, lists readingListBooks, which a search narrows and nothing sorts.
@@ -113,8 +114,10 @@ Its rows come from the packages' records, no writer writes it while TextMouth ru
 The startup repair (migrateOldBooksIfNeeded) shelves every feed item's row first (Library.shelveFeedItems()), since its repairs reconcile the library's own books with the Library folder.
 And at its end joinFeedItems(journaled:access:skips:) takes the newer positions the checkpoint journal names from their records for every shelf row, and moves the rows whose files are here, or in the cloud, to books.
 A library.json row sharing a joining row's ID gives way to the feed item's, whose package is the one here, and a shelf row sharing a book's ID that stays is dropped.
-While library.json can't be read, the provisional library takes each feed's rows from its packages' records, and from its index only those this TextMouth can't read.
-Try Again and the data directory's return keep the session's (carryingRecoverySessionState(from:into:), through feedItems(of:over:), in LibraryViewModel+IndexRecovery.swift).
+Recovery prefers package records but keeps index rows for missing, unreadable or newer packages, including each episode's place.
+On Try Again or the directory's return, `feedItems(of:over:)` fills gaps in the session from the feed index.
+Try Again leaves newer and cloud-only indexes alone even for feeds already on the shelf.
+It takes rows only a newer app can read from the latest readable index.
 Once the feed engine's records load (moveFeedDownloadsOnceRecordsLoad()), LibraryViewModel+FeedItemMove.swift moves the downloads made before FR11 that a feed's record names as downloaded (FeedItemState.bookID), subscribed to or not, into their feeds' folders.
 It does so through moveDownloadsIntoTheirFeeds(records:), holding the storage work as moving books between folders does.
 It leaves a book where it is when its row names no package the library manages (FileImportService.namesManagedPackage(_:), FEED_DOWNLOAD_MOVE_REFUSED).

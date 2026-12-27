@@ -124,6 +124,32 @@ final class PhoneImportCopyTests: XCTestCase {
         XCTAssertFalse(PhoneImportCopyPlan.isInside(URL(fileURLWithPath: "/tmp/Documents/Inbox2/Dune.epub"), folder: inbox))
     }
 
+    /// The root has children but is never one of its own children. A web
+    /// address with the right path is still not a file in the Inbox.
+    func testOnlyFilesStrictlyBelowTheFolderCount() throws {
+        let root = URL(fileURLWithPath: "/", isDirectory: true)
+        let inbox = root.appendingPathComponent("Inbox", isDirectory: true)
+        let web = try XCTUnwrap(URL(string: "https://example.invalid/Inbox/book.txt"))
+        XCTAssertTrue(MaintenanceFileAccess.isItem(inbox, inside: root))
+        XCTAssertTrue(PhoneImportCopyPlan.isInside(inbox, folder: root))
+        XCTAssertFalse(MaintenanceFileAccess.isItem(root, inside: root))
+        XCTAssertFalse(PhoneImportCopyPlan.isInside(root, folder: root))
+        XCTAssertFalse(MaintenanceFileAccess.isItem(web, inside: inbox))
+        XCTAssertFalse(PhoneImportCopyPlan.isInside(web, folder: inbox))
+        // Keep the boundary at a whole slash, including when the next
+        // character starts with a combining mark. Decode percent signs once.
+        for suffix in ["../other.txt", "%2E%2E/other.txt", "%CC%81x"] {
+            let outside = try XCTUnwrap(URL(string: "file:///Inbox/" + suffix))
+            XCTAssertFalse(MaintenanceFileAccess.isItem(outside, inside: inbox), suffix)
+            XCTAssertFalse(PhoneImportCopyPlan.isInside(outside, folder: inbox), suffix)
+        }
+        let encodedSlash = try XCTUnwrap(URL(string: "file:///Inbox%2Fbook.txt"))
+        XCTAssertFalse(MaintenanceFileAccess.isItem(encodedSlash, inside: inbox))
+        XCTAssertFalse(PhoneImportCopyPlan.isInside(encodedSlash, folder: inbox))
+        let literal = inbox.appendingPathComponent("%2E%2E")
+        XCTAssertTrue(PhoneImportCopyPlan.isInside(literal, folder: inbox))
+    }
+
     // MARK: - The Stall Limit
 
     /// A file that grows as it downloads is seen to, asked twice through the
@@ -299,6 +325,11 @@ final class PhoneImportCopyTests: XCTestCase {
         try Data("bonus".utf8).write(to: sandbox.appendingPathComponent("Bonus.mp3"))
         try files.createSymbolicLink(atPath: "\(book.path)/Theme.mp3", withDestinationPath: "Disc 1/02.mp3")
         try files.createSymbolicLink(atPath: "\(book.path)/Disc 2/02.mp3", withDestinationPath: "../../Bonus.mp3")
+
+        // The link belongs to the folder. Its destination must never be taken for a file sent in the Inbox.
+        let link = book.appendingPathComponent("Disc 2/02.mp3")
+        XCTAssertTrue(MaintenanceFileAccess.isItem(link, inside: book))
+        XCTAssertFalse(PhoneImportCopyPlan.isInside(link, folder: book))
 
         let planned = try PhoneImportCopyItem.plan(for: book).files
 

@@ -180,8 +180,7 @@ final class OwnAudioImportTests: XCTestCase {
         XCTAssertEqual(FFmpegContainer.ofAppleConverted(fileAt: ogg), .ogg)
         XCTAssertEqual(FFmpegContainer.ofAppleConverted(fileAt: ac3), .ac3)
         XCTAssertNoThrow(try PhoneImportRefusal.refuseConversion(of: [ogg, ac3]))
-        let wave: [UInt8] = Array("RIFF".utf8) + [36, 0, 0, 0] + Array("WAVEfmt ".utf8) + [UInt8](repeating: 0, count: 64)
-        let old = try writeFile(wave, named: "Old.wv")
+        let old = try writeFile(ToneWriting.waveSignature, named: "Old.wv")
         XCTAssertThrowsError(try OwnAudioConverter.sourceInfo(of: old)) { error in
             XCTAssertEqual(
                 error as? ImportAudioConverter.Failure,
@@ -575,11 +574,11 @@ final class OwnAudioImportTests: XCTestCase {
         let body = frames.flatMap { identifier, texts -> [UInt8] in
             let content = [UInt8(0)] + Array(texts.joined(separator: "\0").utf8)
             let size = (0..<4).map { UInt8(truncatingIfNeeded: content.count >> (8 * (3 - $0))) }
-            return Array(identifier.utf8) + size + [0, 0] + content
+            return joinedBytes(Array(identifier.utf8), size, [0, 0], content)
         }
         // The tag's own size is four 7-bit bytes.
         let size = (0..<4).map { UInt8((body.count >> (7 * (3 - $0))) & 0x7F) }
-        return Array("ID3".utf8) + [3, 0, 0] + size + body
+        return joinedBytes(Array("ID3".utf8), [3, 0, 0], size, body)
     }
 
     /// Only the fields a file has become metadata items.
@@ -668,8 +667,7 @@ final class OwnAudioImportTests: XCTestCase {
     /// A .wv file from before WavPack 4 starts as a WAVE file does: it is
     /// refused with its reason, and never taken for a WAVE file.
     func testAnOldWavPackFileIsRefusedWithItsReason() async throws {
-        let wave: [UInt8] = Array("RIFF".utf8) + [36, 0, 0, 0] + Array("WAVEfmt ".utf8) + [UInt8](repeating: 0, count: 64)
-        let old = try writeFile(wave, named: "Old.wv")
+        let old = try writeFile(ToneWriting.waveSignature, named: "Old.wv")
         let failure = await conversionFailure(of: old)
         XCTAssertEqual(failure, .notRead(fileName: "Old.wv", problem: .unsupported(reason: OwnAudioWording.wavPackOld)))
         XCTAssertEqual(

@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - The HTML Writer
 
@@ -384,7 +385,7 @@ package struct WordHTMLWriter {
             paragraph += "<em>"
             italicIsOpen = true
         }
-        Self.append(scalar, to: &paragraph)
+        XMLEscaping.appendHTML(scalar, to: &paragraph, escapingQuotes: false)
         if !paragraphHasText { paragraphFirst = scalar }
         paragraphHasText = true
         paragraphLength += 1
@@ -533,7 +534,7 @@ package struct WordHTMLWriter {
         for line in waitingMargins.take(page: includesPages ? String(pageBreakCount + 1) : nil) {
             let pages = pendingPages.map(TextutilPageBreaks.pageBreakSpan).joined()
             pendingPages.removeAll()
-            block += "<p>" + pages + Self.escaped(line) + "</p>\n"
+            block += "<p>" + pages + XMLEscaping.html(line, escapingQuotes: true) + "</p>\n"
         }
         guard !block.isEmpty else { return }
         if tableIsOpen {
@@ -611,7 +612,7 @@ package struct WordHTMLWriter {
         let hasText = paragraphHasText
         // The first words of a comment follow the name of who wrote it.
         if hasText, let lead = commentLead {
-            content = Self.escaped(lead) + " " + content
+            content = XMLEscaping.html(lead, escapingQuotes: true) + " " + content
             commentLead = nil
         }
         let census = paragraphCensus
@@ -657,10 +658,10 @@ package struct WordHTMLWriter {
         var standsAlone = false
         if !label.isEmpty {
             if hasText {
-                shown = Self.inserting(Self.escaped(label) + " ", into: content)
+                shown = Self.inserting(XMLEscaping.html(label, escapingQuotes: true) + " ", into: content)
             } else if !(markIsDeleted || styles.hides(markFormat, in: format)) {
                 standsAlone = true
-                shown = Self.escaped(label)
+                shown = XMLEscaping.html(label, escapingQuotes: true)
             }
         }
         // A paragraph that is an item of a list: a bullet, or a number that is not written as words.
@@ -955,26 +956,5 @@ package struct WordHTMLWriter {
     /// strings are never text).
     private static func withoutEmphasis(_ html: String) -> String {
         ["<strong>", "</strong>", "<em>", "</em>"].reduce(html) { $0.replacingOccurrences(of: $1, with: "") }
-    }
-
-    // MARK: Escaping
-
-    /// Appends `scalar` to `text`, escaped for HTML text.
-    private static func append(_ scalar: Unicode.Scalar, to text: inout String) {
-        switch scalar {
-        case "&": text += "&amp;"
-        case "<": text += "&lt;"
-        case ">": text += "&gt;"
-        default: text.unicodeScalars.append(scalar)
-        }
-    }
-
-    /// `text` escaped for HTML text and attribute values.
-    package static func escaped(_ text: String) -> String {
-        var result = ""
-        for scalar in text.unicodeScalars {
-            if scalar == "\"" { result += "&quot;" } else { append(scalar, to: &result) }
-        }
-        return result
     }
 }

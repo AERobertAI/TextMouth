@@ -135,6 +135,23 @@ final class ReadingListImportRuleTests: XCTestCase {
 
     // MARK: - The Books
 
+    /// The folder command's default destination is just the folder. Exercise both a loose book and a
+    /// folder with two books so neither route can silently opt in to the reading list (FU68).
+    @MainActor
+    func testDAISYFoldersImportedOutsideTheReadingListLeaveItAlone() throws {
+        let library = try emptyLibrary()
+        let source = try makeSandboxDirectory("DAISY-folders")
+        let one = try DAISYPackageFixtures.writeFolder(DAISYPackageFixtures.navigationBook, named: "Rope Splicing", in: source)
+        let two = try DAISYPackageFixtures.writeFolder(DAISYPackageFixtures.twoBooksFolder, named: "Two Books", in: source)
+
+        library.importDAISYFolders([one, two], toFolder: folderPath)
+        waitForQueuedImports(in: library)
+
+        XCTAssertFalse(library.showError, library.errorMessage ?? "")
+        XCTAssertEqual(library.library.books.map(\.folderPath), [folderPath, folderPath, folderPath])
+        XCTAssertTrue(library.readingList.bookIDs.isEmpty)
+    }
+
     /// A book added while the Reading List is shown is on the list, at its
     /// end, after the book that was there; one added elsewhere is not.
     @MainActor

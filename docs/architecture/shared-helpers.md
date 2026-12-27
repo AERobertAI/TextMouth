@@ -329,7 +329,7 @@ TextMouthRuntime (Base/TextMouthRuntime.swift): the one switch that keeps hosted
 ## ViewBodyCounter
 <!-- id: viewbodycounter; keys: redraw count, body evaluation, SwiftUI, view invalidation, performance tests; src: TextMouth/Views/ViewBodyCounter.swift -->
 
-ViewBodyCounter (Views/ViewBodyCounter.swift): how many times a view's body ran, counted in Debug builds for the tests that check what a change redraws.
+`ViewBodyCounter` counts how often each view's body runs in Debug builds and [the Mac release candidate](../developer/building-release.md#the-release-candidate-on-github).
 
 ## DatalessFiles
 <!-- id: datalessfiles; keys: iCloud, file provider, evicted file, cloud-only; src: TextMouth/Base/DatalessFiles.swift -->

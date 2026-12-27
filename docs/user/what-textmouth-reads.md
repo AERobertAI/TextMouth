@@ -244,7 +244,7 @@ The running heads of a braille book are [left out](reads-daisy-and-braille.md) w
 
 - TextMouth reads Word 6 and Word 95 documents (.doc and .dot) with code of its own since version 0.4.1, the same on the Mac as on iOS, as it reads a Word 97-2003 one.
 - The format has no published description, so the layout was worked out from real files.
-- A document older than Word 6 is the only Word document left to textutil, below.
+- For a file with an unexpected version number, see [Documents that Apple's textutil tool still reads](#documents-that-apples-textutil-tool-still-reads).
 - TextMouth tells a Word 6 or Word 95 document from a Word 97-2003 one by the file's own bytes, not its name.
 - Each becomes a text book like any other, so it reopens, searches, and keeps its place, bookmarks, and skipped headings.
 - No helper process runs.
@@ -297,8 +297,10 @@ The running heads of a braille book are [left out](reads-daisy-and-braille.md) w
 ## Documents that Apple's textutil tool still reads
 <!-- id: documents-that-apple-textutil-tool; keys: textutil, older than Word 6, Word 2, Mac only, iOS refusal; src: TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Parsers/TextutilConverter.swift, TextMouth/Parsers/TextutilSourceCheck.swift -->
 
-- On the Mac only, textutil reads a compound-file Word document older than Word 6, which TextMouth's reader does not know the layout of.
-- On iOS such a document is refused, since iOS runs no helper program (see [Import progress and errors](import-progress-and-errors.md)).
+- On the Mac, TextMouth tries textutil for a compound Word file that gives a version number earlier than Word 6.
+  A Word 1 or Word 2 document has a different structure and neither app reads it.
+- It also tries textutil when a file identifies itself as Word 6 in one place and Word 97 or later in another.
+- The iPhone [tells you which problem it found](import-progress-and-errors.md#documents-on-ios) and suggests adding the file on the Mac.
 
 ### How textutil is run
 <!-- id: how-textutil-run; keys: separate process, WatchedProcess, timeout, cancel, second run, page breaks; src: TextMouth/Parsers/TextutilConverter.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Parsers/TextutilPageBreaks.swift -->

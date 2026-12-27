@@ -1435,10 +1435,11 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// the new place as it holds the person's own scroll.
     ///
     /// A place in the document shown is found by the page, or on another
-    /// page of the chapter (`goToAnchor(_:from:)`). Another
-    /// document is shown as the chapter that was read from it; a file
-    /// that is no chapter's (a picture, a document left out of the
-    /// reading order, one shared by several chapters) goes nowhere.
+    /// page of the chapter, or in another chapter read from the document
+    /// (`goToAnchor(_:from:)`). Another document is shown as the chapter
+    /// that was read from it; a file that is no chapter's (a picture, a
+    /// document left out of the reading order) goes nowhere, and VoiceOver
+    /// says so, since nothing else tells that the press was heard (B351).
     func bookLinkPressed(path: String, anchor: String?) {
         guard isReady, let ownPage, let shown, let files = reader?.ownMarkup?.files else { return }
         let pressed = pressedLink.flatMap { now().timeIntervalSince($0.at) < 2 ? $0.index : nil }
@@ -1456,33 +1457,60 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         let chapterCount = reader?.ownMarkup?.chapterCount() ?? 0
         Task { [weak self] in
             let target = await files.chapterIndex(forDocument: path, of: chapterCount)
-            guard let self, generation == self.generation, let target, target != origin.chapterIndex,
-                  let chapter = self.reader?.chapter(target) else { return }
-            self.lastScroll = self.now()
-            self.load(chapter, index: target, window: self.window(of: chapter, index: target, around: 0))
-            self.setLinkReturn(origin)
-            self.focus(.anchor(anchor))
+            guard let self, generation == self.generation else { return }
+            guard let target, self.showChapter(target, at: anchor, from: origin) else {
+                self.sayLinkLeadsNowhere()
+                return
+            }
         }
     }
 
+    /// Shows the book's chapter `index` for a link pressed at `origin`,
+    /// which Go Back then returns to, and has its page go to the place
+    /// `anchor` names (nil for its start). Returns false, with nothing
+    /// changed, when the book has no such chapter.
+    private func showChapter(_ index: Int, at anchor: String?, from origin: LinkReturn) -> Bool {
+        guard let chapter = reader?.chapter(index) else { return false }
+        lastScroll = now()
+        load(chapter, index: index, window: window(of: chapter, index: index, around: 0))
+        setLinkReturn(origin)
+        focus(.anchor(anchor))
+        return true
+    }
+
     /// Has the book's own document shown go to the place `name` names in it
-    /// (nil for its start), and focus the paragraph there. One page at a
-    /// time (FR95), a place on another page of the chapter shows that page
-    /// first. The link pressed, `origin`, is then where Go Back returns to; a
-    /// place that isn't in the chapter leaves everything as it is.
+    /// (nil for its start), and focus the paragraph there. The link pressed,
+    /// `origin`, is then where Go Back returns to.
+    ///
+    /// The page answers where a place it doesn't show stands. One page at a
+    /// time (FR95), one on another page of the chapter shows that page first;
+    /// in a document several chapters were read from, one in another
+    /// chapter's part shows that chapter, whose page is then asked again,
+    /// with no `origin`. A name the document lacks leaves the page as it is
+    /// for a link pressed on it, and VoiceOver says so; a page loaded for a
+    /// link takes focus at its start instead, as a browser shows its top.
     private func goToAnchor(_ name: String?, from origin: LinkReturn? = nil) {
         let generation = generation
         call("return textmouth.goToAnchor(name)", ["name": name ?? ""]) { [weak self] result in // l10n: no (script)
             guard let self, generation == self.generation, let shown = self.shown,
                   let answer = (try? result.get()) as? [String: Any] else { return }
-            // The document's start is on the chapter's first page.
-            let isOffTheStart = name == nil && shown.window.lowerBound > 0
-            if isOffTheStart || answer["found"] as? Bool != true { // l10n: no (the script's answer)
-                // A chapter shown whole has no other page to look on.
-                let at = answer["at"] as? Int ?? -1 // l10n: no (the script's answer)
-                guard shown.window.count < shown.textLength,
-                      let offset = isOffTheStart ? 0 : self.readingOffset(ofPage: at) else { return }
-                self.turnPage(to: offset, focusing: .anchor(name))
+            // A page always has a start, which may not be the document's.
+            let isFound = answer["found"] as? Bool == true // l10n: no (the script's answer)
+            let at = name == nil ? 0 : answer["at"] as? Int // l10n: no (the script's answer)
+            if !isFound || (name == nil && !self.isAtDocumentStart(shown)) {
+                guard let place = at.flatMap(self.readingPlace(ofPage:)) else {
+                    if origin == nil { self.focus(.first) } else { self.sayLinkLeadsNowhere() }
+                    return
+                }
+                guard place.chapterIndex == shown.chapterIndex else {
+                    // A page loaded for this very place is asked only once.
+                    guard let origin else { return self.focus(.first) }
+                    if !self.showChapter(place.chapterIndex, at: name, from: origin) { self.sayLinkLeadsNowhere() }
+                    return
+                }
+                // The document's start is on the chapter's first page, even
+                // where that page has no word that lined up.
+                self.turnPage(to: name == nil ? 0 : place.offset, focusing: .anchor(name))
             }
             guard let origin else { return }
             self.lastScroll = self.now()
@@ -1490,14 +1518,32 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         }
     }
 
-    /// Where the own document's text at `offset`, as its page counts it,
-    /// stands in the chapter's reading text: what follows the chapter's last
-    /// word is at its end. Nil for no place (-1), and in a document other
-    /// chapters were read from too, for a place among their words.
-    private func readingOffset(ofPage offset: Int) -> Int? {
-        guard offset >= 0, let alignment, let ownPage, let shown else { return nil }
-        if ownPage.isShared, let first = alignment.words.dropFirst(2).first, offset < first { return nil }
-        return alignment.readingOffset(ofPage: offset) ?? (ownPage.isShared ? nil : shown.textLength)
+    /// Whether the page `shown` begins where its document does: with the
+    /// chapter's first page, and in a document several chapters were read
+    /// from with the first chapter.
+    private func isAtDocumentStart(_ shown: FormattedTextFollowPolicy.Shown) -> Bool {
+        shown.window.lowerBound == 0 && (shown.chapterIndex == 0 || ownPage?.isShared != true)
+    }
+
+    /// The place in the book of the own document's text at `offset`, as its
+    /// page counts it: in the chapter shown, the word there or the next one
+    /// after it, and its end after them all. A place among the words of
+    /// another chapter read from the document is given as that chapter's
+    /// start, since only the words of the chapter shown are kept.
+    private func readingPlace(ofPage offset: Int) -> ReaderSpokenPlace? {
+        guard let alignment, let ownPage, let shown else { return nil }
+        if ownPage.isShared, let chapter = alignment.chapter(ofPage: offset), chapter != shown.chapterIndex {
+            return ReaderSpokenPlace(chapterIndex: chapter, offset: 0)
+        }
+        return ReaderSpokenPlace(
+            chapterIndex: shown.chapterIndex, offset: alignment.readingOffset(ofPage: offset) ?? shown.textLength
+        )
+    }
+
+    /// Tells a listener that the link pressed leads to no place in the
+    /// book's text, as nothing on the page changes.
+    private func sayLinkLeadsNowhere() {
+        VoiceOverAnnouncer.announce(BookContentWording.linkLeadsNowhere, from: webView.window)
     }
 
     /// Shows the page of the chapter shown that holds `offset`, where a link

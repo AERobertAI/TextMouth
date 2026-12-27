@@ -287,6 +287,30 @@ final class PhoneImportWordingTests: XCTestCase {
         #endif
     }
 
+    /// A real Word 97 file with only its identifier changed to Word 6's
+    /// still opens with textutil. Its version cannot be called older than
+    /// Word 6 on the iPhone (B87).
+    func testAWordSixIdentifierAndWordNinetySevenVersionDisagree() throws {
+        let file = try copyOfFormatSample("doc/page-breaks.doc", named: "Notes.doc")
+        var data = try Data(contentsOf: file)
+        let header = try XCTUnwrap(data.range(of: Data([0xEC, 0xA5, 0xC1, 0])))
+        data.replaceSubrange(header, with: [0xDC, 0xA5, 0xC1, 0])
+        try data.write(to: file)
+        let refusal = PhoneImportRefusal.conflictingWordVersions
+        let advice = "“Notes” lists two different versions of Word. Add it on your Mac, then send the book here."
+        XCTAssertEqual(refusal.sentence(naming: "Notes"), advice)
+        XCTAssertEqual(refusal.errorDescription, "This file lists two different versions of Word. Add it on your Mac, then send the book here.")
+        #if os(iOS)
+        XCTAssertThrowsError(try TextutilDocumentReader.extract(from: file, bookFormat: .doc)) { error in
+            XCTAssertEqual(error as? PhoneImportRefusal, refusal)
+            let failure = ImportFailure(fileName: file.lastPathComponent, step: .readingSource, underlying: error)
+            XCTAssertEqual(failure.errorDescription, advice)
+        }
+        #else
+        XCTAssertNil(try OwnDocumentReaders.html(of: file, as: .doc, includesPages: false), "Leave this file to textutil")
+        #endif
+    }
+
     /// Word 6 and Word 95 documents are read by TextMouth's own Word reader
     /// and import on both the Mac and the iPhone (B64).
     func testWordSixAndWordNinetyFiveDocumentsImport() throws {

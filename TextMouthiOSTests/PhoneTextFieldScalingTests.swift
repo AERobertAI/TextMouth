@@ -210,6 +210,23 @@ final class PhoneTextFieldScalingTests: XCTestCase {
 
     // MARK: - The Phone's Sheets
 
+    /// A straight quote groups the colons in a time. Autocorrection and
+    /// smart quotes are separate keyboard settings. Check the real field
+    /// even on a phone whose owner has smart punctuation off (B132).
+    func testTheChainFieldKeepsStraightQuotesAndScales() throws {
+        let chain = "afade=t=out:st='0:01:30':d=2"
+        let draft = AudioFilterPresetDraft(id: UUID(), name: "Ending", chain: chain, isNew: false)
+        let controller = try host(PhoneFilterPresetEditor(draft: draft) { _ in nil })
+        let field = try XCTUnwrap(textInputs(in: controller.view).compactMap { $0 as? UITextField }.first { $0.text == chain })
+        XCTAssertEqual(field.smartQuotesType, .no)
+        XCTAssertEqual(field.accessibilityLabel, AudioFilterPresetsWording.chainLabel)
+        XCTAssertEqual(field.accessibilityHint, AudioFilterPresetsWording.chainHint)
+        let before = try XCTUnwrap(field.font).pointSize
+        controller.traitOverrides.preferredContentSizeCategory = largest
+        settle(controller.view, passes: 4, of: 0.15) { self.hasGrown(field, from: before) }
+        XCTAssertTrue(hasGrown(field, from: before))
+    }
+
     /// The Go To sheet's Percent and Time fields (a book of no pages has no
     /// Page field): the fields of A11Y-GOTO.
     func testTheGoToSheetsFieldsGrowWithTheTextSize() throws {

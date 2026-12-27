@@ -581,11 +581,12 @@ final class PhoneSentFilesTests: XCTestCase {
     /// Another copy joins after extraction, before the new books are listed.
     /// Its checksum says nothing about the transcript in the rejected package.
     func testLateDuplicateKeepsTheSentArchiveWithItsTranscript() throws {
+        keepDeletionsOutOfTheTrash()
         let model = try makeLibraryForImports()
         let (archive, track) = try mixedArchive(withTranscript: true)
         defer { try? FileManager.default.removeItem(at: archive) }
         let result = try FileImportService.importZip(from: archive)
-        // A rejected package never enters the library that makeLibraryForImports cleans up.
+        // Clean up even if the check for a refused package fails.
         defer {
             for book in result.books { try? FileManager.default.removeItem(at: book.tmbDirectory) }
         }
@@ -599,6 +600,114 @@ final class PhoneSentFilesTests: XCTestCase {
         XCTAssertTrue(message.contains("The original file was kept, because"), message)
         XCTAssertEqual(model.library.books.filter { $0.format == .audio }.map(\.id), [existing.id])
         XCTAssertFalse(TranscriptStore.hasTranscript(of: existing))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: incoming.tmbDirectory.path), "Unlisted copy left by the ZIP")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: existing.bookFileURL.path))
+    }
+
+    /// A row adopted one package under another ID. The second directory
+    /// changed hands. Neither is the ZIP's to discard now (FU75).
+    func testLateZIPRefusalLeavesListedAndReplacedPackagesAlone() throws {
+        keepDeletionsOutOfTheTrash()
+        let model = try makeLibraryForImports()
+        let archive = try makeTemporaryZip(prefix: "Set", entries: ["One.txt": Data("A".utf8), "Two.txt": Data("B".utf8)])
+        defer { try? FileManager.default.removeItem(at: archive) }
+        let request = ImportRequest().importing(archive)
+        let result = try FileImportService.importZip(from: archive)
+        XCTAssertEqual(result.books.count, 2)
+        let listed = try XCTUnwrap(result.books.first).withID(UUID())
+        let replaced = try XCTUnwrap(result.books.last)
+        let directory = replaced.tmbDirectory
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let moved = try makeSandboxDirectory("Moved").appendingPathComponent("Original.tmb")
+        try FileManager.default.moveItem(at: directory, to: moved)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        let newFile = directory.appendingPathComponent("Other.txt")
+        try Data("Different".utf8).write(to: newFile)
+        var alias = listed.withID(UUID())
+        alias.md5Hash = replaced.md5Hash
+        model.library = Library(books: [listed, alias])
+
+        model.completeZIPImport(result, originalURL: archive, folderPath: "", request: request)
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: listed.bookFileURL.path))
+        XCTAssertEqual(try Data(contentsOf: newFile), Data("Different".utf8))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: archive.path))
+    }
+
+    /// Another program can write into a published package while the ZIP
+    /// is still importing other books. The directory still has the same
+    /// identity, but the archive can't put those new words back.
+    func testALateZIPRefusalKeepsChangesInsideThePublishedPackage() throws {
+        keepDeletionsOutOfTheTrash()
+        let model = try makeLibraryForImports()
+        let archive = try makeTemporaryZip(prefix: "Set", entries: ["One.txt": Data("First".utf8), "Two.txt": Data("Second".utf8)])
+        defer { try? FileManager.default.removeItem(at: archive) }
+        let request = ImportRequest().importing(archive)
+        let result = try FileImportService.importZip(from: archive)
+        defer {
+            for book in result.books { try? FileManager.default.removeItem(at: book.tmbDirectory) }
+        }
+        XCTAssertEqual(result.books.count, 2)
+        let edited = try XCTUnwrap(result.books.first)
+        let added = try XCTUnwrap(result.books.last).tmbDirectory.appendingPathComponent(".notes")
+        model.library = Library(books: try result.books.map { book in
+            try FileImportService.importText(
+                String(contentsOf: book.bookFileURL, encoding: .utf8), title: "Copy", author: "", fileName: "Copy.txt", toFolder: ""
+            ).book
+        })
+        XCTAssertEqual(model.library.books.map(\.md5Hash), result.books.map(\.md5Hash))
+        let words = Data("Words written since publication".utf8)
+        try words.write(to: edited.bookFileURL)
+        try words.write(to: added)
+
+        model.completeZIPImport(result, originalURL: archive, folderPath: "", request: request)
+
+        XCTAssertEqual(model.library.books.count, 2)
+        XCTAssertEqual(try Data(contentsOf: edited.bookFileURL), words)
+        XCTAssertEqual(try Data(contentsOf: added), words)
+    }
+
+    /// If the original ZIP changed while the import ran, its unlisted
+    /// package could now be the only copy of the previous text.
+    func testAChangedArchiveDoesNotCostTheRefusedCopy() throws {
+        keepDeletionsOutOfTheTrash()
+        try checkRefusalAfterArchiveChange(inPlace: false)
+        try checkRefusalAfterArchiveChange(inPlace: true)
+    }
+
+    /// An update can replace the archive or rewrite its bytes without
+    /// changing the file number, size or modification time.
+    private func checkRefusalAfterArchiveChange(inPlace: Bool) throws {
+        let model = try makeLibraryForImports()
+        let archive = try makeTemporaryZip(prefix: "List", entries: ["List.txt": Data("Original text".utf8)])
+        defer { try? FileManager.default.removeItem(at: archive) }
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: archive.path)
+        let request = ImportRequest().importing(archive)
+        let result = try FileImportService.importZip(from: archive)
+        let book = try XCTUnwrap(result.books.first)
+        defer { try? FileManager.default.removeItem(at: book.tmbDirectory) }
+        let match = try FileImportService.importText(
+            "Original text", title: "Copy", author: "", fileName: "Copy.txt", toFolder: ""
+        ).book
+        model.library = Library(books: [match])
+        if inPlace {
+            let file = try FileHandle(forWritingTo: archive)
+            try file.write(contentsOf: Data("Revised".utf8))
+            try file.close()
+            try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: archive.path)
+            let before = try XCTUnwrap(request.originalStamp)
+            let now = try XCTUnwrap(OriginalFileStamp(of: archive))
+            XCTAssertTrue(now.matches(before), "The old deletion check has to accept this change")
+            XCTAssertEqual(try JSONDecoder().decode(OriginalFileStamp.self, from: JSONEncoder().encode(before)), before)
+        } else {
+            try Data("A different file".utf8).write(to: archive, options: .atomic)
+        }
+
+        model.completeZIPImport(result, originalURL: archive, folderPath: "", request: request)
+
+        XCTAssertEqual(model.library.books.map(\.id), [match.id])
+        XCTAssertEqual(try Data(contentsOf: book.bookFileURL), Data("Original text".utf8))
     }
 
     /// A track list can hold notes which never went into the audiobook.
@@ -626,7 +735,7 @@ final class PhoneSentFilesTests: XCTestCase {
     private func verifyArchiveStays(_ archive: URL, after result: ZipImportResult, in model: LibraryViewModel) throws {
         try verifyArchiveStays(archive, in: model) {
             model.completeZIPImport(
-                result, originalURL: archive, folderPath: "", request: ImportRequest(appliesAfterImportingBehavior: false)
+                result, originalURL: archive, folderPath: "", request: ImportRequest(appliesAfterImportingBehavior: false).importing(archive)
             )
         }
     }

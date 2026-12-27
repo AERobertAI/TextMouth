@@ -75433,6 +75433,162 @@
         }
       }
     },
+    "bookContent.link.leadsNowhere" : {
+      "comment" : "Announced by VoiceOver when a link pressed in a book's text, such as a footnote's number or an entry of the contents page, points to a place that the book doesn't have, so nothing happens.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "وجهة هذا الرابط غير موجودة في نص الكتاب."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই লিঙ্কের গন্তব্য বইয়ের লেখায় নেই।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Das Ziel dieses Links kommt im Text des Buchs nicht vor."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This link's destination isn't in the book's text."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "El destino de este enlace no está en el texto del libro."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "مقصد این پیوند در متن کتاب نیست."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La destination de ce lien ne se trouve pas dans le texte du livre."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "היעד של הקישור הזה אינו נמצא בטקסט הספר."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस लिंक का गंतव्य पुस्तक के टेक्स्ट में नहीं है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tujuan tautan ini tidak ada di teks buku."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La destinazione di questo link non è nel testo del libro."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このリンクの移動先はブックのテキストにありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 링크의 대상이 책 텍스트에 없습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De bestemming van deze link staat niet in de tekst van het boek."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Miejsca, do którego prowadzi to łącze, nie ma w tekście książki."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O destino deste link não está no texto do livro."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Места, на которое ведёт эта ссылка, нет в тексте книги."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Länkens mål finns inte i bokens text."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ปลายทางของลิงก์นี้ไม่อยู่ในข้อความของหนังสือ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu bağlantının hedefi kitabın metninde yok."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Місця, на яке веде це посилання, немає в тексті книги."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس لنک کی منزل کتاب کے متن میں نہیں ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đích của liên kết này không có trong văn bản của sách."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此链接的目标不在图书文本中。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此連結的目的地不在書籍文字中。"
+          }
+        }
+      }
+    },
     "bookContent.link.mailQuestion" : {
       "comment" : "Title of an alert, asked when an email link is pressed in a book's text. %@ is the email address the link writes to, such as \"someone@example.com\". The alert's buttons are \"Cancel\" and \"Open\".",
       "extractionState" : "manual",
@@ -208341,6 +208497,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "「%@」新副本的檔案已不在書庫中，因此無法保留。請選擇「取消」，然後再次輸入該檔案。"
+          }
+        }
+      }
+    },
+    "duplicateCopy.differentTakes" : {
+      "comment" : "Replace Existing stopped. %1$@ is the book title. The original takes are the recordings before editing. %2$@ is the Keep Both button.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تختلف التسجيلات الأصلية بين نسختي «%@». اختر «%@» للاحتفاظ بالكتابين."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” এর দুটি কপির মূল রেকর্ডিং আলাদা। দুটি বইই রাখতে “%@” বেছে নিন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die beiden Exemplare von „%@“ haben unterschiedliche Originalaufnahmen. Wähle „%@“, um beide Bücher zu behalten."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The two copies of “%@” have different original takes. Choose %@ to keep both books."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Las dos copias de «%@» tienen tomas originales distintas. Elige «%@» para conservar ambos libros."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ضبط اولیهٔ دو نسخهٔ «%@» متفاوت است. برای نگه داشتن هر دو کتاب، «%@» را انتخاب کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Les deux exemplaires de « %@ » ont des prises de son originales différentes. Choisissez « %@ » pour conserver les deux livres."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "בשני העותקים של ״%@״ יש הקלטות מקור שונות. כדי לשמור את שני הספרים, יש לבחור ב״%@״."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” की दोनों प्रतियों की मूल रिकॉर्डिंग अलग-अलग हैं। दोनों किताबें रखने के लिए “%@” चुनें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kedua salinan “%@” memiliki rekaman asli yang berbeda. Pilih “%@” untuk menyimpan kedua buku."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Le due copie di «%@» hanno registrazioni originali diverse. Scegli «%@» per tenere entrambi i libri."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」の2つのコピーには異なる元の録音があります。両方の本を残すには「%@」を選んでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "‘%@’의 두 사본에 담긴 원본 녹음이 서로 다릅니다. 두 책을 모두 보관하려면 ‘%@’를 선택하세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De twee exemplaren van ‘%@’ hebben verschillende oorspronkelijke opnamen. Kies ‘%@’ om beide boeken te bewaren."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Obie kopie „%@” mają różne oryginalne nagrania. Wybierz „%@”, aby zachować obie książki."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "As duas cópias de “%@” têm gravações originais diferentes. Escolha “%@” para manter os dois livros."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "У двух копий «%@» разные исходные записи. Выберите «%@», чтобы сохранить обе книги."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De två exemplaren av ”%@” har olika originalinspelningar. Välj ”%@” för att behålla båda böckerna."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "สำเนา “%@” ทั้งสองมีเสียงบันทึกต้นฉบับต่างกัน เลือก “%@” เพื่อเก็บหนังสือทั้งสองเล่มไว้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” kitabının iki kopyasındaki özgün kayıtlar farklı. İki kitabı da tutmak için “%@” seçeneğini belirleyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Дві копії «%@» мають різні оригінальні записи. Виберіть «%@», щоб зберегти обидві книги."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "”%@“ کی دونوں کاپیوں کی اصل ریکارڈنگ الگ الگ ہے۔ دونوں کتابیں رکھنے کے لیے ”%@“ منتخب کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hai bản sao của “%@” có bản ghi âm gốc khác nhau. Chọn “%@” để giữ cả hai cuốn sách."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”的两个副本保留的原始录音不同。请选择“%@”以保留这两本书。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」的兩個副本保留的原始錄音不同。請選擇「%@」來保留這兩本書。"
           }
         }
       }
@@ -599077,6 +599389,162 @@
         }
       }
     },
+    "phoneImport.conflictingWordVersionsRefusal" : {
+      "comment" : "The Word file names two different file format versions. %@ is its quoted name, or \"This file\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يذكر %@ إصدارين مختلفين من Word."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@-এ Word-এর দুটি ভিন্ন সংস্করণের উল্লেখ আছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ gibt zwei verschiedene Word-Versionen an."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ lists two different versions of Word."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ indica dos versiones distintas de Word."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "در %@ دو نسخهٔ متفاوت از Word ذکر شده است."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ indique deux versions différentes de Word."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ב־%@ מצוינות שתי גרסאות שונות של Word."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ में Word के दो अलग-अलग संस्करण दिए गए हैं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ mencantumkan dua versi Word yang berbeda."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ indica due versioni diverse di Word."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@には、異なる2つのバージョンのWordが記載されています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@에 서로 다른 두 Word 버전이 표시되어 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ vermeldt twee verschillende versies van Word."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ podaje dwie różne wersje programu Word."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ indica duas versões diferentes do Word."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ содержит два разных номера версии Word."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ anger två olika versioner av Word."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ ระบุเวอร์ชันของ Word ไว้สองเวอร์ชันที่ต่างกัน"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ iki farklı Word sürümü belirtiyor."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ містить два різні номери версії Word."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ میں Word کے دو مختلف ورژن درج ہیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ ghi hai phiên bản Word khác nhau."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ 标明了两个不同的 Word 版本。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ 標示了兩個不同的 Word 版本。"
+          }
+        }
+      }
+    },
     "phoneImport.correctionFile" : {
       "comment" : "%1$@ is a quoted name without the extension. Keep .wv unchanged.",
       "extractionState" : "manual",
@@ -715437,6 +715905,162 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "removal.settings.sync" : {
+      "comment" : "In Settings on both devices, warn that removing a book can also delete the other devices' copies if the library syncs.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "عند تشغيل المزامنة، قد تؤدي إزالة كتاب هنا إلى حذفه من أجهزتك الأخرى أيضًا."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "সিঙ্ক চালু থাকলে এখান থেকে কোনো বই সরালে সেটি আপনার অন্য ডিভাইসগুলো থেকেও মুছে যেতে পারে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wenn die Synchronisierung aktiviert ist, kann ein Buch, das du hier entfernst, auch auf deinen anderen Geräten gelöscht werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When sync is on, removing a book here can delete it on your other devices."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Si la sincronización está activada, al quitar un libro aquí también se puede eliminar de tus otros dispositivos."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اگر همگام‌سازی روشن باشد، ممکن است کتابی که اینجا برمی‌دارید از دستگاه‌های دیگر شما هم حذف شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Si la synchronisation est activée, un livre que vous retirez ici peut aussi être supprimé de vos autres appareils."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "כשהסנכרון פועל, ספר שתסיר כאן עלול להימחק גם מהמכשירים האחרים שלך."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "सिंक चालू होने पर यहाँ से कोई पुस्तक हटाने से वह आपके दूसरे डिवाइस से भी मिट सकती है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Jika sinkronisasi aktif, buku yang Anda buang di sini juga bisa terhapus dari perangkat Anda yang lain."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Se la sincronizzazione è attiva, un libro che rimuovi qui può essere eliminato anche dagli altri tuoi dispositivi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "同期がオンの場合、ここでブックを取り除くと、ほかのデバイスからも削除されることがあります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "동기화가 켜져 있을 때 여기에서 책을 제거하면 다른 기기에서도 삭제될 수 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Als synchronisatie aanstaat, kan een boek dat je hier weghaalt ook van je andere apparaten worden verwijderd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gdy synchronizacja jest włączona, usunięcie książki tutaj może ją też usunąć z Twoich pozostałych urządzeń."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Com a sincronização ativada, um livro que você remove aqui também pode ser excluído dos seus outros dispositivos."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Если синхронизация включена, книга, которую вы уберёте здесь, может быть удалена и с других ваших устройств."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "När synkronisering är på kan en bok som du tar bort här även raderas från dina andra enheter."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เมื่อเปิดการซิงค์ ถ้าคุณนำหนังสือออกที่นี่ หนังสือเล่มนั้นอาจถูกลบออกจากอุปกรณ์เครื่องอื่นของคุณด้วย"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Eşzamanlama açıkken burada kaldırdığınız bir kitap diğer aygıtlarınızdan da silinebilir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Якщо синхронізацію ввімкнено, книгу, яку ви вилучите тут, може бути видалено й з інших ваших пристроїв."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "سنک آن ہو تو یہاں سے کوئی کتاب ہٹانے پر وہ آپ کے دوسرے آلات سے بھی حذف ہو سکتی ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Khi tính năng đồng bộ đang bật, sách bạn gỡ ở đây có thể cũng bị xóa khỏi các thiết bị khác của bạn."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "打开同步后，你在这里移除的图书也可能会从你的其他设备上删除。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "開啟同步後，你在這裡移除的書籍也可能會從你的其他裝置上刪除。"
           }
         }
       }
@@ -844689,6 +845313,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "iCloud Drive 已停止傳送這本書的檔案。"
+          }
+        }
+      }
+    },
+    "sync.fetch.unreadableLocal" : {
+      "comment" : "Why a download stopped. %@ is the local file TextMouth could not compare with the incoming file.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تعذّر على TextMouth قراءة «%@» على هذا الجهاز. تم الاحتفاظ بالملف لحماية تغييراتك."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth এই ডিভাইসে “%@” পড়তে পারেনি। আপনার পরিবর্তনগুলি সুরক্ষিত রাখতে ফাইলটি রেখে দিয়েছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth konnte „%@“ auf diesem Gerät nicht lesen. Die Datei bleibt erhalten, damit deine Änderungen nicht verloren gehen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth couldn't read “%@” on this device. It kept the file to protect your changes."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth no pudo leer «%@» en este dispositivo. Conservó el archivo para proteger tus cambios."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "‏TextMouth نتوانست «%@» را در این دستگاه بخواند. برای حفظ تغییرات شما، فایل را نگه داشت."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth n’a pas pu lire « %@ » sur cet appareil. Le fichier a été conservé pour protéger vos modifications."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "‏TextMouth לא הצליח לקרוא את ״%@״ במכשיר זה. הקובץ נשמר כדי להגן על השינויים שלך."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth इस डिवाइस पर “%@” को पढ़ नहीं सका। आपके बदलाव सुरक्षित रखने के लिए फ़ाइल रख ली गई है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth tidak dapat membaca “%@” di perangkat ini. File tetap disimpan untuk melindungi perubahan Anda."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth non ha potuto leggere “%@” su questo dispositivo. Ha conservato il file per proteggere le tue modifiche."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouthはこのデバイスで「%@」を読み取れませんでした。変更内容が失われないように、ファイルを残しました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth가 이 기기에서 ‘%@’을(를) 읽을 수 없습니다. 변경 사항을 보호하기 위해 파일을 그대로 두었습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kon ‘%@’ niet lezen op dit apparaat. Het bestand is bewaard zodat je wijzigingen niet verloren gaan."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth nie mógł odczytać pliku „%@” na tym urządzeniu. Zachował plik, aby nie utracić Twoich zmian."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O TextMouth não conseguiu ler “%@” neste dispositivo. O arquivo foi mantido para proteger suas alterações."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth не удалось прочитать «%@» на этом устройстве. Файл сохранён, чтобы не потерять ваши изменения."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kunde inte läsa ”%@” på den här enheten. Filen behölls för att skydda dina ändringar."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth อ่าน “%@” บนอุปกรณ์นี้ไม่ได้ จึงเก็บไฟล์ไว้เพื่อไม่ให้การเปลี่ยนแปลงของคุณสูญหาย"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth bu aygıtta “%@” dosyasını okuyamadı. Değişikliklerinizi korumak için dosyayı sakladı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth не вдалося прочитати «%@» на цьому пристрої. Файл збережено, щоб не втратити ваші зміни."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "‏TextMouth اس ڈیوائس پر ”%@“ نہیں پڑھ سکا۔ آپ کی تبدیلیاں محفوظ رکھنے کے لیے فائل رکھ لی گئی ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth không đọc được “%@” trên thiết bị này. Tệp được giữ lại để bảo vệ các thay đổi của bạn."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 无法读取此设备上的“%@”。为防止你的更改丢失，已保留该文件。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 無法讀取此裝置上的「%@」。為避免你的更改遺失，已保留該檔案。"
           }
         }
       }

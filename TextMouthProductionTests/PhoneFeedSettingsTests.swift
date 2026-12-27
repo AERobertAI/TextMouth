@@ -259,6 +259,71 @@ final class PhoneFeedSettingsTests: XCTestCase {
         XCTAssertEqual(stored.itemPolicy.newestCount, 2_000, "a number past the range was stored as it was set")
     }
 
+    /// From Never through "at once" to 15 days, neither a sweep nor
+    /// config.json should see a number passed on the way (B132).
+    func testShorterDownloadTimesOnlyReachTheFeedEngineWhenFinished() {
+        let store = makeSandboxedPreferences("FeedDaysBeingEdited")
+        let settings = SettingsViewModel(notificationCenter: NotificationCenter(), initializeServices: false, userDefaults: store)
+        let saved = settings.feedSetting(\.deleteDownloadsDaysAfterPlayed)
+        saved.wrappedValue = -1
+        let draft = DownloadDaysDraft()
+        let days = draft.editing(saved)
+        for choice in [0, 1, 15] {
+            days.wrappedValue = choice
+            XCTAssertEqual(days.wrappedValue, choice)
+            XCTAssertEqual(FeedSettings.read(from: store).deleteDownloadsDaysAfterPlayed, -1)
+        }
+        draft.finish(in: saved)
+        XCTAssertEqual(saved.wrappedValue, 15)
+
+        days.wrappedValue = 0
+        days.wrappedValue = 20
+        XCTAssertEqual(saved.wrappedValue, 20, "keeping files longer must take effect immediately")
+        days.wrappedValue = 0
+        days.wrappedValue = -1
+        XCTAssertEqual(saved.wrappedValue, -1)
+        draft.finish(in: saved)
+        XCTAssertEqual(saved.wrappedValue, -1, "Never must cancel the pending removal")
+    }
+
+    /// A new choice from another device wins over a stale draft.
+    func testLeavingDoesNotOverwriteADifferentDownloadTime() {
+        let store = makeSandboxedPreferences("FeedDaysChangedElsewhere")
+        let settings = SettingsViewModel(notificationCenter: NotificationCenter(), initializeServices: false, userDefaults: store)
+        let saved = settings.feedSetting(\.deleteDownloadsDaysAfterPlayed)
+        let draft = DownloadDaysDraft()
+        let days = draft.editing(saved)
+        days.wrappedValue = 0
+        saved.wrappedValue = 12
+        XCTAssertEqual(days.wrappedValue, 12)
+        draft.reconcile(with: saved.wrappedValue)
+        saved.wrappedValue = 1
+        draft.finish(in: saved)
+        XCTAssertEqual(saved.wrappedValue, 1, "the old draft came back")
+    }
+
+    /// The feed's own interval travels through sync. The sheet must not
+    /// send an intermediate one, nor undo Use the global setting on exit.
+    func testAFeedsDraftCannotRestoreAnOverride() throws {
+        var environment = FeedEnvironment.app
+        environment.records = .folder(try makeSandboxDirectory("FeedDays"))
+        environment.preferences = makeSandboxedPreferences("FeedDays")
+        environment.finishedBooksSource = nil
+        let center = makeFeedEngine(on: environment)
+        let url = try XCTUnwrap(URL(string: "https://example.org/episodes"))
+        let feed = Feed(feedURL: url, folderID: UUID(), subscribedDate: Date())
+        center.store.add(FeedRecord(feed: feed))
+        let model = FeedInfoModel(feedID: feed.id, center: center, library: LibraryViewModel(initializeServices: false),
+                                  defaults: environment.preferences)
+        model.deletesAfterGlobalDays = false
+        let draft = DownloadDaysDraft()
+        draft.editing(model.ownDays).wrappedValue = 0
+        XCTAssertEqual(model.feed?.deleteDownloadsDaysAfterPlayedOverride, 1)
+        model.deletesAfterGlobalDays = true
+        draft.finish(in: model.ownDays)
+        XCTAssertNil(model.feed?.deleteDownloadsDaysAfterPlayedOverride)
+    }
+
     // MARK: - Download on Cellular
 
     /// Download on cellular is the phone's own preference, off until the

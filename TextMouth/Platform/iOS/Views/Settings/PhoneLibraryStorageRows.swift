@@ -85,6 +85,26 @@ private struct PhoneFilesNotImported: View {
     }
 }
 
+/// The Library and Storage show the same books-done count and percentage.
+/// Only this row in the Library observes a batch, so a book finishing
+/// does not redraw the list or make a VoiceOver announcement.
+struct PhoneTextExtractionProgress: View {
+    @ObservedObject var extraction: TextExtractionProgress
+
+    var body: some View {
+        if extraction.isExtracting {
+            let line = StorageSettingsWording.extractionProgressLabel(current: extraction.current, total: extraction.total)
+            ProgressView(value: Double(extraction.current), total: Double(max(extraction.total, 1))) {
+                Text(line)
+                    .phonePrimaryText()
+                    .phoneWholeWords()
+            }
+            .progressViewStyle(.linear)
+            .accessibilityLabel(line)
+        }
+    }
+}
+
 /// Library Maintenance: Find Duplicate Books and Redo Text Extraction. Above
 /// its heading stand the files not imported, while there are any: as the last
 /// of them goes, VoiceOver goes to this heading, so they share one focus.
@@ -147,7 +167,8 @@ struct PhoneLibraryMaintenance: View {
             .accessibilityHidden(true)
         redoButton
         if extraction.isExtracting {
-            progress
+            PhoneTextExtractionProgress(extraction: extraction)
+                .accessibilityFocused($focus, equals: .progress)
         } else {
             PhoneReadableCaption(Words.redoExtractionCaption)
                 .accessibilityHidden(true)
@@ -195,20 +216,6 @@ struct PhoneLibraryMaintenance: View {
                 PhoneListFocus.focus(Target.redoExtraction, state: $focus)
             }
         }
-    }
-
-    /// How far the work is, as one element that says the books done and the
-    /// percentage.
-    private var progress: some View {
-        let line = Words.extractionProgressLabel(current: extraction.current, total: extraction.total)
-        return ProgressView(value: Double(extraction.current), total: Double(max(extraction.total, 1))) {
-            Text(line)
-                .phonePrimaryText()
-                .phoneWholeWords()
-        }
-        .progressViewStyle(.linear)
-        .accessibilityLabel(line)
-        .accessibilityFocused($focus, equals: .progress)
     }
 
     /// Reads every book's text again, which goes on when Settings is left,

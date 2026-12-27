@@ -72,11 +72,6 @@ package enum DOCXPictureAttribute {
         return result
     }
 
-    /// Whether `unit` is white space in markup.
-    private static func isSpace(_ unit: UInt8) -> Bool {
-        unit == 0x20 || unit == 0x09 || unit == 0x0A || unit == 0x0D
-    }
-
     /// The byte ranges of the values (between the quotes) of the `o:gfxdata`
     /// attributes of the start tags of `units`, in order.
     private static func valueRanges(in units: XMLInputGuard.CodeUnits) -> [Range<Int>] {
@@ -87,7 +82,7 @@ package enum DOCXPictureAttribute {
             attribute: { equals, nameStart in
                 guard namesPicture(endingBefore: equals, from: nameStart, in: units) else { return .proceed }
                 var k = equals + 1
-                while k < units.count, isSpace(units.unit(k)) { k += 1 }
+                while k < units.count, XMLEscaping.isWhitespace(units.unit(k)) { k += 1 }
                 guard k < units.count, units.unit(k) == UInt8(ascii: "\"") || units.unit(k) == UInt8(ascii: "'") else {
                     return .proceed
                 }
@@ -106,9 +101,9 @@ package enum DOCXPictureAttribute {
     /// at `nameStart`, is not it.
     private static func namesPicture(endingBefore equals: Int, from nameStart: Int, in units: XMLInputGuard.CodeUnits) -> Bool {
         var end = equals
-        while end > nameStart, isSpace(units.unit(end - 1)) { end -= 1 }
+        while end > nameStart, XMLEscaping.isWhitespace(units.unit(end - 1)) { end -= 1 }
         let start = end - name.count
-        guard start > nameStart, isSpace(units.unit(start - 1)) else { return false }
+        guard start > nameStart, XMLEscaping.isWhitespace(units.unit(start - 1)) else { return false }
         for offset in 0..<name.count where units.unit(start + offset) != name[offset] { return false }
         return true
     }

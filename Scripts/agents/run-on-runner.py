@@ -10,6 +10,8 @@ and writes four files for the job to upload.
   run-summary.txt    the Executed line, failures and errors, and the verdict
   summary.md         the same in a few lines, for the run's summary page
 
+The list's {"candidate": "mac"} runs the whole suite on a testable Release build with the full profile (TL22).
+It keeps the warning check and the runner's normal skips. Only GitHub Actions may start this build.
 A request may carry "limit_minutes" to shorten that limit (it cannot lengthen it). It may also carry
 "strict_performance": true, which runs the performance baselines strictly (a number more than twice its baseline
 fails, and a busy machine does not skip them), and "no_warnings": true, which fails the run when the build's log
@@ -63,6 +65,8 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 
 AGENTS = Path(__file__).resolve().parent
+sys.path.insert(0, str(AGENTS.parent))
+import size_settings  # noqa: E402
 sys.path.insert(0, str(AGENTS))
 import alert_sounds  # noqa: E402  (the path above must be set first)
 import app_log_lines  # noqa: E402
@@ -201,7 +205,14 @@ def runner_arguments(request, skips):
     tree's test classes are read only when something is left out)."""
     chosen = selected_skips(request, skips)
     inventory = testkit.mac_test_classes(ROOT) if chosen else None
-    return (time_limit_arguments(request) + parallel_arguments(request) + iteration_arguments(request)
+    release = []
+    if request.get("candidate") == "mac":
+        release = size_settings.testable(size_settings.FULL)
+        # The hosted view tests need the counter, and four Mac tests drive the helper's
+        # test modes. Keep DEBUG off in the app and the audio and braille libraries.
+        release.append("SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) TEXTMOUTH_COUNT_VIEW_BODIES")
+        release.append("OTHER_CFLAGS=$(inherited) -DTMFF_TEST_MODES=1")
+    return (release + time_limit_arguments(request) + parallel_arguments(request) + iteration_arguments(request)
             + skip_arguments(chosen, inventory))
 
 
@@ -210,6 +221,10 @@ def read_request(path):
     classes are moved out of its "classes" into "ios_ui_classes": they are run by the iPhone job
     (run-ios-ui-tests.py), and run-area.py would refuse them as unknown."""
     request = json.loads(Path(path).read_text(encoding="utf-8"))
+    # The plan and runner both read this. Older versions see no test selection
+    # in a candidate request, so the list refuses it before sending (TL22).
+    if request == {"candidate": "mac"}:
+        return {**request, "areas": [], "classes": [], "full": True, "no_warnings": True}
     request.setdefault("areas", [])
     request.setdefault("classes", [])
     request.setdefault("full", False)
@@ -317,7 +332,7 @@ def set_first_try_bundle_aside(bundle):
 HUNG_RUN_MINUTES = 15
 
 
-def watch_for_a_hung_run(log, finished, derived):
+def watch_for_a_hung_run(log, finished, derived, configuration="Debug"):
     """Stop only this build's silent test host, or xcodebuild itself after the final suite ended.
 
     A quiet compile has no host and no finished suite. A hung test can be killed without ending the
@@ -326,7 +341,7 @@ def watch_for_a_hung_run(log, finished, derived):
     """
     # Match the executable itself. bundles_beside.py carries the whole command as arguments
     # and can still be running the other bundle when the first bundle has printed its summary.
-    host = derived / "Build/Products/Debug/TextMouth.app/Contents/MacOS/TextMouth"
+    host = derived / "Build/Products" / configuration / "TextMouth.app/Contents/MacOS/TextMouth"
     host_pattern = f"^{re.escape(str(host))}( |$)"
     runner = f"^([^ ]*/)?xcodebuild test (.* )?-derivedDataPath {re.escape(str(derived))}( |$)"
     while not finished.wait(60):
@@ -359,7 +374,8 @@ def execute(derived, command, sink_log, request, log, limit_minutes):
     print("command:", " ".join(command), flush=True)
     process = subprocess.Popen(command, cwd=ROOT, stdout=sink, stderr=subprocess.STDOUT, env=runner_environment(request))
     finished = threading.Event()
-    threading.Thread(target=watch_for_a_hung_run, args=(log, finished, derived), daemon=True).start()
+    configuration = "Release" if request.get("candidate") == "mac" else "Debug"
+    threading.Thread(target=watch_for_a_hung_run, args=(log, finished, derived, configuration), daemon=True).start()
     threading.Thread(target=print_progress, args=(log, finished), daemon=True).start()
     timed_out = False
     try:
@@ -590,6 +606,10 @@ def main(argv):
         request = read_request(ROOT / args.request)
     except (OSError, ValueError) as error:
         print(f"run-on-runner: cannot read the request {args.request}: {error}", file=sys.stderr)
+        return 2
+    # A full link can exhaust a development Mac's memory.
+    if request.get("candidate") == "mac" and not runner_settings.on_github_runner(os.environ):
+        print("run-on-runner: a Release candidate runs only on GitHub Actions", file=sys.stderr)
         return 2
     if not 1 <= args.shard <= max(1, args.of):
         print(f"run-on-runner: shard {args.shard} is not among {args.of}", file=sys.stderr)

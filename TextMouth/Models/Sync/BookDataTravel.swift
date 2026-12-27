@@ -58,6 +58,7 @@ enum BookDataTravel {
         "format": .travels(.content),
         "filePath": .stays(ownPath),
         "md5Hash": .travels(.content),
+        "audioImportHash": .travels(.content),
         "folderPath": .travels(.register(.folder)),
         "dateAdded": .travels(.content),
         "lastOpened": .travels(.register(.lastOpened)),

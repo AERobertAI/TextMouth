@@ -18,6 +18,18 @@ final class HTMLExportWriterTests: XCTestCase {
         XCTAssertEqual(XMLEscaping.text("say \"hi\"\tnow\r\nplease"), "say \"hi\"\tnow\r\nplease")
     }
 
+    /// PEF and PLS drop forbidden white space. Only PLS quotes apostrophes.
+    /// Intermediate HTML keeps controls and escapes a quote only on request.
+    func testMetadataAndIntermediateHTMLKeepTheirCharacterRules() {
+        let controls = "\u{0}\u{B}\u{C}\u{1F}\u{FFFE}\u{FFFF}"
+        let text = "&\u{301}<>\"'\r\n\t" + controls
+        let start = "&amp;\u{301}&lt;&gt;"
+        XCTAssertEqual(XMLEscaping.omittingForbidden(text, escapingQuotes: false), start + "\"'\r\n\t")
+        XCTAssertEqual(XMLEscaping.omittingForbidden(text, escapingQuotes: true), start + "&quot;&apos;\r\n\t")
+        XCTAssertEqual(XMLEscaping.html(text, escapingQuotes: false), start + "\"'\r\n\t" + controls)
+        XCTAssertEqual(XMLEscaping.html(text, escapingQuotes: true), start + "&quot;'\r\n\t" + controls)
+    }
+
     /// An attribute also escapes the quote, tab, line feed, and carriage return.
     func testAttributeEscapesQuotesAndWhiteSpace() {
         XCTAssertEqual(XMLEscaping.attribute("a & b < c > d \"e\""), "a &amp; b &lt; c &gt; d &quot;e&quot;")
@@ -32,7 +44,10 @@ final class HTMLExportWriterTests: XCTestCase {
     /// Every scalar XML 1.0 forbids is left out of both, but vertical tab and
     /// form feed, which are white space, are a space; the neighbours stay.
     func testEveryForbiddenScalarIsLeftOutAndForbiddenWhiteSpaceIsASpace() {
-        let forbidden: [UInt32] = Array(0x00...0x08) + [0x0B, 0x0C] + Array(0x0E...0x1F) + [0xFFFE, 0xFFFF]
+        var forbidden: [UInt32] = Array(0x00...0x08)
+        forbidden += [0x0B, 0x0C]
+        forbidden += Array(0x0E...0x1F)
+        forbidden += [0xFFFE, 0xFFFF]
         for value in forbidden {
             guard let scalar = Unicode.Scalar(value) else {
                 XCTFail("U+\(String(value, radix: 16)) is not a scalar")

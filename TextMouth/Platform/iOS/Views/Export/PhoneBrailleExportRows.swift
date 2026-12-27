@@ -67,7 +67,9 @@ struct PhoneBrailleExportRows: View {
     private func draw(_ row: PhoneExportOffer.BrailleRow) -> some View {
         switch row.control {
         case .choice(let which):
-            choiceRow(which, row)
+            PhoneValueRow(name: row.label, value: row.value ?? "")
+                .choiceButton(hint: row.hint, isDisabled: isExporting) { open(which) }
+                .accessibilityFocused(focus, equals: .braille(kind, which))
         case .cellsPerLine:
             stepperRow(row, number: binding.page.cellsPerLine, range: BraillePageFormat.cellsPerLineRange)
         case .linesPerPage:
@@ -86,21 +88,6 @@ struct PhoneBrailleExportRows: View {
             .accessibilityHint(row.hint)
     }
 
-    /// A row that shows a choice and opens its sheet: its label, valued with the choice, hinted.
-    private func choiceRow(_ which: PhoneExportOffer.BrailleChoice, _ row: PhoneExportOffer.BrailleRow) -> some View {
-        let value = row.value ?? ""
-        return Button {
-            open(which)
-        } label: {
-            PhoneValueRow(name: row.label, value: value)
-        }
-        .disabled(isExporting)
-        .accessibilityLabel(row.label)
-        .accessibilityValue(value)
-        .accessibilityHint(row.hint)
-        .accessibilityFocused(focus, equals: .braille(kind, which))
-    }
-
     /// A stepper that says its label, its value with its unit, and its hint, and shows the first two beside each other.
     ///
     /// Like the Settings steppers, it is one adjustable element (swipe up or down to change it), not the
@@ -111,18 +98,9 @@ struct PhoneBrailleExportRows: View {
             PhoneValueRow(name: row.label, value: value)
         }
         .disabled(isExporting)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(row.label)
-        .accessibilityValue(value)
-        .accessibilityHint(row.hint)
-        .accessibilityAdjustableAction { direction in
-            // A dimmed row does nothing, even by this action.
-            guard !isExporting else { return }
-            switch direction {
-            case .increment: number.wrappedValue = min(range.upperBound, number.wrappedValue + 1)
-            case .decrement: number.wrappedValue = max(range.lowerBound, number.wrappedValue - 1)
-            @unknown default: break
-            }
+        .adjustableElement(label: row.label, value: value, hint: row.hint, isEnabled: !isExporting) { step in
+            let next = number.wrappedValue + step
+            number.wrappedValue = step > 0 ? min(range.upperBound, next) : max(range.lowerBound, next)
         }
     }
 }

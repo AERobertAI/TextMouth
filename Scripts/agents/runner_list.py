@@ -200,7 +200,13 @@ def commands_of(part, root, folder, request_file):
     if part.kind == "iphone-tests":
         # A failed download doesn't stop the tests: the image has the platform (download-ios-platform.sh).
         platform = ["bash", "-c", 'bash "$0" || true', str(agents / "download-ios-platform.sh")]
-        return [*own_files, generate, platform, script("run-ios-build.py", "--no-size"), script("run-ios-ui-tests.py", *share)]
+        # The candidate builds the units in Release, apart from the Debug interface runs. Leave an hour
+        # of the part for platform setup and the test step with its existing time limit (TL22).
+        units = part.request == {"candidate": "unit"}
+        folder_args = ["--derived-data", "build/remote-DerivedData-ios-release"] if units else []
+        build = ["--release-units", "--limit-minutes", str(max(1, part.minutes - 60))] if units else ["--no-size"]
+        return [*own_files, generate, platform, script("run-ios-build.py", *build, *folder_args),
+                script("run-ios-ui-tests.py", *share, *folder_args)]
     tests = script("run-on-runner.py", *share, "--limit-minutes", str(max(1, part.minutes - CLOSING_MINUTES)))
     return [*tools, tests] if part.kind == "voiceover" else [*own_files, generate, tests]
 
@@ -411,10 +417,23 @@ class Job:
         log, request_file = folder / "part.log", folder / "part-request.json"
         request_file.write_text(json.dumps(part.request, indent=1), encoding="utf-8")
         end, status = self.clock() + 60 * part.minutes, 0
-        for command in commands_of(part, self.root, folder, request_file):
-            status = self.run(command, end - self.clock(), log, self.root)
-            if status != 0:
-                break
+        # Measure the two full links on GitHub's Macs only. A build that fails under memory
+        # pressure needs the same record as a passing one (TL22).
+        watch = None
+        if part.request.get("candidate") in ("mac", "unit") and is_hosted_mac(self.environment):
+            import runner_size_trial
+            watch = runner_size_trial.MemoryWatch()
+            watch.start()
+        try:
+            for command in commands_of(part, self.root, folder, request_file):
+                status = self.run(command, end - self.clock(), log, self.root)
+                if status != 0:
+                    break
+        finally:
+            if watch is not None:
+                watch.finish()
+                with log.open("a", encoding="utf-8") as report:
+                    print(*watch.lines(), sep="\n", file=report)
         if log.exists():
             print("\n".join(log.read_text(encoding="utf-8", errors="replace").splitlines()[-LINES_SHOWN:]))
         if status is None:

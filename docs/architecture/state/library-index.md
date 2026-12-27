@@ -303,4 +303,4 @@ Quit and recovery saves: what is saved at a quit, and what a recovery keeps.
   LibraryViewModel.saveReadingCheckpoint journals the book while an unreadable index is protected, as with a readable one, and none is journaled while the data directory is unavailable.
   Rebuild Library Index decodes the index a load would read now, library.json or the legacy index, first, and when it decodes, writes and preserves nothing and fails with LibraryIndexRecoveryError.indexReadableAgain.
   FileImportService.adoptLibraryFolders(library:libraryDirectory:includingFoldersOnDisk:) makes rows for every folder books name.
-  And with includingFoldersOnDisk false, as the startup repair of a library whose index records the folders asks, only for the folders books lie in and their ancestors, the disk unwalked.
+  With a complete folder list, startup and recovery add only those folders and their ancestors, skipping empty directories left after deletion.

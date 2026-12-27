@@ -282,7 +282,7 @@ enum TextPipelineFixtures {
     /// holds (`dataArchiveIfPresent(_:)`).
     /// - Throws: `TestError.fileNotFound` when one of `testDataBookNames`
     ///   is missing.
-    static func testDataBooks() throws -> [(name: String, url: URL)] {
+    static func booksInTestData() throws -> [(name: String, url: URL)] {
         let required = try testDataBookNames.map { (name: $0, url: try requireFile($0)) }
         let optional = optionalTestDataBookNames.compactMap { name -> (name: String, url: URL)? in
             dataArchiveIfPresent(name).map { (name, $0) }

@@ -9,7 +9,7 @@ Among its checks, `make check-selftest`, which takes a few minutes and builds no
 The times below leave out the build, which takes about 5 minutes when nothing is built yet, and longer while agents hold all three build slots.
 
 ## Load-sensitive tests made to wait
-<!-- id: load-sensitive-tests-made-wait; keys: flaky, flakiness, timing, deadline, busy Mac, expectation, slow Mac; src: TextMouthProductionTests/BookSearchModelTests.swift, TextMouthProductionTests/ViewsAndWindowsLibraryListTests.swift, TextMouthProductionTests/FeedDownloadTests.swift, TextMouthProductionTests/StorageGenerationMoveTests.swift, TextMouthProductionTests/DataDirectoryMoveTests.swift, TextMouthProductionTests/ViewsAndWindowsReaderSheetTests.swift, TextMouthProductionTests/IntegrationSleepTimerTests.swift, TextMouthProductionTests/ContinueToNextBookTests.swift, TextMouthProductionTests/BookmarkKeyboardAccessTests.swift, TextMouthProductionTests/ReadingCheckpointTests.swift, TextMouthProductionTests/ShortcutConfigFileTests.swift, TextMouthProductionTests/PlaybackSettingsAuditTests.swift, TextMouthProductionTests/FeedUICommandsTests.swift -->
+<!-- id: load-sensitive-tests-made-wait; keys: flaky, flakiness, timing, deadline, busy Mac, expectation, slow Mac; src: TextMouthProductionTests/BookSearchModelTests.swift, TextMouthProductionTests/ViewsAndWindowsLibraryListTests.swift, TextMouthProductionTests/ViewsAndWindowsTestSupport.swift, TextMouthProductionTests/FeedDownloadTests.swift, TextMouthProductionTests/StorageGenerationMoveTests.swift, TextMouthProductionTests/DataDirectoryMoveTests.swift, TextMouthProductionTests/ViewsAndWindowsReaderSheetTests.swift, TextMouthProductionTests/IntegrationSleepTimerTests.swift, TextMouthProductionTests/ContinueToNextBookTests.swift, TextMouthProductionTests/BookmarkKeyboardAccessTests.swift, TextMouthProductionTests/ReadingCheckpointTests.swift, TextMouthProductionTests/ShortcutConfigFileTests.swift, TextMouthProductionTests/PlaybackSettingsAuditTests.swift, TextMouthProductionTests/FeedUICommandsTests.swift -->
 
 The tests in the first five bullets are not load-sensitive, each made to wait for the thing it checks rather than for a moment, and shown to fail when its app code is broken and to pass 5 to 20 times of 5 to 20 under a busy Mac:
 
@@ -18,9 +18,11 @@ The tests in the first five bullets are not load-sensitive, each made to wait fo
 - StorageGenerationMoveTests and DataDirectoryMoveTests.testAMoveShowsItsProgressWhileItCopies: the cause was in the app, a reading-statistics save queued before a move that wrote during its copy, and the move now waits for it.
 - ViewsAndWindowsReaderSheetTests' redraw count, which publishes until three in a row draw nothing and then counts, since SwiftUI compares a re-made sheet by == only after AttributeGraph has worked out its type off the main thread, which load starves.
 - IntegrationSleepTimerTests, ContinueToNextBookTests, BookmarkKeyboardAccessTests, ReadingCheckpointTests, ShortcutConfigFileTests, PlaybackSettingsAuditTests, and FeedUICommandsTests.testCancelDownloadStopsIt, whose checks wait for their condition with 30-second deadlines that end when it holds.
-- ViewsAndWindowsLibraryListTests' redraw count, which lets the list's opening work end, then changes the book until three changes in a row each draw the list once and one row at most (`publishUntilSteady`) before it counts.
-  On a loaded runner every row drew again for every change past three fixed warm-ups (Q54).
-- Still load-sensitive, by design: the performance baselines and the audiobook-open benchmark; the other classes that count body runs after fixed warm-ups keep the same risk (Q56).
+- Before counting redraws, wait for opening work to end with `settleUntilQuiet`.
+  For repeated publishes, use `publishUntilSteady` or `publishUntilNoneDraws` first.
+  On a busy runner every Library row drew again past three fixed warm-ups.
+  `bodyRuns` counts from the first call, including the first byte report of a feed download.
+- The performance baselines and the audiobook-open benchmark remain load-sensitive.
 
 ## Tests of directory order
 <!-- id: tests-directory-order; keys: skipDescendants, directory walk, symbolic link, fixture; src: TextMouthProductionTests/ContentIndexValidationTests.swift -->
@@ -91,15 +93,17 @@ The checks compare with `main`, or with REF by `LINT_BASE=REF`.
     It also refuses [a text field in a `ScrollView`](../architecture/platforms-phone-interface.md#phonefieldscrollview-a-scrolling-panel-with-a-text-field) on the iPhone, in the app's own containers too.
     Run it before preparing the list.
     `make check` and the merge script run it too.
-  - `trap-lint.py`, which flags test lines that can crash the test host (a `try!`, a force unwrap, a literal subscript, a `.wait()`), play sound, record, or touch the real library.
-    Two of its rules, both errors, also read the iPhone's unit tests:
-    - `hand-named-store`: use `makeSandboxedPreferences(_:)` ([why](testing.md#where-a-hosted-tests-preferences-are-kept)).
-    - `async-blocking-wait`: an `async` test that blocks, even in a helper, holds the main actor that should do the work.
+  - `trap-lint.py` flags tests that can crash the host, play sound, record or touch the real library.
+    Three rules include iPhone unit tests.
+    - `byte-chain` flags four or more terms joined by `+` with a numeric array literal for review.
+      Use `joinedBytes` or `+=` to ease type checking.
+    - `hand-named-store` requires [`makeSandboxedPreferences(_:)`](testing.md#where-a-hosted-tests-preferences-are-kept).
+    - `async-blocking-wait` rejects blocking the main actor in an `async` test or its helper.
       Use `await waitForMainQueueTurnAsync()` or `await fulfillment(of:timeout:)`.
-  - `ui-loop-lint.py`, which flags an added line of the interface tests (`TextMouthiOSUITests`) that searches with `for _ in … where`, which goes on querying the app after its condition holds.
+  - `ui-loop-lint.py` flags `for _ in … where` in `TextMouthiOSUITests` because it keeps querying after success.
     Use `TextMouthUITestCase.repeatUntil` instead ([Scrolling to a run of rows](testing-iphone-shared.md#scrolling-to-a-run-of-rows)).
     It takes `lint-ok`, `--all`, `--counts` and `--rule`, as `trap-lint.py` does (below).
-  - `test-diff.py`, which lists what the branch did to existing tests: removed, renamed, or moved a test, removed or changed an assertion, added a skip or an expected failure, raised a timeout, commented out code, or changed a fixture.
+  - `test-diff.py` lists tests removed, renamed or moved, assertions changed or removed, new skips and expected failures, raised timeouts, commented-out code and fixture changes.
 - The `real-speech` rule of `trap-lint.py` is an error for a line that makes a real `SpeechService`, or a reader or iPhone session that makes one.
   It passes when the line's function silences speech or keeps the test to GitHub (`silenceDirectSpeechForTesting()`, `silenceSpeechForTesting()`, `TestMachine.skipUnlessGitHubRunner`), or when nothing in the file asks anything to speak.
   It fails a bare `PhoneAppModel()` too.
@@ -118,7 +122,7 @@ The checks compare with `main`, or with REF by `LINT_BASE=REF`.
   A test that throws such a type prints `TypeName(rawValue: N)`, not its case and reason; `ERROR_TEXT_ARGS=--list` lists the types still without text.
 - `trap-lint.py`, `a11y-lint.py`, and `ogg-lint.py` report each finding as an error, which fails the run, or as one to review, which a person judges, and which fails it only with `--strict`; `test-diff.py` fails only with `--strict`, when it has any finding.
   The linters pass a reviewed line that ends with `// lint-ok: <the reason>`, and the reason is required.
-  On those three linters, `--all` audits the whole tree and exits 0, `--counts` with it prints only the counts, and `--rule NAME` shows one rule's hits.
+  On those three linters, `--all` audits the whole tree and exits 0, `--counts` with it prints only the counts, and one or more `--rule NAME` options run and report only the rules named.
 
 ## Read test logs
 <!-- id: read-test-logs; keys: slowest, compare, flaky, xcodebuild log, test log, run.log; src: Scripts/test/test-logs.py -->

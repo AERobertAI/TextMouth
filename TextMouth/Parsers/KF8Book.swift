@@ -422,7 +422,7 @@ package enum KF8Book {
         var position = tag.lowerBound + 1
         while position + wanted.count < tag.upperBound {
             let before = markup[position - 1]
-            guard before == 0x20 || before == 0x0A || before == 0x09 || before == 0x0D,
+            guard XMLEscaping.isWhitespace(before),
                   markup[position..<(position + wanted.count)].elementsEqual(wanted, by: { Ascii.lowercased($0) == $1 }) else {
                 position += 1
                 continue
@@ -716,7 +716,7 @@ package enum KF8Book {
         }
         // That text ends with a space (or a no-break space).
         let before = markup[textEnd - 1]
-        let space = before == 0x20 || before == 0x0A || before == 0x09 || before == 0x0D
+        let space = XMLEscaping.isWhitespace(before)
             || (textEnd >= 2 && markup[textEnd - 2] == 0xC2 && before == 0xA0)
         guard space else { return false }
         // Only tags and white space follow.

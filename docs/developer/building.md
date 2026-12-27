@@ -208,8 +208,10 @@ The rules for raising the version are the user's:
   A MINOR section says first what an older TextMouth can no longer do with the library.
 - **The orchestrator** makes the bump, with the script below: `make bump-patch` or `make bump-minor`, committed on its own and recorded in the TODO.
 - **Each version is tagged** `vX.Y.Z`, with an annotated tag on the commit the user is to install: `git tag -a v0.4.3 <commit> -m "TextMouth 0.4.3 (November 9, 2026)"`.
-  The orchestrator makes it with the bump.
-  - A merge that joins the version afterwards, as in the second open case below, moves the tag to that merge, but only while the tag is unpushed.
+  Before the bump, `make check` on this Mac and [the release candidate on GitHub](building-release.md#the-release-candidate-on-github) can run together and must pass on the same commit.
+  The version lines, changelog, other pages and issue files can then change without a second candidate.
+  Any other change requires both checks again before tagging.
+  - If another merge joins the version afterwards, run those checks again on the merge before moving an unpushed tag.
     A pushed tag stays, and the merge waits for the next version.
   - The orchestrator pushes the tags with main, only at a version bump it judges a fairly stable release (`AGENTS.md`, The user's standing rules): `git push origin --tags`.
   - The tags v0.2.0 to v0.4.2 are each at its version's bump commit.
@@ -263,8 +265,10 @@ It is no Swift warning: the hosted step counts those warnings by test class and 
 A test waits for its own thread at its priority (`startOnMainSizedStack`) or by asking (`eventually`), never on a semaphore a lower-priority thread signals (B39).
 The rule is one module's, `Scripts/agents/swift_warnings.py`, which the standalone suite and the GitHub runner read their logs with too, and by which `Scripts/test/run-area.py` lists a run's warnings, failing nothing.
 
-It also reports the size of the Release app it built, build/TextMouth.app, the app `make install` copies, counted as Finder counts it (the sizes of its files, a megabyte being a million bytes), as in "build/TextMouth.app is 17.9 MB (17,888,466 bytes), within the 30 MB limit".
-It warns, without failing, above 30 MB and fails above 40 MB, limits set once, as APP_SIZE_WARNING_MB and APP_SIZE_LIMIT_MB in Scripts/check.sh, which `app-size.py` reads for the iPhone app too ([the gate's step](#the-iphone-app-in-the-gate)).
+It reports the profile and size of `build/TextMouth.app`, counting the sizes of its files as Finder does, a megabyte being a million bytes.
+The default on a Mac is light for the gate and full for `make install`.
+Use [`make check CHECK_ARGS=--compare-sizes`](building-release.md#comparing-sizes) to build and measure both.
+Each profile warns above 30 MB and fails above 40 MB, the limits in `Scripts/check.sh` that `app-size.py` reads for [the iPhone app](#the-iphone-app-in-the-gate) too.
 It fails when either app ships a table of Apple's, or a `.lproj` folder without its `InfoPlist.strings` ([what the apps ship](localization.md#what-the-apps-ship)).
 It fails when either app does not hold exactly one BrailleTables.pack in its resources, within BRAILLE_PACK_LIMIT_BYTES (the iPhone's) or MAC_BRAILLE_PACK_LIMIT_BYTES (the Mac's), or holds a raw liblouis table.
 A raw table is a `liblouis/tables` folder, or a `.ctb`, `.cti`, `.utb`, `.uti`, `.tbl`, `.dis`, or `.dic` file anywhere (`require_braille_pack` in Scripts/check.sh; see [Braille table pack](../architecture/state/braille-table-pack.md#building-the-pack)).

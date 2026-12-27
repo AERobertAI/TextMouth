@@ -239,7 +239,8 @@ private func zipDataOffset(of member: String, in bytes: [UInt8]) -> Int? {
 /// The data and the local headers are left alone, so the archive lies about
 /// its sizes and offsets. Values of 2^63 and more are what an `Int64` cannot
 /// hold, which a reader that converts one without care traps on.
-/// - Throws: when the archive is not one `makeTemporaryZip` writes (no
+/// - Throws: for a short directory record, an extra field too long to
+///   record, or an archive unlike those `makeTemporaryZip` writes (no
 ///   comment, its central directory just before its end record).
 func setRecordedZIP64Values(
     sizes: [String: UInt64] = [:],
@@ -254,32 +255,30 @@ func setRecordedZIP64Values(
     func unexpected(_ what: String) -> Error {
         CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: "\(what) in \(url.lastPathComponent)"])
     }
-    /// The little-endian 16-bit and 32-bit numbers at `offset` in `bytes`.
-    func word16(_ offset: Int) -> Int { Int(bytes[offset]) | Int(bytes[offset + 1]) << 8 }
-    func word32(_ offset: Int) -> Int { word16(offset) | word16(offset + 2) << 16 }
 
     // The end record, 22 bytes with no comment, says where the directory is.
-    let end = bytes.count - 22
-    guard end >= 0, Array(bytes[end..<end + 4]) == [0x50, 0x4B, 0x05, 0x06] else { throw unexpected("no end record") }
-    let directoryStart = word32(end + 16)
-    guard directoryStart + word32(end + 12) == end else { throw unexpected("the central directory does not end at the end record") }
+    let end = try endRecordStart(in: bytes, of: url)
+    let directoryStart = Int(number(at: end + 16, count: 4, in: bytes))
+    guard directoryStart + Int(number(at: end + 12, count: 4, in: bytes)) == end else {
+        throw unexpected("the central directory does not end at the end record")
+    }
 
-    // Each central directory header is copied, the members named raised to ZIP64.
+    // Check the fixed fields, name, extra field and comment of every
+    // header against the end of the directory before copying any of it.
     var directory: [UInt8] = []
-    var position = directoryStart
     var raised = 0
-    while position < end {
-        guard Array(bytes[position..<position + 4]) == [0x50, 0x4B, 0x01, 0x02] else { throw unexpected("no central directory header") }
-        let nameLength = word16(position + 28), extraLength = word16(position + 30), commentLength = word16(position + 32)
-        var header = Array(bytes[position..<position + 46 + nameLength + extraLength + commentLength])
+    for record in try directoryRecords(in: bytes, before: end) {
+        var header = Array(bytes[record])
+        let nameLength = Int(number(at: 28, count: 2, in: header))
+        let extraLength = Int(number(at: 30, count: 2, in: header))
         let name = String(decoding: header[46..<46 + nameLength], as: UTF8.self)
         if named.contains(name) {
             // The ZIP64 field's data, in the order the format gives: the sizes, then the offset.
             var zip64Data: [UInt8] = []
             // The sizes to declare: those asked for, the real ones otherwise.
             if sizes[name] != nil || compressed[name] != nil {
-                let size = sizes[name] ?? UInt64(word32(position + 24))
-                let compressedSize = compressed[name] ?? UInt64(word32(position + 20))
+                let size = sizes[name] ?? number(at: 24, count: 4, in: header)
+                let compressedSize = compressed[name] ?? number(at: 20, count: 4, in: header)
                 for field in [20, 24] { header.replaceSubrange(field..<field + 4, with: [0xFF, 0xFF, 0xFF, 0xFF]) }
                 zip64Data += littleEndian(size) + littleEndian(compressedSize)
             }
@@ -292,19 +291,20 @@ func setRecordedZIP64Values(
                 header[6] = 45 // the version needed to extract: ZIP64
                 // The ZIP64 field: id 1 and the size of its data, after the extra fields there are.
                 let zip64: [UInt8] = [0x01, 0x00, UInt8(zip64Data.count), 0x00] + zip64Data
-                header.replaceSubrange(30..<32, with: littleEndian(UInt64(extraLength + zip64.count), count: 2))
+                guard let length = UInt16(exactly: extraLength + zip64.count) else { throw unexpected("extra field too long") }
+                header.replaceSubrange(30..<32, with: littleEndian(UInt64(length), count: 2))
                 header.insert(contentsOf: zip64, at: 46 + nameLength + extraLength)
             }
             raised += 1
         }
         directory += header
-        position += 46 + nameLength + extraLength + commentLength
     }
     guard raised == named.count else { throw unexpected("not every member named has a central directory header") }
 
     // The end record's size of the directory grows with the headers.
+    guard let size = UInt32(exactly: directory.count) else { throw unexpected("central directory too long") }
     var endRecord = Array(bytes[end...])
-    endRecord.replaceSubrange(12..<16, with: littleEndian(UInt64(directory.count), count: 4))
+    endRecord.replaceSubrange(12..<16, with: littleEndian(UInt64(size), count: 4))
     try Data(Array(bytes[..<directoryStart]) + directory + endRecord).write(to: url)
 }
 
@@ -338,11 +338,11 @@ private func zip64Records(directorySize: UInt64, beforeEndRecordAt end: Int, in 
     var record: [UInt8] = [0x50, 0x4B, 0x06, 0x06]
     record += littleEndian(44) + littleEndian(45, count: 2) + littleEndian(45, count: 2)
     record += littleEndian(0, count: 4) + littleEndian(0, count: 4)
-    record += littleEndian(entries) + littleEndian(entries) + littleEndian(directorySize) + littleEndian(directoryOffset)
+    record += joinedBytes(littleEndian(entries), littleEndian(entries), littleEndian(directorySize), littleEndian(directoryOffset))
     // Its locator: its signature, the disk the record is on, where the
     // record starts (where the end record started), and the disks in all.
     let locator: [UInt8] = [0x50, 0x4B, 0x06, 0x07]
-    return record + locator + littleEndian(0, count: 4) + littleEndian(UInt64(end)) + littleEndian(1, count: 4)
+    return joinedBytes(record, locator, littleEndian(0, count: 4), littleEndian(UInt64(end)), littleEndian(1, count: 4))
 }
 
 /// Changes both 16-bit counts without changing the directory or its size.

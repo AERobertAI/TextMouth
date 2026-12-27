@@ -27,17 +27,8 @@ enum WebPageText {
     static func read(pageAt file: URL, reading: HTMLReading, sourceURL: URL?) throws -> Reading {
         let html = try TextFileDecoder.readText(at: file, format: .html, policy: .guess)
         let request = reading == .article ? HTMLArticleRequest(sourceURL: sourceURL) : nil
-        let text = try HTMLToMarkdownConverter.convert(
-            HTMLReaderMode.reading(of: html, as: request), stripDuplicateNavigation: true, includesPages: false
-        )
-        return Reading(title: title(of: html), wordCount: Chapter.wordCount(of: text), digest: WebFetcher.digest(ofText: text))
-    }
-
-    /// The page's own title, its white space run together, or nil when it
-    /// names none or can't be parsed.
-    static func title(of html: String) -> String? {
-        let title = (try? MarkupGuard.parse(html).title())?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return title?.isEmpty == false ? title : nil
+        let (title, text) = try HTMLReaderMode.webReading(of: html, as: request)
+        return Reading(title: title, wordCount: Chapter.wordCount(of: text), digest: WebFetcher.digest(ofText: text))
     }
 
     /// The title of the page in the file at `file`, decoded as an import
@@ -45,19 +36,9 @@ enum WebPageText {
     /// copy after a reload (FR67). Nil when the file can't be read, or the
     /// page names no title.
     static func title(ofPageAt file: URL) -> String? {
-        (try? TextFileDecoder.readText(at: file, format: .html, policy: .guess)).flatMap(title(of:))
-    }
-
-    /// `download`'s record with the digest a later reload compares: the one
-    /// its fetch took of a file's bytes, or, for a web page, the digest of
-    /// the text it reads as in `reading`. A page that can't be read keeps
-    /// no digest, so its next reload counts as changed.
-    static func sourceWithDigest(of download: WebDownload, reading: HTMLReading) -> WebSource {
-        var source = download.source
-        if download.isPage {
-            source.digest = (try? read(pageAt: download.file, reading: reading, sourceURL: source.address))?.digest
-        }
-        return source
+        guard let html = try? TextFileDecoder.readText(at: file, format: .html, policy: .guess),
+              let document = try? MarkupGuard.parse(html) else { return nil }
+        return HTMLReaderMode.pageTitle(of: document)
     }
 
     /// Whether `title` reads as an error page's: the words a server puts in

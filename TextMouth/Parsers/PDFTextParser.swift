@@ -200,6 +200,14 @@ package enum PDFTextParser {
         var diagnostics = PDFExtractionDiagnostics(
             pages: diagnoses, ocrUnavailableReason: ocr.unavailableReason, recognitionStop: ocr.stops.stop
         )
+        if earlierMarkdown != nil {
+            try diagnostics.checkLastPageStop { number in
+                guard let page = document.page(at: number - 1) else { return false }
+                return autoreleasepool {
+                    readPage(page, number: number, detectsHeadings: !hasOutline, ocr: &ocr).diagnosis.recognition == .recognizedText
+                }
+            }
+        }
         guard pageTexts.contains(where: { !$0.isEmpty }) else {
             // Without embedded text anywhere, OCR was the only way to read
             // the PDF: say why it could not, when that is what happened.

@@ -12,17 +12,20 @@ import TextMouthParsers
 /// its file, and the file to its new chapter. A group heading or a title
 /// changed moves no place; only the headings change.
 enum TrackPlaces {
+    /// A repeated path is ambiguous. Only mark a track whose name tells
+    /// which chapter plays it.
+    static func chapters(in index: BookContentIndex, firstMatch: Bool = false) -> [String: Int] {
+        Dictionary(index.chapters.enumerated().compactMap { number, chapter in
+            chapter.audioFilePath.map { ($0, number) }
+        }, uniquingKeysWith: { first, _ in firstMatch ? first : -1 })
+    }
+
     /// The chapter of `new` that plays the track each chapter of `old`
     /// played, by chapter of `old`: each chapter's file, as the indexes
     /// record it relative to the book's folder. A chapter whose file `new`
     /// does not play, or that names none, has no entry.
     static func chapterMap(from old: BookContentIndex, to new: BookContentIndex) -> [Int: Int] {
-        var chapterOfFile: [String: Int] = [:]
-        for (chapter, entry) in new.chapters.enumerated() {
-            if let file = entry.audioFilePath, chapterOfFile[file] == nil {
-                chapterOfFile[file] = chapter
-            }
-        }
+        let chapterOfFile = chapters(in: new, firstMatch: true)
         var map: [Int: Int] = [:]
         for (chapter, entry) in old.chapters.enumerated() {
             if let file = entry.audioFilePath, let moved = chapterOfFile[file] {
@@ -54,21 +57,35 @@ enum TrackPlaces {
         let map = chapterMap(from: old, to: new)
         var moved = places
 
-        if var position = places.position, let chapter = map[position.chapterIndex] {
-            if chapter != position.chapterIndex {
-                position.chapterIndex = chapter
-                position.lastUpdated = position.dateOnceMoved
+        // Only a place from a different order needs a second lookup.
+        lazy var markedTracks = chapters(in: new)
+
+        // A late place can name a track from a third order. Drop a stale
+        // mark before renumbering can make its numbers match by accident.
+        func destination(of place: AudioEditPlaces.Place, marked saved: AudioEditPlaces.Mark?)
+            -> (place: AudioEditPlaces.Place, mark: AudioEditPlaces.Mark?)? {
+            var mark = saved?.at == place ? saved : nil
+            var target = map[place.chapter]
+            if let path = mark?.file.track,
+               !old.chapters.indices.contains(place.chapter) || old.chapters[place.chapter].audioFilePath != path,
+               let chapter = markedTracks[path] {
+                guard chapter >= 0 else { return nil }
+                target = chapter
             }
-            if position.globalCharacterOffset != nil {
-                position.globalCharacterOffset = new.chapterStartOffset(chapter) + position.characterOffset
-            }
-            moved.position = position
+            guard let target else { return nil }
+            let point = AudioEditPlaces.Place(chapter: target, offset: place.offset)
+            mark?.at = point
+            return (point, mark)
+        }
+        if let position = places.position, let next = destination(of: position.place, marked: position.audioPlace) {
+            moved.position = position.followingSound(to: next.place, in: new, mark: next.mark)
         }
 
         moved.bookmarks = places.bookmarks.map { bookmark in
-            guard let chapter = map[bookmark.chapterIndex] else { return bookmark }
+            guard let next = destination(of: bookmark.place, marked: bookmark.audioPlace) else { return bookmark }
             var copy = bookmark
-            copy.chapterIndex = chapter
+            copy.audioPlace = next.mark
+            copy.chapterIndex = next.place.chapter
             return copy
         }
         return updatingSkips(in: moved, from: old, to: new, map: map)

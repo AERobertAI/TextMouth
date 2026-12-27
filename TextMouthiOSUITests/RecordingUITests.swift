@@ -77,7 +77,7 @@ final class RecordingUITests: TextMouthUITestCase {
         let accepted: [Accepted] = [
             .navigationTitle("New Recording"), .barItem("Close"),
             .dimmedButton("Stop"), .dimmedButton("Add Marker"), .dimmedButton("Record"), .dimmedButton("Microphone"),
-            .clippedField("Title"),
+            try measuredTitleField(in: app, on: "New Recording"),
         ]
         // Apple's Dynamic Type check calls another plain text here "partially unsupported" in each run (the level line in
         // train 1128-1206, a switch's label and two captions in 1220-0559), as it does in Settings and the Library, so it's

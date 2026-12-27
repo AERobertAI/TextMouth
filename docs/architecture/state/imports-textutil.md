@@ -7,8 +7,8 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 <!-- id: documents-textutil-reads-web-archives; keys: .doc, .rtf, .odt, .webarchive, .ssml, DTBook, Word 97-2003, Document import; src: TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Parsers/TextutilConverter.swift, TextMouth/Parsers/OwnDocumentReaders.swift, TextMouth/Platform/iOS/Parsers/IOSUnavailable.swift, TextMouth/Parsers/BookParser.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Parsers/TextCacheFingerprint.swift -->
 
 Documents that textutil reads, web archives, SSML files, and DTBooks (FMT13, FMT01, FMT03, FMT07, FMT04): text books that become Markdown, are indexed, and are fingerprinted as a Word document is.
-Since 0.4.1 textutil reads only a compound-file Word document older than Word 6, and only on the Mac.
-The formats rtf, rtfd, odt, wordml, and every doc from Word 6 on go to the own readers ([Imports: rich text and Word documents](imports-rtf-and-word.md)).
+The Mac tries textutil for a compound-file Word document older than Word 6 or one with a Word 6 identifier and a Word 97 or later version number.
+TextMouth reads rtf, rtfd, odt, wordml, and Word 6 to Word 2003 itself ([Imports: rich text and Word documents](imports-rtf-and-word.md)).
 iOS, which starts no child process, reads none with textutil (a run throws IOSUnavailable).
 
 ### The formats
@@ -32,7 +32,7 @@ FileImportService.supportedTypes offers the matching types in Open Book, and Inf
 
 The path of the five formats (rtf, rtfd, doc, odt, and wordml) runs through TextutilDocumentReader, whose parse(url:bookFormat:) serves BookParser and whose extract(from:bookFormat:) serves MarkdownCacheService.extractCache.
 After step 1, htmlText(of:bookFormat:includesPages:) asks OwnDocumentReaders for the HTML (Own readers of rich text and Word documents, in [Imports: rich text and Word documents](imports-rtf-and-word.md)).
-Steps 2 and 3 are textutil's, and run only when it answers nil, which is for a compound-file Word document older than Word 6 alone (WordFileInformationBlock.read answers nil for an nFib under 0x0065):
+Steps 2 and 3 run only on the Mac, when `WordFileInformationBlock.read` leaves one of those two kinds of Word file to textutil.
 
 1. TextutilSourceCheck, through reading(of:bookFormat:): the file's first bytes decide how it is read, in this order.
    An .rtfd is read as one.
@@ -64,7 +64,8 @@ Steps 2 and 3 are textutil's, and run only when it answers nil, which is for a c
 
 Names: one run makes the Markdown and the title and author (TextutilDocumentReader.Extraction: the title element and the Author meta of textutil's HTML head, with white space collapsed and the control characters that textutil writes for some Word documents removed).
 MarkdownCacheService.extractCache returns them, and importFileWithReport adopts them (adoptingDocumentNames, through publishReadableBook and readableContent); a regeneration never does, since the book's title and author may have been edited by hand.
-Until then ImportedFileMetadata.read(readingTextutilNames: false) lists the book by its file's name; the launch refresh reads with the default, true, which costs a run of textutil for a Word document older than Word 6 and a read by the own reader for every other.
+Until then ImportedFileMetadata.read(readingTextutilNames: false) lists the book by its file's name.
+The launch refresh reads with the default, true, which costs one read by TextMouth or, for those two cases on the Mac, by textutil.
 
 ### Where textutil writes
 <!-- id: where-textutil-writes; keys: temporary output, hidden html file, working folder, staged package, failed import leftovers; src: TextMouth/Parsers/TextutilConverter.swift, TextMouth/Services/ImportStaging.swift, TextMouth/Parsers/TextutilDocumentReader.swift -->

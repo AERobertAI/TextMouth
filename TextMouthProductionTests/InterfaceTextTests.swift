@@ -138,14 +138,17 @@ struct InterfaceTextPackBytes {
         func le<T: FixedWidthInteger>(_ value: T) -> [UInt8] {
             withUnsafeBytes(of: value.littleEndian) { Array($0) }
         }
-        var header = magic + le(version) + le(flags) + [UInt8](repeating: 0xAB, count: 32) + le(UInt32(idCount)) + le(UInt32(blobs.count))
+        var header = joinedBytes(magic, le(version), le(flags), [UInt8](repeating: 0xAB, count: 32), le(UInt32(idCount)), le(UInt32(blobs.count)))
         var directory: [UInt8] = []
         var body: [UInt8] = []
         var offset = 48 + blobs.count * 32
         for blob in blobs {
             let name = Array(blob.name.utf8)
             directory += name + [UInt8](repeating: 0, count: 12 - name.count)
-            directory += le(UInt32(blob.offset ?? offset)) + le(UInt32(blob.compressed.count)) + le(UInt32(blob.rawSize)) + le(UInt32(blob.count)) + le(blob.method)
+            directory += joinedBytes(
+                le(UInt32(blob.offset ?? offset)), le(UInt32(blob.compressed.count)),
+                le(UInt32(blob.rawSize)), le(UInt32(blob.count)), le(blob.method)
+            )
             body += blob.compressed
             offset += blob.compressed.count
         }

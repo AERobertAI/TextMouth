@@ -158,6 +158,12 @@ def read_part(entry):
     share = entry.get("slice", [1, 1])
     if not isinstance(share, list) or len(share) != 2 or not is_count(share[1], 1, 99) or not is_count(share[0], 1, share[1]):
         raise ValueError(f"{name}: slice must be [I, N], the I-th of N, not {share!r}")
+    # Keep the optimized suites whole. Only the longer Debug interface suite is divided among Macs.
+    if "candidate" in request:
+        choice = request["candidate"]
+        allowed = {"mac-tests": ("mac",), "iphone-tests": ("unit", "interface")}
+        if len(request) != 1 or choice not in allowed.get(kind, ()) or (choice != "interface" and share != [1, 1]):
+            raise ValueError(f"{name}: a candidate needs the whole Mac or iPhone unit suite, or a share of the interface suite")
     version = entry.get("version", "")
     if "version" in entry and not (isinstance(version, str) and re.fullmatch(r"[0-9a-f]{40}", version)):
         raise ValueError(f"{name}: version must be a commit's whole number, not {version!r}")

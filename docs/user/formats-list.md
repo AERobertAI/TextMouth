@@ -70,7 +70,7 @@ Details: [EPUB books with a recorded narration](what-textmouth-reads.md#epub-boo
   It still reads a book that scrambles only its fonts or protects only files outside the reading order.
 
 ## Office documents
-<!-- id: formats-list-office-documents; keys: Word, DOCX, DOC, RTF, RTFD, ODT, WordML, textutil; src: TextMouth/Parsers/DOCXParser.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/RTFDocumentReader.swift, TextMouth/Parsers/ODTDocumentReader.swift, TextMouth/Parsers/WordMLDocumentReader.swift, TextMouth/Parsers/TextutilDocumentReader.swift; status: incomplete; issues: DR36 -->
+<!-- id: formats-list-office-documents; keys: Word, DOCX, DOC, RTF, RTFD, ODT, WordML, textutil; src: TextMouth/Parsers/DOCXParser.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/RTFDocumentReader.swift, TextMouth/Parsers/ODTDocumentReader.swift, TextMouth/Parsers/WordMLDocumentReader.swift, TextMouth/Parsers/TextutilDocumentReader.swift -->
 
 Details: [What TextMouth reads: EPUB and word-processor documents](what-textmouth-reads.md).
 
@@ -78,7 +78,9 @@ Details: [What TextMouth reads: EPUB and word-processor documents](what-textmout
 - Word 97-2003 document and template (.doc, .dot): the same; iPhone: yes; Tested with real files.
 - Word 6 and Word 95 document (.doc, .dot, told from Word 97-2003 by its bytes): the same, except headers, footers, comments, and pictures; iPhone: yes; Tested with real files.
 - Word 1 and Word 2 document (.doc): refused at once; iPhone: no.
-- Word document older than Word 6 that is a compound file: read on the Mac by Apple's textutil, with headings guessed from font sizes; iPhone: no; Basic.
+- For a compound Word document (.doc, .dot) that lists two Word versions or gives a version earlier than Word 6, the Mac tries to recover the text with Apple's textutil.
+  [iPhone: no](import-progress-and-errors.md#documents-on-ios).
+  Tested with made samples.
 - Rich text (.rtf): text, headings, lists, tables, emphasis, picture descriptions, and pages; iPhone: yes; Tested with real files.
 - Rich text with attachments (.rtfd, a package): the text file TXT.rtf in it, its pictures, which have no description, and the names of its other attached files; iPhone: yes; Tested with made samples.
 - OpenDocument text (.odt): text, headings, lists, tables, notes, and pages; iPhone: yes; Tested with real files.
@@ -241,4 +243,4 @@ Each refusal names the file and says what to do next (see [Import progress and e
 - A Word 1 or Word 2 document, and a password-protected Word 97-2003 or OpenDocument file.
   A PDF, a Word (.docx) document, or a ZIP-based book with a password is added locked and asks for its password when opened ([Import progress and errors](import-progress-and-errors.md)).
 - A document, web archive, SSML file, DTBook, or Kindle book of more than 64 MB.
-- On the iPhone, a Word document older than Word 6, and audio whose sound only Apple's converter decodes, such as APAC in a CAF file.
+- On the iPhone, [a Word file the Mac tries with textutil](import-progress-and-errors.md#documents-on-ios), and audio whose sound only Apple's converter decodes, such as APAC in a CAF file.

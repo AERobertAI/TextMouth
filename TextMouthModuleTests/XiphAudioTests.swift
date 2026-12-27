@@ -16,8 +16,10 @@ final class XiphAudioTests: XCTestCase {
     /// The start of a CAF file whose sound is in the codec `codec`, which its
     /// first chunk, of the type `chunk`, names.
     private func caf(_ codec: String, chunk: String = "desc") -> [UInt8] {
-        Array("caff".utf8) + [0, 1, 0, 0] + Array(chunk.utf8) + MPEG4TestFile.words(0, 32) + MPEG4TestFile.words(0x40E7_7000, 0)
-            + Array(codec.utf8) + [UInt8](repeating: 0, count: 20)
+        joinedBytes(
+            Array("caff".utf8), [0, 1, 0, 0], Array(chunk.utf8), MPEG4TestFile.words(0, 32), MPEG4TestFile.words(0x40E7_7000, 0),
+            Array(codec.utf8), [UInt8](repeating: 0, count: 20)
+        )
     }
 
     /// An ID3v2 tag of `size` empty bytes with the flags `flags`.

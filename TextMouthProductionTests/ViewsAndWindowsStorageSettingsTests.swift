@@ -27,19 +27,31 @@ final class ViewsAndWindowsStorageSettingsTests: XCTestCase {
         model.library = ViewsAndWindowsFixtures.shapedLibrary(bookCount: 30, manualCount: 10)
         let changing = try XCTUnwrap(model.library.books.first?.id)
         let settings = SettingsViewModel(notificationCenter: NotificationCenter(), initializeServices: false)
+        // A Form must not keep growing to match its hosting window.
+        let size = NSSize(width: 600, height: 1_400)
         let hosted = hostOffscreen(
-            StorageSettingsView().environmentObject(model).environmentObject(settings),
-            size: NSSize(width: 600, height: 1_400)
+            StorageSettingsView().environmentObject(model).environmentObject(settings)
+                .frame(width: size.width, height: size.height),
+            size: size
         )
         defer { takeDown(hosted.window) }
 
         XCTAssertTrue(waitUntil { checks.count == 1 }, "The pane never checked the data directory")
+        let watched = ["StorageSettingsView"]
+        XCTAssertTrue(settleUntilQuiet(hosted.hostingView, watching: watched, longerThan: 0))
         var offset = 1_000
-        let runs = bodyRuns(of: ["StorageSettingsView"], in: hosted.hostingView) { _ in
+
+        /// Publish a book change that should draw the pane without checking the directory.
+        func changeBook() {
             offset += 1
             ViewsAndWindowsFixtures.move(changing, to: offset, in: model)
         }
-        settle(hosted.hostingView, seconds: 0.2)
+        XCTAssertTrue(publishUntilSteady(of: watched, in: hosted.hostingView, isSteady: {
+            $0["StorageSettingsView", default: 0] > 0
+        }, changeBook))
+        let runs = bodyRuns(of: watched, in: hosted.hostingView) { _ in changeBook() }
+        // A second directory check, if started by a redraw, runs off the main thread.
+        XCTAssertTrue(settleUntilQuiet(hosted.hostingView, watching: watched, longerThan: 0))
 
         XCTAssertGreaterThan(runs["StorageSettingsView", default: 0], 0, "The pane never drew a change to the library")
         XCTAssertEqual(checks.count, 1, "The pane checked the data directory again for changes to the library")

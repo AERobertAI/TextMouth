@@ -232,6 +232,7 @@ final class BookBoxTests: XCTestCase {
             ("format", { $0.format = $1.format }),
             ("filePath", { $0.filePath = $1.filePath }),
             ("md5Hash", { $0.md5Hash = $1.md5Hash }),
+            ("audioImportHash", { $0.audioImportHash = $1.audioImportHash }),
             ("folderPath", { $0.folderPath = $1.folderPath }),
             ("dateAdded", { $0.dateAdded = $1.dateAdded }),
             ("lastOpened", { $0.lastOpened = $1.lastOpened }),

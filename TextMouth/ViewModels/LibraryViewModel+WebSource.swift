@@ -187,9 +187,9 @@ extension LibraryViewModel {
     ///
     /// A `.scheduled` reload (FR69) is discretionary: on a network with
     /// data limits, or offline, it is only put off (`.kept("")`, nothing
-    /// recorded); so is one the library's own work refuses, or whose book
-    /// the listener took up while it was fetched (`scheduledReloadWaits`);
-    /// it never asks, a doubtful copy being kept with its reason recorded;
+    /// recorded). It also waits if Cancel Import stops it, the library
+    /// refuses it or the listener takes up the book (`scheduledReloadWaits`).
+    /// It never asks, a doubtful copy being kept with its reason recorded,
     /// and each failure is counted for the book's row
     /// (`WebSource.failedReloads`).
     ///
@@ -324,17 +324,15 @@ extension LibraryViewModel {
         // reader, the same page would read as changed; the record's digest serves only when the book's own copy
         // can't be read here.
         let reading = webReading(of: book)
-        var page: WebPageText.Reading?
         var ownDigest: String?
         var fetched = download
         if download.isPage {
             let own = book.bookFileURL
             let address = download.source.address
-            (page, ownDigest) = await OffMainWork.run {
-                (try? WebPageText.read(pageAt: download.file, reading: reading, sourceURL: address),
+            (fetched, ownDigest) = await OffMainWork.run {
+                (download.readingPage(as: reading),
                  isFirstLoad ? nil : try? WebPageText.read(pageAt: own, reading: reading, sourceURL: address).digest)
             }
-            fetched.source.digest = page?.digest
         }
         if !isFirstLoad, let digest = fetched.source.digest, digest == (ownDigest ?? book.webSource?.digest) {
             WebFetcher.discard(download)
@@ -349,7 +347,7 @@ extension LibraryViewModel {
             return .unchanged(WebSourceWording.unchanged(bookTitle: book.title))
         }
         // A page that may not be the book's is asked about first.
-        if download.isPage, let doubt = Self.doubt(about: page, replacing: book) {
+        if download.isPage, let doubt = Self.doubt(about: fetched.page, replacing: book) {
             // TextMouth's own reload asks nothing: the copy stays, and Book Information says why.
             guard origin == .listener else {
                 WebFetcher.discard(download)
@@ -428,11 +426,14 @@ extension LibraryViewModel {
         if !isFirstLoad, book.reloadsInPlace, isBookOpenNow(book.id), !FileImportService.isCompressedFile(download.file) {
             return await reloadInPlace(book, with: download, recording: source, host: host, origin: origin)
         }
-        let web = WebImportOrigin(source: source, reading: webReading(of: book), takesNarration: book.format.isAudio)
+        let web = WebImportOrigin(source: source, reading: webReading(of: book), takesNarration: book.format.isAudio, page: download.page)
         let copy: Book
         switch await importWebCopy(download, as: web, toFolder: book.folderPath) {
         case .success(let imported):
             copy = imported
+        case .failure(let error) where origin == .scheduled && error is ImportCancelled:
+            // Cancel stops this turn. The address worked, so leave its failure count and retry time alone.
+            return .kept("")
         case .failure(let error):
             return keepCopy(of: book, because: error.localizedDescription, logging: "the new copy could not be imported", host: host, origin: origin) // l10n: no (debug log text)
         }

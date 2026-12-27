@@ -218,6 +218,34 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertEqual(model.errorMessage, ImportProgressWording.noNewBooks(in: archive.lastPathComponent, alreadyInLibrary: 3))
     }
 
+    /// A batch joins in one change, in archive order. Every row reserves its ID, but feed items leave their
+    /// files available to ordinary books. A refused entry must not reserve its other key (FU68).
+    func testTheLibraryPublishesTheAcceptedPartOfAnArchiveOnce() {
+        let existing = Self.bareBook("Listed")
+        var item = Self.bareBook("Episode")
+        item.feedLink = FeedBookLink(feedID: UUID(), itemID: "episode")
+        model.library = Library(books: [existing, item])
+        let first = Self.bareBook("Episode"), second = Self.bareBook("Tables")
+        var sameID = item
+        sameID.feedLink = nil
+        var sameFile = second
+        sameFile.md5Hash = existing.md5Hash
+        var repeatedID = first
+        repeatedID.md5Hash = second.md5Hash
+        let archive = URL(fileURLWithPath: "/Users/reader/Guides.zip")
+        let result = ZipImportResult(
+            books: [sameID, first, sameFile, repeatedID, second, Self.bareBook("Tables")], failures: []
+        )
+        var sizes: [Int] = []
+        let updates = model.$library.dropFirst().sink { sizes.append($0.books.count) }
+        defer { updates.cancel() }
+
+        model.completeZIPImport(result, originalURL: archive, folderPath: "")
+
+        XCTAssertEqual(sizes, [4])
+        XCTAssertEqual(model.library.books.map(\.id), [existing.id, item.id, first.id, second.id])
+    }
+
     // MARK: - Short Imports
 
     /// An import that ends at once and adds one book says so on the iPhone,
@@ -472,6 +500,148 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertTrue(model.importDecisions.isEmpty)
         XCTAssertEqual(model.library.books.count, 2, "a skipped copy joined the library")
         XCTAssertTrue(heard.isEmpty, "a skipped copy said it finished importing: \(heard.map(\.words))")
+    }
+
+    /// A save replaces the book's checksum. The original from another
+    /// path must still ask before joining the library, and never count as
+    /// a file already kept for purposes of deleting the source (FU126).
+    func testAnEditedRecordingsOriginalFromAnotherFolderStillAsks() async throws {
+        let sources = try makeSandboxDirectory("original-audio")
+        let original = sources.appendingPathComponent("Minutes.wav")
+        let copy = try makeSandboxDirectory("second-audio").appendingPathComponent("Meeting.wav")
+        try ToneWriting.writeWAVE([.silence(3)], to: original, sampleRate: 8_000)
+        try FileManager.default.copyItem(at: original, to: copy)
+        model.importFiles(urls: [original], toFolder: folderPath)
+        await waitForQueuedImports(in: model)
+        let first = try XCTUnwrap(model.library.books.first)
+        do {
+            let session = try await AudioEditSession.open(bookID: first.id, in: model)
+            defer { session.close() }
+            for end in [2.0, 1.0] {
+                try await session.perform(.trimEnd(at: end))
+                _ = try await session.save()
+            }
+        }
+        let saved = try XCTUnwrap(model.bookByID(first.id))
+        XCTAssertNotEqual(saved.md5Hash, first.md5Hash)
+        XCTAssertEqual(saved.audioImportHash, first.md5Hash)
+        XCTAssertEqual(try BookInfo.load(from: saved.tmbDirectory).metadata.audioImportHash, first.md5Hash)
+        let library = model
+        let verified = await OffMainWork.run { library.lookForFile(withChecksum: first.md5Hash) }
+        XCTAssertEqual(verified, .none)
+        model.importFiles(urls: [copy], toFolder: folderPath)
+        await waitForQueuedImports(in: model)
+        XCTAssertEqual(model.library.books.count, 1)
+        XCTAssertEqual(model.importDecisions.waiting.count, 1)
+        XCTAssertTrue(model.answerCurrentImportDecision(.cancel).succeeded)
+        await waitForWordsAfterAnswers(in: model)
+        XCTAssertEqual(model.bookByID(first.id)?.md5Hash, saved.md5Hash)
+        XCTAssertEqual(try FileImportService.md5Hash(of: copy), first.md5Hash)
+        // A copy actually held still comes first, even when listed last.
+        let exact = first.withID(UUID())
+        model.library.books.append(exact)
+        XCTAssertEqual(model.duplicateMatch(for: first.withID(UUID()))?.id, exact.id)
+    }
+
+    /// Two imports of one archive stay one book on each device until a
+    /// track changes. The very first backup after that save must let the
+    /// unedited device see the other book too, without a second edit (FU126).
+    func testBothDevicesSeeAnEditedCopyOfTheSameArchive() async throws {
+        let track = ToneWriting.wave([.silence(3)], sampleRate: 8_000)
+        let archive = try makeTemporaryZip(prefix: "Minutes", entries: ["a.wav": track, "b.wav": track])
+        defer { try? FileManager.default.removeItem(at: archive) }
+        let first = try FileImportService.importAudioZip(from: archive, toFolder: folderPath)
+        model.library = Library(books: [first])
+        let other = first.withID(UUID())
+        // What one merge offers on the receiving device, from the exact
+        // content value that the backup makes from the row.
+        func offered(_ book: Book, to local: Book) -> [Book] {
+            let content = SyncContent(manifest: "copy", of: book)
+            let entries = [
+                SyncTestFixtures.entry(.book(book.id, .presence), .bool(true), wall: 1),
+                SyncTestFixtures.entry(.book(book.id, .content), SyncValueCoding.json(content), wall: 2)
+            ]
+            return SyncMerge.apply(SyncTestFixtures.registers(entries), to: Library(books: [local]), voices: nil)
+                .booksToAdd.map(\.book)
+        }
+        XCTAssertTrue(offered(first, to: other).isEmpty)
+        let editor = try await AudioEditSession.open(bookID: first.id, audioFile: "audio/a.wav", in: model)
+        defer { editor.close() }
+        try await editor.setPolicyOverride(.keep)
+        try await editor.perform(.trimEnd(at: 2))
+        let edited = try await editor.save().book
+        XCTAssertNotEqual(edited.md5Hash, first.md5Hash)
+        XCTAssertEqual(edited.audioImportHash, first.md5Hash)
+        let new = try XCTUnwrap(offered(edited, to: other).first)
+        XCTAssertEqual(new.id, first.id)
+        XCTAssertEqual(new.audioImportHash, first.md5Hash)
+        XCTAssertEqual(offered(other, to: edited).map(\.id), [other.id])
+        XCTAssertTrue(offered(edited, to: edited.withID(UUID())).isEmpty)
+        XCTAssertEqual(model.duplicateMatch(for: other)?.id, first.id)
+
+        // A full undo must not turn the identical archive into two books.
+        _ = try await editor.undo()
+        let restored = try await editor.save().book
+        XCTAssertEqual(restored.md5Hash, first.md5Hash)
+        XCTAssertTrue(offered(restored, to: other).isEmpty)
+    }
+
+    /// Only a legacy edit without a digest needs to read its track. A
+    /// redirected path must never give another file's bytes to the book.
+    func testAnOlderTrackWithoutAChecksumStaysInsideItsFolder() throws {
+        let folder = try makeSandboxDirectory("older-edit")
+        let source = folder.appendingPathComponent("été.wav")
+        try ToneWriting.writeWAVE([.silence(1)], to: source, sampleRate: 8_000)
+        try ToneWriting.writeWAVE([.silence(1)], to: folder.appendingPathComponent("b.wav"), sampleRate: 8_000)
+        let book = try FileImportService.importAudioFolderWithReport(from: folder, toFolder: folderPath).book
+        let track = AudioEditedFile(path: "audio/été.wav")
+        XCTAssertNotNil(BookFileReading.checksum(of: [track], in: book))
+        let link = book.bookFileURL.appendingPathComponent("again.wav")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: source)
+        XCTAssertNil(BookFileReading.checksum(of: [.init(path: "audio/again.wav")], in: book))
+        XCTAssertNil(BookFileReading.checksum(of: [.init(path: "audio/missing.wav")], in: book))
+    }
+
+    /// A save must not read unrelated files after writing the new track.
+    /// A cover without permission used to leave an unfinished save here.
+    /// Each track contributes once, until its own last edit is undone.
+    func testAClosedCoverDoesNotStopASaveOrChangeWhichTracksCount() async throws {
+        let folder = try makeSandboxDirectory("Unrelated cover")
+        for name in ["a.wav", "b.wav"] {
+            try ToneWriting.writeWAVE([.silence(3)], to: folder.appendingPathComponent(name), sampleRate: 8_000)
+        }
+        let initial = try FileImportService.importAudioFolderWithReport(from: folder, toFolder: folderPath).book
+        model.library = Library(books: [initial])
+        let cover = initial.bookFileURL.appendingPathComponent("jacket.jpg")
+        try Data("cover".utf8).write(to: cover)
+        let files = FileManager.default
+        try files.setAttributes([.posixPermissions: 0], ofItemAtPath: cover.path)
+        defer { try? files.setAttributes([.posixPermissions: 0o644], ofItemAtPath: cover.path) }
+
+        // Open only one track at a time, as the listener does.
+        func save(_ track: String, undo: Bool = false) async throws -> Book {
+            let editor = try await AudioEditSession.open(bookID: initial.id, audioFile: "audio/" + track, in: model)
+            defer { editor.close() }
+            try await editor.setPolicyOverride(.keep)
+            if undo { _ = try await editor.undo() }
+            else { try await editor.perform(.trimEnd(at: 2)) }
+            return try await editor.save().book
+        }
+        let one = try await save("a.wav")
+        XCTAssertNotEqual(one.md5Hash, initial.md5Hash)
+        let two = try await save("b.wav")
+        XCTAssertNotEqual(two.md5Hash, one.md5Hash)
+        let back = try await save("b.wav", undo: true)
+        XCTAssertEqual(back.md5Hash, one.md5Hash)
+
+        // A device receiving an identical edit leaves it out. B269 must
+        // not then mistake this row for a pre-0.6.16 archive and split it.
+        try files.setAttributes([.posixPermissions: 0o644], ofItemAtPath: cover.path)
+        model.lookAtFiles(withChecksums: [back.md5Hash])
+        await model.checksumLook?.value
+        XCTAssertEqual(model.bookByID(back.id)?.md5Hash, one.md5Hash)
+        let restored = try await save("a.wav", undo: true)
+        XCTAssertEqual(restored.md5Hash, initial.md5Hash)
     }
 
     // MARK: - A Duplicate Kept
@@ -837,6 +1007,132 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertFalse(StoreFetch.isMissingFiles(removedElsewhere))
     }
 
+    /// A download can bring the first cut before the listener opens the
+    /// reader. Saving a second cut must count both for a late place, and
+    /// only the second for a bookmark already in the shorter file (B213).
+    func testAnotherEditBeforeOpeningTheReaderFollowsBothCuts() async throws {
+        let folder = try makeSandboxDirectory("two-cuts")
+        for name in ["a.wav", "b.wav"] {
+            try ToneWriting.writeWAVE([.silence(10)], to: folder.appendingPathComponent(name), sampleRate: 8_000)
+        }
+        let original = try FileImportService.importAudioFolderWithReport(from: folder, toFolder: folderPath).book
+        model.library = Library(books: [original])
+        let editor = try await AudioEditSession.open(bookID: original.id, audioFile: "audio/a.wav", in: model)
+        defer { editor.close() }
+        try await editor.setPolicyOverride(.keep)
+        try await editor.perform(.trimStart(to: 1))
+        var shorter = try await editor.save().book
+
+        // Both listeners stopped seven seconds into the file each had.
+        var late = ReadingPosition(characterOffset: 70)
+        late.audioPlace = .init(file: .init(book: original.md5Hash, track: "a.wav"), at: late.place)
+        var first = Bookmark(number: 1, chapterIndex: 0, characterOffset: 70)
+        first.audioPlace = late.audioPlace
+        var second = Bookmark(number: 2, chapterIndex: 0, characterOffset: 70)
+        second.audioPlace = try XCTUnwrap(AudioEditHistoryStore.edition(of: shorter)?.mark(at: second.place))
+        XCTAssertNotEqual(first.audioPlace, second.audioPlace)
+        shorter.readingPosition = late
+        shorter.bookmarks = [first, second]
+        model.library = Library(books: [shorter])
+
+        try await editor.perform(.trimStart(to: 2))
+        let edited = try await editor.save().book
+        XCTAssertEqual(edited.readingPosition?.characterOffset, 40)
+        XCTAssertEqual(edited.readingPosition?.lastUpdated, late.dateOnceMoved)
+        XCTAssertEqual(edited.bookmarks.map(\.characterOffset), [40, 50])
+        let edition = try XCTUnwrap(AudioEditHistoryStore.edition(of: edited))
+        XCTAssertEqual(edited.readingPosition?.audioPlace, edition.moved(try XCTUnwrap(late.audioPlace)))
+        for bookmark in edited.bookmarks {
+            XCTAssertEqual(bookmark.audioPlace, edition.mark(at: bookmark.place))
+        }
+    }
+
+    /// Neither an edit nor a sync can replace the recording under an open
+    /// reader. On reopening after each one the next save must name the
+    /// render that is actually playing, or a peer applies the cut twice (B213).
+    func testNextListeningNamesTheEditedTrackHereAndAfterSync() async throws {
+        let root = try makeSandboxDirectory("listening-after-sync")
+        let folder = root.appendingPathComponent("Talks")
+        for name in ["a.wav", "b.wav"] {
+            try ToneWriting.writeWAVE([.silence(3)], to: folder.appendingPathComponent(name), sampleRate: 8_000)
+        }
+        let original = try FileImportService.importAudioFolderWithReport(from: folder, toFolder: folderPath).book
+        model.library = Library(books: [original])
+        let drive = SyncTestDrive(root: root.appendingPathComponent("Drive"))
+        let store = SyncFolder(root: drive.root, access: drive)
+        let backup = StoreBackup(folder: store, storeID: UUID(), staging: root.appendingPathComponent("Staging"))
+        let first = try backup.back(up: original.tmbDirectory, bookID: original.id)
+        try backup.markUploaded(package: original.tmbDirectory, bookID: original.id, result: first)
+        var peer = original
+        peer.tmbDirectoryName = "Other.tmb"
+        peer.nameFile(in: peer.tmbDirectory)
+        try FileManager.default.copyItem(at: original.tmbDirectory, to: peer.tmbDirectory)
+
+        // Read and save through the same opening path as the listener.
+        func listen(in book: Book, at offset: Int) async throws -> AudioEditPlaces.Mark {
+            let reader = stoppedAudioReader(for: book, in: model)
+            defer { reader.close() }
+            let loaded = await eventually(timeout: 10) { !reader.isLoading }
+            XCTAssertTrue(loaded)
+            XCTAssertTrue(model.isBookBusyForSync(book.id))
+            XCTAssertTrue(model.audioEditActivity.isOpenInReader(book.id))
+            reader.currentCharacterOffset = offset
+            reader.savePosition()
+            let mark = try XCTUnwrap(model.bookByID(book.id)?.readingPosition?.audioPlace)
+            XCTAssertEqual(mark.at, .init(chapter: 0, offset: offset))
+            XCTAssertEqual(mark.file.track, "a.wav")
+            return mark
+        }
+        let previous = try await listen(in: original, at: 17)
+        XCTAssertNil(previous.file.render)
+        do {
+            let editor = try await AudioEditSession.open(bookID: original.id, audioFile: "audio/a.wav", in: model)
+            defer { editor.close() }
+            try await editor.perform(.trimStart(to: 1))
+            _ = try await editor.save()
+        }
+        let edited = try XCTUnwrap(model.bookByID(original.id))
+        let local = try await listen(in: edited, at: 12)
+        XCTAssertEqual(local.file.render, try FileDigest.sha256(of: edited.bookFileURL.appendingPathComponent("a.wav")))
+        let version = try backup.back(up: edited.tmbDirectory, bookID: edited.id)
+        // A corrected local row is evidence only for the backed-up edit.
+        // The previous version's pointer still names the uncut sound.
+        let legacy = SyncContent(manifest: version.manifestName, of: original)
+        XCTAssertFalse(StoreBackup.needsAudioCorrection(legacy, of: edited, held: legacy.manifest, storeID: backup.storeID))
+        try backup.markUploaded(package: edited.tmbDirectory, bookID: edited.id, result: version)
+        XCTAssertTrue(StoreBackup.needsAudioCorrection(legacy, of: edited, held: legacy.manifest, storeID: backup.storeID))
+        XCTAssertFalse(StoreBackup.needsAudioCorrection(legacy, of: edited, held: first.manifestName, storeID: backup.storeID))
+
+        // The other device still has the old track open. The download
+        // waits for the close, just as SyncCenter.mayReplaceFiles requires.
+        LibraryPersistenceService.flushPendingSave()
+        model.library = Library(books: [peer])
+        let before = try await listen(in: peer, at: 19)
+        XCTAssertEqual(before.file, previous.file)
+        XCTAssertFalse(model.isBookBusyForSync(peer.id))
+        let fetch = StoreFetch(folder: store, storeID: backup.storeID, staging: backup.staging)
+        let outcome = try await fetch.update(package: peer.tmbDirectory, to: version.manifestName, takesDerivedText: true)
+        XCTAssertTrue(outcome.changedContent)
+        let incoming = SyncContent(manifest: version.manifestName, of: edited)
+        // A stop here leaves the old library row beside a completed download.
+        // The fetch doesn't repeat its change, so the row must be checked.
+        let replay = try await fetch.update(
+            package: peer.tmbDirectory, to: version.manifestName, takesDerivedText: true, source: peer.fileInPackage
+        )
+        XCTAssertFalse(replay.changedContent)
+        let behind = await SyncCenter.isBehind(peer, incoming)
+        XCTAssertTrue(behind)
+        model.syncDidUpdateContent(bookID: peer.id, content: incoming, outcome: outcome)
+        let received = try await listen(in: XCTUnwrap(model.bookByID(peer.id)), at: 14)
+        XCTAssertEqual(received.file, local.file)
+        XCTAssertEqual(try AudioEditHistoryStore.edition(of: XCTUnwrap(model.bookByID(peer.id)))?.moved(received), received)
+
+        // A local change after the download must never get its checksum.
+        try ToneWriting.writeWAVE([.silence(1)], to: peer.bookFileURL.appendingPathComponent("b.wav"), sampleRate: 8_000)
+        let changed = await SyncCenter.isBehind(peer, incoming)
+        XCTAssertFalse(changed)
+    }
+
     /// The old package really goes away after the answer. All three
     /// original export choices must still point at the retained bytes.
     func testReplacementKeepsOriginalAudioWithoutItsHistory() throws {
@@ -926,7 +1222,14 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         // A second independent recording cannot use the same take slot.
         let oldTake = try original("take A", in: old, at: BookOrigin.originalTakeFileName)
         let newTake = try original("take B", in: copy, at: BookOrigin.originalTakeFileName)
-        XCTAssertThrowsError(try DuplicateReplacement.prepare(replacing: old, with: copy))
+        XCTAssertThrowsError(try DuplicateReplacement.prepare(replacing: old, with: copy)) { error in
+            XCTAssertEqual(error as? DuplicateReplacement.Refusal, .differentTakes(title: old.title))
+        }
+        XCTAssertEqual(
+            model.answerCurrentImportDecision(.replaceExisting),
+            .failure("The two copies of “\(old.title)” have different original takes. Choose Keep Both to keep both books.")
+        )
+        XCTAssertEqual(model.importDecisions.current?.duplicate?.book.id, copy.id, "Keep Both must still be offered")
         XCTAssertEqual(try Data(contentsOf: oldTake), Data("take A".utf8))
         XCTAssertEqual(try Data(contentsOf: newTake), Data("take B".utf8))
     }
@@ -1267,6 +1570,48 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
                 ImportProgressWording.chapterNaming(stopped)
             ])], context)
         }
+    }
+
+    /// On relaunch, a sent file's alert and a picked file's words can both
+    /// wait behind another alert. Neither owns a new copy started meanwhile.
+    func testAnImportReportSurvivesUntilEachPartGetsItsTurn() throws {
+        let inbox = try makeSandboxDirectory("HeldInbox")
+        let sent = inbox.appendingPathComponent("Route.txt")
+        try Data("Two stops".utf8).write(to: sent)
+        let file = PhoneImportRecord.file(in: try makeSandboxDirectory("HeldReport"))
+        let picked = PhoneImportRecord.Entry(name: "Schedule", copyPath: nil)
+        let retry = PhoneImportRecord.Entry(name: "Route", copyPath: nil, sentFile: sent.lastPathComponent)
+        let record = PhoneImportRecord(entries: [picked, retry])
+        try record.save(to: file)
+        var holding = PhoneImportHolding()
+        holding.readLastRun(at: file, protectedDataAvailable: true)
+        model.listenerPlace = { .library }
+        model.isScreenCovered = { false }
+        model.importResults = AnnouncementResults(reports: { false }, playing: { false })
+        model.presentAlert("Earlier alert.")
+        XCTAssertTrue(model.showError)
+        let removable = record.reportAfterClose(in: model, sentFiles: PhoneSentFiles(inbox: inbox)) {
+            holding.updateLastRun($0, at: file)
+        }
+        XCTAssertTrue(removable.isEmpty)
+        holding.clearFinishedImports(at: file)
+        XCTAssertEqual(PhoneImportRecord.load(from: file), record)
+        XCTAssertTrue(heard.isEmpty)
+        let later = PhoneImportRecord.Entry(name: "Journey", copyPath: nil)
+        XCTAssertTrue(holding.updateLastRun(record, starting: [later], at: file))
+
+        model.showError = false
+        waitForWordsAfterAnswers(in: model)
+        XCTAssertTrue(model.showError)
+        XCTAssertEqual(model.errorFiles.map(\.lastPathComponent), [sent.lastPathComponent])
+        XCTAssertEqual(PhoneImportRecord.load(from: file)?.entries, [picked, later])
+        XCTAssertTrue(heard.isEmpty)
+        model.showError = false
+        waitForWordsAfterAnswers(in: model)
+        XCTAssertEqual(heard.map(\.words), [try XCTUnwrap(PhoneImportWording.stoppedWhenClosed([picked.name]))])
+        XCTAssertEqual(PhoneImportRecord.load(from: file)?.entries, [later])
+        holding.clearFinishedImports(at: file)
+        XCTAssertNil(PhoneImportRecord.load(from: file))
     }
 
     // MARK: - Words VoiceOver Was Cut Off In
@@ -1645,6 +1990,47 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
     // MARK: - A Package the Library Already Has
 
+    /// Picking an existing package at the Reading List adds the library's book just once and leaves it in its
+    /// folder. The Mac can open it, while the phone tells of the match before the list's words (FU75).
+    func testPickingAListedPackageAtTheReadingListAddsTheBookItFound() throws {
+        let package = try makePackageOutside("Tide Tables")
+        var listed = try matchingBook(titled: "Harbour Tides", of: package)
+        listed.folderPath = "Harbour"
+        model.library = Library(books: [listed])
+        let opened = OpenedBooks(recordingFor: model)
+
+        model.openTMBPackage(from: package, toFolder: "Elsewhere", addingToReadingList: true, opensReader: false)
+        waitForQueuedImports(in: self.model)
+
+        assertAlert(says: "“Tide Tables” is already in your library, as “Harbour Tides”.")
+        XCTAssertEqual(model.readingList.bookIDs, [listed.id])
+        XCTAssertEqual(model.bookByID(listed.id)?.folderPath, "Harbour")
+        XCTAssertTrue(opened.ids.isEmpty)
+        model.showError = false
+        waitForWordsAfterAnswers(in: model)
+        XCTAssertEqual(heard.map(\.words), [ReadingListWording.importedAnnouncement(added: [listed.title], folderPath: "Harbour")])
+
+        // A second pick opens the listed book on the Mac, without appending it again.
+        model.openTMBPackage(from: package, addingToReadingList: true)
+        waitForQueuedImports(in: self.model)
+        XCTAssertEqual(opened.ids, [listed.id])
+        XCTAssertEqual(model.readingList.bookIDs, [listed.id])
+        XCTAssertEqual(heard.count, 1)
+    }
+
+    /// The same request still holds when a matching book arrives while the package is being copied.
+    func testTheReadingListGetsTheBookThatArrivesDuringTheCopy() throws {
+        let package = try makePackageOutside("Tide Tables")
+        let listed = try matchingBook(titled: "Harbour Tides", of: package)
+        addToLibrary(listed, whenTheImportBegins: .copying)
+
+        model.openTMBPackage(from: package, addingToReadingList: true)
+        waitForQueuedImports(in: self.model)
+
+        XCTAssertEqual(model.readingList.bookIDs, [listed.id])
+        XCTAssertEqual(model.library.books.map(\.id), [listed.id])
+    }
+
     /// A package whose book the library lists, chosen where packages do not
     /// open (every one picked on the iPhone, and all but the first on the
     /// Mac), says in the library's alert that the book is there, by the title
@@ -1684,6 +2070,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         waitForQueuedImports(in: self.model)
 
         XCTAssertEqual(opened.ids, [listed.id])
+        XCTAssertTrue(model.readingList.bookIDs.isEmpty)
         XCTAssertFalse(model.showError, model.errorMessage ?? "")
     }
 

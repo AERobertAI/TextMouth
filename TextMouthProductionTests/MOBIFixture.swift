@@ -165,7 +165,7 @@ struct MOBIFixture {
         }
         let length = 12 + body.count
         let padding = (4 - length % 4) % 4
-        return Array("EXTH".utf8) + be32(length + padding) + be32(records.count) + body + [UInt8](repeating: 0, count: padding)
+        return joinedBytes(Array("EXTH".utf8), be32(length + padding), be32(records.count), body, [UInt8](repeating: 0, count: padding))
     }
 
     // MARK: The Contents
@@ -176,7 +176,7 @@ struct MOBIFixture {
         // One tag each for the offset (1), size (2), label (3), and depth (4),
         // each in its own bit of one control byte, then the end of that byte.
         let tags: [[UInt8]] = [[1, 1, 1, 0], [2, 1, 2, 0], [3, 1, 4, 0], [4, 1, 8, 0], [0, 0, 0, 1]]
-        let tagx = Array("TAGX".utf8) + Self.be32(12 + tags.count * 4) + Self.be32(1) + tags.flatMap { $0 }
+        let tagx = joinedBytes(Array("TAGX".utf8), Self.be32(12 + tags.count * 4), Self.be32(1), tags.flatMap { $0 })
 
         // The labels, each a length and its bytes; an entry names its label
         // by the label's place in this record.
@@ -204,8 +204,10 @@ struct MOBIFixture {
             offsets.append(data.count)
             let name = Array(String(format: "%02d", position).utf8)
             data += [UInt8(name.count)] + name + [0x0F]
-            data += Self.variableNumber(entry.offset) + Self.variableNumber(1)
-                + Self.variableNumber(labelPlaces[position]) + Self.variableNumber(entry.depth)
+            data += joinedBytes(
+                Self.variableNumber(entry.offset), Self.variableNumber(1),
+                Self.variableNumber(labelPlaces[position]), Self.variableNumber(entry.depth)
+            )
         }
         let tableOffset = data.count
         data += Array("IDXT".utf8) + offsets.flatMap { [UInt8($0 >> 8), UInt8($0 & 0xFF)] }
@@ -234,7 +236,7 @@ struct MOBIFixture {
             table += be32(offset) + [0] + [UInt8(0), UInt8(0), UInt8(index & 0xFF)]
             offset += record.count
         }
-        return file + table + [0, 0] + records.flatMap { $0 }
+        return joinedBytes(file, table, [0, 0], records.flatMap { $0 })
     }
 
     /// Where each record of `file` starts, read from its table of records.
@@ -293,7 +295,7 @@ struct MOBIFixture {
     static func huffmanRecords() -> [[UInt8]] {
         // HUFF: a 24-byte header, the 256 words of the first-byte table, and
         // the 32 pairs of the length table.
-        var huff = Array("HUFF".utf8) + be32(24) + be32(24) + be32(24 + 1024) + [UInt8](repeating: 0, count: 8)
+        var huff = joinedBytes(Array("HUFF".utf8), be32(24), be32(24), be32(24 + 1024), [UInt8](repeating: 0, count: 8))
         for byte in 0..<256 {
             // Bit 7: the byte settles the code. Bits 0 to 4: its length. The rest: the base of its index.
             huff += be32(byte < 0xF0 ? (0xEF << 8) | 0x80 | 8 : 12)
@@ -323,7 +325,7 @@ struct MOBIFixture {
             let word = text.count | (isText ? 0x8000 : 0)
             body += [UInt8(word >> 8), UInt8(word & 0xFF)] + text
         }
-        let cdic = Array("CDIC".utf8) + be32(16) + be32(entryCount) + be32(9) + offsets + body
+        let cdic = joinedBytes(Array("CDIC".utf8), be32(16), be32(entryCount), be32(9), offsets, body)
         return [huff, cdic]
     }
 

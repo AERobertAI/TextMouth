@@ -321,6 +321,7 @@ original-take.caf: a recording's original take, lossless, for as long as the ori
 audioEdits: present once a book's audio has been edited, or a marker dropped in its editor:
 
 - edits.json, the edit history of each of its audio files, with the editor's markers, and the book's own original policy;
+- places.json, how to find [your place and bookmarks after an edit](syncing-your-library.md#your-place-when-a-recording-changes).
 - originals, the original audio of an imported book's files, for as long as the policy keeps it, or, when Replace Existing brought it from an earlier copy, as long as the book;
 - takes, the new takes of punch-ins and the audio pasted or recorded at the cursor, as Apple Lossless when that loses nothing;
 - and takes-set-aside, copies of the takes whose edit history you started over, or was missing or unreadable.
@@ -328,6 +329,7 @@ audioEdits: present once a book's audio has been edited, or a marker dropped in 
 A history that can't be read is kept beside itself as edits.json.unreadable- followed by a date and time, and one whose edits no longer fit the audio as edits.json.set-aside- followed by the same, when you choose Start Over.
 TextMouth never deletes these copies, nor takes-set-aside.
 A history written by a later version of TextMouth is left alone.
+TextMouth doesn't follow a link in the place of this folder or of anything above in it: the book's audio can't be edited until the link is gone.
 Earlier versions of TextMouth leave the folder alone.
 
 ## removedFromLibrary.json

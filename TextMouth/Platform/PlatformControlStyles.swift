@@ -27,6 +27,26 @@ extension View {
         pickerStyle(.inline)
         #endif
     }
+
+    /// Expose one adjustable element. A flick moves one of the control's steps, even on a slider.
+    /// Set the value before the action returns so VoiceOver reads the new value.
+    func adjustableElement(
+        label: String, value: String, hint: String, isEnabled: Bool = true, step: @escaping (Int) -> Void
+    ) -> some View {
+        accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
+            .accessibilityValue(value)
+            .accessibilityHint(hint)
+            .accessibilityAdjustableAction { direction in
+                // A dimmed control must also refuse an explicit accessibility action.
+                guard isEnabled else { return }
+                switch direction {
+                case .increment: step(1)
+                case .decrement: step(-1)
+                @unknown default: break
+                }
+            }
+    }
 }
 
 /// The stored identity and localized words for one selectable item.

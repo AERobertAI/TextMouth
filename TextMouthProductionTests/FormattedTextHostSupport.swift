@@ -1,11 +1,14 @@
+#if os(macOS)
 import AppKit
 import ApplicationServices
+#endif
 import WebKit
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
 @testable import TextMouthParsers
 
+#if os(macOS)
 // MARK: - A Hosted Formatted Text
 
 /// A coordinator and its web view in a window that never shows, fed with
@@ -215,6 +218,8 @@ extension XCTestCase {
     }
 }
 
+#endif
+
 // MARK: - A Locked Page
 
 /// A web view with the formatted text's lockdown and scheme handler but no
@@ -230,8 +235,10 @@ final class FormattedTextPage: NSObject, WKNavigationDelegate {
     let handler: FormattedTextSchemeHandler
     /// The web view, shut as the app's is.
     let webView: WKWebView
+    #if os(macOS)
     /// The window holding it, never on screen.
     let window: NSWindow
+    #endif
     /// How many loads the page asked of `otherScheme`.
     private(set) var otherRequests = 0
     /// Each message of the script's, as "type:block".
@@ -240,9 +247,9 @@ final class FormattedTextPage: NSObject, WKNavigationDelegate {
     private(set) var finished = 0
     private(set) var failed = 0
 
-    /// A page with the content rules `rules`, when given, in a window of
-    /// `size`.
-    init(rules: WKContentRuleList?, size: NSSize = NSSize(width: 700, height: 500)) {
+    /// A page of `size` with the content rules `rules`, when given.
+    /// Only the Mac's layout tests need a window.
+    init(rules: WKContentRuleList?, size: CGSize = CGSize(width: 700, height: 500)) {
         let relay = FormattedTextMessageRelay()
         let handler = FormattedTextSchemeHandler()
         let configuration = FormattedTextLockdown.configuration(schemeHandler: handler, messageHandler: relay)
@@ -253,14 +260,18 @@ final class FormattedTextPage: NSObject, WKNavigationDelegate {
         configuration.setURLSchemeHandler(counter, forURLScheme: Self.otherScheme)
         self.handler = handler
         self.counter = counter
-        webView = WKWebView(frame: NSRect(origin: .zero, size: size), configuration: configuration)
+        webView = WKWebView(frame: CGRect(origin: .zero, size: size), configuration: configuration)
+        #if os(macOS)
         window = OffscreenTestWindow(
             contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false
         )
+        #endif
         super.init()
+        #if os(macOS)
         window.isReleasedWhenClosed = false
         window.title = "Formatted page test"
         window.contentView = webView
+        #endif
         webView.navigationDelegate = self
         relay.receive = { [weak self] type, block in self?.messages.append("\(type):\(block)") }
         counter.onRequest = { [weak self] in self?.otherRequests += 1 }
@@ -342,9 +353,12 @@ final class FormattedTextPage: NSObject, WKNavigationDelegate {
         try? await webView.callAsyncJavaScript(body, arguments: arguments, in: nil, contentWorld: FormattedTextLockdown.world)
     }
 
-    /// Takes the web view out of its window and closes the window.
+    /// Stop any unfinished load and close the Mac's window.
     func takeDown() {
+        webView.stopLoading()
+        #if os(macOS)
         window.contentView = NSView()
         window.close()
+        #endif
     }
 }

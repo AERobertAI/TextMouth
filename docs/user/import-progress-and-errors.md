@@ -58,6 +58,8 @@ How books are added is in [Adding books](adding-books.md).
 - On the iPhone, import questions and alerts take turns.
   If TextMouth closed while it asked about an archive's folder, the next launch says what came in and asks you to add again only what is missing.
   If TextMouth closed while importing a picked file, listen at the next launch for its name and "Add it again."
+  If the iPhone app closes again before it can tell you, the report waits for the next launch.
+  If TextMouth starts before you unlock the iPhone, this report waits for you to unlock it.
 - For a talking book, the announcement can include "Named 15 of 17 chapters from the audio."
   If Cancel stopped the naming, VoiceOver says so and the book keeps its own chapter names.
   If leaving TextMouth on the iPhone stopped it, you hear why on your return, once no book plays and nothing records.
@@ -272,11 +274,13 @@ So nothing is said of an EPUB that lost pictures and nothing else.
   - On the Mac, a Word document older than Word 6 is unreadable when textutil exits on it, or writes nothing for it, which is what it does when it cannot read a file.
 
 ### Documents on iOS
-<!-- id: documents-ios; keys: iPhone, iOS, helper program, Word 6, Word 95, older than Word 6, Add it on your Mac; src: TextMouth/Phone/PhoneImportWording.swift, TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Platform/iOS/Services/WatchedProcess+iOS.swift, TextMouth/Parsers/WordDocumentReader.swift; status: incomplete; issues: DR36 -->
+<!-- id: documents-ios; keys: iPhone, iOS, helper program, Word 6, Word 95, older than Word 6, conflicting Word versions, Add it on your Mac; src: TextMouth/Parsers/WordDocumentStructure.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift, TextMouth/Phone/PhoneImportWording.swift, TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Platform/iOS/Services/WatchedProcess+iOS.swift, TextMouth/Parsers/WordDocumentReader.swift -->
 
-- The iPhone refuses a document older than Word 6 with "“Notes” is a Word document older than Word 6, which TextMouth on iPhone can't read.
+- When a compound file gives a version number earlier than Word 6, the iPhone says "“Notes” is a Word document older than Word 6, which TextMouth on iPhone can't read.
   Add it on your Mac, then send the book here."
-- The Mac uses Apple's textutil for these documents, a program iOS can't run.
+- When a file identifies itself as both Word 6 and Word 97 or later, the iPhone says, for example, "“Notes” lists two different versions of Word.
+  Add it on your Mac, then send the book here."
+- The Mac tries these documents with Apple's textutil, a program iOS can't run.
 - Rich text, rich text with attachments, Word 6 to Word 2003 documents, OpenDocument text, and Word 2003 XML are read there, as on the Mac.
 - A Word 6 or Word 95 document is told from a Word 97-2003 one by its own bytes.
 
@@ -293,7 +297,7 @@ So nothing is said of an EPUB that lost pictures and nothing else.
 - On the Mac, a Word document older than Word 6 that textutil was stopped on, for passing one of its limits (see [Helper programs](helper-programs.md)), says why: "TextMouth stopped reading this document because it ran longer than 31 seconds."
 - The reason can instead be "it held more than 1024 MB of memory" or "it used more than 121 seconds of processor time".
 - The 31 seconds are the 30 allowed and one more for each million bytes of the document, rounded up, here for a small document, and the 121 are four times the time allowed.
-- Every other kind of document, Word 6 and Word 95 among them, is read inside TextMouth, never by textutil, and is not stopped this way.
+- The same limits apply when the Mac tries textutil on [a file that lists two versions of Word](#documents-on-ios).
 
 ### Documents protected by a password
 <!-- id: documents-protected-password; keys: encrypted, password, locked PDF, Save a copy without the password, protected collection, FR65; src: TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Parsers/TextutilSourceCheck.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Archives/EncryptedArchive.swift, TextMouth/ViewModels/LibraryViewModel+ProtectedImport.swift, TextMouth/Archives/ZipDecryptor.swift, TextMouth/Parsers/UnlockedSources.swift, TextMouth/ViewModels/ReaderViewModel+Unlock.swift -->

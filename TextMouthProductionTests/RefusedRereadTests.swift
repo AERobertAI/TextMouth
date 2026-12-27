@@ -258,6 +258,7 @@ final class RefusedRereadTests: XCTestCase {
         XCTAssertEqual(strict.subtracting(refused), [], "these read garbage as a book, so their refusal was not judged")
         #if os(iOS)
         XCTAssertTrue(ReaderRefusal.isLasting(PhoneImportRefusal.wordOlderThanSix), "the iPhone has no reader for it")
+        XCTAssertTrue(ReaderRefusal.isLasting(PhoneImportRefusal.conflictingWordVersions))
         #endif
     }
 
@@ -933,6 +934,7 @@ final class RefusedRereadTests: XCTestCase {
             (BrailleFileError.notBrailleASCII(.character("é"), line: 3), "Line 3 holds something that is not braille ASCII."),
             (PageImageError.noText(.archive, pageCount: 2), "No text was found in this comic book archive."),
             (PhoneImportRefusal.wordOlderThanSix, "It is a Word document older than Word 6, which TextMouth on iPhone does not read."),
+            (PhoneImportRefusal.conflictingWordVersions, "The file lists two different versions of Word."),
         ]
         for (error, words) in reasons {
             XCTAssertEqual(MarkdownCacheService.failureReason(error), words)

@@ -58,6 +58,11 @@ enum FormattedTextAlignment {
         var spanWordCount = 0
         /// How many words the page has in all.
         var pageWordCount = 0
+        /// For every chapter the page was lined up with, in order, where the
+        /// last of its words that lined up starts in the page's text. A
+        /// chapter with no such word has the number of the one before it (-1
+        /// before them all), so the numbers never fall.
+        var chapterEnds: [Int] = []
 
         /// The share of the chapter's words that lined up, from 0 to 1.
         var chapterScore: Double {
@@ -118,6 +123,13 @@ enum FormattedTextAlignment {
         /// first word that lined up there or after it; nil after them all.
         func readingOffset(ofPage offset: Int) -> Int? {
             stride(from: 0, to: words.count, by: 4).first { words[$0 + 2] >= offset }.map { words[$0] }
+        }
+
+        /// The chapter that holds the page's text at `offset`: that of the
+        /// first word that lined up there or after it, and after them all
+        /// the last one; nil for a page lined up with no chapter.
+        func chapter(ofPage offset: Int) -> Int? {
+            chapterEnds.firstIndex { $0 >= offset } ?? chapterEnds.indices.last
         }
     }
 
@@ -188,24 +200,28 @@ enum FormattedTextAlignment {
         guard chapters.indices.contains(index), page.texts.count == page.blocks.count else { return result }
         let (text, starts) = pageText(of: page)
         // The shown chapter's words, and the keys of every chapter's words
-        // end to end, with where the shown chapter's begin among them.
+        // end to end, with where each chapter's stand among them.
         let chapterWords = FineWords.words(in: chapters[index])
         var keys: [UInt64] = []
-        var firstKey = 0
-        for (number, reading) in chapters.enumerated() {
+        let places = chapters.enumerated().map { number, reading in
+            let first = keys.count
             if number == index {
-                firstKey = keys.count
                 keys += chapterWords.map(\.key)
             } else {
                 FineWords.forEachWord(in: reading) { _, _, key in keys.append(key) }
             }
+            return first..<keys.count
         }
         let pageWords = FineWords.words(in: text)
         result.pageLength = text.utf16.count
         result.chapterWordCount = chapterWords.count
         result.pageWordCount = pageWords.count
-        let partners = PatienceDiff.alignment(of: keys, in: pageWords.map(\.key))
-            .partners[firstKey..<(firstKey + chapterWords.count)]
+        let allPartners = PatienceDiff.alignment(of: keys, in: pageWords.map(\.key)).partners
+        for place in places {
+            let last = allPartners[place].last { $0 >= 0 }.map { pageWords[$0].start }
+            result.chapterEnds.append(last ?? result.chapterEnds.last ?? -1)
+        }
+        let partners = allPartners[places[index]]
 
         // Each block's stretch of the reading text: from the first of its
         // words that lined up to the last, by the script's number.

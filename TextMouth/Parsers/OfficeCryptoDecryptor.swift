@@ -146,10 +146,7 @@ package enum OfficeCryptoDecryptor {
     private static func parseAgile(_ info: [UInt8]) throws -> AgileDescriptor {
         guard info.count > 8 else { throw Failure.damaged }
         let collector = AttributeCollector()
-        let parser = XMLParser(data: Data(info[8...]))
-        parser.delegate = collector
-        // No external entities: the descriptor is untrusted.
-        parser.shouldResolveExternalEntities = false
+        let parser = XMLParser.untrusted(Data(info[8...]), delegate: collector)
         guard parser.parse() else { throw Failure.damaged }
         guard let data = collector.elements["keyData"], let key = collector.elements["encryptedKey"] else { throw Failure.damaged }
         func bytes(_ element: [String: String], _ name: String) throws -> [UInt8] {

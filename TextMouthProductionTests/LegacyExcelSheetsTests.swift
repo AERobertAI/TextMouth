@@ -50,8 +50,8 @@ final class LegacyExcelSheetsTests: XCTestCase {
             let header = report.string("&LBookings && enquiries&R18 May", lengthWidth: width)
             let covered = report.string("Private", lengthWidth: width)
             let footer = report.string("&CCafé&R&P", lengthWidth: width)
-            let settings = LegacyOfficeBytes.joined([0, 0, 0, 0], [8, 0], [0, 0, 0, 0], [0x80, 0])
-            let records = LegacyOfficeBytes.joined(
+            let settings = joinedBytes([0, 0, 0, 0], [8, 0], [0, 0, 0, 0], [0x80, 0])
+            let records = joinedBytes(
                 BIFFWorkbookBuilder.record(0x0014, header), BIFFWorkbookBuilder.record(0x0015, footer),
                 BIFFWorkbookBuilder.record(0x00A1, settings), BIFFWorkbookBuilder.record(0x01AA),
                 BIFFWorkbookBuilder.record(0x0014, covered), BIFFWorkbookBuilder.record(0x01AB)
@@ -70,7 +70,7 @@ final class LegacyExcelSheetsTests: XCTestCase {
     /// text. The first header comes before the ordinary and even ones.
     func testFirstAndEvenPrintMarginsInExcel97() throws {
         var report = BIFFWorkbookBuilder()
-        let extra = LegacyOfficeBytes.joined(
+        let extra = joinedBytes(
             [0x9C, 0x08], [UInt8](repeating: 0, count: 26), [3, 0], [4, 0, 0, 0, 5, 0, 0, 0],
             report.string("Even", lengthWidth: 2), report.string("First", lengthWidth: 2)
         )

@@ -75,3 +75,18 @@ extension ReaderViewModel {
         }
     }
 }
+
+extension XCTestCase {
+    /// Open a recording to check how the reader keeps a place. The caller
+    /// moves the cursor by hand and closes the reader without playing.
+    @MainActor
+    func stoppedAudioReader(for book: Book, in library: LibraryViewModel) -> ReaderViewModel {
+        let settings = SettingsViewModel(initializeServices: false, userDefaults: makeSandboxedPreferences("audio-place"))
+        let reader = ReaderViewModel(
+            book: book, libraryViewModel: library, settingsViewModel: settings, autoplayRequests: ReaderAutoplayRequests(),
+            notificationCenter: NotificationCenter(), nowPlaying: NowPlayingService(installsSystemIntegrations: false)
+        )
+        reader.silenceSpeechForTesting()
+        return reader
+    }
+}

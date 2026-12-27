@@ -232,7 +232,7 @@ struct XMLTagScanner {
         passedWords = false
         while !isUnclear, position < bytes.count {
             if bytes[position] != UInt8(ascii: "<") {
-                if !Self.isWhitespace(bytes[position]) { passedWords = true }
+                if !XMLEscaping.isWhitespace(bytes[position]) { passedWords = true }
                 position += 1
             } else if passOtherMarkup() {
                 continue
@@ -256,7 +256,7 @@ struct XMLTagScanner {
         var quote: UInt8?
         for index in nameEnd..<bytes.count {
             let byte = bytes[index]
-            if byte == UInt8(ascii: "<") || (isClosing && byte != UInt8(ascii: ">") && !Self.isWhitespace(byte)) { return nil }
+            if byte == UInt8(ascii: "<") || (isClosing && byte != UInt8(ascii: ">") && !XMLEscaping.isWhitespace(byte)) { return nil }
             if let opened = quote {
                 if byte == opened { quote = nil }
             } else if byte == UInt8(ascii: "\"") || byte == UInt8(ascii: "'") {
@@ -370,10 +370,6 @@ struct XMLTagScanner {
         while position < bytes.count, !starts(with: end) { position += 1 }
         position += end.utf8CodeUnitCount
         if position > bytes.count { isUnclear = true }
-    }
-
-    private static func isWhitespace(_ byte: UInt8) -> Bool {
-        byte == 0x20 || byte == 0x09 || byte == 0x0A || byte == 0x0D
     }
 
     /// Whether `byte` may stand in an element's name; every letter past ASCII may.

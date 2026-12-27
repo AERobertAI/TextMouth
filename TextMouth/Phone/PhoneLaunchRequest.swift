@@ -5,8 +5,7 @@ import TextMouthBase
 import TextMouthParsers
 
 // The whole of this file is compiled into debug builds only: each of its
-// uses (the iPhone's two delegates, its Export sheet, and the stand-in feed
-// server) is inside `#if DEBUG`, so a release build holds neither the type nor its variable
+// uses is inside `#if DEBUG`, so a release build holds neither the type nor its variable
 // names, and no environment variable can steer it. The sandbox request is the
 // runtime's (`TextMouthRuntime.uiTestSandboxVariable`, debug builds' alone too),
 // which reads it at launch, below the app.
@@ -45,6 +44,7 @@ import TextMouthParsers
 /// With `speechModelVariable` set to "missing", the Transcribe Audio sheet meets a phone that can transcribe and
 /// whose speech model is not downloaded, whatever the device running the test has (`PhoneTranscriptionHub`), so that
 /// a UI test reads the sheet's lines and its Download button. Nothing downloads: the stand-in's download ends at once.
+/// With `sizeSampleVariable` too, the same sheet holds just three plain SwiftUI rows for the size audit (FU61).
 ///
 /// With `textDraftVariable`, the launch finds a text typed in New from Text
 /// that never became a book, as one that iOS ended would (B106).
@@ -92,6 +92,14 @@ enum PhoneLaunchRequest {
     /// `speechModelVariable` to exactly "missing", so no other launch ever meets the stand-in.
     static func scriptsAMissingSpeechModel(_ environment: [String: String]) -> Bool {
         runsInSandbox(environment) && environment[speechModelVariable] == "missing" // l10n: no (a launch variable's value)
+    }
+
+    /// The words of a Download button with no action in the size audit's sample.
+    static let sizeSampleVariable = "TEXTMOUTH_UI_SIZE_SAMPLE"
+
+    /// Only a sandbox using the stand-in speech model can replace the sheet's rows.
+    static func sampleDownloadTitle(_ environment: [String: String]) -> String? {
+        scriptsAMissingSpeechModel(environment) ? sandboxText(sizeSampleVariable, environment) : nil
     }
 
     /// Some text: the launch finds it left behind in New from Text, under the title "Left Behind" (B106).

@@ -1,5 +1,66 @@
 import SwiftUI
 
+/// Keep a shorter wait out of the feed engine, sync and the saved settings
+/// while a person steps or types through it (B132). Off is the longest
+/// wait, including the feed's Never, where zero means delete at once.
+@MainActor
+final class DownloadDaysDraft: ObservableObject {
+    @Published private var pending: (original: Int, choice: Int)?
+
+    /// Show each step straight away. A change that protects downloads
+    /// takes effect immediately, cancelling any earlier, shorter choice.
+    func editing(_ saved: Binding<Int>, off: Int = SettingsPolicy.feedDeleteDownloadsDaysAfterPlayed.offValue) -> Binding<Int> {
+        Binding(
+            get: {
+                let original = saved.wrappedValue
+                guard let pending = self.pending, pending.original == original else { return original }
+                return pending.choice
+            },
+            set: { days in
+                let original = saved.wrappedValue
+                if days != off && (original == off || days < original) {
+                    self.pending = (original, days)
+                } else {
+                    self.pending = nil
+                    if days != original { saved.wrappedValue = days }
+                }
+            }
+        )
+    }
+
+    /// Never replace a change from another window, config.json or sync.
+    func finish(in saved: Binding<Int>) {
+        guard let pending else { return }
+        self.pending = nil
+        if pending.original == saved.wrappedValue { saved.wrappedValue = pending.choice }
+    }
+
+    /// A change elsewhere, including a return to the global setting,
+    /// leaves no stale draft to apply if the saved value changes back.
+    func reconcile(with saved: Int?) {
+        if let pending, pending.original != saved { self.pending = nil }
+    }
+}
+
+extension View {
+    /// Finish when the person leaves, even if the Mac keeps the closed
+    /// window alive or iOS ends the app while it is in the background.
+    func savingDownloadDays(_ draft: DownloadDaysDraft, in saved: Binding<Int>, followsGlobal: Bool = false) -> some View {
+        self.onDisappear { draft.finish(in: saved) }
+            .onChange(of: followsGlobal ? nil : saved.wrappedValue) { _, value in draft.reconcile(with: value) }
+            #if os(macOS)
+            .background(WindowAccessor(onWindowFound: { _ in }, onWindowWillClose: { draft.finish(in: saved) }))
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+                draft.finish(in: saved)
+            }
+            #else
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+                draft.finish(in: saved)
+            }
+            #endif
+    }
+}
+
 /// The controls of a device's own choices (FR45, FU27), which the Sync section of Settings shows on the
 /// Mac and on the iPhone alike: "Books on this device", with its two choices; under "Books you open or
 /// keep", the days a book may stay unopened before its download is removed; and "Automatic syncing uses",
@@ -11,6 +72,8 @@ import SwiftUI
 struct SyncSpaceControls: View {
     /// The device's settings.
     @ObservedObject var settings: SyncSpaceSettings
+    /// A shorter interval must not reach a sync in the middle of a step.
+    @StateObject private var draft = DownloadDaysDraft()
 
     /// The longest wait, which the stepper's last step is.
     private let longestWait = SyncDeviceSettings.longestWait
@@ -36,28 +99,26 @@ struct SyncSpaceControls: View {
         // The days apply only to "Books you open or keep", so under "All books" there is nothing to set.
         if settings.settings.books == .openedOrKept {
             // 0 is Off, 1 to 30 are days, so the stepper's own arrows, and VoiceOver's adjusting, walk the whole range.
-            Stepper(value: daysBinding, in: 0...longestWait) {
+            let days = draft.editing(daysBinding, off: 0)
+            let spoken = Self.value(of: SyncDeviceSettings.clampedDays(days.wrappedValue))
+            Stepper(value: Binding(get: { days.wrappedValue }, set: { choice in
+                days.wrappedValue = choice
+                settings.sayRemoveAfterDays(SyncDeviceSettings.clampedDays(choice))
+            }), in: 0...longestWait) {
                 HStack {
                     Text(SyncWording.removeAfterLabel)
                     Spacer()
-                    Text(Self.value(of: settings.settings.removeAfterDays))
+                    Text(spoken)
                 }
             }
-            // One adjustable element, as the app's other steppers are (`PhoneSteppedAdjustment`): VoiceOver reads its
-            // label, value, and hint once, and each step it adjusts says the new value once, by reading the value
-            // itself; the model says nothing more for such a step.
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(SyncWording.removeAfterLabel)
-            .accessibilityValue(Self.value(of: settings.settings.removeAfterDays))
-            .accessibilityHint(SyncWording.removeAfterHint)
-            .accessibilityAdjustableAction { direction in
-                let days = settings.settings.removeAfterDays ?? 0
-                switch direction {
-                case .increment: settings.setRemoveAfterDays(Self.step(days, by: 1), announcing: false)
-                case .decrement: settings.setRemoveAfterDays(Self.step(days, by: -1), announcing: false)
-                @unknown default: break
-                }
+            // VoiceOver reads the new value itself, so the model stays silent for this step, which changes the
+            // same draft as the Stepper's own arrows: a shorter wait is saved only when the setting is left.
+            .adjustableElement(
+                label: SyncWording.removeAfterLabel, value: spoken, hint: SyncWording.removeAfterHint
+            ) { step in
+                days.wrappedValue = Self.step(days.wrappedValue, by: step) ?? 0
             }
+            .savingDownloadDays(draft, in: daysBinding)
         }
 
         // The connection automatic syncing downloads on (FU27): a pop-up, last, so nothing above it moves.
@@ -76,9 +137,9 @@ struct SyncSpaceControls: View {
         Binding(get: { settings.settings.books }, set: { settings.setBooks($0) })
     }
 
-    /// The days as a binding, 0 for Off.
-    private var daysBinding: Binding<Int> {
-        Binding(get: { settings.settings.removeAfterDays ?? 0 }, set: { settings.setRemoveAfterDays($0 == 0 ? nil : $0) })
+    /// Saving is silent. The step itself already spoke the value.
+    var daysBinding: Binding<Int> {
+        Binding(get: { settings.settings.removeAfterDays ?? 0 }, set: { settings.setRemoveAfterDays($0, announcing: false) })
     }
 
     /// One step from `days` (0 is Off), held within Off and the longest wait; nil for Off.

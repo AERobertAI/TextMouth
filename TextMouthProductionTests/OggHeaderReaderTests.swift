@@ -1074,9 +1074,11 @@ final class OggHeaderTagTests: XCTestCase {
         let head = Builder.opusHead()
         let comment = Builder.pages(carrying: padded, perPage: 255 * 2)
         let other = Builder.page(serial: 9, lacing: [5], payload: [1, 2, 3, 4, 5])
-        let stream = (Builder.page(type: 0x02, granule: 0, lacing: [UInt8(head.count)], payload: head)
-            + comment[0] + other + comment.dropFirst().flatMap { $0 }
-            + Builder.audioPages(serial: 1, firstSequence: 9, granule: 96_312).flatMap { $0 })
+        let stream = joinedBytes(
+            Builder.page(type: 0x02, granule: 0, lacing: [UInt8(head.count)], payload: head),
+            try XCTUnwrap(comment.first), other, comment.dropFirst().flatMap { $0 },
+            Builder.audioPages(serial: 1, firstSequence: 9, granule: 96_312).flatMap { $0 }
+        )
         let header = try XCTUnwrap(OggHeaderReader.parse(head: stream, tail: stream))
         XCTAssertEqual(header.tags.book.title, "Muxed")
     }
@@ -1088,8 +1090,10 @@ final class OggHeaderTagTests: XCTestCase {
         let first = Builder.page(type: 0x02, granule: 0, lacing: [UInt8(head.count)], payload: head)
         let partial = Builder.page(lacing: [255], payload: [UInt8](repeating: 1, count: 255))
         let unflagged = Builder.page(type: 0, lacing: [10], payload: [UInt8](repeating: 1, count: 10))
-        let stream = first + partial + unflagged
-            + Builder.audioPages(serial: 1, firstSequence: 9, granule: 96_312).flatMap { $0 }
+        let stream = joinedBytes(
+            first, partial, unflagged,
+            Builder.audioPages(serial: 1, firstSequence: 9, granule: 96_312).flatMap { $0 }
+        )
         let header = try XCTUnwrap(OggHeaderReader.parse(head: stream, tail: stream))
         XCTAssertEqual(header.tags, OggHeaderReader.Tags())
     }
@@ -1120,9 +1124,11 @@ final class OggHeaderTagTests: XCTestCase {
     func testADeclaredLengthOfFFFFFFFFStopsReadingButKeepsWhatWasRead() throws {
         // The count says two comments; the second declares 0xFFFFFFFF bytes.
         let kept = Array("TITLE=Kept".utf8)
-        let packet = Builder.commentPacket(signature: Builder.opusSignature, comments: [], declaredCount: 2)
-            + Builder.le(UInt64(kept.count), 4) + kept
-            + Builder.le(0xFFFF_FFFF, 4) + Array("ARTIST=Lost".utf8)
+        let packet = joinedBytes(
+            Builder.commentPacket(signature: Builder.opusSignature, comments: [], declaredCount: 2),
+            Builder.le(UInt64(kept.count), 4), kept,
+            Builder.le(0xFFFF_FFFF, 4), Array("ARTIST=Lost".utf8)
+        )
         let stream = Builder.opusStream(commentPacket: packet)
         let header = try XCTUnwrap(OggHeaderReader.parse(head: stream, tail: stream))
         XCTAssertEqual(header.tags.book.title, "Kept")

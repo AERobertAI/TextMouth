@@ -182,14 +182,24 @@ package enum HTMLReaderMode {
     /// `searchingLongPages` raises the limits to those of a search the
     /// listener asked for (`longestChosenPageCharacters`).
     package static func article(inPage html: String, pageURL: URL? = nil, searchingLongPages: Bool = false) -> Article? {
-        let longest = searchingLongPages ? longestChosenPageCharacters : longestPageCharacters
+        let request = HTMLArticleRequest(sourceURL: pageURL, searchesLongPages: searchingLongPages)
+        return extract(html, as: request, keepingPageTitle: false)?.article
+    }
+
+    /// Only a web import needs the page's own title, which can differ from
+    /// the article heading. Read it before the extractor rewrites the tree.
+    private static func extract(
+        _ html: String, as request: HTMLArticleRequest, keepingPageTitle: Bool
+    ) -> (article: Article, title: String?)? {
+        let longest = request.searchesLongPages ? longestChosenPageCharacters : longestPageCharacters
         // The body's text is counted and let go at once, not held through the search.
-        guard let document = try? MarkupGuard.parse(html, baseURI: pageURL?.absoluteString ?? ""),
+        guard let document = try? MarkupGuard.parse(html, baseURI: request.sourceURL?.absoluteString ?? ""),
               let bodyCharacters = (try? document.body()?.text())?.utf16.count, bodyCharacters <= longest,
-              ReaderArticle.looksLikeAnArticle(document), ExtractorWork(of: document).fits(pagesUpTo: longest),
-              let found = ReaderArticle.extract(from: document),
+              ReaderArticle.looksLikeAnArticle(document), ExtractorWork(of: document).fits(pagesUpTo: longest) else { return nil }
+        let title = keepingPageTitle ? pageTitle(of: document) : nil
+        guard let found = ReaderArticle.extract(from: document),
               found.textLength >= minimumArticleCharacters else { return nil }
-        return Article(title: trimmed(found.title), byline: trimmed(found.byline), contentHTML: found.html)
+        return (Article(title: trimmed(found.title), byline: trimmed(found.byline), contentHTML: found.html), title)
     }
 
     /// The page `html` as a book reads it under `request`: for reader mode,
@@ -197,9 +207,36 @@ package enum HTMLReaderMode {
     /// page as it is when no article is found; for no request, the whole
     /// page, untouched.
     package static func reading(of html: String, as request: HTMLArticleRequest?) -> String {
-        guard let request,
-              let article = article(inPage: html, pageURL: request.sourceURL, searchingLongPages: request.searchesLongPages) else { return html }
-        return articlePage(article, sourceURL: request.sourceURL)
+        selectedArticle(in: html, as: request, keepingPageTitle: false)?.html ?? html
+    }
+
+    /// A separate page for a trusted article. When a search fails, its tree
+    /// can already have lost nodes, so the caller reads the original HTML.
+    private static func selectedArticle(
+        in html: String, as request: HTMLArticleRequest?, keepingPageTitle: Bool
+    ) -> (html: String, title: String?)? {
+        guard let request, let found = extract(html, as: request, keepingPageTitle: keepingPageTitle) else { return nil }
+        return (articlePage(found.article, sourceURL: request.sourceURL), found.title)
+    }
+
+    /// The original title and the text a reload compares. A whole page has
+    /// its title read before conversion removes any duplicate navigation.
+    package static func webReading(of html: String, as request: HTMLArticleRequest?) throws -> (title: String?, text: String) {
+        let article = selectedArticle(in: html, as: request, keepingPageTitle: true)
+        let page = article?.html ?? html
+        let document = try MarkupGuard.parse(page)
+        // A heading found by reader mode cannot supply a missing page title.
+        let title = article == nil ? pageTitle(of: document) : article?.title
+        let text = try HTMLToMarkdownConverter.convert(
+            document: document, readingFlow: PublicationSemantics.ReadingFlow(source: page),
+            stripDuplicateNavigation: true, includesPages: false
+        )
+        return (title, text)
+    }
+
+    /// A missing or blank HTML title leaves the book named by its file.
+    package static func pageTitle(of document: Document) -> String? {
+        trimmed(try? document.title())
     }
 
     /// The page reader mode reads for `article`: its title as a heading, a

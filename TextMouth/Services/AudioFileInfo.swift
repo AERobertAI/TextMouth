@@ -136,8 +136,7 @@ struct AudioFileInfo: Equatable, Sendable {
     ///   an empty format.
     static func parse(xml: Data) -> AudioFileInfo? {
         let collector = FactCollector()
-        let parser = XMLParser(data: validUTF8(xml))
-        parser.delegate = collector
+        let parser = XMLParser.untrusted(validUTF8(xml), delegate: collector)
         guard parser.parse() else { return nil }
         return collector.info()
     }

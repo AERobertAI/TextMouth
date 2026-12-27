@@ -19,6 +19,17 @@ package enum AudiobookTags {
     /// One text tag of a file: the name its format gives it, and its value.
     package typealias Tag = (name: String, value: String)
 
+    /// Names used by both the tag reader and the MP3 transcript check.
+    private static let narratorNames = ["narrator", "©nrt", "narratedby", "readby"]
+    private static let numberNames = ["seriespart", "seriesindex", "seriesnumber"]
+
+    /// Only these named text fields describe the book unconditionally.
+    /// Other custom fields can affect how its audio plays.
+    static func namesBookDetail(_ name: String) -> Bool {
+        let name = plain(name)
+        return name == "series" || narratorNames.contains(name) || numberNames.contains(name)
+    }
+
     /// What `tags` name.
     /// - Parameters:
     ///   - tags: The file's text tags in its order; a name may come twice, as
@@ -35,8 +46,8 @@ package enum AudiobookTags {
         /// The values of the first of `names` that the file has.
         func first(_ names: [String]) -> [String] { names.lazy.compactMap { values[$0] }.first ?? [] }
 
-        var narrators = first(["narrator", "©nrt", "narratedby", "readby"])
-        var series = values["series"]?.first, number = first(["seriespart", "seriesindex", "seriesnumber"]).first
+        var narrators = first(narratorNames)
+        var series = values["series"]?.first, number = first(numberNames).first
         let isAudiobook = !narrators.isEmpty || series != nil || fileExtension.lowercased() == "m4b"
             || values["stik"]?.first == "2" || values["itunesmediatype"]?.first?.lowercased() == "audiobook"
             || first(["genre", "©gen"]).contains(where: isAudiobookGenre)
