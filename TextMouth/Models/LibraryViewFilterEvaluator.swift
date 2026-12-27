@@ -179,9 +179,8 @@ enum LibraryViewFilterEvaluator {
         newItemCount: (UUID) -> Int,
         folderPath: (Feed) -> String?
     ) -> [Feed] {
-        withFeedPredicate(for: filter, context: context, newItemCount: newItemCount, folderPath: folderPath) {
-            feeds.filter($0)
-        } ?? []
+        guard let matches = feedPredicate(for: filter, context: context) else { return [] }
+        return feeds.filter { matches($0, newItemCount, folderPath) }
     }
 
     /// Whether `filter` lists any of `feeds`, the search ending at the first
@@ -193,9 +192,8 @@ enum LibraryViewFilterEvaluator {
         newItemCount: (UUID) -> Int,
         folderPath: (Feed) -> String?
     ) -> Bool {
-        withFeedPredicate(for: filter, context: context, newItemCount: newItemCount, folderPath: folderPath) {
-            feeds.contains(where: $0)
-        } ?? false
+        guard let matches = feedPredicate(for: filter, context: context) else { return false }
+        return feeds.contains { matches($0, newItemCount, folderPath) }
     }
 
     /// The conditions that test each kind of book row `filter` lists, found
@@ -221,21 +219,16 @@ enum LibraryViewFilterEvaluator {
         return meets(rowConditions, match) { passes($0, item: row, context: context) }
     }
 
-    /// Prepare the tests once. Run the selection here so neither lookup
-    /// escapes and contains can stop at the first match.
-    private static func withFeedPredicate<Result>(
-        for filter: LibraryViewFilter,
-        context: LibraryViewFilterContext,
-        newItemCount: (UUID) -> Int,
-        folderPath: (Feed) -> String?,
-        _ select: ((Feed) -> Bool) -> Result
-    ) -> Result? {
+    /// Supply the lookups at the call so the predicate never captures them.
+    private typealias FeedPredicate = (Feed, (UUID) -> Int, (Feed) -> String?) -> Bool
+
+    /// Prepare the conditions once for either a whole list or its first match.
+    private static func feedPredicate(for filter: LibraryViewFilter, context: LibraryViewFilterContext) -> FeedPredicate? {
         guard filter.lists.contains(.feeds) else { return nil }
         let tests = conditions(of: filter, testing: .feeds)
-        return select { feed in
-            meets(tests, filter.match) { test in
-                passes(test, feed: feed, context: context, newItemCount: newItemCount, folderPath: folderPath)
-            }
+        let match = filter.match
+        return { feed, newItemCount, folderPath in
+            meets(tests, match) { passes($0, feed: feed, context: context, newItemCount: newItemCount, folderPath: folderPath) }
         }
     }
 
