@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+import TextMouthBase
 
 /// The phone's Settings screen says what the Mac's says: each word
 /// `PhoneSettingsVocabulary` holds for the phone is the Mac's own static, so
@@ -80,6 +81,22 @@ final class PhoneSettingsVocabularyTests: XCTestCase {
             for line in lines {
                 let message = try XCTUnwrap(line)
                 XCTAssertTrue(message.hasSuffix("The next time TextMouth opens, it will try again."), message)
+            }
+        }
+    }
+
+    /// Where the word for a heading also means a header, name the page before mentioning the footer.
+    func testDocumentHeadersAreNamedAsPageHeaders() {
+        for (language, header, footer) in [
+            ("fr", "en-têtes de page", "pieds de page"),
+            ("es", "encabezados de página", "pies de página"),
+            ("it", "intestazioni di pagina", "piè di pagina"),
+            ("pt-BR", "cabeçalhos de página", "rodapés"),
+        ] {
+            InterfaceLanguage.$scopedLanguage.withValue(language) {
+                let label = DocumentWording.readsHeadersAndFooters
+                XCTAssertTrue(label.contains(header), label)
+                XCTAssertTrue(label.contains(footer), label)
             }
         }
     }

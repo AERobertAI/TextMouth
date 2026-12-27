@@ -204020,7 +204020,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Leer encabezados y pies de página"
+            "value" : "Leer encabezados de página y pies de página"
           }
         },
         "fa" : {
@@ -204032,7 +204032,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Lire les en-têtes et pieds de page"
+            "value" : "Lire les en-têtes de page et les pieds de page"
           }
         },
         "he" : {
@@ -204056,7 +204056,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Leggi intestazioni e piè di pagina"
+            "value" : "Leggi le intestazioni di pagina e i piè di pagina"
           }
         },
         "ja" : {
@@ -204086,7 +204086,7 @@
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ler cabeçalhos e rodapés de página"
+            "value" : "Ler cabeçalhos de página e rodapés"
           }
         },
         "ru" : {
@@ -204176,7 +204176,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Lee cada encabezado y pie de página donde empieza o cambia, incluidas las fechas y los números de página. Al cambiar este ajuste, TextMouth vuelve a leer tus documentos y conserva tus posiciones de lectura."
+            "value" : "Lee cada uno donde empieza o cambia, incluidas las fechas y los números de página. Al cambiar este ajuste, TextMouth vuelve a leer tus documentos y conserva tus posiciones de lectura."
           }
         },
         "fa" : {
@@ -204188,7 +204188,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Lit les en-têtes et pieds de page là où ils apparaissent ou changent, y compris les dates et numéros de page. Si vous modifiez ce réglage, TextMouth relit vos documents et conserve vos positions de lecture."
+            "value" : "Lit chacun à sa première apparition et à chaque changement, y compris les dates et les numéros de page. Si vous modifiez ce réglage, TextMouth relit vos documents et conserve vos positions de lecture."
           }
         },
         "he" : {
@@ -204212,7 +204212,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Legge ogni intestazione e piè di pagina dove inizia o cambia, comprese le date e i numeri di pagina. Se cambi questa impostazione, TextMouth rilegge i tuoi documenti e mantiene le tue posizioni di lettura."
+            "value" : "Legge ciascuno dove inizia o cambia, comprese le date e i numeri di pagina. Se cambi questa impostazione, TextMouth rilegge i tuoi documenti e mantiene le tue posizioni di lettura."
           }
         },
         "ja" : {
@@ -204242,7 +204242,7 @@
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Lê cada cabeçalho e rodapé onde começa ou muda, incluindo datas e números de página. Se você alterar esse ajuste, o TextMouth relerá seus documentos e manterá suas posições de leitura."
+            "value" : "Lê cada um onde começa ou muda, incluindo datas e números de página. Se você alterar esse ajuste, o TextMouth relerá seus documentos e manterá suas posições de leitura."
           }
         },
         "ru" : {
