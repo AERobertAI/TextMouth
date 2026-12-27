@@ -564,6 +564,21 @@ final class FictionBookReaderTests: XCTestCase {
         XCTAssertEqual(headings(of: nested), headings(of: whole))
     }
 
+    /// A later volume can be whole, or have the same missing tag. In
+    /// both cases the first volume needs its own closing tag back.
+    func testAnUnclosedPartInAnEarlierVolumeLeavesLaterVolumesOutsideIt() throws {
+        let one = section("Receipts", section("Cash", "<p>Coins.</p>"))
+        let two = section("Claims", section("Post", "<p>By hand.</p>"))
+        let both = one + two
+        let broken = String(one.dropLast("</section>".count)) + two
+        let whole = fictionBook("<body>", section("First", both), section("Second", both), "</body>")
+        for later in [both, broken] {
+            let book = fictionBook("<body>", section("First", broken), section("Second", later), "</body>")
+            let mended = try XCTUnwrap(FictionBookTags.mended(Data(book.utf8)))
+            XCTAssertEqual(mended.data, Data(whole.utf8))
+        }
+    }
+
     /// A real subsection after a shorter chapter is allowed. An intact
     /// section retains its end even when a different one needs repair.
     func testARealNestedPartKeepsItsExplicitEnd() throws {

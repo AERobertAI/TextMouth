@@ -51,11 +51,12 @@ struct FictionBookTags {
         /// After a run of chapters, the first child that holds a deeper
         /// group may be the next part, if this part turns out to lack an end.
         var nextPart: Int?
-        /// The last group may itself have borrowed this group's closing tag.
-        var insideLastGroup: Int?
+        /// A child may have borrowed this group's closing tag, making
+        /// the next volume look like another child until the body ends.
+        var borrowedEnd: Int?
 
         /// Only a grouping section with a missing end uses this boundary.
-        var partEnd: Int? { endsAtNextSection ? nil : insideLastGroup ?? nextPart }
+        var partEnd: Int? { endsAtNextSection ? nil : borrowedEnd ?? nextPart }
     }
 
     private var scanner: XMLTagScanner
@@ -177,8 +178,10 @@ struct FictionBookTags {
         }
         // An end already supplied cannot count a second time. Only an
         // identical tag could have closed the child in its parent's place.
-        let canBorrow = !missingEnd && open[parent].name == child.name
-        open[parent].insideLastGroup = canBorrow ? child.partEnd : nil
+        // A later, complete volume must not erase an earlier break.
+        if !missingEnd, open[parent].name == child.name, let end = child.partEnd {
+            open[parent].borrowedEnd = end
+        }
         return child
     }
 
