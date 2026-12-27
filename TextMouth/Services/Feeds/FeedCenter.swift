@@ -849,8 +849,7 @@ final class FeedCenter: ObservableObject {
     /// trailing slash, if there is one: subscribed, or unsubscribed from and
     /// kept (FR11, branch D).
     func subscribedFeed(at url: URL) -> Feed? {
-        let key = FeedAddress.comparisonKey(url)
-        return store.feeds.first { FeedAddress.comparisonKey($0.feedURL) == key }
+        store.feed(at: url)
     }
 
     /// Why subscribing to the feed `existing` is refused, as the library has

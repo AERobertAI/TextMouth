@@ -438,7 +438,7 @@ extension LibraryViewModel: FeedLibraryHost {
                     throw FeedFolderError(message: outcome.failureMessage ?? FeedFolderNaming.notMadeMessage)
                 }
                 if isGroup, let existing = proposed.folders.first(where: { $0.fullPath == path }),
-                   !feeds.store.records.values.contains(where: { $0.feed.folderID == existing.id }) {
+                   feeds.feed(inFolder: existing.id) == nil {
                     return existing
                 }
             }

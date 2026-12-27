@@ -156,6 +156,9 @@ final class OPMLImportModel: ObservableObject, Identifiable {
         let work = Task {
             var summary = OPMLImportSummary()
             for (index, subscription) in subscriptions.enumerated() {
+                // A whole list of known addresses makes no network call.
+                // Let Stop and VoiceOver get a turn on the main actor too.
+                if index > 0, index.isMultiple(of: 64) { await Task.yield() }
                 if Task.isCancelled {
                     summary.stopped = true
                     break

@@ -235,6 +235,63 @@ final class FeedUIOPMLTests: XCTestCase {
         }
     }
 
+    /// A wide export keeps one group per feed. Look up all its addresses
+    /// as if the list were being imported again, without fetching or writing.
+    func testThousandsOfGroupsAndAlreadyKnownAddresses() throws {
+        let date = Date(timeIntervalSince1970: 1_791_000_000)
+        let feeds = try (1...3_000).map { number in
+            let url = try XCTUnwrap(URL(string: "https://example.org/audio/\(number)/"))
+            var feed = Feed(feedURL: url, folderID: UUID(), subscribedDate: date)
+            feed.title = "Série \(number)"
+            return feed
+        }
+        let data = FeedOPML.document(listing: feeds, title: "Groups", date: date) { [$0.title] }
+        let read = try FeedOPML.subscriptions(in: data)
+        let lookup = FeedStore.SubscriptionLookup(feeds)
+        XCTAssertEqual(read.count, feeds.count)
+        for (feed, subscription) in zip(feeds, read) {
+            XCTAssertEqual(subscription.folders, [feed.title])
+            XCTAssertEqual(lookup.ids(at: subscription.feedURL), [feed.id])
+            XCTAssertEqual(lookup.ids(in: feed.folderID), [feed.id])
+        }
+    }
+
+    /// Redirects, moves and removal during import change which addresses
+    /// and groups are taken. Where two records match, keep the title order
+    /// the library used before the lookup. Unsubscribe still reserves both.
+    func testImportSeesTheCurrentOwnerOfEachAddressAndFolder() async throws {
+        let world = try FeedTestWorld(self, label: "FeedUIOPMLAddresses")
+        await world.start()
+        let center = world.center
+        let firstURL = world.server.url("/first")
+        let firstFolder = world.bookFolder.id
+        XCTAssertNil(center.subscribedFeed(at: firstURL))
+        var first = Feed(feedURL: firstURL, folderID: firstFolder, subscribedDate: Date())
+        first.title = "B"
+        center.store.add(FeedRecord(feed: first))
+        var second = Feed(feedURL: world.server.insecureURL("/first/"), folderID: firstFolder, subscribedDate: Date())
+        second.title = "A"
+        second.unsubscribedDate = Date()
+        center.store.add(FeedRecord(feed: second))
+        XCTAssertEqual(center.subscribedFeed(at: firstURL)?.id, second.id)
+        XCTAssertEqual(center.feed(inFolder: firstFolder)?.id, second.id)
+        center.store.update(second.id) { $0.feed.title = "C" }
+        XCTAssertEqual(center.subscribedFeed(at: firstURL)?.id, first.id)
+        let newURL = world.server.url("/moved")
+        let newFolder = UUID()
+        center.store.update(first.id) { record in
+            record.feed.feedURL = newURL
+            record.feed.folderID = newFolder
+        }
+        XCTAssertEqual(center.subscribedFeed(at: firstURL)?.isSubscribed, false)
+        XCTAssertEqual(center.feed(inFolder: firstFolder)?.id, second.id)
+        XCTAssertEqual(center.subscribedFeed(at: newURL)?.id, first.id)
+        XCTAssertEqual(center.feed(inFolder: newFolder)?.id, first.id)
+        center.store.remove(first.id)
+        XCTAssertNil(center.subscribedFeed(at: newURL))
+        XCTAssertNil(center.feed(inFolder: newFolder))
+    }
+
     /// A title holding a Windows line break (CR LF, one Character in Swift)
     /// reads back with it, as do an old Mac one (CR) and a line feed: each is
     /// written as character references, which XML keeps, where a raw break
