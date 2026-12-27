@@ -458,7 +458,7 @@ enum MarkdownCacheService {
         // A spreadsheet about to say its columns' names, or to stop, carries
         // its places by its cells (FR58), found before anything is written:
         // without them the places could only be guessed at.
-        let sheetCells = try extracted.sheet?.sheetCells(in: parsed)
+        let tableCells = try extracted.sheet?.tableCells(in: parsed)
         // Write exactly the bytes that are digested, as UTF-8 without a
         // byte-order mark, which is how a String's UTF-8 write stores them.
         let bytes = Data(extracted.markdown.utf8)
@@ -482,7 +482,7 @@ enum MarkdownCacheService {
             if let batch, followsSwitch {
                 // Include the cell map in the same move as the words.
                 var next = parsed
-                next.sheetCells = sheetCells
+                next.tableCells = tableCells
                 movedPlaces = try batch.movePlaces(of: book, from: snapshot, to: next, writing: bytes)
             }
             try batch?.checkForLateSave(of: book)
@@ -510,7 +510,7 @@ enum MarkdownCacheService {
         var content = DocumentContent(
             title: parsed.title, author: parsed.author, chapters: parsed.chapters, contentIndex: index
         )
-        content.sheetCells = sheetCells
+        content.tableCells = tableCells
         logIncompleteContent(extracted.report, of: book)
         // A switch already moved these before writing. An ordinary rebuild
         // can go ahead even if the old text is unavailable.
@@ -686,9 +686,9 @@ enum MarkdownCacheService {
     /// this one replaces. Reads the book's file again. Nil for any other
     /// book, for a file that can't be read now, and for a text that no
     /// longer holds the file's rows, as one the listener edited may not.
-    static func sheetCells(of book: Book, in content: DocumentContent) -> SheetCellMap? {
+    static func tableCells(of book: Book, in content: DocumentContent) -> TableCellMap? {
         guard book.format.isSpreadsheet else { return nil }
-        return try? extractCache(for: book, includesPages: false, keepingSheetRows: true).sheet?.sheetCells(in: content)
+        return try? extractCache(for: book, includesPages: false, keepingSheetRows: true).sheet?.tableCells(in: content)
     }
 
     /// Read just the leading comment without fetching a cloud file. A
@@ -754,7 +754,7 @@ enum MarkdownCacheService {
     ///   another device (`Book.recordsNoReadingHere`), whose rows may read the
     ///   other way (FR58): lining the two texts up would guess between cells
     ///   that say the same. The places stay as that device saved them, and
-    ///   opening the book finds each in its cell (`sheetCells(of:in:)`).
+    ///   opening the book finds each in its cell (`tableCells(of:in:)`).
     ///   A switch has already verified the bytes against a local fingerprint
     ///   (`BatchWrite.begin`), even when only the package still holds it;
     /// - the book is not held by an Edit Text session, whose places that

@@ -305,7 +305,7 @@ final class SpreadsheetColumnNamesTests: CloudMaintenanceTestCase {
 
         XCTAssertTrue(outcome.succeeded, "\(outcome)")
         XCTAssertEqual(reader.content?.chapters.map(\.text), [Self.text(.columnNames)])
-        XCTAssertNil(reader.content?.sheetCells, "the reader keeps the map it no longer needs")
+        XCTAssertNil(reader.content?.tableCells, "the reader keeps the map it no longer needs")
         XCTAssertEqual(reader.currentCharacterOffset, spots.first?[.columnNames])
         try assertPlaces(of: reader.book, are: spots, in: .columnNames, "the reader")
     }
@@ -454,11 +454,11 @@ final class SpreadsheetColumnNamesTests: CloudMaintenanceTestCase {
             let book = try importedForTest(copyOfFormatSample(path)).book
             XCTAssertNil(book.tableReading, "\(path) was read otherwise with the switch off")
             let alone = try openedContent(of: book)
-            let toAlone = try XCTUnwrap(MarkdownCacheService.sheetCells(of: book, in: alone), path)
+            let toAlone = try XCTUnwrap(MarkdownCacheService.tableCells(of: book, in: alone), path)
             var named = book
             named.tableReading = .columnNames
             let written = try XCTUnwrap(MarkdownCacheService.generateCacheContent(for: named), path).content
-            let toNamed = try XCTUnwrap(written.sheetCells, path)
+            let toNamed = try XCTUnwrap(written.tableCells, path)
 
             XCTAssertNotEqual(written.chapters.map(\.text), alone.chapters.map(\.text), "\(path) says no column's name")
             XCTAssertEqual(toAlone.former.chapters.map(\.text), written.chapters.map(\.text), path)

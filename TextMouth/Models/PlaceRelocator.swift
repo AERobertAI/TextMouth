@@ -146,7 +146,7 @@ struct PlaceRelocator: Sendable {
         /// its label).
         case foundBySavedWords(TextAnchorFinder.Evidence)
         /// Carried to the same place in its own cell of a spreadsheet that
-        /// begins, or stops, naming its columns (FR58, `SheetCellMap`).
+        /// begins, or stops, naming its columns (FR58, `TableCellMap`).
         case followedItsCell
         /// A best guess, made silently, for the `Guess` reason.
         case guessed(Guess)
@@ -1214,7 +1214,7 @@ extension PlaceRelocator {
             && places.bookmarks.allSatisfy { stays($0, in: newWords) }
             && standing.allSatisfy { $0 != nil }
         guard everyPlaceStands else {
-            if let cells = new.sheetCells {
+            if let cells = new.tableCells {
                 return try relocate(places, standing: standing, from: old, through: cells, to: newWords, headings: newHeadings)
             }
             let oldContent = try old()
@@ -1254,7 +1254,7 @@ extension PlaceRelocator {
         _ places: Places,
         standing: [Heading?],
         from old: () throws -> DocumentContent,
-        through cells: SheetCellMap,
+        through cells: TableCellMap,
         to new: BookWords,
         headings: [Heading]
     ) rethrows -> Outcome {
@@ -1350,9 +1350,9 @@ extension PlaceRelocator {
     /// doesn't yet, or the other way round (FR58). Its words then stand at
     /// its numbers in that text, and it goes with its cell.
     /// - Parameter cells: The map to `content` from the book's other reading
-    ///   (`MarkdownCacheService.sheetCells(of:in:)`), nil for any other book;
+    ///   (`MarkdownCacheService.tableCells(of:in:)`), nil for any other book;
     ///   asked only when some place does not stand.
-    static func relocate(_ places: Places, within content: DocumentContent, cells: () -> SheetCellMap? = { nil }) -> Outcome? {
+    static func relocate(_ places: Places, within content: DocumentContent, cells: () -> TableCellMap? = { nil }) -> Outcome? {
         let texts = content.chapters.map(\.text)
         guard texts.contains(where: { !$0.isEmpty }) else { return nil }
         let headings = content.allHeadings
@@ -1705,7 +1705,7 @@ extension ReadingPosition: MovablePlace {}
 
 extension Bookmark: MovablePlace {}
 
-fileprivate extension SheetCellMap {
+fileprivate extension TableCellMap {
     /// Where `place`, in the text the map comes from, is in the new one.
     func place(_ place: TextPlace) -> TextPlace {
         TextPlace(chapter: place.chapter, offset: offset(place.offset, inChapter: place.chapter))

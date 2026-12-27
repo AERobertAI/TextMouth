@@ -20,8 +20,8 @@ import TextMouthBase
 /// its places are found in `former` by their words first, as always.
 ///
 /// A class, since the new text holds the map it is reached by
-/// (`DocumentContent.sheetCells`).
-package final class SheetCellMap: Sendable {
+/// (`DocumentContent.tableCells`).
+package final class TableCellMap: Sendable {
     /// The new text as the reading before the change would have it: its text
     /// and headings, which places are found by, without pages or pictures.
     package let former: DocumentContent

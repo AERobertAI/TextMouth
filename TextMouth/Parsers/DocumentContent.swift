@@ -16,7 +16,7 @@ package struct DocumentContent {
     /// of that text stands in this one, which `PlaceRelocator` carries the
     /// book's places and an open reader's cursor by. Nil for every other
     /// text, and once a reader shows it.
-    package var sheetCells: SheetCellMap? = nil
+    package var tableCells: TableCellMap? = nil
     /// The book's pages in book order, each break with its chapter's index in
     /// `chapters` (PG01), and a page after a chapter's last word moved to the
     /// next chapter's first (`pageBreaks(of:)`). Built once, here, because the
@@ -54,10 +54,10 @@ package struct DocumentContent {
     }
 
     /// This text as a reader keeps it, without the map its places were
-    /// carried by (`sheetCells`), which holds the text a second time.
-    package func withoutSheetCells() -> DocumentContent {
+    /// carried by (`tableCells`), which holds the text a second time.
+    package func withoutTableCells() -> DocumentContent {
         var content = self
-        content.sheetCells = nil
+        content.tableCells = nil
         return content
     }
 

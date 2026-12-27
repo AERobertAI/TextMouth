@@ -7,7 +7,7 @@ import TextMouthBase
 /// ("Pens, , 12"), and with each cell after its column's name ("Item: Pens,
 /// Count: 12"). A book's saved places are counted in characters, so a book
 /// that goes from one reading to the other carries each place across by its
-/// cell (`SheetCellMap`), which `offset(_:toNames:)` does for one row.
+/// cell (`TableCellMap`), which `offset(_:toNames:)` does for one row.
 package struct SheetRow: Sendable {
     /// The cells, each one line; the empty ones that end the row left out.
     private let texts: [String]

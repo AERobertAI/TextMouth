@@ -1857,7 +1857,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     ///
     /// `changesRows` is whether that reads a spreadsheet's rows another way
     /// than its text now has them, which the record describes until the new
-    /// text is committed: the places then go by their cells (`SheetCellMap`).
+    /// text is committed: the places then go by their cells (`TableCellMap`).
     func tableReadingForReading() -> (reading: TableReading?, changesRows: Bool) {
         guard format.isSpreadsheet else { return (format.alwaysReadsTableCommas ? .commas : tableReading, false) }
         let recorded = ownStoredMetadata()?.tableReading

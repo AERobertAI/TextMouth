@@ -24,7 +24,7 @@ final class ReaderRefusalTests: XCTestCase {
             Archive.ArchiveError.invalidCRC32, EncryptedArchiveError(names: ["one.xhtml"]), PasswordProtectedDocument(),
             FileImportError.noTextToRead, FileImportError.unreadableArchive,
             FileImportError.damagedFile(file: "a.txt", reason: "damaged"), DocumentTooLargeError(limit: 64),
-            MOBIError.notAKindleBook, MOBIError.copyProtected, KFXError.noFlowingText, SheetReadError(), SheetCellMap.Refusal.rowMissing,
+            MOBIError.notAKindleBook, MOBIError.copyProtected, KFXError.noFlowingText, SheetReadError(), TableCellMap.Refusal.rowMissing,
             SlideDeckError.unreadable,
             IWorkDamage.malformed, OLEDamage(reason: "a chain loops"), MarkupRefusal.tooMuchMarkup, PortableXMLError.tooDeep,
             TextutilConverter.Failure.unreadable(.doc), TextEncodingError.invalidForMarkedEncoding(file: "a.txt", encoding: "UTF-16"),

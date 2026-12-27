@@ -50,7 +50,7 @@ Every one asks `ImportCancellation.throwIfCancelled()` and holds its parts to `D
 - `LegacyOfficeNames` reads the title and author of a legacy Excel or PowerPoint file from its summary stream.
 
 ## The column names switch
-<!-- id: column-names-switch; keys: FR58, namesSpreadsheetColumns, ColumnNamesProgress, SheetRowLines, SheetCellMap, TableReading; src: TextMouth/Models/FollowedReading.swift, TextMouth/Models/SpreadsheetReading.swift, TextMouth/ViewModels/LibraryViewModel+FollowedReadings.swift, TextMouth/Parsers/SheetRows.swift, TextMouth/Parsers/SheetCellMap.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift, TextMouthProductionTests/SpreadsheetSwitchTests.swift, TextMouthProductionTests/SpreadsheetColumnNamesTests.swift -->
+<!-- id: column-names-switch; keys: FR58, namesSpreadsheetColumns, ColumnNamesProgress, SheetRowLines, TableCellMap, TableReading; src: TextMouth/Models/FollowedReading.swift, TextMouth/Models/SpreadsheetReading.swift, TextMouth/ViewModels/LibraryViewModel+FollowedReadings.swift, TextMouth/Parsers/SheetRows.swift, TextMouth/Parsers/TableCellMap.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift, TextMouthProductionTests/SpreadsheetSwitchTests.swift, TextMouthProductionTests/SpreadsheetColumnNamesTests.swift -->
 
 "Say column names before cells" reads each cell of a spreadsheet after its column's name.
 - Owner: the preference `SpreadsheetPreferences.namesColumns`, off at first and mirrored in config.json, says how a new spreadsheet is read (`tableReading(ofNew:in:)`).
@@ -64,7 +64,7 @@ Every one asks `ImportCancellation.throwIfCancelled()` and holds its parts to `D
   A book in an Edit Text session, or one that can't be read now, waits for the next launch.
   A damaged or missing file is tried at one more launch and at no later one.
 - Places go with their cells.
-  The extraction that writes the new text keeps its rows (`TableExtraction.sheetRows`), and `SheetCellMap` takes each place to the same character of the same cell.
+  The extraction that writes the new text keeps its rows (`TableExtraction.sheetRows`), and `TableCellMap` takes each place to the same character of the same cell.
   A place that another device saved in the other reading is found the same way.
 
 ## The switches for headers, footers, and comments

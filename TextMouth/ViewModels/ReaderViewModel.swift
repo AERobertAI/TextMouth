@@ -1825,7 +1825,7 @@ final class ReaderViewModel: ObservableObject {
             let found = try fromSavedText
                 ? PlaceRelocator.relocateForCertain(before, within: analysis.content)
                 : PlaceRelocator.relocate(before, within: analysis.content, cells: {
-                    MarkdownCacheService.sheetCells(of: book, in: analysis.content)
+                    MarkdownCacheService.tableCells(of: book, in: analysis.content)
                 })
             if let outcome = found {
                 // Said only when the places changed: a book whose only

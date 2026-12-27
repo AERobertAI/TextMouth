@@ -392,7 +392,7 @@ enum DuplicateReplacement {
         do {
             outcome = try PlaceRelocator.relocate(saved, from: oldText, to: newText)
         } catch {
-            outcome = PlaceRelocator.relocate(saved, within: newText) { newText.sheetCells }
+            outcome = PlaceRelocator.relocate(saved, within: newText) { newText.tableCells }
         }
         guard let outcome else { return saved }
         if outcome.counts.anythingMoved {
@@ -1331,7 +1331,7 @@ enum DuplicateReplacement {
         listed.keepHandEditedMetadata(of: existing)
         guard var text = try? parsedText(bytes, at: url, of: listed) else { return nil }
         if existing.format.isSpreadsheet, existing.saysColumnNames != copy.saysColumnNames {
-            text.sheetCells = MarkdownCacheService.sheetCells(of: copy, in: text)
+            text.tableCells = MarkdownCacheService.tableCells(of: copy, in: text)
         }
         return text
     }

@@ -600,9 +600,9 @@ final class CaseDescriptionTests: XCTestCase {
         XCTAssertEqual(String(describing: stopped), "text recognition stopped")
     }
 
-    /// The one case of `SheetCellMap.Refusal`, which prints its name.
-    func testCasesOfSheetCellMapRefusal() {
-        assertText(SheetCellMap.Refusal.rowMissing, "rowMissing", "TextMouthParsers.SheetCellMap.Refusal")
+    /// The one case of `TableCellMap.Refusal`, which prints its name.
+    func testCasesOfTableCellMapRefusal() {
+        assertText(TableCellMap.Refusal.rowMissing, "rowMissing", "TextMouthParsers.TableCellMap.Refusal")
     }
 
 }
