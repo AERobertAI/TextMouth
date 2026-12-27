@@ -248,11 +248,13 @@ final class FeedUIOPMLTests: XCTestCase {
         let data = FeedOPML.document(listing: feeds, title: "Groups", date: date) { [$0.title] }
         let read = try FeedOPML.subscriptions(in: data)
         let lookup = FeedStore.SubscriptionLookup(feeds)
+        let displayed = LibraryFeedFolders.feedIDsByFolderID(of: feeds)
         XCTAssertEqual(read.count, feeds.count)
         for (feed, subscription) in zip(feeds, read) {
             XCTAssertEqual(subscription.folders, [feed.title])
             XCTAssertEqual(lookup.ids(at: subscription.feedURL), [feed.id])
             XCTAssertEqual(lookup.ids(in: feed.folderID), [feed.id])
+            XCTAssertEqual(displayed[feed.folderID], feed.id)
         }
     }
 
@@ -263,6 +265,7 @@ final class FeedUIOPMLTests: XCTestCase {
         let world = try FeedTestWorld(self, label: "FeedUIOPMLAddresses")
         await world.start()
         let center = world.center
+        let displayed = LibraryFeedFolders(center: center)
         let firstURL = world.server.url("/first")
         let firstFolder = world.bookFolder.id
         XCTAssertNil(center.subscribedFeed(at: firstURL))
@@ -275,8 +278,14 @@ final class FeedUIOPMLTests: XCTestCase {
         center.store.add(FeedRecord(feed: second))
         XCTAssertEqual(center.subscribedFeed(at: firstURL)?.id, second.id)
         XCTAssertEqual(center.feed(inFolder: firstFolder)?.id, second.id)
+        XCTAssertEqual(displayed.feedID(inFolder: firstFolder), second.id)
+        // The displayed owner of a tie is independent of dictionary order.
+        center.store.update(second.id) { $0.feed.title = "B" }
+        let tie = first.id.uuidString < second.id.uuidString ? first.id : second.id
+        XCTAssertEqual(displayed.feedID(inFolder: firstFolder), tie)
         center.store.update(second.id) { $0.feed.title = "C" }
         XCTAssertEqual(center.subscribedFeed(at: firstURL)?.id, first.id)
+        XCTAssertEqual(displayed.feedID(inFolder: firstFolder), first.id)
         let newURL = world.server.url("/moved")
         let newFolder = UUID()
         center.store.update(first.id) { record in
@@ -287,9 +296,12 @@ final class FeedUIOPMLTests: XCTestCase {
         XCTAssertEqual(center.feed(inFolder: firstFolder)?.id, second.id)
         XCTAssertEqual(center.subscribedFeed(at: newURL)?.id, first.id)
         XCTAssertEqual(center.feed(inFolder: newFolder)?.id, first.id)
+        XCTAssertEqual(displayed.feedID(inFolder: firstFolder), second.id)
+        XCTAssertEqual(displayed.feedID(inFolder: newFolder), first.id)
         center.store.remove(first.id)
         XCTAssertNil(center.subscribedFeed(at: newURL))
         XCTAssertNil(center.feed(inFolder: newFolder))
+        XCTAssertNil(displayed.feedID(inFolder: newFolder))
     }
 
     /// A title holding a Windows line break (CR LF, one Character in Swift)
