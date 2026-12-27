@@ -72,6 +72,16 @@ final class PlaceRelocatorSharedRuleTests: XCTestCase, MillBookReading {
         let copy = finder
         XCTAssertEqual(copy.onlyBestSpot(for: anchor)?.place, saved)
         XCTAssertTrue(finder.hasPositionIndex, "The finders for one text should share the search index")
+
+        // The edited text needs its own positions. The inserted words
+        // shift both the word number and the UTF-16 offset of the place.
+        let edited = [millrace, "A mill in Québec. " + wheel]
+        let changed = TextAnchorFinder(texts: edited)
+        XCTAssertFalse(changed.hasPositionIndex)
+        let moved = try Phrase.place(of: "eleven feet", inChapter: 1, of: edited)
+        XCTAssertEqual(changed.find(anchor, savedAt: saved).place, moved)
+        XCTAssertTrue(changed.hasPositionIndex)
+        XCTAssertEqual(finder.onlyBestSpot(for: anchor)?.place, saved)
     }
 
     /// The finder's first two rules settle a place without a search: words
