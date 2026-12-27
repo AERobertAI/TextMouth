@@ -250,6 +250,31 @@ extension StorePointer {
             return entry
         }
     }
+
+    /// `version`, which this pointer names, as a download brings it. Where a file made here stays in the place of that
+    /// version's (`madeWithout`, FU104), the update left the version's out, and kept it as a copy. Brought in now, it would be
+    /// a second book in the package, and the one that the row opens; and the text or index read from it would be of a book
+    /// that isn't in use. So they stay out, and what this device's book is made from stays listed for the next version. A
+    /// track of that which is lost is what the download brings.
+    ///
+    /// An update lists each file that it takes, also one that stays away. So a file was left out if it isn't listed, or if
+    /// another version's is, as here.
+    func leavingOutFilesSetAside(of version: StoreManifest) -> StoreManifest {
+        // Once the file made here is lost, all that it replaced counts as away, and the version's own comes after all.
+        guard madeWithout?.contains(manifest) == true, files.contains(where: { $0.onThisDevice && $0.role == "content" }) else { return version }
+        /// Whether `file` is the book's own, or was read from that.
+        func isOfBook(_ file: StoreManifest.File) -> Bool {
+            file.isBookFile ? !StoreBackup.couldBeCacheNamedSource(file.path) : StoreBackup.isReadFromContent(file.path)
+        }
+        let listed = Dictionary(files.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+        var version = version
+        version.files.removeAll { file in
+            isOfBook(file) && (listed[file.path].map { $0.onThisDevice && $0.sha256 != file.sha256 } ?? true)
+        }
+        let named = Set(version.files.map(\.path))
+        version.files += files.map(\.manifestEntry).filter { isOfBook($0) && !named.contains($0.path) }
+        return version
+    }
 }
 
 extension StoreManifest {
@@ -710,7 +735,7 @@ struct StoreFetch: Sendable {
         if pointer.storeID != storeID { throw SyncProblem.anotherStore }
         let bookFolder = folder.bookFolder(pointer.bookID)
         let incoming = try await readManifest(named: pointer.manifest, for: pointer, in: package)
-        let manifest = incoming.manifest
+        let manifest = pointer.leavingOutFilesSetAside(of: incoming.manifest)
         try Self.requirePackage(package, holding: pointer)
         // A failed download or copy must leave the old pointer in
         // charge. It is what tells a retry that the two versions differ.
