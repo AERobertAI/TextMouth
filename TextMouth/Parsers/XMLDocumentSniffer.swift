@@ -96,13 +96,8 @@ package enum XMLDocumentSniffer {
     package static func rootKind(of prefix: Data) -> XMLRootKind {
         guard !prefix.isEmpty else { return .other }
         // Whatever the caller passes, only the first `scanLength` bytes count.
-        let parser = XMLParser(data: prefix.prefix(scanLength))
         let finder = RootElementFinder()
-        parser.delegate = finder
-        parser.shouldProcessNamespaces = true
-        // The DOCTYPE of a DTBook names its DTD by an http URL. Never fetch
-        // it or any other external entity.
-        parser.shouldResolveExternalEntities = false
+        let parser = XMLParser.untrusted(prefix.prefix(scanLength), delegate: finder, namespaces: true)
         // The parse ends in an error, either the abort in the finder or the
         // cut that ends the prefix: once the root is known, the error is moot.
         _ = parser.parse()

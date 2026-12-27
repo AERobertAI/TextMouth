@@ -261,9 +261,7 @@ final class SMILTextSources: NSObject, XMLParserDelegate {
     static func scan(_ data: Data, for element: String = "text") -> [String] {
         guard XMLInputGuard.problem(with: data) == nil else { return sourcesWithoutParsing(data, of: element) }
         let scanner = SMILTextSources(element: element)
-        let parser = XMLParser(data: data)
-        parser.shouldResolveExternalEntities = false
-        parser.delegate = scanner
+        let parser = XMLParser.untrusted(data, delegate: scanner)
         parser.parse()
         return scanner.sources
     }

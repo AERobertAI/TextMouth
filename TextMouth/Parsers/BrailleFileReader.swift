@@ -789,11 +789,7 @@ package enum BrailleFileReader {
         // (`XMLInputGuard`).
         guard XMLInputGuard.problem(with: data) == nil else { throw BrailleFileError.damagedPEF }
         let collector = PEFCollector()
-        let parser = XMLParser(data: data)
-        parser.delegate = collector
-        parser.shouldProcessNamespaces = true
-        // Never fetch an external entity a file names.
-        parser.shouldResolveExternalEntities = false
+        let parser = XMLParser.untrusted(data, delegate: collector, namespaces: true)
         let parsed = parser.parse()
         // A refusal the collector made is the reason the parse stopped.
         if let refusal = collector.refusal { throw refusal }
@@ -819,10 +815,7 @@ package enum BrailleFileReader {
         }
         guard XMLInputGuard.problem(with: prefix) == nil else { return (nil, nil, nil) }
         let collector = PEFCollector(stopsAfterHead: true)
-        let parser = XMLParser(data: prefix)
-        parser.delegate = collector
-        parser.shouldProcessNamespaces = true
-        parser.shouldResolveExternalEntities = false
+        let parser = XMLParser.untrusted(prefix, delegate: collector, namespaces: true)
         // The parse ends in an error, either the abort at the end of the
         // head or the cut that ends the prefix: once the head is read, the
         // error is moot.

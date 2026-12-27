@@ -102,14 +102,8 @@ package class PackageSAXParser: NSObject, XMLParserDelegate {
             throw malformedXMLError(file, XMLInputGuard.tooManyAttributesProblem)
         }
 
-        let parser = XMLParser(data: data)
-        parser.delegate = self
         // Handlers match elements by local name after stripping any prefix.
-        parser.shouldProcessNamespaces = false
-        // DAISY files name their DTDs by URL. Never load them or any other
-        // external entity: in-memory data has no base URL, a network fetch
-        // would stall parsing, and no handler relies on DTD defaults.
-        parser.shouldResolveExternalEntities = false
+        let parser = XMLParser.untrusted(data, delegate: self)
 
         let finished = parser.parse()
         // An intentional stop must reach even readers that salvage damaged XML.

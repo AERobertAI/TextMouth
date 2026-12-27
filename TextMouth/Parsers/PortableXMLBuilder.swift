@@ -322,11 +322,7 @@ package final class PortableXMLStrictReader: NSObject, XMLParserDelegate {
             )
         }
         let reader = PortableXMLStrictReader(builder: builder)
-        let parser = XMLParser(data: data)
-        parser.shouldProcessNamespaces = false
-        parser.shouldReportNamespacePrefixes = false
-        parser.shouldResolveExternalEntities = false
-        parser.delegate = reader
+        let parser = XMLParser.untrusted(data, delegate: reader)
         let completed = parser.parse()
         if let failure = reader.failure { throw failure }
         // Tidying makes the text of such an entity (`&nbsp;` is a no-break

@@ -78,11 +78,7 @@ package struct PronunciationLexicon: Equatable {
     package static func parse(_ data: Data) throws -> PronunciationLexicon {
         guard data.count <= byteLimit else { throw ReadError.tooLarge }
         let reader = LexiconXMLReader()
-        let parser = XMLParser(data: data)
-        // A lexicon never needs an external entity, and resolving one would
-        // read a file or a web address a hostile lexicon names.
-        parser.shouldResolveExternalEntities = false
-        parser.delegate = reader
+        let parser = XMLParser.untrusted(data, delegate: reader)
         let finished = parser.parse()
         // A declared entity would be read as nothing, silently: refuse it.
         if reader.declaresEntities { throw ReadError.declaresEntities }

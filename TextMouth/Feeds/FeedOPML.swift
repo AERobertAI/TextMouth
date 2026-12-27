@@ -385,12 +385,7 @@ private final class OPMLStrictReading: NSObject, XMLParserDelegate {
 
     /// Reads the document.
     func read() -> Outcome {
-        let parser = XMLParser(data: data)
-        parser.delegate = self
-        parser.shouldProcessNamespaces = false
-        // Never load an external entity: a DOCTYPE could name a file on this
-        // Mac.
-        parser.shouldResolveExternalEntities = false
+        let parser = XMLParser.untrusted(data, delegate: self)
         let finished = parser.parse()
         if rootIsOPML == false {
             return .notOPML

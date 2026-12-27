@@ -76,11 +76,7 @@ extension M3UPlaylist {
     ///   off, or its root is not a `playlist`.
     package static func parseXSPF(_ data: Data, fileName: String) throws -> M3UPlaylist {
         let reader = XSPFReader()
-        let parser = XMLParser(data: data)
-        // An XSPF playlist never needs an external entity, and resolving one
-        // would read a file or a web address a hostile playlist names.
-        parser.shouldResolveExternalEntities = false
-        parser.delegate = reader
+        let parser = XMLParser.untrusted(data, delegate: reader)
         let finished = parser.parse()
         // A declared entity would be read as nothing, silently: refuse it.
         if reader.declaresEntities { throw M3UPlaylistError.declaresEntities(fileName: fileName) }

@@ -31,7 +31,23 @@ final class XMLInputGuardTests: XCTestCase {
         "<?xml version=\"1.0\" encoding=\"\(name)\"?><r/>"
     }
 
-    // MARK: - Counting attributes
+    // MARK: - The parser and its input
+
+    /// Processing namespace names must never opt a reader into loading entities.
+    func testUntrustedParserKeepsEntityResolutionOffInBothNamespaceModes() {
+        final class Reader: NSObject, XMLParserDelegate {}
+        let data = Data("<a/>".utf8)
+        let reader = Reader()
+        let plain = XMLParser.untrusted(data, delegate: reader)
+        let namespaced = XMLParser.untrusted(data, delegate: reader, namespaces: true)
+        XCTAssertFalse(plain.shouldProcessNamespaces)
+        XCTAssertTrue(namespaced.shouldProcessNamespaces)
+        for parser in [plain, namespaced] {
+            XCTAssertTrue(parser.delegate === reader)
+            XCTAssertFalse(parser.shouldResolveExternalEntities)
+            XCTAssertFalse(parser.shouldReportNamespacePrefixes)
+        }
+    }
 
     /// Form feed separates HTML attributes only. A high scalar must not
     /// become XML whitespace by losing its high byte.
@@ -43,6 +59,8 @@ final class XMLInputGuardTests: XCTestCase {
         }
         XCTAssertFalse(XMLEscaping.isWhitespace("\u{2020}"))
     }
+
+    // MARK: - Counting attributes
 
     /// The limit is on the count: 1,024 are read, 1,025 refused, in a root
     /// and in a later tag.

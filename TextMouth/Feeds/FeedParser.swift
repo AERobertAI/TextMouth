@@ -294,13 +294,7 @@ private final class StrictFeedReading: NSObject, XMLParserDelegate {
 
     /// Reads the document.
     func read() -> Outcome {
-        let parser = XMLParser(data: data)
-        parser.delegate = self
-        parser.shouldProcessNamespaces = true
-        parser.shouldReportNamespacePrefixes = false
-        // Never load an external entity: a feed's DOCTYPE could name a file
-        // on this Mac, and a network fetch would stall the reading.
-        parser.shouldResolveExternalEntities = false
+        let parser = XMLParser.untrusted(data, delegate: self, namespaces: true)
         let finished = parser.parse()
 
         if !stoppedByReader, !finished || firstFault != nil {
