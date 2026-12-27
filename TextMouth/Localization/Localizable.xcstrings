@@ -560012,151 +560012,151 @@
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "تعذّر على TextMouth تحديد موضع تخطّي %@ في التسجيل."
+            "value" : "سيشغّل TextMouth الأجزاء المسجّلة من %@ إن وُجدت. لم يتمكن من تحديد موضع تخطّيها."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "রেকর্ডিংয়ে কোথায় %@ এড়িয়ে যেতে হবে তা TextMouth খুঁজে পায়নি।"
+            "value" : "%@ থেকে যে অংশগুলো রেকর্ড করা হয়েছে সেগুলো TextMouth চালাবে। কোথা থেকে সেগুলো এড়িয়ে যেতে হবে তা খুঁজে পায়নি।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth konnte die Stelle zum Überspringen von %@ in der Aufnahme nicht finden."
+            "value" : "TextMouth spielt die aufgenommenen Teile von %@ ab. Es konnte nicht feststellen, wo sie zu überspringen sind."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "TextMouth couldn't find where to skip %@ in the recording."
+            "value" : "TextMouth will play any recorded parts of %@. It couldn't find where to skip them."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth no encontró dónde omitir %@ en la grabación."
+            "value" : "TextMouth reproducirá las partes grabadas de %@. No pudo localizar dónde saltárselas."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth نتوانست محل رد کردن %@ را در صدای ضبط‌شده پیدا کند."
+            "value" : "TextMouth هر بخشی از %@ را که ضبط شده باشد پخش می‌کند. نتوانست محل رد کردن آن بخش‌ها را پیدا کند."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth n’a pas trouvé où sauter %@ dans l’enregistrement."
+            "value" : "TextMouth lira les passages enregistrés de %@. Il n’a pas pu repérer où les sauter."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ל־TextMouth לא הייתה אפשרות למצוא היכן לדלג על %@ בהקלטה."
+            "value" : "‏TextMouth ישמיע את הקטעים שהוקלטו מתוך %@. לא נמצא המקום שבו יש לדלג עליהם."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth को रिकॉर्डिंग में %@ छोड़ने की जगह नहीं मिली।"
+            "value" : "TextMouth, %@ के जो भी हिस्से रिकॉर्ड हुए हैं उन्हें चलाएगा। उन्हें कहाँ छोड़ना है, यह पता नहीं चल सका।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth tidak menemukan bagian untuk melewati %@ di rekaman."
+            "value" : "TextMouth akan memutar bagian %@ yang direkam. Lokasi untuk melewati bagian tersebut tidak ditemukan."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth non ha trovato dove saltare %@ nella registrazione."
+            "value" : "TextMouth riprodurrà le parti registrate di %@. Non ha trovato il punto in cui saltarle."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouthは録音内で%@をスキップする位置を見つけられませんでした。"
+            "value" : "TextMouth は、%@ のうち録音されている部分を再生します。スキップする位置が見つかりませんでした。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth가 녹음에서 %@ 항목을 건너뛸 위치를 찾지 못했습니다."
+            "value" : "TextMouth는 %@ 중 녹음된 부분을 재생합니다. 건너뛸 위치를 찾지 못했습니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth kon niet vinden waar %@ in de opname moet worden overgeslagen."
+            "value" : "TextMouth speelt de opgenomen delen van %@ af. De plek om ze over te slaan is niet gevonden."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth nie odnalazł w nagraniu miejsca, w którym należy pominąć %@."
+            "value" : "TextMouth odtworzy nagrane fragmenty %@. Nie udało się ustalić, gdzie je pominąć."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "O TextMouth não encontrou onde pular %@ na gravação."
+            "value" : "O TextMouth vai reproduzir os trechos gravados de %@. Não foi possível localizar o ponto em que deveriam ser pulados."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth не смог найти в записи место, где нужно пропустить %@."
+            "value" : "TextMouth воспроизведёт те части %@, которые есть в записи. Не удалось найти место, где их нужно пропустить."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth kunde inte hitta var %@ skulle hoppas över i inspelningen."
+            "value" : "TextMouth spelar upp de delar av %@ som finns i inspelningen. Det gick inte att hitta var de skulle hoppas över."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth หาจุดที่จะข้าม %@ ในเสียงบันทึกไม่พบ"
+            "value" : "TextMouth จะเล่นส่วนที่มีเสียงบันทึกของ %@ เนื่องจากไม่พบตำแหน่งที่จะข้ามส่วนนั้น"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth kayıtta %@ için atlanacak yeri bulamadı."
+            "value" : "TextMouth, %@ için kaydedilmiş bölümleri çalacak. Bu bölümlerin nerede atlanacağını bulamadı."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth не зміг знайти в записі місце, де треба пропустити %@."
+            "value" : "TextMouth відтворить ті частини %@, які є в записі. Не вдалося знайти місце, де їх слід пропустити."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth کو ریکارڈنگ میں %@ چھوڑنے کی جگہ نہیں ملی۔"
+            "value" : "TextMouth، %@ کے ریکارڈ شدہ حصے چلائے گا۔ یہ معلوم نہیں ہو سکا کہ ان حصوں کو کہاں سے چھوڑنا ہے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth không tìm thấy chỗ để bỏ qua %@ trong bản ghi âm."
+            "value" : "TextMouth sẽ phát những phần đã ghi âm của %@. Không tìm thấy vị trí để bỏ qua các phần đó."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth 未能在录音中找到应跳过%@的位置。"
+            "value" : "TextMouth 会播放%@中有录音的部分。未能找到跳过这些部分的位置。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth 無法在錄音中找到應略過%@的位置。"
+            "value" : "TextMouth 會播放%@中有錄音的部分。找不到略過這些部分的位置。"
           }
         }
       }

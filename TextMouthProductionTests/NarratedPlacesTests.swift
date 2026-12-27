@@ -350,7 +350,8 @@ final class NarratedPlacesTests: XCTestCase {
         XCTAssertEqual(replaced.skippedHeadingIDs, [crossing.id])
         XCTAssertEqual(replaced.waitingSkippedHeadings?.map(\.label), ["A Note on Bells"])
         XCTAssertEqual(
-            preparation.putNear.sentence, "TextMouth couldn't find where to skip “A Note on Bells” in the recording."
+            preparation.putNear.sentence,
+            "TextMouth will play any recorded parts of “A Note on Bells”. It couldn't find where to skip them."
         )
     }
 

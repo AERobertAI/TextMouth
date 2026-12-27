@@ -398,7 +398,7 @@ private enum NarratedPlacesWording {
         }
         if !moved.waitingHeadings.isEmpty {
             // Translators: TextMouth couldn't match the sections to skip after switching from text to a recording. %@ lists their headings in quotation marks, one or more, such as "“Notes” and “Index”".
-            sentences.append(InterfaceText.line("narratedPlaces.cannotBeSkipped", "TextMouth couldn't find where to skip \(CountWording.quotedNames(moved.waitingHeadings)) in the recording."))
+            sentences.append(InterfaceText.line("narratedPlaces.cannotBeSkipped", "TextMouth will play any recorded parts of \(CountWording.quotedNames(moved.waitingHeadings)). It couldn't find where to skip them."))
         }
         return sentences.isEmpty ? nil : SentenceWording.joined(sentences)
     }
