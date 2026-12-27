@@ -12,7 +12,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - The title and author in a file's tags, a FLAC file's too, become the book's.
 
 ## Speed and pitch
-<!-- id: audiobook-speed-and-pitch; keys: Audio speed, Audio pitch, time-pitch, 93 ms, delay, FR81, AirPlay; status: incomplete; issues: FU47; src: TextMouth/Services/AudioPitch.swift, TextMouth/Services/AudioPitchTap.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift -->
+<!-- id: audiobook-speed-and-pitch; keys: Audio speed, Audio pitch, time-pitch, 93 ms, delay, FR81, AirPlay; status: incomplete; issues: FU47, FU50; src: TextMouth/Services/AudioPitch.swift, TextMouth/Services/AudioPitchTap.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift -->
 
 An audiobook's speed and its pitch are set apart.
 - Speed runs from 0.25 to 4 times in steps of 0.05, and pitch from 0.5 to 2 times in steps of 0.05.
@@ -36,7 +36,8 @@ What a pitch other than 1 costs (FU47):
   Press Play to try again; if it stops again, quit and reopen TextMouth."
 
 Not yet checked:
-- Nobody has heard the pitch play: the tests measure it offline, and the eight that play silent files through the player, on the developer's Mac and on GitHub's test Macs, cannot tell whether the pitch is right.
+- How much of a pause you hear as one MP3 or M4B file gives way to the next at a changed pitch.
+  If the next file takes time to load, its first words may play at their original pitch.
 - Pitch over AirPlay, and across a switch between AirPods and the Mac, which may skip up to 93 milliseconds and add 93 of silence.
 
 ## Audio that TextMouth converts as it is imported

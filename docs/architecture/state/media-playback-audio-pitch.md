@@ -98,7 +98,7 @@ Only the tail's fix can be tested on GitHub.
 Not checked: a route change such as an AirPods switch (read as restarting the unit, which skips up to 93 ms and adds 93 ms of silence), and AirPlay (read as rendering on the Mac, so the tap runs).
 
 ## How it is tested
-<!-- id: audio-pitch-tests; keys: AudioPitchTapTests, AudioPitchPlaybackTests, offline render, AVAssetReaderAudioMixOutput, runner-skips.conf, GitHub runner, silent files, iPhone unit tests; status: incomplete; issues: FU47; src: TextMouthProductionTests/AudioPitchTapTests.swift, TextMouthProductionTests/AudioPitchPlaybackTests.swift, Scripts/agents/runner-skips.conf, TextMouthProductionTests/BookGlobalDefaultsTests.swift, TextMouthProductionTests/ToneWriting.swift, TextMouthProductionTests/AudioPitchTapReading.swift, TextMouth/Services/AudioPitchTap.swift -->
+<!-- id: audio-pitch-tests; keys: AudioPitchTapTests, AudioPitchPlaybackTests, offline render, AVAssetReaderAudioMixOutput, runner-skips.conf, GitHub runner, silent files, iPhone unit tests; status: incomplete; issues: FU47, FU50; src: TextMouthProductionTests/AudioPitchTapTests.swift, TextMouthProductionTests/AudioPitchPlaybackTests.swift, Scripts/agents/runner-skips.conf, TextMouthProductionTests/BookGlobalDefaultsTests.swift, TextMouthProductionTests/ToneWriting.swift, TextMouthProductionTests/AudioPitchTapReading.swift, TextMouth/Services/AudioPitchTap.swift -->
 
 - `AudioPitchTapTests` measure the pitch offline, through an `AVAssetReaderAudioMixOutput` with the player's own mix: a 440 Hz tone comes out at 880 Hz at 2, 220 at 0.5, 660 at 1.5, and 550 at 1.25, with its length kept and every frame rendered once.
   The files are at 44.1 kHz: mono and stereo WAVE, and the AAC `RecordingEncoder` writes.
@@ -111,6 +111,11 @@ Not checked: a route change such as an AirPods switch (read as restarting the un
   The tones change from 440 to 660 to 880 Hz without a pause.
   The test checks the pitch at both ends and in the middle, and counts the quiet frames at the two ends together.
   This measures the silence in the audio alone, independent of how long a player takes to change files.
+- On GitHub's Mac, `AudioPitchPlaybackTests` queues two copies of each recording at pitch 1, at 1.5, and at 1.5 with the second mix due to join 0.4 seconds late.
+  The player is muted at volume zero before it starts.
+  At a pitch, the Debug tap counts quiet frames in the input and output, then returns silence.
+  The log lines beginning `FU50` give the wait between the two files' clocks, the time the mix joined, and the first fetch and quiet intervals of each tap.
+  The clock wait is the elapsed time less the recording that ran between readings, one in each file.
 - Eight `AudioPitchPlaybackTests` play silent files through the player and count what the tap's own callback did: a play through, a play held until the tap joins, the next file, a seek, a pause and a resume, speed 2, a pitch set while playing, and a player let go of as stuck.
   Two pin the player's clock, which a tap before the player's effects held: it moves after a play, and runs on once a tap set while playing has joined.
   They run on GitHub too; none can catch a wrong pitch (FU47).

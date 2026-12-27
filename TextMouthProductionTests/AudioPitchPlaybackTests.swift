@@ -3,12 +3,13 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
 
-/// The pitch tap in the player (FR81), with silent files only: an item made
+/// The pitch tap in the player (FR81), with silent files and, on GitHub
+/// alone, a muted queue of generated tones (FU50). An item made
 /// at a pitch gets a tap in its audio mix, on its audio track, and the tap
 /// renders while the player plays on across a queue change, a seek, a pause
 /// and a resume, and a change of speed. A tap's report, published as each
 /// rendering ends, says what it did; the pitch itself is measured offline
-/// (`AudioPitchTapTests`), as these files hold nothing to measure.
+/// (`AudioPitchTapTests`).
 ///
 /// They run on GitHub's runner too. Its failures in train 1209-0514, like the
 /// development Mac's in make check on December 10, 2026, were the app's
@@ -125,6 +126,135 @@ final class AudioPitchPlaybackTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(Double(counts.renderedFrames) / counts.sampleRate, counts.furthestTime - 0.05, "\(counts)")
         assertNothingFailed(counts)
     }
+
+    #if DEBUG
+    // MARK: - Measuring a Change of File (FU50)
+
+    /// Only the quiet samples between tones count towards an internal
+    /// break, even when they cross a callback boundary.
+    func testTheToneCounterSeparatesPaddingFromABreakBetweenBuffers() throws {
+        var tones = AudioPitchTapCounts.Tones()
+        for chunk: [Float] in [[0, 0.4, 0.001, 0], [0, -0.3, 0, 0]] {
+            try chunk.withUnsafeBufferPointer { buffer in
+                tones.note(try XCTUnwrap(buffer.baseAddress), count: buffer.count)
+            }
+        }
+        XCTAssertEqual([tones.first, tones.last], [1, 5])
+        XCTAssertEqual([tones.frames, tones.gapStart, tones.longest], [8, 2, 3])
+    }
+
+    /// Compare a plain queue with the same two items at pitch 1.5. In a
+    /// third run make the second mix join late, as on a slow disk. The
+    /// player is muted before starting, even in the untapped control.
+    func testTheQueueMovesOnThroughTheMarkedMP3AndM4BRecordings() throws {
+        try TestMachine.skipUnlessGitHubRunner("Measuring the muted player needs the runner's audio clock")
+        try AudioPitchTap.$measureTonesForTesting.withValue(true) {
+            for sample in AudioPitchTapTests.markedRecordings {
+                try measureQueue(sample, pitch: 1)
+                try measureQueue(sample, pitch: 1.5)
+                try measureQueue(sample, pitch: 1.5, lateMix: true)
+            }
+        }
+    }
+
+    /// The player renders ahead of the clock. Estimate the end from a
+    /// moving clock in the first file, then the start from a moving clock
+    /// in the next. This excludes how often the test polls either clock.
+    private func measureQueue(_ sample: String, pitch: Double, lateMix: Bool = false) throws {
+        let label = "FU50 \(sample) pitch=\(pitch) late=\(lateMix)"
+        let first = try copyOfFormatSample(sample)
+        let next = try copyOfFormatSample(sample)
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        playback.setVolume(0)
+        playback.setPitch(pitch)
+        guard playback.load(url: first) else { return XCTFail("\(label) failed to load") }
+        let player = try XCTUnwrap(playback._playerForTesting as? AVQueuePlayer)
+        player.isMuted = true
+        guard player.isMuted, player.volume == 0 else { return XCTFail("\(label) could not mute the queue") }
+        let item = try XCTUnwrap(player.currentItem)
+        guard playback.play(), eventually({ playback.duration > 0 && item.currentTime().seconds >= 0.25 }) else {
+            return XCTFail("\(label) first clock did not run")
+        }
+        let length = try XCTUnwrap(AudioFollowingFilePolicy.knownLength(itemDuration: item.duration, learnedDuration: playback.duration))
+        let left = length - item.currentTime().seconds
+        guard (0.1...3.1).contains(left) else { return XCTFail("\(label) unexpected time left \(left)") }
+        if lateMix { playback._pitchMixDelayForTesting = .seconds(left + 0.4) }
+        playback.setFileAfterCurrent(next)
+        let following = try XCTUnwrap(player.items().last)
+        guard following !== item else { return XCTFail("\(label) next file was never queued") }
+        let firstTap = playback._pitchTapForTesting(of: item)
+        let nextTap = playback._pitchTapForTesting(of: following)
+
+        /// Wall time and position sampled together on the main thread.
+        func stamp(_ item: AVPlayerItem) -> (wall: Double, position: Double) {
+            (ProcessInfo.processInfo.systemUptime, item.currentTime().seconds)
+        }
+        var handoff: Double?
+        var continued = false
+        playback.onPlaybackFinished = { [weak playback, weak player] in
+            guard handoff == nil, let playback, let player else { return }
+            handoff = ProcessInfo.processInfo.systemUptime
+            // Resume the adopted item as the reader does. Never start a
+            // replacement player, which would not have this one's mute.
+            if playback._playerForTesting === player, player.isMuted, player.volume == 0,
+               playback._playerItemForTesting === following {
+                continued = playback.play(fromTime: 0)
+            }
+        }
+        var joined: Double?
+        var arrived: Double?
+        let before = stamp(item)
+        guard eventually({
+            if joined == nil, following.audioMix != nil { joined = ProcessInfo.processInfo.systemUptime }
+            guard player.currentItem === following else { return false }
+            if arrived == nil { arrived = ProcessInfo.processInfo.systemUptime }
+            return following.currentTime().seconds >= 0.8 && handoff != nil && (pitch == 1 || joined != nil)
+        }) else { return XCTFail("\(label) second clock or mix missing, at \(following.currentTime().seconds)") }
+        let after = stamp(following)
+        let arrival = try XCTUnwrap(arrived)
+        let boundary = before.wall + length - before.position
+        let clockGap = after.wall - after.position - boundary
+        let mixTime = joined.map { milliseconds($0 - arrival) } ?? "none"
+        print("\(label) clockGapMs=\(milliseconds(clockGap)) handoffToStartMs=\(milliseconds(after.wall - after.position - (handoff ?? arrival))) mixAfterArrivalMs=\(mixTime)")
+        XCTAssertTrue(continued, label)
+        XCTAssertTrue(player.isMuted)
+        if pitch == 1 {
+            XCTAssertNil(firstTap)
+            XCTAssertNil(nextTap)
+            return
+        }
+        if lateMix { XCTAssertGreaterThan(try XCTUnwrap(joined), arrival, "\(label) did not exercise a late join") }
+        playback.stop()
+        let firstCounts = countsOnceRenderingEnds(of: try XCTUnwrap(firstTap), after: label)
+        let nextCounts = countsOnceRenderingEnds(of: try XCTUnwrap(nextTap), after: label)
+        reportTones(firstCounts, label: "\(label) first")
+        reportTones(nextCounts, label: "\(label) next")
+    }
+
+    /// Milliseconds in the test log, preserving the sign of overlaps.
+    private func milliseconds(_ seconds: Double) -> String {
+        String(format: "%.2f", seconds * 1_000)
+    }
+
+    /// A delayed mix can miss the start entirely. Give both the first
+    /// item time the tap saw and where the input and output actually sound.
+    private func reportTones(_ counts: AudioPitchTapCounts, label: String) {
+        assertNothingFailed(counts)
+        let start = counts.firstFetchTime.map(milliseconds) ?? "unknown"
+        print("\(label) firstFetchMs=\(start) \(counts)")
+        guard counts.sampleRate > 0 else { return XCTFail("\(label) no sample rate") }
+        for (side, tones) in [("input", counts.inputTones), ("output", counts.outputTones)] {
+            guard let tones, let first = tones.first, let last = tones.last else {
+                XCTFail("\(label) no measurable \(side) tone")
+                continue
+            }
+            /// Measured in the time the listener hears, even at another speed.
+            func ms(_ frames: Int) -> String { milliseconds(Double(frames) / counts.sampleRate) }
+            print("\(label) \(side) leadingMs=\(ms(first)) trailingMs=\(ms(tones.frames - last - 1)) longestBreakMs=\(ms(tones.longest)) breakAtMs=\(ms(tones.gapStart))")
+        }
+    }
+    #endif
 
     // MARK: - Moving and Pausing
 
