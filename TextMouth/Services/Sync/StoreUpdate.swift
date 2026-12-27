@@ -702,6 +702,8 @@ extension StoreFetch {
     func mendPointer(
         in package: URL, of bookID: UUID, newest: String, mayReplace: @Sendable () async -> Bool = { true }
     ) async throws {
+        // While this can't be read, nothing can be mended, and no sync is to read the whole book in vain.
+        let line = try await [newest] + (storedManifest(named: newest, of: bookID).madeFrom ?? [])
         // From before the files are read, so that a save made meanwhile is found.
         let dates = try Dictionary(StoreBackup.files(of: package).map { ($0.path, Self.modified($0.url)) }, uniquingKeysWith: { first, _ in first })
         let here = try Self.marksHere(in: package, listed: [:]), all = here.own.union(here.others)
@@ -728,7 +730,6 @@ extension StoreFetch {
         // update does itself. Else it would go up as a change made here, over the versions that followed that one.
         var strays = all.subtracting(StoreBackup.travelingVersion(whole.files))
         if !strays.isEmpty {
-            let line = try await [newest] + (storedManifest(named: newest, of: bookID).madeFrom ?? [])
             var came = whole
             came.files = try await readableManifests(named: line, of: bookID).flatMap(\.files).filter { file in
                 StoreBackup.travelingVersion([file]).contains { strays.remove($0) != nil }

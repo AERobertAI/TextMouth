@@ -2427,6 +2427,21 @@ final class StoreUpdateTests: XCTestCase {
         }
     }
 
+    /// While the newest version hasn't come from iCloud Drive, nothing can be mended, and no sync reads the book to try: every
+    /// sync read all of it.
+    func testAPackageIsNotReadBeforeTheVersionToMendItByIsHere() async throws {
+        let world = try await makeWorld(), book = world.second.appendingPathComponent(Name.book)
+        try damagePointer(in: world.second)
+        // Reading it would fail first.
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: book.path)
+        world.drive.setNotDownloaded(world.manifest)
+        do {
+            try await world.fetch.mendPointer(in: world.second, of: bookID, newest: world.manifest)
+            XCTFail("mended by nothing")
+        } catch { XCTAssertEqual(error as? SyncProblem, .notDownloaded(device: bookID.uuidString.lowercased())) }
+        XCTAssertTrue(StoreFetch.isPointerDamaged(in: world.second))
+    }
+
     /// The book's files were freed, or never downloaded, and its pointer is damaged. The book is In Cloud again, and a
     /// download brings it.
     func testABookThatIsNotHereIsInTheCloudAgainAfterADamagedPointer() async throws {
