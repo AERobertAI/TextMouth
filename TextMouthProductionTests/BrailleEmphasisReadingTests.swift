@@ -189,7 +189,7 @@ final class BrailleEmphasisReadingTests: XCTestCase {
             (",? is .8 coat4", #"This is *his* coat\."#),
             (".,2 .c>e;l6", #"*Be careful*\!"#),
             (".96.t[n", #"\.into town"#),
-            (",give x 6..hm1 n 6.me6", #"Give it to *him\, not to µe*\!"#),
+            (",give x 6..hm1 n 6.me6", #"Give it to *him\, not to me*\!"#),
             (",0.default", #"By *default*"#),
             (".,0.,george6", #"*By George*\!"#),
             // Joined "To err" makes "human" the fourth word (II §10b).
@@ -274,6 +274,18 @@ final class BrailleEmphasisReadingTests: XCTestCase {
             ("_..one _..two three", "one two three"),
             ("_....one two three four _..five._.1 six", "one two three four five, six"),
         ], ebaeUncontracted)
+    }
+
+    /// EBAE XIII §41c lets a sign follow any of the three joined words.
+    /// It can mark "me" or "my" there, including at the end of a passage.
+    func testItalicMWordAfterToIntoOrBy() throws {
+        try assertReads([
+            ("give x 6.me", "give it to *me*"), ("96.my coat", "into *my* coat"),
+            ("0.my side", "by *my* side"), ("..give x 6.me n[", "*give it to me* now"),
+        ], ebaeContracted)
+        try readingByLiblouis(alone: true) {
+            try assertReadsWords([(",give x 6..hm1 n 6.me6", "Give it to him, not to µe!")], ebaeContracted)
+        }
     }
 
     /// Contracted EBAE joins words that print spaces apart. "into" joined

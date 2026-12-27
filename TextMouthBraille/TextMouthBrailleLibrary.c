@@ -1286,7 +1286,7 @@ italic_word_end(const widechar *cells, int start, int end) {
  * reads as emphasis, as it cannot be told from it.
  */
 static int
-is_sign_before_m_word(const widechar *cells, int sign, int next, int end) {
+is_sign_before_m_word(const widechar *cells, int sign, int next, int end, int contracted) {
 	int start = sign;
 	if (cells[next] != CELL_134 || next + 1 >= end || is_closing_mark(cells[next + 1])) return 0;
 	/* liblouis writes "µ" before a unit's letter with the letter sign ⠰ (µm
@@ -1304,8 +1304,11 @@ is_sign_before_m_word(const widechar *cells, int sign, int next, int end) {
 	   and a slash within a possible unit, as in "km/µs". */
 	while (start > 0 && cells[start - 1] != CELL_BLANK &&
 			!(start >= 2 && cells[start - 2] == CELL_36 && cells[start - 1] == CELL_36)) start--;
-	for (int k = start; k < sign; k++)
-		if (!is_leading_mark(cells[k]) && cells[k] != CELL_6) return 0;
+	/* A joined "to", "into" or "by" can precede the sign of a
+	   separate word (EBAE XIII §41c), as in "give it to me". */
+	int k = start;
+	while (k < sign && (is_leading_mark(cells[k]) || cells[k] == CELL_6)) k++;
+	if (k < sign && (!contracted || joined_word(cells, k, end) != sign - k)) return 0;
 	/* The preceding number still argues for a unit, even at a dash. */
 	int before;
 	int first = word_before(cells, start, &before);
@@ -1416,7 +1419,7 @@ ebae_signs_at(const table_emphasis *emphasis, const widechar *cells, int i, int 
 		int word = sign == EBAE_ITALIC_WORD && emphasis->rules == RULES_AMERICAN &&
 				(!(open & italic) || closes) && is_italic_word(cells, i, end, emphasis->contracted, closes);
 		int m_word = (emphasis->contracted || emphasis->rules == RULES_AMERICAN) &&
-				is_sign_before_m_word(cells, i, next, end);
+				is_sign_before_m_word(cells, i, next, end, emphasis->contracted);
 		/* Leave these signs out of the safety net's reading too. */
 		if (word || m_word) {
 			found.certain = 1;
