@@ -51,22 +51,29 @@ final class PhoneFolderVocabularyTests: XCTestCase {
         XCTAssertTrue(mac.contains("Button(CommonWording.rename) {"))
     }
 
+    /// Each control uses the first word for Move Contents and the second for Move Folder.
+    private func assertDestinationControls(_ mac: String) {
+        XCTAssertTrue(mac.contains("private typealias Wording = LibrarySheetWording"))
+        XCTAssertTrue(mac.contains("Text(contentsOnly ? Wording.moveContentsTitle(folder.name) : Wording.moveTitle(folderName: folder.name))"))
+        XCTAssertTrue(mac.contains("Picker(contentsOnly ? Wording.moveContentsTo : Wording.newParentFolder, selection: $destination)"))
+        XCTAssertTrue(mac.contains(".accessibilityLabel(contentsOnly ? Wording.destinationForContents : Wording.destinationParentFolder)"))
+        XCTAssertTrue(mac.contains("SheetWorkIndicator(label: contentsOnly ? Wording.movingTheFoldersContents : Wording.movingTheFolder)"))
+        XCTAssertTrue(mac.contains("Button(contentsOnly ? Wording.moveContentsAndDelete : Wording.move) {"))
+    }
+
     /// Move Folder's words are the Mac's `MoveFolderToParentSheet`'s, its
     /// heading naming the folder as the Mac's does.
     func testMoveFolderSaysWhatTheMacsSheetSays() throws {
         let mac = try Self.source(Self.sheetsPath)
+        assertDestinationControls(mac)
+        XCTAssertTrue(mac.contains("contentsOnly: false, onConfirm: onMove, onCancel: onCancel"))
 
-        XCTAssertTrue(mac.contains("Text(LibrarySheetWording.moveTitle(folderName: folder.name))"))
         XCTAssertEqual(LibrarySheetWording.moveTitle(folderName: "Fiction"), "Move \"Fiction\"")
         XCTAssertEqual(PhoneFolderVocabulary.moveFolderTitle(folderName: "Fiction"), LibrarySheetWording.moveTitle(folderName: "Fiction"))
-        assertWord(PhoneFolderVocabulary.newParentFolder, LibrarySheetWording.newParentFolder, shownIn: mac,
-                   as: "Picker(LibrarySheetWording.newParentFolder, selection: $selectedParent)")
-        assertWord(PhoneFolderVocabulary.destinationParentFolder, LibrarySheetWording.destinationParentFolder, shownIn: mac,
-                   as: ".accessibilityLabel(LibrarySheetWording.destinationParentFolder)")
-        assertWord(PhoneFolderVocabulary.movingFolder, LibrarySheetWording.movingTheFolder, shownIn: mac,
-                   as: "SheetWorkIndicator(label: LibrarySheetWording.movingTheFolder)")
-        assertWord(PhoneFolderVocabulary.move, LibrarySheetWording.move, shownIn: mac,
-                   as: "Button(LibrarySheetWording.move) {")
+        XCTAssertEqual(PhoneFolderVocabulary.newParentFolder, LibrarySheetWording.newParentFolder)
+        XCTAssertEqual(PhoneFolderVocabulary.destinationParentFolder, LibrarySheetWording.destinationParentFolder)
+        XCTAssertEqual(PhoneFolderVocabulary.movingFolder, LibrarySheetWording.movingTheFolder)
+        XCTAssertEqual(PhoneFolderVocabulary.move, LibrarySheetWording.move)
     }
 
     /// Move to Folder's words are the Mac's `MoveFolderSheet`'s: its heading
@@ -122,11 +129,12 @@ final class PhoneFolderVocabularyTests: XCTestCase {
     /// `DeleteFolderMoveContentsSheet`'s, each naming the folder as the Mac's do.
     func testMoveContentsSaysWhatTheMacsSheetSays() throws {
         let mac = try Self.source(Self.sheetsPath)
+        assertDestinationControls(mac)
+        XCTAssertTrue(mac.contains("contentsOnly: true, onConfirm: onConfirm, onCancel: onCancel"))
 
-        XCTAssertTrue(mac.contains("Text(LibrarySheetWording.moveContentsTitle(folder.name))"))
         XCTAssertEqual(PhoneFolderVocabulary.moveContentsTitle(folderName: "Fiction"), LibrarySheetWording.moveContentsTitle("Fiction"))
         XCTAssertEqual(LibrarySheetWording.moveContentsTitle("Fiction"), "Move Contents of \"Fiction\"")
-        XCTAssertTrue(mac.contains("Text(LibrarySheetWording.moveContentsExplanation(folder.name))"))
+        XCTAssertTrue(mac.contains("Text(Wording.moveContentsExplanation(folder.name))"))
         XCTAssertEqual(
             PhoneFolderVocabulary.moveContentsExplanation(folderName: "Fiction"),
             LibrarySheetWording.moveContentsExplanation("Fiction")
@@ -135,14 +143,10 @@ final class PhoneFolderVocabularyTests: XCTestCase {
             LibrarySheetWording.moveContentsExplanation("Fiction"),
             "Choose where to move the books and subfolders before deleting \"Fiction\"."
         )
-        assertWord(PhoneFolderVocabulary.moveContentsTo, LibrarySheetWording.moveContentsTo, shownIn: mac,
-                   as: "Picker(LibrarySheetWording.moveContentsTo, selection: $selectedDestination)")
-        assertWord(PhoneFolderVocabulary.destinationForContents, LibrarySheetWording.destinationForContents, shownIn: mac,
-                   as: ".accessibilityLabel(LibrarySheetWording.destinationForContents)")
-        assertWord(PhoneFolderVocabulary.movingContents, LibrarySheetWording.movingTheFoldersContents, shownIn: mac,
-                   as: "SheetWorkIndicator(label: LibrarySheetWording.movingTheFoldersContents)")
-        assertWord(PhoneFolderVocabulary.moveContentsAndDelete, LibrarySheetWording.moveContentsAndDelete, shownIn: mac,
-                   as: "Button(LibrarySheetWording.moveContentsAndDelete) {")
+        XCTAssertEqual(PhoneFolderVocabulary.moveContentsTo, LibrarySheetWording.moveContentsTo)
+        XCTAssertEqual(PhoneFolderVocabulary.destinationForContents, LibrarySheetWording.destinationForContents)
+        XCTAssertEqual(PhoneFolderVocabulary.movingContents, LibrarySheetWording.movingTheFoldersContents)
+        XCTAssertEqual(PhoneFolderVocabulary.moveContentsAndDelete, LibrarySheetWording.moveContentsAndDelete)
     }
 
     /// The text of the source file at `path` in the app's source folder.

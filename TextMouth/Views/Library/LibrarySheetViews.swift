@@ -1346,7 +1346,7 @@ struct RenameFolderSheet: View {
     }
 }
 
-// MARK: - Move Folder to Parent Sheet
+// MARK: - Folder destinations
 
 /// Sheet for moving a folder to a new parent folder
 struct MoveFolderToParentSheet: View {
@@ -1359,60 +1359,12 @@ struct MoveFolderToParentSheet: View {
     let onMove: @MainActor (String) async -> OperationOutcome
     let onCancel: () -> Void
 
-    @State private var selectedParent = ""
-    /// Why the last Move failed, until the user picks another parent.
-    @State private var failureMessage: String?
-    /// Whether the folder is moving now.
-    @State private var isWorking = false
-
     var body: some View {
-        VStack(spacing: 16) {
-            Text(LibrarySheetWording.moveTitle(folderName: folder.name))
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
-
-            Picker(LibrarySheetWording.newParentFolder, selection: $selectedParent) {
-                ForEach(LibraryFolderOption.destinations(in: library, moving: folder.fullPath, contentsOnly: false), id: \.path) { option in
-                    Text(option.label).tag(option.path)
-                }
-            }
-            .accessibilityLabel(LibrarySheetWording.destinationParentFolder)
-            .disabled(isWorking)
-
-            OperationFailureNotice(message: failureMessage)
-
-            if isWorking {
-                SheetWorkIndicator(label: LibrarySheetWording.movingTheFolder)
-            }
-
-            HStack {
-                Button(CommonWording.cancel, action: onCancel)
-                    .keyboardShortcut(.escape, modifiers: [])
-                Spacer()
-                Button(LibrarySheetWording.move) {
-                    OperationFailureNotice.run(
-                        { await onMove(selectedParent) },
-                        isWorking: $isWorking,
-                        failureMessage: $failureMessage
-                    )
-                }
-                .keyboardShortcut(.return, modifiers: [])
-                .disabled(selectedParent == folder.parentPath)
-            }
-            .disabled(isWorking)
-        }
-        .padding()
-        .frame(width: 400)
-        .navigationTitle(LibrarySheetWording.moveFolderNavigationTitle(folder.name))
-        .clearingFailure($failureMessage, whenChanged: selectedParent)
-        .interactiveDismissDisabled(isWorking)
-        .onAppear {
-            selectedParent = folder.parentPath
-        }
+        FolderDestinationSheet(
+            folder: folder, library: library, contentsOnly: false, onConfirm: onMove, onCancel: onCancel
+        )
     }
 }
-
-// MARK: - Delete Folder Move Contents Sheet
 
 /// Sheet for choosing where to move folder contents when deleting a folder
 struct DeleteFolderMoveContentsSheet: View {
@@ -1425,59 +1377,77 @@ struct DeleteFolderMoveContentsSheet: View {
     let onConfirm: @MainActor (String) async -> OperationOutcome
     let onCancel: () -> Void
 
-    @State private var selectedDestination = ""
-    /// Why the last attempt failed, until the user picks another destination.
+    var body: some View {
+        FolderDestinationSheet(
+            folder: folder, library: library, contentsOnly: true, onConfirm: onConfirm, onCancel: onCancel
+        )
+    }
+}
+
+/// Both commands start at the current parent and keep the choice after
+/// an error. Only Move Contents can move there and remove the old folder.
+private struct FolderDestinationSheet: View {
+    private typealias Wording = LibrarySheetWording
+
+    let folder: BookFolder
+    let library: Library
+    let contentsOnly: Bool
+    let onConfirm: @MainActor (String) async -> OperationOutcome
+    let onCancel: () -> Void
+
+    @State private var destination = ""
     @State private var failureMessage: String?
-    /// Whether the contents are moving now.
     @State private var isWorking = false
 
     var body: some View {
+        let choices = LibraryFolderOption.destinations(in: library, moving: folder.fullPath, contentsOnly: contentsOnly)
         VStack(spacing: 16) {
-            Text(LibrarySheetWording.moveContentsTitle(folder.name))
+            Text(contentsOnly ? Wording.moveContentsTitle(folder.name) : Wording.moveTitle(folderName: folder.name))
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
 
-            Text(LibrarySheetWording.moveContentsExplanation(folder.name))
-                .font(.callout)
-                .foregroundColor(.secondary)
+            if contentsOnly {
+                Text(Wording.moveContentsExplanation(folder.name))
+                    .font(.callout)
+                    .foregroundColor(.secondary)
+            }
 
-            Picker(LibrarySheetWording.moveContentsTo, selection: $selectedDestination) {
-                ForEach(LibraryFolderOption.destinations(in: library, moving: folder.fullPath, contentsOnly: true), id: \.path) { option in
+            Picker(contentsOnly ? Wording.moveContentsTo : Wording.newParentFolder, selection: $destination) {
+                ForEach(choices, id: \.path) { option in
                     Text(option.label).tag(option.path)
                 }
             }
-            .accessibilityLabel(LibrarySheetWording.destinationForContents)
+            .accessibilityLabel(contentsOnly ? Wording.destinationForContents : Wording.destinationParentFolder)
             .disabled(isWorking)
 
             OperationFailureNotice(message: failureMessage)
 
             if isWorking {
-                SheetWorkIndicator(label: LibrarySheetWording.movingTheFoldersContents)
+                SheetWorkIndicator(label: contentsOnly ? Wording.movingTheFoldersContents : Wording.movingTheFolder)
             }
 
             HStack {
                 Button(CommonWording.cancel, action: onCancel)
                     .keyboardShortcut(.escape, modifiers: [])
                 Spacer()
-                Button(LibrarySheetWording.moveContentsAndDelete) {
+                Button(contentsOnly ? Wording.moveContentsAndDelete : Wording.move) {
                     OperationFailureNotice.run(
-                        { await onConfirm(selectedDestination) },
+                        { await onConfirm(destination) },
                         isWorking: $isWorking,
                         failureMessage: $failureMessage
                     )
                 }
                 .keyboardShortcut(.return, modifiers: [])
+                .disabled(!contentsOnly && destination == folder.parentPath)
             }
             .disabled(isWorking)
         }
         .padding()
-        .frame(width: 450)
-        .navigationTitle(LibrarySheetWording.moveContentsNavigationTitle(folder.name))
-        .clearingFailure($failureMessage, whenChanged: selectedDestination)
+        .frame(width: contentsOnly ? 450 : 400)
+        .navigationTitle(contentsOnly ? Wording.moveContentsNavigationTitle(folder.name)
+                                      : Wording.moveFolderNavigationTitle(folder.name))
+        .clearingFailure($failureMessage, whenChanged: destination)
         .interactiveDismissDisabled(isWorking)
-        .onAppear {
-            // Default to the parent of the folder being deleted
-            selectedDestination = folder.parentPath
-        }
+        .onAppear { destination = folder.parentPath }
     }
 }
