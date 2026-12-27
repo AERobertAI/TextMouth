@@ -126,7 +126,7 @@ The page marks a paragraph only while the book rests, since a mark that went wit
   The book is never played, so the test makes no sound, and its mark, set before VoiceOver is turned on, never changes.
   VoiceOver moves forward from the reader's top, at most 50 moves, until the last paragraph, and every move's words are a `VOPROBE formatted-structure` line.
   The test asserts only that VoiceOver reached every part and the end; the words are for a person to read.
-  What the run on GitHub (48226300051) heard is in [the page](../architecture/formatted-text.md#what-voiceover-says-in-the-structure), and the run came before the checklist's box lost its name, so the next run should hear each item once.
+  What the run on GitHub (52087074811) heard is in [the page](../architecture/formatted-text.md#what-voiceover-says-in-the-structure).
   The service has no rotor, so VoiceOver's list and table commands are not tried.
 - `testADoubleTapOnALinkAsksUnderVoiceOver` (the links test): the book is one Markdown file with one web link, "the harbour site", to example.com.
   VoiceOver moves forward to the link, at most 30 moves, and a double tap on the link asks the question; VoiceOver moves to Cancel, and a double tap on Cancel closes it.

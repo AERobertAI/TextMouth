@@ -68,7 +68,7 @@ Limits today:
   Control-Tab pressed twice during a load goes in, and then out again.
 
 ## What the formatted text shows of the book's structure
-<!-- id: reader-formatted-text-structure; keys: lists, numbered list, tables, header cells, checklist, emphasis, quotation, code; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Services/FormattedText/FormattedChapterStructure.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift; status: incomplete; issues: FU45 -->
+<!-- id: reader-formatted-text-structure; keys: lists, numbered list, tables, header cells, checklist, emphasis, quotation, code; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Services/FormattedText/FormattedChapterStructure.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift -->
 
 Formatted text shows how the chapter is laid out as well as its paragraphs, headings, and page breaks.
 The words are the same as in Plain Text, and so are the speech and the highlight that follows it.
@@ -95,8 +95,8 @@ The words are the same as in Plain Text, and so are the speech and the highlight
 - VoiceOver on a Mac has not been heard on a list, a table, or a checklist, and VoiceOver's own commands for lists and tables have not been tried.
   The words VoiceOver said on the iPhone's simulator are in [The reader on the iPhone](reader-on-iphone.md#the-formatted-texts-structure).
 
-Limits today (FU45):
-- On the iPhone, VoiceOver says "Row header Column header" as well as its name on a table's first cell, the one in the first row and column, which is how the system's web engine reads that cell.
+Limits today:
+- On the iPhone, VoiceOver says "Row header Column header" as well as its name on a table's first cell, the one in the first row and column.
   No other cell has extra words, and it is not known what a Mac's VoiceOver says.
 
 ## Formatted text: following the speech
