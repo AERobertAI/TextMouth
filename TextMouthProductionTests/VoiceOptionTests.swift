@@ -21,6 +21,19 @@ final class VoiceOptionTests: XCTestCase {
     /// The three, in the order they are listed.
     private var voices: [VoiceOption] { [samantha, daniel, thomas] }
 
+    /// The Mac offers a Personal Voice, and the iPhone neither the voice nor
+    /// its language, since the app can't speak with one there.
+    func testAPersonalVoiceIsOfferedOnlyOnTheMac() {
+        let personal = VoiceOption(
+            identifier: "com.apple.speech.personalvoice.Ottilie", name: "Ottilie", qualityLabel: "Premium",
+            language: "de-DE", isPersonalVoice: true
+        )
+        let installed = voices + [personal]
+        XCTAssertEqual(installed.offered(onPhone: false), installed)
+        XCTAssertEqual(installed.offered(onPhone: true), voices)
+        XCTAssertEqual(installed.offered(onPhone: true).languageCodes, ["en", "fr"])
+    }
+
     /// The Language choices are "All", then each language once, by its name.
     func testTheLanguageChoicesStartWithAll() {
         let choices = voices.languageChoices { "Language \($0)" }

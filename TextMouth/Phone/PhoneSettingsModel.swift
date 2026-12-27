@@ -780,11 +780,11 @@ struct PhoneSettingsVoiceOffer {
         installed: [VoiceOption],
         hasListed: Bool
     ) {
-        let usableForLanguage = forLanguage.filter { !$0.isPersonalVoice }
+        let usableForLanguage = forLanguage.offered(onPhone: true)
         // A language with no voices of its own still offers the other
         // languages' voices. Saying none are installed would be false, and a
         // sheet with nothing in it would be a dead end.
-        let offered = usableForLanguage.isEmpty ? installed.filter { !$0.isPersonalVoice } : usableForLanguage
+        let offered = usableForLanguage.isEmpty ? installed.offered(onPhone: true) : usableForLanguage
         let hasNothingToOffer = hasListed && offered.isEmpty
 
         choices = offered.map { PhoneChoice(id: $0.identifier, label: $0.choiceLabel) }

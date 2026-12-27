@@ -48,15 +48,20 @@ extension VoiceOption {
         )
     }
 
-    /// The voices of `catalog` that can be chosen: on the iPhone no Personal
-    /// Voice, which the app can't speak with there.
+    /// The voices of `catalog` that can be chosen on this device.
     @MainActor
     static func offered(by catalog: VoiceCatalog) -> [VoiceOption] {
-        catalog.voices.map(VoiceOption.init).filter { !ThisDevice.isPhone || !$0.isPersonalVoice }
+        catalog.voices.map(VoiceOption.init).offered(onPhone: ThisDevice.isPhone)
     }
 }
 
 extension [VoiceOption] {
+    /// Those of these voices that can be chosen: on the iPhone no Personal
+    /// Voice, which the app can't speak with there.
+    func offered(onPhone: Bool) -> [VoiceOption] {
+        onPhone ? filter { !$0.isPersonalVoice } : self
+    }
+
     /// The languages of these voices, as two-letter codes, sorted.
     var languageCodes: [String] {
         Set(map(\.languageCode)).sortedStably()
