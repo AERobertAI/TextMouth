@@ -3,7 +3,7 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
 
-/// The lines for a book's series and narrator in Book Information
+/// The lines for a book's series and narrator in Book Settings
 /// (`BookDetailsFields`; FR110, FR114): which sheet has which, where
 /// VoiceOver meets them and what it says for them, and what Save keeps.
 @MainActor

@@ -2,7 +2,7 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
 
-/// Book Information and Speak Info name a braille book's code (FMT21): the
+/// Book Settings and Speak Info name a braille book's code (FMT21): the
 /// description of the table the book was imported with, such as "Unified
 /// English Braille, contracted (Grade 2)". Both say it from the one
 /// expression, `Book.brailleCodeDescription`; a book that is not braille
@@ -67,9 +67,9 @@ final class BrailleBookInfoTests: XCTestCase {
         XCTAssertNil(stray.brailleCodeDescription)
     }
 
-    // MARK: - Book Information's Row
+    // MARK: - Book Settings' Row
 
-    /// The words of Book Information's "Braille Code" row, which the sheet
+    /// The words of Book Settings' "Braille Code" row, which the sheet
     /// draws from `bookInfoBrailleCodeRow`: its label and the code for a
     /// braille book (the default table's when it has none of its own), and no
     /// row for an EPUB. This needs no hosted sheet, whose texts SwiftUI does

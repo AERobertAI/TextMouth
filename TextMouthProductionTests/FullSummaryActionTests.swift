@@ -8,7 +8,7 @@ import XCTest
 /// Shift-Command-I twice (I twice until October 17), named as the user
 /// chose on October 7 (question 9), listed under Information after their
 /// brief summaries, each posting its own
-/// notification, with Where Am I? and Book Info keeping their
+/// notification, with Where Am I? and Book Settings keeping their
 /// keys; the rule every press of a summary follows; and their menu items
 /// (question 8) and Shortcuts tab rows.
 @MainActor
@@ -48,7 +48,7 @@ final class FullSummaryActionTests: XCTestCase {
 
     /// Their keys are W twice and Shift-Command-I twice, said, shown, and
     /// written in config.json with the word "twice"; Where Am I? keeps W,
-    /// Speak Info has Shift-Command-I, and Book Info keeps Command-I.
+    /// Speak Info has Shift-Command-I, and Book Settings keeps Command-I.
     func testTheirKeysAreWTwiceAndShiftCommandITwice() {
         let defaults = ShortcutAction.defaultBindings
 

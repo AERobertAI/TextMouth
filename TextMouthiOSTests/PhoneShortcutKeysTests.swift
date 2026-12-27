@@ -176,7 +176,7 @@ final class PhoneShortcutKeysTests: XCTestCase {
     // MARK: - Which Key Runs a Command
 
     /// On every kind of row, each key the row takes is named by the command
-    /// it runs there: Book Info's, by Feed Info on a feed and by Speak Full
+    /// it runs there: Book Settings', by Feed Settings on a feed and by Speak Full
     /// Info on a folder. So no name promises what its key does not do.
     func testARowsCommandNamesTheKeyThatRunsItThere() {
         let feedFolder = UUID()
@@ -471,11 +471,11 @@ final class PhoneShortcutKeysTests: XCTestCase {
         library.cancelProgress = { nil }
         XCTAssertEqual(library.fixedKeys.map { "\($0.name): \($0.key.accessibleDisplayString)" }, [
             "Settings: Command + Comma", "Cancel Import: Command + Period", "Cancel Audio Conversion: Command + Period",
-            "Search Library: Stop: Command + Period", "Book Information: Save: Command + Return",
+            "Search Library: Stop: Command + Period", "Edit Details: Save: Command + Return",
         ])
         XCTAssertTrue(library.fixedKeys.allSatisfy { $0.key.keyboardShortcut != nil })
 
-        XCTAssertEqual(screen(.reader, PhoneShortcuts.reader).fixedKeys.map(\.name), ["Book Information: Save"])
+        XCTAssertEqual(screen(.reader, PhoneShortcuts.reader).fixedKeys.map(\.name), ["Edit Details: Save"])
         XCTAssertEqual(screen(.recording, PhoneShortcuts.recording).fixedKeys.map(\.name), [])
     }
 

@@ -552,7 +552,7 @@ final class EPUBMetadataWritebackTests: XCTestCase {
     }
 
     /// The metadata an editor opens with for `book`: the file's, with the
-    /// book's own edits laid over it, as Book Info reads it.
+    /// book's own edits laid over it, as Book Settings reads it.
     private func openedMetadata(of book: Book) throws -> EPUBMetadata {
         book.mergingEditableEPUBMetadata(try EPUBParser.readMetadata(url: book.bookFileURL))
     }

@@ -215,16 +215,17 @@ final class PhoneAnnouncerTests: XCTestCase {
     }
 }
 
-/// `PhoneReaderSheet`: the nine sheets, each its own.
+/// `PhoneReaderSheet`: the eight sheets, each its own.
 final class PhoneReaderSheetTests: XCTestCase {
-    /// Nine sheets, each with an identity of its own.
+    /// Eight sheets, each with an identity of its own.
     func testEachSheetIsItsOwn() {
-        XCTAssertEqual(PhoneReaderSheet.allCases.count, 9)
-        XCTAssertEqual(Set(PhoneReaderSheet.allCases.map(\.id)).count, 9)
+        XCTAssertEqual(PhoneReaderSheet.allCases.count, 8)
+        XCTAssertEqual(Set(PhoneReaderSheet.allCases.map(\.id)).count, 8)
     }
 
     /// A sheet's own key closes it and another's takes its place (FU89), but
-    /// no key closes Book Info over unsaved edits, or an export under way.
+    /// no key closes Book Settings, over which details may be half edited, or an
+    /// export under way.
     func testAKeyClosesOrReplacesASheetThatHoldsNoWork() {
         for sheet in PhoneReaderSheet.allCases {
             for asked in PhoneReaderSheet.allCases {

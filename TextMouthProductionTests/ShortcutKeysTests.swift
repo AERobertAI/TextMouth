@@ -288,7 +288,7 @@ final class ShortcutKeysTests: XCTestCase {
             let items = ShownMenuKeys.contextMenuItems(in: hosting)
             XCTAssertEqual(items.filter { $0.hasSuffix("]") || $0.hasSuffix(")") }, [
                 "Open (Return)",
-                "Book Info [⌘I]",
+                "Book Settings [⌘I]",
                 "Move to Folder... [⇧⌘M]",
                 "Add to Reading List [⌃⌘R]",
                 "Move Up (Shift + Command + Up Arrow)",
@@ -352,7 +352,7 @@ final class ShortcutKeysTests: XCTestCase {
 
     /// Each of a row's commands is told the action whose keys run it on the
     /// selected row: the two moves, the reading list's two commands, Feed
-    /// Info…, which Book Info's key opens on a feed, and a feed item's Open,
+    /// Info…, which Book Settings' key opens on a feed, and a feed item's Open,
     /// Move to Library…, and, on its book's row, Delete Download, which is
     /// what Remove from Library does there. Every other command has none.
     func testEachRowCommandKnowsTheActionThatRunsIt() {

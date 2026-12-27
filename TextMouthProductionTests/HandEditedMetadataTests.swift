@@ -453,7 +453,7 @@ final class HandEditedMetadataTests: XCTestCase {
         XCTAssertEqual(reader.audioMetadata?.details.narrator, "Ute Halvorsen")
     }
 
-    // MARK: - What Book Info Says
+    // MARK: - What Book Settings Says
 
     /// A field the user edited by hand is labeled so, "Book title, edited
     /// by hand", in the EPUB and audio editors and the simple sheet alike;
@@ -468,10 +468,10 @@ final class HandEditedMetadataTests: XCTestCase {
         XCTAssertEqual(MetadataEditorWording.fieldLabel("Book title", for: .title, in: []), "Book title")
     }
 
-    /// The reader's Book Info for an audiobook, opened again after its
+    /// The reader's Book Settings for an audiobook, opened again after its
     /// audio editor saved a new title, labels the title field "Book title,
     /// edited by hand" and the artist field "Artist or author" alone, as
-    /// the Library window's Book Info would: the reader's copy of the book
+    /// the Library window's Book Settings would: the reader's copy of the book
     /// holds the record its save made.
     @MainActor
     func testTheReadersAudioEditorOpenedAgainSaysWhatItsSaveEditedByHand() throws {
@@ -492,7 +492,7 @@ final class HandEditedMetadataTests: XCTestCase {
         XCTAssertTrue(labels.contains("Artist or author"), "\(labels)")
     }
 
-    /// The reader's Book Info for an EPUB, opened again after its metadata
+    /// The reader's Book Settings for an EPUB, opened again after its metadata
     /// editor saved a new author to the library, labels the author field
     /// "Author, edited by hand" and the title field "Book title" alone.
     @MainActor

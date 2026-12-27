@@ -4,7 +4,7 @@ import XCTest
 @testable import TextMouth
 
 /// The "List and download" pop-up menu and its number (FR11, branch C), in
-/// the Feeds tab of Settings and in Feed Info: the words VoiceOver speaks
+/// the Feeds tab of Settings and in Feed Settings: the words VoiceOver speaks
 /// for the menu, its three choices, their hints, and the number; the
 /// sentence VoiceOver hears once a change takes effect, ten seconds after
 /// the last one; and the tab's controls as drawn, which VoiceOver finds by
@@ -31,7 +31,7 @@ final class FeedItemUIPolicyControlsTests: XCTestCase {
         XCTAssertEqual(FeedWording.itemPolicyTitle(FeedItemPolicy(choice: .onlyNewestListed, newestCount: 12), noun: nil), "Only the newest 12 listed")
         XCTAssertEqual(FeedWording.itemPolicyTitle(.standard, noun: nil), "Every item listed, newest 5 downloaded")
 
-        // Feed Info names the feed's own items; a feed of both kinds has
+        // Feed Settings names the feed's own items; a feed of both kinds has
         // items, as Settings does.
         XCTAssertEqual(FeedWording.itemPolicyTitle(.everyListedNewestDownloaded, count: 5, noun: .episode), "Every episode listed, newest 5 downloaded")
         XCTAssertEqual(FeedWording.itemPolicyTitle(.everyListedDownloadsByHand, count: 5, noun: .article), "Every article listed, downloads by hand")
@@ -75,7 +75,7 @@ final class FeedItemUIPolicyControlsTests: XCTestCase {
     }
 
     /// The number is "How many of the newest", spoken with its unit, the
-    /// feed's own noun in Feed Info; it counts for the first and third
+    /// feed's own noun in Feed Settings; it counts for the first and third
     /// choices and not under downloads by hand, where it is dimmed; and
     /// the line under the controls says a change takes effect once it has
     /// stayed unchanged for ten seconds, the engine's own wait.
@@ -109,11 +109,11 @@ final class FeedItemUIPolicyControlsTests: XCTestCase {
         XCTAssertEqual(
             FeedSettingsWording.perFeedNote,
             "A feed can have its own List and download choice and its own days before deleting played downloads, "
-                + "in its Feed Info."
+                + "in its Feed Settings."
         )
     }
 
-    /// Feed Info's "Use the global setting" checkbox names the global
+    /// Feed Settings' "Use the global setting" checkbox names the global
     /// choice as Settings words it.
     func testFeedInfosCheckboxNamesTheGlobalChoice() {
         XCTAssertEqual(
@@ -327,7 +327,7 @@ final class FeedItemUIPolicyControlsTests: XCTestCase {
 
     // MARK: - The User's Feeds
 
-    /// What the user's Feeds settings and two feeds' Feed Info say after
+    /// What the user's Feeds settings and two feeds' Feed Settings say after
     /// this build's first launch, on records shaped like theirs
     /// (`UsersFeeds`; their settings assumed as TextMouth shipped them): the
     /// Feeds tab shows the new default, "Every item listed, newest 5

@@ -674,7 +674,7 @@ final class PhoneReaderControlsTests: XCTestCase {
 
     /// Export this book is the Mac's toolbar button: its spoken label, its drawn
     /// title "Export", and its hint, a button with no value and no actions; it
-    /// follows Book Info and comes before the skips.
+    /// follows Book Settings and comes before the skips.
     func testExportThisBook() {
         let export = describe(.export, in: state())
         XCTAssertEqual(export.label, "Export this book")

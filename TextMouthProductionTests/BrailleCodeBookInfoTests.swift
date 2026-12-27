@@ -4,7 +4,7 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
 
-/// Book Information's Braille Code pop-up (FMT21), which follows the Braille
+/// Book Settings' Braille Code pop-up (FMT21), which follows the Braille
 /// File Characters pop-up (`BrailleFileCodeBookInfoTests`) and the Text
 /// Encoding pop-up (`TextEncodingPopUpTests`) and shares their view, their
 /// alert, and their checks: its items, with the book's table selected; a new
@@ -94,7 +94,7 @@ final class BrailleCodeBookInfoTests: CloudMaintenanceTestCase {
         XCTAssertEqual(model.suggestion, BrailleCodeWording.suggestsEnglishBrailleAmericanEdition)
         XCTAssertEqual(
             BrailleCodeWording.suggestsEnglishBrailleAmericanEdition,
-            "This braille looks like English Braille, American Edition. Choose its Braille Code in Book Information.")
+            "This braille looks like English Braille, American Edition. Choose its Braille Code in Book Settings.")
         XCTAssertEqual(model.selection, .table(Self.grade2), "the table is never changed by itself")
     }
 

@@ -4,7 +4,7 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
 
-/// Book Information's Text Encoding pop-up (encodingchoice), as the sheet
+/// Book Settings' Text Encoding pop-up (encodingchoice), as the sheet
 /// draws it and VoiceOver meets it: its items, with the encoding the book is
 /// read in now selected; a new option asked about first, Cancel leaving the
 /// pop-up as it was, and Read Again reading the book again; a refusal shown

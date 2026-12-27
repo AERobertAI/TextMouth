@@ -12,11 +12,10 @@ import Foundation
 /// (`isReadingAgain`); and the one refusal the sheet shows, that of the row
 /// used last (`failureMessage`).
 ///
-/// One model for both sheets, so the Mac's `LibraryBookInfoSheet` and the
-/// iPhone's `PhoneBookInfoSheet` show the same rows for the same books and
-/// take every later change together. Each sheet draws the rows its own way:
-/// the Mac as pop-up buttons (`BookRereadPopUp`), the iPhone as rows that
-/// open a list of choices (`PhoneBookRereadRow`).
+/// One model for both apps, so Book Settings shows the same rows for the same
+/// books on each and takes every later change together. Each app draws the
+/// rows its own way: the Mac as pop-up buttons (`BookRereadPopUp`), the iPhone
+/// as rows that open a list of choices (`PhoneBookRereadRow`).
 ///
 /// The three models are made for every book, cheaply, whatever rows it has:
 /// nothing is read until `load()`, which reads only for the rows shown.

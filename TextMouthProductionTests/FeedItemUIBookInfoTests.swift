@@ -59,7 +59,7 @@ final class FeedItemUIBookInfoTests: XCTestCase {
             BookInfoDetail(label: "Duration", value: "1:04:00", spokenValue: "1 hour, 4 minutes"),
             BookInfoDetail(label: "Format", value: "MP3"),
             BookInfoDetail(label: "Added", value: FeedWording.itemDate(Self.added)),
-            BookInfoDetail(label: "Last opened", value: FeedWording.itemDate(Self.opened)),
+            BookInfoDetail(label: "Last Opened", value: FeedWording.itemDate(Self.opened)),
         ])
 
         episode.audioDuration = nil
@@ -82,7 +82,7 @@ final class FeedItemUIBookInfoTests: XCTestCase {
             BookInfoDetail(label: "Feed", value: "City Notes"),
             BookInfoDetail(label: "Format", value: "HTML"),
             BookInfoDetail(label: "Added", value: FeedWording.itemDate(Self.added)),
-            BookInfoDetail(label: "Word count", value: 1_240.interfaceFormatted()),
+            BookInfoDetail(label: "Word Count", value: 1_240.interfaceFormatted()),
         ])
     }
 
@@ -113,7 +113,7 @@ final class FeedItemUIBookInfoTests: XCTestCase {
             duration: "1:04:00", fileFormat: "MP3"
         )
         let english: Set = ["Title", "Artist", "Feed", "Album", "Genre", "Year", "Duration", "Format", "Author", "Added",
-                            "Word count", "Last opened"]
+                            "Word Count", "Last Opened"]
 
         let labels = InterfaceLanguage.$scopedLanguage.withValue("es") {
             (BookSettingsLayout(of: episode, info: .audio(metadata, isCloudOnly: false), feedTitle: "Finish It!").facts

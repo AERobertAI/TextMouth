@@ -2,7 +2,7 @@ import SwiftUI
 import XCTest
 @testable import TextMouth
 
-/// Feed Info's three listening controls (FR19): what happens when an
+/// Feed Settings' three listening controls (FR19): what happens when an
 /// episode ends, skipping the finished ones, and downloading the next one
 /// before the playing one ends. The model's properties read the feed's
 /// options and save through the engine, which stores nothing for the
@@ -52,7 +52,7 @@ final class FeedListeningOptionsSheetTests: XCTestCase {
         return Subscribed(world: world, feed: feed)
     }
 
-    /// Feed Info's model for the subscribed feed, reading the global "When
+    /// Feed Settings' model for the subscribed feed, reading the global "When
     /// book ends" from `defaults`.
     private func makeModel(_ subscribed: Subscribed, defaults: UserDefaults) -> FeedInfoModel {
         FeedInfoModel(
@@ -179,12 +179,12 @@ final class FeedListeningOptionsSheetTests: XCTestCase {
 
     // MARK: - The Sheet as Drawn
 
-    /// The size Feed Info is hosted at: a little more than its own fixed
+    /// The size Feed Settings is hosted at: a little more than its own fixed
     /// 520 by 600, so no control is clipped out of the window. The sheet
     /// carries a fixed frame of its own, so it cannot outgrow the window.
     private let hostSize = NSSize(width: 560, height: 760)
 
-    /// Feed Info for `subscribed`, with `model`, hosted until its three
+    /// Feed Settings for `subscribed`, with `model`, hosted until its three
     /// pop-up buttons are drawn, then handed to `body` with the hosting view.
     private func withFeedInfo(
         _ model: FeedInfoModel,
@@ -204,27 +204,27 @@ final class FeedListeningOptionsSheetTests: XCTestCase {
         }, body)
     }
 
-    /// The checkbox of Feed Info that is Download the next episode before this
+    /// The checkbox of Feed Settings that is Download the next episode before this
     /// one ends, found by the name VoiceOver speaks for it.
     private func downloadCheckbox(in hosting: NSView) -> ClientButton? {
         feedCheckboxes(in: hosting).first { $0.label == ListeningOptionsWording.predownloadLabel(.episode) }
     }
 
-    /// The pop-up button of Feed Info that is When an episode ends (or an
+    /// The pop-up button of Feed Settings that is When an episode ends (or an
     /// article), found by the name VoiceOver speaks for it.
     private func endPopUp(in hosting: NSView) -> ClientPopUp? {
         let labels = [ListeningOptionsWording.continuationLabel(.episode), ListeningOptionsWording.continuationLabel(.article)]
         return clientPopUps(in: hosting).first { labels.contains($0.label) }
     }
 
-    /// The pop-up button of Feed Info that is Open the next episode (or
+    /// The pop-up button of Feed Settings that is Open the next episode (or
     /// article) in, found by the name VoiceOver speaks for it.
     private func windowPopUp(in hosting: NSView) -> ClientPopUp? {
         let labels = [NextBookWindowWording.label(.episode), NextBookWindowWording.label(.article)]
         return clientPopUps(in: hosting).first { labels.contains($0.label) }
     }
 
-    /// Feed Info draws the new pop-up with its four choices in order, the
+    /// Feed Settings draws the new pop-up with its four choices in order, the
     /// first naming the global setting, and two more checkboxes, both on
     /// and available while the global setting continues to the next episode.
     /// After them stands the switch for the feed's own speed and pitch, off:
@@ -255,7 +255,7 @@ final class FeedListeningOptionsSheetTests: XCTestCase {
         }
     }
 
-    /// Feed Info draws Open the next episode in with its three choices, the
+    /// Feed Settings draws Open the next episode in with its three choices, the
     /// first naming the global one; it is available while the feed's episodes
     /// go on and dimmed, with its hint saying so, while they do not (0.2.5).
     func testTheWindowPopUpIsDimmedWhileEpisodesDoNotGoOn() async throws {

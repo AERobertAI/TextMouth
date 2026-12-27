@@ -129,8 +129,8 @@ enum TranscriptStore {
     ///
     /// The transcript is read on a background queue, as a long book's runs to
     /// tens of megabytes, and never downloaded: one only in iCloud is told as
-    /// such. The Book Settings sheets call it as they appear and show the
-    /// detail once it answers.
+    /// such. Book Settings calls it as it appears and shows the detail once it
+    /// answers.
     static func bookInfoLine(for book: Book) async -> String? {
         guard book.format.isAudio, !book.tmbDirectoryName.isEmpty else { return nil }
         // The package's place is found here, on the caller's actor, so only

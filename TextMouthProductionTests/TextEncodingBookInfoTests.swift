@@ -2,7 +2,7 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
 
-/// Book Information and Speak Info name the encoding a text book's file was
+/// Book Settings and Speak Info name the encoding a text book's file was
 /// guessed to be in (FMT16): "Windows-1251 (Cyrillic), guessed". Both say it
 /// from the one expression, `Book.textEncodingDescription`; a book with no
 /// guess says nothing of an encoding.
@@ -90,9 +90,9 @@ final class TextEncodingBookInfoTests: XCTestCase {
         )
     }
 
-    // MARK: - Book Information's Row
+    // MARK: - Book Settings' Row
 
-    /// Book Information's "Text Encoding" row is a pop-up since the listener
+    /// Book Settings' "Text Encoding" row is a pop-up since the listener
     /// can choose the encoding (encodingchoice): its label, value, and items
     /// are pinned by `TextEncodingPopUpTests`, from a model and the hosted
     /// sheet. Its value for a guessed book is the description Speak Info

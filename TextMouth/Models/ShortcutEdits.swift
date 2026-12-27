@@ -671,7 +671,7 @@ extension ShortcutEdits {
     /// "shift+command+b" with "Next Bookmark", which keeps it; "Show
     /// Bookmarks" goes without it". A key clashing with a different key of
     /// the keeper's, a key equivalent's and its double press, names both:
-    /// "…: "command+o" clashed with "Book Settings"'s "command+o twice", which
+    /// "…: "command+o" clashed with "Book Info"'s "command+o twice", which
     /// keeps it; "Open Book…" goes without it".
     static func log(_ sharedKeys: [SharedKey], source: String, field: String) {
         for shared in sharedKeys {

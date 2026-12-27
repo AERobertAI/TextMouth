@@ -9,11 +9,11 @@ import XCTest
 /// opened with, and its save applies to the book's row as it is by then only
 /// the fields saved with another value (`Book.MetadataEdit`): a field another
 /// window or the launch metadata refresh changed while the editor was open is
-/// neither put back nor marked, and the spaces the Book Info sheet trims are
+/// neither put back nor marked, and the spaces Edit Details trims are
 /// no change. A value nothing knew, which an editor shows empty, stays
 /// unknown when saved empty, so the book's file still gives it later.
 ///
-/// Until October 7, 2026, the Book Info sheet compared its save with the row
+/// Until October 7, 2026, the Library's editor compared its save with the row
 /// as it was at the save, a reader's editors with the reader's metadata as it
 /// was at the save, which takes every change the library makes, and every
 /// save wrote all of an editor's fields over the row: the first launch's
@@ -62,9 +62,9 @@ final class MetadataEditorBaselineTests: XCTestCase {
         XCTAssertEqual(changes, 0, "a save that changed nothing changed the library")
     }
 
-    // MARK: - The Book Info Sheet
+    // MARK: - Edit Details
 
-    /// The Book Info sheet compares what is typed with what it opened with,
+    /// Edit Details compares what is typed with what it opened with,
     /// both trimmed as Save trims them: a title whose only change is its
     /// spaces, as one taken from a file named "Notes .txt" has, is neither
     /// saved nor marked, and stays as it was when the user changes only the
@@ -84,7 +84,7 @@ final class MetadataEditorBaselineTests: XCTestCase {
         XCTAssertEqual(saved?.handEdits, Book.HandEdits(fields: [.author], sinceImport: false))
     }
 
-    /// An author the refresh found while the Book Info sheet was open stays
+    /// An author the refresh found while Edit Details was open stays
     /// when the user saves a new title from it, and is not marked.
     func testTheBookInfoSheetKeepsAnAuthorFoundWhileItWasOpen() throws {
         let (model, listed) = try makeLibrary(author: Book.unknownAuthor)
@@ -243,7 +243,7 @@ final class MetadataEditorBaselineTests: XCTestCase {
         XCTAssertNil(book.handEdits)
     }
 
-    /// Book Info for an EPUB only in the cloud shows the metadata the
+    /// Book Settings for an EPUB only in the cloud shows the metadata the
     /// library keeps (`LibraryBookInfoReader.info(for:)`), with an empty
     /// publisher and publication date where it keeps none. Saved with a new
     /// title, both stay unknown on the row, not empty, so the file's values
@@ -267,7 +267,7 @@ final class MetadataEditorBaselineTests: XCTestCase {
         XCTAssertEqual(downloaded.publicationDate, "2024", "the file's publication date is hidden")
     }
 
-    /// Book Info for an audiobook only in the cloud shows the library's
+    /// Book Settings for an audiobook only in the cloud shows the library's
     /// names, length, and file type, with an empty album, genre, and year
     /// where it keeps none. Saved with a new title, all three stay unknown
     /// on the row, not empty, so the file's tags show once the book is
@@ -426,8 +426,8 @@ final class MetadataEditorBaselineTests: XCTestCase {
     /// Presses Return with `modifiers` held in the window hosting
     /// `hostingView`, offered as a key equivalent, as AppKit offers a key
     /// pressed in a window first, so the button with that shortcut takes
-    /// it: Command-Return is the metadata editor's Save, and Return alone
-    /// the Book Info sheet's. Skips where an offscreen window takes no key
+    /// it: Command-Return is Save in every editor, and Return alone in that of
+    /// a book without fields of its file's own. Skips where an offscreen window takes no key
     /// equivalent, as some macOS releases hand it none. The key is never
     /// sent on as a key press, which, left unanswered, would beep.
     private func pressReturn(holding modifiers: NSEvent.ModifierFlags, in hostingView: NSView) throws {
@@ -489,7 +489,7 @@ final class MetadataEditorBaselineTests: XCTestCase {
     )
 
     /// The metadata an EPUB editor opens with for `book` on this Mac: the
-    /// file's, with the book's own laid over it, as Book Info reads it.
+    /// file's, with the book's own laid over it, as Book Settings reads it.
     private static func epubMetadata(of book: Book) -> EPUBMetadata {
         book.mergingEditableEPUBMetadata(epubFileMetadata)
     }

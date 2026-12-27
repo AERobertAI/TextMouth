@@ -694,14 +694,14 @@ final class FeedUIOPMLTests: XCTestCase {
         XCTAssertEqual(
             summary.sentence,
             "No feed was subscribed to. Old Friend is in your library, unsubscribed. "
-                + "Choose Resubscribe on its row, or in its Feed Info, to check it again."
+                + "Choose Resubscribe on its row, or in its Feed Settings, to check it again."
         )
         XCTAssertEqual(heard, [summary.sentence])
         XCTAssertEqual(world.center.store.record(of: old.id)?.feed.isSubscribed, false, "the import resubscribed the feed")
         XCTAssertEqual(
             FeedWording.importFoundUnsubscribed(["Old Friend", "Night Trams"]),
             "Old Friend and Night Trams are in your library, unsubscribed. "
-                + "Choose Resubscribe on a feed's row, or in its Feed Info, to check it again."
+                + "Choose Resubscribe on a feed's row, or in its Feed Settings, to check it again."
         )
     }
 

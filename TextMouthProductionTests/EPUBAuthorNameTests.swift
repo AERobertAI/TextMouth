@@ -5,7 +5,7 @@ import ZIPFoundation
 
 /// Which name a package document gives a book's author
 /// (`EPUBParser.authorName(in:)`): read for the direct reader and the text
-/// cache by `parseOPF`, and for imports and Book Info by `readMetadata`,
+/// cache by `parseOPF`, and for imports and Book Settings by `readMetadata`,
 /// which every test here asks together.
 final class EPUBAuthorNameTests: XCTestCase {
 
@@ -102,7 +102,7 @@ final class EPUBAuthorNameTests: XCTestCase {
     // MARK: - Writing an Edited Author
 
     /// An author saved into a package with no `dc:creator` gets one, which
-    /// names the author from then on, for the reader as for Book Info.
+    /// names the author from then on, for the reader as for Book Settings.
     func testSavingAnAuthorIntoAPackageWithoutACreatorAddsOne() throws {
         let metadata = "<dc:title>Century Rain</dc:title><meta property=\"dcterms:creator\">Alastair Reynolds</meta>"
         let file = try writtenEPUB(opf: package(metadata: metadata))

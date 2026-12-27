@@ -2,7 +2,7 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
 
-/// Book Information's Text Encoding pop-up (encodingchoice), without a
+/// Book Settings' Text Encoding pop-up (encodingchoice), without a
 /// window: the options it offers and their names, what a book is read in
 /// now and how that is said, every sentence the choice speaks, and which
 /// books offer it.
@@ -223,12 +223,12 @@ final class TextEncodingChoiceTests: XCTestCase {
             TextEncodingWording.confirmMessage(option: .automatic, keepsText: true, stopsEditing: false),
             "TextMouth reads its file as it reads a file you add: in the encoding the file names, or else the one TextMouth finds. "
                 + "Its text is replaced by the new reading. " + places + " "
-                + "TextMouth saves the edited text in Book Information under Kept Copies. It won’t apply those edits to the new text."
+                + "TextMouth saves the edited text in Book Settings under Kept Copies. It won’t apply those edits to the new text."
         )
         XCTAssertEqual(
             TextEncodingWording.confirmMessage(option: .encoding("cp932"), keepsText: true, stopsEditing: true),
             "Its text is replaced by the new reading. " + places + " "
-                + "TextMouth saves the edited text in Book Information under Kept Copies. It won’t apply those edits to the new text. "
+                + "TextMouth saves the edited text in Book Settings under Kept Copies. It won’t apply those edits to the new text. "
                 + "Edit Text stops for this book; choose Edit Text again to edit the new reading."
         )
         XCTAssertEqual(TextEncodingWording.confirmButton, "Read Again")
@@ -266,18 +266,18 @@ final class TextEncodingChoiceTests: XCTestCase {
         XCTAssertEqual(
             TextEncodingWording.readAgainAnnouncement(bookTitle: "Ledger", reading: reading, keptCopy: copy),
             "“Ledger” is now read as Shift JIS (Japanese), chosen. "
-                + "A copy of the text was saved in Book Information under Kept Copies."
+                + "A copy of the text was saved in Book Settings under Kept Copies."
         )
         XCTAssertEqual(
             TextEncodingWording.readAgainAnnouncement(bookTitle: "Ledger", reading: nil, keptCopy: copy, stoppedEditing: true),
             "“Ledger” was read again. "
-                + "A copy of the text was saved in Book Information under Kept Copies. "
+                + "A copy of the text was saved in Book Settings under Kept Copies. "
                 + "Edit Text has stopped for Ledger, since its file was read again. Choose Edit Text again to edit the new text."
         )
         // Replace Existing says where its copy went in the same words.
         XCTAssertEqual(
             DuplicateReplacement.keptTextAnnouncement(title: "Ledger"),
-            "Replaced “Ledger”. A copy of the text was saved in Book Information under Kept Copies."
+            "Replaced “Ledger”. A copy of the text was saved in Book Settings under Kept Copies."
         )
     }
 }

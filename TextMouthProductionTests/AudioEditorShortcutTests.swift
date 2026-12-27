@@ -97,7 +97,7 @@ final class AudioEditorShortcutTests: XCTestCase {
     /// rest keep working in its window. The menus shown only with a reader
     /// or a Library window in front are left out: they show, and answer, the
     /// shortcuts' keys there (FR22), and none of them with an editor in
-    /// front, so Navigate > Book Info's Command-I is the editor's Info's too.
+    /// front, so Navigate > Book Settings' Command-I is the editor's Info's too.
     func testTheEditorsCommandShortcutsAreNoMenuCommands() throws {
         let menu = try XCTUnwrap(NSApp.mainMenu)
         let editMenuCommands: Set<String> = ["z", "Z", "x", "c", "v", "a"]

@@ -472,7 +472,7 @@ final class WebReloadTests: CloudMaintenanceTestCase {
         XCTAssertTrue(kept.contains("My own note: check the winter timetable."))
         XCTAssertEqual(outcome, .updated(
             "“The Morning Ferry - Harbour Gazette” was updated from the web. "
-                + "A copy of the text was saved in Book Information under Kept Copies."
+                + "A copy of the text was saved in Book Settings under Kept Copies."
         ))
     }
 

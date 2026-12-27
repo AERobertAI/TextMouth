@@ -559,7 +559,7 @@ final class BrailleFileCodeRecordTests: XCTestCase {
     // MARK: - The Reader's Library Fields
 
     /// The code is one of the library fields a reader takes from its book's
-    /// row while the book is open, so its Book Information shows a new
+    /// row while the book is open, so its Book Settings shows a new
     /// choice: a change of the code changes them, and taking them gives the
     /// reader the code while it keeps its own place.
     func testTheCodeIsALibraryFieldTheReaderTakes() {
@@ -576,7 +576,7 @@ final class BrailleFileCodeRecordTests: XCTestCase {
 
     /// The braille table, with the version it was read under, is a library
     /// field too (FMT21): a Braille Code re-read changes them, and an open
-    /// reader that takes them follows the new table (its Book Information
+    /// reader that takes them follows the new table (its Book Settings
     /// opens on it, and a regeneration in the reader translates with it),
     /// keeping its own place.
     func testTheTableAndItsVersionAreLibraryFieldsTheReaderTakes() {

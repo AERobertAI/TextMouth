@@ -421,7 +421,7 @@ final class BrailleTableOriginRecordTests: XCTestCase {
 
     // MARK: Words
 
-    /// Book Information's row and Speak Info say a guess as "…, guessed", and a book whose table was
+    /// Book Settings' row and Speak Info say a guess as "…, guessed", and a book whose table was
     /// chosen, or never guessed, as the table's name alone.
     func testTheBookInformationRowSaysGuessed() {
         XCTAssertEqual(
@@ -435,7 +435,7 @@ final class BrailleTableOriginRecordTests: XCTestCase {
 // MARK: - The Guess at Import, and a Choice After It (brfguess)
 
 /// A BRF imported through the real import and read again: the guess recorded in its row and its
-/// record, said in Book Information, and replaced for good by a choice of a braille code. Every
+/// record, said in Book Settings, and replaced for good by a choice of a braille code. Every
 /// import binds the table, the braille file characters, and the guess it names, never the user's
 /// settings.
 @MainActor
@@ -508,7 +508,7 @@ final class BrailleTableGuessImportTests: CloudMaintenanceTestCase {
         XCTAssertNil(uncontracted.brailleTableOrigin)
     }
 
-    // MARK: Book Information
+    // MARK: Book Settings
 
     /// The Braille Code pop-up of a guessed book names the code with ", guessed", suggests nothing
     /// (the book is not read as UEB), and, once another code is chosen, names that code alone.

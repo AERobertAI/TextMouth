@@ -86,7 +86,7 @@ final class TextFieldEditingKeysTests: XCTestCase {
     /// The Edit menu's Select All, Copy, Paste, Cut, Undo, and Redo keys
     /// are a field's. Every other key with Command, those letters with
     /// other modifiers included, is an app shortcut and acts from a field:
-    /// Book Info, Show Sleep Timer, and the rest. So are Control or Command
+    /// Book Settings, Show Sleep Timer, and the rest. So are Control or Command
     /// with Return or Tab, which end editing or move the keyboard rather
     /// than edit.
     func testTheEditMenusCommandKeysAreAFieldsAndNoOtherCommandKey() throws {

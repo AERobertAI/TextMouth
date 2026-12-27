@@ -4,7 +4,7 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
 
-/// Book Information's Braille File Characters pop-up (braillecodes,
+/// Book Settings' Braille File Characters pop-up (braillecodes,
 /// BRAILLE-CODES-RESEARCH-2026-10-25.md, section 8.3), which follows the Text
 /// Encoding pop-up (`TextEncodingPopUpTests`) and shares its view, its alert,
 /// and its checks: its items, with the book's code selected as its record
@@ -548,7 +548,7 @@ final class BrailleFileCodeBookInfoTests: CloudMaintenanceTestCase {
         let places = "Your place and bookmarks move with their words. "
             + "Where none of their words are left, each goes to about the same point in its chapter, "
             + "or to the nearest passage the two readings share."
-        let kept = "TextMouth saves the edited text in Book Information under Kept Copies. It won’t apply those edits to the new text."
+        let kept = "TextMouth saves the edited text in Book Settings under Kept Copies. It won’t apply those edits to the new text."
         let stops = "Edit Text stops for this book; choose Edit Text again to edit the new reading."
         XCTAssertEqual(BrailleFileCodeWording.uncheckedNote, unchecked)
         XCTAssertEqual(BrailleFileCodeWording.placesNote, places)
@@ -586,7 +586,7 @@ final class BrailleFileCodeBookInfoTests: CloudMaintenanceTestCase {
         let places = "Your place and bookmarks move with their words. "
             + "Where none of their words are left, each goes to about the same point in its chapter, "
             + "or to the nearest passage the two readings share."
-        let kept = "TextMouth saves the edited text in Book Information under Kept Copies. It won’t apply those edits to the new text."
+        let kept = "TextMouth saves the edited text in Book Settings under Kept Copies. It won’t apply those edits to the new text."
         let stops = "Edit Text stops for this book; choose Edit Text again to edit the new reading."
         XCTAssertEqual(BrailleFileCodeWording.checkedNote(codeName: "Unicode braille patterns"), toUnicode)
 

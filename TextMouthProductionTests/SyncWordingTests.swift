@@ -91,7 +91,7 @@ final class SyncWordingTests: XCTestCase {
         XCTAssertEqual(
             SyncWording.replacedEditedText(bookTitle: "Harbour Pilots"),
             "A change made on another device replaced the text of “Harbour Pilots”. "
-                + "A copy of the text was saved in Book Information under Kept Copies."
+                + "A copy of the text was saved in Book Settings under Kept Copies."
         )
         XCTAssertEqual(
             SyncWording.missesEditedText(bookTitle: "Harbour Pilots"),

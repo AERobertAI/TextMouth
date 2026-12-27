@@ -257,7 +257,7 @@ final class SheetEscapeTests: XCTestCase {
     // MARK: - Windows Never Shown
 
     /// Escape in each field of a sheet or panel presses its own Cancel, or Done, once, and never comes to the window, where SwiftUI
-    /// would close the sheet with no button pressed. Book Information closes itself, so there only the second half can be seen.
+    /// would close the sheet with no button pressed. Book Settings closes itself, so there only the second half can be seen.
     func testEscapeInAnyFieldPressesTheViewsOwnCancelOnce() throws {
         let presses = CallLog<String>()
         let cancel = { presses.record("Cancel") }

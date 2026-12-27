@@ -354,30 +354,30 @@ final class FeedUnsubscribedDownloadMoveTests: FeedItemIndexTestCase {
 
 // MARK: - The Switch Shown
 
-/// The feed's context menu, its VoiceOver actions, and Feed Info offer
+/// The feed's context menu, its VoiceOver actions, and Feed Settings offer
 /// Unsubscribe or Resubscribe by its state (FR11, branch D, item 3; the
 /// listener's "subscribe / resubscribe toggling action in the contetxt menu
 /// for feeds and changing the info menu"), and no Check Feed while it is not
 /// checked; its row, its folder's row, entering its folder, Speak Info, and
-/// Feed Info say it is unsubscribed and not checked; Resubscribe checks it
+/// Feed Settings say it is unsubscribed and not checked; Resubscribe checks it
 /// at once and says so; Add Feed with its address points to Resubscribe.
 @MainActor
 final class FeedSubscriptionShownTests: XCTestCase {
 
     // MARK: - The Words
 
-    /// A subscribed feed offers Check Feed, Feed Info…, Mark All Played,
-    /// Unsubscribe…, and Delete Feed…; an unsubscribed one Feed Info…, Mark
+    /// A subscribed feed offers Check Feed, Feed Settings…, Mark All Played,
+    /// Unsubscribe…, and Delete Feed…; an unsubscribed one Feed Settings…, Mark
     /// All Played (Mark All Read for articles), Resubscribe, which asks
     /// nothing first, and Delete Feed… (FR14).
     func testAFeedOffersUnsubscribeOrResubscribeByItsState() {
         let feedID = UUID()
         XCTAssertEqual(
             FeedAction.actions(for: feedID, noun: .episode, isSubscribed: true).map(\.title),
-            ["Check Feed", "Feed Info…", "Mark All Played", "Unsubscribe…", "Delete Feed…"]
+            ["Check Feed", "Feed Settings…", "Mark All Played", "Unsubscribe…", "Delete Feed…"]
         )
         let unsubscribed = FeedAction.actions(for: feedID, noun: .article, isSubscribed: false)
-        XCTAssertEqual(unsubscribed.map(\.title), ["Feed Info…", "Mark All Read", "Resubscribe", "Delete Feed…"])
+        XCTAssertEqual(unsubscribed.map(\.title), ["Feed Settings…", "Mark All Read", "Resubscribe", "Delete Feed…"])
         XCTAssertEqual(unsubscribed.map(\.command), [.feedInfo, .markAllPlayed, .resubscribe, .deleteFeed])
         XCTAssertNil(unsubscribed.first { $0.command == .resubscribe }?.role, "Resubscribe was offered as destructive")
         XCTAssertEqual(unsubscribed.last?.role, .destructive)
@@ -438,8 +438,8 @@ final class FeedSubscriptionShownTests: XCTestCase {
 
     // MARK: - Through the Commands
 
-    /// Unsubscribe from Feed Info leaves the sheet open, its feed now
-    /// counted unsubscribed and its commands Feed Info…, Mark All Played,
+    /// Unsubscribe from Feed Settings leaves the sheet open, its feed now
+    /// counted unsubscribed and its commands Feed Settings…, Mark All Played,
     /// Resubscribe, and Delete Feed… (FR14); Check Feed from a menu drawn
     /// before checks nothing and says why; Resubscribe says it checks the
     /// feed now, checks it, and says what came; and the folders' publisher
@@ -466,7 +466,7 @@ final class FeedSubscriptionShownTests: XCTestCase {
         // among what this test hears next.
         presenter.unsubscribe(feed.id, in: context, afterAlert: false)
 
-        XCTAssertTrue(presenter.feedInfo === info, "Feed Info closed as the feed was unsubscribed")
+        XCTAssertTrue(presenter.feedInfo === info, "Feed Settings closed as the feed was unsubscribed")
         XCTAssertEqual(info.feed?.isSubscribed, false)
         XCTAssertFalse(world.center.counts(of: feed.id).isSubscribed)
         XCTAssertEqual(FeedAction.actions(for: feed.id, in: world.center).map(\.command), [.feedInfo, .markAllPlayed, .resubscribe, .deleteFeed])
@@ -509,7 +509,7 @@ final class FeedSubscriptionShownTests: XCTestCase {
             XCTAssertEqual(error, .unsubscribedAlready(title: "The Tactile Atlas"))
             XCTAssertEqual(
                 error.message,
-                "The Tactile Atlas is in your library, unsubscribed. Choose Resubscribe on its row, or in its Feed Info, to check it again."
+                "The Tactile Atlas is in your library, unsubscribed. Choose Resubscribe on its row, or in its Feed Settings, to check it again."
             )
         }
         XCTAssertEqual(world.center.feeds.map(\.id), [feed.id])

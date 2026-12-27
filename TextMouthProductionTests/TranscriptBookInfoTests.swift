@@ -4,7 +4,7 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
 
-/// Book Information says where an audiobook's transcript came from (FMT23,
+/// Book Settings says where an audiobook's transcript came from (FMT23,
 /// FMT25): one read-only "Transcript" detail, in the library's and reader's
 /// editor for an audiobook and in the read-only sheet of an episode, worded
 /// as the Transcribe Audio sheet words the same facts, and left out for a
@@ -94,7 +94,7 @@ final class TranscriptBookInfoTests: XCTestCase {
             line,
             "Attached from “lecture.vtt” on \(Self.day). You edited it on \(editDay). You cleaned it up on \(cleanDay)."
         )
-        XCTAssertFalse(line.contains("Transcribing again"), "the sheet's warning leaked into Book Information")
+        XCTAssertFalse(line.contains("Transcribing again"), "the sheet's warning leaked into Book Settings")
     }
 
     /// What a read of the transcript found decides the line: none for a book
@@ -118,7 +118,7 @@ final class TranscriptBookInfoTests: XCTestCase {
         XCTAssertEqual(TranscriptionWording.bookInfoLabel, "Transcript")
     }
 
-    /// The sentences the sheet and Book Information share are said once: the
+    /// The sentences the sheet and Book Settings share are said once: the
     /// sheet's lines still read exactly as they did.
     func testTheSheetsLinesAreUnchanged() {
         XCTAssertEqual(
@@ -163,7 +163,7 @@ final class TranscriptBookInfoTests: XCTestCase {
     /// book, a book without a package, and an audiobook without a transcript;
     /// and for each origin, the line the words give.
     func testTheLineIsReadFromTheBooksPackage() async throws {
-        let world = try makeIntegrationWorld("Transcript Book Info")
+        let world = try makeIntegrationWorld("Transcript Book Settings")
         let book = try world.makeSilentAudioBook(title: "Harbour Captions", trackDurations: [1])
 
         let none = await TranscriptStore.bookInfoLine(for: book)
@@ -244,7 +244,7 @@ final class TranscriptBookInfoTests: XCTestCase {
     /// package's transcript, as the sheets show it, and the spoken detail
     /// reads "Transcript: " and then the line.
     func testTheModelReadsARealPackage() async throws {
-        let world = try makeIntegrationWorld("Transcript Book Info Model")
+        let world = try makeIntegrationWorld("Transcript Book Settings Model")
         let book = try world.makeSilentAudioBook(title: "Harbour Captions", trackDurations: [1])
         var transcript = TranscriptFixtures.twoFiles
         transcript.source = TranscriptSource(origin: .podcast, format: .podcastJSON)

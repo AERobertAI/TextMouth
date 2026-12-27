@@ -273,7 +273,7 @@ final class FeedUISettingsTests: XCTestCase {
         XCTAssertEqual(heard, [
             FeedSettingsWording.refreshing,
             "Every feed is unsubscribed, so none was checked. "
-                + "Choose Resubscribe on a feed's row, or in its Feed Info, to check it again.",
+                + "Choose Resubscribe on a feed's row, or in its Feed Settings, to check it again.",
         ])
         XCTAssertEqual(world.server.requests(to: "/atlas.xml").count, 1, "an unsubscribed feed was checked")
         XCTAssertEqual(FeedWording.noFeedsToRefresh, "There are no feeds to refresh.")

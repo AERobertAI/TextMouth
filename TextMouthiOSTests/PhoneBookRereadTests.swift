@@ -3,7 +3,7 @@ import XCTest
 @testable import TextMouthBase
 @testable import TextMouthParsers
 
-/// What is the iPhone's own of Book Info's Braille Code row (FR33): the
+/// What is the iPhone's own of Book Settings' Braille Code row (FR33): the
 /// tables it lists are the ones TextMouth carries, since iOS has none of a
 /// Mac's; and a book a Mac read with one of its own tables says so in the
 /// row and under it, is refused in the phone's words if it is read with that

@@ -81,7 +81,7 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertEqual(secondChapter.sentences.map(\.endMilliseconds), [2_000, 3_500, 7_500])
         XCTAssertEqual(thirdChapter.sentences.map(\.startMilliseconds), [200])
 
-        // Book Information checks only as far as the first usable match,
+        // Book Settings checks only as far as the first usable match,
         // and the words after the last clip cannot enable Text.
         var checked = 0
         XCTAssertTrue(TranscriptTextBuilder.containsMappedSentence(of: transcript, over: audio, bookFileName: "") { _ in

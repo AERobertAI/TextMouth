@@ -3,7 +3,7 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
 
-/// Book Information says how many pictures a book has, and how many of them
+/// Book Settings says how many pictures a book has, and how many of them
 /// have no description (FR62): the words, where the count comes from, when
 /// there is none, and that a book as it is imported holds the notes it counts.
 @MainActor

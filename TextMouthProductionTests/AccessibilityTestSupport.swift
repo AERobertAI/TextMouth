@@ -65,7 +65,7 @@ extension XCTestCase {
     /// run loop. The body is one of the main queue's own jobs, and a turn of
     /// the run loop inside such a job never runs that queue (TL33), so a
     /// view's work on the main actor, such as its `.task`, waits until the
-    /// body suspends: Feed Info's formatted description, which a `.task`
+    /// body suspends: Feed Settings' formatted description, which a `.task`
     /// writes, was never written in the run-loop wait's 5 seconds
     /// (December 9, 2026).
     @MainActor

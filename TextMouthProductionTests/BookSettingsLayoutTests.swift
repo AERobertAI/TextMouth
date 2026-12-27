@@ -178,7 +178,7 @@ final class BookSettingsLayoutTests: XCTestCase {
         let opened = Date(timeIntervalSince1970: 1_790_000_000)
         let full = book(.epub) { ($0.lastOpened, $0.totalWordCount) = (opened, 1_240) }
         let layout = Layout(of: full, info: .simple, syncIsOn: true)
-        XCTAssertEqual(names(.file, in: layout), ["Format", "Added", "Last opened", "Word count"])
+        XCTAssertEqual(names(.file, in: layout), ["Format", "Added", "Last Opened", "Word Count"])
         XCTAssertEqual(rows(.file, in: layout).suffix(3), [.pictures, .keptOnAllDevices, .keptCopies])
 
         let new = Layout(of: book(.audio), info: .audio(AudioMetadata(fileFormat: "M4B"), isCloudOnly: false))
