@@ -74,6 +74,32 @@ class RunSuiteRemoteTests(RemoteTestCase):
         self.assertEqual(status, 0, out)
         self.assertEqual(self.log.read_text(), SUITE_PASSED)
 
+    def test_a_remote_log_keeps_the_link_and_the_permissions_of_its_target(self):
+        """A reader following an existing log should see the new run, as for a local suite."""
+        target = self.folder / "résultat.log"
+        target.write_text(SUITE_FAILED * 2)
+        target.chmod(0o600)
+        self.log.symlink_to(target.name)
+        self.gh_runs(results("PASSED\n", SUITE_PASSED))
+        status, out, _ = self.run_remote()
+        self.assertEqual(status, 0, out)
+        self.assertTrue(self.log.is_symlink())
+        self.assertEqual(target.read_text(), SUITE_PASSED)
+        self.assertEqual(target.stat().st_mode & 0o777, 0o600)
+        # If LOG already follows the download, publishing it must not truncate the source.
+        run_suite.publish_log(target, self.log)
+        self.assertEqual(target.read_text(), SUITE_PASSED)
+
+    def test_a_log_that_cannot_be_written_names_the_kept_download(self):
+        """An unusable destination must leave the only copy of the run available."""
+        self.log.mkdir()
+        self.gh_runs(results("PASSED\n", SUITE_PASSED))
+        status, _, err = self.run_remote()
+        self.assertEqual(status, 4)
+        downloaded = self.folder / "suite.log.remote-1" / "run.log"
+        self.assertIn(str(downloaded), err)
+        self.assertEqual(downloaded.read_text(), SUITE_PASSED)
+
     def test_the_suite_pushed_is_the_full_suite_of_the_commit_to_testbuild_only(self):
         self.gh_runs(results("PASSED\n", SUITE_PASSED))
         self.run_remote("orchestrator-suite")

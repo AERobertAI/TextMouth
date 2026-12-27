@@ -7,9 +7,11 @@ Both paths print the Executed line and leave the Mac log at LOG. Locally a
 watchdog ends an xcodebuild that outlives its tests. A remote run takes only the
 push lock, in github_run.run_remotely. Exit 4 means there was no remote verdict.
 """
+import fcntl
 import os
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import threading
@@ -217,6 +219,18 @@ def suite_request(name, commit, ios_size=True):
             "no_warnings": True, "requests": [{"agent": name, "head": commit}]}
 
 
+def publish_log(downloaded, log):
+    """Write through links and keep the log's permissions, as the local suite does."""
+    # Opening in append mode leaves the file intact until this writer holds the lock.
+    with downloaded.open("rb") as source, open(log, "ab") as target:
+        if os.path.sameopenfile(source.fileno(), target.fileno()):
+            return  # LOG already points at this download.
+        if stat.S_ISREG(os.fstat(target.fileno()).st_mode):
+            fcntl.flock(target, fcntl.LOCK_EX)
+            target.truncate(0)
+        shutil.copyfileobj(source, target)
+
+
 def run_remote(name, log, commit, cwd=None, ios_size=True):
     """Send the full suite in push order and judge only the log downloaded for this request."""
     try:
@@ -240,11 +254,12 @@ def run_remote(name, log, commit, cwd=None, ios_size=True):
             print(f"run_suite: the run ended {result['conclusion']} without a log, so the tests have no verdict",
                   file=sys.stderr)
         return 4
-    # Publish a complete log in one rename. A queued suite can publish to the same name while
-    # we are still reading, so only the private download can decide this run's verdict.
-    copy = folder / "suite.log"
-    shutil.copyfile(downloaded, copy)
-    copy.replace(log)
+    # Another suite can publish to the same name while we read. Judge the private download.
+    try:
+        publish_log(downloaded, log)
+    except OSError as failure:
+        print(f"run_suite: could not write {log}: {failure}. Log kept at {downloaded}", file=sys.stderr)
+        return 4
     status = judge_log(downloaded)
     report_warnings(folder)
     return status

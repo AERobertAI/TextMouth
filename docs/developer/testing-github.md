@@ -132,6 +132,7 @@ This page covers the common push queue, standalone runs and the limits of a runn
   xcodebuild's closing `Executed` line counts only the test host's last launch, so restarts understate it (a shard that restarted 14 times said 967 tests for 2,882 results).
 - **A standalone suite** returns 1 for a test failure.
   A failed push or a run that left no usable verdict returns 4.
+  If the suite cannot write `LOG`, it returns 4 and names the downloaded log.
   An overlapping push can cancel a run, in which case the sender names the possible cause if it can.
 
 ## What differs from this Mac
