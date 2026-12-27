@@ -170,7 +170,7 @@ A synthesizer that never says didFinish ends the write after 10 seconds without 
 A render the engine lets go of ends its wait at once, since stopSpeaking(at:) does not stop a write on macOS 27 and the render queue would hold the next render meanwhile.
 It is Sendable, as the SDK makes every synthesizer delegate (AVSpeechSynthesizerDelegate is NS_SWIFT_SENDABLE), and the compiler checks it, with no `@unchecked`.
 Speak Info's LibraryInfoSpeechDelegate ends an announcement at once when called on the main thread, and otherwise on the next turn of the main queue, and the reader's WhereAmIDelegateHelper hands each finish and cancel of an announcement to the main queue.
-UncheckedConcurrencyPolicyTests requires a comment naming a lock, queue, actor, or thread on the three lines above each `@unchecked Sendable` or `nonisolated(unsafe)` declaration and pins their counts (35 and 19).
+UncheckedConcurrencyPolicyTests requires a comment naming a lock, queue, actor, or thread on the three lines above each `@unchecked Sendable` or `nonisolated(unsafe)` declaration and checks both counts against `pinnedCounts`.
 One `@unchecked Sendable` is LinkedFFmpegSession, the iPhone's open FFmpeg session, whose pointer and descriptor only the FFmpeg engine's one thread uses, one call at a time.
 One `@unchecked Sendable` is ManifestOwedFields, the record of the fields a manifest is owed, whose one stored property is a constant and UserDefaults is documented thread-safe.
 One `@unchecked Sendable` is AVSpeechEngineHardware, the speech engine's `AVAudioEngine`, whose engine is set, read, and changed only on the engine's queue.
