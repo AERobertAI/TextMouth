@@ -5,7 +5,7 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
 
 ## A web address becomes a book
-<!-- id: web-address-becomes-book; keys: Add from URL, AddFromURLModel, WebFetcher, WebDownload, importWebDownload, Web Downloads, duplicate address; src: TextMouth/Views/Library/AddFromURLSheet.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddFromURLSheet.swift, TextMouth/Services/Web/WebFetcher.swift, TextMouth/Services/Web/WebPageText.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+WebSource.swift, TextMouth/Models/WebSourceWording.swift, TextMouth/Services/Web/WebContentType.swift, TextMouth/Parsers/XMLDocumentSniffer.swift; status: incomplete; issues: FU30 -->
+<!-- id: web-address-becomes-book; keys: Add from URL, AddFromURLModel, WebFetcher, WebDownload, importWebDownload, Web Downloads, duplicate address; src: TextMouth/Views/Library/AddFromURLSheet.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddFromURLSheet.swift, TextMouth/Services/Web/WebFetcher.swift, TextMouth/Services/Web/WebPageText.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+WebSource.swift, TextMouth/Models/WebSourceWording.swift, TextMouth/Services/Web/WebContentType.swift, TextMouth/Parsers/XMLDocumentSniffer.swift -->
 
 - Owner: `AddFromURLModel`, which the Mac's sheet (Library menu, Add from URL…, no key until one is given in Settings) and the iPhone's (a row of Add to Library) share.
   An address a book came from (`LibraryViewModel.bookAdded(fromWebAddress:)`; addresses compare by `WebSource.comparisonKey`: scheme and `www.` ignored, no trailing slash or fragment) is fetched all the same.
@@ -23,8 +23,8 @@ Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
   `fileTooLarge` names the final host.
   A disk already at the reserve stops it before the body arrives, and the refusal of a body of unknown length never names a size.
   A body of unknown length is held to the room left, so it cannot fill the disk, and an error page is never saved.
-- A file's transfer uses the feed network's download session, which ends only after 24 hours or 30 seconds without data, not the feed session's two minutes.
-  A server that keeps trickling bytes holds the fetch until Cancel (FU30).
+- A file's transfer uses the feed network's download session, which allows 24 hours in all and 30 seconds without data.
+  On a slow transfer, Cancel in Add from URL stops the request and discards any file that arrives after it.
 - `importWebDownload` imports the file as Open Book… does, with the import's progress, duplicate question, and failure alert, and removes the download's folder after.
   The book records `Book.webSource`.
   A page starts in reader mode, named by its own `<title>`.
@@ -47,10 +47,13 @@ Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
 - Remove from Library Only deletes `bookInfo.json`, so the removal marker (`RemovedFromLibraryMarker`) carries `htmlReading` and `webSource`, and a book added back is read as it was and can still be reloaded; an unreadable value is none, never an unreadable marker.
 
 ## Reload from Web
-<!-- id: web-reload; keys: Reload from Web, reloadFromWeb, conditional GET, 304, Keep My Copy, replaceBook, WebReloadChoice, WebReloadScheduler; src: TextMouth/ViewModels/LibraryViewModel+WebSource.swift, TextMouth/ViewModels/LibraryViewModel+LostWebBooks.swift, TextMouth/Services/Web/WebReloadSchedule.swift, TextMouth/Services/Web/WebPageText.swift, TextMouth/Views/Library/BookWebRows.swift, TextMouth/Models/WebSourceWording.swift -->
+<!-- id: web-reload; keys: Reload from Web, reloadFromWeb, conditional GET, 304, Keep My Copy, replaceBook, WebReloadChoice, WebReloadScheduler; src: TextMouth/ViewModels/LibraryViewModel.swift, TextMouthProductionTests/LostWebBookTests.swift, TextMouth/ViewModels/LibraryViewModel+WebSource.swift, TextMouth/ViewModels/LibraryViewModel+LostWebBooks.swift, TextMouth/Services/Web/WebReloadSchedule.swift, TextMouth/Services/Web/WebPageText.swift, TextMouth/Views/Library/BookWebRows.swift, TextMouth/Models/WebSourceWording.swift -->
 
 - Book Information's Web Address row and Reload from Web button (`BookWebRows`, on the Mac and the iPhone) call `LibraryViewModel.reloadFromWeb`.
   It sends the validators the book holds (If-None-Match, If-Modified-Since), and a 304, or a copy with the same digest, is "hasn't changed".
+- `LibraryViewModel.webDownloads` holds one request per book until the reply is taken.
+  The same button becomes Cancel Download, and repeating the menu command also stops the request, even on a scheduled reload.
+  Cancel discards a late reply and leaves the book's web record alone (`LostWebBookTests`).
 - A reload never replaces the copy with an error: any status but a success, a failed connection, and a file of another kind (a sign-in page, a moved file) keep the book and record why in `lastProblem`.
   A copy's kind is told as the import tells it, so a book kept as braille reloads from an eBraille `.epub` (see [The eBraille import](imports-ebraille.md#the-ebraille-import)).
   A page holding a quarter of the book's words or less (`WebPageText.isFarLess`), or whose title reads as an error's while the book's does not (`readsAsError`), is asked about first (Replace or Keep My Copy), and the copy waits in its folder for the answer.

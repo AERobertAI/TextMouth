@@ -42,6 +42,22 @@ A new arrival replaces the preceding one in that place.
   It checks that the same window and presentation are still in front before moving.
   A gesture that VoiceOver handles itself may leave only a landing for the app to see.
 
+## What VoiceOver says after a sheet closes
+<!-- id: voiceover-sheet-confirmations; keys: SheetConfirmations, afterSheetCloses, delayed confirmation, B320; src: TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/Phone/PhoneLibraryRows.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Phone/PhoneBookInfoKind.swift, TextMouth/Platform/iOS/Views/Library/PhoneBookInfoSheet.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Platform/macOS/Views/KeptCopiesSheet.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift -->
+
+While [the announcer](../shared-helpers.md#voiceoverannouncer) waits for VoiceOver to land, the listener may close the window or leave the screen that asked.
+`SheetConfirmations` checks for that change before speaking and on each iPhone retry.
+Returning to the screen cannot revive an old confirmation.
+Failures, omissions and removals still speak.
+
+- On the iPhone, New Folder confirms in the Library or Move sheet that asked.
+  Sort confirms while the same Library screen still shows that order.
+  Book Information confirms a save while the Library or reader that opened it is still on screen.
+- Kept Copies on the Mac and Export Interface Text on the iPhone remember the visit before asking where to save.
+- Subscriptions, items left by Move, Move to Library… and Delete Download all use the delay.
+  Unsubscribe, Delete Episode, Delete Feed and the downloads section's Cancel use `afterSheetCloses` too.
+  Cancel first returns focus to the list (REV13 items 1 and 3).
+
 ## What each app adds as VoiceOver lands
 <!-- id: voiceover-arrival-by-app; keys: VoiceOverLanding, text field, keyboard, FR109, systemFocusOnArrival, KeptCopiesSheet; src: TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Platform/iOS/Views/VoiceOverFocus+iOS.swift, TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Platform/iOS/Views/PhoneChoiceSheet.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/Platform/macOS/Views/KeptCopiesSheet.swift -->
 

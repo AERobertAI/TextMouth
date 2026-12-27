@@ -398,7 +398,7 @@ final class EBrailleReaderTests: XCTestCase {
         let source = try EBrailleFixtures.folder(plain, for: self)
         let reading = try EBrailleReader.read(at: source)
         XCTAssertEqual(try reading.tableChoice(settingTable: "en-ueb-g2.ctb"), .init(table: "en-ueb-g1.ctb", origin: .guessed))
-        let markdown = try EBrailleReader.markdown(of: reading, table: "en-ueb-g1.ctb", workingBeside: source)
+        let markdown = try EBrailleReader.markdown(of: reading.structure, table: "en-ueb-g1.ctb", workingBeside: source)
         XCTAssertTrue(markdown.contains("Orsolya counted the barrels twice"), markdown)
     }
 

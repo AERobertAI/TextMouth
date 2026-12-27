@@ -116,6 +116,20 @@ enum WebSourceWording {
         InterfaceText.line("webSource.reloadButton", "Reload from Web")
     }
 
+    /// The same button stops the transfer while the address is answering.
+    static var cancelDownload: String {
+        // Translators: Title of a button that stops a book's download. Title case.
+        InterfaceText.line("common.cancelDownload", "Cancel Download")
+    }
+
+    /// A menu or keyboard command has no visible progress control. Say
+    /// how to stop this request in the announcement that starts it.
+    static var menuWorking: String {
+        // Translators: VoiceOver instruction while checking a book's web address. %@ is the command “Reload from Web”.
+        let stop = InterfaceText.line("webSource.cancelReload", "To stop the download, choose \(reloadButton) again.")
+        return SentenceWording.joined([working, stop])
+    }
+
     /// What Reload does, as its hint.
     static var reloadHint: String {
         // Translators: VoiceOver hint of the Reload from Web button of Book Information.

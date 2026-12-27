@@ -361,7 +361,7 @@ final class FormattedBookSourceTests: XCTestCase {
         let files = FormattedBookFiles(source: FormattedBookSource(kind: .epub, fileURL: epub), maps: try mapCache())
 
         let document = try await files.resource(at: "OEBPS/ch1.xhtml")
-        XCTAssertEqual(document.contentType, "application/xhtml+xml")
+        XCTAssertEqual(document.contentType, "application/xhtml+xml; charset=utf-8")
         XCTAssertTrue(String(decoding: document.data, as: UTF8.self).contains("Harbour Lights"))
         let sheet = try await files.resource(at: "OEBPS/css/book.css")
         XCTAssertEqual(sheet, FormattedBookFiles.Resource(data: Data(Fixtures.styleSheet.utf8), contentType: "text/css"))
@@ -402,7 +402,7 @@ final class FormattedBookSourceTests: XCTestCase {
         let chapter = await files.chapterIndex(forDocument: "content.html", of: 3)
         XCTAssertNil(chapter, "a document of several chapters names none of them")
         let page = try await files.resource(at: "content.html")
-        XCTAssertEqual(page.contentType, "text/html")
+        XCTAssertEqual(page.contentType, "text/html; charset=utf-8")
         let refused = await refusal { try await files.resource(at: "content.html", maximumBytes: 10) }
         XCTAssertEqual(refused, .tooLarge)
         let picture = try await files.resource(at: "images/dot.png")
@@ -525,15 +525,14 @@ final class FormattedBookSourceTests: XCTestCase {
     func testAnHTMLBookServesOnlyItsOwnFile() async throws {
         let folder = try makeSandboxDirectory("OwnHTML")
         let file = folder.appendingPathComponent("story.html")
-        try Data("<html><body><p>Privet.</p></body></html>".utf8).write(to: file)
+        try Data("<html><body><p>Ferry times.</p></body></html>".utf8).write(to: file)
         try Data("{}".utf8).write(to: folder.appendingPathComponent("bookInfo.json"))
-        let source = FormattedBookSource(kind: .htmlFile, fileURL: file, charset: "windows-1251")
-        let files = FormattedBookFiles(source: source, maps: try mapCache())
+        let files = FormattedBookFiles(source: FormattedBookSource(kind: .htmlFile, fileURL: file), maps: try mapCache())
 
         let document = await files.document(forChapter: 0, of: 1)
         XCTAssertEqual(document, FormattedBookFiles.Document(path: "story.html", isShared: false))
         let page = try await files.resource(at: "story.html")
-        XCTAssertEqual(page.contentType, "text/html; charset=windows-1251")
+        XCTAssertEqual(page.contentType, "text/html; charset=utf-8")
         let exact = try await files.resource(at: "story.html", maximumBytes: page.data.count)
         XCTAssertEqual(exact, page)
         let refused = await refusal { try await files.resource(at: "story.html", maximumBytes: 10) }
@@ -542,8 +541,53 @@ final class FormattedBookSourceTests: XCTestCase {
         XCTAssertEqual(record, .noSuchFile)
     }
 
-    /// A web archive serves its main page, with the type and encoding the
-    /// archive names, and nothing else.
+    /// An HTML book's page has the letters the book is read aloud in, in
+    /// UTF-8 and served as such: with no declaration, under a wrong one, and
+    /// in the encoding the file declares, the import guessed, or the listener
+    /// chose (B352).
+    func testAnHTMLBooksPageHasTheLettersThatAreRead() async throws {
+        let file = try makeSandboxDirectory("OwnLetters").appendingPathComponent("page.html")
+        let source = FormattedBookSource(kind: .htmlFile, fileURL: file)
+        /// A page of `words` that declares `label`, in the bytes of `encoding`.
+        func page(_ words: String, declaring label: String = "", in encoding: String.Encoding = .utf8) throws -> Data {
+            let head = label.isEmpty ? "" : "<meta charset=\"\(label)\">"
+            return try XCTUnwrap("<html><head>\(head)</head><body><p>\(words)</p></body></html>".data(using: encoding))
+        }
+        let western = "We don’t cross the café bridge", russian = "Паром уходит в полдень"
+        let cases: [(name: String, words: String, bytes: Data, policy: TextFileDecoder.EncodingPolicy)] = [
+            ("no declaration", western, try page(western), .fallback),
+            ("a wrong declaration", western, try page(western, declaring: "iso-8859-1"), .fallback),
+            ("Latin 1, as browsers read it", western, try page(western, declaring: "iso-8859-1", in: .windowsCP1252), .fallback),
+            ("UTF-16 with its mark", western, try page(western, in: .utf16), .fallback),
+            ("the import's guess", russian, try page(russian, in: .windowsCP1251), .recorded("windows-1251")),
+            ("the listener's choice", russian, try page(russian, declaring: "koi8-r", in: .windowsCP1251), .chosen("windows-1251")),
+        ]
+        for (name, words, bytes, policy) in cases {
+            try bytes.write(to: file)
+            var asRead = source
+            asRead.encoding = policy
+            let served = try await FormattedBookFiles(source: asRead, maps: try mapCache()).resource(at: "page.html")
+            XCTAssertEqual(served.contentType, "text/html; charset=utf-8", name)
+            XCTAssertTrue(try XCTUnwrap(String(data: served.data, encoding: .utf8), name).contains("<p>\(words)</p>"), name)
+        }
+    }
+
+    /// The web view shows those letters, in HTML and in XHTML, though the
+    /// page names no encoding or a wrong one (B352).
+    @MainActor
+    func testTheWebViewShowsTheLettersThatAreRead() async throws {
+        let words = "We don’t cross the café bridge"
+        for start in ["<html>", "<?xml version=\"1.0\" encoding=\"iso-8859-1\"?><html xmlns=\"http://www.w3.org/1999/xhtml\">"] {
+            let page = FormattedTextPage(rules: nil)
+            defer { page.takeDown() }
+            try await load("\(start)<head><title>Bridge</title></head><body><p>\(words)</p></body></html>", reading: words, in: page)
+            let shown = await page.script("return document.querySelector('p').textContent;") as? String
+            XCTAssertEqual(shown, words, start)
+        }
+    }
+
+    /// A web archive serves its main page, with the type the archive names
+    /// and in the letters it is read aloud in, and nothing else.
     func testAWebArchiveServesItsMainPage() async throws {
         let folder = try makeSandboxDirectory("OwnArchive")
         let file = folder.appendingPathComponent("page.webarchive")
@@ -567,7 +611,7 @@ final class FormattedBookSourceTests: XCTestCase {
         let document = await files.document(forChapter: 0, of: 1)
         XCTAssertEqual(document?.path, FormattedBookFiles.webPageName)
         let page = try await files.resource(at: FormattedBookFiles.webPageName)
-        XCTAssertEqual(page, FormattedBookFiles.Resource(data: html, contentType: "text/html; charset=UTF-8"))
+        XCTAssertEqual(page, FormattedBookFiles.Resource(data: html, contentType: "text/html; charset=utf-8"))
         let other = await refusal { try await files.resource(at: "dot.png") }
         XCTAssertEqual(other, .noSuchFile)
 
@@ -614,16 +658,23 @@ final class FormattedBookSourceTests: XCTestCase {
     /// own: the import reads it as plain text, and TextMouth's page shows
     /// its paragraphs, where the document would be one run of words. A page
     /// with no type is a web page, as the import reads it, and XHTML is
-    /// served as XHTML.
+    /// served as XHTML. Its letters are those the import reads, in the
+    /// encoding the archive names, or else as an HTML file's (B352).
     func testAWebArchiveOfPlainTextHasNoDocument() async throws {
         let folder = try makeSandboxDirectory("OwnPlainArchive")
-        let cases: [(written: String, served: String?)] = [
-            ("Text/Plain; charset=UTF-8", nil), ("", "text/html"), ("APPLICATION/XHTML+XML", FormattedBookSource.xhtmlType),
+        let words = "A café.\n\nAnother line."
+        let latin = try XCTUnwrap(words.data(using: .windowsCP1252))
+        let cases: [(written: String, encoding: String, bytes: Data, served: String?)] = [
+            ("Text/Plain; charset=UTF-8", "", Data(words.utf8), nil),
+            ("", "", Data(words.utf8), "text/html"), ("text/html", "windows-1252", latin, "text/html"),
+            ("APPLICATION/XHTML+XML", "UTF-8", Data(words.utf8), FormattedBookSource.xhtmlType),
         ]
-        for (number, (written, served)) in cases.enumerated() {
+        for (number, (written, encoding, bytes, served)) in cases.enumerated() {
             let file = folder.appendingPathComponent("page\(number).webarchive")
             let archive: [String: Any] = [
-                "WebMainResource": ["WebResourceData": Data("A line.\n\nAnother line.".utf8), "WebResourceMIMEType": written],
+                "WebMainResource": [
+                    "WebResourceData": bytes, "WebResourceMIMEType": written, "WebResourceTextEncodingName": encoding,
+                ],
             ]
             try PropertyListSerialization.data(fromPropertyList: archive, format: .binary, options: 0).write(to: file)
             let files = FormattedBookFiles(source: FormattedBookSource(kind: .webArchive, fileURL: file), maps: try mapCache())
@@ -637,7 +688,7 @@ final class FormattedBookSourceTests: XCTestCase {
             }
             XCTAssertEqual(document, FormattedBookFiles.Document(path: FormattedBookFiles.webPageName, isShared: true), written)
             let page = try await files.resource(at: FormattedBookFiles.webPageName)
-            XCTAssertEqual(page.contentType, served, written)
+            XCTAssertEqual(page, FormattedBookFiles.Resource(data: Data(words.utf8), contentType: served + "; charset=utf-8"), written)
         }
         XCTAssertNil(FormattedBookFiles.webPageType("text/plain"))
         XCTAssertEqual(FormattedBookFiles.webPageType(nil), "")

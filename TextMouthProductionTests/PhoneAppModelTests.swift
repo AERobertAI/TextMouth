@@ -59,6 +59,20 @@ final class PhoneAppModelTests: XCTestCase {
         XCTAssertEqual(said, [])
     }
 
+    /// A root sheet such as Add Feed can return to the same Library
+    /// path after a short visit elsewhere. Only a new request can speak.
+    func testARootSheetConfirmationLastsForOneScreenVisit() throws {
+        let model = makeModel(try makeParts("PhoneModelConfirmation"))
+        let visit = model.screenConfirmations.stillOpen
+        model.path = []
+        XCTAssertTrue(visit())
+        model.path = [.settings]
+        XCTAssertFalse(visit())
+        model.path = []
+        XCTAssertFalse(visit())
+        XCTAssertTrue(model.screenConfirmations.stillOpen())
+    }
+
     /// Showing the reader pushes its screen once; taking it off the path tells
     /// the session, which closes a book opened and never engaged with.
     func testThePathShowsAndLeavesTheReader() throws {

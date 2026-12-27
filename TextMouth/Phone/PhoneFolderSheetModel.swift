@@ -364,13 +364,13 @@ final class PhoneFolderSheetModel: ObservableObject {
     /// (`PhoneFolderSheetResult.createdFolder`), and it says the Mac's
     /// "Folder Q3 created. Destination folder: Reports/Q3." once it has
     /// closed.
-    func newFolderModel() -> PhoneFolderSheetModel {
+    func newFolderModel(confirmingIn screen: SheetConfirmations? = nil) -> PhoneFolderSheetModel {
         PhoneFolderSheetModel(
             task: .newFolderForMove,
             library: library,
             operations: operations,
             announce: announce,
-            announceAfterClosing: announceAfterClosing
+            announceAfterClosing: screen?.say ?? announceAfterClosing
         )
     }
 

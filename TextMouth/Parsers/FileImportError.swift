@@ -28,6 +28,8 @@ package enum FileImportError: LocalizedError, LogDescribing {
     /// A ZIP archive holds a file whose path climbs out of the folder it is
     /// extracted into, which is never extracted (TODO I05).
     case archivePathOutside
+    /// Two entries would be written to the same path during extraction.
+    case archiveNameTaken(String)
     /// A plain text, Markdown, or HTML file holds no text a listener could
     /// hear (it is empty, or only white space or markup), so importing it
     /// would add a silent, empty book. An import refuses it
@@ -77,6 +79,7 @@ package enum FileImportError: LocalizedError, LogDescribing {
         case .archivePathOutside:
             // Translators: Why an archive was refused at import: it holds a file whose path climbs out of the folder it is extracted into.
             return InterfaceText.line("fileImportError.archivePathOutside", "The archive holds a file whose path leads outside it, which is never extracted.")
+        case .archiveNameTaken(let name): return ArchiveEntryWording.nameTaken(name)
         case .noTextToRead:
             // Translators: Why a text, Markdown, or HTML file was refused at import: it is empty or holds only white space or markup.
             return InterfaceText.line("fileImportError.noTextToRead", "This file has no text to read.")
@@ -115,6 +118,7 @@ package enum FileImportError: LocalizedError, LogDescribing {
         case .damagedFile(let file, let reason): return PackageDamage.logMessage(file: file, reason: reason, container: .archive)
         case .archiveLinksOutside: return "The archive holds a link to a file outside it, which is never extracted." // l10n: no (debug log)
         case .archivePathOutside: return "The archive holds a file whose path leads outside it, which is never extracted." // l10n: no (debug log)
+        case .archiveNameTaken: return "Duplicate destination in archive." // l10n: no (debug log)
         case .noTextToRead: return "This file has no text to read." // l10n: no (debug log)
         case .unsupportedXML: return "This XML file is not a DTBook book, a Word 2003 XML document, or a PEF braille file." // l10n: no (debug log)
         }

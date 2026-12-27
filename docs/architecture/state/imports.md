@@ -45,7 +45,7 @@ An import in progress.
   Only the import checks; every later read is lenient (AudioManifest.read(inAudioFolder:)).
 
 ## Import progress
-<!-- id: imports-import-progress; keys: ETA, time remaining, spoken progress, progress bar, batch import, extraction percent, announcement, Library menu; src: TextMouth/ViewModels/ImportProgress.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/Models/TimeLeftEstimate.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/ImportFailure.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+Recording.swift, TextMouth/ViewModels/LibraryViewModel+ReadingList.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Views/ContentView.swift, TextMouth/Base/CountWording.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/App/MenuCommands.swift, TextMouth/Parsers/BookFormat.swift; status: incomplete; issues: FU48 -->
+<!-- id: imports-import-progress; keys: ETA, time remaining, spoken progress, progress bar, batch import, extraction percent, announcement, Library menu; src: TextMouth/ViewModels/ImportProgress.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/Models/TimeLeftEstimate.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/ImportFailure.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+Recording.swift, TextMouth/ViewModels/LibraryViewModel+ReadingList.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Views/ContentView.swift, TextMouth/Base/CountWording.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/App/MenuCommands.swift, TextMouth/Parsers/BookFormat.swift -->
 
 Import progress (FR10): what the import overlay shows, and what VoiceOver hears of an import.
 
@@ -56,6 +56,7 @@ Import progress (FR10): what the import overlay shows, and what VoiceOver hears 
   Whether the overlay shows at all is still the model's isImporting.
 - Who may write it: the imports, on the main queue.
   ArchiveExtractor reports an archive's extraction as an ArchiveExtractionProgress, its entries and the bytes they declare, both totals from the archive's central directory, which the budget reads anyway.
+  If a later entry would overwrite a file or use it as a folder, FileImportError.archiveNameTaken names that file.
   It reports at the start, and whenever the whole percentage of either changes, between the chunks of a large entry as well as between entries.
   A ZIP batch reports ZipImportProgress.extracting, then .importingBook as each book begins and as each step of it begins (through the importer's ImportStepObserver), and .importing(done:total:skippedDuplicate:) as each book is imported, fails, or is skipped as a duplicate.
   A batch also reports .foundBooks(sizes:) once, before its first book, each size from FileImportService.timedSize(of:).
@@ -72,17 +73,17 @@ Import progress (FR10): what the import overlay shows, and what VoiceOver hears 
   The progress counts those behind the one shown as waiting (noteImportsQueued(_:)).
   Cancel calls `cancel()`.
   `endHoldingAnnouncement(_:chapterNaming:)` clears the progress and returns `ImportEndWords` for the caller to deliver or hold with a duplicate.
-  What Cancel says follows the book under way, `ImportProgressState.cancelEffect` (B60), and the overlay and VoiceOver's announcement both word it through `ImportProgressWording.cancelling(_:)`:
-  - `.atNextStep`, before any book is under way: "Cancelling...";
-  - `.stopsNow`, when `BookUnderWay.cancelStopsIt`: "Cancelling now...";
-  - `.afterThisBook`, otherwise: "Cancelling after this book...".
+  The overlay and VoiceOver use `ImportProgressWording.cancelling(_:)` with the same `ImportProgressState.cancelEffect` (B60).
+  - `.atNextStep` says "Cancelling..." before a book starts, during a package check or until an EPUB's kind is known.
+  - `.stopsNow` says "Cancelling now..." when `BookUnderWay.cancelStopsIt` is true.
+  - `.afterThisBook` says "Cancelling after this book..." otherwise.
   `cancelStopsIt` covers archive extraction, audio conversion and reading pages.
-  Earlier steps use `BookFormat.readingStopsAtCancel(fileNamed:)` and `stopsAtCancelWhileReadingText`.
-  Judging by the file's name can mislead for eBraille named .epub, early scanned PDFs, DAISY in its first 256 events, EPUB folders opened by .opf, x.rtf.gz and package checks (FU48).
+  The queue binds `ImportRun.recognizedFormat` so that each book uses its reader's `stopsAtCancelWhileReadingText` once the kind is known.
+  Until then the overlay uses `BookFormat.readingStopsAtCancel(fileNamed:)` for unambiguous names, including compressed files and PDFs.
   `completeSingleImportedBook` holds the finish and chapter naming for a duplicate until the user keeps the copy.
   Cancel stops audio ZIP extraction (`importAudioZipWithReport`) and checks of taken-back packages.
-  For comics and DOCX, `ImportedFileMetadata.readForImport` passes cancellation on and the import checks again before copying.
-  A cancel there throws before the book's package is staged, so nothing is left to discard.
+  For comics and DOCX, `ImportedFileMetadata.readForImport` passes cancellation on and the import checks again before staging a package.
+
 ### How others observe an import
 <!-- id: how-others-observe-import; keys: ProgressObserver, TimelineView, announcement, nothing imported alert, Speak Import Progress, zip alert title, reading list; src: TextMouth/ViewModels/ImportProgress.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+ReadingList.swift, TextMouth/Views/ContentView.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/App/MenuCommands.swift, TextMouth/Services/FileImportService.swift -->
 
@@ -219,6 +220,10 @@ Packages and originals: FileImportService.isBookPackage(_:) is the one test of t
   Any other copy of the book is checked with `inspectContent(of:describedBy:)`.
   Both go through inspectionUnlessCancelled, which rethrows an import's Cancel (ImportCancelled) and takes any other failure as a package that does not fit.
   A check stopped by Cancel is no failed check: read as one, it rebuilt the book from its removal marker, and the book lost its place and bookmarks.
+- The removal marker keeps the book's checksum in its optional `md5Hash` field.
+  Identification and reconstruction use a folder's checksum only when the packed entries still give that value.
+  To take back a retained folder book under a different ID by that checksum, the packed entries must match and both copies must hold the same content.md.
+  With an older marker or changed entries they use the file's checksum.
   The check of a book imported from its folder reads every entry of the packed file (`PublicationFolder.contentHash(ofPackedFileAt:)`), which Cancel stops (see [Imports: eBraille books](imports-ebraille.md)).
 - listedBookID(for:) repairs a listing from a package only when it is the book's own package or the listing has none left, and any other copy opens the listed book and logs TMB_ID_LISTED.
 - reasonToKeepOriginal(at:) keeps an original that is a folder, inside a .tmb package, or inside the data directory (resolved links, compared by path component and without regard to case), logging ORIGINAL_KEPT.

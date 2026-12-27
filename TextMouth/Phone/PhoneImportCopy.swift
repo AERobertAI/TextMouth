@@ -169,6 +169,67 @@ enum PhoneImportCopyPlan {
         return owners.map { folders[$0] }
     }
 
+    /// Find sets among files that are already local, in the Inbox or
+    /// after coordinated copying. A numbered .rar without ".part" stays
+    /// independent unless the archive headers say otherwise.
+    static func numberedSets(in files: [URL], from sources: [URL], renaming names: [URL: String] = [:]) throws -> [[URL]] {
+        /// Look up a possible retry under its old name, reading the actual file.
+        func name(of file: URL) -> String { names[file] ?? file.lastPathComponent }
+        let candidates = files.filter {
+            let part = name(of: $0)
+            return !$0.hasDirectoryPath && RARVolumeNames.isFirstVolume(part)
+                && !RARVolumeNames.isPartName(part) && RARVolumeNames.nextNew(after: part) != nil
+        }
+        guard candidates.count > 1 else { return [] }
+        let byName = Dictionary(grouping: candidates) { CompanionFiles.caseFolded(name(of: $0)) }
+        let origins = Dictionary(zip(files, sources), uniquingKeysWith: { first, _ in first })
+        var used = Set<URL>()
+        /// Prefer the only match from the same source folder. Across
+        /// folders both names have to be unique.
+        func next(_ file: URL) -> URL? {
+            guard let number = RARVolumeNames.nextNew(after: name(of: file)),
+                  let matches = byName[CompanionFiles.caseFolded(number)], let source = origins[file] else { return nil }
+            let nearby = matches.filter {
+                origins[$0]?.deletingLastPathComponent() == source.deletingLastPathComponent()
+            }
+            let choices = nearby.isEmpty && byName[CompanionFiles.caseFolded(name(of: file))]?.count == 1 ? matches : nearby
+            guard choices.count == 1, let match = choices.first, !used.contains(match) else { return nil }
+            return match
+        }
+        var sets: [[URL]] = []
+        for first in candidates where !used.contains(first) && next(first) != nil {
+            let parts = try RARArchive.numberedVolumes(from: first, next: next)
+            if parts.count > 1 {
+                used.formUnion(parts)
+                sets.append(parts)
+            }
+        }
+        return sets
+    }
+
+    /// Only scratch copies move. The older .r00 naming keeps the first
+    /// volume's title and lets the shared importer account for each part.
+    static func joiningNumberedVolumes(_ copies: [URL], from sources: [URL]) throws -> [URL] {
+        var moved: [URL: URL] = [:]
+        for set in try numberedSets(in: copies, from: sources) {
+            guard let first = set.first else { continue }
+            var name = first.lastPathComponent
+            for part in set.dropFirst() {
+                try ImportCancellation.throwIfCancelled()
+                guard let following = RARVolumeNames.nextOld(after: name) else { break }
+                let target = first.deletingLastPathComponent().appendingPathComponent(following, isDirectory: false)
+                do {
+                    try FileManager.default.moveItem(at: part, to: target)
+                } catch {
+                    throw ImportFailure(fileName: part.lastPathComponent, step: .copying, underlying: error)
+                }
+                moved[part] = target
+                name = following
+            }
+        }
+        return copies.map { moved[$0] ?? $0 }
+    }
+
     /// Once the last download has finished, resolve against the scratch tree
     /// just as the shared importer will. Leave malformed lists to that importer
     /// for its precise error. Only the tracks actually used lose a separate row.
@@ -609,8 +670,9 @@ final class PhoneImportCopyRun {
     }
 
     /// Starts the run; `completion` hears how it ended, once, on the main
-    /// thread. A second call does nothing.
-    func start(completion: @escaping @MainActor (Outcome) -> Void) {
+    /// thread. Only scratch copies get the restored volume names.
+    /// A second call does nothing.
+    func start(volumeNames: [URL: String] = [:], completion: @escaping @MainActor (Outcome) -> Void) {
         guard self.completion == nil else { return }
         self.completion = completion
         let sources = sources
@@ -643,7 +705,8 @@ final class PhoneImportCopyRun {
             // Constants, for the closure that crosses to the main thread.
             let plan = planned
             let ending = failure
-            let places = PhoneImportCopyPlan.copyPlaces(forItemsNamed: plan.map(\.name)) { plan[$0].source }
+            let names = plan.map { volumeNames[$0.source] ?? $0.name }
+            let places = PhoneImportCopyPlan.copyPlaces(forItemsNamed: names) { plan[$0].source }
             let folders = PhoneImportCopyPlan.scratchFolders(for: plan, owners: places.map(\.folder), in: temporary)
             DispatchQueue.main.async {
                 run.planned(plan, folders: folders, names: places.map(\.name), scoped: scoped, failure: ending)
@@ -687,10 +750,25 @@ final class PhoneImportCopyRun {
             // Reading the lists belongs off the main thread. Keep this run
             // active until resolution finishes, including across Cancel.
             let copies = copies
+            let sources = sources
             let cancellation = cancellation
             workQueue.async { [self] in
-                let books = PhoneImportCopyPlan.bookCopies(copies, cancellation: cancellation)
-                DispatchQueue.main.async { self.finish(self.endingReason ?? .copied(books)) }
+                do {
+                    let placed = try ImportCancellation.$current.withValue(cancellation) {
+                        try PhoneImportCopyPlan.joiningNumberedVolumes(copies, from: sources)
+                    }
+                    let books = PhoneImportCopyPlan.bookCopies(placed, cancellation: cancellation)
+                    DispatchQueue.main.async {
+                        self.copies = placed
+                        self.finish(self.endingReason ?? .copied(books))
+                    }
+                } catch is ImportCancelled {
+                    DispatchQueue.main.async { self.finish(self.endingReason ?? .cancelled) }
+                } catch {
+                    let copy = error as? ImportFailure
+                    let failure = Outcome.failed(name: copy?.fileName ?? "", description: (copy?.underlying ?? error).localizedDescription)
+                    DispatchQueue.main.async { self.finish(self.endingReason ?? failure) }
+                }
             }
             return
         }

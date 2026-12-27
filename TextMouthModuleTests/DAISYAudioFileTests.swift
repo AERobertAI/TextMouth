@@ -238,7 +238,18 @@ final class DAISYAudioFileTests: XCTestCase {
     /// track's name (B189). Another track, which no section plays, changes
     /// nothing.
     func testAMissingTrackIsNamed() throws {
-        let tracks = ["Son/\u{C9}tape 1.mp3": "first", "Son/Autre.mp3": "other"]
+        assertMissingTrack(withOtherFile: "Son/Autre.mp3")
+    }
+
+    /// A different disc can hold a track of the same name. Substituting
+    /// that recording would silently play the wrong words.
+    func testAMissingTrackIsNotTakenFromAnotherFolder() {
+        assertMissingTrack(withOtherFile: "Disque 2/\u{C9}tape 2.mp3")
+    }
+
+    /// Both DAISY versions must name the missing path, even with a spare track.
+    private func assertMissingTrack(withOtherFile path: String) {
+        let tracks = ["Son/\u{C9}tape 1.mp3": "first", path: "other"]
         for version in Self.versions {
             XCTAssertThrowsError(try convert(version, tracks: tracks), "\(version)") { error in
                 guard case let .malformedXML(file, reason)? = error as? DAISYParserError else {
@@ -250,17 +261,21 @@ final class DAISYAudioFileTests: XCTestCase {
         }
     }
 
-    /// A track that isn't where the book says is taken from another folder of
-    /// the archive that holds a file of its name, and the book isn't refused.
-    func testATrackIsFoundInAnotherFolder() throws {
-        let tracks = ["Son/\u{C9}tape 1.mp3": "first", "Disque 2/\u{C9}tape 2.mp3": "second"]
-        for version in Self.versions {
-            let book = try convert(version, tracks: tracks)
-            XCTAssertEqual(book.files, ["\u{C9}tape 1.mp3": "first", "\u{C9}tape 2.mp3": "second"], "\(version)")
+    // MARK: - A Large Track
+
+    /// A text file just past the bound is a size refusal on both devices.
+    func testASmallTextLimitNamesTheFileAndLimit() throws {
+        let zip = try makeTemporaryZip(prefix: "DAISYSize", entries: ["track.smil": Data(count: 11)])
+        defer { try? FileManager.default.removeItem(at: zip) }
+        let provider = try ArchiveFileProvider(wholeArchive: Archive(url: zip, accessMode: .read), holdingToDeclaredSizes: true)
+        let limits = ArchiveEntryLimits(audio: 100, text: 10)
+        XCTAssertThrowsError(try ArchiveEntryLimits.$current.withValue(limits) {
+            try provider.readFile(at: "track.smil")
+        }) { error in
+            XCTAssertEqual(error as? ArchiveEntryOverflow, .pastLimit(path: "track.smil", limit: 10))
+            XCTAssertEqual(error.localizedDescription, "“track.smil” is too large. TextMouth reads up to \(ArchiveFigures.size(10)) per file.")
         }
     }
-
-    // MARK: - A Large Track
 
     /// A track may be larger than a file that is read whole: it is copied a
     /// part at a time, and never held in memory (B190).

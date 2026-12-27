@@ -74,7 +74,7 @@ final class SpeechExportSupportTests: XCTestCase {
         isInstalled: (String) -> Bool = { _ in true },
         fallback: () -> String? = { "fallback.voice" }
     ) -> SpeechExportVoiceSettings {
-        SpeechExportVoiceSettings.of(book, defaults: defaults, isInstalled: isInstalled, fallback: fallback)
+        SpeechExportVoiceSettings.of(book, global: .global(in: defaults), isInstalled: isInstalled, fallback: fallback)
     }
 
     /// The global voice is kept under the key `SpeechService` and the
@@ -108,7 +108,7 @@ final class SpeechExportSupportTests: XCTestCase {
         ]
         func read(_ book: Book, isInstalled: (String) -> Bool = { _ in true }) -> SpeechExportVoiceSettings {
             SpeechExportVoiceSettings.of(
-                book, around: layers, defaults: preferences(), isInstalled: isInstalled, fallback: { "fallback.voice" }
+                book, around: layers, global: .global(in: preferences()), isInstalled: isInstalled, fallback: { "fallback.voice" }
             )
         }
         XCTAssertEqual(read(book()), SpeechExportVoiceSettings(voiceIdentifier: "near.voice", wordsPerMinute: 210, pitch: 0.9))
@@ -230,7 +230,7 @@ final class SpeechExportSupportTests: XCTestCase {
         for defaults in stores {
             let speech = SpeechService(userDefaults: defaults)
 
-            let read = SpeechExportVoiceSettings.of(book(), defaults: defaults)
+            let read = SpeechExportVoiceSettings.of(book(), global: .global(in: defaults))
 
             XCTAssertEqual(read.voiceIdentifier, speech.currentVoice?.identifier)
             XCTAssertEqual(read.wordsPerMinute, speech.wordsPerMinute)

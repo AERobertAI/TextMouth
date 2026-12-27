@@ -302,18 +302,12 @@ final class SevenZipImportTests: XCTestCase {
 
     func testAStandInFitsByItsDeclaredSizesAndThePasswordIsProvenByTheQuickestFile() throws {
         let archive = try SevenZipSamples.open(bytes: SevenZipBuilder.archive([.stored(twoBooks)]))
-        // Every entry costs its bytes, two headers, a descriptor, and its name twice plus one; the end record 22 bytes.
-        // In steps: Xcode 26.0.1 on GitHub times out type-checking it as one expression.
-        var exact: Int64 = 22
-        for book in twoBooks {
-            let headers: Int = 30 + 46 + 16 + 1
-            let names: Int = 2 * book.name.utf8.count
-            exact += Int64(headers + names + book.data.count)
-        }
+        // The estimate must agree with the stored ZIP, including its directory.
+        let exact = Int64(try ArchiveStandIn.plainArchive(of: archive).count)
         XCTAssertTrue(ArchiveStandIn.fits(archive, limit: exact))
         XCTAssertFalse(ArchiveStandIn.fits(archive, limit: exact - 1))
         XCTAssertEqual(archive.inspection, ArchiveInspection(
-            entryCount: 2, declaredSize: Int64(twoBooks[0].data.count + twoBooks[1].data.count), holdsAudioOrArchives: false))
+            entryCount: 2, declaredSize: twoBooks.reduce(0) { $0 + Int64($1.data.count) }, holdsAudioOrArchives: false))
         // Nothing encrypted, nothing to prove a password by.
         XCTAssertNil(archive.quickestProof)
         // In one folder a file costs the files before it too: of a large

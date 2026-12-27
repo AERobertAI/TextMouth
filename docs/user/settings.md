@@ -32,7 +32,9 @@ Four tabs have pages of their own, and this page holds the rest:
 
 The Voice tab, and the iPhone's Voice section, choose the voice, speed, and pitch for books read aloud.
 Voice language shortens the list of voices to one language, or offers them all.
+If the system is slow to find your voice, the iPhone's Voice row and the Mac's Quality and Language update when it does.
 Preview Voice, which VoiceOver calls "Preview selected voice", speaks a sample.
+Leaving Settings stops the sample, as does leaving the Voice tab on the Mac.
 Default speed goes from 50 to 650 words per minute, and starts at 200; Default pitch goes from 0.5 to 2, and 1 is the voice's own.
 A book, a feed, a folder, and the Reading List can each have [their own](own-voice-and-speed.md).
 

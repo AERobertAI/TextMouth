@@ -91,7 +91,14 @@ package enum WebArchiveReader {
         default: throw Failure.notAPage(mimeType: writtenType)
         }
         guard !bytes.isEmpty else { throw FileImportError.noTextToRead }
+        return MainPage(text: try text(of: main, bytes: bytes, isHTML: isHTML, fileName: fileName), isHTML: isHTML)
+    }
 
+    /// The text of the page `main`, an archive's main resource, whose bytes
+    /// are `bytes`, for the reading and for the formatted Book content alike
+    /// (`FormattedBookFiles`).
+    /// - Throws: `TextEncodingError`, which names `fileName`.
+    package static func text(of main: [String: Any], bytes: Data, isHTML: Bool, fileName: String) throws -> String {
         // The archive's own encoding name wins when the bytes read in it
         // (ISO Latin 1 and ASCII as Windows-1252, as browsers read them, by
         // the file decoder's one rule); otherwise the file decoder's rules
@@ -99,16 +106,12 @@ package enum WebArchiveReader {
         // read them.
         if let encoding = TextFileDecoder.encoding(forLabel: trimmed(main["WebResourceTextEncodingName"])),
            let text = TextFileDecoder.decodedText(bytes, in: encoding) {
-            let finished = TextFileDecoder.normalizingLineEndings(TextFileDecoder.droppingLeadingByteOrderMarks(text))
-            return MainPage(text: finished, isHTML: isHTML)
+            return TextFileDecoder.normalizingLineEndings(TextFileDecoder.droppingLeadingByteOrderMarks(text))
         }
         // The old evidence: this reader has no page reader version to raise, so what
         // it reads does not change with the book decoder's newer rules
         // (`TextFileDecoder.Evidence.legacy`).
-        let decoded = try TextFileDecoder.decode(
-            bytes, fileName: fileName, format: isHTML ? .html : .txt, evidence: .legacy
-        )
-        return MainPage(text: decoded.text, isHTML: isHTML)
+        return try TextFileDecoder.decode(bytes, fileName: fileName, format: isHTML ? .html : .txt, evidence: .legacy).text
     }
 
     // MARK: Helpers

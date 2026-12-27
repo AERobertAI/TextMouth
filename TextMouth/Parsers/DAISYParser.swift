@@ -12,10 +12,8 @@ package enum DAISYParserError: LocalizedError, LogDescribing {
     case invalidArchive
     case notDAISYBook
     case missingContent(String)
-    case parseError(String)
     /// A file in the package is damaged: its markup breaks off or is not
-    /// well-formed, so reading on would silently yield a partial book, or
-    /// it holds more than TextMouth reads from one file. `file` is the
+    /// well-formed, so reading on would silently yield a partial book. `file` is the
     /// file's path inside the package; `reason` completes the sentence "The
     /// file is damaged or incomplete: …".
     case malformedXML(file: String, reason: String)
@@ -38,9 +36,6 @@ package enum DAISYParserError: LocalizedError, LogDescribing {
         case .missingContent(let msg):
             // Translators: Why a DAISY book could not be imported: a part it needs is missing. %@ is what is missing, a phrase in English.
             return InterfaceText.line("daisyParserError.missingContent", "Missing DAISY content: \(msg)")
-        case .parseError(let msg):
-            // Translators: Why a DAISY book could not be imported: a file inside it could not be read. %@ is the reason, a phrase in English.
-            return InterfaceText.line("daisyParserError.parseError", "DAISY parse error: \(msg)")
         case .malformedXML(let file, let reason):
             return PackageDamage.message(file: file, reason: reason, container: .daisyBook)
         case .unsafeXML(let file, let problem):
@@ -56,7 +51,6 @@ package enum DAISYParserError: LocalizedError, LogDescribing {
         case .invalidArchive: return "The DAISY file could not be opened as a ZIP archive." // l10n: no (debug log)
         case .notDAISYBook: return "Not a valid DAISY book (no OPF or ncc.html found)." // l10n: no (debug log)
         case .missingContent(let msg): return "Missing DAISY content: \(msg)" // l10n: no (debug log)
-        case .parseError(let msg): return "DAISY parse error: \(msg)" // l10n: no (debug log)
         case .malformedXML(let file, let reason):
             return PackageDamage.logMessage(file: file, reason: reason, container: .daisyBook)
         case .unsafeXML(let file, let problem):
@@ -228,6 +222,13 @@ package class ArchiveFileProvider: DAISYFileProvider {
         index.file(at: reference)?.path
     }
 
+    /// Search just the regular files an eBraille package would get from
+    /// `listFiles()`, using the archive's index and current names (FU48).
+    func regularFilePath(for reference: String) -> String? {
+        if let exact = index[reference], exact.type == .file { return exact.path }
+        return index.file(matchingCaseInsensitively: reference)?.path
+    }
+
     /// A provider of the files of `archive`, which an import takes for the
     /// whole book, held to the archive's sizes as `init(archive:)` says.
     /// - Parameter byFormerPaths: Whether each file goes by the name
@@ -259,9 +260,9 @@ package class ArchiveFileProvider: DAISYFileProvider {
     /// The bytes of the file at `path`: the entry of exactly that path, or
     /// else the first file whose path matches it without regard to case.
     /// - Throws: `DAISYParserError.missingContent` when no entry matches,
-    ///   and `DAISYParserError.malformedXML` naming the file when it holds
-    ///   more than `ArchiveEntryLimits.current` allows or, when held to the
-    ///   archive's sizes (`holdsToDeclaredSizes`), more than it records for it.
+    ///   `ArchiveEntryOverflow.pastLimit` past the reader's limit, and
+    ///   `DAISYParserError.malformedXML` for damage, including a file that
+    ///   exceeds the size the import admitted for it.
     package func readFile(at path: String) throws -> Data {
         let entry = try entry(at: path)
         return try withinBounds(of: entry) {
@@ -366,8 +367,8 @@ package class ArchiveFileProvider: DAISYFileProvider {
         package let underlying: Error
     }
 
-    /// Run `body`, which reads `entry`, naming an entry it finds too large,
-    /// or whose data cannot be unpacked or fails its checksum, in the DAISY
+    /// Run `body`, which reads `entry`. Pass on a size refusal, and name
+    /// a file that cannot be unpacked or fails its checksum in the DAISY
     /// damage sentence. ZIPFoundation's own error is logged as
     /// `DAISY_ZIP_ERROR`, not shown. A failed write (`WriteFailure`) is the
     /// error it was.
@@ -378,6 +379,8 @@ package class ArchiveFileProvider: DAISYFileProvider {
         } catch let failure as WriteFailure {
             throw failure.underlying
         } catch let overflow as ArchiveEntryOverflow {
+            // An impossible ZIP64 size or a false declaration is damage.
+            if case .pastLimit = overflow, !entry.recordsSizePastInt64 { throw overflow }
             reason = overflow.reason
         } catch {
             reason = ArchiveEntryReader.unreadableReason(of: entry, error: error, tag: "DAISY_ZIP_ERROR")
@@ -438,15 +441,13 @@ package class DirectoryFileProvider: DAISYFileProvider {
     /// at `path`. A file is read whole, so its size is asked first, and one
     /// larger than TextMouth reads from a file of its kind in an archive
     /// (`ArchiveEntryLimits.current`) is refused as that one is (B86).
-    /// - Throws: `DAISYParserError.malformedXML` naming a file past its
+    /// - Throws: `ArchiveEntryOverflow.pastLimit` naming a file past its
     ///   limit, or the file system's error reading it (one it may not open,
     ///   say).
     package static func contents(ofFileAt url: URL, named path: String) throws -> Data {
         let limit = ArchiveEntryLimits.current.limit(forEntryAt: path)
         guard byteCount(ofFileAt: url) ?? 0 <= limit else {
-            throw DAISYParserError.malformedXML(
-                file: path, reason: ArchiveEntryOverflow.pastLimit(path: path, limit: limit).reason
-            )
+            throw ArchiveEntryOverflow.pastLimit(path: path, limit: limit)
         }
         return try Data(contentsOf: url)
     }
@@ -1065,16 +1066,11 @@ package enum DAISYParser {
                 doc = cachedDoc
                 html = cachedHTML
             } else {
-                guard let data = try provider.readFileIfPresent(at: split.path),
-                      let decodedHTML = String(data: data, encoding: .utf8)
-                        ?? String(data: data, encoding: .isoLatin1),
-                      !decodedHTML.isEmpty else {
-                    continue
-                }
-                html = decodedHTML
-                doc = try MarkupGuard.parse(decodedHTML)
+                guard let data = try provider.readFileIfPresent(at: split.path), !data.isEmpty else { continue }
+                html = TextFileDecoder.markupText(data)
+                doc = try MarkupGuard.parse(html)
                 documents[split.path] = doc
-                htmlByPath[split.path] = decodedHTML
+                htmlByPath[split.path] = html
             }
 
             // A page's marker is written where its fragment stood. When the

@@ -30,8 +30,8 @@ package enum ZipDecryptor {
         /// The archive uses a scheme or a size this reader does not (strong
         /// encryption, an unknown compression method, ZIP64 sizes).
         case unsupported
-        /// The book's file or its contents exceed the in-memory reader's
-        /// byte limits. Its data and password have not been judged.
+        /// The book or collection exceeds a byte limit. Its data and
+        /// password have not been judged.
         case tooLarge
         /// The archive's bytes do not hold together.
         case damaged
@@ -89,7 +89,7 @@ package enum ZipDecryptor {
         defer { output.close() }
         try decrypt(
             archive: data, records: records, password: password,
-            limits: Admission(entry: { _ in entryLimit }, total: largestFileArchive, sizeFailure: .unsupported),
+            limits: Admission(entry: { _ in entryLimit }, total: largestFileArchive),
             into: &output, isCancelled: isCancelled)
     }
 
@@ -99,13 +99,13 @@ package enum ZipDecryptor {
     /// the archive plain checks them. A collection's password is checked so
     /// before its plain copy, which may take minutes, is written (FR65).
     /// - Throws: `Failure.wrongPassword` when no encoding opens it;
-    ///   `.unsupported` or `.damaged` as making it plain would.
+    ///   `.tooLarge`, `.unsupported` or `.damaged` as making it plain would.
     package static func check(password: Secret, forArchiveAt url: URL) throws {
         guard let data = try? Data(contentsOf: url, options: .mappedIfSafe),
               let records = ZipCentralDirectory.records(ofFileAt: url) else { throw Failure.damaged }
         guard let record = records.first(where: { $0.isEncrypted && !$0.isFolder }) else { return }
         guard record.flags & 0x0040 == 0, record.flags & 0x2000 == 0 else { throw Failure.unsupported }
-        guard record.uncompressedSize <= UInt64(max(0, ArchiveEntryLimits.current.audio)) else { throw Failure.unsupported }
+        guard record.uncompressedSize <= UInt64(max(0, ArchiveEntryLimits.current.audio)) else { throw Failure.tooLarge }
         let stored = try storedBytes(of: record, in: data)
         let scheme: PasswordEncoding.Scheme = record.method == 99 ? .utf8 : .zipCrypto
         for candidate in PasswordEncoding.candidates(for: password, scheme: scheme)
@@ -129,16 +129,13 @@ package enum ZipDecryptor {
         let entry: (String) -> Int64
         /// The most bytes all the entries may hold.
         let total: Int64
-        /// The reader names its memory refusal. A collection written to
-        /// disk keeps its separate limits and existing refusal.
-        let sizeFailure: Failure
 
         /// The limits of an archive made plain in memory, for a reader: the
         /// document limit for each entry (256 MB for audio), and
         /// `largestArchive` for the whole.
         static var inMemory: Admission {
             let limits = ArchiveEntryLimits.current
-            return Admission(entry: { limits.limit(forEntryAt: $0) }, total: Int64(largestArchive), sizeFailure: .tooLarge)
+            return Admission(entry: { limits.limit(forEntryAt: $0) }, total: Int64(largestArchive))
         }
     }
 
@@ -152,9 +149,9 @@ package enum ZipDecryptor {
         for record in records {
             guard record.name.utf8.count <= longestName else { throw Failure.unsupported }
             let limit = UInt64(max(0, limits.entry(record.name)))
-            guard record.uncompressedSize <= limit else { throw limits.sizeFailure }
+            guard record.uncompressedSize <= limit else { throw Failure.tooLarge }
             total += record.uncompressedSize
-            guard total <= UInt64(max(0, limits.total)) else { throw limits.sizeFailure }
+            guard total <= UInt64(max(0, limits.total)) else { throw Failure.tooLarge }
         }
         // Each entry's local header starts after the end of the one before it.
         var end: UInt64 = 0

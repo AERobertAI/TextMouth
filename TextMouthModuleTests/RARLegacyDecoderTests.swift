@@ -74,7 +74,7 @@ final class RARLegacyDecoderTests: XCTestCase {
     /// Its main table codes 65 as "0" and 257 (a filter) as "1", by a
     /// length table in which 19 (a long run of zeros) is "0", 1 is "10",
     /// and 18 (a short run) is "11".
-    private func rar29Member(programs: Int, codeSize: Int, forgettingEach: Bool = false) -> [UInt8] {
+    private func rar29Member(programs: Int, codeSize: Int, forgettingEach: Bool = false, globalBytes: Int = 0) -> [UInt8] {
         var bits = RARBitWriter()
         bits.write(pattern: "0 0")
         for symbol in 0..<20 {
@@ -96,10 +96,16 @@ final class RARLegacyDecoderTests: XCTestCase {
             data.write(pattern: "00 0000 10")
             data.write(codeSize, bits: 16)
             for _ in 0..<codeSize { data.write(0, bits: 8) }
+            // Bit 3 supplies a block of global data for this run.
+            if globalBytes > 0 {
+                data.write(pattern: "10")
+                data.write(globalBytes, bits: 16)
+                for _ in 0..<globalBytes { data.write(0, bits: 8) }
+            }
             // Symbol 257, then flags 0x87: a program number, and two bytes
             // of length.
             bits.write(pattern: "1")
-            bits.write(0x87, bits: 8)
+            bits.write(globalBytes > 0 ? 0x8F : 0x87, bits: 8)
             bits.write(data.bytes.count, bits: 16)
             for byte in data.bytes { bits.write(Int(byte), bits: 8) }
         }
@@ -157,6 +163,17 @@ final class RARLegacyDecoderTests: XCTestCase {
         XCTAssertThrowsError(try unpack(five, with: RAR29Decoder(), version: .v29, size: 1)) {
             XCTAssertEqual($0 as? RARError, .tooLarge(.filters))
         }
+    }
+
+    /// Filling alone must refuse too much queued data, before the separate
+    /// limit on the number of filters applied to one stretch can stop it.
+    func testWaitingProgramsAreChargedForTheirGlobalData() throws {
+        let decoder = RAR29Decoder()
+        var window = RARWindow(size: 0)
+        let block = 4_096
+        let packed = rar29Member(programs: window.size / block + 1, codeSize: 16, forgettingEach: true, globalBytes: block)
+        try decoder.begin(packed: packed, reset: true, unpackedSize: 1, version: .v29)
+        XCTAssertThrowsError(try decoder.fill(&window)) { XCTAssertEqual($0 as? RARError, .tooLarge(.filters)) }
     }
 
     // MARK: - The commands a member's programs may run

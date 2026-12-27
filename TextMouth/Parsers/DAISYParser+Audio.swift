@@ -804,16 +804,15 @@ package enum DAISYAudioConverter {
 
         // A rereading uses the tracks already in the book's package.
         guard let audioDir else { return (segments, []) }
-        // A track that isn't where the book says may still be found here by its
-        // name, so only now is it known which the book lacks. The first of them
-        // in the order of their paths is named, the same at every import.
-        try copyRemainingAudioFiles(from: provider, toDirectory: audioDir)
+        // Check the tracks the sections play before copying any extras.
+        // A spare file from another folder can have the same name on disk.
         let missing = copiedAudioFileNamesByPath.filter { _, name in
             !FileManager.default.fileExists(atPath: audioDir.appendingPathComponent(name).path)
         }
         if let path = missing.keys.min() {
             throw DAISYParserError.malformedXML(file: path, reason: PackageDamage.missingFile)
         }
+        try copyRemainingAudioFiles(from: provider, toDirectory: audioDir)
         let phrases = try narration(
             in: provider, order: playbackOrder, files: parsedFiles,
             tracks: copiedAudioFileNamesByPath, members: packageFiles
@@ -858,7 +857,7 @@ package enum DAISYAudioConverter {
             try ImportCancellation.throwIfCancelled()
             guard let targets = readings[path], let text = try ImportCancellation.attempt({
                 try EPUBNarratedDocument(
-                    html: EPUBParser.decodedText(provider.readFile(at: path)),
+                    html: TextFileDecoder.markupText(provider.readFile(at: path)),
                     narrated: Set(targets.map { $0.id }), firstParagraph: paragraph
                 )
             }) else { continue }
@@ -978,9 +977,8 @@ package enum DAISYAudioConverter {
     }
 
     /// Copies the audio file at `path` to `destination`, unless a file is
-    /// there already. A track that isn't at `path` is passed over here, since
-    /// `copyRemainingAudioFiles` may still find a file of its name in another
-    /// folder; `sectionSegments` then refuses a book that lacks it. Anything
+    /// there already. A track that isn't at `path` is passed over here so
+    /// `sectionSegments` can name the first missing path in sorted order. Anything
     /// else that keeps a track from being copied, whether a heading plays it
     /// or not, stops the conversion here and is told as what it is: a damaged
     /// track (B86), Cancel, or a full disk (B78).
@@ -992,7 +990,7 @@ package enum DAISYAudioConverter {
         do {
             try provider.copyFile(at: path, to: destination)
         } catch DAISYParserError.missingContent {
-            // Looked for once more when every file is copied.
+            // Checked once the sections have been copied.
         }
     }
 

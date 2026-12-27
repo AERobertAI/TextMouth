@@ -221,17 +221,31 @@ final class CollectionImportTests: XCTestCase {
         XCTAssertEqual(questions.finishedCalls, [false])
     }
 
+    /// Refuse unsupported protection in words, even though size now has
+    /// its own explanation. No plain copy or second prompt is due.
     func testAProtectionTextMouthCannotOpenIsRefusedInWordsNotAsAnError() throws {
-        let zip = try protectedZip(twoBooks, named: "Too Big.zip")
+        let zip = try makeTemporaryZip(prefix: "Strong", entries: ["book.txt": Data("A book".utf8)])
+        defer { try? FileManager.default.removeItem(at: zip) }
+        try markEncrypted(["book.txt"], in: zip, strong: true)
         let questions = ScriptedCollectionQuestions(passwords: [typed(password)])
-        // Entries larger than a collection's entry may hold: the decryptor calls that unsupported.
+        XCTAssertThrowsError(try CollectionArchive(of: zip, questions: questions, isCancelled: { false })) {
+            XCTAssertEqual(($0 as? EncryptedArchiveError)?.names, ["book.txt"])
+            XCTAssertNotNil(($0 as? LocalizedError)?.errorDescription)
+        }
+        XCTAssertEqual(questions.failuresShown, [nil])
+        XCTAssertEqual(questions.finishedCalls, [false])
+    }
+
+    /// A track larger than the protected ZIP reader can hold must not
+    /// send the listener looking for a different password.
+    func testAnOversizedProtectedTrackIsRefusedForItsSize() throws {
+        let zip = try protectedZip(["track.mp3": "five!"], named: "Too Big.zip")
+        let questions = ScriptedCollectionQuestions(passwords: [typed(password)])
         let tiny = ArchiveEntryLimits(audio: 4, text: 4)
         XCTAssertThrowsError(try ArchiveEntryLimits.$current.withValue(tiny) {
             try CollectionArchive(of: zip, questions: questions, isCancelled: { false })
         }) {
-            // Said as the archive refused for its password, never as a bare error code.
-            XCTAssertEqual(($0 as? EncryptedArchiveError)?.names.sorted(), ["Books/first.txt", "Books/second.md"])
-            XCTAssertNotNil(($0 as? LocalizedError)?.errorDescription)
+            XCTAssertEqual($0.localizedDescription, "Import failed: The file is too large for TextMouth to open.")
         }
         XCTAssertEqual(questions.finishedCalls, [false])
     }
@@ -296,6 +310,23 @@ final class CollectionImportTests: XCTestCase {
     }
 
     // MARK: - A Protected RAR Collection (FR65)
+
+    /// A tight allowance for automatic attempts must leave the password
+    /// panel usable, even if a remembered password would have opened it.
+    func testACollectionAsksOnceWhenRememberedPasswordsUseTheAllowance() throws {
+        let url = try rar(twoBookMembers, named: "Ledger.rar", protected: true)
+        store.remember(Secret(password), forBook: "another book")
+        let questions = ScriptedCollectionQuestions(passwords: [typed(password)])
+        let automatic = ArchiveKeyBudget(rounds: 1)
+        let collection = try automatic.sharing {
+            try CollectionArchive(of: url, questions: questions, isCancelled: { false })
+        }
+        defer { collection.remove() }
+        XCTAssertTrue(automatic.refused)
+        XCTAssertEqual(questions.failuresShown, [nil])
+        XCTAssertEqual(questions.finishedCalls, [true])
+        XCTAssertEqual(batchTitles(try importing(collection, chosen: url)), ["first", "second"])
+    }
 
     func testAProtectedRARBatchImportsAfterOnePasswordPrompt() throws {
         let url = try rar(twoBookMembers, named: "Locked Books.rar", protected: true)
@@ -450,14 +481,8 @@ final class CollectionImportTests: XCTestCase {
 
     func testAStandInFitsByItsDeclaredSizesAndHeaders() throws {
         let archive = try RARSamples.open(volumeBytes: [RAR5Builder.archive(twoBookMembers.map { RAR5Builder.file($0.name, data: $0.data) })])
-        // Every entry costs its bytes, two headers, a descriptor, and its name twice; the end record 22 bytes.
-        // In steps: Xcode 26.0.1 on GitHub times out type-checking it as one expression.
-        var exact: Int64 = 22
-        for member in twoBookMembers {
-            let headers: Int = 30 + 46 + 16 + 1
-            let names: Int = 2 * member.name.utf8.count
-            exact += Int64(headers + names + member.data.count)
-        }
+        // Check the estimate against the actual bytes of both headers and files.
+        let exact = Int64(try ArchiveStandIn.plainArchive(of: archive).count)
         XCTAssertTrue(ArchiveStandIn.fits(archive, limit: exact))
         XCTAssertFalse(ArchiveStandIn.fits(archive, limit: exact - 1))
         XCTAssertTrue(ArchiveStandIn.fits(archive))

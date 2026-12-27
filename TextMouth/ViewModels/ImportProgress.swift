@@ -18,6 +18,9 @@ struct ImportProgressState: Equatable {
         let number: Int?
         /// The step it is at.
         var step: ImportStep
+        /// A package, index file or compressed file may lead to a
+        /// different reader from the one suggested by the name.
+        var format: BookFormat?
         /// When it began, which the time on it counts from.
         let startedAt: Date
         /// Whether it is done: its line stays until the next book begins,
@@ -36,9 +39,8 @@ struct ImportProgressState: Equatable {
         /// than after it (B60): at the steps whose work checks for Cancel as
         /// it runs, which are the archive's extraction, the conversions of
         /// audio, and a book read page by page; and from the first step
-        /// through the reading of its text, for a book whose import checks
-        /// at that reading or before it, told by the name its file bears
-        /// (`BookFormat.readingStopsAtCancel(fileNamed:)`). Every other step
+        /// through the reading of its text, for a book whose reader checks
+        /// at that reading or before it. Every other step
         /// finishes, and so does naming a talking book's chapters, which
         /// Cancel stops alone, the book being imported with the names it has.
         var cancelStopsIt: Bool {
@@ -46,6 +48,9 @@ struct ImportProgressState: Equatable {
             case .extractingArchive, .convertingAudio, .convertingImportedAudio, .readingPages:
                 return true
             case .checkingFormat, .readingSource, .preparingPackage, .copying, .readingText:
+                // An audio file's extension still tells whether the
+                // import converts its sound before keeping it.
+                if let format, format != .audio { return format.stopsAtCancelWhileReadingText }
                 return BookFormat.readingStopsAtCancel(fileNamed: name)
             default:
                 return false
@@ -190,6 +195,11 @@ struct ImportProgressState: Equatable {
         book?.step = step
     }
 
+    /// Remember the reader only for the book that is under way.
+    mutating func recognized(_ format: BookFormat) {
+        book?.format = format
+    }
+
     /// The archive holding the one book under way, an audiobook's tracks,
     /// has been extracted as far as `extraction` says (FR10).
     mutating func receive(extraction: ArchiveExtractionProgress) {
@@ -208,6 +218,12 @@ struct ImportProgressState: Equatable {
     /// otherwise. What the overlay and VoiceOver say once Cancel is pressed.
     var cancelEffect: ImportProgressWording.CancelEffect {
         guard let book else { return .atNextStep }
+        // A package check may stop while hashing its entries or finish
+        // checking a single file. An EPUB may still turn out to be braille.
+        // Do not promise either outcome before it is known.
+        if book.step == .checkingPackage { return .atNextStep }
+        if book.format == nil, book.step == .readingSource,
+           (book.name as NSString).pathExtension.lowercased() == "epub" { return .atNextStep }
         return book.cancelStopsIt ? .stopsNow : .afterThisBook
     }
 
@@ -479,6 +495,12 @@ final class ImportProgress: ObservableObject {
     /// Shows that the import of one book began `step`.
     func reach(_ step: ImportStep) {
         state.reach(step)
+    }
+
+    /// The import queue has identified the reader, possibly from
+    /// information inside an archive.
+    func recognized(_ format: BookFormat) {
+        if state.book?.format != format { state.recognized(format) }
     }
 
     /// Takes a ZIP batch's `progress`, timed as it arrives: how far its

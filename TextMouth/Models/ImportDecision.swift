@@ -172,10 +172,9 @@ struct ImportDecision: Identifiable {
         /// new copy brought one from a file beside its audio (FMT23), as
         /// the question says it (`DuplicateReplacement.transcriptOutcome`).
         var transcriptOutcome: DuplicateReplacement.TranscriptOutcome = .asBefore
-        /// Whether the new copy is a recording of the words the existing one
-        /// is read aloud from, so that replacing moves its places there
-        /// (`NarratedPlaces.canFollow(from:to:)`).
-        var narratesExisting = false
+        /// Whether one copy is a recording of the other's words, so places
+        /// move between them (`NarratedPlaces.canFollow(from:to:)`).
+        var isNarratedPair = false
         /// What VoiceOver hears as the import ends, held until the new copy
         /// is really in the library (B69): said when Replace Existing or Keep
         /// Both keeps the copy, never when Cancel discards it, since an
@@ -227,7 +226,7 @@ struct ImportDecision: Identifiable {
                 originalURL: duplicate.originalURL,
                 warning: duplicate.warning,
                 transcriptOutcome: duplicate.transcriptOutcome,
-                narratesExisting: duplicate.narratesExisting,
+                isNarratedPair: duplicate.isNarratedPair,
                 finishedWords: duplicate.finishedWords
             ))
         case .originalFile, .transcriptionOffer, .textDrafts:
@@ -311,17 +310,21 @@ enum ReplacementKeeps {
     /// Its places, moved to where the new copy, a recording of its words,
     /// reads them (`NarratedPlaces`).
     case placesInRecording
+    /// The recording's places, now found in the text.
+    case placesInText
     /// Only its place in the library: one copy is a recording and the other
     /// is read from text, and nothing leads from one to the other.
     case libraryPlace
 
-    /// What a new copy in the format `new` keeps of one in the format
-    /// `existing`, whose words it may read (`DuplicateBook.narratesExisting`).
-    init(existing: BookFormat, new: BookFormat, narratesExisting: Bool) {
+    /// What a new copy keeps, including a switch in either direction
+    /// between a text and its recording.
+    init(existing: BookFormat, new: BookFormat, isNarratedPair: Bool) {
         if existing.isAudio == new.isAudio {
             self = .placesAndSettings
+        } else if isNarratedPair {
+            self = new.isAudio ? .placesInRecording : .placesInText
         } else {
-            self = narratesExisting && new.isAudio ? .placesInRecording : .libraryPlace
+            self = .libraryPlace
         }
     }
 }
@@ -384,7 +387,7 @@ struct ImportDecisionWording: Equatable {
             title = Self.counted(Self.duplicateTitle, position: position, total: total)
             let existingFormat = matchingFormat ?? duplicate.existing.format
             keeps = ReplacementKeeps(
-                existing: existingFormat, new: duplicate.book.format, narratesExisting: duplicate.narratesExisting
+                existing: existingFormat, new: duplicate.book.format, isNarratedPair: duplicate.isNarratedPair
             )
             message = Self.duplicateMessage(
                 duplicate,
@@ -521,21 +524,36 @@ struct ImportDecisionWording: Equatable {
         InterfaceText.line("importDecision.replacingWithNarrationSentence", "The new copy plays the book's recording. Replacing the text copy moves your reading position and bookmarks to matching words or estimated times. You keep your bookmark notes, folder and place on the reading list. Settings for this book don't carry over.")
     }
 
+    /// Both the question and the Replace Existing hint say how a time in
+    /// the recording becomes a place in the text.
+    static var movesToText: String {
+        // Translators: When the listener replaces a narrated book with its text, some words may be missing.
+        InterfaceText.line("importDecision.movesToText", "Your reading position and bookmarks move to matching words or estimated places in the text.")
+    }
+
+    /// What the listener keeps when choosing text in place of a recording.
+    static var replacingRecordingSentence: String {
+        // Translators: What Replace Existing keeps when the incoming text replaces an audiobook. The next sentence describes how the places move.
+        let kept = InterfaceText.line("importDecision.replacingRecording", "The text replaces the recording. You keep your bookmark notes, folder and place on the reading list. Settings for this book don't carry over.")
+        return SentenceWording.joined([kept, movesToText])
+    }
+
     /// What Replace Existing keeps of the library's copy, in the format
     /// `existing`, for a new copy in the format `new`: chosen from both
     /// kinds, never promising what `DuplicateReplacement.carriedBook` drops.
     /// For two audiobooks, `transcript` says what becomes of a transcript
     /// the new copy brought from a file beside its audio (B1).
-    /// `narratesExisting` is `DuplicateBook.narratesExisting`.
+    /// `isNarratedPair` is `DuplicateBook.isNarratedPair`.
     static func replacingKeepsSentence(
         existing: BookFormat,
         new: BookFormat,
         transcript: DuplicateReplacement.TranscriptOutcome = .asBefore,
-        narratesExisting: Bool = false
+        isNarratedPair: Bool = false
     ) -> String {
-        switch ReplacementKeeps(existing: existing, new: new, narratesExisting: narratesExisting) {
+        switch ReplacementKeeps(existing: existing, new: new, isNarratedPair: isNarratedPair) {
         case .libraryPlace: return replacingAcrossKindsSentence
         case .placesInRecording: return replacingWithNarrationSentence
+        case .placesInText: return replacingRecordingSentence
         case .placesAndSettings: break
         }
         guard new.isAudio else { return replacingKeepsTextSentence }
@@ -588,7 +606,7 @@ struct ImportDecisionWording: Equatable {
             existing: matchingFormat,
             new: duplicate.book.format,
             transcript: duplicate.transcriptOutcome,
-            narratesExisting: duplicate.narratesExisting
+            isNarratedPair: duplicate.isNarratedPair
         )
         // Paragraphs: the choice, what is kept and where the old copy goes,
         // and, for an incomplete copy, what it lacks.

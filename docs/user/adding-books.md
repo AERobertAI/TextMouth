@@ -145,7 +145,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   - The alert for it says that the folder holds no unpacked book and no audio tracks to import as one book, and lists the files found anywhere inside it, which does not say that the books are in the folders within.
 
 ## A book's index file
-<!-- id: adding-index-file; keys: Open Book, container.xml, content.opf, index.html, manifest.xml, unzipped EPUB, .epub folder, F2; src: TextMouth/Parsers/PublicationIndexFile.swift, TextMouth/Services/FileImportService+IndexFiles.swift, TextMouth/Models/IndexFileWording.swift, TextMouth/Phone/PhoneImportWording.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift; status: incomplete; issues: FU48 -->
+<!-- id: adding-index-file; keys: Open Book, container.xml, content.opf, index.html, manifest.xml, unzipped EPUB, .epub folder, F2; src: TextMouth/Parsers/PublicationIndexFile.swift, TextMouth/Services/FileImportService+IndexFiles.swift, TextMouth/Models/IndexFileWording.swift, TextMouth/Phone/PhoneImportWording.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->
 
 - On the Mac, choosing a book's index file with Open Book…, or opening it from Finder, imports the whole folder it stands for, exactly as Import Folder… on that folder would.
   The book is the same whichever you choose, the same folder again is found to be a book you already have, and the folder is never deleted or offered for deletion.
@@ -172,9 +172,10 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   It ends "To add the book, choose its folder with Import Folder… instead."
   A DAISY 2.02 book's ncc.html or ncc.htm chosen alone gets the same advice.
   For either version of DAISY, choose the whole folder or add the book's ZIP.
-- Only a file you choose by itself is asked whether it is an index file.
-  A package file found inside a folder you chose with Import Folder… is imported as the file it is, so nobody is told to use Import Folder… after using it.
-- Known wrong (FU48): Import Folder… on a folder of loose package files, where it is not one book, imports nothing: each .opf file is tried as a DAISY book and refused, one failure per file.
+- Only an index file you choose by itself can stand for its folder.
+  If a folder holds several loose .opf files, TextMouth still imports the DAISY books there.
+  It tells you once about any EPUB files it cannot group into books.
+  Put each book's files in a separate folder, then import that folder.
 
 ## A transcript chosen with its audio
 <!-- id: transcript-chosen-audio; keys: WebVTT, SubRip, TTML, LRC, Attach Transcript, Dock icon, sidecar; src: TextMouth/Services/TranscriptPairing.swift, TextMouth/Services/FileImportService.swift, TextMouth/Phone/PhoneImportCopy.swift -->
@@ -270,6 +271,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   - A rich text folder, a DAISY or a BARD book that came out of a ZIP of books stays without them.
     Import the ZIP again to get it whole, as a second copy.
 - A ZIP of several books imports each of them (an .rtfd folder inside is one book, not its separate files), and TextMouth offers to create a folder for them.
+- If unpacking two files would give them the same name in the same folder, TextMouth stops and tells you the name.
 - When TextMouth adds books separately from a ZIP, 7z or RAR archive, it keeps the archive and names the companion files it left out.
   This also applies to an archive sent to the iPhone, even if another copy of a book arrives during the import.
 - If TextMouth skips a recording already in your library, it keeps the archive for a new or retimed transcript.
@@ -277,7 +279,8 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   A WavPack correction file (.wvc) or Kindle page file (.apnx) left behind does.
 - If you choose Replace Existing for a recording that came in an archive and TextMouth keeps your own transcript, the archive stays with the other one.
 - If you remove a book from the library while an archive that holds it too is being imported, the archive stays.
-- A cue sheet (.cue) or a cover picture left out of a batch also keeps the archive.
+- A playlist, cue sheet (.cue) or cover picture left out of a batch also keeps the archive.
+  To read the tracks in playlist order, unpack the archive and [open the playlist](adding-audio.md#m3u-m3u8-pls-and-xspf-playlists).
   TextMouth counts a picture named cover, front or folder, or one named for a book in the same folder, such as Talk.jpg beside Talk.wav.
   Other pictures and system files don't keep it.
 - A book in a format TextMouth can't read, such as a protected Audible file (.aax) or a DjVu document, keeps the archive too.

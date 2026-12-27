@@ -172,6 +172,8 @@ An in-place save of a FLAC book still makes Apple Lossless.
 Spoken audio (FMT43; 0.4.2): a text book, or a range of its headings, spoken by its voice into one M4B, M4A, or MP3 with a chapter for each heading.
 
 - Owner: BookExportKind.spokenAudio ("Text as spoken audio").
+  On both platforms the sheet waits off the main thread for the voice service to answer about each choice in turn.
+  A timeout here could give an entire file the wrong voice.
   BookExportModel holds the speech options (SpeechOptionsMaking), which it makes the first time the kind is checked and not when the dialog opens, so the dialog opens without reading the book's text; Export waits for them, and the dialog says "Reading the book's headings…" meanwhile.
   SpeechExportText.headingPlaces works the range's headings out once, for the text and for the options.
   SpeechExportStore holds the kept chapters and allows one export at a time (claim()).

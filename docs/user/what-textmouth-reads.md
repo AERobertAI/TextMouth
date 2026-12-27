@@ -47,6 +47,8 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - It has no page numbers.
 - A wrong or missing closing tag is put right when it is clear what it was meant to end, and no word is lost.
   When it isn't, the book is [refused](import-errors-formats.md#xml-parts-textmouth-cant-safely-read), with what is wrong.
+  If a part lacks its end, TextMouth uses the next group of chapters to tell where the next part starts.
+  For a book already in your library with later parts one level too deep, use Redo Text Extraction.
 - FictionBook 3, an .fbz file, and a FictionBook named .xml aren't read.
 
 ## Word documents and Word templates
@@ -154,7 +156,7 @@ Rich text, Word 97-2003, Word, OpenDocument text, and Word 2003 XML documents fo
   A picture with no description, or only its file's name, reads "Image, no description."; pictures side by side share one note, and a Word page holding only such a picture still counts as a page.
   One marked decorative or hidden, a shape whose own words are read, or a file shown three times or more is silent (see [Where a description shows](describing-pictures.md#where-a-description-shows)).
   Word's labels "Title:" and "Description:" are left out.
-  In OpenDocument text, a picture, formula, or chart is read as its description (its title, if it has no description), as a paragraph right after the paragraph that holds it, or as "Image, no description." if it has neither; in a flat .fodt file, an ornament is noted every time.
+  In OpenDocument text, a formula or chart is read like a picture, and the title stands in for a missing description; in a flat .fodt file, an ornament is noted every time.
 - The marks that show bold, italic, and strikethrough are never spoken.
 
 ### Headers, footers, and comments

@@ -326,6 +326,8 @@ struct LibraryView: View {
     /// Library window again, for a book opened from Finder: the list comes
     /// back as soon as the window is on screen or key.
     @State private var isWindowClosed = false
+    /// Only plain confirmations expire when this window closes.
+    @State private var confirmations = SheetConfirmations()
 
     var body: some View {
         Group {
@@ -346,9 +348,11 @@ struct LibraryView: View {
         .background(WindowAccessor(
             onWindowFound: { window in
                 hostWindow = window
+                confirmations.window = window
             },
             onWindowBecameKey: reopenAfterClosing,
             onWindowWillClose: {
+                confirmations.close()
                 isWindowClosed = true
             },
             onWindowBecameVisible: reopenAfterClosing
@@ -645,10 +649,7 @@ struct LibraryView: View {
                         parentPath: newFolderParentPath
                     )) {
                         if let createdName {
-                            VoiceOverAnnouncer.announceAfterSheetCloses(
-                                NewFolderSheet.createdAnnouncement(name: createdName, parentPath: createdParent),
-                                from: hostWindow
-                            )
+                            confirmations.say(NewFolderSheet.createdAnnouncement(name: createdName, parentPath: createdParent))
                         }
                         newFolderName = ""
                         newFolderParentPath = currentFolderPath
@@ -733,6 +734,7 @@ struct LibraryView: View {
             feedFolders: feedFolders,
             library: libraryViewModel,
             hostWindow: hostWindow,
+            canConfirm: confirmations.stillOpen,
             shownFolderPath: showsFolders ? currentFolderPath : nil,
             takesCommand: takesCommand,
             // Move to Library…'s key acts on the selection (FR11, branch D).

@@ -507,28 +507,6 @@ final class BookExportSheetTests: XCTestCase {
 
 // MARK: - Test Support
 
-/// Captures what VoiceOver is asked to announce, for a test that awaits,
-/// until `stop()` puts the previous poster back.
-@MainActor
-final class AnnouncementCapture {
-    /// The words announced, oldest first.
-    private(set) var messages: [String] = []
-    /// The poster in place before the capture began.
-    private let previous: VoiceOverAnnouncer.Poster
-
-    init() {
-        previous = VoiceOverAnnouncer.poster
-        VoiceOverAnnouncer.poster = { [weak self] announcement, _ in
-            self?.messages.append(announcement.message)
-        }
-    }
-
-    /// Puts the previous poster back.
-    func stop() {
-        VoiceOverAnnouncer.poster = previous
-    }
-}
-
 /// A SwiftUI view hosted in an offscreen window whose toolbar SwiftUI
 /// draws, as it draws a window's toolbar in the app.
 @MainActor

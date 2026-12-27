@@ -1245,7 +1245,8 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             "Lectures", title: "Original", author: "", fileName: "Original.txt", toFolder: folderPath
         )
         model.library = Library(books: [original.book])
-        for answer in [ImportDecisionAnswer.cancel, .keepBoth] {
+        // Replacing first leaves one existing copy for Keep Both to find.
+        for answer in [ImportDecisionAnswer.cancel, .replaceExisting, .keepBoth] {
             var copy = try FileImportService.importText(
                 "Lectures", title: "Lectures", author: "", fileName: "Lectures.txt", toFolder: folderPath
             )
@@ -1255,13 +1256,18 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             XCTAssertTrue(heard.isEmpty)
             XCTAssertTrue(model.answerCurrentImportDecision(answer).succeeded)
             waitForWordsAfterAnswers(in: model)
-            if answer == .cancel { XCTAssertTrue(heard.isEmpty) }
+            if answer == .cancel {
+                XCTAssertTrue(heard.isEmpty)
+                continue
+            }
+            XCTAssertEqual(heard.map(\.words), [SentenceWording.joined([
+                ImportProgressWording.finished(book: source.lastPathComponent),
+                ImportProgressWording.chapterNaming(report)
+            ])])
+            XCTAssertEqual(heard.map(\.packages), [model.library.books.map(\.tmbDirectoryName)])
+            XCTAssertEqual(model.library.books.count, answer == .keepBoth ? 2 : 1)
+            heard = []
         }
-        XCTAssertEqual(heard.map(\.words), [SentenceWording.joined([
-            ImportProgressWording.finished(book: source.lastPathComponent),
-            ImportProgressWording.chapterNaming(report)
-        ])])
-        XCTAssertEqual(heard.map(\.packages.count), [2])
     }
 
     /// An import's end is handed over instead of said, and clears the

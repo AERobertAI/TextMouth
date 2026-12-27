@@ -274,14 +274,15 @@ final class PublicationIndexFileImportTests: XCTestCase {
     /// The import of a chosen file asks for an index file first, and says the
     /// iPhone is the iPhone in its iOS branch alone; the Mac's queued import
     /// goes through it for an item chosen by itself, while a package file
-    /// found in a folder the folder check turned down is imported as the
-    /// file it is (B60, `LibraryViewModel.importPlan(for:)`).
+    /// found inside a folder never leads back to the chosen-file route
+    /// (B60, `LibraryViewModel.importPlan(for:)`).
     func testTheRouteAsksAboutIndexFilesFirstAndTheIPhoneSaysSo() throws {
         let service = try source("Services/FileImportService+IndexFiles.swift")
         XCTAssertTrue(service.contains("#if os(iOS)\n        let onPhone = true\n        #else\n        let onPhone = false\n        #endif"))
         XCTAssertTrue(service.contains("#if os(iOS)\n                throw PhoneImportRefusal.indexFile\n                #else"))
         let model = try source("ViewModels/LibraryViewModel+Import.swift")
-        let asks = "if asksIfIndexFile && captions.isEmpty {\n" + String(repeating: " ", count: 24) + "imported = try FileImportService.importChosenFile(from: source,"
+        XCTAssertTrue(model.contains("captions.isEmpty ? [(url, true)] : captions.map { ($0, false) }"))
+        let asks = "if asksIfIndexFile {\n" + String(repeating: " ", count: 24) + "imported = try FileImportService.importChosenFile(from: source,"
         let queued = try XCTUnwrap(model.range(of: asks), "the queued import no longer asks")
         let directly = try XCTUnwrap(model.range(of: "func importSingleFileAsync("))
         XCTAssertLessThan(directly.lowerBound, queued.lowerBound)

@@ -513,6 +513,8 @@ final class OnDiskContractTests: XCTestCase {
         let written = try Self.object(from: Data(contentsOf: TextMouthPaths.removedFromLibraryMarkerPath(in: package)))
         let expected: Set<String> = [
             "bookID", "title", "author", "removedAt", "brailleTable", "brailleTableVersion", "textEncoding",
+            // FU48: checked against the retained content before a folder checksum is used again.
+            "md5Hash",
             "textEncodingSource",
             // brfguess: who chose the braille table, so a book added back keeps "guessed" said of it.
             "brailleTableOrigin",

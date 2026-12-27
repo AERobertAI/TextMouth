@@ -1,3 +1,4 @@
+import os
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
@@ -17,6 +18,146 @@ final class PhoneExportSpeechTests: XCTestCase {
 
     /// A voice that is not a Personal Voice.
     private let moira = SpeechExportVoiceInfo(identifier: "com.apple.voice.compact.en-IE.Moira", name: "Moira", isPersonalVoice: false)
+
+    /// A book can have the same missing voice as its folder, and another
+    /// folder may have no selection. Neither needs a second service wait.
+    func testExportAsksOnlyOnceForEachNonemptyVoiceInOrder() {
+        let book = Book(title: "Routes", format: .txt, filePath: "Routes.txt", md5Hash: "routes", localVoiceID: "missing")
+        let layers = ["", "missing", "voix.élise"].map {
+            PlaybackLayer(place: .folder(UUID()), name: "Routes", choices: PlaybackChoices(voiceID: $0))
+        }
+        let settings = SpeechExportVoiceSettings(voiceIdentifier: "", wordsPerMinute: 200, pitch: 1)
+        var asked: [String] = []
+        let chosen = SpeechExportVoiceSettings.of(book, around: layers, global: settings, isInstalled: { identifier in
+            asked.append(identifier)
+            return false
+        }, fallback: { "fallback" })
+        XCTAssertEqual(asked, ["missing", "voix.élise"])
+        XCTAssertEqual(chosen.voiceIdentifier, "fallback")
+    }
+
+    /// An export whose book has a voice of its own. Only the supplied
+    /// service answers the dialog's question about that voice.
+    private func dialogLookingUp(_ info: @escaping @Sendable (String) -> SpeechExportVoiceInfo?) async throws -> BookExportModel {
+        let folder = try makeSandboxDirectory("SpeechOptions")
+        let file = folder.appendingPathComponent("Routes.md")
+        let text = Data("# Routes\n\nBy bus.".utf8)
+        try text.write(to: file)
+        var book = Book(
+            title: "Routes", format: .markdown, filePath: file.path, md5Hash: UUID().uuidString,
+            tmbDirectoryName: "SpeechOptions-\(UUID().uuidString).tmb"
+        )
+        book.localVoiceID = moira.identifier
+        let package = book.tmbDirectory
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: package) }
+        try text.write(to: MarkdownCacheService.cacheURL(for: book))
+
+        var environment = SpeechExportEnvironment.live
+        environment.voiceInfo = info
+        let model = BookExportModel(
+            books: [book], destination: folder, speechEnvironment: environment,
+            speechDefaults: makeSandboxedPreferences("SpeechOptions")
+        )
+        await model.load()
+        model.setChecked(true, for: .spokenAudio)
+        return model
+    }
+
+    /// Opening spoken audio must leave the sheet responsive even if the voice
+    /// service takes a long time. The answer that chose the voice also names it.
+    func testSpeechOptionsLookUpTheBooksVoiceOnceOffTheMainThread() async throws {
+        let voice = moira
+        let calls = OSAllocatedUnfairLock(initialState: [String]())
+        let model = try await dialogLookingUp { identifier in
+            XCTAssertFalse(Thread.isMainThread, "Export waited for \(identifier) on the main thread")
+            calls.withLock { $0.append(identifier) }
+            return voice
+        }
+        let ready = await eventually(timeout: 10) { model.speechOptions != nil }
+        XCTAssertTrue(ready, "Spoken audio never gave the options for \(model.choices)")
+        XCTAssertEqual(model.speechOptions?.voice, voice)
+        XCTAssertEqual(calls.withLock { $0 }, [voice.identifier])
+    }
+
+    /// The first kind remains checked when the listener adds spoken audio.
+    /// Exporting just that first file would silently omit the requested audio.
+    func testExportWithAnotherKindCheckedWaitsForTheVoiceOnlyWhileAudioIsChecked() async throws {
+        let service = GatedVoiceService(naming: nil)
+        defer { service.answer() }
+        let voice = moira
+        let model = try await dialogLookingUp { identifier in
+            _ = service.ask(.identifier(identifier))
+            return voice
+        }
+        let waiting = await eventually(timeout: 5) { !service.questions.isEmpty }
+        guard waiting else { return XCTFail("The voice lookup never began") }
+        XCTAssertTrue(model.isChecked(.originalFile))
+        XCTAssertFalse(model.canExport, "Export could finish with only the original file")
+        model.setChecked(false, for: .spokenAudio)
+        XCTAssertTrue(model.canExport, "An unchecked option held up the original file")
+        model.setChecked(true, for: .spokenAudio)
+        XCTAssertFalse(model.canExport)
+
+        service.answer()
+        let ready = await eventually(timeout: 5) { model.canExport }
+        XCTAssertTrue(ready)
+        XCTAssertNotNil(model.conversions[.spokenAudio])
+        XCTAssertEqual(service.questions, [.identifier(voice.identifier)])
+    }
+
+    /// An unanswered lookup used to keep the dialog alive after Cancel.
+    /// Let the reply through only once the model has gone.
+    func testClosingTheExportDialogDoesNotWaitForTheVoice() async throws {
+        let service = GatedVoiceService(naming: nil)
+        defer { service.answer() }
+        let voice = moira
+        var model: BookExportModel? = try await dialogLookingUp { identifier in
+            _ = service.ask(.identifier(identifier))
+            return voice
+        }
+        let waiting = await eventually(timeout: 5) { service.questions == [.identifier(voice.identifier)] }
+        XCTAssertTrue(waiting)
+        let released = { [weak model] in model == nil }
+        model?.screenClosed()
+        model = nil
+        await waitForMainQueueTurnAsync()
+        XCTAssertTrue(released(), "The unfinished voice lookup kept the closed dialog")
+    }
+
+    /// Listing the book again can start a second lookup before the first
+    /// finishes. Only the reply for the new listing may set its voice.
+    func testAnEarlierListingCannotChooseTheNewListingsVoice() async throws {
+        let first = GatedVoiceService(naming: nil)
+        let second = GatedVoiceService(naming: nil)
+        defer { first.answer(); second.answer() }
+        let firstReturned = OSAllocatedUnfairLock(initialState: false)
+        let voice = moira
+        let model = try await dialogLookingUp { identifier in
+            if first.questions.isEmpty {
+                _ = first.ask(.identifier(identifier))
+                firstReturned.withLock { $0 = true }
+                return SpeechExportVoiceInfo(identifier: identifier, name: "Prior name", isPersonalVoice: true)
+            }
+            _ = second.ask(.identifier(identifier))
+            return voice
+        }
+        let waiting = await eventually(timeout: 5) { !first.questions.isEmpty }
+        guard waiting else { return XCTFail("The first lookup never began") }
+        await model.load()
+        model.setChecked(true, for: .spokenAudio)
+        let waitingAgain = await eventually(timeout: 5) { !second.questions.isEmpty }
+        guard waitingAgain else { return XCTFail("The new listing never asked for its voice") }
+        first.answer()
+        let returned = await eventually(timeout: 5) { firstReturned.withLock { $0 } }
+        XCTAssertTrue(returned)
+        await waitForMainQueueTurnAsync()
+        XCTAssertNil(model.speechOptions, "The earlier listing set the new listing's options")
+        second.answer()
+        let ready = await eventually(timeout: 5) { model.speechOptions != nil }
+        XCTAssertTrue(ready)
+        XCTAssertEqual(model.speechOptions?.voice, voice)
+    }
 
     /// The options for a book with `headings` (none for a book without), spoken by `voice` at the speed and pitch given.
     private func makeState(

@@ -88,15 +88,21 @@ TextMouth reads RAR archives (.rar) and .cbr comics, made by RAR 1.5 to 5.
 - A .rar is imported as a ZIP of the same files is: each book in it is added, and the Library window's alert says what was found.
   A .cbr is read as a .cbz is, a chapter for each page.
 - If you quit while TextMouth still has a temporary ZIP for a RAR, 7z or tar archive or comic, it removes that copy the next time you open the app.
+  If a file name is empty or too long for the temporary ZIP, TextMouth tells you why it can't use the name.
 - An archive in several volumes (.part1.rar, .part2.rar, or .rar with .r00, .r01) opens from its first volume when the others sit beside it in one folder.
   On the Mac, choose the first volume alone, or all of them.
   On the iPhone, choose all of them together in Files, or send them from another app: volumes sent one by one come together there.
+  If you send a volume again and the iPhone adds “-1” to its name, TextMouth uses the new copy with the other volumes and leaves the earlier copy alone.
+  If you renamed the parts to numbers such as Book 1.rar and Book 2.rar, choose them together, or use Try Again after sending all of them.
+  If you sent Book 2.rar again, use Try Again on the new copy.
+  If a password hides the part numbers, give the files their original names first.
   When one is missing, TextMouth names it and tells you to put all the parts in one folder and choose them together.
   When the volumes' names don't match their order, as after one was renamed, it says so, and tells you to give them their original names first.
   The iPhone copies the volumes before it reads them, so it needs free space for twice their size, and says so when there is too little.
 - A file that is named like a volume of an archive but isn't part of it is imported by itself.
   If it can't be, the alert names it and says that the archive is complete without it.
 - A comic (.cbr) split into several files isn't read: TextMouth says that it can only read a comic kept in one file.
+  If TextMouth learns this only after you enter the password, the Unlock panel tells you then.
 - An archive with a password, on its files or on its names too, is added locked and asks for its password when opened, as a protected ZIP does.
   A RAR 3 or 4 archive cannot tell a wrong password from damage, and says "Wrong password, or the archive is damaged."
   One that holds several books or tracks asks for its password once, as a protected ZIP archive does, and then imports as an unprotected one does (see [Documents protected by a password](import-progress-and-errors.md#documents-protected-by-a-password)).
@@ -127,6 +133,7 @@ TextMouth reads 7z archives (.7z) and .cb7 comics, with its own reader (see [Thi
   Deflate64 is among them; so are Shrink, Implode, Brotli, LZ4, and the PowerPC, IA-64, ARM Thumb, SPARC, and RISC-V filters.
   An archive laid out in another way is refused with "The 7z archive is packed in a way TextMouth can't read."
 - An archive that is damaged or cut short is refused with "The 7z archive is damaged or incomplete."
+  If the device can't read the file, TextMouth says it couldn't read the 7z archive and you can try again.
   A file whose bytes fail the archive's own checksum is not shown, and a Zstandard member whose frame fails its own checksum is damage too.
   A Zstandard member that needs a dictionary, or was packed by Zstandard 0.7 or older, is refused in the sentences of [tar's Zstandard files](#tar-archives-and-compressed-files).
 - An archive too large is refused with "The 7z archive is too large for TextMouth to open."

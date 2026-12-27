@@ -359,17 +359,26 @@ enum DirectSpeechFadePlanner {
 /// Whether an export's writes bring that looping back is still open, as are
 /// premium and neural voices.
 ///
-/// It holds its serial queue and, under a lock, the voices it has warmed up,
-/// so the compiler checks that it is `Sendable`; state added later needs a
-/// lock or an actor too.
+/// It holds the renders that wait and the voices it has warmed up, each under
+/// a lock, so the compiler checks that it is `Sendable`; state added later
+/// needs a lock or an actor too.
 final class SpeechRenderCoordinator: Sendable {
     static let shared = SpeechRenderCoordinator()
     static let maximumTextLength = 100_000
 
-    private let queue = DispatchQueue(
-        label: "com.textmouth.speech-render",
-        qos: .userInitiated
-    )
+    /// A render or a warm-up: whether it is still wanted, what starts it, and
+    /// who is told how it ended.
+    private struct Job: Sendable {
+        let shouldStart: @MainActor @Sendable () -> Bool
+        let start: @MainActor @Sendable (@escaping @Sendable (Bool) -> Void) -> Void
+        let completion: @MainActor @Sendable (Bool) -> Void
+    }
+
+    /// The jobs that haven't ended, the one at work first. No thread waits
+    /// for it: its end starts the next. A worker that waited at a higher
+    /// priority than the synthesizer reports at could have been held up by
+    /// anything between the two (FU133).
+    private let jobs = OSAllocatedUnfairLock<[Job]>(initialState: [])
 
     /// The voices warmed up so far, by identifier, the system's default
     /// voice as the empty string; read and changed only under this lock.
@@ -496,29 +505,33 @@ final class SpeechRenderCoordinator: Sendable {
             return
         }
 
-        queue.async {
-            let admitted = DispatchQueue.main.sync { shouldStart() }
-            guard admitted else {
-                DispatchQueue.main.async { completion(false) }
-                return
-            }
-
-            let finished = DispatchSemaphore(value: 0)
-            // Each render has its own result. Publish it before waking
-            // the coordinator and read it on the main queue as before.
-            let result = OSAllocatedUnfairLock(initialState: false)
-            DispatchQueue.main.async {
-                start { succeeded in
-                    result.withLock { $0 = succeeded }
-                    finished.signal()
-                }
-            }
-            finished.wait()
-
-            DispatchQueue.main.async {
-                completion(shouldStart() && result.withLock { $0 })
-            }
+        let job = Job(shouldStart: shouldStart, start: start, completion: completion)
+        let isAlone = jobs.withLock { waiting in
+            waiting.append(job)
+            return waiting.count == 1
         }
+        if isAlone { DispatchQueue.main.async { self.begin(job) } }
+    }
+
+    /// Starts `job`, the first of the queue, if it is still wanted. Its
+    /// report may come on any thread, and only the first one counts.
+    @MainActor
+    private func begin(_ job: Job) {
+        guard job.shouldStart() else { return end(job, succeeded: false) }
+        job.start(VoiceWarmUp.reportingOnce { succeeded in
+            DispatchQueue.main.async { self.end(job, succeeded: job.shouldStart() && succeeded) }
+        })
+    }
+
+    /// Says how `job` ended, and then lets the next one have its turn.
+    @MainActor
+    private func end(_ job: Job, succeeded: Bool) {
+        job.completion(succeeded)
+        let next = jobs.withLock { waiting in
+            waiting.removeFirst()
+            return waiting.first
+        }
+        if let next { DispatchQueue.main.async { self.begin(next) } }
     }
 }
 
@@ -792,18 +805,8 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// stopped as a stale start, can start no more because one handed after
     /// it has started on the same synthesizer
     /// (`forgetUtterancesLetGoOfBeforeThisStart()`), or is pushed out by
-    /// newer ones (`handedUtteranceLimit`).
+    /// newer ones (`SynthesizerKeeper.handedUtteranceLimit`).
     private var handedUtterances: [HandedUtterance] = []
-
-    /// How many handed utterances speech keeps at most. Those on the
-    /// synthesizer speech speaks with go at each start of one it holds, so
-    /// the bound is reached only by utterances that end without a callback
-    /// saying so, on a synthesizer that starts nothing more (one speech
-    /// replaced, or one stopped for good), and the oldest of those go
-    /// first. Speech hands at most a chunk, the chunk queued after it, and
-    /// a sleep fade's 8 segments at a time, so 64 is many times what can
-    /// still start.
-    private static let handedUtteranceLimit = 64
 
     /// An utterance speech let go of whose start was heard while live
     /// speech waited behind it on the synthesizer speech speaks with, until
@@ -972,6 +975,13 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// before its first word, which took 111 ms at 5,000 units and 66 ms at
     /// 1,000 (PERF06).
     static let directModeFirstChunkSize = 1_000
+    /// A temporary voice speaks just one short passage at a time, even
+    /// when it is a saved voice standing in for the book's own choice.
+    private var waitingForVoice: Bool {
+        voiceLookup.isWaiting(for: preferredVoiceIDs, before: currentVoice?.identifier, or: .language(Self.fallbackVoiceLanguage))
+    }
+    /// End at the next word or phrase after this many UTF-16 units.
+    var openingChunkSize: Int { waitingForVoice ? 200 : Self.directModeFirstChunkSize }
     /// Most UTF-16 units of each later chunk, queued while the one before it
     /// speaks, so its length delays nothing. Keeps the utterances few while
     /// providing enough audio buffer for the engine to render in the
@@ -1174,6 +1184,19 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// without making the main thread wait long on a speech service that does
     /// not answer.
     let voiceLookup: VoiceLookup
+    /// The reader supplies the book's and its places' choices in order,
+    /// including changes made while the original lookup is still pending.
+    var localVoiceIDs: () -> [String] = { [] }
+    /// Refresh the reader's look-ahead only after taking the winning voice.
+    var onLateVoice: (() -> Void)?
+    /// Check each passage without reading preferences again.
+    private var savedVoiceID: String?
+    /// The book, its places from nearest to farthest, then Settings.
+    private var preferredVoiceIDs: [String] {
+        var choices = localVoiceIDs()
+        if let savedVoiceID { choices.append(savedVoiceID) }
+        return choices
+    }
     /// The language of the voice speech falls back to when no voice is saved,
     /// or the saved one is not installed: US English.
     static let fallbackVoiceLanguage = "en-US"
@@ -1190,6 +1213,7 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     init(userDefaults: UserDefaults, voiceLookup: VoiceLookup = .standard) {
         self.userDefaults = userDefaults
         self.voiceLookup = voiceLookup
+        savedVoiceID = userDefaults.string(forKey: "selectedVoiceID")
         super.init()
         synthesizerKeeper.owner = self
         synthesizerKeeper.attach(directSynth)
@@ -1205,10 +1229,10 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         NotificationCenter.default.publisher(for: .speechSettingsChanged)
             .sink { [weak self] _ in self?.reloadSettings() }
             .store(in: &settingsCancellables)
-        // The speech service named a voice after the lookup stopped waiting
-        // for it: the saved voice, it may be, which speech takes now.
+        // Only use answers already known. An unrelated reply must not
+        // start another slow lookup for a missing saved voice.
         NotificationCenter.default.publisher(for: VoiceLookup.answeredLateNotification, object: voiceLookup)
-            .sink { [weak self] _ in self?.applySavedVoice() }
+            .sink { [weak self] _ in self?.takeLateVoice() }
             .store(in: &settingsCancellables)
     }
 
@@ -1220,11 +1244,12 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// so the system's default voice speaks, and the reader opens at once
     /// instead of waiting on the main thread (the iPhone tests of train
     /// 1201-0330 waited 2 minutes 20 seconds). The saved voice is taken when
-    /// the service names it (`applySavedVoice()`, on the lookup's
+    /// the service names it (`takeLateVoice()`, on the lookup's
     /// `answeredLateNotification`).
     private func takeStartingVoice() {
-        if let voiceID = userDefaults.string(forKey: "selectedVoiceID") {
-            switch voiceLookup.voice(.identifier(voiceID)) {
+        let fallback = VoiceLookup.Question.language(Self.fallbackVoiceLanguage)
+        if let savedVoiceID {
+            switch voiceLookup.voice(.identifier(savedVoiceID), lateFallback: fallback) {
             case .answered(let voice):
                 currentVoice = voice
             case .waitingForTheService:
@@ -1232,9 +1257,27 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
                 return
             }
         }
-        if currentVoice == nil {
-            currentVoice = voiceLookup.answeredVoice(.language(Self.fallbackVoiceLanguage))
+        if currentVoice == nil { currentVoice = voiceLookup.answeredVoice(fallback) }
+    }
+
+    /// Use the reader's current order in a single observer. Two separate
+    /// observers could give a late global answer priority over the book
+    /// or ask again on the main thread for an absent local voice.
+    private func takeLateVoice() {
+        savedVoiceID = userDefaults.string(forKey: "selectedVoiceID")
+        for identifier in preferredVoiceIDs {
+            if identifier == currentVoice?.identifier { return }
+            guard let voice = voiceLookup.knownVoice(.identifier(identifier)) else { continue }
+            currentVoice = voice
+            onLateVoice?()
+            return
         }
+        // English may fill an empty choice after the saved lookup ends.
+        guard currentVoice == nil, let voice = voiceLookup.knownVoice(
+            .language(Self.fallbackVoiceLanguage), unlessWaitingFor: savedVoiceID.map(VoiceLookup.Question.identifier)
+        ) else { return }
+        currentVoice = voice
+        onLateVoice?()
     }
 
     /// Makes the saved voice the one speech is made in, when one is saved, it
@@ -1243,7 +1286,8 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// is not installed, or that the service has not named yet, leaves the
     /// voice speech has.
     private func applySavedVoice() {
-        guard let voiceID = userDefaults.string(forKey: "selectedVoiceID"),
+        savedVoiceID = userDefaults.string(forKey: "selectedVoiceID")
+        guard let voiceID = savedVoiceID,
               voiceID != currentVoice?.identifier,
               let voice = voiceLookup.answeredVoice(.identifier(voiceID))
         else { return }
@@ -1271,7 +1315,9 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     // The voices offered are listed once and shared by `VoiceCatalog`
     // (TODO PERF07), never here.
 
+    /// Keep the voice for this service and for the next reader.
     func selectVoice(_ voice: AVSpeechSynthesisVoice) {
+        savedVoiceID = voice.identifier
         currentVoice = voice
         userDefaults.set(voice.identifier, forKey: "selectedVoiceID")
     }
@@ -1373,7 +1419,7 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         let chunk = DirectSpeechChunk.starting(
             at: charOffset,
             in: text,
-            maximumLength: Self.directModeFirstChunkSize
+            maximumLength: openingChunkSize
         )
         directModeBaseOffset = chunk.start
         directModeChunkEnd = chunk.end
@@ -1409,7 +1455,9 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// that a sound comes before isn't queued either: the end of the chunk
     /// before it is when that sound begins (`speakDirect(_:fromCharOffset:)`).
     private func queueNextDirectChunk() {
-        guard usingDirectMode, directModeChunked, queuedDirectChunk == nil, !isDirectSleepFadeActive,
+        // A queued utterance keeps the voice it was made in. While waiting
+        // for the first choice, didFinish makes the next passage instead.
+        guard !waitingForVoice, usingDirectMode, directModeChunked, queuedDirectChunk == nil, !isDirectSleepFadeActive,
               directModeChunkEnd < currentText.utf16Length else { return }
         let chunk = DirectSpeechChunk.starting(
             at: directModeChunkEnd,
@@ -1453,8 +1501,8 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         /// Where it begins in the text being spoken, in UTF-16 units, for the
         /// log.
         let offset: Int
-        /// How many UTF-16 units it holds, for the log.
-        let length: Int
+        /// Count UTF-16 units only when logging a late start.
+        var length: Int { utterance.speechString.utf16.count }
         /// When speech let go of it (`stopDirectSynthesizer()`), on the
         /// system's uptime clock (`DispatchTime`), in nanoseconds, so the
         /// log says how long after it the synthesizer was found speaking it;
@@ -1505,16 +1553,9 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// the handed utterances (`handedUtterances`) until the synthesizer
     /// reports its end, or it can start no more.
     private func handToSynthesizer(_ utterance: AVSpeechUtterance, at offset: Int) {
-        handedUtterances.append(
-            HandedUtterance(
-                utterance: utterance,
-                synthesizer: directSynth,
-                offset: offset,
-                length: utterance.speechString.utf16.count
-            )
-        )
-        if handedUtterances.count > Self.handedUtteranceLimit {
-            handedUtterances.removeFirst(handedUtterances.count - Self.handedUtteranceLimit)
+        handedUtterances.append(HandedUtterance(utterance: utterance, synthesizer: directSynth, offset: offset))
+        if handedUtterances.count > SynthesizerKeeper.handedUtteranceLimit {
+            handedUtterances.removeFirst()
         }
         if let record = _directUtteranceRecorderForTesting {
             record(utterance)
@@ -2137,6 +2178,11 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// speech (`handedUtterances`) or by the keeper.
     private func replaceDirectSynthesizer(after reason: String = "the system cancelled the live utterance") { // l10n: no (written to the debug log)
         stopDirectSynthesizer()
+        attachFreshSynthesizer(after: reason)
+    }
+
+    /// Start a separate queue once the old one has been told to stop.
+    private func attachFreshSynthesizer(after reason: String) {
         directSynth = AVSpeechSynthesizer()
         synthesizerKeeper.attach(directSynth)
         directSynthHasStarted = false
@@ -2317,29 +2363,38 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     ///   speech handed again (`stopStaleUtteranceAheadOfLiveSpeech(_:)`).
     private func stopLetGoUtterance(at index: Int, _ happened: String) {
         let stale = handedUtterances[index]
-        let heard = Self.milliseconds(since: stale.letGoAt ?? DispatchTime.now().uptimeNanoseconds)
+        let heard = SynthesizerKeeper.milliseconds(since: stale.letGoAt ?? DispatchTime.now().uptimeNanoseconds)
         let refused = stale.stopRefused ? " with a stop the synthesizer refused" : "" // l10n: no (written to the debug log)
         // Its offset and length, never its words.
         let line = "DIRECT_STALE_STOPPED: offset=\(stale.offset) len=\(stale.length): \(happened) \(heard) ms after speech let go of it\(refused)" // l10n: no (written to the debug log)
         if stale.synthesizer !== directSynth {
             handedUtterances.removeAll { $0.synthesizer === stale.synthesizer }
-            let held = sendStop(to: stale.synthesizer)
-            transitionLog(.event, "\(line), on a replaced synthesizer; that \(SynthesizerKeeper.stopOutcome(held))")
+            let stopped = stopAfterStart(on: stale.synthesizer)
+            transitionLog(.event, "\(line), on a replaced synthesizer; that \(stopped)")
         } else if !usingDirectMode || liveDirectUtterance == nil {
             handedUtterances.remove(at: index)
-            let held = sendStop(to: directSynth)
-            transitionLog(.event, "\(line); \(SynthesizerKeeper.stopOutcome(held)), speech holding nothing on it")
+            let stopped = stopAfterStart(on: directSynth)
+            transitionLog(.event, "\(line); \(stopped), speech holding nothing on it")
         } else {
             handedUtterances.remove(at: index)
             stopStaleUtteranceAheadOfLiveSpeech(line)
         }
     }
 
-    /// The milliseconds from `uptime`, in nanoseconds on the system's
-    /// uptime clock (`DispatchTime`), to now.
-    private static func milliseconds(since uptime: UInt64) -> UInt64 {
-        let now = DispatchTime.now().uptimeNanoseconds
-        return now > uptime ? (now - uptime) / 1_000_000 : 0
+    /// A refused stop at a reported start leaves every queued utterance
+    /// intact. Let the retired delegate retry at the next word. Live
+    /// speech must be handed again on a separate queue, or that retry
+    /// would stop the new passage too.
+    private func stopAfterStart(on synthesizer: AVSpeechSynthesizer) -> String {
+        let stopped = synthesizer === directSynth ? stopDirectSynthesizer() : sendStop(to: synthesizer)
+        if !stopped {
+            handedUtterances.removeAll { $0.synthesizer === synthesizer }
+            synthesizerKeeper.retire(synthesizer)
+            if synthesizer === directSynth {
+                attachFreshSynthesizer(after: "a refused stop at a start") // l10n: no (written to the debug log)
+            }
+        }
+        return SynthesizerKeeper.stopOutcome(stopped)
     }
 
     /// Check `utterance`, which speech let go of and its synthesizer has
@@ -2397,7 +2452,7 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         let fade = isDirectSleepFadeActive
             ? (start: directFadeStartOffset, duration: directFadeContinuationDuration, volume: directFadeStartingVolume)
             : nil
-        let stopped = SynthesizerKeeper.stopOutcome(stopDirectSynthesizer())
+        let stopped = stopAfterStart(on: directSynth)
         if let fade {
             transitionLog(.event, "\(line); \(stopped), the sleep fade planned again from offset=\(fade.start)")
             prepareDirectSleepFade(fromUTF16Offset: fade.start, duration: fade.duration, startingVolume: fade.volume)
@@ -3458,16 +3513,21 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// the plain engine.
     var _makeAudioEngineForTesting: (() -> AudioEngineService)?
 
-    /// Stops speech, and has its keeper let go of what speech's synthesizers
-    /// may still report (`SynthesizerKeeper.letGoAsTheOwnerGoes()`): a
-    /// synthesizer refuses a stop sent before it has started what it was
-    /// handed, and speaks it all the same (B53), and with speech gone nothing
-    /// else would stop it, nor outlive it as its delegate (FU38). While a
-    /// recorder stands in for the synthesizer
-    /// (`_directUtteranceRecorderForTesting`), the keeper holds nothing.
+    /// The final reference can go on a worker. Only the resources need
+    /// stopping, all on the main thread. Do not call stop() on the worker
+    /// or capture a service that is already being freed.
     deinit {
-        stop()
         synthesizerKeeper.letGoAsTheOwnerGoes()
+        let timers = MainThreadBound(value: (
+            watchdogs: [directStartWatchdogTimer, directPlaybackWatchdogTimer, letGoStartCheckTimer],
+            position: positionTimer
+        ))
+        SynthesizerKeeper.onMainThread { [engine = madeAudioEngine] in
+            for timer in timers.value.watchdogs { timer?.cancel() }
+            timers.value.position?.invalidate()
+            engine?.cancelRender()
+            engine?.stop()
+        }
     }
 }
 
@@ -3794,7 +3854,7 @@ extension SpeechService: AVSpeechSynthesizerDelegate {
             }
 
             // A chunked utterance whose successor was never queued, because
-            // its start never reached the main queue or a sound comes before
+            // a voice is pending, its start never arrived or a sound comes before
             // that successor (`queueNextDirectChunk()`), continues with a new
             // utterance from where it ended.
             if self.directModeChunked {
@@ -3938,7 +3998,7 @@ extension SpeechService: AVSpeechSynthesizerDelegate {
     /// that train, were quiet in every sample (`stopLetGoUtterance(_:)`).
     private func stopStartWhileShownPaused() {
         let offset = directModeBaseOffset
-        let stopped = SynthesizerKeeper.stopOutcome(stopDirectSynthesizer())
+        let stopped = stopAfterStart(on: directSynth)
         pendingDirectSeekOffset = offset
         transitionLog(.event, "DIRECT_PAUSED_START_STOPPED: the synthesizer started while speech showed itself paused; \(stopped), Play speaking from offset=\(offset)")
     }

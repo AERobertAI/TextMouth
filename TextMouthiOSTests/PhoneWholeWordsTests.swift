@@ -72,7 +72,7 @@ final class PhoneWholeWordsTests: XCTestCase {
     /// names. The button has no download action in this test.
     func testTheTranscriptionCaptionAndDownloadButtonFitAtTheLargestSize() throws {
         let caption = PhoneTranscriptionWording.languageHint
-        let button = TranscriptionWording.downloadTitle(languageName: "English")
+        let button = TranscriptionWording.downloadTitle(for: "en-US")
         let instruction = needed(caption, style: .caption1)
         let action = needed(button, style: .body)
         XCTAssertGreaterThan(instruction.lines, 1)

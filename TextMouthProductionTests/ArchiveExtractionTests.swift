@@ -381,7 +381,7 @@ final class ArchiveExtractionTests: XCTestCase {
         ])
 
         XCTAssertThrowsError(try ArchiveExtractor.extract(archiveAt: archive, into: destination, budget: Self.budget())) { error in
-            XCTAssertEqual((error as? CocoaError)?.code, .fileWriteFileExists)
+            XCTAssertEqual((error as? FileImportError)?.errorDescription, "Two items in the archive have the same name, “notes.txt”.")
         }
         XCTAssertEqual(try text(at: "notes.txt"), "first")
     }

@@ -47,8 +47,14 @@ struct PhoneFolderSheet: View {
 
     /// New Folder, making a folder in the one at `parentPath`, the folder the
     /// Library shows ("" at the top).
-    init(library: LibraryViewModel, newFolderIn parentPath: String, onFinish: @escaping @MainActor (PhoneFolderSheetResult) -> Void) {
-        self.init(library: library, request: PhoneFolderSheetRequest(task: .newFolder(parentPath: parentPath)), onFinish: onFinish)
+    init(
+        library: LibraryViewModel, newFolderIn parentPath: String, confirmingIn screen: SheetConfirmations,
+        onFinish: @escaping @MainActor (PhoneFolderSheetResult) -> Void
+    ) {
+        _model = StateObject(wrappedValue: PhoneFolderSheetModel(
+            task: .newFolder(parentPath: parentPath), library: library, announceAfterClosing: screen.say
+        ))
+        self.onFinish = onFinish
     }
 
     /// Rename Folder, for `folder`.

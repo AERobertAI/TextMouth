@@ -107,7 +107,9 @@ struct PhoneLibraryView: View {
     /// The rows as they were when the sheet opened.
     @State private var rowsWhenSheetOpened: [PhoneRowID] = []
     /// What VoiceOver says once the sheet has closed.
-    @State var sayAfterSheet: String?
+    @State private var afterSheet: (@MainActor () -> Void)?
+    /// New Folder, Sort and Book Information confirm only while this screen is here.
+    @State private var confirmations = SheetConfirmations()
     /// Whether the export card appeared as the sheet now closing closed (`PhoneExportCardFocus`): its dismissal then focuses
     /// the card.
     @State private var exportCardAppeared = false
@@ -293,7 +295,10 @@ struct PhoneLibraryView: View {
         }
         // VoiceOver's escape leaves Edit Mode before clearing search or going Back.
         .accessibilityAction(.escape) { scrubbed() }
-        .onDisappear { endTyping() }
+        .onDisappear {
+            confirmations.close()
+            endTyping()
+        }
         .onChange(of: rows.buildCount) { _, _ in endTyping() }
         .onChange(of: sheet != nil || alert != nil) { _, covered in if covered { endTyping() } }
         .onChange(of: typingFocus) { old, new in
@@ -692,6 +697,7 @@ struct PhoneLibraryView: View {
             // It says "Metadata updated" itself, once the save is done.
             if let book = library.bookByID(bookID) {
                 PhoneBookInfoSheet(book: book, library: library, info: bookInfo)
+                    .environment(\.bookInfoConfirmations, confirmations)
             }
         case .folder(let request):
             folderSheet(request)
@@ -738,7 +744,7 @@ struct PhoneLibraryView: View {
     private func folderSheet(_ request: PhoneLibraryFolderSheet) -> some View {
         switch request {
         case .newFolder(let parentPath):
-            PhoneFolderSheet(library: library, newFolderIn: parentPath) { _ in }
+            PhoneFolderSheet(library: library, newFolderIn: parentPath, confirmingIn: confirmations) { _ in }
         case .settings(let folderID):
             PhoneFolderSettingsSheet(model: FolderSettingsModel(
                 folderID: folderID, library: library, feedFolders: .following(library.feeds),
@@ -812,17 +818,14 @@ struct PhoneLibraryView: View {
             }
         }
         sheetOpener = nil
-        if let said = sayAfterSheet {
-            // A later sort or a different folder makes these words stale.
-            let location = rows.location
-            let sort = library.sortState(at: location)
-            VoiceOverAnnouncer.afterSheetCloses { [weak rows, weak library] in
-                PhoneAnnouncer.sayResult(said) {
-                    rows?.location == location && library?.sortState(at: location) == sort
-                }
-            }
-        }
-        sayAfterSheet = nil
+        if let afterSheet { VoiceOverAnnouncer.afterSheetCloses(afterSheet) }
+        afterSheet = nil
+    }
+
+    /// Only Sort confirms a choice. A refusal or a report about books
+    /// left behind still matters after the list changes or disappears.
+    func sayAfterSheet(_ words: String, isCurrent: @escaping @MainActor () -> Bool = { true }) {
+        afterSheet = { PhoneAnnouncer.sayResult(words, isCurrent: isCurrent) }
     }
 
     /// Shows the view `id` in place, at its top. Nothing is said: focus
@@ -831,7 +834,7 @@ struct PhoneLibraryView: View {
         guard let view = PhoneLibraryChoices.resolve(
             id, offeredIn: list, now: LibraryViewDefinitionStore.shared.list, current: rows.location.view.id, library: library
         ) else {
-            sayAfterSheet = PhoneLibraryEditWording.changed
+            sayAfterSheet(PhoneLibraryEditWording.changed)
             return
         }
         rows.show(LibraryLocation(view: view, folderPath: ""))
@@ -841,10 +844,11 @@ struct PhoneLibraryView: View {
     /// the new order, and says the Mac's words once the sheet has closed.
     private func chooseSort(_ choice: PhoneLibraryChoices.SortChoice, offered: PhoneLibraryChoices.SortOffer) {
         guard offered.permits(choice, at: rows.location, in: library) else {
-            sayAfterSheet = PhoneLibraryEditWording.changed
+            sayAfterSheet(PhoneLibraryEditWording.changed)
             return
         }
-        sayAfterSheet = PhoneLibraryChoices.choose(choice, at: rows.location, in: library)
+        let words = PhoneLibraryChoices.choose(choice, at: rows.location, in: library)
+        sayAfterSheet(words, isCurrent: rows.sortIsCurrent(in: confirmations))
         rows.show(rows.location)
     }
 

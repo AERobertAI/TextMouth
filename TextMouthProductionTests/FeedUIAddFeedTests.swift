@@ -266,7 +266,8 @@ final class FeedUIAddFeedTests: XCTestCase {
         let feed = try XCTUnwrap(model.subscribedFeed)
         XCTAssertTrue(feed.usesInsecureTransport)
 
-        presenter.addFeedSubscribed(feed)
+        // A warning still matters if the Library has already closed.
+        presenter.addFeedSubscribed(feed, canConfirm: { false })
         XCTAssertNil(presenter.addFeed, "the sheet stayed open")
         presenter.addFeedDidClose(in: nil, center: world.center)
 
@@ -303,11 +304,21 @@ final class FeedUIAddFeedTests: XCTestCase {
             announcements.messages.filter { $0.hasPrefix("Subscribed to \(feed.title)") }
         }
 
-        presenter.addFeedSubscribed(feed)
+        // The Library can close during dismissal or during the wait
+        // for VoiceOver to land. Only the final visit should speak.
+        let screen = SheetConfirmations()
+        presenter.addFeedSubscribed(feed, canConfirm: screen.stillOpen)
+        screen.close()
+        presenter.addFeedDidClose(in: nil, center: world.center)
+        presenter.addFeedSubscribed(feed, canConfirm: screen.stillOpen)
+        presenter.addFeedDidClose(in: nil, center: world.center)
+        screen.close()
+        presenter.addFeedSubscribed(feed, canConfirm: screen.stillOpen)
         presenter.addFeedDidClose(in: nil, center: world.center)
 
         XCTAssertNil(presenter.notice)
-        await waitFor("the subscription is announced") { !subscriptionAnnouncements().isEmpty }
+        VoiceOverAnnouncer.announceAfterSheetCloses("After all subscriptions", from: nil)
+        await waitFor("all delayed subscriptions") { announcements.messages.contains("After all subscriptions") }
         XCTAssertEqual(subscriptionAnnouncements(), ["Subscribed to Closed Wire: 2 episodes."])
     }
 

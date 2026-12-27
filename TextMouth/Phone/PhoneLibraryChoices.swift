@@ -162,10 +162,13 @@ struct PhoneViewTarget {
 
     /// A disappearing menu can interrupt the new position. Retry only
     /// while the list still has the order and names the listener heard.
-    static func announce(_ words: String, in store: LibraryViewDefinitionStore) {
+    static func announce(_ words: String, in store: LibraryViewDefinitionStore, confirmingIn screen: SheetConfirmations?) {
         let after = store.list
+        let stillOpen = screen?.stillOpen
         PhoneAnnouncer.sayResult(words, after: VoiceOverAnnouncer.afterSheetDelay) { [weak store] in
-            store?.list == after
+            // Deletions and refusals survive even a change of list.
+            guard let stillOpen else { return true }
+            return stillOpen() && store?.list == after
         }
     }
 
@@ -196,16 +199,16 @@ final class PhoneViewQuestion {
 
     /// Consume before checking the view. Never announce a new Settings
     /// selection after deletion because this list has none.
-    func confirm(in actions: LibraryViewsSettingsActions) -> String? {
+    func confirm(in actions: LibraryViewsSettingsActions) -> OperationOutcome? {
         guard !answered else { return nil }
         answered = true
-        guard target.isCurrent(in: actions) else { return PhoneLibraryEditWording.changed }
+        guard target.isCurrent(in: actions) else { return .failure(PhoneLibraryEditWording.changed) }
         switch operation {
         case .delete:
-            guard actions.delete(target.view) != nil else { return PhoneLibraryEditWording.changed }
-            return LibraryViewsSettingsWording.deleted(name: target.view.name)
+            guard actions.delete(target.view) != nil else { return .failure(PhoneLibraryEditWording.changed) }
+            return .success(LibraryViewsSettingsWording.deleted(name: target.view.name))
         case .restore:
-            return actions.restoreDefault(target.view) ?? PhoneLibraryEditWording.changed
+            return actions.restoreDefault(target.view) ?? .failure(PhoneLibraryEditWording.changed)
         }
     }
 }

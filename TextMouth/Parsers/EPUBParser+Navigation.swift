@@ -364,7 +364,7 @@ extension EPUBParser {
         // By the archive's spelling, as the list's files are named, so a
         // reference in another case finds the same file (ST09).
         if encryptedMembers.contains(entry.path), holdsCiphertext(bytes) { throw EPUBParserError.copyProtected }
-        guard let html = try? decodedText(bytes) else { return .omitted(.unreadableMember) }
+        let html = TextFileDecoder.markupText(bytes)
         let readingFlow = PublicationSemantics.ReadingFlow(source: html)
         let doc: Document
         let title: String

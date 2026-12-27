@@ -328,8 +328,15 @@ package final class TranscriptText: Sendable {
     /// one after it. Nil before the chapter's first sentence, or for a
     /// chapter without sentences.
     package func sentence(atMilliseconds milliseconds: Int, inChapter chapterIndex: Int) -> BookContentSentenceIndex? {
-        guard let sentences = index.chapter(chapterIndex)?.sentences,
-              let last = Self.lastIndex(in: sentences, where: { $0.startMilliseconds <= milliseconds }) else {
+        Self.sentence(atMilliseconds: milliseconds, among: index.chapter(chapterIndex)?.sentences ?? [])
+    }
+
+    /// The same sentence for a transcript just read from its file, before
+    /// an index was saved. A pause belongs to the following sentence.
+    package static func sentence(
+        atMilliseconds milliseconds: Int, among sentences: [BookContentSentenceIndex]
+    ) -> BookContentSentenceIndex? {
+        guard let last = lastIndex(in: sentences, where: { $0.startMilliseconds <= milliseconds }) else {
             return nil
         }
         if milliseconds >= sentences[last].endMilliseconds, last + 1 < sentences.count {

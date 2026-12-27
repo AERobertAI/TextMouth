@@ -3433,6 +3433,474 @@
         }
       }
     },
+    "archiveEntry.nameTaken" : {
+      "comment" : "An archive import stopped because two items would overwrite each other. %@ is their file name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يحمل عنصران في الأرشيف الاسم نفسه «%@»."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "আর্কাইভে দুটি আইটেমের একই নাম, “%@”।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zwei Einträge im Archiv haben denselben Namen „%@“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Two items in the archive have the same name, “%@”."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dos elementos del archivo comprimido tienen el mismo nombre, «%@»."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "دو مورد در بایگانی نام یکسان «%@» دارند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Deux éléments de l’archive portent le même nom, « %@ »."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לשני פריטים בארכיון יש אותו שם, ״%@״."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "संग्रह में दो आइटम का नाम एक ही है, “%@”।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dua item dalam arsip memiliki nama yang sama, “%@”."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Due elementi dell’archivio hanno lo stesso nome, «%@»."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "アーカイブ内に「%@」という同じ名前の項目が2つあります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "압축 파일 안에 이름이 “%@”인 항목이 두 개 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Twee onderdelen in het archief hebben dezelfde naam, ‘%@’."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dwa elementy w archiwum mają tę samą nazwę „%@”."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dois itens do arquivo compactado têm o mesmo nome, “%@”."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Два элемента архива имеют одно и то же имя «%@»."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Två objekt i arkivet har samma namn, ”%@”."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "มีสองรายการในไฟล์เก็บถาวรที่ใช้ชื่อ “%@” เหมือนกัน"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Arşivdeki iki öğe aynı “%@” adını taşıyor."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Два елементи архіву мають однакову назву «%@»."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آرکائیو میں دو آئٹمز کا ایک ہی نام ہے، ”%@“۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hai mục trong tệp nén có cùng tên “%@”."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "压缩包中有两个项目都叫“%@”。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "封存檔中有兩個項目都叫做「%@」。"
+          }
+        }
+      }
+    },
+    "archiveEntry.tooLarge" : {
+      "comment" : "A file inside a book is too large to read. %1$@ is its path, %2$@ is the size limit with its unit, such as 64 MB.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "حجم الملف «%@» كبير جدًا. يقرأ TextMouth ما يصل إلى %@ لكل ملف."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” ফাইলটি খুব বড়। TextMouth প্রতি ফাইলে সর্বোচ্চ %@ পড়তে পারে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "„%@“ ist zu groß. TextMouth liest bis zu %@ pro Datei."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is too large. TextMouth reads up to %@ per file."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«%@» es demasiado grande. TextMouth lee hasta %@ por archivo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اندازهٔ «%@» بیش از حد بزرگ است. TextMouth از هر فایل حداکثر %@ می‌خواند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "« %@ » est trop volumineux. TextMouth lit jusqu’à %@ par fichier."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הקובץ ״%@״ גדול מדי. TextMouth יכול לקרוא עד %@ לכל קובץ."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” बहुत बड़ी है। TextMouth हर फ़ाइल में ज़्यादा से ज़्यादा %@ पढ़ सकता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” terlalu besar. TextMouth dapat membaca hingga %@ per file."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«%@» è troppo grande. TextMouth legge fino a %@ per file."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」は大きすぎます。TextMouth が読み込めるのは、ファイルごとに %@ までです。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” 파일이 너무 큽니다. TextMouth는 파일당 최대 %@까지 읽을 수 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "‘%@’ is te groot. TextMouth leest maximaal %@ per bestand."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Plik „%@” jest za duży. TextMouth czyta do %@ na plik."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” é grande demais. O TextMouth lê até %@ por arquivo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Файл «%@» слишком велик. TextMouth читает до %@ на файл."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "”%@” är för stor. TextMouth läser upp till %@ per fil."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” มีขนาดใหญ่เกินไป TextMouth อ่านได้สูงสุด %@ ต่อไฟล์"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” çok büyük. TextMouth her dosyada en fazla %@ okuyabilir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Файл «%@» завеликий. TextMouth читає до %@ на файл."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "”%@“ بہت بڑی ہے۔ TextMouth ہر فائل میں زیادہ سے زیادہ %@ پڑھ سکتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” quá lớn. TextMouth đọc được tối đa %@ cho mỗi tệp."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”过大。TextMouth 每个文件最多可读取 %@。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」太大。TextMouth 每個檔案最多可讀取 %@。"
+          }
+        }
+      }
+    },
+    "archiveEntry.unusableName" : {
+      "comment" : "A file in a RAR, 7z or tar archive has no name, or its name cannot fit in the temporary ZIP used to read it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اسم أحد الملفات في هذا الأرشيف فارغ أو أطول مما يمكن أن يستخدمه TextMouth."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই আর্কাইভে একটি ফাইলের নাম ফাঁকা অথবা এত বড় যে TextMouth তা ব্যবহার করতে পারে না।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ein Dateiname in diesem Archiv ist leer oder zu lang für TextMouth."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A file name in this archive is empty or too long for TextMouth to use."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Un archivo de este paquete no tiene nombre o su nombre es demasiado largo para que TextMouth pueda usarlo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نام یکی از فایل‌های این بایگانی خالی است یا آن‌قدر طولانی است که TextMouth نمی‌تواند از آن استفاده کند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Le nom d’un fichier de cette archive est vide ou trop long pour que TextMouth puisse l’utiliser."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "שם של קובץ בארכיון הזה ריק או ארוך מכדי ש־TextMouth יוכל להשתמש בו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस संग्रह में एक फ़ाइल का नाम खाली है या इतना लंबा है कि TextMouth उसका उपयोग नहीं कर सकता।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ada nama berkas dalam arsip ini yang kosong atau terlalu panjang untuk digunakan oleh TextMouth."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Il nome di un file in questo archivio è vuoto o troppo lungo per essere usato da TextMouth."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このアーカイブ内のファイル名が空か長すぎるため、TextMouth で使用できません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 압축 파일에 이름이 비어 있거나 너무 길어서 TextMouth에서 사용할 수 없는 파일이 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Een bestandsnaam in dit archief is leeg of te lang voor TextMouth."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nazwa jednego z plików w tym archiwum jest pusta lub za długa dla TextMouth."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Um arquivo deste pacote está sem nome ou tem um nome longo demais para o TextMouth usar."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "У одного из файлов в этом архиве нет имени или оно слишком длинное для TextMouth."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ett filnamn i arkivet är tomt eller för långt för att TextMouth ska kunna använda det."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ชื่อไฟล์หนึ่งในไฟล์เก็บถาวรนี้ว่างเปล่าหรือยาวเกินกว่าที่ TextMouth จะใช้ได้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu arşivdeki bir dosyanın adı boş veya TextMouth’un kullanamayacağı kadar uzun."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Один із файлів у цьому архіві не має назви або його назва задовга для TextMouth."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس آرکائیو میں ایک فائل کا نام خالی ہے یا اتنا لمبا ہے کہ TextMouth اسے استعمال نہیں کر سکتا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tên một tệp trong tệp nén này bị bỏ trống hoặc quá dài nên TextMouth không thể sử dụng."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此压缩包中的一个文件没有名称或名称太长，TextMouth 无法使用。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此封存檔中的一個檔案沒有名稱或名稱太長，TextMouth 無法使用。"
+          }
+        }
+      }
+    },
     "asyncBridge.readingThisAudio" : {
       "comment" : "The work of an audio read, as the object of \"TextMouth stopped\": \"TextMouth stopped reading this audio earlier because it took too long, and won't try again until TextMouth is closed and opened again.\"",
       "extractionState" : "manual",
@@ -144974,7 +145442,7 @@
       }
     },
     "common.cancelDownload" : {
-      "comment" : "Button of the Transcribe Audio sheet that stops a speech model's download.\nTitle of the command that stops a feed item's download. Title case.",
+      "comment" : "Button of the Transcribe Audio sheet that stops a speech model's download.\nTitle of a button that stops a book's download. Title case.\nTitle of the command that stops a feed item's download. Title case.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -188313,162 +188781,6 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "不是有效的 DAISY 書籍（找不到 OPF 或 ncc.html）。"
-          }
-        }
-      }
-    },
-    "daisyParserError.parseError" : {
-      "comment" : "Why a DAISY book could not be imported: a file inside it could not be read. %@ is the reason, a phrase in English.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "خطأ في تحليل DAISY: %@"
-          }
-        },
-        "bn" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "DAISY পার্স ত্রুটি: %@"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "DAISY-Analysefehler: %@"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "DAISY parse error: %@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Error al analizar el archivo DAISY: %@"
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "خطای خواندن DAISY: %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Erreur d’analyse DAISY : %@"
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "שגיאת ניתוח של DAISY: %@"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "DAISY पार्स त्रुटि: %@"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Kesalahan penguraian DAISY: %@"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Errore di analisi DAISY: %@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "DAISY 解析エラー：%@"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "DAISY 구문 분석 오류: %@"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Fout bij het lezen van DAISY: %@"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Błąd analizy DAISY: %@"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Erro de análise do DAISY: %@"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Ошибка разбора DAISY: %@"
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "DAISY-tolkningsfel: %@"
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "ข้อผิดพลาดในการอ่าน DAISY: %@"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "DAISY ayrıştırma hatası: %@"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Помилка розбору DAISY: %@"
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "DAISY پارس کرنے میں خرابی: %@"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Lỗi phân tích DAISY: %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "DAISY 解析错误：%@"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "DAISY 解析錯誤：%@"
           }
         }
       }
@@ -357349,6 +357661,162 @@
         }
       }
     },
+    "importDecision.movesToText" : {
+      "comment" : "When the listener replaces a narrated book with its text, some words may be missing.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ينتقل موضع القراءة والإشارات المرجعية إلى الكلمات المطابقة أو إلى مواضع تقديرية في النص."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "পড়ার অবস্থান আর বুকমার্ক টেক্সটে মিলে যাওয়া শব্দগুলোতে বা আনুমানিক জায়গায় সরে যায়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Deine Leseposition und deine Lesezeichen wandern zu den passenden Wörtern oder an geschätzte Stellen im Text."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your reading position and bookmarks move to matching words or estimated places in the text."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tu posición de lectura y tus marcadores pasan a las palabras correspondientes o a lugares aproximados del texto."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "موقعیت مطالعه و نشانک‌ها به واژه‌های مطابق یا مکان‌های تخمینی در متن منتقل می‌شوند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Votre position de lecture et vos signets sont déplacés aux mots correspondants ou à des endroits approximatifs du texte."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "מיקום הקריאה והסימניות עוברים למילים המתאימות או למיקומים משוערים בטקסט."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "आपकी पठन स्थिति और बुकमार्क टेक्स्ट में मिलते हुए शब्दों या अनुमानित जगहों पर पहुँच जाते हैं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Posisi baca dan markah Anda berpindah ke kata yang sesuai atau ke perkiraan letaknya dalam teks."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La posizione di lettura e i segnalibri si spostano sulle parole corrispondenti o in punti approssimativi del testo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "読み上げ位置とブックマークは、テキスト内の該当する言葉の位置か、推定した位置に移ります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "읽기 위치와 북마크가 텍스트에서 일치하는 단어나 추정한 위치로 이동합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Je leespositie en bladwijzers gaan naar de bijbehorende woorden of naar geschatte posities in de tekst."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pozycja czytania i zakładki trafią do pasujących słów lub do przybliżonych miejsc w tekście."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sua posição de leitura e seus marcadores passam para as palavras correspondentes ou para pontos aproximados no texto."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Позиция чтения и закладки переносятся к соответствующим словам или на примерные места в тексте."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Din läsposition och dina bokmärken flyttas till motsvarande ord eller uppskattade platser i texten."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ตำแหน่งการอ่านและที่คั่นหน้าจะย้ายไปยังคำที่ตรงกันหรือตำแหน่งโดยประมาณในข้อความ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Okuma konumunuz ve yer imleriniz metindeki eşleşen sözcüklere veya tahmini konumlara taşınır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Позиція читання й закладки перемістяться до відповідних слів або на приблизні місця в тексті."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آپ کی مطالعے کی پوزیشن اور بک مارکس متن میں متعلقہ الفاظ یا تخمینی مقامات پر منتقل ہو جاتے ہیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Vị trí đọc và dấu trang sẽ chuyển đến những từ trùng khớp hoặc các vị trí ước tính trong văn bản."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "阅读位置和书签会移到文本中对应的文字处或估算的位置。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "閱讀位置和書籤會移到文字中對應的詞句或估算的位置。"
+          }
+        }
+      }
+    },
     "importDecision.replacedCopySentence.permanently" : {
       "comment" : "Part of the question asked about a duplicate book: where the library's copy goes when replaced and files are deleted permanently.",
       "extractionState" : "manual",
@@ -358125,6 +358593,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "取代時會保留現有副本的閱讀位置、書籤、設定、檔案夾和在閱讀列表中的位置，且在音訊相同時也會保留其逐字稿。"
+          }
+        }
+      }
+    },
+    "importDecision.replacingRecording" : {
+      "comment" : "What Replace Existing keeps when the incoming text replaces an audiobook. The next sentence describes how the places move.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يحلّ النص محلّ التسجيل. تبقى ملاحظات الإشارات المرجعية والمجلد ومكان الكتاب في قائمة القراءة. لا تنتقل إعدادات هذا الكتاب."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "রেকর্ডিংয়ের জায়গায় টেক্সট থাকবে। বুকমার্কের নোট, ফোল্ডার আর পড়ার তালিকায় বইটির স্থান একই থাকে। এই বইয়ের সেটিংস রাখা হয় না।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Der Text ersetzt die Aufnahme. Deine Lesezeichennotizen, der Ordner und der Platz auf der Leseliste bleiben erhalten. Die Einstellungen für dieses Buch gehen verloren."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The text replaces the recording. You keep your bookmark notes, folder and place on the reading list. Settings for this book don't carry over."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "El texto reemplaza la grabación. Conservas las notas de los marcadores, la carpeta y el lugar en la lista de lectura. Se pierden los ajustes de este libro."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "متن جای ضبط را می‌گیرد. یادداشت‌های نشانک‌ها، پوشه و جایگاه کتاب در فهرست مطالعه حفظ می‌شوند. تنظیمات این کتاب منتقل نمی‌شوند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Le texte remplace l’enregistrement. Vous gardez les notes des signets, le dossier et la place dans la liste de lecture. Les réglages de ce livre sont perdus."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הטקסט מחליף את ההקלטה. הערות הסימניות, התיקייה והמקום ברשימת הקריאה נשמרים. ההגדרות של הספר הזה לא יעברו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "टेक्स्ट रिकॉर्डिंग की जगह लेता है। बुकमार्क के नोट, फ़ोल्डर और रीडिंग लिस्ट में पुस्तक की जगह बनी रहती है। इस पुस्तक की सेटिंग नहीं रहतीं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Teks menggantikan rekaman. Catatan markah, folder, dan posisi buku di Daftar Bacaan tetap tersimpan. Pengaturan buku ini tidak ikut dipindahkan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Il testo sostituisce la registrazione. Conservi le note dei segnalibri, la cartella e il posto nell’elenco di lettura. Le impostazioni di questo libro vanno perse."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "録音がテキストに置き換わります。ブックマークのメモ、フォルダ、リーディングリストでの位置は保持されます。このブックの設定は引き継がれません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "텍스트가 녹음을 대체합니다. 북마크 메모, 폴더, 읽기 목록에서의 위치는 유지됩니다. 이 책의 설정은 유지되지 않습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De tekst vervangt de opname. Je behoudt de notities bij je bladwijzers, de map en de plaats op de leeslijst. De instellingen voor dit boek gaan verloren."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tekst zastąpi nagranie. Zachowasz notatki w zakładkach, folder i miejsce na liście czytelniczej. Ustawienia tej książki nie zostaną przeniesione."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O texto substitui a gravação. Você mantém as notas dos marcadores, a pasta e o lugar na lista de leitura. Os ajustes deste livro são perdidos."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Текст заменяет запись. Заметки к закладкам, папка и место в списке для чтения сохраняются. Настройки этой книги не переносятся."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Texten ersätter inspelningen. Du behåller anteckningarna i bokmärkena, mappen och platsen i läslistan. Inställningarna för den här boken följer inte med."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ข้อความจะแทนที่เสียงบันทึก บันทึกย่อของที่คั่นหน้า โฟลเดอร์ และลำดับในรายการอ่านจะยังอยู่ แต่การตั้งค่าของหนังสือเล่มนี้จะไม่ถูกโอนมาด้วย"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Metin kaydın yerini alır. Yer imi notlarınız, klasörünüz ve Okuma Listesindeki yeriniz korunur. Bu kitabın ayarları aktarılmaz."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Текст замінить запис. Нотатки до закладок, папка та місце в списку читання збережуться. Налаштування цієї книги не перенесуться."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "متن ریکارڈنگ کی جگہ لے لیتا ہے۔ بک مارکس کے نوٹس، فولڈر اور مطالعے کی فہرست میں کتاب کی جگہ برقرار رہتی ہے۔ اس کتاب کی ترتیبات منتقل نہیں ہوتیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Văn bản thay thế bản ghi âm. Ghi chú của dấu trang, thư mục và vị trí trong danh sách đọc được giữ lại. Cài đặt của sách này không được chuyển sang."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "文本会替换录音。书签备注、文件夹和图书在阅读列表中的位置都会保留。这本书的设置不会保留。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "文字會取代錄音。書籤備註、檔案夾和書籍在閱讀列表中的位置都會保留。這本書的設定不會保留。"
           }
         }
       }
@@ -377469,6 +378093,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "「%@」代表以解壓縮形式存放在其檔案夾中的一本書籍，但它列出的檔案一個也不在那裡，因此沒有可輸入的內容。要加入這本書籍，請改用「%@」選取存放其全部檔案的檔案夾。"
+          }
+        }
+      }
+    },
+    "indexFile.loosePackages" : {
+      "comment" : "One explanation for all loose EPUB index files in the selected folder. %@ is its name. Keep the file extension .opf.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يتعذّر على TextMouth تحديد الملفات المرتبطة بكل ملف .opf في «%@». ضع ملفات كل كتاب في مجلد منفصل، ثم استورد ذلك المجلد."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”-এ প্রতিটি .opf ফাইলের সঙ্গে কোন ফাইলগুলো রয়েছে তা TextMouth নির্ধারণ করতে পারছে না। প্রতিটি বইয়ের ফাইল আলাদা ফোল্ডারে রাখুন, তারপর সেই ফোল্ডারটি ইম্পোর্ট করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kann in „%@“ die Dateien nicht den einzelnen .opf-Dateien zuordnen. Lege die Dateien jedes Buchs in einen eigenen Ordner und importiere dann diesen Ordner."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth can't tell which files go with each .opf file in “%@”. Put each book's files in a separate folder, then import that folder."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth no puede saber qué archivos corresponden a cada archivo .opf de «%@». Pon los archivos de cada libro en una carpeta independiente e importa esa carpeta."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "‏TextMouth نمی‌تواند تشخیص دهد کدام فایل‌ها به هر فایل ‎.opf در «%@» مربوط می‌شوند. فایل‌های هر کتاب را در پوشه‌ای جداگانه بگذارید و سپس آن پوشه را وارد کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ne peut pas déterminer quels fichiers correspondent à chaque fichier .opf dans « %@ ». Placez les fichiers de chaque livre dans un dossier distinct, puis importez ce dossier."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "אין ל-TextMouth אפשרות לזהות אילו קבצים שייכים לכל קובץ .opf ב״%@״. יש לשים את הקבצים של כל ספר בתיקייה נפרדת, ואז לייבא את התיקייה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth यह तय नहीं कर पा रहा है कि “%@” में हर .opf फ़ाइल के साथ कौन सी फ़ाइलें हैं। हर किताब की फ़ाइलें एक अलग फ़ोल्डर में रखें, फिर उस फ़ोल्डर को इम्पोर्ट करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth tidak dapat menentukan file mana yang terkait dengan setiap file .opf di “%@”. Masukkan file setiap buku ke folder terpisah, lalu impor folder tersebut."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth non riesce a stabilire quali file corrispondono a ciascun file .opf in “%@”. Metti i file di ogni libro in una cartella separata, poi importa la cartella."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」にあるそれぞれの .opf ファイルにどのファイルが対応するかを TextMouth で判断できません。本ごとにファイルを別々のフォルダにまとめてから、そのフォルダを読み込んでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth가 “%@”에 있는 각 .opf 파일에 어떤 파일이 속하는지 알 수 없습니다. 책마다 별도의 폴더에 파일을 모은 다음 해당 폴더를 가져오세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kan niet bepalen welke bestanden bij elk .opf-bestand in ‘%@’ horen. Zet de bestanden van elk boek in een aparte map en importeer die map."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth nie może ustalić, które pliki odpowiadają poszczególnym plikom .opf w folderze „%@”. Umieść pliki każdej książki w osobnym folderze, a następnie zaimportuj ten folder."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O TextMouth não consegue identificar quais arquivos correspondem a cada arquivo .opf em “%@”. Coloque os arquivos de cada livro em uma pasta separada e importe essa pasta."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth не может определить, какие файлы относятся к каждому файлу .opf в папке «%@». Поместите файлы каждой книги в отдельную папку и импортируйте эту папку."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kan inte avgöra vilka filer som hör till varje .opf-fil i ”%@”. Lägg varje boks filer i en egen mapp och importera sedan den mappen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ระบุไม่ได้ว่าไฟล์ใดบ้างที่ใช้คู่กับไฟล์ .opf แต่ละไฟล์ใน “%@” ให้แยกไฟล์ของหนังสือแต่ละเล่มไว้ในโฟลเดอร์ของตัวเอง แล้วนำเข้าโฟลเดอร์นั้น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth, “%@” içindeki her bir .opf dosyasıyla hangi dosyaların ilişkili olduğunu belirleyemiyor. Her kitabın dosyalarını ayrı bir klasöre koyup o klasörü içe aktarın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth не може визначити, які файли належать до кожного файлу .opf у папці «%@». Помістіть файли кожної книги в окрему папку й імпортуйте цю папку."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth یہ طے نہیں کر سکتا کہ ”%@“ میں ہر .opf فائل سے کون سی فائلیں وابستہ ہیں۔ ہر کتاب کی فائلیں الگ فولڈر میں رکھیں، پھر وہ فولڈر درآمد کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth không xác định được những tệp nào đi kèm với từng tệp .opf trong “%@”. Hãy đặt các tệp của mỗi cuốn sách vào một thư mục riêng, rồi nhập thư mục đó."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 无法确定“%@”中的每个 .opf 文件分别对应哪些文件。请将每本书的文件放在单独的文件夹中，然后导入该文件夹。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 無法判斷「%@」中的每個 .opf 檔案分別對應哪些檔案。請將每本書的檔案放在獨立的檔案夾中，然後輸入該檔案夾。"
           }
         }
       }
@@ -560941,6 +561721,162 @@
         }
       }
     },
+    "narratedPlaces.bookmarksInText" : {
+      "comment" : "%@ names the bookmarks whose new places are estimates, such as “Bookmark 2 and Bookmark 5”.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "قدّر TextMouth موضع %@ في النص."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth টেক্সটে %@ কোথায় রাখতে হবে তা অনুমান করেছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth hat die Position von %@ im Text geschätzt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth estimated where to put %@ in the text."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ha estimado dónde colocar %@ en el texto."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth جای %@ را در متن تخمین زد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth a estimé où placer %@ dans le texte."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "המיקום של %@ בטקסט נקבע לפי הערכה של TextMouth."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ने अनुमान लगाया कि टेक्स्ट में %@ को कहाँ रखा जाए।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth memperkirakan letak %@ dalam teks."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ha stimato dove collocare %@ nel testo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth はテキスト内での%@の位置を推定しました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth가 텍스트에서 %@의 위치를 추정했습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth heeft de plaats van %@ in de tekst geschat."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth oszacował, gdzie w tekście umieścić następujące zakładki. %@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O TextMouth estimou onde colocar %@ no texto."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth определил положение в тексте приблизительно для следующих закладок. %@."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth har uppskattat var %@ ska placeras i texten."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ประมาณตำแหน่งของ %@ ในข้อความ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth şu yer imlerinin metindeki konumunu tahmin etti. %@."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth визначив приблизні місця в тексті для таких закладок. %@."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth نے اندازہ لگایا کہ متن میں %@ کو کہاں رکھنا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth đã ước tính vị trí của %@ trong văn bản."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 估算了%@在文本中的位置。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 估算了%@在文字中的位置。"
+          }
+        }
+      }
+    },
     "narratedPlaces.bookmarksPutNear" : {
       "comment" : "After Replace Existing moved bookmarks from text to estimated times in the recording. %1$lld is how many bookmarks and %2$@ lists them by number, such as \"Bookmark 2 and Bookmark 5\".",
       "extractionState" : "manual",
@@ -561757,6 +562693,318 @@
         }
       }
     },
+    "narratedPlaces.notMovedToText" : {
+      "comment" : "Why replacing a recording with its text stopped. Neither copy was changed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تعذّر على TextMouth العثور على مواضعك المحفوظة في النص. لم تتغير أيّ من النسختين."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth টেক্সটে আপনার সংরক্ষিত জায়গাগুলো খুঁজে পায়নি। দুটি কপিই অপরিবর্তিত আছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth konnte deine gespeicherten Stellen im Text nicht finden. Beide Kopien sind unverändert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth couldn't find your saved places in the text. Both copies are unchanged."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth no ha podido localizar tus posiciones guardadas en el texto. Ambas copias siguen intactas."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth نتوانست مکان‌های ذخیره‌شدهٔ شما را در متن پیدا کند. هر دو نسخه بدون تغییر ماندند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth n’a pas pu retrouver vos positions enregistrées dans le texte. Les deux copies sont inchangées."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לא ניתן היה לאתר בטקסט את המיקומים ששמרת ב־TextMouth. שני העותקים נשארו ללא שינוי."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth को टेक्स्ट में आपकी सहेजी हुई जगहें नहीं मिलीं। दोनों प्रतियाँ पहले जैसी हैं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth tidak dapat menemukan posisi yang Anda simpan dalam teks. Kedua salinan tidak berubah."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth non ha trovato nel testo le posizioni salvate. Entrambe le copie rimangono invariate."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth は保存された位置をテキスト内で見つけられませんでした。どちらのコピーも変更されていません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth가 텍스트에서 저장된 위치를 찾지 못했습니다. 두 사본 모두 변경되지 않았습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kon je bewaarde posities niet terugvinden in de tekst. Beide kopieën zijn ongewijzigd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aplikacja TextMouth nie mogła znaleźć zapisanych miejsc w tekście. Obie kopie pozostały bez zmian."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O TextMouth não conseguiu localizar no texto as posições que você salvou. As duas cópias permanecem inalteradas."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth не удалось найти сохранённые позиции в тексте. Обе копии остались без изменений."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kunde inte hitta dina sparade platser i texten. Båda kopiorna är oförändrade."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ไม่พบตำแหน่งที่คุณบันทึกไว้ในข้อความ สำเนาทั้งสองยังคงเดิม"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth, kaydettiğiniz konumları metinde bulamadı. Her iki kopya da değişmeden kaldı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth не вдалося знайти збережені позиції в тексті. Обидві копії залишилися без змін."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth کو متن میں آپ کے محفوظ کردہ مقامات نہیں ملے۔ دونوں کاپیاں جوں کی توں ہیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth không tìm được các vị trí bạn đã lưu trong văn bản. Cả hai bản sao đều được giữ nguyên."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 无法在文本中找到你保存的位置。两份副本均未更改。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 無法在文字中找到你儲存的位置。兩份副本都沒有變更。"
+          }
+        }
+      }
+    },
+    "narratedPlaces.positionInText" : {
+      "comment" : "A saved time could only be matched to an approximate place in the new text.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "موضع القراءة في النص تقريبي."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "টেক্সটে আপনার পড়ার অবস্থান আনুমানিক।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Deine Leseposition im Text ist nur ungefähr bestimmt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your reading position in the text is approximate."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tu posición de lectura en el texto es aproximada."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "موقعیت مطالعهٔ شما در متن تقریبی است."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Votre position de lecture dans le texte est approximative."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "מיקום הקריאה שלך בטקסט משוער."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "टेक्स्ट में आपकी पठन स्थिति अनुमानित है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Posisi baca Anda dalam teks adalah perkiraan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La posizione di lettura nel testo è approssimativa."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "テキスト内の読み上げ位置は推定です。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "텍스트의 읽기 위치는 추정한 위치입니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Je leespositie in de tekst is bij benadering bepaald."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pozycja czytania w tekście jest przybliżona."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sua posição de leitura no texto é aproximada."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Позиция чтения в тексте определена приблизительно."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Din läsposition i texten är ungefärlig."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ตำแหน่งการอ่านของคุณในข้อความเป็นตำแหน่งโดยประมาณ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Metindeki okuma konumunuz yaklaşık olarak belirlendi."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Позицію читання в тексті визначено приблизно."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "متن میں آپ کی مطالعے کی پوزیشن تخمینی ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Vị trí đọc của bạn trong văn bản là vị trí ước tính."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "你在文本中的阅读位置是估算的。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "你在文字中的閱讀位置是估算的。"
+          }
+        }
+      }
+    },
     "narratedPlaces.positionPutNear" : {
       "comment" : "After Replace Existing moved the reading position from text to an estimated time in the recording. The words may be missing, or the recording may have no transcript.",
       "extractionState" : "manual",
@@ -561909,6 +563157,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "你在錄音中的閱讀位置是估算的。"
+          }
+        }
+      }
+    },
+    "narratedPlaces.waitingInText" : {
+      "comment" : "%@ lists the skipped headings whose sections may be read again.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لم يعثر TextMouth في النص على العناوين التالية لتخطيها. %@."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth টেক্সটে এড়িয়ে যাওয়ার জন্য এই শিরোনামগুলো খুঁজে পায়নি। %@।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth konnte diese zu überspringenden Überschriften im Text nicht finden. %@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth couldn't find these headings to skip in the text. %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth no ha encontrado estos encabezados para omitirlos en el texto. %@."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth این عنوان‌ها را برای رد کردن در متن پیدا نکرد. %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth n’a pas trouvé dans le texte les titres à ignorer suivants. %@."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לא נמצאו בטקסט הכותרות הבאות לדילוג ב־TextMouth. %@."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth को टेक्स्ट में छोड़ने के लिए ये शीर्षक नहीं मिले। %@।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth tidak dapat menemukan judul berikut untuk dilewati dalam teks. %@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth non ha trovato nel testo queste intestazioni da saltare. %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth はスキップする次の見出しをテキスト内で見つけられませんでした。%@。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth가 텍스트에서 건너뛸 다음 제목을 찾지 못했습니다. %@."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kon de volgende over te slaan koppen niet vinden in de tekst. %@."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth nie znalazł w tekście następujących nagłówków do pominięcia. %@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O TextMouth não encontrou no texto estes títulos a ignorar. %@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth не удалось найти в тексте следующие заголовки для пропуска. %@."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kunde inte hitta följande rubriker att hoppa över i texten. %@."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ไม่พบหัวข้อต่อไปนี้ที่ต้องข้ามในข้อความ %@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth atlanacak şu başlıkları metinde bulamadı. %@."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth не вдалося знайти в тексті такі заголовки для пропуску. %@."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth کو متن میں چھوڑنے کے لیے یہ عنوانات نہیں ملے۔ %@۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth không tìm thấy các tiêu đề cần bỏ qua sau đây trong văn bản. %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 在文本中找不到以下要跳过的标题。%@。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 在文字中找不到以下要略過的標題。%@。"
           }
         }
       }
@@ -748441,6 +749845,162 @@
         }
       }
     },
+    "sevenZip.readFailed" : {
+      "comment" : "TextMouth could not open or read a 7z archive. The file system's explanation may follow.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تعذّر على TextMouth قراءة أرشيف 7z."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 7z আর্কাইভটি পড়তে পারেনি।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth konnte das 7z-Archiv nicht lesen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth couldn't read the 7z archive."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth no ha podido leer el archivo 7z."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth نتوانست بایگانی 7z را بخواند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth n’a pas pu lire l’archive 7z."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לא הייתה אפשרות לקרוא את ארכיון ה־7z ב־TextMouth."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 7z संग्रह नहीं पढ़ सका।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth tidak dapat membaca arsip 7z."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth non ha potuto leggere l’archivio 7z."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth は 7z アーカイブを読み込めませんでした。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth에서 7z 압축 파일을 읽을 수 없습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kon het 7z-archief niet lezen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth nie mógł odczytać archiwum 7z."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O TextMouth não conseguiu ler o arquivo 7z."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth не удалось прочитать архив 7z."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kunde inte läsa 7z-arkivet."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ไม่สามารถอ่านไฟล์เก็บถาวร 7z ได้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 7z arşivini okuyamadı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth не вдалося прочитати архів 7z."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ‏7z آرکائیو نہیں پڑھ سکا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth không đọc được tệp nén 7z."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 无法读取此 7z 压缩包。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 無法讀取此 7z 封存檔。"
+          }
+        }
+      }
+    },
     "sevenZip.tooLarge" : {
       "comment" : "Why a 7z archive could not be opened: it is larger than TextMouth can open.",
       "extractionState" : "manual",
@@ -892225,6 +893785,162 @@
         }
       }
     },
+    "transcription.downloadTitle.noSize" : {
+      "comment" : "Button in Transcribe Audio and iPhone Settings for a speech model whose size is unknown. %@ is the language name, such as \"French\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تنزيل نموذج %@"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ মডেল ডাউনলোড করুন"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sprachmodell für %@ herunterladen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download the %@ model"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Descargar el modelo de %@"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "بارگیری مدل %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Télécharger le modèle %@"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הורד את מודל %@"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ मॉडल डाउनलोड करें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Unduh model %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Scarica il modello %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@のモデルをダウンロード"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ 모델 다운로드"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Download het model voor %@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pobierz model (%@)"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Baixar o modelo de %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Загрузить модель «%@»"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hämta modellen för %@"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ดาวน์โหลดโมเดล%@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ modelini indir"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Завантажити модель мови (%@)"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ ماڈل ڈاؤن لوڈ کریں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tải về mô hình %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "下载 %@ 模型"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "下載%@模型"
+          }
+        }
+      }
+    },
     "transcription.downloaded" : {
       "comment" : "What VoiceOver hears, and the Transcribe Audio sheet shows, when a speech model has finished downloading. %@ is the language's name.",
       "extractionState" : "manual",
@@ -897362,7 +899078,7 @@
       }
     },
     "transcription.modelSize" : {
-      "comment" : "The approximate size of one language's speech model, said in the Download button's label. MB means megabytes.",
+      "comment" : "The approximate size of the English speech model, said in the Download button's label. MB means megabytes.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -912165,6 +913881,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "若仍要取代，請在書籍資訊中使用「從網頁重新載入」。"
+          }
+        }
+      }
+    },
+    "webSource.cancelReload" : {
+      "comment" : "VoiceOver instruction while checking a book's web address. %@ is the command “Reload from Web”.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لإيقاف التنزيل، اختر «%@» مرة أخرى."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ডাউনলোড বন্ধ করতে আবার “%@” বেছে নিন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Um den Download zu stoppen, wähle erneut „%@“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To stop the download, choose %@ again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Para detener la descarga, vuelve a elegir %@."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "برای توقف بارگیری، دوباره «%@» را انتخاب کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pour arrêter le téléchargement, choisissez à nouveau %@."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "כדי לעצור את ההורדה, יש לבחור שוב ב״%@״."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "डाउनलोड रोकने के लिए, फिर से “%@” चुनें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Untuk menghentikan unduhan, pilih %@ lagi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Per interrompere il download, scegli di nuovo %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ダウンロードを停止するには、もう一度「%@」を選択してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "다운로드를 중지하려면 “%@”를 다시 선택하세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kies opnieuw ‘%@’ om de download te stoppen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aby zatrzymać pobieranie, ponownie wybierz „%@”."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Para interromper o download, escolha %@ novamente."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Чтобы остановить загрузку, снова выберите «%@»."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Välj ”%@” igen om du vill stoppa hämtningen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "หากต้องการหยุดดาวน์โหลด ให้เลือก “%@” อีกครั้ง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "İndirmeyi durdurmak için “%@” komutunu yeniden seçin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Щоб зупинити завантаження, знову виберіть «%@»."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ڈاؤن لوڈ روکنے کے لیے ”%@“ دوبارہ منتخب کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Để dừng tải xuống, hãy chọn lại “%@”."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "要停止下载，请再次选择“%@”。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "若要停止下載，請再次選擇「%@」。"
           }
         }
       }

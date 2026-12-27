@@ -46,6 +46,8 @@ final class PhoneImportCopier: ObservableObject {
     private struct Request {
         let urls: [URL]
         let destination: Destination
+        /// The names a resent volume needs in the scratch folder only.
+        var volumeNames: [URL: String] = [:]
     }
 
     /// The copy under way, for the progress card; nil between copies.
@@ -325,7 +327,7 @@ final class PhoneImportCopier: ObservableObject {
     /// started, then copied and imported. With a book playing, the book goes
     /// on and nothing is said until the import ends; otherwise "Importing
     /// Dune" is said, and the book opens once imported.
-    func receiveOpenedFiles(_ urls: [URL]) {
+    func receiveOpenedFiles(_ urls: [URL], numberedNames: [URL: String] = [:]) {
         guard !urls.isEmpty else { return }
         guard library.hasStartedLibrary else {
             holding.hold(urls)
@@ -337,8 +339,9 @@ final class PhoneImportCopier: ObservableObject {
             PhoneAnnouncer.say(sentence)
         }
         // The volumes of an archive sent one by one join what the Inbox already holds of it (B281).
-        let all = PhoneSentFiles.withVolumes(urls, in: sentFiles.inbox)
-        enqueue(Request(urls: all, destination: .opened(route)))
+        let selection = PhoneSentFiles.volumeSelection(urls, in: sentFiles.inbox)
+        let names = selection.names.merging(numberedNames) { conventional, _ in conventional }
+        enqueue(Request(urls: selection.files, destination: .opened(route), volumeNames: names))
     }
 
     /// Activation and the library's return both give a locked report another chance before a new copy starts.
@@ -374,7 +377,7 @@ final class PhoneImportCopier: ObservableObject {
                 let sent = await Task.detached(priority: .userInitiated) {
                     PhoneSentFiles.withCompanions(files, in: inbox)
                 }.value
-                self?.receiveOpenedFiles(sent)
+                self?.receiveOpenedFiles(sent.files, numberedNames: sent.names)
             }
         }
     }
@@ -459,7 +462,7 @@ final class PhoneImportCopier: ObservableObject {
         })
         run = copy
         let batch = library.importOperationQueue.currentCancellation
-        copy.start { [weak self] outcome in
+        copy.start(volumeNames: request.volumeNames) { [weak self] outcome in
             // Detection can hash a large file. Keep the run and its
             // scratch copies until it finishes, even across Cancel.
             Task { @MainActor in

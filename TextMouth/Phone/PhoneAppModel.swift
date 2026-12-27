@@ -35,12 +35,17 @@ final class PhoneAppModel: ObservableObject {
     /// One trail for the lifetime of this stack, shared by all folder screens.
     let folderHistory = PhoneFolderHistory()
 
+    /// A sheet presented by the root belongs to the screen beneath it.
+    /// Even a quick Back must retire a pending confirmation.
+    let screenConfirmations = SheetConfirmations()
+
     /// The screens pushed over the Library, which `NavigationStack(path:)`
     /// binds to. The session hears whether the reader's screen is among them,
     /// and a Back or a scrub off it (`PhoneSession.leaveReader()`), wherever
     /// the change came from.
     @Published var path: [PhoneRoute] = [] {
         didSet {
+            if oldValue != path { screenConfirmations.close() }
             folderHistory.followStack(from: oldValue, to: path)
             session.readerScreenShows = PhoneRoute.showsReader(path)
             if PhoneRoute.showsReader(oldValue), !session.readerScreenShows {

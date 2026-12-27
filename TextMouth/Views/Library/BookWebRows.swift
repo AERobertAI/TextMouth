@@ -167,6 +167,8 @@ final class WebReloadModel: ObservableObject {
     @Published private var lastSource: WebSource?
     /// Whether a reload is under way.
     @Published private(set) var isWorking = false
+    /// This book has an address request, even if a menu started it.
+    @Published private(set) var canCancel = false
     /// What the last reload came to, in a sentence; nil before one.
     @Published private(set) var message: String?
     /// Whether `message` says the book's copy was kept for a problem.
@@ -197,6 +199,14 @@ final class WebReloadModel: ObservableObject {
         self.network = network
         self.announce = announce
         lastSource = book.webSource
+        library.$webDownloads.map { [id = book.id] active in active[id] != nil }
+            .removeDuplicates().assign(to: &$canCancel)
+    }
+
+    /// The same button can stop the download until the reply is taken.
+    /// If the reply won the race, never start a new reload here.
+    func cancelDownload() {
+        if let words = library.cancelWebDownload(for: bookID) { show(words, isFailure: false) }
     }
 
     /// Reloads the book from its address, saying first that the address is
@@ -243,6 +253,9 @@ final class WebReloadModel: ObservableObject {
         isWorking = false
         lastSource = library.bookByID(bookID)?.webSource
         switch outcome {
+        case .cancelled:
+            // The control that stopped the request already said so.
+            break
         case .unchanged(let said), .updated(let said):
             show(said, isFailure: false)
         case .kept(let said):
@@ -389,11 +402,17 @@ struct BookWebRows: View {
         .accessibilityLabel(WebSourceWording.reloadScheduleLabel)
         .accessibilityHint(WebSourceWording.reloadScheduleHint)
         .disabled(reload.isWorking)
-        Button(WebSourceWording.reloadButton) {
-            Task { await reload.reload() }
+        // Keep one button in the same position for keyboard and VoiceOver.
+        let stopsDownload = reload.canCancel
+        Button(stopsDownload ? WebSourceWording.cancelDownload : WebSourceWording.reloadButton) {
+            if stopsDownload {
+                reload.cancelDownload()
+            } else {
+                Task { await reload.reload() }
+            }
         }
-        .accessibilityHint(WebSourceWording.reloadHint)
-        .disabled(reload.isWorking || reading.isWorking)
+        .accessibilityHint(stopsDownload ? ReaderViewWording.cancelDownloadHint : WebSourceWording.reloadHint)
+        .disabled(!stopsDownload && (reload.isWorking || reading.isWorking))
         .modifier(WebReloadQuestionAlert(reload: reload))
         if reload.isWorking {
             SheetWorkIndicator(label: WebSourceWording.working)

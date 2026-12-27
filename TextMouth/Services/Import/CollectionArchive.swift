@@ -246,7 +246,7 @@ final class CollectionArchive {
     /// Runs `body`, which makes the protected ZIP archive at `source` plain
     /// or checks its password, and puts a failure other than a wrong
     /// password in the words an import of a ZIP archive already says: a
-    /// kind of protection or a size TextMouth does not open, as the archive
+    /// kind of protection TextMouth does not open, as the archive
     /// refused for its password (`EncryptedArchiveError`, B27), and damage
     /// as a damaged archive. `ZipDecryptor.Failure` has no words of its own,
     /// since a book's unlock says them (`UnlockFailure`). With
@@ -256,6 +256,8 @@ final class CollectionArchive {
     private static func sayingWhy(of source: URL, afterItsPasswordFit: Bool = false, _ body: () throws -> Void) throws {
         do {
             try body()
+        } catch ZipDecryptor.Failure.tooLarge {
+            throw FileImportError.importFailed(TarWording.tooLarge)
         } catch ZipDecryptor.Failure.unsupported {
             throw EncryptedArchiveError(names: EncryptedArchiveGuard.encryptedNames(inFileAt: source))
         } catch ZipDecryptor.Failure.wrongPassword where afterItsPasswordFit {
@@ -342,10 +344,15 @@ final class CollectionArchive {
             if key == nil { key = try? FileImportService.md5Hash(of: source) }
             return key
         }
+        let remembered = ArchiveKeyBudget.forAttempt()
         for var candidate in store.candidates(forBook: collectionKey()) {
             defer { candidate.wipe() }
             do {
-                return try attempt(candidate)
+                return try remembered.sharing { try attempt(candidate) }
+            } catch let error as any OwnArchiveError where remembered.refused && error.refusal == .tooLarge {
+                // An automatic search can run out even when the password
+                // a listener types will open the collection on its own.
+                break
             } catch let error where wrongPasswordWording(for: error) != nil {
                 continue
             }
@@ -357,7 +364,7 @@ final class CollectionArchive {
             }
             defer { choice.password.wipe() }
             do {
-                let made = try attempt(choice.password)
+                let made = try ArchiveKeyBudget().sharing { try attempt(choice.password) }
                 if choice.remember, let key = collectionKey() {
                     _ = CredentialStores.writes.sync { store.remember(choice.password, forBook: key) }
                 }

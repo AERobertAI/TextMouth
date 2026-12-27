@@ -615,7 +615,7 @@ final class WebReloadTests: CloudMaintenanceTestCase {
         XCTAssertTrue(said.hasPrefix(WebSourceWording.updated(bookTitle: book.title)), said)
         XCTAssertEqual(closed, [book.id])
         XCTAssertNotEqual(try current(book, in: model).tmbDirectoryName, book.tmbDirectoryName, "the changed copy was not taken")
-        XCTAssertTrue(heard().contains(WebSourceWording.working))
+        XCTAssertTrue(heard().contains(WebSourceWording.menuWorking))
         XCTAssertFalse(heard().contains(said), "said while the reader's screen leaves")
         await waitFor("the outcome is said") { heard().contains(said) }
     }

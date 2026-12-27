@@ -296,6 +296,7 @@ struct ImportDecisionChoiceWording: Equatable {
         switch keeps {
         case .placesAndSettings, nil: return replaceExisting
         case .placesInRecording: return replaceExistingWithRecording
+        case .placesInText: return ImportDecisionChoiceWording(title: replaceExisting.title, hint: ImportDecisionWording.movesToText)
         case .libraryPlace: return replaceExistingAcrossKinds
         }
     }
