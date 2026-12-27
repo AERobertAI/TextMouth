@@ -455,9 +455,10 @@ final class BardBrailleTests: XCTestCase {
     }
 
     /// B61: a volume whose ZIP64 size is 2^63 or more, which an Int64 cannot
-    /// hold, is refused as too large, and the package's checksum, which
-    /// records every size, is still made. Broken, the conversion would trap,
-    /// so this runs on GitHub only.
+    /// hold, gets the same 32 MB limit message as any oversized braille
+    /// book. The size check runs before a reader could diagnose damage.
+    /// The checksum still records every size. A broken conversion would
+    /// trap, so this runs on GitHub only.
     func testAZIP64VolumeSizeBeyondAnInt64IsRefusedNotTrapped() throws {
         try TestMachine.skipUnlessGitHubRunner("A size conversion that overflows would trap the host")
         let zip = try packageZip()
@@ -465,6 +466,7 @@ final class BardBrailleTests: XCTestCase {
         let package = try BardBraillePackage.open(at: zip)
         XCTAssertThrowsError(try package.readPages(code: .northAmerican)) {
             XCTAssertEqual($0 as? BrailleFileError, .fileTooLarge)
+            XCTAssertEqual($0.localizedDescription, BrailleFileError.fileTooLarge.errorDescription)
         }
         XCTAssertFalse(try package.contentHash().isEmpty)
     }
