@@ -12,11 +12,17 @@ from pathlib import Path
 from unittest import mock
 
 from heavy_lock_case import HeavyLockTestCase  # noqa: F401  (puts the scripts' folder on the path)
+from iphone_sources import read_checkout_once
 import ios_ui_tests as ui  # noqa: E402
 import testkit_path  # noqa: F401,E402  (puts Scripts/test on the path)
 import testkit  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
+
+
+def setUpModule():
+    """Share the unchanging class inventory across the sharding and source checks."""
+    read_checkout_once(ui)
 
 
 class TreeCase(unittest.TestCase):
@@ -414,6 +420,17 @@ def mac_class_names(root):
 
 class OneReadingTests(TreeCase):
     """one_reading: a program whose tree stays as it is reads the test folders once, and only while it says so."""
+
+    def test_the_tools_tests_reuse_only_the_unchanged_checkout(self):
+        """A second question about the checkout costs no new scan. An edit in a fixture is visible at once."""
+        first = ui.bundle_counts(ROOT)
+        with mock.patch.object(ui, "_counts_of", side_effect=AssertionError("repeated the checkout scan")):
+            self.assertEqual(ui.bundle_counts(ROOT), first)
+        root = self.standard()
+        with mock.patch.object(ui, "ROOT", root):
+            self.assertNotIn("LateUITests", ui.ui_classes(root))
+            (root / ui.UI_FOLDER / "Late.swift").write_text("class LateUITests: TextMouthUITestCase {}\n")
+            self.assertIn("LateUITests", ui.ui_classes(root))
 
     def test_the_folders_are_read_once_within_it_and_again_after_it(self):
         root = self.standard()

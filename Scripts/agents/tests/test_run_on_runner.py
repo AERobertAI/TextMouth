@@ -17,6 +17,7 @@ from pathlib import Path
 from unittest import mock
 
 from heavy_lock_case import HeavyLockTestCase  # noqa: F401  (puts the scripts' folder on the path)
+from iphone_sources import read_checkout_once
 import repo_paths  # noqa: E402
 import test_command  # noqa: E402
 import test_results  # noqa: E402
@@ -37,11 +38,8 @@ SUMMARY_FAILED = ("Executed 3 tests, with 1 failures\nFAILED FooTests.testBar at
 
 
 def setUpModule():
-    """The tree stays as it is meanwhile, so its test files are read once for all these tests. Read anew for each request, more
-    than three seconds of an idle Mac, they made this file the longest of the tools tests by far (TL93)."""
-    reading = runner.ios_ui_tests.one_reading()
-    reading.__enter__()
-    unittest.addModuleCleanup(reading.__exit__, None, None, None)
+    """Read the checkout once for the runner's requests, leaving edited fixtures live."""
+    read_checkout_once(runner.ios_ui_tests)
 
 
 class RunnerTestCase(unittest.TestCase):

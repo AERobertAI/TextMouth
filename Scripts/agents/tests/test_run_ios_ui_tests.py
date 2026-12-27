@@ -20,6 +20,7 @@ from pathlib import Path
 from unittest import mock
 
 from heavy_lock_case import HeavyLockTestCase  # noqa: F401  (puts the scripts' folder on the path)
+from iphone_sources import read_checkout_once
 import split_logs  # noqa: E402
 import test_command  # noqa: E402
 
@@ -52,6 +53,7 @@ def setUpModule():
     test runs with a wait that returns at once, unless it puts a recording one in its place (wait_to_the_limit). Nor does any test
     wait for a crash report, or read this Mac's own: the runner's crash folder is an empty throwaway one, unless a test
     puts its own in its place (TheSecondTryTests)."""
+    read_checkout_once(uitests.ios_ui_tests)
     patcher = mock.patch.object(uitests, "wait_until_calm", lambda limit, floor=0.0: uitests.Settled(0.0, True, 5.0))
     patcher.start()
     unittest.addModuleCleanup(patcher.stop)
