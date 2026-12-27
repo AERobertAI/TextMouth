@@ -274,6 +274,9 @@ final class LibraryViewModel: ObservableObject {
     /// open in a reader (mirrored from `openBookIDs`), or being edited or
     /// rendered (FR04, `AudioOriginalSweep`).
     let audioEditActivity = AudioEditActivity()
+    /// The books whose rows begin or stop saying "Locked", each time a look
+    /// at their files finds some (`lookForProtectedBooks(among:)`).
+    let lockedNotesChanged = PassthroughSubject<Set<UUID>, Never>()
     /// The books whose downloads a synced library is taking off this
     /// device now (FR46), which the editors, an export, a transcription,
     /// and a sync's removal wait for.

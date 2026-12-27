@@ -91,6 +91,38 @@ final class PagesUpgradeTests: XCTestCase {
         XCTAssertFalse(PageReaderVersions.isOutdated(notes))
     }
 
+    /// Braille's page reader 1.5.1 reads three contracted codes alone better than
+    /// 1.5.0, American and British (B338) and Hungarian (B317), so the next launch
+    /// reads a book of 1.5.0 again only when it is in one of their tables,
+    /// TextMouth's own or a Mac's. A book of an earlier page reader, and one whose
+    /// pages could not be read, is read again in any table.
+    func testOnlyBrailleInATableReadBetterIsReadAgainForItsWords() {
+        let current = PageReaderVersions.current(for: .braille)
+        for (table, isReadBetter) in [
+            ("en_US.tbl", true), ("mac:en_US.tbl", true), ("en_GB.tbl", true), ("mac:en_GB.tbl", true),
+            ("hu-hu-g2.ctb", true), ("mac:hu-hu-g2.ctb", true),
+            // A book that records no table is read with the default one, contracted UEB.
+            (nil, false), ("en-ueb-g2.ctb", false), ("mac:en-ueb-g2.ctb", false),
+            // Other tables of the same three languages.
+            ("en-us-g1.ctb", false), ("mac:en-gb-g1.utb", false), ("hu-hu-g1.ctb", false), ("mac:hu.tbl", false),
+            // TextMouth writes these otherwise than in 0.6.14, but reads them the same (B317).
+            ("zh-hk.ctb", false), ("mac:zh_HK.tbl", false), ("zh-tw.ctb", false), ("gez.tbl", false), ("fa-ir-g1.utb", false),
+        ] as [(String?, Bool)] {
+            for (stamp, isDue) in [
+                ("1.5.0", isReadBetter), ("1.5.0+failed", isReadBetter), ("1.5.0+failed-once", true),
+                ("1.4.0", true), (nil, true), (current, false),
+            ] as [(String?, Bool)] {
+                let book = Book(
+                    title: "Outdated", format: .braille, filePath: "/tmp/outdated.brf", md5Hash: "m", folderPath: "",
+                    pageReaderVersion: stamp, brailleTable: table
+                )
+                let context = "stored \"\(stamp ?? "none")\", in \(table ?? "no table")"
+                XCTAssertEqual(PageReaderVersions.isOutdated(book), isDue, context)
+                XCTAssertEqual(PageReaderVersions.isDueForPages(book), isDue, context)
+            }
+        }
+    }
+
     /// A stamp's failure note is read with its version (PG16): a first
     /// failure is read once more, by this page reader or a newer one, never
     /// an older; a second is not, until a newer reader comes. A failed run

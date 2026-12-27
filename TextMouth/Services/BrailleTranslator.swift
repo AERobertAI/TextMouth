@@ -496,12 +496,10 @@ enum BrailleTranslator {
         measure: RunMeasure? = nil
     ) throws -> [EmphasizedText] {
         let offered = try requireOfferedTable(table)
-        let ebaeTable = direction == .brailleToPrint ? offered.ebaeTableID : nil
-        let isBritish = ebaeTable != nil
-        let table = ebaeTable ?? table
+        let table = (direction == .brailleToPrint ? offered.ebaeTableID : nil) ?? table
         #if os(iOS)
         // The iPhone translates in its own process, with no files (DR34).
-        return try translateInProcess(texts, table: table, direction: direction, isBritish: isBritish)
+        return try translateInProcess(texts, table: table, direction: direction, offered: offered)
         #else
         let id = UUID().uuidString
         let input = folder.appendingPathComponent(".\(id)\(inputSuffix)")
@@ -521,7 +519,7 @@ enum BrailleTranslator {
         var writer = InputWriter(at: input)
         let layout: PieceLayout
         do {
-            layout = try layOut(texts, direction: direction, isBritish: isBritish) { try writer.append($0) }
+            layout = try layOut(texts, direction: direction, table: offered) { try writer.append($0) }
             try writer.finish()
         } catch {
             throw logged(.failed, direction.rawValue, table, "could not write the input: \(error.localizedDescription)")
@@ -543,19 +541,19 @@ enum BrailleTranslator {
         #endif
     }
 
-    /// Cuts each of `texts` into its pieces (`pieces(of:direction:isBritish:)`)
+    /// Cuts each of `texts` into its pieces (`pieces(of:direction:table:)`)
     /// and hands each piece to `take`, in order, as it is made, so that the
     /// pieces are never all in memory at once; returns what joining their
     /// translations needs.
     private static func layOut(
         _ texts: [EmphasizedText],
         direction: Direction,
-        isBritish: Bool,
+        table: BrailleTable,
         into take: (Piece) throws -> Void
     ) rethrows -> PieceLayout {
         var layout = PieceLayout()
         for text in texts {
-            let made = pieces(of: text, direction: direction, isBritish: isBritish)
+            let made = pieces(of: text, direction: direction, table: table)
             for piece in made { try take(piece) }
             layout.add(made)
         }
@@ -739,17 +737,17 @@ enum BrailleTranslator {
     }
 
     /// The pieces `text` is sent in, for `direction`: its line breaks made
-    /// word breaks and its NULs removed (`prepared(_:direction:)`), then cut
+    /// word breaks and its NULs removed (`prepared(_:direction:isPersian:)`), then cut
     /// into pieces of at most `maximumPieceScalars` scalars, each at the last
     /// word break within that length, the break dropped. A piece with no
     /// break in its first `maximumPieceScalars` scalars is cut at that
     /// length, mid-word. An empty text has no pieces. Each piece keeps the
-    /// emphasis of its own scalars, or none when they have none. The braille of
-    /// a British text (`isBritish`), whose emphasis is in its cells, is
-    /// rewritten in EBAE's signs before it is cut.
-    static func pieces(of text: EmphasizedText, direction: Direction, isBritish: Bool = false) -> [Piece] {
-        var (scalars, emphasis) = prepared(text, direction: direction)
-        if isBritish { (scalars, emphasis) = (BritishBraille.inEBAE(scalars), []) }
+    /// emphasis of its own scalars, or none when they have none. Braille of a
+    /// British `table`, whose emphasis is in its cells, is rewritten in
+    /// EBAE's signs before it is cut.
+    static func pieces(of text: EmphasizedText, direction: Direction, table: BrailleTable? = nil) -> [Piece] {
+        var (scalars, emphasis) = prepared(text, direction: direction, isPersian: table?.language == "fa")
+        if direction == .brailleToPrint, table?.ebaeTableID != nil { (scalars, emphasis) = (BritishBraille.inEBAE(scalars), []) }
         let wordBreak = direction.inputBreak
         var pieces: [Piece] = []
         var start = 0
@@ -786,7 +784,7 @@ enum BrailleTranslator {
     }
 
     /// `text`'s scalars as the helper takes them, with no emphasis: see
-    /// `prepared(_:direction:)` for `EmphasizedText`, which this is.
+    /// `prepared(_:direction:isPersian:)` for `EmphasizedText`, which this is.
     static func prepared(_ text: String, direction: Direction) -> [Unicode.Scalar] {
         prepared(EmphasizedText(text), direction: direction).scalars
     }
@@ -794,19 +792,24 @@ enum BrailleTranslator {
     /// `text`'s scalars as the helper takes them: every line break (CR LF as
     /// one, CR, LF, U+0085, U+2028, U+2029) one word break, NUL removed, and
     /// in braille an ASCII space the blank cell too; in print also without the
-    /// characters nobody sees (`isInvisible(_:after:)`). `emphasis` keeps each
+    /// characters nobody sees (`isInvisible(_:after:)`). A Persian text keeps
+    /// the half-space (U+200C) before a letter after "»" or "CD" too, where
+    /// the library writes a blank for it (B317). `emphasis` keeps each
     /// remaining scalar's emphasis in step (a break takes its line break's;
     /// a CR LF's, its CR's), or is empty when the text has none.
     static func prepared(
         _ text: EmphasizedText,
-        direction: Direction
+        direction: Direction,
+        isPersian: Bool = false
     ) -> (scalars: [Unicode.Scalar], emphasis: [BrailleEmphasis]) {
         var scalars: [Unicode.Scalar] = []
         var emphasis: [BrailleEmphasis] = []
         scalars.reserveCapacity(text.text.unicodeScalars.count)
         if text.hasEmphasis { emphasis.reserveCapacity(text.emphasis.count) }
         var previousWasCR = false
+        var following = text.text.unicodeScalars.dropFirst().makeIterator()
         for (index, scalar) in text.text.unicodeScalars.enumerated() {
+            let next = following.next()
             let isCR = scalar == "\r"
             defer { previousWasCR = isCR }
             let kept: Unicode.Scalar
@@ -819,6 +822,8 @@ enum BrailleTranslator {
                 kept = direction.inputBreak
             case 0x20 where direction == .brailleToPrint:
                 kept = BrailleCells.blank
+            case 0x200C where isPersian && mayUseJoiners(next):
+                kept = scalar
             case _ where direction == .printToBraille && isInvisible(scalar, after: scalars.last):
                 continue
             default:
@@ -842,12 +847,17 @@ enum BrailleTranslator {
         case 0xAD, 0x61C, 0x200E, 0x200F, 0x202A...0x202E, 0x2060, 0x2066...0x2069, 0xFE00...0xFE0F, 0xFEFF:
             return true
         case 0x200B...0x200D:
-            // Before Armenian, all are Latin, Greek, or Cyrillic; punctuation is from U+2000.
-            guard let previous else { return true }
-            return previous.value < 0x530 || (0x2000...0x206F).contains(previous.value)
+            return !mayUseJoiners(previous)
         default:
             return false
         }
+    }
+
+    /// Whether `scalar` may be a letter of a writing that uses the joiners: before Armenian, all are Latin, Greek, or Cyrillic,
+    /// and punctuation is from U+2000.
+    private static func mayUseJoiners(_ scalar: Unicode.Scalar?) -> Bool {
+        guard let scalar else { return false }
+        return scalar.value >= 0x530 && !(0x2000...0x206F).contains(scalar.value)
     }
 
     /// The string of `scalars`.
@@ -923,16 +933,17 @@ enum BrailleTranslator {
     /// `translate(_:table:direction:workingIn:checksMacTable:measure:)` on
     /// the iPhone: the Mac's pieces and records, sent to the library in this
     /// process in batches (`LibraryBatches`) and joined as the Mac joins
-    /// them. An empty list, or only empty texts, calls nothing.
+    /// them. An empty list, or only empty texts, calls nothing. `table` is
+    /// EBAE's when braille of a British one, `offered`, is read.
     private static func translateInProcess(
         _ texts: [EmphasizedText],
         table: String,
         direction: Direction,
-        isBritish: Bool
+        offered: BrailleTable
     ) throws -> [EmphasizedText] {
         let bundled = try requireBundledTable(table)
         var batches = LibraryBatches(table: bundled, direction: direction)
-        let layout = try layOut(texts, direction: direction, isBritish: isBritish) { try batches.append($0) }
+        let layout = try layOut(texts, direction: direction, table: offered) { try batches.append($0) }
         guard layout.pieceCount > 0 else { return texts.map { _ in EmphasizedText() } }
         return joined(try batches.finish(), layout: layout, direction: direction)
     }

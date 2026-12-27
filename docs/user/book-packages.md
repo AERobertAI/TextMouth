@@ -171,7 +171,7 @@ A book's places follow its words in every case.
 The first launch of version 0.6.11 reads every plain text book again once more, for [its paragraphs and headings](reads-text-files.md#html-markdown-and-plain-text-files).
 
 ### Braille books read again
-<!-- id: braille-books-read-again; keys: braille page reader, 1.5.0, divided words, lists, numbers, capitals, British braille, copy of old text; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift -->
+<!-- id: braille-books-read-again; keys: braille page reader, 1.5.1, divided words, lists, numbers, capitals, British braille, copy of old text; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift -->
 
 Every braille book is read again once more at the first launch with a newer braille page reader, and so gains what that reader finds:
 
@@ -181,10 +181,12 @@ Every braille book is read again once more at the first launch with a newer brai
   - numbers in [English Braille, American Edition](reads-daisy-and-braille.md#english-braille-american-edition-words), and
   - [contracted British braille](reads-daisy-and-braille.md#contracted-british-braille);
 - 1.4.0 reads capitals over a hyphen or apostrophe, spelled and stammered words, contents pages as lists without their dots, mixed numbers, raised and lowered numbers in UEB, uncontracted British braille, and British times and web addresses;
-- 1.5.0 reads raised and lowered numbers, signs of arithmetic, and words beside a slash in British braille, and in contracted American and British braille longer words that hold a short form, such as "aftermath" and "armchair", and the hyphen before a name, as in "-John", which read as "com".
+- 1.5.0 reads raised and lowered numbers, signs of arithmetic, and words beside a slash in British braille, and in contracted American and British braille longer words that hold a short form, such as "aftermath" and "armchair", and the hyphen before a name, as in "-John", which read as "com";
+- 1.5.1 reads short words and endings in contracted Hungarian braille, such as "kicsi", and in contracted American and British braille stammered words, such as "Fr-Frieda", and the word after a letter and a dash, as in "vitamin C—that".
 
-Its places follow their words, and in a contracted British book last read before 1.3.0, where one word in five changes, a place may land a few words off.
-It keeps no copy of its old text, unless that text is from before version 0.2.2 and differs from the new.
+A book that 1.5.0 read in any other kind of braille is not read again, since 1.5.1 would read it the same.
+A book's places follow their words, and in a contracted British book last read before 1.3.0, where one word in five changes, a place may land a few words off.
+A book read again keeps no copy of its old text, unless that text is from before version 0.2.2 and differs from the new.
 
 ### DAISY books read again
 <!-- id: daisy-books-read-again; keys: DTBook, DAISY 3, page entries; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/Parsers/DAISYParser+TextExtraction.swift -->

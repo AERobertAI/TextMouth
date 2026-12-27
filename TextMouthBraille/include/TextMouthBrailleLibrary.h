@@ -110,9 +110,9 @@ int tmb_is_bare_table_name(const char *name);
  * Loads `table` as liblouis resolves it, with every table it includes, and
  * sets liblouis to log its errors alone. Returns 1 when the table compiles,
  * 0 when it cannot be loaded. The table stays loaded, by that very string,
- * until `tmb_unload_tables`, for `mode` alone: one that writes braille, or is
- * checked, is given rules of TextMouth's own (`add_rules`), and one that
- * reads it is as its file says.
+ * until `tmb_unload_tables`, for `mode` alone: each mode has rules of
+ * TextMouth's own for some tables (`add_rules`), but for back-liblouis the
+ * table is as its file says.
  */
 int tmb_load_table(const char *table, tmb_mode mode);
 

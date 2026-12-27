@@ -369,6 +369,36 @@ final class PhoneFeedRowsTests: XCTestCase {
         XCTAssertEqual(rows.sections.first?.rows.first?.commands.map(\.title).contains("Mark Unplayed"), true)
     }
 
+    /// A downloaded episode being transcribed says so in its feed's folder, and keeps the commands it has as the feed's item.
+    func testAnEpisodeBeingTranscribedKeepsItsFeedsCommands() async throws {
+        let world = try FeedTestWorld(self, label: "PhoneFeedRowsTranscribing")
+        world.server.serve("/audio/1.m4a", FeedMediaFixtures.file(try FeedMediaFixtures.silentAAC(), mimeType: "audio/mp4"))
+        let feed = try await subscribe(world, title: "The Tactile Atlas", path: "/atlas.xml", items: [
+            FeedXML.Item(
+                guid: "ep-1", title: "First map", published: world.day(1),
+                enclosure: world.server.url("/audio/1.m4a").absoluteString, enclosureType: "audio/mp4"
+            ),
+        ])
+        world.center.download("guid:ep-1", of: feed.id)
+        let book = try await downloadedBook(world, feed: feed, item: "guid:ep-1")
+        let folderPath = try XCTUnwrap(world.library.feedFolderPath(forFolderID: feed.folderID))
+        let transcribed = TranscribedBooks()
+        let rows = PhoneLibraryFixture.rows(
+            of: world.library, at: LibraryLocation(category: .folders, folderPath: folderPath), transcribedBooks: transcribed
+        )
+        /// The feed's own commands in the episode's row.
+        func feedCommands() -> [String] {
+            (rows.row(.book(book.id))?.commands ?? []).filter { if case .feedItem = $0.action { return true } else { return false } }.map(\.title)
+        }
+        let (before, builds) = (feedCommands(), rows.buildCount)
+        XCTAssertFalse(before.isEmpty)
+
+        transcribed.setTranscribing(book.id)
+        await waitFor("the row says Transcribing") { rows.row(.book(book.id))?.label.contains("Transcribing") == true }
+        XCTAssertEqual(feedCommands(), before)
+        XCTAssertEqual(rows.buildCount, builds, "the whole list was built, so this shows nothing of a row built alone")
+    }
+
     // MARK: - A Download That Waits for Wi-Fi (FR53, phase F3)
 
     /// On cellular data with Download on cellular off, the system holds an episode's download until Wi-Fi, and its row
