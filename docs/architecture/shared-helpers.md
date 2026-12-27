@@ -218,6 +218,7 @@ The checksum of a BARD braille ZIP is still made from the former names (`formerP
   The password scan in `UnlockedSources.refuseIfLocked` rejects an extra entry after the recorded count where it runs.
   KFX sets and the inner `Index.zip` in iWork have no password scan, so they pass `lookingPastCount: true`, which finds an entry past the count.
   `ZipDecryptor.writePlainArchive` refuses a protected collection that holds one.
+  A single protected ZIP book skips the reader, so `FileImportService` checks for uncounted entries before publishing it locked.
 - `ZipCentralDirectory` looks for the end record in the last 65,557 bytes, and then back to the file's start a megabyte at a time.
   `hasEndRecord(inFileAt:)`, which a rewrite of the file asks, looks only in the last 65,557.
   So a book with more bytes after its end record than a comment can hold is read, but a save of its Book Information is refused (B77).
@@ -226,6 +227,7 @@ The checksum of a BARD braille ZIP is still made from the former names (`formerP
   A short listing throws `ArchiveBudgetError.tooManyEntries` when a 16-bit count wraps, `EncryptedArchiveError` when the first left-out entry is encrypted, `FileImportError.unreadableArchive` for a broken directory, or the reader's damage error.
   Pass `wholeArchive: false` where a damaged archive opens as far as it goes: an EPUB, and a library book's formatted text.
   `ArchiveListing.isEnforced` is false only while a library book with no `content.md` here is opened (`BookContentAnalysisService.load`).
+  `ArchiveEntryReader.readDocumentPart` checks nonzero checksums for DAISY, DOCX and iWork under the same rule.
 - DAISY and BARD ZIPs lack the package guard, and unpacked folders meet it only after packing (FU48).
 
 ## FileNameLength

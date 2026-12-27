@@ -107,8 +107,12 @@ package enum ZipCentralDirectory {
     /// Only a file that begins as a ZIP does is searched for an end record
     /// far from its end: any book can be asked about here, and a comic in a
     /// RAR archive must not be read whole to learn that it is no ZIP.
-    static func records(
+    /// - Parameter listingFollows: A subsequent listing checks a wrapped
+    ///   count against the actual directory. Import Locked skips that
+    ///   listing, so it needs both checks now.
+    package static func records(
         ofFileAt url: URL, checkingCancellation check: () throws -> Void,
+        listingFollows: Bool = true,
         onUncounted: () throws -> Void
     ) rethrows -> [ZipDirectoryRecord]? {
         guard let source = Source(fileAt: url),
@@ -116,8 +120,10 @@ package enum ZipCentralDirectory {
                   in: source, anywhere: source.read(at: 0, count: 2) == [0x50, 0x4B], checkingCancellation: check
               ),
               end.directorySize <= largestDirectory,
-              let directory = source.read(at: end.directoryOffset, count: Int(end.directorySize)) else { return nil }
-        return try parse(directory, end: end, checkingCancellation: check, onUncounted: onUncounted)
+              let directory = listingFollows
+                  ? source.read(at: end.directoryOffset, count: Int(end.directorySize))
+                  : Self.directory(before: end, in: source) else { return nil }
+        return try parse(directory, end: end, checkingCancellation: check, listingFollows: listingFollows, onUncounted: onUncounted)
     }
 
     /// Whether the file at `url` has an end record where the format puts one,
@@ -315,7 +321,7 @@ package enum ZipCentralDirectory {
     /// an uncounted header here without a second pass over a sound ZIP.
     private static func parse(
         _ directory: [UInt8], end: EndRecord, checkingCancellation check: () throws -> Void,
-        onUncounted: () throws -> Void
+        listingFollows: Bool, onUncounted: () throws -> Void
     ) rethrows -> [ZipDirectoryRecord]? {
         var records: [ZipDirectoryRecord] = []
         var position = 0
@@ -334,7 +340,7 @@ package enum ZipCentralDirectory {
         }
         // A wrapped count gets the exact total and the budget's refusal
         // in shortfall. A signature or padding is not an extra file.
-        if !end.mayHaveWrapped, record(in: directory, at: &position) != nil {
+        if !listingFollows || !end.mayHaveWrapped, record(in: directory, at: &position) != nil {
             try onUncounted()
         }
         return records

@@ -220,11 +220,14 @@ A file that reaches the iPhone by AirDrop or from another app stays there when i
 - One damaged file in a ZIP of books or of tracks refuses the whole ZIP.
   The message names that file and the reason in the same way, such as "its contents do not match the checksum stored with them".
   In a ZIP inside that ZIP, it refuses only the inner one.
-- A file whose ZIP stores no checksum for it is read unchecked.
+- For DAISY, Word (.docx), Pages, Numbers and Keynote books, TextMouth checks the parts it reads for the text against the ZIP's checksums.
+  If a checksum differs, the import stops and reports damage.
+  A file whose ZIP stores no checksum for it is read unchecked.
 - "The archive is damaged, incomplete, or not a ZIP archive." names no file:
   - the file isn't a ZIP, or its list of files can't be read;
   - the ZIP holds a file that its list doesn't count; or
   - a ZIP of several books, protected by a password, turns out to be damaged once it is unlocked.
+  The count is checked even for one password-protected book added with Import Locked.
 - A Kindle book set, or a Pages, Numbers or Keynote document, that holds a file its list doesn't count is refused too.
 - A ZIP that starts counting again at zero after 65,535 entries is refused for holding too many files.
 - [A damaged EPUB](#a-damaged-epub-that-still-imports) can still import.
