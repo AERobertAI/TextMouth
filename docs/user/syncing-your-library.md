@@ -284,7 +284,7 @@ When only some of a book's files are missing, they begin "Part of Moby-Dick isn'
 With sync off, a text book whose file was deleted opens in the same way, with "This book's file isn't on this Mac."
 
 A file that arrives while the book is open takes the words away and leaves your place where it is; the book's own pages show from the next chapter that opens.
-With sync off, if you put the file back in Finder or Files, the message goes away when you return to TextMouth.
+If you put the file back in Finder or Files, the message goes away when you return to TextMouth, even after a failed download.
 
 The book stays closed when you press Cancel while it downloads.
 It also stays closed, and one more sentence follows the reason why the download failed, when

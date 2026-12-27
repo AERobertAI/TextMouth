@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
@@ -78,25 +79,54 @@ final class PhoneReaderCloudPhaseTests: XCTestCase {
     /// Finder or Files restored the original while the reader held the saved
     /// text. No cloud state will change when sync is off (FU90).
     @MainActor
-    func testReturningToTheReaderNoticesAFilePutBackByHand() throws {
+    func testReturningToTheReaderNoticesAFilePutBackByHand() async throws {
+        try await checkReturn(of: .file)
+    }
+
+    /// With no Library window to refresh the cloud state, restoring the
+    /// original after an offline download must work the same way.
+    @MainActor
+    func testReturningAfterAFailedDownloadNoticesTheFileToo() async throws {
+        try await checkReturn(of: .undownloadedFile)
+    }
+
+    /// Only the note changes on activation. The reader keeps its place.
+    @MainActor
+    private func checkReturn(of note: MissingBookFiles) async throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".txt")
         let book = Book(title: "Timetable", format: .txt, filePath: file.path, md5Hash: "ferry")
         let center = NotificationCenter()
+        let storage = FakeBookCloudStorage()
+        let states = BookCloudStates()
+        if note == .undownloadedFile { states.record(.downloadFailed("Offline"), for: book.id) }
         let reader = ReaderViewModel(
             book: book, libraryViewModel: LibraryViewModel(initializeServices: false),
-            settingsViewModel: SettingsViewModel(initializeServices: false), notificationCenter: center
+            settingsViewModel: SettingsViewModel(initializeServices: false), notificationCenter: center,
+            cloud: ReaderCloudServices(storage: storage, states: states)
         )
         defer { reader.close() }
         reader.currentCharacterOffset = 4
-        reader.missingFiles = .file
-        center.post(name: PlatformApplication.didBecomeActiveNotification, object: nil)
-        XCTAssertEqual(reader.missingFiles, .file)
+        reader.missingFiles = note
+        await reader.lookForRestoredFile()
+        XCTAssertEqual(reader.missingFiles, note)
 
         try Data("The ferry leaves at noon.".utf8).write(to: file)
         defer { try? FileManager.default.removeItem(at: file) }
+        if note == .undownloadedFile {
+            let progress = BookDownloadProgress(completedFiles: 1, totalFiles: 2, completedBytes: 40, totalBytes: 100)
+            states.record(.downloading(progress), for: book.id)
+            await reader.lookForRestoredFile()
+            XCTAssertEqual(reader.missingFiles, note, "A download can leave a partial file here")
+            states.record(.downloadFailed("Offline"), for: book.id)
+        }
+        let changed = expectation(description: "The file was found")
+        let watch = reader.$missingFiles.dropFirst().prefix(1).sink { _ in changed.fulfill() }
+        defer { watch.cancel() }
         center.post(name: PlatformApplication.didBecomeActiveNotification, object: nil)
+        await fulfillment(of: [changed], timeout: 5)
         XCTAssertNil(reader.savedTextNote)
         XCTAssertEqual(reader.currentCharacterOffset, 4)
+        XCTAssertTrue(storage.downloadsStarted.isEmpty)
     }
 
     private func content(_ phase: ReaderCloudPhase, provider: CloudProvider? = .iCloudDrive) -> PhoneReaderCloudPhaseContent {

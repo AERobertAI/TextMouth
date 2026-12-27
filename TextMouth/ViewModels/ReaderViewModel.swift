@@ -1444,16 +1444,13 @@ final class ReaderViewModel: ObservableObject {
     private func setupNotifications() {
         let nc = notificationCenter
 
-        // A file restored in Finder or Files sends no cloud event with sync
-        // off. Check just that file, without downloading it or reloading the text.
+        // Finder or Files may also have put back the missing original.
         nc.publisher(for: PlatformApplication.didBecomeActiveNotification)
             .sink { [weak self] _ in
                 guard let self, !hasClosed else { return }
                 lookForOutsideManifestEdit()
-                if missingFiles == .file,
-                   LocalBookFiles.availability(of: book.bookFileURL, isDataless: cloudServices.isDataless) == .onThisMac {
-                    noteMissingFiles(Self.missingFiles(of: book))
-                }
+                guard missingFiles != nil else { return }
+                Task { [weak self] in await self?.lookForRestoredFile() }
             }
             .store(in: &cancellables)
 

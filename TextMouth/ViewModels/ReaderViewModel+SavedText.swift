@@ -302,14 +302,29 @@ extension ReaderViewModel {
         saySavedTextNote()
     }
 
+    /// A manual restore may send no cloud event. Even after a failed download
+    /// check the package itself, off the main thread and without fetching it.
+    func lookForRestoredFile() async {
+        guard !hasClosed, let note = missingFiles, note == .file || note == .undownloadedFile else { return }
+        let copy = book
+        let access = MaintenanceFileAccess(isDataless: cloudServices.isDataless)
+        let restored = await Self.offMain {
+            LocalBookFiles.availability(of: copy.bookFileURL, isDataless: access.isDataless) == .onThisMac
+                && access.fileInCloud(of: copy, reading: .all) == nil
+        }
+        guard restored, !hasClosed, book.filePath == copy.filePath, missingFiles == note else { return }
+        if case .downloading? = cloudServices.states.state(of: copy.id) { return }
+        noteMissingFiles(MissingBookFiles.pageNote(for: book))
+    }
+
     /// Takes the note away once the book's files are on this device: Download
     /// Now or a sync brought them. The reader goes on with the text it
     /// holds, so nothing moves the listener's place.
     private func watchForMissingFiles() {
         let bookID = book.id
         cloudSession.missingFilesWatch = cloudServices.states.$states.sink { [weak self] states in
-            guard let state = states[bookID], Self.isWhollyOnThisMac(state) else { return }
-            self?.noteMissingFiles(nil)
+            guard let self, let state = states[bookID], Self.isWhollyOnThisMac(state) else { return }
+            noteMissingFiles(MissingBookFiles.pageNote(for: book))
         }
     }
 
