@@ -123,6 +123,8 @@ package struct KFXWalk {
             case soleCellChild
         }
         var parent = Parent.block
+        /// The node is in a table whose rows all have as many cells.
+        var isInEvenTable = false
         /// The node flows within its line.
         var isInline = false
         var depth = 0
@@ -327,8 +329,12 @@ package struct KFXWalk {
             output.html += "<table>"
             stack.append(.literal("</table>"))
             childContext.parent = .table
+            childContext.isInEvenTable = hasEvenRows(children)
         case KFXSymbol.tableHead, KFXSymbol.tableBody, KFXSymbol.tableFoot:
-            let tag = type == KFXSymbol.tableHead ? "thead" : type == KFXSymbol.tableFoot ? "tfoot" : "tbody"
+            // Where a cell may span columns, which the walk can't tell, a head
+            // isn't told as one: its names would go to the wrong cells (FR25).
+            let isHead = type == KFXSymbol.tableHead && context.isInEvenTable
+            let tag = isHead ? "thead" : type == KFXSymbol.tableFoot ? "tfoot" : "tbody"
             output.html += "<\(tag)>"
             stack.append(.literal("</\(tag)>"))
         case KFXSymbol.tableRow:
@@ -376,6 +382,24 @@ package struct KFXWalk {
 
         // The children come next, in order: the first is on top.
         for child in children.reversed() { stack.append(.node(child, childContext)) }
+    }
+
+    /// Whether the rows in `children`, a table's, all have as many cells. False
+    /// where a part of the table holds no row, as its rows may be elsewhere.
+    private func hasEvenRows(_ children: [IonValue]) -> Bool {
+        var widths: Set<Int> = []
+        for part in children.compactMap(\.structValue) {
+            let rows: [IonStruct]
+            switch part[KFXSymbol.nodeType]?.symbolID ?? -1 {
+            case KFXSymbol.tableRow: rows = [part]
+            case KFXSymbol.tableHead, KFXSymbol.tableBody, KFXSymbol.tableFoot:
+                rows = part[KFXSymbol.children]?.listValue?.compactMap(\.structValue) ?? []
+                guard !rows.isEmpty else { return false }
+            default: continue
+            }
+            widths.formUnion(rows.map { $0[KFXSymbol.children]?.listValue?.count ?? 0 })
+        }
+        return widths.count == 1
     }
 
     /// Whether `children` are a picture or a floated block and then the text

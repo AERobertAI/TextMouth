@@ -184,6 +184,18 @@ final class KFXWalkTests: XCTestCase {
             ["Before.", "Loans", "by", "season", "Season", "Loans", "Spring", "Forty", "Autumn", "Thirty", "After."])
     }
 
+    /// A head is told as one only over rows that all have as many cells as
+    /// it. The walk can't tell a cell that spans two columns, so over others
+    /// its names would go to the wrong cells (FR25).
+    func testAHeadOverUnevenRowsIsNotToldAsOne() throws {
+        let book = single([.table(caption: nil, header: ["Season", "Loans"], rows: [["Spring", "Forty"], ["Closed all summer"]])])
+        XCTAssertEqual(
+            try htmlOf(book),
+            "<table><tbody><tr><td>Season</td><td>Loans</td></tr></tbody>"
+                + "<tbody><tr><td>Spring</td><td>Forty</td></tr><tr><td>Closed all summer</td></tr></tbody></table>")
+        XCTAssertEqual(try words(book), ["Season", "Loans", "Spring", "Forty", "Closed", "all", "summer"])
+    }
+
     func testAnImageReadsItsAltTextAndAnImageWithoutAltAddsNothing() throws {
         let book = single([.text("Before."), .image(alt: "A floor plan"), .image(alt: nil), .image(alt: "  "), .text("After.")])
         XCTAssertEqual(try htmlOf(book), "<p>Before.</p><p><img alt=\"A floor plan\"/></p><p>After.</p>")
