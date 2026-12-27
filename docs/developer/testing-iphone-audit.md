@@ -118,7 +118,7 @@ Part of [TextMouth's documentation](../../README.md).
 - Every other kind of finding on those screens still fails.
 
 ## LargeTextUITests
-<!-- id: largetextuitests; keys: accessibility size, AX5, Dynamic Type growth; src: TextMouthiOSUITests/LargeTextUITests.swift, TextMouthiOSUITests/TextMouthUITestCase.swift, TextMouthiOSUITests/ScreenOrderUITests.swift, TextMouthiOSUITests/SearchUITests.swift, TextMouth/Platform/iOS/Views/PhoneTextStyle.swift -->
+<!-- id: largetextuitests; keys: accessibility size, AX5, Dynamic Type growth, TITLE_SIZE; src: TextMouthiOSUITests/RecordingUITests.swift, TextMouthiOSUITests/NewFromTextUITests.swift, TextMouthiOSUITests/LargeTextUITests.swift, TextMouthiOSUITests/TextMouthUITestCase.swift, TextMouthiOSUITests/ScreenOrderUITests.swift, TextMouthiOSUITests/SearchUITests.swift, TextMouth/Platform/iOS/Views/PhoneTextStyle.swift -->
 
 - It audits for Dynamic Type and clipped text only (`sizeFindings`), at the largest size iOS offers, Accessibility Extra Extra Extra Large.
   A bigger size does not exist.
@@ -139,6 +139,8 @@ Part of [TextMouth's documentation](../../README.md).
     `PhoneValueRow` stacks the value under the name at these sizes, and the screenshots show nothing cut or overlapped.
   - `testTheSleepTimerSwitchLabelIsNeverShorterThanItsWords` measures one label of Settings against its words, and `testLargeArchiveQuestionScrollsAtTheLargestText` scrolls to each answer of the Large Archive question.
   - `testAddToLibraryHoldsAtTheLargestText` audits the Add to Library sheet, and with `LibraryUITests` checks by `assertLast` that Add to Library stays the Library's last element, where VoiceOver's four-finger tap lands; iOS 27 moves a bar button that does not fit into a "More" menu (B41).
+  - `testTheTitleFieldsHaveRoomAtTheLargestText` opens New Book from Text and New Recording, checks that each Title field holds a full line at the largest size, and closes both without making a book.
+    At the default size both screens' audits check the title's width too before accepting "Text clipped" on that field (`measuredTitleField`, `TITLE_SIZE`, FU61).
     It accepts its title and Cancel, and nothing else.
   - `testTheSearchSheetHoldsAtTheLargestText` types a search into the Search in Book sheet (so it runs only where sound is allowed) at the default size and then at the largest, in two launches of the same test, and measures the height in points of the four parts the sheet's audit named:
     - the field,

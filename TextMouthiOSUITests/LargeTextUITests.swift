@@ -1,5 +1,35 @@
 import XCTest
 
+extension TextMouthUITestCase {
+    /// The audit called both Title fields clipped (FU61). At the
+    /// default size the full suggested title must fit. A larger one can
+    /// scroll horizontally, but one line must always fit vertically.
+    func checkTitleField(in app: XCUIApplication, on screen: String, at size: UIContentSizeCategory) throws {
+        let field = app.textFields["Title"]
+        let title = try XCTUnwrap(field.value as? String, screen)
+        XCTAssertFalse(title.isEmpty, screen)
+        let frame = field.frame
+        let traits = UITraitCollection(preferredContentSizeCategory: size)
+        let font = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits)
+        let width = (title as NSString).size(withAttributes: [.font: font]).width
+        print("TITLE_SIZE \(screen) \(size.rawValue) frame \(frame.size), needs \(width) by \(font.lineHeight)")
+        XCTAssertGreaterThanOrEqual(frame.height + Self.frameRounding, font.lineHeight, screen)
+        if size == .large {
+            XCTAssertGreaterThanOrEqual(frame.width + Self.frameRounding, width, screen)
+        }
+    }
+
+    /// Accept only the specific warning on the suggested title, after
+    /// checking that its value fits the field on this run.
+    func measuredTitleField(in app: XCUIApplication, on screen: String) throws -> Accepted {
+        try checkTitleField(in: app, on: screen, at: .large)
+        return Accepted(
+            type: .textClipped, label: "Title",
+            why: "the suggested title fits the measured field at the default size", description: "Text clipped"
+        )
+    }
+}
+
 /// The screens at the largest text size iOS offers (Accessibility Extra Extra
 /// Extra Large), where text must grow and wrap and never be cut: Apple's
 /// audit of Dynamic Type and of clipped text on the Library with a book,
@@ -158,6 +188,24 @@ final class LargeTextUITests: TextMouthUITestCase {
         assertLast("Add to Library", in: try elementsInOrder(of: app))
         tap(addToLibrary, until: app.buttons["Open Book…"], in: app, what: "Add to Library")
         try audit(app, screen: "Add to Library sheet at the largest text", types: Self.sizeFindings, accepting: [.navigationTitle("Add to Library"), .barItem("Cancel")])
+    }
+
+    /// Reach both real Title fields from the later Add to Library rows.
+    /// Nothing is pasted, typed, recorded or saved.
+    func testTheTitleFieldsHaveRoomAtTheLargestText() throws {
+        let app = try launch(sendingTheBook: false, textSize: Self.largestText)
+        for (command, screen, close) in [
+            ("New from Text…", "New Book from Text", "Cancel"),
+            ("New Recording…", "New Recording", "Close")
+        ] {
+            tap(app.buttons["Add to Library"], until: app.buttons["Open Book…"], in: app, what: "Add to Library")
+            let row = app.buttons[command]
+            try scrollToTheRun(from: row, through: row, in: app)
+            tap(row, until: app.textFields["Title"], in: app, what: command)
+            try waitUntilStill(app)
+            try checkTitleField(in: app, on: screen, at: .accessibilityExtraExtraExtraLarge)
+            closeSheet(titled: screen, with: close, in: app)
+        }
     }
 
     /// A long file name pushes the answers below the screen. Check the

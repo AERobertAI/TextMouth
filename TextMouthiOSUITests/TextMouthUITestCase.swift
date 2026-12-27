@@ -1449,7 +1449,7 @@ class TextMouthUITestCase: XCTestCase {
 
     /// How far a frame in the accessibility tree may be from the laid-out text, in points: frames come rounded to the
     /// screen's pixels (a third of a point on the iPhone the tests run on).
-    private static let frameRounding: CGFloat = 0.5
+    static let frameRounding: CGFloat = 0.5
 
     /// Why a clipped-text or Dynamic Type finding on a static text is false, proven by measuring its words, or none. Apple's
     /// two checks named a different caption or switch label in each of the trains that failed
