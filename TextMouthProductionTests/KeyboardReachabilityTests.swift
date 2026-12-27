@@ -115,13 +115,16 @@ final class KeyboardReachabilityTests: XCTestCase {
     static func menuButtons(in text: String) -> (buttons: [MenuButton], unreadable: [Int]) {
         var buttons: [MenuButton] = []
         var unreadable: [Int] = []
+        let starts = ["Button(", "ShortcutMenuItem(", ".posting("]
         for (index, untrimmed) in text.components(separatedBy: "\n").enumerated()
-        where untrimmed.contains("Button(") || untrimmed.contains("ShortcutMenuItem(") || untrimmed.contains(".posting(") {
+        where starts.contains(where: { untrimmed.contains($0) }) {
             let line = untrimmed.trimmingCharacters(in: .whitespaces)
             if line.hasPrefix("//") {
                 continue
             }
-            if let argument = menuItemArgument(in: line) {
+            // Reading the first title alone could hide a second command on the same line.
+            let arguments = line.drop(while: { $0 != "(" })
+            if !starts.contains(where: { arguments.contains($0) }), let argument = menuItemArgument(in: line) {
                 buttons.append(MenuButton(argument: argument, line: index + 1))
             } else {
                 unreadable.append(index + 1)
@@ -391,6 +394,9 @@ final class KeyboardReachabilityTests: XCTestCase {
             Button(LibraryCloudWording.removeDownloadTitle(count: 1, forSelection: false), posting: .removeDownload)
             menu.posting(action, as: .openBookFile)
             Button(FeedWording.importCommand, posting:
+            menu.posting(.openBook, as: .openBookFile); Button(Unlisted.title, posting: .unlisted)
+            Button(FeedWording.importCommand, posting: .importFeeds); menu.posting(.unlisted, as: .unlisted)
+            ShortcutMenuItem(.nextHeading, keys: keys); ShortcutMenuItem(.unlisted, keys: keys)
         """
         let (buttons, unreadable) = Self.menuButtons(in: text)
 
@@ -401,8 +407,8 @@ final class KeyboardReachabilityTests: XCTestCase {
             "ShortcutAction.openBook.title", "LibraryCloudWording.removeDownloadTitle(count: 1, forSelection: false)",
         ])
         XCTAssertEqual(
-            unreadable, [8, 9, 13, 14, 17, 18],
-            "A split command, a word ending in Button( or an unnamed action must be reported."
+            unreadable, [8, 9, 13, 14, 17, 18, 19, 20, 21],
+            "Report split commands, unexpected button names, unnamed actions and lines with two commands."
         )
         XCTAssertEqual(buttons.map { Self.source(ofMenuButton: $0.argument) }, [
             .action(.openBook), .action(.togglePlayback), .action(.moveToFolder), .action(.addBookmark), .other,
