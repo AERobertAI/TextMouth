@@ -1106,13 +1106,4 @@ final class ODTReaderTests: XCTestCase {
         let noContent = try makeODT(entries: [TestZIPEntry("styles.xml", Data(goodStyles.utf8))])
         XCTAssertThrowsError(try ODTDocumentReader.html(of: noContent, includesPages: false))
     }
-
-    // MARK: - The Switch
-
-    /// iOS, which has no textutil, always reads OpenDocument text with this
-    /// reader, and the Mac does since the reader was checked against
-    /// textutil's reading (`ODTTextutilComparisonTests`).
-    func testTheSwitchIsOn() {
-        XCTAssertTrue(ODTDocumentReader.isOn)
-    }
 }

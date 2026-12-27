@@ -71,10 +71,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // a force-quit or a memory quit, is killed now (REV17a); only ones
         // writing TextMouth's own hidden conversion files are touched.
         OrphanedConversionSweep.sweepInBackground()
-        // The same for a textutil that a force-quit or a crash orphaned
-        // mid-conversion, and for the working folders (with their hidden
-        // output) older than an hour that it left in the temporary directory.
-        OrphanedConversionSweep.sweepTextutilInBackground()
+        // The same for the working folders older than an hour that a force-quit
+        // or a crash left in the temporary directory.
+        OrphanedConversionSweep.sweepWorkingFoldersInBackground()
         // And for an afinfo orphaned mid-read, and the hidden `.watched-output`
         // files older than an hour that it (or a killed app) left behind.
         OrphanedConversionSweep.sweepAfinfoInBackground()

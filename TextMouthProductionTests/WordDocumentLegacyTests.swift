@@ -510,21 +510,6 @@ final class WordDocumentLegacyTests: XCTestCase {
         }
     }
 
-    func testBothAppsReadTheOldLayoutAndTextutilIsReachedOnlyWhenForced() throws {
-        let copy = try copyOfFormatSample("doc6/poi-Word6.doc")
-        XCTAssertTrue(WordDocumentReader.readsWord6AndWord95)
-        XCTAssertNotNil(try OwnDocumentReaders.html(of: copy, as: .doc, includesPages: false))
-        // Bound to textutil (as the tests that pin its reading are), the router leaves the file to it.
-        try OwnDocumentReaders.$forcesTextutil.withValue(true) {
-            XCTAssertNil(try OwnDocumentReaders.html(of: copy, as: .doc, includesPages: false))
-        }
-        // Asked not to read it, the reader itself says nil, and Word 97 documents read.
-        XCTAssertNil(try WordDocumentReader.html(from: Builder().build(), includesPages: false, readsOldLayout: false))
-        var modern = WordDocumentBuilder()
-        modern.paragraphs = [WordDocumentBuilder.Paragraph("Word 97")]
-        XCTAssertNotNil(try WordDocumentReader.html(from: modern.build(), includesPages: false, readsOldLayout: false))
-    }
-
     /// A reader from before Word 6 and Word 95 support needs an
     /// upgrade. The exact current version lives in OnDiskContractTests.
     func testTheDocReaderUpgradesReadingsFromBeforeTheLegacyLayout() throws {

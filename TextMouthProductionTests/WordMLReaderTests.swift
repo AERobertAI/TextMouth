@@ -578,44 +578,7 @@ final class WordMLReaderTests: XCTestCase {
         }
     }
 
-    // MARK: - Against textutil
-
-    /// The samples read with the same words as textutil's reading and at
-    /// least its headings, on the Mac, where textutil runs in tests.
-    func testSamplesMatchTextutil() throws {
-        for sample in ["wordml/headings.wordml", "wordml/page-breaks.wordml"] {
-            let copy = try copyOfFormatSample(sample, named: "sample.xml")
-            let work = try makeSandboxDirectory("WordMLComparison")
-            let textutil = try OwnDocumentReaders.$forcesTextutil.withValue(true) {
-                try TextutilDocumentReader.$temporaryRoot.withValue(work) {
-                    try TextutilDocumentReader.extract(from: copy, bookFormat: .wordml, includesPages: true).markdown
-                }
-            }
-            let own = try HTMLToMarkdownConverter.convert(
-                WordMLDocumentReader.html(of: copy, includesPages: true), includesPages: true
-            )
-            XCTAssertEqual(try heardWords(own), try heardWords(textutil), sample)
-            let ownHeadings = markdownHeadings(own)
-            XCTAssertEqual(markdownHeadings(textutil).filter { !ownHeadings.contains($0) }, [], "\(sample): own \(ownHeadings)")
-        }
-    }
-
-    /// The words a listener hears of `markdown`: runs of letters and digits in
-    /// the reading text (`MarkdownDocParser.parseChapter`), which writes no
-    /// list marker.
-    private func heardWords(_ markdown: String) throws -> [String] {
-        try MarkdownDocParser.parseChapter(markdown: markdown, title: "", includeNavigationHeadings: true)
-            .text.split { !$0.isLetter && !$0.isNumber }.map(String.init)
-    }
-
-    /// The headings of `markdown`, as "level: text".
-    private func markdownHeadings(_ markdown: String) -> [String] {
-        markdown.split(separator: "\n").compactMap { line in
-            let hashes = line.prefix { $0 == "#" }
-            guard (1...6).contains(hashes.count), line.dropFirst(hashes.count).first == " " else { return nil }
-            return "\(hashes.count): \(line.dropFirst(hashes.count + 1).trimmingCharacters(in: .whitespaces))"
-        }
-    }
+    // MARK: - The Style Limit
 
     /// A document may define 100,000 styles; the 100,001st ends the read as
     /// an unreadable document (the limit is met where a style ends, so the
@@ -632,12 +595,4 @@ final class WordMLReaderTests: XCTestCase {
         }
     }
 
-    // MARK: - The Switch
-
-    /// iOS always reads Word 2003 XML with this reader, and the Mac does since
-    /// the reader was checked against textutil's reading
-    /// (`testSamplesMatchTextutil`).
-    func testTheSwitchIsOn() {
-        XCTAssertTrue(WordMLDocumentReader.isOn)
-    }
 }

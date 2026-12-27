@@ -36,12 +36,6 @@ import TextMouthBase
 /// is used.
 package enum RTFDocumentReader {
 
-    /// Whether this platform reads rich text with this reader: iOS, which has
-    /// no textutil, always, and the Mac since the reader was checked against
-    /// textutil's reading of every sample (`RTFTextutilComparisonTests`: the
-    /// same words, and at least textutil's headings).
-    package static var isOn: Bool { true }
-
     // MARK: Entry points
 
     /// The HTML document of the rich text at `url`: the file itself, or, for

@@ -368,16 +368,13 @@ final class WordDocumentReaderTests: XCTestCase {
         XCTAssertEqual(try sampleBody("dot/libreoffice-tdf120761_zOrder.dot", pages: false), "<p><strong>Blah blah blah</strong></p>\n")
     }
 
-    func testRealFilesThatNameStylesThatAreNotThereReadAndAFileOfAnOlderLayoutIsLeftToTextutil() throws {
+    func testRealFilesThatNameStylesThatAreNotThereRead() throws {
         // A style 0xFFFF in a paragraph's properties, and a style sheet whose length holds
         // fewer slots than it counts: both are the default formatting, and the files read.
         for sample in ["doc/poi-61911.doc", "doc/libreoffice-tdf112535.doc"] {
             let html = try XCTUnwrap(WordDocumentReader.html(from: Data(contentsOf: formatSampleURL(sample)), includesPages: true), sample)
             XCTAssertTrue(html.contains("<body>"), sample)
         }
-        // wIdent 0xA699 with nFib 0x68 is a Word 95 layout, which this reader leaves to textutil
-        // when it is told not to read it (the Mac's choice; `WordDocumentLegacyTests` reads it).
-        XCTAssertNil(try WordDocumentReader.html(from: Data(contentsOf: formatSampleURL("doc/poi-Bug51944.doc")), includesPages: true, readsOldLayout: false))
     }
 
     // MARK: - Text
@@ -1668,18 +1665,12 @@ final class WordDocumentReaderTests: XCTestCase {
 
     // MARK: - Documents Left Alone or Refused
 
-    func testAWord95DocumentIsLeftToTextutil() throws {
+    func testWord97sIdentifierIsReadByWord97sLayoutWhateverItsVersion() throws {
         var builder = WordDocumentBuilder()
         builder.paragraphs = [Paragraph("old")]
-        // A file with Word 97's identifier is read by Word 97's layout whatever its nFib ([MS-DOC]: the identifier
-        // MUST be 0xA5EC; Word installs an empty document of nFib 0xC0), so this one reads.
+        // [MS-DOC]: the identifier MUST be 0xA5EC, and Word installs an empty document of nFib 0xC0.
         builder.version = 0x0068
-        XCTAssertNotNil(try WordDocumentReader.html(from: builder.build(), includesPages: true, readsOldLayout: false))
-        // One with the identifier of Word 6 (0xA5DC) is the older layout; asked not to read it
-        // (`readsOldLayout: false`, as a test of the router does), the reader leaves it to textutil, and `WordDocumentLegacyTests` reads these documents.
-        builder.version = 0x0065
-        builder.identifier = 0xA5DC
-        XCTAssertNil(try WordDocumentReader.html(from: builder.build(), includesPages: true, readsOldLayout: false))
+        XCTAssertNoThrow(try WordDocumentReader.html(from: builder.build(), includesPages: true))
     }
 
     func testAnEncryptedDocumentIsRefusedWithThePasswordSentence() throws {
@@ -1713,9 +1704,5 @@ final class WordDocumentReaderTests: XCTestCase {
             XCTAssertEqual($0 as? TextutilConverter.Failure, unreadable)
         }
         XCTAssertEqual(unreadable.localizedDescription, "This file could not be read as a Word 97-2003 document. It may be damaged, or another kind of file.")
-    }
-
-    func testTheReaderIsOnForEveryPlatform() {
-        XCTAssertTrue(WordDocumentReader.isOn)
     }
 }

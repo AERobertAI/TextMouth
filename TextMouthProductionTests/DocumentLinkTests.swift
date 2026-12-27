@@ -106,46 +106,6 @@ final class DocumentLinkTests: XCTestCase {
         XCTAssertThrowsError(try DocumentByteLimit.contents(of: url))
     }
 
-    // MARK: - textutil's Sizing
-
-    /// A link at the top is sized as its target, a file or a folder (an
-    /// RTFD), since textutil follows it; a link inside a folder is still
-    /// passed over.
-    func testTextutilSizesALinkAsItsTarget() throws {
-        let target = try file(named: "big.rtf", holding: Data(repeating: 65, count: 100))
-        XCTAssertEqual(try TextutilConverter.documentSize(of: link(named: "short.rtf", to: target)), 100)
-
-        let folder = try makeSandboxDirectory("DocumentLinkFolder").appendingPathComponent("doc.rtfd")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try Data(repeating: 66, count: 30).write(to: folder.appendingPathComponent("TXT.rtf"))
-        // A link inside the folder to the big file is never counted.
-        try FileManager.default.createSymbolicLink(
-            atPath: folder.appendingPathComponent("Inner.rtf").path, withDestinationPath: target.path
-        )
-        XCTAssertEqual(try TextutilConverter.documentSize(of: link(named: "linked.rtfd", to: folder)), 30)
-    }
-
-    /// A link to a file past the limit is refused and textutil never runs:
-    /// a stand-in that would leave a marker shows it did not.
-    func testTextutilRefusesALinkToAFilePastTheLimitWithoutRunningIt() throws {
-        let target = try file(named: "big.rtf", holding: Data(repeating: 65, count: 100))
-        let url = try shortLink(named: "s.rtf", besides: target)
-        let work = try makeSandboxDirectory("DocumentLinkWork")
-        let marker = work.appendingPathComponent("marker")
-        let spy = TextutilConverter.Tool(
-            command: { _, _, _ in (URL(fileURLWithPath: "/usr/bin/touch"), [marker.path]) },
-            limits: { TextutilConverter.limits(forBytes: $0) },
-            residentMemory: { _ in nil }
-        )
-
-        try DocumentByteLimit.$current.withValue(50) {
-            XCTAssertThrowsError(try TextutilConverter.html(of: url, as: .rtf, workingIn: work, using: spy)) {
-                XCTAssertEqual($0 as? DocumentTooLargeError, DocumentTooLargeError(limit: 50))
-            }
-        }
-        XCTAssertFalse(FileManager.default.fileExists(atPath: marker.path))
-    }
-
     // MARK: - Importing a Linked Document
 
     /// The kind of file system item at `url`, never following a link: a

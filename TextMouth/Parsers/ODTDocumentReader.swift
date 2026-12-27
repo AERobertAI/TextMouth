@@ -41,18 +41,9 @@ import ZIPFoundation
 /// were maps of the format only, and none of their code is used.
 ///
 /// A document is untrusted input. One that cannot be read ends the read
-/// with `TextutilConverter.Failure.unreadable(.odt)`, the sentence the
-/// textutil reader gives for a document it cannot read.
+/// with `TextutilConverter.Failure.unreadable(.odt)`, the sentence for a
+/// document that cannot be read.
 package enum ODTDocumentReader {
-
-    // MARK: The Switch
-
-    /// Whether this platform reads OpenDocument text with this reader: iOS,
-    /// which has no textutil, always, and the Mac since the reader was
-    /// checked against textutil's reading of every sample
-    /// (`ODTTextutilComparisonTests`: the same words but for the named
-    /// differences, and at least textutil's headings).
-    package static var isOn: Bool { true }
 
     // MARK: Reading
 

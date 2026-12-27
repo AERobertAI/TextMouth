@@ -1059,7 +1059,7 @@ package struct RTFInterpreter {
         case .body, .note, .box, .comment, .commentAuthor, .listText, .title, .author, .propertyName, .propertyValue,
              .margin, .marginField, .marginFieldCode, .fieldInstruction:
             if name == "tab", state.destination.isBody, !state.isUnreadRun,
-               let bullet = builder.takeBulletMark(from: TextutilHTMLStructure.bulletCharacters) {
+               let bullet = builder.takeBulletMark(from: OwnDocumentReaders.bulletCharacters) {
                 // A bullet and a tab begin a list item, as writers without
                 // lists write one (and as textutil's reading finds them).
                 listMarker = bullet

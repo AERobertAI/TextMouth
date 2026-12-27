@@ -25,13 +25,6 @@ import Foundation
 /// `TextutilConverter.Failure.unreadable(.wordml)`; one past the byte limit
 /// with `DocumentTooLargeError`.
 package enum WordMLDocumentReader {
-    /// Whether this platform reads Word 2003 XML with this reader: iOS, which
-    /// has no textutil, always, and the Mac since the reader was checked
-    /// against textutil's reading of both samples
-    /// (`WordMLReaderTests.testSamplesMatchTextutil`: the same words, and at
-    /// least textutil's headings).
-    package static var isOn: Bool { true }
-
     /// The HTML document of the Word 2003 XML file at `url`, held to the byte
     /// limit.
     /// - Parameter includesPages: whether page-break elements are written.

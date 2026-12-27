@@ -8,7 +8,7 @@ import Foundation
 ///
 /// A document written by TextEdit or textutil has no style sheet names:
 /// its headings are only bold, larger text. The rule is the one
-/// `TextutilHTMLStructure` applies to textutil's HTML, so the same document
+/// TextMouth applied to Apple's textutil's HTML, so the same document
 /// has the same headings whichever reads it:
 /// - the body size is the size with the most characters (a tie goes to the
 ///   smaller), counted over the whole body;

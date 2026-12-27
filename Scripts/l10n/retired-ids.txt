@@ -109,3 +109,4 @@ textEncoding.unknownChoice.information
 webSource.askInBookInformation
 phoneImport.conflictingWordVersionsRefusal
 phoneImport.wordOlderThanSixRefusal
+failure.stopped.document

@@ -4,24 +4,16 @@ import XCTest
 @testable import TextMouthParsers
 
 /// RTF, RTFD, Word 97-2003, OpenDocument text, and Word 2003 XML documents
-/// import as books through textutil (FMT13): each format sample, imported
-/// from a copy in a folder of the test's own, opens with its headings and
-/// text; refusals say what is wrong in the listener's words and leave
-/// nothing behind; and no run of textutil leaves a hidden file anywhere.
-final class TextutilImportTests: XCTestCase {
+/// import as books (FMT13): each format sample, imported from a copy in a
+/// folder of the test's own, opens with its headings and text; refusals say
+/// what is wrong in the listener's words and leave nothing behind.
+final class RichDocumentImportTests: XCTestCase {
     /// The hosted test root's library index, put back after each test.
     private var sandbox: LibraryIndexSandbox?
     /// The library folder the refusal tests import into; each test has its own.
-    private let folderPath = "Textutil Import \(UUID().uuidString.prefix(8))"
-    /// The folder this test's conversions make their working folders in
-    /// (`TextutilDocumentReader.temporaryRoot`), so its scan for leftovers
-    /// never meets those of another build's textutil, which the shared
-    /// temporary directory would show it. Replaced in set-up.
-    private var temporaryRoot = URL(fileURLWithPath: "/var/empty", isDirectory: true)
-
+    private let folderPath = "Rich Document Import \(UUID().uuidString.prefix(8))"
     override func setUpWithError() throws {
         sandbox = try LibraryIndexSandbox.capture()
-        temporaryRoot = try makeSandboxDirectory("TextutilTemporaryRoot")
     }
 
     override func tearDownWithError() throws {
@@ -71,53 +63,6 @@ final class TextutilImportTests: XCTestCase {
         for word in expected.excludes {
             XCTAssertFalse(text.contains(word), "\(label) holds “\(word)”", file: file, line: line)
         }
-        // A successful import leaves no hidden file of textutil's in its package.
-        XCTAssertEqual(textutilFiles(under: book.tmbDirectory), [], label, file: file, line: line)
-    }
-
-    /// Whether `name` ends as a hidden file textutil writes does: the HTML
-    /// run's, or the plain-text run's for a document's pages
-    /// (`TextutilConverter.temporarySuffixes`). The check looked for the
-    /// HTML run's alone, so a plain-text file a run left behind went
-    /// unseen.
-    private func isTextutilTemporary(_ name: String) -> Bool {
-        TextutilConverter.temporarySuffixes.contains { name.hasSuffix($0) }
-    }
-
-    /// The paths, relative to `folder`, of the hidden files textutil writes
-    /// (`TextutilConverter.temporarySuffixes`) anywhere inside it.
-    private func textutilFiles(under folder: URL) -> [String] {
-        let paths = FileManager.default.enumerator(atPath: folder.path)?.allObjects as? [String] ?? []
-        return paths.filter(isTextutilTemporary).sorted()
-    }
-
-    /// Every textutil leftover in the places a conversion could write: the
-    /// import staging folder, and this test's temporary root (the hidden
-    /// file, and the folders `TextutilDocumentReader` makes there).
-    private func textutilLeftovers() -> Set<String> {
-        var found = Set<String>()
-        for path in textutilFiles(under: MachineLocalPaths.importStaging) {
-            found.insert("staging/\(path)")
-        }
-        for name in (try? FileManager.default.contentsOfDirectory(atPath: temporaryRoot.path)) ?? []
-        where name.hasPrefix("TextMouth-textutil-") || isTextutilTemporary(name) {
-            found.insert("temporary/\(name)")
-        }
-        return found
-    }
-
-    /// Runs `body`, its conversions working in this test's temporary root,
-    /// and asserts that it left no textutil file in any place a conversion
-    /// could write (the leftovers present before are ignored, so a sibling
-    /// process's run in the shared staging folder never fails this test).
-    private func assertLeavesNoTextutilFiles(
-        file: StaticString = #filePath, line: UInt = #line, _ body: () throws -> Void
-    ) throws {
-        let before = textutilLeftovers()
-        try TextutilDocumentReader.$temporaryRoot.withValue(temporaryRoot) {
-            try body()
-        }
-        XCTAssertEqual(textutilLeftovers().subtracting(before), [], file: file, line: line)
     }
 
     /// Every name in this test's library folder, hidden ones included; none
@@ -130,21 +75,19 @@ final class TextutilImportTests: XCTestCase {
 
     /// Asserts that importing `url` into this test's library folder fails
     /// with exactly `sentence` (the import's own words, including the file's
-    /// name), leaving nothing in the library and no textutil file anywhere.
+    /// name), leaving nothing in the library.
     private func assertRefused(
         _ url: URL, saying sentence: String, file: StaticString = #filePath, line: UInt = #line
     ) throws {
-        try assertLeavesNoTextutilFiles(file: file, line: line) {
-            XCTAssertThrowsError(try FileImportService.importFileWithReport(from: url, toFolder: folderPath), file: file, line: line) {
-                XCTAssertEqual($0.localizedDescription, sentence, file: file, line: line)
-            }
+        XCTAssertThrowsError(try FileImportService.importFileWithReport(from: url, toFolder: folderPath), file: file, line: line) {
+            XCTAssertEqual($0.localizedDescription, sentence, file: file, line: line)
         }
         XCTAssertEqual((try? folderEntries()) ?? ["unreadable"], [], file: file, line: line)
     }
 
     /// A file named `name` in a new folder of this test's own, holding `bytes`.
     private func file(named name: String, holding bytes: Data) throws -> URL {
-        let url = try makeSandboxDirectory("TextutilImport").appendingPathComponent(name)
+        let url = try makeSandboxDirectory("RichDocumentImport").appendingPathComponent(name)
         try bytes.write(to: url)
         return url
     }
@@ -201,35 +144,27 @@ final class TextutilImportTests: XCTestCase {
     // MARK: - Samples: Word and OpenDocument
 
     func testWordSamplesImportAsDocWhateverTheirTemplateBit() throws {
-        // This test pins textutil's reading of the Word sample, so the sample goes to textutil whatever reads .doc in the app (`OwnDocumentReaders.forcesTextutil`).
-        try OwnDocumentReaders.$forcesTextutil.withValue(true) {
-            let harbour = ["1: Harbour Notes", "2: Morning Tides", "2: Timetable"]
-            for sample in ["doc/headings.doc", "dot/headings-synthetic.dot"] {
-                try assertImports(Expectation(
-                    sample: sample, format: .doc, title: String(sample.dropFirst(4).dropLast(4)), author: "A. Sample",
-                    headings: harbour,
-                    contains: ["Bread from the bakery on Rue Ménard", "A newspaper already a day old"],
-                    excludes: ["•"]
-                ))
-            }
+        let harbour = ["1: Harbour Notes", "2: Morning Tides", "2: Timetable"]
+        for sample in ["doc/headings.doc", "dot/headings-synthetic.dot"] {
             try assertImports(Expectation(
-                sample: "dot/libreoffice-tdf120761_zOrder.dot", format: .doc, title: "libreoffice-tdf120761_zOrder",
-                headings: [], contains: ["Blah blah blah"]
-            ))
-            try assertImports(Expectation(
-                sample: "doc/libreoffice-tdf104239_chapterNumbering.doc", format: .doc,
-                title: "libreoffice-tdf104239_chapterNumbering",
-                headings: ["1: Heading 1", "2: Heading 2", "3: Heading 3", "4: Heading 4", "5: Heading 5", "5: Heading 6"]
-            ))
-            try assertImports(Expectation(
-                sample: "doc/libreoffice-tdf81705_outlineLevel.doc", format: .doc,
-                title: "libreoffice-tdf81705_outlineLevel", author: "user", headings: ["1: Contents"]
+                sample: sample, format: .doc, title: String(sample.dropFirst(4).dropLast(4)), author: "A. Sample",
+                headings: harbour,
+                contains: ["Bread from the bakery on Rue Ménard", "A newspaper already a day old"],
+                excludes: ["•"]
             ))
         }
+        try assertImports(Expectation(
+            sample: "dot/libreoffice-tdf120761_zOrder.dot", format: .doc, title: "libreoffice-tdf120761_zOrder",
+            headings: [], contains: ["Blah blah blah"]
+        ))
+        try assertImports(Expectation(
+            sample: "doc/libreoffice-tdf104239_chapterNumbering.doc", format: .doc,
+            title: "libreoffice-tdf104239_chapterNumbering",
+            headings: ["1: Heading 1", "2: Heading 2", "3: Heading 3", "4: Heading 4", "5: Heading 5", "6: Heading 6"]
+        ))
     }
 
-    /// The author is the document's own (`dc:creator`), which textutil's
-    /// reading lost and TextMouth's own reader reads.
+    /// The author is the document's own (`dc:creator`).
     func testOpenDocumentSamplesImportAsODTWhateverTheirTemplateName() throws {
         let harbour = ["1: Harbour Notes", "2: Morning Tides", "2: Timetable"]
         try assertImports(Expectation(
@@ -249,8 +184,8 @@ final class TextutilImportTests: XCTestCase {
     /// reader shows for the sample is pinned as it is.
     ///
     /// The sample's "Boat" and "Departs" are bold paragraphs in the file
-    /// itself, not cells: textutil's WordML writer flattened the table when
-    /// the sample was made, so the heading rule takes them for headings.
+    /// itself, not cells: the program that wrote the sample flattened the
+    /// table, so the heading rule takes them for headings.
     /// A real WordML table is pinned by
     /// `testACellOfAWordMLTableIsNeverAHeading`.
     func testWordMLImportsUnderAnXMLName() throws {
@@ -301,8 +236,7 @@ final class TextutilImportTests: XCTestCase {
         }
     }
 
-    /// textutil writes the title and author of some real Word files as NUL
-    /// characters: the listener meets the file's name and an unknown author,
+    /// Some real Word files hold NUL characters as their title and author: the listener meets the file's name and an unknown author,
     /// or the part of the author that is text, never control characters.
     func testControlCharactersInAWordDocumentsMetadataAreDropped() throws {
         let nulTitle = try copyOfFormatSample("dot/libreoffice-tdf120761_zOrder.dot")
@@ -330,18 +264,12 @@ final class TextutilImportTests: XCTestCase {
 
     // MARK: - A Web Page or WordML Named .doc
 
-    /// Word's "Web Page" format keeps the name .doc, and textutil told
-    /// `-format doc` refuses it as damaged. It is read as the web page it is,
-    /// by TextMouth's own HTML reader, never by textutil, and the book stays
-    /// a .doc: it takes the title and author the page names.
-    func testAWebPageNamedDocImportsWithoutTextutil() throws {
-        let recorder = TextutilToolRecorder()
+    /// Word's "Web Page" format keeps the name .doc. It is read as the web
+    /// page it is, by TextMouth's own HTML reader, and the book stays a .doc:
+    /// it takes the title and author the page names.
+    func testAWebPageNamedDocImportsAsAWebPage() throws {
         let copy = try copyOfFormatSample("rtf/headings-source.html", named: "page.doc")
-        let imported = try TextutilConverter.$tool.withValue(recorder.countingTool()) {
-            try importedForTest(copy)
-        }
-        // No textutil ran: it would have refused the file.
-        XCTAssertEqual(recorder.outputs.count, 0)
+        let imported = try importedForTest(copy)
         XCTAssertEqual(imported.book.format, .doc)
         XCTAssertEqual(imported.book.title, "Harbour Notes")
         XCTAssertEqual(imported.book.author, "A. Sample")
@@ -353,40 +281,34 @@ final class TextutilImportTests: XCTestCase {
 
     /// The same page named .rtf or .odt is a web page too, and the direct
     /// reader reads it as the cache does.
-    func testAWebPageNamedAnyTextutilFormatReadsAsAWebPage() throws {
-        let recorder = TextutilToolRecorder()
-        try TextutilConverter.$tool.withValue(recorder.countingTool()) {
-            for name in ["page.rtf", "page.odt", "page.dot"] {
-                let copy = try copyOfFormatSample("rtf/headings-source.html", named: name)
-                let format = try XCTUnwrap(BookFormat.detect(from: copy), name)
-                let parsed = try TextutilDocumentReader.parse(url: copy, bookFormat: format)
-                XCTAssertEqual(parsed.title, "Harbour Notes", name)
-                XCTAssertEqual(parsed.author, "A. Sample", name)
-                XCTAssertEqual(headingLines(of: parsed), ["1: Harbour Notes", "2: Morning Tides", "2: Timetable"], name)
-                let named = try TextutilDocumentReader.readMetadata(from: copy, bookFormat: format)
-                XCTAssertEqual(named.title, "Harbour Notes", name)
-                XCTAssertEqual(named.author, "A. Sample", name)
-            }
+    func testAWebPageNamedAnyDocumentFormatReadsAsAWebPage() throws {
+        for name in ["page.rtf", "page.odt", "page.dot"] {
+            let copy = try copyOfFormatSample("rtf/headings-source.html", named: name)
+            let format = try XCTUnwrap(BookFormat.detect(from: copy), name)
+            let parsed = try TextutilDocumentReader.parse(url: copy, bookFormat: format)
+            XCTAssertEqual(parsed.title, "Harbour Notes", name)
+            XCTAssertEqual(parsed.author, "A. Sample", name)
+            XCTAssertEqual(headingLines(of: parsed), ["1: Harbour Notes", "2: Morning Tides", "2: Timetable"], name)
+            let named = try TextutilDocumentReader.readMetadata(from: copy, bookFormat: format)
+            XCTAssertEqual(named.title, "Harbour Notes", name)
+            XCTAssertEqual(named.author, "A. Sample", name)
         }
-        XCTAssertEqual(recorder.outputs.count, 0)
     }
 
     /// A page past the byte limit is refused before it is read, as a
     /// document is, and a web page with nothing in it is refused as empty.
     func testAWebPageNamedDocIsHeldToTheLimitAndRefusedWhenEmpty() throws {
         let copy = try copyOfFormatSample("rtf/headings-source.html", named: "big.doc")
-        try assertLeavesNoTextutilFiles {
-            XCTAssertThrowsError(
-                try DocumentByteLimit.$current.withValue(100) {
-                    try FileImportService.importFileWithReport(from: copy, toFolder: folderPath)
-                }
-            ) {
-                XCTAssertEqual(
-                    $0.localizedDescription,
-                    "Could not import “big.doc”. Reading its text failed: "
-                        + "This document holds more than 100 bytes, the most TextMouth reads from one document."
-                )
+        XCTAssertThrowsError(
+            try DocumentByteLimit.$current.withValue(100) {
+                try FileImportService.importFileWithReport(from: copy, toFolder: folderPath)
             }
+        ) {
+            XCTAssertEqual(
+                $0.localizedDescription,
+                "Could not import “big.doc”. Reading its text failed: "
+                    + "This document holds more than 100 bytes, the most TextMouth reads from one document."
+            )
         }
         XCTAssertEqual(try folderEntries(), [])
 
@@ -425,31 +347,19 @@ final class TextutilImportTests: XCTestCase {
         XCTAssertEqual(allText(of: content), allText(of: expected))
     }
 
-    // MARK: - One Conversion per Import
+    // MARK: - One Reading per Import
 
-    /// An import runs textutil once, not twice: the conversion that reads
-    /// the text names the title and author, which the book is listed under.
-    func testAnImportRunsTextutilOnceAndTakesTheNamesFromIt() throws {
+    /// The reading that makes the text names the title and author, which the
+    /// book is listed under, and its package's record keeps.
+    func testAnImportTakesTheNamesFromTheDocument() throws {
         let cases: [(sample: String, title: String, author: String)] = [
             ("rtf/word-styles.rtf", "Word Styles Sample", "A. Sample"),
-            ("odt/handwritten.odt", "Harbour Notes", Book.unknownAuthor),
+            ("odt/handwritten.odt", "Harbour Notes", "A. Sample"),
             // A document that names no title is listed by its file name.
             ("rtf/headings.rtf", "headings", "A. Sample"),
         ]
         for expected in cases {
-            let recorder = TextutilToolRecorder()
-            let copy = try copyOfFormatSample(expected.sample)
-            // The rich text samples are textutil's here, whatever reads them
-            // in the app (`OwnDocumentReaders.forcesTextutil`).
-            let book = try OwnDocumentReaders.$forcesTextutil.withValue(true) {
-                try TextutilConverter.$tool.withValue(recorder.countingTool()) {
-                    try importedForTest(copy).book
-                }
-            }
-            // One HTML conversion makes the text and the names; a second run
-            // of textutil writes the plain text that holds the page breaks (PG11).
-            let htmlRuns = recorder.outputs.filter { $0.lastPathComponent.hasSuffix(TextutilConverter.temporarySuffix) }
-            XCTAssertEqual(htmlRuns.count, 1, expected.sample)
+            let book = try importedForTest(try copyOfFormatSample(expected.sample)).book
             XCTAssertEqual(book.title, expected.title, expected.sample)
             XCTAssertEqual(book.author, expected.author, expected.sample)
 
@@ -460,114 +370,43 @@ final class TextutilImportTests: XCTestCase {
         }
     }
 
-    /// The launch refresh still reads a textutil book's names (one
-    /// conversion); an import's own reading of the metadata reads none.
-    func testOnlyTheRefreshReadsTextutilNamesApartFromTheText() throws {
+    /// The launch refresh reads a document's names; an import's own reading
+    /// of the metadata, before the file is staged, reads none.
+    func testOnlyTheRefreshReadsADocumentsNamesApartFromTheText() throws {
         let copy = try copyOfFormatSample("rtf/word-styles.rtf")
-        let refresh = TextutilToolRecorder()
-        // The rich text sample is textutil's here (`OwnDocumentReaders.forcesTextutil`).
-        let read = OwnDocumentReaders.$forcesTextutil.withValue(true) {
-            TextutilDocumentReader.$temporaryRoot.withValue(temporaryRoot) {
-                TextutilConverter.$tool.withValue(refresh.countingTool()) {
-                    ImportedFileMetadata.read(from: copy, format: .rtf)
-                }
-            }
-        }
-        XCTAssertEqual(refresh.outputs.count, 1)
+        let read = ImportedFileMetadata.read(from: copy, format: .rtf)
         XCTAssertEqual(read.title, "Word Styles Sample")
         XCTAssertEqual(read.author, "A. Sample")
 
-        let beforeStaging = TextutilToolRecorder()
-        let named = TextutilConverter.$tool.withValue(beforeStaging.countingTool()) {
-            ImportedFileMetadata.read(from: copy, format: .rtf, readingTextutilNames: false)
-        }
-        XCTAssertEqual(beforeStaging.outputs.count, 0)
+        let named = ImportedFileMetadata.read(from: copy, format: .rtf, readingDocumentNames: false)
         XCTAssertEqual(named.title, "word-styles")
         XCTAssertEqual(named.author, Book.unknownAuthor)
     }
 
-    // MARK: - An Import's Cancel Stops textutil
+    /// The reader that reads a book for the player gives the words the cache
+    /// does, so that a place saved in one is the same place in the other,
+    /// and the words either side of a page break stay apart (B13).
+    func testTheDirectReaderReadsTheSameWordsAsTheCache() throws {
+        let copy = try copyOfFormatSample("rtf/page-breaks.rtf")
+        let content = try TextutilDocumentReader.parse(url: copy, bookFormat: .rtf)
+        let markdown = try TextutilDocumentReader.extractMarkdown(from: copy, bookFormat: .rtf)
+        let cached = try MarkdownDocParser.parseChapter(markdown: markdown, title: "", includeNavigationHeadings: true)
+        XCTAssertEqual(content.chapters.count, 1)
+        guard let chapter = content.chapters.first else { return }
+        XCTAssertTrue(chapter.text.contains("runs on and continues here."), chapter.text)
+        XCTAssertEqual(chapter.text, cached.text)
+        XCTAssertEqual(content.pages, BookPages.none)
+    }
 
-    /// What a test's queued import threw, set on the import queue's thread
-    /// and read on the test's.
-    private let thrown = LockedValue<(any Error)?>(nil)
+    // MARK: - An Import's Cancel
 
-    /// Queues the import of `url` on `queue`, converting through `tool`, and
-    /// returns an expectation fulfilled when the import ends; `thrown` holds
-    /// what it threw, if anything.
-    private func queueImport(of url: URL, on queue: SerialImportQueue, using tool: TextutilConverter.Tool) -> XCTestExpectation {
-        let ended = expectation(description: "the import ended")
+    /// An import cancelled while it waits behind another ends cancelled as
+    /// soon as its turn comes, and leaves nothing in the library.
+    func testAnImportCancelledWhileItWaitsImportsNothing() throws {
+        let copy = try copyOfFormatSample("rtf/headings.rtf")
+        let queue = SerialImportQueue()
+        let thrown = LockedValue<(any Error)?>(nil)
         let folderPath = folderPath
-        let thrown = thrown
-        queue.enqueue {
-            do {
-                // The stand-in tool is bound here, on the queue's own thread,
-                // and so is the rule that sends rich text to textutil, which
-                // these tests exercise (`OwnDocumentReaders.forcesTextutil`).
-                _ = try OwnDocumentReaders.$forcesTextutil.withValue(true) {
-                    try TextutilConverter.$tool.withValue(tool) {
-                        try FileImportService.importFileWithReport(from: url, toFolder: folderPath)
-                    }
-                }
-            } catch {
-                thrown.value = error
-            }
-            ended.fulfill()
-        }
-        return ended
-    }
-
-    /// The import queue's Cancel kills the textutil child an import waits
-    /// for, within a second or two: the import ends as a cancelled import
-    /// does (`ImportCancelled`, no failure), nothing is left in the library
-    /// or the staging folder, no child runs, and a conversion made outside
-    /// an import afterwards is not stopped. The child is counted as launched
-    /// (`WatchedProcess.launchCount`), the count by which the next test
-    /// sees that a cancelled import started none.
-    func testCancellingTheQueueStopsARunningTextutilAndLeavesNothing() throws {
-        let copy = try copyOfFormatSample("rtf/headings.rtf")
-        let recorder = TextutilToolRecorder()
-        let queue = SerialImportQueue()
-        let childrenBefore = WatchedProcess.runningChildCount
-        let launchesBefore = WatchedProcess.launchCount
-
-        try assertLeavesNoTextutilFiles {
-            let ended = queueImport(of: copy, on: queue, using: recorder.hangingTool())
-            let started = Date().addingTimeInterval(10)
-            while WatchedProcess.runningChildCount <= childrenBefore, Date() < started {
-                Thread.sleep(forTimeInterval: 0.02)
-            }
-            XCTAssertGreaterThan(WatchedProcess.runningChildCount, childrenBefore, "The child never started")
-            XCTAssertGreaterThan(WatchedProcess.launchCount, launchesBefore, "the running child was not counted as launched")
-
-            let cancelledAt = Date()
-            queue.cancelEnqueued()
-            wait(for: [ended], timeout: 5)
-            XCTAssertLessThan(Date().timeIntervalSince(cancelledAt), 3)
-        }
-
-        XCTAssertTrue(thrown.value is ImportCancelled, "\(String(describing: thrown.value))")
-        XCTAssertEqual(WatchedProcess.runningChildCount, childrenBefore)
-        XCTAssertEqual(try folderEntries(), [])
-
-        // The cancel was the import's: a reader's conversion is not stopped.
-        let named = try TextutilDocumentReader.$temporaryRoot.withValue(temporaryRoot) {
-            try TextutilDocumentReader.readMetadata(from: copy, bookFormat: .rtf)
-        }
-        XCTAssertEqual(named.author, "A. Sample")
-    }
-
-    /// An import cancelled while it waits behind another never starts its
-    /// child: it ends cancelled as soon as its turn comes. No child is
-    /// launched at all (`WatchedProcess.launchCount`): the count of children
-    /// running, and the files left, are the same after a child started and
-    /// killed at once.
-    func testAnImportCancelledWhileItWaitsStartsNoChild() throws {
-        let copy = try copyOfFormatSample("rtf/headings.rtf")
-        let recorder = TextutilToolRecorder()
-        let queue = SerialImportQueue()
-        let childrenBefore = WatchedProcess.runningChildCount
-        let launchesBefore = WatchedProcess.launchCount
 
         // A first import holds the queue until the test lets it go.
         let gate = DispatchSemaphore(value: 0)
@@ -576,14 +415,20 @@ final class TextutilImportTests: XCTestCase {
             gate.wait()
             firstEnded.fulfill()
         }
-        let ended = queueImport(of: copy, on: queue, using: recorder.hangingTool())
+        let ended = expectation(description: "the import ended")
+        queue.enqueue {
+            do {
+                _ = try FileImportService.importFileWithReport(from: copy, toFolder: folderPath)
+            } catch {
+                thrown.value = error
+            }
+            ended.fulfill()
+        }
         queue.cancelEnqueued()
         gate.signal()
         wait(for: [firstEnded, ended], timeout: 5)
 
         XCTAssertTrue(thrown.value is ImportCancelled, "\(String(describing: thrown.value))")
-        XCTAssertEqual(WatchedProcess.runningChildCount, childrenBefore)
-        XCTAssertEqual(WatchedProcess.launchCount, launchesBefore, "a cancelled import started textutil")
         XCTAssertEqual(try folderEntries(), [])
     }
 
@@ -664,82 +509,53 @@ final class TextutilImportTests: XCTestCase {
 
     func testAnRTFPastTheByteLimitIsRefused() throws {
         let copy = try copyOfFormatSample("rtf/headings.rtf")
-        try assertLeavesNoTextutilFiles {
-            XCTAssertThrowsError(
-                try DocumentByteLimit.$current.withValue(100) {
-                    try FileImportService.importFileWithReport(from: copy, toFolder: folderPath)
-                }
-            ) {
-                XCTAssertEqual(
-                    $0.localizedDescription,
-                    "Could not import “headings.rtf”. Reading its text failed: "
-                        + "This document holds more than 100 bytes, the most TextMouth reads from one document."
-                )
+        XCTAssertThrowsError(
+            try DocumentByteLimit.$current.withValue(100) {
+                try FileImportService.importFileWithReport(from: copy, toFolder: folderPath)
             }
+        ) {
+            XCTAssertEqual(
+                $0.localizedDescription,
+                "Could not import “headings.rtf”. Reading its text failed: "
+                    + "This document holds more than 100 bytes, the most TextMouth reads from one document."
+            )
         }
         XCTAssertEqual(try folderEntries(), [])
     }
 
-    // MARK: - Where Conversions Work
-
-    /// A conversion outside a staged package (a reader's load, the launch
-    /// refresh) works in a new folder of `temporaryRoot`, which a test binds
-    /// to a folder of its own, and removes it: the root is empty after.
-    func testAConversionOutsideAStagedPackageWorksInTheBoundRoot() throws {
-        let copy = try copyOfFormatSample("rtf/headings.rtf")
-        let recorder = TextutilToolRecorder()
-        // The rich text sample is textutil's here (`OwnDocumentReaders.forcesTextutil`).
-        let named = try OwnDocumentReaders.$forcesTextutil.withValue(true) {
-            try TextutilDocumentReader.$temporaryRoot.withValue(temporaryRoot) {
-                try TextutilConverter.$tool.withValue(recorder.countingTool()) {
-                    try TextutilDocumentReader.readMetadata(from: copy, bookFormat: .rtf)
-                }
-            }
-        }
-        XCTAssertEqual(named.author, "A. Sample")
-
-        // The hidden file went in one working folder made directly in the root.
-        let outputs = recorder.outputs
-        XCTAssertEqual(outputs.count, 1)
-        let working = try XCTUnwrap(outputs.first).deletingLastPathComponent()
-        XCTAssertTrue(working.lastPathComponent.hasPrefix("TextMouth-textutil-"), working.lastPathComponent)
-        XCTAssertEqual(
-            working.deletingLastPathComponent().resolvingSymlinksInPath().path,
-            temporaryRoot.resolvingSymlinksInPath().path
-        )
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: temporaryRoot.path), [])
-    }
-
-    // MARK: - Nothing Left Behind
-
-    func testASuccessfulImportLeavesNoTextutilFileAnywhere() throws {
-        // This test is about the files textutil leaves, so the samples go to textutil whatever reads them in the app (`OwnDocumentReaders.forcesTextutil`).
-        try OwnDocumentReaders.$forcesTextutil.withValue(true) {
-            try assertLeavesNoTextutilFiles {
-                for sample in ["rtf/headings.rtf", "rtfd/headings.rtfd", "doc/headings.doc", "odt/handwritten.odt"] {
-                    _ = try importedForTest(try copyOfFormatSample(sample))
-                }
-            }
-        }
-    }
+    // MARK: - Reading Again
 
     /// Regenerating the text of an imported RTF and of an imported RTFD
-    /// gives the same headings and leaves nothing in the package or the
-    /// temporary directory.
-    func testRegeneratingTheTextOfRTFAndRTFDLeavesNothing() throws {
+    /// gives the same headings.
+    func testRegeneratingTheTextOfRTFAndRTFDKeepsTheirHeadings() throws {
         for sample in ["rtf/headings.rtf", "rtfd/headings.rtfd"] {
             let book = try importedForTest(try copyOfFormatSample(sample)).book
             let before = headingLines(of: try openedContent(of: book))
             XCTAssertFalse(before.isEmpty, sample)
 
             try FileManager.default.removeItem(at: MarkdownCacheService.cacheURL(for: book))
-            try assertLeavesNoTextutilFiles {
-                let regenerated = try BookContentAnalysisService.load(book: book, regenerateTextCache: true).content
-                XCTAssertEqual(headingLines(of: regenerated), before, sample)
-            }
-            XCTAssertEqual(textutilFiles(under: book.tmbDirectory), [], sample)
+            let regenerated = try BookContentAnalysisService.load(book: book, regenerateTextCache: true).content
+            XCTAssertEqual(headingLines(of: regenerated), before, sample)
             XCTAssertTrue(MarkdownCacheService.cacheExists(for: book), sample)
         }
+    }
+
+    /// A book a much older TextMouth read with Apple's textutil has, in its
+    /// package's record, no page reader's version. The record opens, and the
+    /// book is then one TextMouth's own reader reads again.
+    func testABookReadByAnEarlierTextMouthOpensAndIsReadByTheOwnReader() throws {
+        let book = try importedForTest(try copyOfFormatSample("rtf/headings.rtf")).book
+        let url = TextMouthPaths.bookInfoPath(in: book.tmbDirectory)
+        var record = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        var state = try XCTUnwrap(record["state"] as? [String: Any])
+        state.removeValue(forKey: "pageReaderVersion")
+        record["state"] = state
+        try JSONSerialization.data(withJSONObject: record).write(to: url)
+
+        XCTAssertNil(try BookInfo.load(from: book.tmbDirectory).state.pageReaderVersion)
+        XCTAssertTrue(PageReaderVersions.isOutdated(format: .rtf, stored: nil, tables: nil))
+        let again = try BookContentAnalysisService.load(book: book, regenerateTextCache: true).content
+        XCTAssertEqual(headingLines(of: again), ["1: Harbour Notes", "2: Morning Tides", "2: Timetable"])
     }
 
     // MARK: - The Cases
@@ -832,61 +648,5 @@ final class TextutilImportTests: XCTestCase {
     func testAFileNamedRTFDIsHashedAsAFile() throws {
         let plain = try file(named: "plain.rtfd", holding: Data("not a folder".utf8))
         XCTAssertEqual(try FileImportService.importHash(of: plain), try FileImportService.md5Hash(of: plain))
-    }
-}
-
-// MARK: - A Stand-In for textutil
-
-/// Stands in for the tool of `TextutilConverter` in a test: it records where
-/// each conversion was told to write, then runs real textutil (`countingTool()`)
-/// or a child that never ends (`hangingTool()`). Its list is the conversions
-/// an operation made.
-final class TextutilToolRecorder: @unchecked Sendable {
-    private let lock = NSLock()
-    private var recorded: [URL] = []
-
-    /// The hidden output file of each conversion started, in order.
-    var outputs: [URL] {
-        lock.lock()
-        defer { lock.unlock() }
-        return recorded
-    }
-
-    /// Notes one conversion that will write `output`.
-    private func record(_ output: URL) {
-        lock.lock()
-        recorded.append(output)
-        lock.unlock()
-    }
-
-    /// Real textutil under its own limits, with each run recorded.
-    func countingTool() -> TextutilConverter.Tool {
-        let real = TextutilConverter.Tool.textutil
-        return TextutilConverter.Tool(
-            command: { [self] input, format, output in
-                record(output)
-                return real.command(input, format, output)
-            },
-            limits: real.limits,
-            residentMemory: real.residentMemory
-        )
-    }
-
-    /// A child that sleeps for a minute and writes nothing, with each run
-    /// recorded: only its being killed ends it early. Its limits are loose,
-    /// so the watchdog never ends it within a test.
-    func hangingTool() -> TextutilConverter.Tool {
-        TextutilConverter.Tool(
-            command: { [self] _, _, output in
-                record(output)
-                return (URL(fileURLWithPath: "/bin/sleep"), ["60"])
-            },
-            limits: { _ in
-                WatchedProcess.Limits(
-                    maximumSeconds: 120, maximumResidentBytes: 1 << 30, maximumStalledSeconds: 120, pollInterval: 0.1
-                )
-            },
-            residentMemory: { _ in nil }
-        )
     }
 }

@@ -151,7 +151,7 @@ enum BrailleTranslator {
 
     /// The tool translations use: the bundled helper, unless a test binds a
     /// stand-in with `BrailleTranslator.$tool.withValue(_:operation:)`. It is
-    /// read on the caller's thread, as `TextutilConverter.tool` is: a
+    /// read on the caller's thread: a
     /// detached task does not inherit it.
     @TaskLocal static var tool: Tool = .helper
 

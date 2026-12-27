@@ -565,7 +565,7 @@ final class MacBrailleTableCheckTests: XCTestCase {
         let root = try makeSandboxDirectory("MacBrailleCheckRoot")
         let verdict = await MacBrailleTableCheck.$verdicts.withValue(verdicts) {
             await BrailleTranslator.$tool.withValue(shell("exit 2")) {
-                await TextutilDocumentReader.$temporaryRoot.withValue(root) {
+                await WorkingFolder.$root.withValue(root) {
                     await MacBrailleTableCheck.verdictOffTheMainThread(for: table)
                 }
             }

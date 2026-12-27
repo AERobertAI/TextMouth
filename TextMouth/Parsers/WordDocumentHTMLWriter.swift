@@ -857,14 +857,14 @@ package struct WordHTMLWriter {
 
     /// The inline HTML of the paragraph `content` without its bullet, when
     /// the paragraph begins with one of textutil's bullet characters
-    /// (`TextutilHTMLStructure.bulletCharacters`) and white space; nil when
+    /// (`OwnDocumentReaders.bulletCharacters`) and white space; nil when
     /// it does not. Word writes a typed bullet as the character, a tab, and
     /// the words. A dash or an asterisk is a bullet only before a tab
     /// (`followedByTab`); a bullet glyph may be followed by a space too.
     /// - Parameter first: the paragraph's first character.
     private static func bulletItem(in content: String, first: Unicode.Scalar, followedByTab: Bool) -> String? {
         let bullet = Character(first)
-        guard TextutilHTMLStructure.bulletCharacters.contains(bullet),
+        guard OwnDocumentReaders.bulletCharacters.contains(bullet),
               !bulletsNeedingATab.contains(bullet) || followedByTab,
               content.first == bullet else { return nil }
         let rest = content.dropFirst()

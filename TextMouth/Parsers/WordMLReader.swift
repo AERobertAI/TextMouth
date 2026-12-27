@@ -374,7 +374,7 @@ package final class WordMLReader: OfficeXMLReader {
     /// Ends the paragraph open. A paragraph that begins with a bullet and a
     /// tab, which is how textutil writes a list item, becomes a bullet item.
     private func endParagraph() throws {
-        try writer.endParagraph(bulletCharacters: TextutilHTMLStructure.bulletCharacters)
+        try writer.endParagraph(bulletCharacters: OwnDocumentReaders.bulletCharacters)
     }
 
     /// What a toggle property comes to for a run (ECMA-376 17.7.3): the

@@ -197,54 +197,21 @@ enum TextPipelineFixtures {
     /// fixed: then the entry goes and the golden is recorded in the same
     /// commit. `testHeldBackSamplesAreFormatSamples` keeps the list honest.
     ///
-    /// The real RTF files from LibreOffice are held back for another
-    /// reason: their reading is compared with textutil's word for word in
-    /// `RTFTextutilComparisonTests`, which names every difference, and a
-    /// golden of textutil's reading would pin what the own reader replaces
-    /// (textutil refuses three of them outright).
-    ///
     /// The real DOCX files from LibreOffice are held back because the
     /// questions they answer (hidden text, notes, text boxes) are asked of
     /// them in `DOCXRealFileTests`, by name, where a failure says what changed.
-    /// Real Word 97-2003 files added with that reader's follow-ups (hidden
-    /// text, a fast-saved file's piece modifiers, list numbers, and text
-    /// boxes) are held back the same way: `WordDocumentReaderTests` pins what
-    /// each reads as, and `WordDocumentComparisonTests` compares their words
-    /// with textutil's and names every difference.
     static let formatSamplesHeldBack: [String: String] = {
         var heldBack: [String: String] = [:]
-        for name in formatSampleNames where name.hasPrefix("format-samples/rtf/libreoffice-") {
-            heldBack[name] = "compared with textutil's reading in RTFTextutilComparisonTests instead of a golden"
-        }
         for name in formatSampleNames where name.hasPrefix("format-samples/docx/libreoffice-") {
             heldBack[name] = "read by name in DOCXRealFileTests instead of a golden"
-        }
-        for name in wordFollowUpSamples {
-            heldBack[name] = "pinned by WordDocumentReaderTests and WordDocumentLegacyTests and compared with textutil's reading in WordDocumentComparisonTests (Word 97-2003) or WordDocumentLegacyComparisonTests (Word 6 and Word 95) instead of a golden"
         }
         return heldBack
     }()
 
-    /// The Word 97-2003 samples added with the reader's follow-ups; see `formatSamplesHeldBack`.
-    private static let wordFollowUpSamples = [
-        "format-samples/doc/libreoffice-tdf150197_anlv2ListFormat.doc",
-        "format-samples/doc/libreoffice-tdf102334_hiddenText.doc",
-        "format-samples/doc/libreoffice-tdf106541_chapterNumbering.doc",
-        "format-samples/doc/libreoffice-tdf112535.doc",
-        "format-samples/doc/libreoffice-tdf73056_cellMargins.doc",
-        "format-samples/doc/poi-61911.doc",
-        "format-samples/doc/poi-Bug51944.doc",
-        "format-samples/doc/poi-lists.doc",
-        "format-samples/doc/poi-rasp.doc",
-        "format-samples/doc/poi-textboxes.doc",
-    ]
-
-    /// The folders of the format samples that macOS's own readers read
-    /// (`/usr/bin/textutil`, and PDFKit for "pdf", PG06). What they give can
-    /// change with macOS, as a PDF's text does, so their goldens are
-    /// compared only on a Mac of the major version that recorded them. The
-    /// other samples are read by
-    /// TextMouth's own readers and are compared everywhere.
+    /// The folders of the format samples whose goldens are compared only on a
+    /// Mac of the major version that recorded them: PDFKit's text for "pdf"
+    /// changes with macOS (PG06), and the others' goldens were recorded when
+    /// Apple's readers read them. The other samples are compared everywhere.
     static let macOSDependentFormatSampleFolders: Set<String> = [
         "doc", "dot", "odt", "ott", "pdf", "rtf", "rtfd", "wordml",
     ]

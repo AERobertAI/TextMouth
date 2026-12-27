@@ -55,7 +55,7 @@ package struct SizeCensus<Size: Hashable & Comparable> {
 /// Guesses the headings of a document that names none: the paragraphs set
 /// in a larger size than the body, ranked by size, and then the paragraphs
 /// set wholly in bold at the body size. This is the guess textutil's readers
-/// get from `TextutilHTMLStructure` for every document, since textutil loses
+/// used to get from Apple's textutil for every document, which lost
 /// the styles; a Word document with real heading styles or outline levels
 /// does not need it, and the writer uses it only for one that has none.
 package enum WordHeadingGuess {

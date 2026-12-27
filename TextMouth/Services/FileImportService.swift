@@ -402,7 +402,7 @@ struct ImportedFileMetadata {
     /// from `fallbackTitle`, or the file's name when that is nil, and an
     /// unknown author. A textutil format's title and author are read by
     /// converting the document, which costs a run of textutil: an import
-    /// sets `readingTextutilNames` false, since the conversion that reads
+    /// sets `readingDocumentNames` false, since the conversion that reads
     /// its text names them too (`MarkdownCacheService.GeneratedCache`), and
     /// the launch refresh leaves it true.
     ///
@@ -417,14 +417,14 @@ struct ImportedFileMetadata {
         from url: URL,
         format: BookFormat,
         fallbackTitle: String? = nil,
-        readingTextutilNames: Bool = true,
+        readingDocumentNames: Bool = true,
         brailleReading: (table: String, fileCode: String?)? = nil
     ) -> ImportedFileMetadata {
         // Refresh and reconstruction can always fall back to the file name.
         let title = fallbackTitle ?? url.deletingPathExtension().lastPathComponent
         return (try? readForImport(
             from: url, format: format, fallbackTitle: fallbackTitle,
-            readingTextutilNames: readingTextutilNames, brailleReading: brailleReading
+            readingDocumentNames: readingDocumentNames, brailleReading: brailleReading
         )) ?? ImportedFileMetadata(title: title)
     }
 
@@ -432,7 +432,7 @@ struct ImportedFileMetadata {
     /// reach the queue before a package is created or the book copied.
     static func readForImport(
         from url: URL, format: BookFormat, fallbackTitle: String?,
-        readingTextutilNames: Bool = false,
+        readingDocumentNames: Bool = false,
         daisyProvider: DAISYFileProvider? = nil,
         bard: BardBraillePackage? = nil,
         brailleReading: (table: String, fileCode: String?)? = nil
@@ -462,7 +462,7 @@ struct ImportedFileMetadata {
             // metadata never fails an import, so a refusal (a password, a
             // damaged file) leaves the defaults and the import's own
             // reading of the text fails with its sentence.
-            if readingTextutilNames, let named = try? TextutilDocumentReader.readMetadata(from: url, bookFormat: format) {
+            if readingDocumentNames, let named = try? TextutilDocumentReader.readMetadata(from: url, bookFormat: format) {
                 adopt(title: named.title, author: named.author)
             }
         case .braille where bard != nil || BardBraillePackage.isPackage(at: url):

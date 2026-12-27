@@ -15,8 +15,7 @@ import XCTest
 /// A PDF's text comes from PDFKit and Vision and changes with the macOS
 /// version, so a PDF's golden records the macOS it was made on and is
 /// compared only on a Mac of the same major version. The same holds for the
-/// format samples that macOS's `textutil` reads (RTF, RTFD, Word 97-2003,
-/// OpenDocument, and WordML): they are compared on a Mac of the same major
+/// format samples of RTF, RTFD, Word 97-2003, OpenDocument, and WordML: they are compared on a Mac of the same major
 /// version too. The other format samples are compared on every Mac. A format
 /// sample's golden is named by its path inside `TestData/format-samples`,
 /// each "/" written as "__", such as `rtf__headings.rtf.golden`.
@@ -83,11 +82,10 @@ final class DocumentGoldenTests: XCTestCase {
         _ = try checkOrRecord(try formatSampleDocuments(names), macOSVersion: nil)
     }
 
-    /// The format samples that macOS's `textutil` reads match their goldens
-    /// on the Mac they were recorded on, as the PDFs do. On a Mac whose major
-    /// macOS version differs the comparison is skipped: what Apple's readers
-    /// give changes with macOS.
-    func testTextutilFormatSamplesMatchTheirGoldensOnTheMacTheyWereRecordedOn() throws {
+    /// The format samples of the folders that depend on the macOS version
+    /// match their goldens on the Mac they were recorded on, as the PDFs do;
+    /// on a Mac whose major macOS version differs the comparison is skipped.
+    func testMacOSDependentFormatSamplesMatchTheirGoldensOnTheMacTheyWereRecordedOn() throws {
         let names = recordedFormatSampleNames.filter { TextPipelineFixtures.isMacOSDependentFormatSample($0) }
         let skipped = try checkOrRecord(try formatSampleDocuments(names), macOSVersion: DocumentDump.currentMacOSVersion)
         try skipIfRecordedOnAnotherMacOS(skipped)
@@ -150,12 +148,10 @@ final class DocumentGoldenTests: XCTestCase {
     }
 
     /// The format samples whose goldens are recorded and compared: all but
-    /// those held back until a reader bug is fixed, and the real OpenDocument
-    /// files from LibreOffice, which `ODTTextutilComparisonTests` compares
-    /// with textutil's reading instead.
+    /// those held back.
     private var recordedFormatSampleNames: [String] {
         TextPipelineFixtures.formatSampleNames.filter {
-            TextPipelineFixtures.formatSamplesHeldBack[$0] == nil && !TextPipelineFixtures.isComparedByODTTests($0)
+            TextPipelineFixtures.formatSamplesHeldBack[$0] == nil
         }
     }
 

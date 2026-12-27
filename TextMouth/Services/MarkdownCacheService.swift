@@ -1142,12 +1142,11 @@ enum MarkdownCacheService {
         case .docx:
             markdown = try DOCXParser.extractMarkdown(from: url, includesPages: includesPages)
         case .rtf, .rtfd, .doc, .odt, .wordml:
-            // One conversion gives the Markdown and the names the head of
-            // textutil's HTML holds.
+            // One reading gives the Markdown and the names the head of its
+            // HTML holds.
             let extraction = try TextutilDocumentReader.extract(from: url, bookFormat: format, includesPages: includesPages)
             return ExtractedCache(
-                markdown: extraction.markdown, title: extraction.title, author: extraction.author,
-                pageRunFailed: extraction.pageRunFailed
+                markdown: extraction.markdown, title: extraction.title, author: extraction.author
             )
         case .braille:
             let table = brailleTable ?? BrailleTableCatalog.defaultTableID
