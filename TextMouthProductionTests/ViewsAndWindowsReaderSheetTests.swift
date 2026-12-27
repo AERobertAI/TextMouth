@@ -89,10 +89,7 @@ final class ViewsAndWindowsReaderSheetTests: XCTestCase {
     func testSheetsDoNotDrawAgainForPublishesThatChangeNothingTheyShow() throws {
         let reader = try makeLoadedReader()
         defer { reader.close() }
-        // The voice sheet draws again when the installed voices are listed,
-        // which happens once for the app: list them before it opens.
-        VoiceCatalog.shared.loadIfNeeded()
-        XCTAssertTrue(waitUntil(timeout: 15) { VoiceCatalog.shared.isLoaded }, "The installed voices were never listed")
+        waitForVoices()
         // Keep the previous settling allowances for the redraw test. Bookmarks still
         // schedules keyboard focus, but VoiceOver follows landings in every sheet.
         let sheets: [(name: String, ownDelay: TimeInterval, view: AnyView)] = [
@@ -113,10 +110,11 @@ final class ViewsAndWindowsReaderSheetTests: XCTestCase {
             })),
         ]
         for (name, ownDelay, sheet) in sheets {
+            let before = ViewBodyCounter.count(of: name)
             let hosted = hostOffscreen(sheet, size: NSSize(width: 600, height: 700))
             let watched = [name, "HeadingRow"]
+            waitForDraw(of: name, in: hosted.hostingView, after: before)
             readyForCounting(hosted.hostingView, watching: watched, ownDelay: ownDelay, reader: reader)
-            XCTAssertGreaterThan(ViewBodyCounter.count(of: name), 0, "\(name) never drew")
 
             let publishes = 20
             let runs = bodyRuns(of: watched, in: hosted.hostingView, publishing: publishes, warmUps: 0) { _ in
@@ -149,23 +147,24 @@ final class ViewsAndWindowsReaderSheetTests: XCTestCase {
             size: NSSize(width: 600, height: 700)
         )
         defer { takeDown(hosted.window) }
+        let watched = ["HeadingNavigatorView", "HeadingRow"]
         // Moves the cursor as playback does, and waits until the reader
         // shows the move and the sheet has caught up with it.
         func moveCursor(to offset: Int) {
             reader.currentCharacterOffset = offset
             XCTAssertTrue(waitUntil(timeout: 5) { reader.displayCharacterOffset == offset }, "The cursor never moved")
-            settle(hosted.hostingView, seconds: 0.2)
+            XCTAssertTrue(settleUntilQuiet(hosted.hostingView, watching: watched, longerThan: 0))
         }
         // SwiftUI learns to compare two rows from the first ones it has to compare in the process, and draws them all until then
         // (`publishUntilNoneDraws`). The reader's publishes below have no rows compared, and where no other class had done it, the
         // counted crossing drew 7. So the cursor first crosses to and fro, uncounted, until a crossing draws two.
         var place = 0
-        publishUntilSteady(of: ["HeadingRow"], in: hosted.hostingView, isSteady: { $0["HeadingRow"] == 2 }) {
+        let steady = publishUntilSteady(of: ["HeadingRow"], in: hosted.hostingView, isSteady: { $0["HeadingRow"] == 2 }) {
             place = 1 - place
             moveCursor(to: sections[place].characterOffset)
         }
+        XCTAssertTrue(steady, "Heading crossings never settled to two row draws")
         moveCursor(to: sections[0].characterOffset)
-        let watched = ["HeadingNavigatorView", "HeadingRow"]
         readyForCounting(hosted.hostingView, watching: watched, ownDelay: Self.headingsSheetOwnDelay, reader: reader)
 
         let withinTheHeading = bodyRuns(of: watched, in: hosted.hostingView, publishing: 1, warmUps: 0) { _ in
@@ -210,7 +209,7 @@ final class ViewsAndWindowsReaderSheetTests: XCTestCase {
         func rowRedraws(_ change: () -> Void) -> Int {
             let runs = bodyRuns(of: ["HeadingRow"], in: hosted.hostingView, publishing: 1, warmUps: 0) { _ in
                 change()
-                self.settle(hosted.hostingView, seconds: 0.4)
+                XCTAssertTrue(self.settleUntilQuiet(hosted.hostingView, watching: ["HeadingRow"], longerThan: 0))
             }
             return runs["HeadingRow", default: 0]
         }
@@ -241,19 +240,23 @@ final class ViewsAndWindowsReaderSheetTests: XCTestCase {
     func testVoiceSheetDrawsAgainWhenItsSpeedChanges() throws {
         let reader = makeReader()
         defer { reader.close() }
+        XCTAssertTrue(waitUntil(timeout: 30) { !reader.isLoading }, "The reader did not finish opening")
+        waitForVoices()
+        let sheet = "BookVoicePickerView"
+        let before = ViewBodyCounter.count(of: sheet)
         let hosted = hostOffscreen(
             ReaderSheetHost(reader: reader) { BookVoicePickerView(viewModel: $0) },
             size: NSSize(width: 600, height: 700)
         )
         defer { takeDown(hosted.window) }
-        settle(hosted.hostingView, seconds: 0.4)
+        waitForDraw(of: sheet, in: hosted.hostingView, after: before)
+        readyForCounting(hosted.hostingView, watching: [sheet], ownDelay: 0, reader: reader)
 
-        let runs = bodyRuns(of: ["BookVoicePickerView"], in: hosted.hostingView, publishing: 1, warmUps: 0) { _ in
-            reader.adjustSpeed(delta: 25)
-            self.settle(hosted.hostingView, seconds: 0.2)
-        }
-
-        XCTAssertGreaterThanOrEqual(runs["BookVoicePickerView", default: 0], 1, "The sheet did not draw the new speed")
+        let ready = ViewBodyCounter.count(of: sheet)
+        let speed = reader.speechService.wordsPerMinute
+        reader.adjustSpeed(delta: speed == reader.speechService.maximumWPM ? -25 : 25)
+        XCTAssertNotEqual(reader.speechService.wordsPerMinute, speed)
+        waitForDraw(of: sheet, in: hosted.hostingView, after: ready)
     }
 
     // MARK: - Readying a Sheet for Counting
@@ -261,6 +264,12 @@ final class ViewsAndWindowsReaderSheetTests: XCTestCase {
     /// The redraw test's settling intervals, independent of VoiceOver's deadlines.
     private static let headingsSheetOwnDelay: TimeInterval = 0.2
     private static let sleepTimerSheetOwnDelay: TimeInterval = 2
+
+    /// Listing the voices redraws the voice sheet independently of a speed change.
+    private func waitForVoices() {
+        VoiceCatalog.shared.loadIfNeeded()
+        XCTAssertTrue(waitUntil(timeout: 15) { VoiceCatalog.shared.isLoaded }, "The installed voices were never listed")
+    }
 
     /// Readies a hosted sheet for counting what the test does to it. First
     /// the sheet finishes its own opening work, which draws it again
@@ -274,8 +283,8 @@ final class ViewsAndWindowsReaderSheetTests: XCTestCase {
         ownDelay: TimeInterval,
         reader: ReaderViewModel
     ) {
-        settleUntilQuiet(view, watching: names, longerThan: ownDelay)
-        publishUntilNoneDraws(of: names, in: view) { reader.objectWillChange.send() }
+        XCTAssertTrue(settleUntilQuiet(view, watching: names, longerThan: ownDelay), "\(names) kept drawing after opening")
+        XCTAssertTrue(publishUntilNoneDraws(of: names, in: view) { reader.objectWillChange.send() }, "\(names) kept drawing for unchanged state")
     }
 
     // MARK: - Readers
