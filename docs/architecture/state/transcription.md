@@ -139,7 +139,7 @@ The iPhone's transcription (DR27): the Mac's presenter, center, service, and sto
   An end gets a card when a card showed it, when iOS stopped it, or when the app was not active; a failure the open sheet shows gets none.
   Its events are the export card's (`PhoneExportSession.CardEvent`), so `PhoneExportCardFocus` moves focus for both.
 - How others observe it: `closedBooks` names the book and the screen its command came from (`PhoneTranscriptionClosing.Origin`), and only that screen returns VoiceOver's focus, to the row or to Book Actions.
-  `PhoneLibraryRows` rebuilds when `TranscribedBooks` changes, and the hub looks for transcripts when the number of books changes and when the app becomes active.
+  `PhoneLibraryRows` builds a book's row again when `TranscribedBooks` changes for it, and the hub looks for transcripts when the number of books changes and when the app becomes active.
   `TranscriptionJobCenter.announcesMilestones` is false on the iPhone (`PhoneTranscriptionWiring`), so only the start and the end are said.
 - An interface test's launch can script a missing speech model (`PhoneLaunchRequest.speechModelVariable`, debug builds only).
 
