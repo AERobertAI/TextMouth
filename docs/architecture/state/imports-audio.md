@@ -110,7 +110,7 @@ It believes a length only up to a year and only as far as the file's bits at the
 A file it cannot read is Failure.unreadable.
 AudioFileInfo.sampleForm names the form of linear PCM from afinfo's bit_depth and data_type (only "integer" or "float"), with max_packet_size and interleaved to check the frame holds the channels.
 When afconvert itself ends with a status above zero on a source whose form no decoder reads, ImportAudioConverter.convert throws Failure.unsupportedSamples (the same sentence) in place of "the converter ended with code N"; a kill or a failure to start keeps its own failure.
-It throws the same for a CAF that afinfo doesn't open whose own `desc` chunk names such a form (unsupportedSamples(of:), CAFMarkerReader.Contents.sampleForm), 8-bit and 128-bit floats among them.
+It throws the same for a CAF, Wave64, WAVE, or AIFF-C file that afinfo doesn't open whose own header names such a form (unsupportedSamples(of:), by CAFMarkerReader, WaveHeader, and AIFFMarkerReader): 128-bit samples, and a CAF's 8-bit floats.
 AUDIO_CONVERSION_KILLED and AUDIO_INFO_KILLED are storage events.
 The converted file is written under "`.<UUID>.audio-conversion.m4a`", checked by AudioMediaProbe, and only then named.
 Past 0.2 seconds short (`soundLengthError`) it counts as decoded in part and logs AUDIO_CONVERTED_SHORT; past a second and half a percent (`allowedLengthError(for:)`) it is refused (B266).

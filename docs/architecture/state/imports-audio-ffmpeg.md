@@ -138,10 +138,12 @@ The iPhone starts no afinfo and no afconvert, so its import converts their forma
 - **Cue sheets:** no file of these formats but Ogg is measured before its conversion, since `ImportAudioConverter.inspect(_:using:)` asks afinfo for the others, so a sheet that runs past its audio is found only afterwards.
 
 ### Where the iPhone's conversion differs
-<!-- id: iphone-conversion-differences; keys: readableCopy, iLBC, IMA4, writeCAF, AVAssetWriter, undecodedSound, refusal; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Parsers/CAFMarkerReader.swift, TextMouth/Parsers/AIFFMarkerReader.swift, TextMouth/Parsers/OwnAudio/OwnAudioSamples.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift -->
+<!-- id: iphone-conversion-differences; keys: readableCopy, iLBC, IMA4, 24 bits in 4 bytes, writeCAF, AVAssetWriter, undecodedSound, refusal; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Parsers/CAFMarkerReader.swift, TextMouth/Parsers/AIFFMarkerReader.swift, TextMouth/Parsers/AudioSampleForm.swift, TextMouth/Parsers/OwnAudio/OwnAudioSamples.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift -->
 
-- **The copy FFmpeg reads** (`FFmpegAudioConverter.readableCopy(of:as:)`): two kinds of file from afconvert hold sound FFmpeg decodes in a form it refuses, so the session reads a hidden CAF copy, removed at the end.
-  - A CAF of IMA4 or iLBC has a packet table that states no packets, and the copy's states them.
+- **The copy FFmpeg reads** (`FFmpegAudioConverter.readableCopy(of:as:)`): three kinds of file hold sound that FFmpeg decodes, but not as the file stands, so the session reads a hidden copy, removed at the end.
+  - A CAF of IMA4 or iLBC from afconvert has a packet table that states no packets, and the copy's states them.
+  - A CAF, Wave64, or misnamed WAVE of whole numbers that don't fill the bytes each takes up, such as 24 bits in 4 bytes, would sound as noise, since FFmpeg goes by the bits and Core Audio by the bytes.
+    The copy states the depth of all those bytes (`AudioSampleForm.depthForFFmpeg(bits:bytes:)`).
   - An AIFF-C of iLBC has its packets copied into a new CAF, since FFmpeg's AIFF demuxer doesn't take the codec.
     Its tags and markers are read from the AIFF-C itself.
 - **What differs from afconvert's file:**
@@ -149,10 +151,11 @@ The iPhone starts no afinfo and no afconvert, so its import converts their forma
   - More than two channels are mixed by `OwnAudioSamples.stereoGains`, from the loudspeakers the file names (`channel_mask`), in whose order the session writes them whatever the file's own is (`settle_channels`).
     Of more than eight that the file does not name, each goes to both ears, where the Mac refuses.
   - Opus in CAF is written at 48,000 Hz, FFmpeg's decoding rate, not the CAF's stated rate.
+  - A CAF of 24 bits in 4 bytes becomes Apple Lossless of 32 bits, not 24: the same sound in a larger file.
   - A raw stream's estimated length can move the AAC rate one standard step.
 - **Refusals:** a file of no audio is `Failure.unreadable`, as where afinfo cannot read it.
   A codec FFmpeg lacks in one of these containers ("apac" and "dvi8" in CAF) is `PhoneImportRefusal.undecodedSound`; Ogg keeps FFmpeg's own sentence, since the Mac decodes no Ogg codec the iPhone lacks.
-  A CAF of samples no Mac decodes either is `Failure.unsupportedSamples`, as there (`ImportAudioConverter.unsupportedSamples(of:)`).
+  A CAF, Wave64, WAVE, or AIFF-C file of samples no Mac decodes either is `Failure.unsupportedSamples`, as there (`ImportAudioConverter.unsupportedSamples(of:)`).
 
 ### Tests of the audio the Mac hands to afconvert
 <!-- id: tests-apple-converted-audio; keys: FMT55, AppleConvertedImportTests, AppleConvertedContainerTests, AppleConvertedInAppTests, AIFFMarkerReaderTests, same book, damaged copy; src: TextMouthProductionTests/AppleConvertedImportTests.swift, TextMouthProductionTests/AppleConvertedContainerTests.swift, TextMouthProductionTests/AppleConvertedSamples.swift, TextMouthiOSTests/AppleConvertedInAppTests.swift, TextMouthModuleTests/AIFFMarkerReaderTests.swift, TextMouthProductionTests/IOSInfoPlistTests.swift, TextMouthProductionTests/PhoneImportBranchTests.swift -->
@@ -165,7 +168,7 @@ The iPhone starts no afinfo and no afconvert, so its import converts their forma
 - AppleConvertedInAppTests (`TextMouthiOSTests`) are the iPhone's own: the demuxer each sample is read with, a damaged copy of each sample three ways, Cancel, a stuck call, a raw stream's estimated length, and the refusal of sound only a Mac decodes.
   They also import MPEG-4 files with the sound the iPhone converts and with sound it leaves, and compare the tags and chapters of the books.
 - AIFFMarkerReaderTests build their files by hand, with every damage case.
-- `AppleConvertedSamples` builds the files no sample holds: a CAF and an AIFF-C with markers, a CAF of a codec FFmpeg lacks, and the damaged copies.
+- `AppleConvertedSamples` builds the files no sample holds: a CAF and an AIFF-C with markers, a CAF of a codec FFmpeg lacks, linear PCM of any form in each container, and the damaged copies.
 
 ## What is written
 <!-- id: ffmpeg-conversion-plan; keys: plan, Apple Lossless, AAC, writeBlocks, tags, form changed, no length; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Services/FFmpegReport.swift, TextMouth/Services/OwnAudioConverter.swift, TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/Services/ImportFailure.swift -->

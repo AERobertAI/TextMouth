@@ -185,14 +185,14 @@ A file that reaches the iPhone by AirDrop or from another app stays there when i
 - A book kept unpacked in a folder is packed into one file, so the whole folder counts, with nothing shared.
 
 ### Audio whose samples TextMouth can't decode
-<!-- id: audio-samples-cannot-decode; keys: 64-bit, floating-point, WAVE, CAF, AIFF, samples, Convert it; src: TextMouth/Parsers/AudioSampleForm.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Parsers/CAFMarkerReader.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/AudioFileInfo.swift, TextMouth/Services/FileImportService.swift -->
+<!-- id: audio-samples-cannot-decode; keys: 64-bit, floating-point, WAVE, Wave64, CAF, AIFF, samples, Convert it; src: TextMouth/Parsers/AudioSampleForm.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Parsers/CAFMarkerReader.swift, TextMouth/Parsers/AIFFMarkerReader.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/AudioFileInfo.swift, TextMouth/Services/FileImportService.swift -->
 
 - A valid audio file whose samples are stored in a form that no decoder reads is not called damaged: it is refused with its form, as in "“Talk.wav” uses 64-bit integer samples, which TextMouth can't play.
   Convert it to 16-bit or 24-bit integer samples, then import it again."
-- The refused forms are integers deeper than 32 bits (33, 40, 48, and 64) and floating-point samples of 8, 16, 24, or 128 bits, which the sentence names as "16-bit floating-point".
+- The refused forms are integers deeper than 32 bits (33, 40, 48, and 64) and floating-point samples of 16 or 24 bits, which the sentence names as "16-bit floating-point".
+  In a file that TextMouth converts first (CAF, Wave64, AIFF-C), so are samples of 128 bits, and in CAF floating-point ones of 8.
   Integers of 8, 12, 16, 20, 24, and 32 bits and floating-point samples of 32 and 64 bits import.
-- A WAVE, AIFF, or CAF file imported by itself, as a track of a book, or to be converted says the same, on the Mac and the iPhone.
-  For a Wave64 or an AIFF-C file only the Mac says it.
+- A WAVE, Wave64, AIFF, AIFF-C, or CAF file imported by itself, as a track of a book, or to be converted says the same, on the Mac and the iPhone.
 - The form is named only after the file has failed to open or to decode, so a Mac that reads it imports it.
 - A file that is damaged, or whose header names no believable depth, still hears the damage sentence.
 
