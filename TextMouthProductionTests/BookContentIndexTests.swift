@@ -442,27 +442,42 @@ final class BookContentIndexTests: XCTestCase {
         XCTAssertNil(emptied.restoredAudioSegments())
     }
 
-    /// A package an older app has indexed, with two stand-in tracks
-    /// (never playable) and a first clip whose end the index measured.
-    private func oldTalkingBook(keepingPages: Bool, source: URL? = nil) throws -> Book {
+    /// A package as an older app indexed it. Its stand-in tracks are
+    /// never playable, so only the saved clock can supply the times.
+    private func oldAudioPackage(
+        _ measured: AudioSegment, characters: Int, manifest: Data, source: URL?
+    ) throws -> Book {
         try TextMouthPaths.ensureDirectoryStructure()
         let name = "PrintedPages-\(UUID().uuidString).tmb"
         let package = TextMouthPaths.tmbPath(folderPath: "", tmbName: name)
         let folder = package.appendingPathComponent("audio")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: package) }
-        for track in ["a.mp3", "b.mp3"] {
+        for track in Set(measured.clips.map(\.file)) {
             try Data(track.utf8).write(to: folder.appendingPathComponent(track))
         }
+        var index = BookContentIndex.build(
+            fromChapters: [Chapter(title: measured.title, text: String(repeating: " ", count: characters))],
+            format: .audio, audioSegments: [measured], audioBaseURL: folder
+        )
+        index.version = BookContentIndex.versionBeforeAudioPages
+        try manifest.write(to: folder.appendingPathComponent(AudioManifest.fileName))
+        var book = Book(
+            title: "Binding", format: .audio, filePath: folder.path, md5Hash: "pages",
+            readingPosition: ReadingPosition(chapterIndex: 0, characterOffset: 115),
+            tmbDirectoryName: name, sourceFilePath: source?.path
+        )
+        book.applyContentIndexSummary(index)
+        try book.saveBookInfoThrowing(contentIndex: index)
+        return book
+    }
+
+    /// Two tracks with an open first end the saved index measured.
+    private func oldTalkingBook(keepingPages: Bool, source: URL? = nil) throws -> Book {
         let measured = try XCTUnwrap(AudioSegment(title: "Sewing", clips: [
             AudioClip(file: "a.mp3", startTime: 2, endTime: 9),
             AudioClip(file: "b.mp3", startTime: 5.25, endTime: 12)
         ]))
-        var index = BookContentIndex.build(
-            fromChapters: [Chapter(title: "Sewing", text: String(repeating: " ", count: 137))],
-            format: .audio, audioSegments: [measured], audioBaseURL: folder
-        )
-        index.version = BookContentIndex.versionBeforeAudioPages
         let pages = keepingPages ? """
         ,"pages":[{"label":"iv","clipIndex":0,"startTime":2},{"label":"84","clipIndex":1,"startTime":8.25}]
         """ : ""
@@ -473,15 +488,51 @@ final class BookContentIndexTests: XCTestCase {
             "publisherNote":"Revised"\(pages)
         }]}
         """
-        try Data(manifest.utf8).write(to: folder.appendingPathComponent(AudioManifest.fileName))
-        var book = Book(
-            title: "Binding", format: .audio, filePath: folder.path, md5Hash: "pages",
-            readingPosition: ReadingPosition(chapterIndex: 0, characterOffset: 115),
-            tmbDirectoryName: name, sourceFilePath: source?.path
-        )
-        book.applyContentIndexSummary(index)
-        try book.saveBookInfoThrowing(contentIndex: index)
-        return book
+        return try oldAudioPackage(measured, characters: 137, manifest: Data(manifest.utf8), source: source)
+    }
+
+    /// Twenty hours and 3,600 pages given backwards. No recording at all
+    /// in the ZIP, so any attempt to extract a track would fail. Report
+    /// the upgrade and the following reopen separately from fixture setup.
+    func testRereadingTwentyHoursWithThousandsOfPages() throws {
+        let numbers = 0..<3600
+        let spans = numbers.reversed().map { number in
+            "<span class='page-normal'><a href='a.smil#p\(number)'>\(number + 1)</a></span>"
+        }
+        let clips = numbers.map { number in
+            "<par id='p\(number)'><audio src='a.mp3' clipBegin='\(20 * number)s' clipEnd='\(20 * (number + 1))s'/></par>"
+        }
+        let ncc = "<html><body><h1><a href='a.smil#p0'>Binding</a></h1>\(spans.joined())</body></html>"
+        let smil = "<smil><body><seq>\(clips.joined())</seq></body></smil>"
+        let source = try makeTemporaryZip(prefix: "ManyPages", entries: [
+            "ncc.html": Data(ncc.utf8), "a.smil": Data(smil.utf8)
+        ])
+        defer { try? FileManager.default.removeItem(at: source) }
+        let track = AudioSegment(title: "Binding", file: "a.mp3", startTime: 0, endTime: 72_000)
+        let manifest = try JSONEncoder().encode(AudioManifest(segments: [track]))
+        let book = try oldAudioPackage(track, characters: 720_000, manifest: manifest, source: source)
+
+        let start = ContinuousClock.now
+        let result = try BookContentAnalysisService.load(book: book)
+        let saved = try XCTUnwrap(LibraryPersistenceService.saveContentAnalysis(
+            for: book, index: result.index, cacheFormatVersion: nil
+        ))
+        let written = ContinuousClock.now
+        let reopened = try BookContentAnalysisService.load(book: saved)
+        let elapsed = written.duration(to: .now)
+        print("PG14 20 hours, 3,600 pages. Upgrade and save \(start.duration(to: written)), reopen \(elapsed)")
+
+        XCTAssertFalse(result.usedPersistedIndex)
+        XCTAssertTrue(reopened.usedPersistedIndex)
+        XCTAssertEqual(saved.readingPosition?.characterOffset, 115)
+        XCTAssertEqual(reopened.index.totalAudioDuration, 72_000)
+        XCTAssertEqual(reopened.index.restoredAudioSegments()?.first?.clips, track.clips)
+        XCTAssertEqual(reopened.content.pages, result.content.pages)
+        let pages = reopened.content.pages.breaks
+        XCTAssertEqual(pages.count, numbers.count)
+        XCTAssertNil(pages.enumerated().first { index, page in
+            page != PageBreak(label: String(index + 1), characterOffset: index * 200)
+        })
     }
 
     /// A 1.0.0 reader can discard a newer index's pages when rebuilding

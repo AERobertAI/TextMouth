@@ -121,35 +121,6 @@ final class DAISYAudioFileTests: XCTestCase {
         }
     }
 
-    /// Twenty hours and 3,600 pages given backwards. No recording at all
-    /// in the ZIP, so any attempt to extract a track would fail. Report
-    /// the time spent reading the metadata separately from fixture setup.
-    func testRereadingTwentyHoursWithThousandsOfPages() throws {
-        let numbers = 0..<3600
-        let spans = numbers.reversed().map { number in
-            "<span class='page-normal'><a href='a.smil#p\(number)'>\(number + 1)</a></span>"
-        }
-        let clips = numbers.map { number in
-            "<par id='p\(number)'><audio src='a.mp3' clipBegin='\(20 * number)s' clipEnd='\(20 * (number + 1))s'/></par>"
-        }
-        let ncc = "<html><body><h1><a href='a.smil#p0'>Binding</a></h1>\(spans.joined())</body></html>"
-        let smil = "<smil><body><seq>\(clips.joined())</seq></body></smil>"
-        let source = try makeTemporaryZip(prefix: "ManyPages", entries: [
-            "ncc.html": Data(ncc.utf8), "a.smil": Data(smil.utf8)
-        ])
-        defer { try? FileManager.default.removeItem(at: source) }
-        let start = ContinuousClock.now
-        let sections = try DAISYAudioConverter.pageSections(in: source)
-        let section = try XCTUnwrap(sections.first)
-        let pages = section.pageBreaks(characterCount: 720_000, duration: 72_000, limit: numbers.count)
-        print("PG14 read 20 hours, 3,600 pages in \(start.duration(to: .now))")
-        XCTAssertEqual(sections.count, 1)
-        XCTAssertEqual(section.clips.count, 1)
-        XCTAssertEqual(pages.count, numbers.count)
-        XCTAssertEqual(pages.first, PageBreak(label: "1", characterOffset: 0))
-        XCTAssertEqual(pages.last, PageBreak(label: "3600", characterOffset: 719_800))
-    }
-
     /// A DAISY book as the publisher sends it, with stand-in tracks.
     private func pagedArchive(_ version: DAISYVersion) throws -> URL {
         let targets = [
