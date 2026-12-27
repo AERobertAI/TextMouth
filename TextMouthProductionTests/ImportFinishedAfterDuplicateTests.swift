@@ -512,7 +512,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         try ToneWriting.writeWAVE([.silence(3)], to: original, sampleRate: 8_000)
         try FileManager.default.copyItem(at: original, to: copy)
         model.importFiles(urls: [original], toFolder: folderPath)
-        waitForQueuedImports(in: self.model)
+        await waitForQueuedImports(in: model)
         let first = try XCTUnwrap(model.library.books.first)
         do {
             let session = try await AudioEditSession.open(bookID: first.id, in: model)
@@ -530,11 +530,11 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         let verified = await OffMainWork.run { library.lookForFile(withChecksum: first.md5Hash) }
         XCTAssertEqual(verified, .none)
         model.importFiles(urls: [copy], toFolder: folderPath)
-        waitForQueuedImports(in: self.model)
+        await waitForQueuedImports(in: model)
         XCTAssertEqual(model.library.books.count, 1)
         XCTAssertEqual(model.importDecisions.waiting.count, 1)
         XCTAssertTrue(model.answerCurrentImportDecision(.cancel).succeeded)
-        waitForWordsAfterAnswers(in: model)
+        await waitForWordsAfterAnswers(in: model)
         XCTAssertEqual(model.bookByID(first.id)?.md5Hash, saved.md5Hash)
         XCTAssertEqual(try FileImportService.md5Hash(of: copy), first.md5Hash)
         // A copy actually held still comes first, even when listed last.
