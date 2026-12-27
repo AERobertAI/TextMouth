@@ -70,6 +70,20 @@ final class PhoneSettingsVocabularyTests: XCTestCase {
         (.confirmBeforeRemoving, "Confirm before removing a book"),
     ]
 
+    /// Both settings retry at the next launch, even if the book stays closed.
+    func testWaitingForTheNextLaunchNamesTheApp() throws {
+        for count in [1, 2] {
+            let lines = [
+                DocumentWording.outcome(changed: 0, kept: 0, waiting: count),
+                SpreadsheetWording.outcome(names: true, changed: 0, kept: 0, waiting: count),
+            ]
+            for line in lines {
+                let message = try XCTUnwrap(line)
+                XCTAssertTrue(message.hasSuffix("The next time TextMouth opens, it will try again."), message)
+            }
+        }
+    }
+
     /// Every case has its English, so a new case can't go unchecked.
     func testEveryWordSaysItsEnglish() {
         for (word, english) in Self.englishWords {

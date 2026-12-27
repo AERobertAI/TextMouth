@@ -111,7 +111,7 @@ enum SpreadsheetWording {
         }
         if waiting > 0 {
             // Translators: Said after the switch "Say column names before cells" changed: spreadsheets that couldn't be read now, such as those only in the cloud. %lld is how many.
-            sentences.append(InterfaceText.line("spreadsheetSettings.waiting", "\(number: waiting) spreadsheets couldn't be read now. TextMouth tries them again the next time it opens."))
+            sentences.append(InterfaceText.line("spreadsheetSettings.waiting", "\(number: waiting) spreadsheets couldn't be read now. The next time TextMouth opens, it will try again."))
         }
         return sentences.isEmpty ? nil : SentenceWording.joined(sentences)
     }

@@ -205787,37 +205787,37 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "تعذّرت قراءة %lld مستندات الآن. يحاول TextMouth مرة أخرى عند تشغيله في المرة القادمة."
+                  "value" : "تعذّرت قراءة %lld مستندات الآن. عند فتح TextMouth في المرة القادمة، سيحاول التطبيق مرة أخرى."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "تعذّرت قراءة %lld مستندًا الآن. يحاول TextMouth مرة أخرى عند تشغيله في المرة القادمة."
+                  "value" : "تعذّرت قراءة %lld مستندًا الآن. عند فتح TextMouth في المرة القادمة، سيحاول التطبيق مرة أخرى."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "تعذّرت قراءة %lld مستند الآن. يحاول TextMouth مرة أخرى عند تشغيله في المرة القادمة."
+                  "value" : "تعذّرت قراءة %lld مستند الآن. عند فتح TextMouth في المرة القادمة، سيحاول التطبيق مرة أخرى."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "تعذّرت قراءة %lld مستند الآن. يحاول TextMouth مرة أخرى عند تشغيله في المرة القادمة."
+                  "value" : "تعذّرت قراءة %lld مستند الآن. عند فتح TextMouth في المرة القادمة، سيحاول التطبيق مرة أخرى."
                 }
               },
               "two" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "تعذّرت قراءة %lld مستندين الآن. يحاول TextMouth مرة أخرى عند تشغيله في المرة القادمة."
+                  "value" : "تعذّرت قراءة %lld مستندين الآن. عند فتح TextMouth في المرة القادمة، سيحاول التطبيق مرة أخرى."
                 }
               },
               "zero" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "تعذّرت قراءة %lld مستندات الآن. يحاول TextMouth مرة أخرى عند تشغيله في المرة القادمة."
+                  "value" : "تعذّرت قراءة %lld مستندات الآن. عند فتح TextMouth في المرة القادمة، سيحاول التطبيق مرة أخرى."
                 }
               }
             }
@@ -205829,13 +205829,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lldটি নথি এখন পড়া যায়নি। পরের বার খোলার সময় TextMouth আবার চেষ্টা করে।"
+                  "value" : "%lldটি নথি এখন পড়া যায়নি। পরের বার TextMouth খুললে অ্যাপটি আবার চেষ্টা করবে।"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lldটি নথি এখন পড়া যায়নি। পরের বার খোলার সময় TextMouth আবার চেষ্টা করে।"
+                  "value" : "%lldটি নথি এখন পড়া যায়নি। পরের বার TextMouth খুললে অ্যাপটি আবার চেষ্টা করবে।"
                 }
               }
             }
@@ -205847,13 +205847,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld Dokument konnte jetzt nicht gelesen werden. TextMouth versucht es beim nächsten Öffnen erneut."
+                  "value" : "%lld Dokument konnte jetzt nicht gelesen werden. Beim nächsten Start von TextMouth versucht die App es erneut."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld Dokumente konnten jetzt nicht gelesen werden. TextMouth versucht es beim nächsten Öffnen erneut."
+                  "value" : "%lld Dokumente konnten jetzt nicht gelesen werden. Beim nächsten Start von TextMouth versucht die App es erneut."
                 }
               }
             }
@@ -205865,13 +205865,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld document couldn't be read now. TextMouth tries it again the next time it opens."
+                  "value" : "%lld document couldn't be read now. The next time TextMouth opens, it will try again."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld documents couldn't be read now. TextMouth tries them again the next time it opens."
+                  "value" : "%lld documents couldn't be read now. The next time TextMouth opens, it will try again."
                 }
               }
             }
@@ -205883,19 +205883,19 @@
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "No se pudieron leer %lld de documentos ahora. TextMouth vuelve a intentarlo la próxima vez que se abra."
+                  "value" : "No se pudieron leer %lld de documentos ahora. La próxima vez que abras TextMouth, la app volverá a intentarlo."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "No se pudo leer %lld documento ahora. TextMouth vuelve a intentarlo la próxima vez que se abra."
+                  "value" : "No se pudo leer %lld documento ahora. La próxima vez que abras TextMouth, la app volverá a intentarlo."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "No se pudieron leer %lld documentos ahora. TextMouth vuelve a intentarlo la próxima vez que se abra."
+                  "value" : "No se pudieron leer %lld documentos ahora. La próxima vez que abras TextMouth, la app volverá a intentarlo."
                 }
               }
             }
@@ -205907,13 +205907,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld سند اکنون خوانده نشد. TextMouth دفعه بعد که باز شود دوباره تلاش می‌کند."
+                  "value" : "%lld سند اکنون خوانده نشد. دفعهٔ بعد که TextMouth را باز کنید، برنامه دوباره تلاش می‌کند."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld سند اکنون خوانده نشدند. TextMouth دفعه بعد که باز شود دوباره تلاش می‌کند."
+                  "value" : "%lld سند اکنون خوانده نشدند. دفعهٔ بعد که TextMouth را باز کنید، برنامه دوباره تلاش می‌کند."
                 }
               }
             }
@@ -205925,19 +205925,19 @@
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld de documents n’ont pas pu être lus pour l’instant. TextMouth réessaiera à sa prochaine ouverture."
+                  "value" : "%lld de documents n’ont pas pu être lus pour l’instant. L’app réessaiera la prochaine fois que vous ouvrirez TextMouth."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld document n’a pas pu être lu pour l’instant. TextMouth réessaiera à sa prochaine ouverture."
+                  "value" : "%lld document n’a pas pu être lu pour l’instant. L’app réessaiera la prochaine fois que vous ouvrirez TextMouth."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld documents n’ont pas pu être lus pour l’instant. TextMouth réessaiera à sa prochaine ouverture."
+                  "value" : "%lld documents n’ont pas pu être lus pour l’instant. L’app réessaiera la prochaine fois que vous ouvrirez TextMouth."
                 }
               }
             }
@@ -205949,19 +205949,19 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "לא ניתן היה לקרוא עכשיו %lld מסמך. TextMouth ינסה שוב בפעם הבאה שהוא נפתח."
+                  "value" : "לא ניתן היה לקרוא עכשיו %lld מסמך. בפעם הבאה שייפתח TextMouth, היישום ינסה שוב."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "לא ניתן היה לקרוא עכשיו %lld מסמכים. TextMouth ינסה שוב בפעם הבאה שהוא נפתח."
+                  "value" : "לא ניתן היה לקרוא עכשיו %lld מסמכים. בפעם הבאה שייפתח TextMouth, היישום ינסה שוב."
                 }
               },
               "two" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "לא ניתן היה לקרוא עכשיו %lld מסמכים. TextMouth ינסה שוב בפעם הבאה שהוא נפתח."
+                  "value" : "לא ניתן היה לקרוא עכשיו %lld מסמכים. בפעם הבאה שייפתח TextMouth, היישום ינסה שוב."
                 }
               }
             }
@@ -205973,13 +205973,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld दस्तावेज़ अभी नहीं पढ़ा जा सका। TextMouth अगली बार खुलने पर फिर से कोशिश करता है।"
+                  "value" : "%lld दस्तावेज़ अभी नहीं पढ़ा जा सका। अगली बार जब आप TextMouth खोलेंगे, तो ऐप फिर कोशिश करेगा।"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld दस्तावेज़ अभी नहीं पढ़े जा सके। TextMouth अगली बार खुलने पर फिर से कोशिश करता है।"
+                  "value" : "%lld दस्तावेज़ अभी नहीं पढ़े जा सके। अगली बार जब आप TextMouth खोलेंगे, तो ऐप फिर कोशिश करेगा।"
                 }
               }
             }
@@ -205991,7 +205991,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld dokumen tidak dapat dibaca sekarang. TextMouth mencobanya lagi saat TextMouth dibuka berikutnya."
+                  "value" : "%lld dokumen tidak dapat dibaca sekarang. Saat Anda membuka TextMouth lagi, aplikasi akan mencoba kembali."
                 }
               }
             }
@@ -206003,19 +206003,19 @@
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Per ora non è stato possibile leggere %lld di documenti. TextMouth riprova al prossimo avvio."
+                  "value" : "Per ora non è stato possibile leggere %lld di documenti. La prossima volta che apri TextMouth, l’app riproverà."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Per ora non è stato possibile leggere %lld documento. TextMouth riprova al prossimo avvio."
+                  "value" : "Per ora non è stato possibile leggere %lld documento. La prossima volta che apri TextMouth, l’app riproverà."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Per ora non è stato possibile leggere %lld documenti. TextMouth riprova al prossimo avvio."
+                  "value" : "Per ora non è stato possibile leggere %lld documenti. La prossima volta che apri TextMouth, l’app riproverà."
                 }
               }
             }
@@ -206027,7 +206027,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld件の書類を、今は読み取れませんでした。次に TextMouth を開いたときに、もう一度試します。"
+                  "value" : "%lld件の書類を、今は読み取れませんでした。次に TextMouth を開くと、もう一度読み取りを試みます。"
                 }
               }
             }
@@ -206039,7 +206039,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "지금은 문서 %lld개를 읽을 수 없습니다. TextMouth를 다음에 열 때 다시 시도합니다."
+                  "value" : "지금은 문서 %lld개를 읽을 수 없습니다. 다음에 TextMouth를 열면 다시 시도합니다."
                 }
               }
             }
@@ -206051,13 +206051,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld document kon nu niet worden gelezen. TextMouth probeert het bij de volgende start opnieuw."
+                  "value" : "%lld document kon nu niet worden gelezen. De volgende keer dat je TextMouth opent, probeert de app het opnieuw."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld documenten konden nu niet worden gelezen. TextMouth probeert het bij de volgende start opnieuw."
+                  "value" : "%lld documenten konden nu niet worden gelezen. De volgende keer dat je TextMouth opent, probeert de app het opnieuw."
                 }
               }
             }
@@ -206069,25 +206069,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Nie udało się teraz odczytać %lld dokumentów. TextMouth spróbuje ponownie przy następnym otwarciu."
+                  "value" : "Nie udało się teraz odczytać %lld dokumentów. Przy następnym uruchomieniu aplikacji TextMouth nastąpi kolejna próba."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Nie udało się teraz odczytać %lld dokumentów. TextMouth spróbuje ponownie przy następnym otwarciu."
+                  "value" : "Nie udało się teraz odczytać %lld dokumentów. Przy następnym uruchomieniu aplikacji TextMouth nastąpi kolejna próba."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Nie udało się teraz odczytać %lld dokumentu. TextMouth spróbuje ponownie przy następnym otwarciu."
+                  "value" : "Nie udało się teraz odczytać %lld dokumentu. Przy następnym uruchomieniu aplikacji TextMouth nastąpi kolejna próba."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Nie udało się teraz odczytać %lld dokumentu. TextMouth spróbuje ponownie przy następnym otwarciu."
+                  "value" : "Nie udało się teraz odczytać %lld dokumentu. Przy następnym uruchomieniu aplikacji TextMouth nastąpi kolejna próba."
                 }
               }
             }
@@ -206099,19 +206099,19 @@
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Não foi possível ler %lld de documentos agora. O TextMouth tenta novamente na próxima vez que abrir."
+                  "value" : "Não foi possível ler %lld de documentos agora. Na próxima vez que você abrir o TextMouth, o app tentará de novo."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Não foi possível ler %lld documento agora. O TextMouth tenta novamente na próxima vez que abrir."
+                  "value" : "Não foi possível ler %lld documento agora. Na próxima vez que você abrir o TextMouth, o app tentará de novo."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Não foi possível ler %lld documentos agora. O TextMouth tenta novamente na próxima vez que abrir."
+                  "value" : "Não foi possível ler %lld documentos agora. Na próxima vez que você abrir o TextMouth, o app tentará de novo."
                 }
               }
             }
@@ -206123,25 +206123,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld документа сейчас не удалось прочитать. TextMouth попробует снова при следующем открытии."
+                  "value" : "%lld документа сейчас не удалось прочитать. При следующем запуске TextMouth приложение попробует ещё раз."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld документов сейчас не удалось прочитать. TextMouth попробует снова при следующем открытии."
+                  "value" : "%lld документов сейчас не удалось прочитать. При следующем запуске TextMouth приложение попробует ещё раз."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld документ сейчас не удалось прочитать. TextMouth попробует снова при следующем открытии."
+                  "value" : "%lld документ сейчас не удалось прочитать. При следующем запуске TextMouth приложение попробует ещё раз."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld документа сейчас не удалось прочитать. TextMouth попробует снова при следующем открытии."
+                  "value" : "%lld документа сейчас не удалось прочитать. При следующем запуске TextMouth приложение попробует ещё раз."
                 }
               }
             }
@@ -206153,13 +206153,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld dokument kunde inte läsas nu. TextMouth försöker igen nästa gång TextMouth öppnas."
+                  "value" : "%lld dokument kunde inte läsas nu. Nästa gång du öppnar TextMouth försöker appen igen."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld dokument kunde inte läsas nu. TextMouth försöker igen nästa gång TextMouth öppnas."
+                  "value" : "%lld dokument kunde inte läsas nu. Nästa gång du öppnar TextMouth försöker appen igen."
                 }
               }
             }
@@ -206171,7 +206171,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "อ่านเอกสาร %lld รายการไม่ได้ในตอนนี้ TextMouth จะลองอีกครั้งเมื่อเปิดแอปครั้งถัดไป"
+                  "value" : "อ่านเอกสาร %lld รายการไม่ได้ในตอนนี้ เมื่อคุณเปิด TextMouth ครั้งหน้า แอปจะลองอีกครั้ง"
                 }
               }
             }
@@ -206183,13 +206183,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld belge şu anda okunamadı. TextMouth bir sonraki açılışında yeniden dener."
+                  "value" : "%lld belge şu anda okunamadı. TextMouth uygulamasını bir sonraki açışınızda uygulama yeniden deneyecek."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld belge şu anda okunamadı. TextMouth bir sonraki açılışında yeniden dener."
+                  "value" : "%lld belge şu anda okunamadı. TextMouth uygulamasını bir sonraki açışınızda uygulama yeniden deneyecek."
                 }
               }
             }
@@ -206201,25 +206201,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld документи зараз не вдалося прочитати. TextMouth спробує знову під час наступного відкриття."
+                  "value" : "%lld документи зараз не вдалося прочитати. Під час наступного запуску TextMouth програма спробує ще раз."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld документів зараз не вдалося прочитати. TextMouth спробує знову під час наступного відкриття."
+                  "value" : "%lld документів зараз не вдалося прочитати. Під час наступного запуску TextMouth програма спробує ще раз."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld документ зараз не вдалося прочитати. TextMouth спробує знову під час наступного відкриття."
+                  "value" : "%lld документ зараз не вдалося прочитати. Під час наступного запуску TextMouth програма спробує ще раз."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld документа зараз не вдалося прочитати. TextMouth спробує знову під час наступного відкриття."
+                  "value" : "%lld документа зараз не вдалося прочитати. Під час наступного запуску TextMouth програма спробує ще раз."
                 }
               }
             }
@@ -206231,13 +206231,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld دستاویز ابھی نہیں پڑھی جا سکی۔ TextMouth اگلی بار کھلنے پر دوبارہ کوشش کرتا ہے۔"
+                  "value" : "%lld دستاویز ابھی نہیں پڑھی جا سکی۔ اگلی بار جب آپ TextMouth کھولیں گے تو ایپ دوبارہ کوشش کرے گی۔"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld دستاویزات ابھی نہیں پڑھی جا سکیں۔ TextMouth اگلی بار کھلنے پر دوبارہ کوشش کرتا ہے۔"
+                  "value" : "%lld دستاویزات ابھی نہیں پڑھی جا سکیں۔ اگلی بار جب آپ TextMouth کھولیں گے تو ایپ دوبارہ کوشش کرے گی۔"
                 }
               }
             }
@@ -206249,7 +206249,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Lúc này không đọc được %lld tài liệu. TextMouth sẽ thử lại ở lần mở kế tiếp."
+                  "value" : "Lúc này không đọc được %lld tài liệu. Ứng dụng sẽ thử lại khi bạn mở TextMouth lần tới."
                 }
               }
             }
@@ -206261,7 +206261,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "现在无法读取 %lld 个文稿。TextMouth 会在下次打开时重试。"
+                  "value" : "现在无法读取 %lld 个文稿。下次打开 TextMouth 时，应用会重试。"
                 }
               }
             }
@@ -206273,7 +206273,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "現在無法讀取 %lld 個文件。TextMouth 會在下次打開時重試。"
+                  "value" : "現在無法讀取 %lld 個文件。下次開啟 TextMouth 時，App 會再試一次。"
                 }
               }
             }
@@ -802199,37 +802199,37 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "تعذّرت قراءة %lld جداول بيانات الآن. يحاول TextMouth مرة أخرى عند تشغيله في المرة القادمة."
+                  "value" : "تعذّرت قراءة %lld جداول بيانات الآن. عند فتح TextMouth في المرة القادمة، سيحاول التطبيق مرة أخرى."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "تعذّرت قراءة %lld جدول بيانات الآن. يحاول TextMouth مرة أخرى عند تشغيله في المرة القادمة."
+                  "value" : "تعذّرت قراءة %lld جدول بيانات الآن. عند فتح TextMouth في المرة القادمة، سيحاول التطبيق مرة أخرى."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "تعذّرت قراءة %lld جدول بيانات الآن. يحاول TextMouth مرة أخرى عند تشغيله في المرة القادمة."
+                  "value" : "تعذّرت قراءة %lld جدول بيانات الآن. عند فتح TextMouth في المرة القادمة، سيحاول التطبيق مرة أخرى."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "تعذّرت قراءة %lld جدول بيانات الآن. يحاول TextMouth مرة أخرى عند تشغيله في المرة القادمة."
+                  "value" : "تعذّرت قراءة %lld جدول بيانات الآن. عند فتح TextMouth في المرة القادمة، سيحاول التطبيق مرة أخرى."
                 }
               },
               "two" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "تعذّرت قراءة %lld جدولي بيانات الآن. يحاول TextMouth مرة أخرى عند تشغيله في المرة القادمة."
+                  "value" : "تعذّرت قراءة %lld جدولي بيانات الآن. عند فتح TextMouth في المرة القادمة، سيحاول التطبيق مرة أخرى."
                 }
               },
               "zero" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "تعذّرت قراءة %lld جداول بيانات الآن. يحاول TextMouth مرة أخرى عند تشغيله في المرة القادمة."
+                  "value" : "تعذّرت قراءة %lld جداول بيانات الآن. عند فتح TextMouth في المرة القادمة، سيحاول التطبيق مرة أخرى."
                 }
               }
             }
@@ -802241,13 +802241,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lldটি স্প্রেডশিট এখন পড়া যায়নি। পরের বার খোলার সময় TextMouth আবার চেষ্টা করে।"
+                  "value" : "%lldটি স্প্রেডশিট এখন পড়া যায়নি। পরের বার TextMouth খুললে অ্যাপটি আবার চেষ্টা করবে।"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lldটি স্প্রেডশিট এখন পড়া যায়নি। পরের বার খোলার সময় TextMouth আবার চেষ্টা করে।"
+                  "value" : "%lldটি স্প্রেডশিট এখন পড়া যায়নি। পরের বার TextMouth খুললে অ্যাপটি আবার চেষ্টা করবে।"
                 }
               }
             }
@@ -802259,13 +802259,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld Tabellenkalkulation konnte jetzt nicht gelesen werden. TextMouth versucht es beim nächsten Öffnen erneut."
+                  "value" : "%lld Tabellenkalkulation konnte jetzt nicht gelesen werden. Beim nächsten Start von TextMouth versucht die App es erneut."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld Tabellenkalkulationen konnten jetzt nicht gelesen werden. TextMouth versucht es beim nächsten Öffnen erneut."
+                  "value" : "%lld Tabellenkalkulationen konnten jetzt nicht gelesen werden. Beim nächsten Start von TextMouth versucht die App es erneut."
                 }
               }
             }
@@ -802277,13 +802277,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld spreadsheet couldn't be read now. TextMouth tries it again the next time it opens."
+                  "value" : "%lld spreadsheet couldn't be read now. The next time TextMouth opens, it will try again."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld spreadsheets couldn't be read now. TextMouth tries them again the next time it opens."
+                  "value" : "%lld spreadsheets couldn't be read now. The next time TextMouth opens, it will try again."
                 }
               }
             }
@@ -802295,19 +802295,19 @@
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "No se pudieron leer %lld de hojas de cálculo ahora. TextMouth vuelve a intentarlo la próxima vez que se abra."
+                  "value" : "No se pudieron leer %lld de hojas de cálculo ahora. La próxima vez que abras TextMouth, la app volverá a intentarlo."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "No se pudo leer %lld hoja de cálculo ahora. TextMouth vuelve a intentarlo la próxima vez que se abra."
+                  "value" : "No se pudo leer %lld hoja de cálculo ahora. La próxima vez que abras TextMouth, la app volverá a intentarlo."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "No se pudieron leer %lld hojas de cálculo ahora. TextMouth vuelve a intentarlo la próxima vez que se abra."
+                  "value" : "No se pudieron leer %lld hojas de cálculo ahora. La próxima vez que abras TextMouth, la app volverá a intentarlo."
                 }
               }
             }
@@ -802319,13 +802319,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld صفحه‌گسترده اکنون خوانده نشد. TextMouth دفعه بعد که باز شود دوباره تلاش می‌کند."
+                  "value" : "%lld صفحه‌گسترده اکنون خوانده نشد. دفعهٔ بعد که TextMouth را باز کنید، برنامه دوباره تلاش می‌کند."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld صفحه‌گسترده اکنون خوانده نشدند. TextMouth دفعه بعد که باز شود دوباره تلاش می‌کند."
+                  "value" : "%lld صفحه‌گسترده اکنون خوانده نشدند. دفعهٔ بعد که TextMouth را باز کنید، برنامه دوباره تلاش می‌کند."
                 }
               }
             }
@@ -802337,19 +802337,19 @@
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld de feuilles de calcul n’ont pas pu être lues pour l’instant. TextMouth réessaiera à sa prochaine ouverture."
+                  "value" : "%lld de feuilles de calcul n’ont pas pu être lues pour l’instant. L’app réessaiera la prochaine fois que vous ouvrirez TextMouth."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld feuille de calcul n’a pas pu être lue pour l’instant. TextMouth réessaiera à sa prochaine ouverture."
+                  "value" : "%lld feuille de calcul n’a pas pu être lue pour l’instant. L’app réessaiera la prochaine fois que vous ouvrirez TextMouth."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld feuilles de calcul n’ont pas pu être lues pour l’instant. TextMouth réessaiera à sa prochaine ouverture."
+                  "value" : "%lld feuilles de calcul n’ont pas pu être lues pour l’instant. L’app réessaiera la prochaine fois que vous ouvrirez TextMouth."
                 }
               }
             }
@@ -802361,19 +802361,19 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "לא ניתן היה לקרוא עכשיו %lld גיליון אלקטרוני. TextMouth ינסה שוב בפעם הבאה שהוא נפתח."
+                  "value" : "לא ניתן היה לקרוא עכשיו %lld גיליון אלקטרוני. בפעם הבאה שייפתח TextMouth, היישום ינסה שוב."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "לא ניתן היה לקרוא עכשיו %lld גיליונות אלקטרוניים. TextMouth ינסה שוב בפעם הבאה שהוא נפתח."
+                  "value" : "לא ניתן היה לקרוא עכשיו %lld גיליונות אלקטרוניים. בפעם הבאה שייפתח TextMouth, היישום ינסה שוב."
                 }
               },
               "two" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "לא ניתן היה לקרוא עכשיו %lld גיליונות אלקטרוניים. TextMouth ינסה שוב בפעם הבאה שהוא נפתח."
+                  "value" : "לא ניתן היה לקרוא עכשיו %lld גיליונות אלקטרוניים. בפעם הבאה שייפתח TextMouth, היישום ינסה שוב."
                 }
               }
             }
@@ -802385,13 +802385,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld स्प्रेडशीट अभी नहीं पढ़ी जा सकी। TextMouth अगली बार खुलने पर फिर से कोशिश करता है।"
+                  "value" : "%lld स्प्रेडशीट अभी नहीं पढ़ी जा सकी। अगली बार जब आप TextMouth खोलेंगे, तो ऐप फिर कोशिश करेगा।"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld स्प्रेडशीट अभी नहीं पढ़ी जा सकीं। TextMouth अगली बार खुलने पर फिर से कोशिश करता है।"
+                  "value" : "%lld स्प्रेडशीट अभी नहीं पढ़ी जा सकीं। अगली बार जब आप TextMouth खोलेंगे, तो ऐप फिर कोशिश करेगा।"
                 }
               }
             }
@@ -802403,7 +802403,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld spreadsheet tidak dapat dibaca sekarang. TextMouth mencobanya lagi saat TextMouth dibuka berikutnya."
+                  "value" : "%lld spreadsheet tidak dapat dibaca sekarang. Saat Anda membuka TextMouth lagi, aplikasi akan mencoba kembali."
                 }
               }
             }
@@ -802415,19 +802415,19 @@
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Per ora non è stato possibile leggere %lld di fogli di calcolo. TextMouth riprova al prossimo avvio."
+                  "value" : "Per ora non è stato possibile leggere %lld di fogli di calcolo. La prossima volta che apri TextMouth, l’app riproverà."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Per ora non è stato possibile leggere %lld foglio di calcolo. TextMouth riprova al prossimo avvio."
+                  "value" : "Per ora non è stato possibile leggere %lld foglio di calcolo. La prossima volta che apri TextMouth, l’app riproverà."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Per ora non è stato possibile leggere %lld fogli di calcolo. TextMouth riprova al prossimo avvio."
+                  "value" : "Per ora non è stato possibile leggere %lld fogli di calcolo. La prossima volta che apri TextMouth, l’app riproverà."
                 }
               }
             }
@@ -802439,7 +802439,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld件のスプレッドシートを、今は読み取れませんでした。次に TextMouth を開いたときに、もう一度試します。"
+                  "value" : "%lld件のスプレッドシートを、今は読み取れませんでした。次に TextMouth を開くと、もう一度読み取りを試みます。"
                 }
               }
             }
@@ -802451,7 +802451,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "지금은 스프레드시트 %lld개를 읽을 수 없습니다. TextMouth를 다음에 열 때 다시 시도합니다."
+                  "value" : "지금은 스프레드시트 %lld개를 읽을 수 없습니다. 다음에 TextMouth를 열면 다시 시도합니다."
                 }
               }
             }
@@ -802463,13 +802463,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld spreadsheet kon nu niet worden gelezen. TextMouth probeert het bij de volgende start opnieuw."
+                  "value" : "%lld spreadsheet kon nu niet worden gelezen. De volgende keer dat je TextMouth opent, probeert de app het opnieuw."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld spreadsheets konden nu niet worden gelezen. TextMouth probeert het bij de volgende start opnieuw."
+                  "value" : "%lld spreadsheets konden nu niet worden gelezen. De volgende keer dat je TextMouth opent, probeert de app het opnieuw."
                 }
               }
             }
@@ -802481,25 +802481,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Nie udało się teraz odczytać %lld arkuszy kalkulacyjnych. TextMouth spróbuje ponownie przy następnym otwarciu."
+                  "value" : "Nie udało się teraz odczytać %lld arkuszy kalkulacyjnych. Przy następnym uruchomieniu aplikacji TextMouth nastąpi kolejna próba."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Nie udało się teraz odczytać %lld arkuszy kalkulacyjnych. TextMouth spróbuje ponownie przy następnym otwarciu."
+                  "value" : "Nie udało się teraz odczytać %lld arkuszy kalkulacyjnych. Przy następnym uruchomieniu aplikacji TextMouth nastąpi kolejna próba."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Nie udało się teraz odczytać %lld arkusza kalkulacyjnego. TextMouth spróbuje ponownie przy następnym otwarciu."
+                  "value" : "Nie udało się teraz odczytać %lld arkusza kalkulacyjnego. Przy następnym uruchomieniu aplikacji TextMouth nastąpi kolejna próba."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Nie udało się teraz odczytać %lld arkusza kalkulacyjnego. TextMouth spróbuje ponownie przy następnym otwarciu."
+                  "value" : "Nie udało się teraz odczytać %lld arkusza kalkulacyjnego. Przy następnym uruchomieniu aplikacji TextMouth nastąpi kolejna próba."
                 }
               }
             }
@@ -802511,19 +802511,19 @@
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Não foi possível ler %lld de planilhas agora. O TextMouth tenta novamente na próxima vez que abrir."
+                  "value" : "Não foi possível ler %lld de planilhas agora. Na próxima vez que você abrir o TextMouth, o app tentará de novo."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Não foi possível ler %lld planilha agora. O TextMouth tenta novamente na próxima vez que abrir."
+                  "value" : "Não foi possível ler %lld planilha agora. Na próxima vez que você abrir o TextMouth, o app tentará de novo."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Não foi possível ler %lld planilhas agora. O TextMouth tenta novamente na próxima vez que abrir."
+                  "value" : "Não foi possível ler %lld planilhas agora. Na próxima vez que você abrir o TextMouth, o app tentará de novo."
                 }
               }
             }
@@ -802535,25 +802535,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld электронные таблицы сейчас не удалось прочитать. TextMouth попробует снова при следующем открытии."
+                  "value" : "%lld электронные таблицы сейчас не удалось прочитать. При следующем запуске TextMouth приложение попробует ещё раз."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld электронных таблиц сейчас не удалось прочитать. TextMouth попробует снова при следующем открытии."
+                  "value" : "%lld электронных таблиц сейчас не удалось прочитать. При следующем запуске TextMouth приложение попробует ещё раз."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld электронную таблицу сейчас не удалось прочитать. TextMouth попробует снова при следующем открытии."
+                  "value" : "%lld электронную таблицу сейчас не удалось прочитать. При следующем запуске TextMouth приложение попробует ещё раз."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld электронные таблицы сейчас не удалось прочитать. TextMouth попробует снова при следующем открытии."
+                  "value" : "%lld электронные таблицы сейчас не удалось прочитать. При следующем запуске TextMouth приложение попробует ещё раз."
                 }
               }
             }
@@ -802565,13 +802565,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld kalkylblad kunde inte läsas nu. TextMouth försöker igen nästa gång TextMouth öppnas."
+                  "value" : "%lld kalkylblad kunde inte läsas nu. Nästa gång du öppnar TextMouth försöker appen igen."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld kalkylblad kunde inte läsas nu. TextMouth försöker igen nästa gång TextMouth öppnas."
+                  "value" : "%lld kalkylblad kunde inte läsas nu. Nästa gång du öppnar TextMouth försöker appen igen."
                 }
               }
             }
@@ -802583,7 +802583,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "อ่านสเปรดชีต %lld รายการไม่ได้ในตอนนี้ TextMouth จะลองอีกครั้งเมื่อเปิดแอปครั้งถัดไป"
+                  "value" : "อ่านสเปรดชีต %lld รายการไม่ได้ในตอนนี้ เมื่อคุณเปิด TextMouth ครั้งหน้า แอปจะลองอีกครั้ง"
                 }
               }
             }
@@ -802595,13 +802595,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld hesap tablosu şu anda okunamadı. TextMouth bir sonraki açılışında yeniden dener."
+                  "value" : "%lld hesap tablosu şu anda okunamadı. TextMouth uygulamasını bir sonraki açışınızda uygulama yeniden deneyecek."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld hesap tablosu şu anda okunamadı. TextMouth bir sonraki açılışında yeniden dener."
+                  "value" : "%lld hesap tablosu şu anda okunamadı. TextMouth uygulamasını bir sonraki açışınızda uygulama yeniden deneyecek."
                 }
               }
             }
@@ -802613,25 +802613,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld електронні таблиці зараз не вдалося прочитати. TextMouth спробує знову під час наступного відкриття."
+                  "value" : "%lld електронні таблиці зараз не вдалося прочитати. Під час наступного запуску TextMouth програма спробує ще раз."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld електронних таблиць зараз не вдалося прочитати. TextMouth спробує знову під час наступного відкриття."
+                  "value" : "%lld електронних таблиць зараз не вдалося прочитати. Під час наступного запуску TextMouth програма спробує ще раз."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld електронну таблицю зараз не вдалося прочитати. TextMouth спробує знову під час наступного відкриття."
+                  "value" : "%lld електронну таблицю зараз не вдалося прочитати. Під час наступного запуску TextMouth програма спробує ще раз."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld електронні таблиці зараз не вдалося прочитати. TextMouth спробує знову під час наступного відкриття."
+                  "value" : "%lld електронні таблиці зараз не вдалося прочитати. Під час наступного запуску TextMouth програма спробує ще раз."
                 }
               }
             }
@@ -802643,13 +802643,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld اسپریڈشیٹ ابھی نہیں پڑھی جا سکی۔ TextMouth اگلی بار کھلنے پر دوبارہ کوشش کرتا ہے۔"
+                  "value" : "%lld اسپریڈشیٹ ابھی نہیں پڑھی جا سکی۔ اگلی بار جب آپ TextMouth کھولیں گے تو ایپ دوبارہ کوشش کرے گی۔"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld اسپریڈشیٹس ابھی نہیں پڑھی جا سکیں۔ TextMouth اگلی بار کھلنے پر دوبارہ کوشش کرتا ہے۔"
+                  "value" : "%lld اسپریڈشیٹس ابھی نہیں پڑھی جا سکیں۔ اگلی بار جب آپ TextMouth کھولیں گے تو ایپ دوبارہ کوشش کرے گی۔"
                 }
               }
             }
@@ -802661,7 +802661,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Lúc này không đọc được %lld bảng tính. TextMouth sẽ thử lại ở lần mở kế tiếp."
+                  "value" : "Lúc này không đọc được %lld bảng tính. Ứng dụng sẽ thử lại khi bạn mở TextMouth lần tới."
                 }
               }
             }
@@ -802673,7 +802673,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "现在无法读取 %lld 个电子表格。TextMouth 会在下次打开时重试。"
+                  "value" : "现在无法读取 %lld 个电子表格。下次打开 TextMouth 时，应用会重试。"
                 }
               }
             }
@@ -802685,7 +802685,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "現在無法讀取 %lld 個試算表。TextMouth 會在下次打開時重試。"
+                  "value" : "現在無法讀取 %lld 個試算表。下次開啟 TextMouth 時，App 會再試一次。"
                 }
               }
             }
