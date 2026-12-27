@@ -209,6 +209,46 @@ final class TableCellPictureRereadTests: XCTestCase {
         XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate(rows, access: .live), [])
     }
 
+    // MARK: - Word Books
+
+    /// The next launch reads a Word book again when a link in its text ran
+    /// together with the words beside it (B344), and its places stay on their
+    /// words. One without such a link only gets its stamp: its text, which has
+    /// a word of its own here, isn't written again. No later launch reads either.
+    @MainActor
+    func testTheNextLaunchReadsAWordBookAgainOnlyForALinkThatTouchedAWord() async throws {
+        for isBroken in [true, false] {
+            let empty = try makeEmptyBook(format: .docx, file: "moorings.docx", tables: nil)
+            let link = "<w:hyperlink r:id=\"rId5\">\(docxRun(isBroken ? " the tide tables " : "the tide tables"))</w:hyperlink>"
+            let space = isBroken ? "" : " "
+            let body = "<w:p>\(docxRun("See" + space))\(link)\(docxRun(space + "here."))</w:p>" + docxParagraph(docxRun("The red buoy marks the shoal."))
+                + "<w:p><w:pPr><w:outlineLvl w:val=\"1\"/></w:pPr>\(docxRun("Sources"))</w:p>" + docxParagraph(docxRun("An old almanac."))
+            let file = try makeDOCXPackage(document: docxDocumentXML(body), otherParts: ["word/_rels/document.xml.rels": """
+                <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId5" \
+                Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://example.org/tides" \
+                TargetMode="External"/></Relationships>
+                """])
+            try Data(contentsOf: file).write(to: empty.bookFileURL)
+            let text = try XCTUnwrap(MarkdownCacheService.extractedMarkdown(for: empty, includesPages: true))
+            let whole = "See [the tide tables](https://example.org/tides) here"
+            XCTAssertTrue(text.contains(whole), text)
+            let old = isBroken ? text.replacingOccurrences(of: whole, with: "See[the tide tables](https://example.org/tides)here")
+                : text.replacingOccurrences(of: "marks", with: "marked")
+            XCTAssertNotEqual(old, text)
+            let book = try reading(empty, as: old, byReader: "1.5.0", position: "The red buoy", bookmark: "An old almanac", skipping: "Sources")
+            let written = FileStamp(of: MarkdownCacheService.cacheURL(for: book))
+
+            let row = try await launched(book)
+
+            let cache = MarkdownCacheService.cacheURL(for: row)
+            XCTAssertEqual(try String(contentsOf: cache, encoding: .utf8), isBroken ? text : old)
+            XCTAssertEqual(FileStamp(of: cache) == written, !isBroken)
+            try assertPlaces(of: row, position: "The red buoy", bookmark: "An old almanac", skipped: "Sources")
+            XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: .docx))
+            XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live), [])
+        }
+    }
+
     // MARK: - Kindle Books
 
     /// A Kindle book of a published TextMouth without a page file, and without
@@ -282,7 +322,7 @@ final class TableCellPictureRereadTests: XCTestCase {
     func testWhichReadersAreBehindAndWhichTextsAreAsked() throws {
         for (format, before, isAskedWithCommas) in [
             (BookFormat.epub, "1.0.3", false), (.epub, "1.0.4", true), (.html, "1.0.5", false), (.html, "1.0.6", true),
-            (.mobi, "1.1.2", false), (.mobi, "1.1.3", true), (.daisy, "1.0.2", true),
+            (.mobi, "1.1.2", false), (.mobi, "1.1.3", true), (.daisy, "1.0.2", true), (.docx, "1.5.0", true),
         ] {
             let now = try XCTUnwrap(PageReaderVersions.current(for: format))
             for (stamp, isBehind, askedWithCommas, askedWithSpaces) in [

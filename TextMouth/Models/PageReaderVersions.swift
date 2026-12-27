@@ -141,8 +141,11 @@ enum PageReaderVersions {
             // together (B159), was read again for it. At "1.5.0" a picture is
             // read as its description (DR35), or says that it has none (FR62),
             // and a table style's symbol font is read as its signs (DR20), so
-            // every .docx book is read again once more.
-            return "1.5.0"
+            // every .docx book is read again once more. At "1.6.0" the space at
+            // either end of a link's words stays (B344), without which they ran
+            // together with the words beside the link. Only a book whose stored
+            // text has such a link is read again for it (`changeToldByText(of:)`).
+            return "1.6.0"
         case .rtfd:
             // A rich text package is read as rich text is (below), and from
             // "1.4.0" its attachments too: a picture as a picture, and any
@@ -456,9 +459,11 @@ enum PageReaderVersions {
     /// (`LibraryViewModel.pageUpgradeCheck(of:access:)`).
     private static let toldByText: [BookFormat: (before: String, now: String)] = [
         .epub: ("1.0.4", "1.0.5"), .html: ("1.0.6", "1.0.7"), .mobi: ("1.1.3", "1.1.4"), .daisy: ("1.0.2", "1.0.3"),
+        .docx: ("1.5.0", "1.6.0"),
     ]
 
-    /// Whether the readers of `toldByText` would give `markdown`, a stored
+    /// Whether the readers of `toldByText`, but the one of Word documents
+    /// (`DocumentLink.touchesAWord(in:)`), would give `markdown`, a stored
     /// text, other words or numbers than it has:
     /// - a picture without words, or with its file's name for a description,
     ///   gets a note unless it is decoration (FR62, FU116);
@@ -480,7 +485,7 @@ enum PageReaderVersions {
               !stamp.contains(noteSeparator), current(for: book.format) == reader.now else { return nil }
         // Where a page file's pages begin has changed too (B82), and no text tells.
         if book.format == .mobi, KindlePageFile.companion(of: book.bookFileURL) != nil { return nil }
-        return textChanges
+        return book.format == .docx ? { DocumentLink.touchesAWord(in: $0) } : textChanges
     }
 
     /// The page reader that `stamp` names, without the note of a failure, for

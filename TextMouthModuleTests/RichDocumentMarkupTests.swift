@@ -440,6 +440,19 @@ final class RichDocumentMarkupTests: XCTestCase {
         }
     }
 
+    /// Only the text of a Word book in which a link ran together with a word,
+    /// a sentence or another link beside it is one that is read again (B344).
+    func testATextTellsThatALinkTouchesAWord() {
+        let link = "[the \\[red\\] **knot**](https://example.org/knot)"
+        for text in ["See\(link) here\\.", "See \(link)here\\.", "**See**\(link)", "\(link)**here**", "\(link)\(link)", "See 2\\.\(link)", "\(link)\\(here\\)"] {
+            XCTAssertTrue(DocumentLink.touchesAWord(in: "Words\\.\n\n" + text), text)
+        }
+        for text in ["See \(link) here\\.", "# \(link)", "- \(link)\\, here", "| \(link) | here |", "<!-- page: 2 -->\(link)\n\nHere", "See \\(\(link)\\)\\.",
+                     "“\(link)”", "![Knot](<>) here", "![](<>)here", "[![Knot](<>)](https://example.org/knot) here", "See \\[2\\]\\(here\\)"] {
+            XCTAssertFalse(DocumentLink.touchesAWord(in: "Words\\.\n\n" + text), text)
+        }
+    }
+
     /// A link over the line break that ends a Word document's heading is a
     /// link on each side of it, and none of its marks is read.
     func testALinkOverABreakInAHeadingIsOneOnEachSide() throws {
