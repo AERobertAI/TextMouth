@@ -637,6 +637,15 @@ final class RichDocumentMarkupTests: XCTestCase {
                   readAs: "Tie twice.\n\n[![A reef knot](<>)](\(address))")
     }
 
+    /// The descriptions of two pictures side by side are read with a space between them.
+    func testTwoPicturesSideBySideStayApart() throws {
+        let drawing = "<w:r><w:drawing><wp:inline><wp:docPr id=\"1\" name=\"Picture 1\" descr=\"A reef knot\"/></wp:inline></w:drawing></w:r>"
+        let picture = #"{\*\shppict{\pict{\*\picprop{\sp{\sn wzDescription}{\sv A reef knot}}}\pngblip 00}}"#
+        for url in [try docx("<w:p>\(drawing)\(drawing)</w:p>"), try rtf(picture + picture + #"\par"#)] {
+            XCTAssertTrue(try markdown(of: url).contains("![A reef knot](<>) ![A reef knot](<>)"), url.pathExtension)
+        }
+    }
+
     // MARK: - Lines Between Sections
 
     /// The ways a line is drawn across the page: a border of a paragraph

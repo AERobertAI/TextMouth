@@ -260,7 +260,7 @@ package enum RTFHTMLWriter {
                     if isDescribed, let last, !last.properties.isWhitespace { html += " " }
                     changeLink(to: link)
                     html += PictureMarkdown.element(words)
-                    if isDescribed { last = nil }
+                    if isDescribed { last = words.unicodeScalars.last }
                     followsPicture = isDescribed
                 case .pageBreak(let number):
                     if writesPages {
