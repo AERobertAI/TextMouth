@@ -265,6 +265,7 @@ final class StagedImportTests: XCTestCase {
         let archive = try makeAudioArchive("Evening Lectures", tracks: ["01.wav", "02.wav"]) { track in
             try AudioTestFixtures.writeSilence(to: track)
         }
+        let stagedBefore = try stagedImportPackages()
         let cancellation = ImportCancellation()
         cancellation.cancel()
 
@@ -275,6 +276,8 @@ final class StagedImportTests: XCTestCase {
         }
 
         XCTAssertEqual(try folderEntries(), [])
+        // The retry would sweep a leaked package in the separate staging folder.
+        XCTAssertEqual(try stagedImportPackages().subtracting(stagedBefore), [])
         XCTAssertNoThrow(try FileImportService.importAudioZipWithReport(from: archive, toFolder: folderPath))
     }
 
