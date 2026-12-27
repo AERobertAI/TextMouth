@@ -102,7 +102,8 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
   HTML was split from EPUB at 1.0.4: the text decoder then began to read unmarked UTF-16 and UTF-32 in every script, and an HTML file that declares ISO-2022-JP, unless the book recorded its encoding (TextFileDecoder.unmarkedUnicode(in:latinOnly:) and Evidence).
   That changes the text of HTML books and of no EPUB.
   DOCX is at "1.6.0", braille and RTFD at "1.5.0", RTF, DOC and WordML at "1.4.0", ODT at "1.3.0", pictures, comics, slide decks, Keynote, plain text, and PDF at "1.1.0", DAISY at "1.0.3", and KFX at "1.0.0".
-  RTF's, RTFD's and ODT's newest keep links, tables and list numbers (FR125), so all are read again once; DOCX's keeps the space at the ends of a link (B344), so one version behind only a text with a link that touches a word is (`toldByText`, `DocumentLink.touchesAWord(in:)`).
+  RTF's, RTFD's and ODT's newest keep links, tables and list numbers (FR125), so all are read again once; DOCX's is right at links, lists and wide cells (B344, B345).
+  A DOCX book one version behind whose text has a link, a numbered list, or a table (`wordTextMayChange(_:)`) is compared with its file (`pageUpgradeCheck(of:access:)`): only a text that changed is written, the others are stamped.
   MOBI is at "1.1.4": a book from before "1.1.2" is read again (B73, B81), and a later one only with a page file in its package (B82) or tables read with commas, by the rules below; the others are stamped (`changeToldByText(of:)`).
   EPUB's "1.0.4", HTML's "1.0.6" and MOBI's "1.1.3" only keep a picture alone in its table cell (B171), so a book that records no table read with commas counts as current with the version before (`cellPictureReaders`).
   The version after each, and DAISY's "1.0.3", leave a row whole at a picture above its caption (B195), say that a picture has no description (FR62, FU116), and give a numbered list its own numbers (FU113).

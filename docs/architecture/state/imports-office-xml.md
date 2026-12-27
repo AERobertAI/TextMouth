@@ -49,9 +49,14 @@ A run's text is split at its line feeds by `String.splitAtLineFeeds()`, which fi
   It skips the separator, continuationSeparator, and continuationNotice entries, and reads only the notes that DOCXNoteReferences records for a reference the converter read, in the file's order.
   Both w:customMarkFollows and a note's first run in a reference style are the mark and are not read.
   A damaged, empty, or oversized notes part is reported through reportIncompleteContent and the body is read; one damaged before any text throws malformedXML naming the part.
-  A hyperlink in a note keeps its label only.
+  A w:hyperlink in a note keeps its label only; a HYPERLINK field holds its address itself.
 - Links: `endHyperlink()` writes the words of a w:hyperlink as one link, and the white space at either end of them outside it (B344).
   In a heading a link over a line break is one on each side of it, since a heading ends at the break.
+  A HYPERLINK field (w:fldSimple, w:fldChar) is such a link, in each paragraph that it goes on over; `DocumentLink.address(inField:)` reads its instruction, as in rich text.
+- Lists (B345): as in Word, every numbered paragraph counts where it stands, also a heading, one without words, and one in a table, and other text ends no count.
+  Only a list instance with a start of its own begins again.
+  The text of before pages (`keepsLineBreaks` false), which a launch compares with a stored one, begins every list again after other text.
+- Wide cells (w:gridSpan, w:gridBefore) fill `DocumentTable.starts`, by which the cells after them stand under their own headings in the widest row's columns.
 - Text boxes: an mc:AlternateContent reads the first mc:Choice whose Requires prefixes are all wps, wpg, or wpc, else the next, else the Fallback, so a box is read once.
   The outer paragraph, run, and link are set aside while w:txbxContent is read, and the box's words wait in a side buffer to be written right after the paragraph that holds the anchor.
   A box in an unread run is not read.

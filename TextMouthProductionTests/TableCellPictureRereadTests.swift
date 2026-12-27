@@ -211,17 +211,20 @@ final class TableCellPictureRereadTests: XCTestCase {
 
     // MARK: - Word Books
 
-    /// The next launch reads a Word book again when a link in its text ran
-    /// together with the words beside it (B344), and its places stay on their
-    /// words. One without such a link only gets its stamp: its text, which has
-    /// a word of its own here, isn't written again. No later launch reads either.
+    /// The next launch writes a Word book's text anew only where its file reads
+    /// otherwise now, here at a link that ran together with the words beside it
+    /// (B344), and its places stay on their words. A text that holds a link and
+    /// stays, and one with nothing that could change, which isn't even compared
+    /// and so keeps a word of its own here, only get their stamp. No later
+    /// launch reads any of them.
     @MainActor
-    func testTheNextLaunchReadsAWordBookAgainOnlyForALinkThatTouchedAWord() async throws {
-        for isBroken in [true, false] {
+    func testTheNextLaunchWritesAWordBookAnewOnlyWhereItsFileReadsOtherwise() async throws {
+        let whole = "See [the tide tables](https://example.org/tides) here"
+        let broken = "See[the tide tables](https://example.org/tides)here"
+        for (hasLink, words, stored) in [(true, whole, broken), (true, whole, whole), (false, "marks", "marked")] {
             let empty = try makeEmptyBook(format: .docx, file: "moorings.docx", tables: nil)
-            let link = "<w:hyperlink r:id=\"rId5\">\(docxRun(isBroken ? " the tide tables " : "the tide tables"))</w:hyperlink>"
-            let space = isBroken ? "" : " "
-            let body = "<w:p>\(docxRun("See" + space))\(link)\(docxRun(space + "here."))</w:p>" + docxParagraph(docxRun("The red buoy marks the shoal."))
+            let tables = docxRun(" the tide tables "), link = hasLink ? "<w:hyperlink r:id=\"rId5\">\(tables)</w:hyperlink>" : tables
+            let body = docxParagraph(docxRun("See") + link + docxRun("here.")) + docxParagraph(docxRun("The red buoy marks the shoal."))
                 + "<w:p><w:pPr><w:outlineLvl w:val=\"1\"/></w:pPr>\(docxRun("Sources"))</w:p>" + docxParagraph(docxRun("An old almanac."))
             let file = try makeDOCXPackage(document: docxDocumentXML(body), otherParts: ["word/_rels/document.xml.rels": """
                 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId5" \
@@ -230,19 +233,16 @@ final class TableCellPictureRereadTests: XCTestCase {
                 """])
             try Data(contentsOf: file).write(to: empty.bookFileURL)
             let text = try XCTUnwrap(MarkdownCacheService.extractedMarkdown(for: empty, includesPages: true))
-            let whole = "See [the tide tables](https://example.org/tides) here"
-            XCTAssertTrue(text.contains(whole), text)
-            let old = isBroken ? text.replacingOccurrences(of: whole, with: "See[the tide tables](https://example.org/tides)here")
-                : text.replacingOccurrences(of: "marks", with: "marked")
-            XCTAssertNotEqual(old, text)
+            XCTAssertTrue(text.contains(words), text)
+            let old = text.replacingOccurrences(of: words, with: stored), isWritten = hasLink && old != text
             let book = try reading(empty, as: old, byReader: "1.5.0", position: "The red buoy", bookmark: "An old almanac", skipping: "Sources")
             let written = FileStamp(of: MarkdownCacheService.cacheURL(for: book))
 
             let row = try await launched(book)
 
             let cache = MarkdownCacheService.cacheURL(for: row)
-            XCTAssertEqual(try String(contentsOf: cache, encoding: .utf8), isBroken ? text : old)
-            XCTAssertEqual(FileStamp(of: cache) == written, !isBroken)
+            XCTAssertEqual(try String(contentsOf: cache, encoding: .utf8), isWritten ? text : old)
+            XCTAssertEqual(FileStamp(of: cache) == written, !isWritten, words)
             try assertPlaces(of: row, position: "The red buoy", bookmark: "An old almanac", skipped: "Sources")
             XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: .docx))
             XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live), [])
@@ -345,8 +345,19 @@ final class TableCellPictureRereadTests: XCTestCase {
 
     /// Which texts are read again: one with a picture that lacks a note, a
     /// row that ended at a picture, or a numbered list, whose numbers may be
-    /// others in its book (FU113). Any other is only stamped.
+    /// others in its book (FU113). Any other is only stamped. A Word book is
+    /// compared with its file where its text has a link, a numbered list, a
+    /// table, or a mark without words (B344, B345).
     func testWhatATextTellsOfItself() throws {
+        let document = Book(title: "Moorings", format: .docx, filePath: "/Users/reader/Moorings", md5Hash: "", pageReaderVersion: "1.5.0")
+        let mayChange = try XCTUnwrap(PageReaderVersions.changeToldByText(of: document))
+        for (markdown, expected) in [
+            ("# Moorings\n\n- An item\n\n1\\. A paragraph \\(4\\) \\| here\n\n![Pier](<>)\n\n---", false), ("See [the pier](https://example.org/pier)", true),
+            ("[![Pier](<>)](https://example.org/pier)", true), ("Words\n\n- An item\n    4) Fourth", true), ("Words\n\n| Pier | Berth |", true),
+            ("Words\n\n##\nMoorings", true), ("Words\n\n-\nAn item", true),
+        ] {
+            XCTAssertEqual(mayChange(markdown), expected, markdown)
+        }
         for (format, before) in [(BookFormat.epub, "1.0.4"), (.html, "1.0.6"), (.mobi, "1.1.3"), (.daisy, "1.0.2")] {
             let book = Book(title: "Moorings", format: format, filePath: "/Users/reader/Moorings", md5Hash: "", pageReaderVersion: before)
             let isChanged = try XCTUnwrap(PageReaderVersions.changeToldByText(of: book), format.rawValue)

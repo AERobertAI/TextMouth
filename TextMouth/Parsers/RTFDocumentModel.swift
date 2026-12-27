@@ -78,14 +78,6 @@ package enum DocumentLink {
         if let bookmark, !bookmark.isEmpty, address?.contains("#") == false { address? += "#" + bookmark }
         return destination(address)
     }
-
-    /// Whether `markdown`, a book's stored text, has a link that touches a word
-    /// or a link beside it, as a Word document's did whose own words begin or
-    /// end with a space (B344). A bracket or a quotation mark may touch one.
-    package static func touchesAWord(in markdown: String) -> Bool {
-        let before = #"[^\s\\!>(\[{"'“‘«/—–-]\[(?:\\.|[^\[\]\\])++\]\([^<]"#, after = #"\]\([^<()\n][^()\n]*+\)[*\\]*[\p{L}\p{N}\[(“‘«]"#
-        return markdown.range(of: "\(before)|\(after)", options: .regularExpression) != nil
-    }
 }
 
 // MARK: - What the Interpreter Reads from a Document

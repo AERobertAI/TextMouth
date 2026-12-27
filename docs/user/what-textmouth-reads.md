@@ -109,12 +109,14 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - A list is a list, and the number or bullet it shows is not read as one of its words.
 - In rich text, a paragraph in a list, or one that begins with a bullet and a tab, is an item, numbered or bulleted as the list says.
 - In rich text and OpenDocument text, as in a Word document, an item keeps its own number, which formatted text and exports show.
+  A list goes on with its numbers after other text where the document does.
 - In a Word 97-2003 document, a paragraph that begins with a bullet character and a space is a bulleted item (a dash or an asterisk counts only before a tab).
   A paragraph that Word numbers or bullets through its own list definitions is a real list item too, numbered or bulleted as the list says, with its number in the book's stored text, so an export shows it.
 - As in every format, the number is not read aloud, and a numbered heading reads its words alone.
 - A table is a table, read a row at a time (see [Tables](reads-pages-and-limits.md)).
   In rich text and OpenDocument text, as in a Word document, a nested table's rows are read between the words of the row around it.
   In Word 97-2003 and Word 2003 XML documents, its words stay in the cell around it.
+- In a Word document or OpenDocument text, the cells after one that is several columns wide stand under their own headings.
 - In rich text and OpenDocument text, as in a Word document, a link to a web or mail address is a link in formatted text and exports.
   Only its words are read aloud.
 - A line drawn between two parts of a rich text, OpenDocument text, or Word document is in its exports, and is neither read nor shown.
