@@ -67,6 +67,9 @@ final class RichDocumentMarkupTests: XCTestCase {
     private func wordParagraph(_ words: String) -> String { docxParagraph(docxRun(words)) }
     private func openParagraph(_ words: String) -> String { "<text:p>\(words)</text:p>" }
 
+    /// A Word document's link to the relationship or the place in `target`.
+    private func wordLink(_ target: String, _ runs: String) -> String { "<w:hyperlink \(target)>\(runs)</w:hyperlink>" }
+
     /// The table of `rows`, whose cells hold markup, in a Word document, and in an OpenDocument text.
     private func wordTable(_ rows: [[String]]) -> String { table(rows, ("w:tbl", "w:tr", "w:tc")) }
     private func openTable(_ rows: [[String]]) -> String { table(rows, ("table:table", "table:table-row", "table:table-cell")) }
@@ -341,8 +344,6 @@ final class RichDocumentMarkupTests: XCTestCase {
     /// One link over words in two styles is one link; a place in the document
     /// and an address that isn't safe to open leave the words alone.
     func testLinksKeepTheirAddressesInEveryFormat() throws {
-        /// A Word document's link to the relationship or the place in `target`.
-        func wordLink(_ target: String, _ runs: String) -> String { "<w:hyperlink \(target)>\(runs)</w:hyperlink>" }
         let word = "<w:p>" + docxRun("Read ") + wordLink("r:id=\"rId5\"", docxRun("the ") + docxRun("knots", "<w:b/>")) + docxRun(", ")
             + wordLink("w:anchor=\"_Toc1\"", docxRun("page two")) + docxRun(" and ") + wordLink("r:id=\"rId6\"", docxRun("mine")) + docxRun(".") + "</w:p>"
         let open = """
@@ -370,6 +371,57 @@ final class RichDocumentMarkupTests: XCTestCase {
         for sample in samples.dropFirst() {
             XCTAssertFalse(try markdown(of: sample.url).contains("file:"), sample.name)
         }
+    }
+
+    /// White space at either end of a link's words keeps them apart from the
+    /// words beside the link, and is no part of it (B344).
+    func testSpaceAtTheEndsOfALinkStaysOutsideIt() throws {
+        let address = "https://example.org/knot", link = "[the knot](\(address))"
+        for (before, label, after, expected) in [
+            ("See", " the knot", " here.", "See \(link) here."),
+            ("See ", "the knot ", "here.", "See \(link) here."),
+            ("See", " the knot ", "here.", "See \(link) here."),
+            ("See", " ", "here.", "See here."),
+            ("", " the knot ", "here.", "\(link) here."),
+            ("See", " the knot ", "", "See \(link)"),
+            ("", " the knot ", "", link),
+        ] {
+            let word = "<w:p>" + docxRun(before) + wordLink("r:id=\"rId5\"", docxRun(label)) + docxRun(after) + "</w:p>"
+            let open = "\(before)<text:a xmlns:xlink=\"http://www.w3.org/1999/xlink\" xlink:href=\"\(address)\">\(label)</text:a>\(after)"
+            let rich = before + #"{\field{\*\fldinst HYPERLINK "\#(address)"}{\fldrslt "# + label + "}}" + after
+            let place = "between “\(before)” and “\(after)”"
+            try check([
+                ("Word document, \(place)", docx(word, links: ["rId5": address])),
+                ("rich text, \(place)", rtf(rich + #"\par"#)),
+                ("OpenDocument, \(place)", makeODT(body: openParagraph(open))),
+            ], readAs: expected)
+        }
+    }
+
+    /// The words of a Word document's link stay apart from those beside it
+    /// wherever the link stands, whatever it leads to, and if it is a picture
+    /// or has a line break at its ends.
+    func testAWordDocumentsLinkKeepsItsSpaceWhereverItStands() throws {
+        /// The Word document whose one paragraph has the properties `properties`, or stands in a cell for "cell".
+        func file(_ properties: String, _ target: String = "r:id=\"rId5\"", _ label: String = docxRun(" the knot ")) throws -> URL {
+            let words = docxRun("See") + wordLink(target, label) + docxRun("here.")
+            let paragraph = "<w:p>" + (properties.isEmpty || properties == "cell" ? "" : "<w:pPr>\(properties)</w:pPr>") + words + "</w:p>"
+            return try docx(properties == "cell" ? wordTable([[paragraph]]) : paragraph, links: ["rId5": "https://example.org/knot"])
+        }
+        let item = "<w:numPr><w:ilvl w:val=\"0\"/><w:numId w:val=\"1\"/></w:numPr>"
+        let picture = "<w:r><w:drawing><wp:inline><wp:docPr id=\"1\" name=\"Picture 1\" descr=\"the knot\"/></wp:inline></w:drawing></w:r>"
+        for url in try [
+            file(""), file("<w:outlineLvl w:val=\"0\"/>"), file(item), file("cell"), file("", "w:anchor=\"knot\""),
+        ] {
+            let read = try markdown(of: url)
+            XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: read).text, "See the knot here.", read)
+        }
+        try check([("no-break spaces", file("", "r:id=\"rId5\"", docxRun("\u{A0}the knot\u{A0}")))],
+                  readAs: "See\u{A0}[the knot](https://example.org/knot)\u{A0}here.")
+        try check([("a picture", file("", "r:id=\"rId5\"", docxRun(" ") + picture + docxRun(" ")))],
+                  readAs: "See [![the knot](<>)](https://example.org/knot) here.")
+        try check([("a line break", file("", "r:id=\"rId5\"", "<w:r><w:br/><w:t>the knot</w:t><w:br/></w:r>"))],
+                  readAs: "See  \n[the knot](https://example.org/knot)  \nhere.")
     }
 
     /// A line break before the words of a Word document's heading or item parts

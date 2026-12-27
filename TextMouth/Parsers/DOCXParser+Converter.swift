@@ -273,6 +273,11 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     /// any numbered item goes on with the list before it.
     private let keepsLineBreaks: Bool
 
+    /// Whether the words of a link are kept apart from those beside it (B344),
+    /// which only the text of before pages does not do. No header or footer
+    /// was ever in that text.
+    private var keepsLinksApart: Bool { keepsLineBreaks || marginFields != nil }
+
     /// Whether this converter reads a notes part (`word/footnotes.xml`,
     /// `word/endnotes.xml`, or `word/comments.xml`): its text is never a
     /// heading, the notes that only separate the others are skipped, and so
@@ -1374,8 +1379,8 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         let touchesWord = (paragraph.isInHyperlink ? paragraph.linkLine : paragraph.line).endsWithoutSpace
         let hasSpace = !paragraph.isInHyperlink && pageTracker?.isPending == true && placePendingPage()
         if touchesWord && !hasSpace && isDescribed { appendStyled(" ", []) }
-        // A link's label is trimmed, so the space before a picture that begins one is written before the link.
-        if paragraph.isInHyperlink && paragraph.linkTouchesWord && paragraph.linkLine.isBlank {
+        // A picture that begins a link is kept apart from the word before the link, unless a space of the link does so.
+        if paragraph.isInHyperlink && paragraph.linkTouchesWord && paragraph.linkLine.last == nil {
             paragraph.line.append(" ", style: [])
         }
         appendFixed(PictureMarkdown.image(of: words))
@@ -1421,16 +1426,21 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
 
     // MARK: - Hyperlink Processing
 
-    /// Emit a completed hyperlink as Markdown
+    /// Emit a completed hyperlink as Markdown. The white space at either end
+    /// of its words stands outside it (`keepsLinksApart`).
     private func endHyperlink() {
         guard paragraph.isInHyperlink else { return }
         paragraph.isInHyperlink = false
 
-        var label = paragraph.linkLine
+        let label = paragraph.linkLine.markdown().unicodeScalars
         paragraph.linkLine = StyledLine()
-        let text = label.markdown().trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+        let isSpace = CharacterSet.whitespacesAndNewlines.contains
+        let start = label.firstIndex { !isSpace($0) } ?? label.endIndex
+        let end = label[start...].lastIndex { !isSpace($0) }.map(label.index(after:)) ?? start
+        if keepsLinksApart { paragraph.line.appendFixed(String(label[..<start])) }
+        guard start < end else { return }
 
+        let text = String(label[start..<end])
         if let target = relationships[paragraph.hyperlinkRelId], !target.isEmpty {
             // Escape parentheses in URLs to avoid breaking markdown link syntax
             let escapedTarget = target
@@ -1441,6 +1451,7 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
             // No URL found -- just emit the text
             paragraph.line.appendFixed(text)
         }
+        if keepsLinksApart { paragraph.line.appendFixed(String(label[end...])) }
         paragraph.hasContent = true
     }
 
