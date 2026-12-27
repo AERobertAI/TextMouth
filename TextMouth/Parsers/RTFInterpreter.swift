@@ -378,7 +378,7 @@ package struct RTFInterpreter {
             // The instruction and result are siblings. Carry the address
             // only on their enclosing field, never into the following text.
             if state.destination == .fieldInstruction {
-                if parent.link == nil, let fieldInstruction { parent.link = Self.hyperlink(in: fieldInstruction) }
+                if parent.link == nil, let fieldInstruction { parent.link = DocumentLink.address(inField: fieldInstruction) }
                 fieldInstruction = nil
             }
             try finishDestination(state.destination, parent: parent.destination)
@@ -458,56 +458,6 @@ package struct RTFInterpreter {
         if name == "nesttableprops" { return nil }
         if let known = RTFDestination.named(name) { return known }
         return starred ? .skipped : nil
-    }
-
-    /// Reads a HYPERLINK field's arguments after RTF has decoded its groups,
-    /// code page and Unicode escapes. Word quotes addresses containing spaces.
-    /// A switch's text (a tooltip, say) can never become the address.
-    private static func hyperlink(in instruction: String) -> String? {
-        var rest = instruction.drop(while: \.isWhitespace)
-        let keyword = rest.prefix { !$0.isWhitespace && $0 != "\"" }
-        guard keyword.uppercased() == "HYPERLINK" else { return nil }
-        rest = rest[keyword.endIndex...]
-
-        /// One quoted or unquoted argument. An unfinished quote is no argument.
-        /// Between quotes, a quote or a backslash of the text stands after a backslash.
-        func argument() -> String? {
-            rest = rest.drop(while: \.isWhitespace)
-            guard let first = rest.first else { return nil }
-            if first == "\"" {
-                rest = rest.dropFirst()
-                var value = ""
-                while var next = rest.popFirst() {
-                    if next == "\"" { return value }
-                    if next == "\\", let escaped = rest.first, escaped == "\"" || escaped == "\\" { next = rest.removeFirst() }
-                    value.append(next)
-                }
-                return nil
-            }
-            let value = rest.prefix { !$0.isWhitespace }
-            rest = rest[value.endIndex...]
-            return String(value)
-        }
-
-        var address: String?
-        var bookmark: String?
-        while !rest.isEmpty {
-            rest = rest.drop(while: \.isWhitespace)
-            if rest.isEmpty { break }
-            guard let token = argument() else { return nil }
-            switch token.lowercased() {
-            case "\\l": bookmark = argument()
-            case "\\o", "\\t", "\\*": _ = argument()
-            case "\\m", "\\n": break
-            default:
-                // The text of a switch not known here could pass for the
-                // address, unless that has come.
-                if address == nil, token.hasPrefix("\\") { return nil }
-                address = address ?? token
-            }
-        }
-        if let bookmark, !bookmark.isEmpty, address?.contains("#") == false { address? += "#" + bookmark }
-        return DocumentLink.destination(address)
     }
 
     /// The destination `name` starts in a header or footer that is read: a

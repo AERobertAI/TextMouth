@@ -440,6 +440,42 @@ final class RichDocumentMarkupTests: XCTestCase {
         }
     }
 
+    /// A link that a Word document writes as a field, in one element or by
+    /// field characters, is the link that `w:hyperlink` is (B345): in one run
+    /// with other words, over two paragraphs, around another field, and in a
+    /// cell. A field without an allowed address, one that nobody sees, and the
+    /// text of before pages have the words alone.
+    func testAWordFieldIsALink() throws {
+        /// The field character `type`.
+        func mark(_ type: String) -> String { "<w:fldChar w:fldCharType=\"\(type)\"/>" }
+        /// The beginning of a field with this instruction, in the middle of a run.
+        func open(_ instruction: String) -> String { mark("begin") + "<w:instrText xml:space=\"preserve\">\(instruction)</w:instrText>" + mark("separate") }
+        /// A run holding `content`.
+        func run(_ content: String) -> String { "<w:r>\(content)</w:r>" }
+        /// Words in the middle of a run.
+        func words(_ text: String) -> String { "<w:t xml:space=\"preserve\">\(text)</w:t>" }
+        let site = open(" HYPERLINK &quot;https://example.com/a b&quot; \\l &quot;part&quot; "), link = "(https://example.com/a%20b#part)"
+        let box = "<w:pict><v:textbox><w:txbxContent>\(docxParagraph(docxRun("Box")))</w:txbxContent></v:textbox></w:pict>"
+        for (body, markdown) in [
+            (docxParagraph(docxRun("See ") + run(site) + docxRun("the site") + run(mark("end")) + docxRun(" now")), "See [the site]\(link) now"),
+            (docxParagraph(run(words("See ") + site + words("the site ") + mark("end") + words("now"))), "See [the site]\(link) now"),
+            (docxParagraph(docxRun("See") + "<w:fldSimple w:instr=\"HYPERLINK https://example.com\">\(docxRun(" it"))</w:fldSimple>" + docxRun(".")),
+             "See [it](https://example.com)\\."),
+            (docxParagraph(run(site) + docxRun("One")) + docxParagraph(docxRun("Two") + run(mark("end")) + docxRun(" three")), "[One]\(link)\n\n[Two]\(link) three"),
+            (docxParagraph(run(site) + docxRun("Page ") + run(open(" PAGE ") + words("4") + mark("end")) + docxRun(" there") + run(mark("end"))), "[Page 4 there]\(link)"),
+            (docxParagraph(run(site) + docxRun("a") + run(box) + docxRun("b") + run(mark("end"))), "[ab]\(link)\n\nBox"),
+            ("<w:tbl><w:tr><w:tc>\(docxParagraph(run(site + words("a") + mark("end"))))</w:tc></w:tr></w:tbl>", "| [a]\(link) |\n| --- |"),
+            (docxParagraph(run(open("HYPERLINK \\l &quot;part&quot;")) + docxRun("Below") + run(mark("end"))), "Below"),
+            (docxParagraph(run(open("HYPERLINK &quot;javascript:x&quot;")) + docxRun("Run") + run(mark("end"))), "Run"),
+            (docxParagraph(run(open("HYPERLINK &quot;https://example.com/\(String(repeating: "a", count: 20_000))&quot;")) + docxRun("Long") + run(mark("end"))), "Long"),
+            (docxParagraph("<w:del>\(run(site) + docxRun("gone") + run(mark("end")))</w:del>" + docxRun("Left")), "Left"),
+        ] {
+            let read = try docxMarkdown(body: body, includesPages: true).replacingOccurrences(of: "<!-- page: 1 -->", with: "")
+            XCTAssertEqual(compact(read).trimmingCharacters(in: .whitespacesAndNewlines), markdown)
+            XCTAssertFalse(try docxMarkdown(body: body).contains("]("), "The text of before pages has no such link")
+        }
+    }
+
     /// Only the text of a Word book in which a link ran together with a word,
     /// a sentence or another link beside it is one that is read again (B344).
     func testATextTellsThatALinkTouchesAWord() {

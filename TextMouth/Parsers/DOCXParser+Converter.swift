@@ -188,12 +188,22 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
 
         // The hyperlink
         var isInHyperlink = false
-        var hyperlinkRelId = ""
+        /// The address of the link being read, nil when the document has none for it.
+        var linkTarget: String?
         /// The label of the link being read.
         var linkLine = StyledLine()
         /// Whether the link touches the word before it: a picture that begins
         /// its label is kept apart from that word.
         var linkTouchesWord = false
+
+        // The fields, which may go on over several paragraphs
+        /// The instruction of each field being read, outermost first; nil
+        /// once what the field shows is being read.
+        var fields: [String?] = []
+        /// How deep the field that is a link stands among them; 0 for none.
+        var linkField = 0
+        /// The address of that field's link, from the first thing it shows on.
+        var fieldLink: String?
 
         /// The drawings being read, outermost first (`w:drawing`, `w:pict`,
         /// `w:object`), whose descriptions are read when they end.
@@ -327,6 +337,8 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         case pageStart(joinsWords: Bool)
         /// A picture in the line, with the words it is read as.
         case picture(String)
+        /// The link that a field is begins, to this address, or ends (nil).
+        case link(String?)
     }
 
     /// The text of a run before a cut inside it.
@@ -556,9 +568,23 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         case "commentReference" where paragraph.isInRun && !runIsUnread:
             if let id = attributes["w:id"] { references.comments.insert(id) }
         case "fldSimple":
-            if let mark = marginFields?.beginSimple(code: attributes["w:instr"]) { appendStyled(mark, []) }
+            if let mark = marginFields?.beginSimple(code: attributes["w:instr"]) {
+                appendStyled(mark, [])
+            } else {
+                paragraph.fields.append(attributes["w:instr"] ?? "")
+                showField()
+            }
         case "fldChar" where paragraph.isInRun:
-            if let mark = marginFields?.character(type: attributes["w:fldCharType"]) { paragraph.runText += mark }
+            let type = attributes["w:fldCharType"]
+            if let mark = marginFields?.character(type: type) {
+                paragraph.runText += mark
+            } else if type == "begin" {
+                paragraph.fields.append("")
+            } else if type == "separate" {
+                showField()
+            } else if type == "end" {
+                endField()
+            }
         case "footnoteRef", "endnoteRef":
             // The note's own number: whatever else its run holds is its mark
             if paragraph.isInRun { paragraph.runSkipsText = true }
@@ -593,18 +619,8 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
             // The same character RTF's `\_` gives
             paragraph.runText += "-"
         case "hyperlink":
-            // The words so far of a link that this one stands in are a link of
-            // their own (cache format 3.0.7 lost them)
-            if keepsLinksApart { endHyperlink() }
-            // A page that began before the link begins before its words, not
-            // inside the label (PG07)
-            startWaitingPage()
-            let touchesWord = paragraph.line.endsWithoutSpace
-            paragraph.linkTouchesWord = !placePendingPage() && touchesWord
-            // Start of a hyperlink -- capture the relationship ID for the URL
-            paragraph.isInHyperlink = true
-            paragraph.hyperlinkRelId = attributes["r:id"] ?? ""
-            paragraph.linkLine = StyledLine()
+            // Start of a hyperlink -- its relationship names the URL
+            beginHyperlink(to: attributes["r:id"].flatMap { relationships[$0] })
         case "tblStyle" where elementStack.suffix(3) == ["tbl", "tblPr", "tblStyle"] && !tables.isEmpty && !readingFlatTable:
             // The innermost table's style, which may hide its text (not the
             // style of a record of a change, which is nested deeper)
@@ -666,6 +682,10 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
             if !string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 producedText = true
             }
+        } else if ignoredDepth == 0, let last = paragraph.fields.indices.last, elementStack.last == "instrText" {
+            // An instruction too long for any address is none
+            paragraph.fields[last]?.append(string)
+            if let instruction = paragraph.fields[last], instruction.utf8.count > DocumentLink.longestAddress { paragraph.fields[last] = nil }
         }
     }
 
@@ -749,7 +769,7 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         case "drawing", "pict", "object":
             endDrawing()
         case "fldSimple":
-            if let mark = marginFields?.end() { appendStyled(mark, []) }
+            if let mark = marginFields?.end() { appendStyled(mark, []) } else { endField() }
         default:
             break
         }
@@ -999,6 +1019,8 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         // A paragraph that holds runs, none of them read, begins no page; one
         // with no run at all still begins its page
         if !(paragraph.hasUnreadRun && !paragraph.hasReadRun) { startWaitingPage() }
+        // A field may go on over several paragraphs, with a link in each
+        endHyperlink()
         writeParagraph()
         writePendingBoxes()
     }
@@ -1308,6 +1330,8 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
                 }
             case .picture(let words):
                 appendPicture(words)
+            case .link(let address):
+                setFieldLink(address)
             }
         }
         appendRunText(paragraph.runText)
@@ -1329,6 +1353,7 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
             }
         }
         guard !text.isEmpty else { return }
+        beginFieldLink()
 
         // A word that touches a picture is not part of its description
         if paragraph.followsPicture {
@@ -1398,6 +1423,7 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     /// that holds nothing else.
     private func appendPicture(_ words: String) {
         paragraph.dropsLeadingWhitespace = false
+        beginFieldLink()
         let isDescribed = !PictureMarkdown.isUnsaid(words)
         // Whether a word is right before it, asked before a page's marker, which may bring the space, stands between.
         let touchesWord = (paragraph.isInHyperlink ? paragraph.linkLine : paragraph.line).endsWithoutSpace
@@ -1448,7 +1474,64 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         }
     }
 
+    // MARK: - Fields
+
+    /// What the innermost field shows begins. Where its instruction names an
+    /// address, that is a link, unless the field stands in such a link. The
+    /// text of before pages has its words alone.
+    private func showField() {
+        guard let last = paragraph.fields.indices.last, let instruction = paragraph.fields[last] else { return }
+        paragraph.fields[last] = nil
+        guard keepsLineBreaks, paragraph.linkField == 0, let address = DocumentLink.address(inField: instruction) else { return }
+        paragraph.linkField = paragraph.fields.count
+        cutLine(at: address)
+    }
+
+    /// The innermost field ends, and with it the link that it is.
+    private func endField() {
+        if paragraph.linkField > 0, paragraph.linkField == paragraph.fields.count {
+            paragraph.linkField = 0
+            cutLine(at: nil)
+        }
+        _ = paragraph.fields.popLast()
+    }
+
+    /// The link of a field begins, to `address`, or ends (nil) where the
+    /// paragraph has been read to: in the run being read, or between two runs.
+    private func cutLine(at address: String?) {
+        if paragraph.isInRun { cutRun(.link(address)) } else { setFieldLink(address) }
+    }
+
+    /// The runs written from here on are a field's link to `address`, or no
+    /// longer are (nil).
+    private func setFieldLink(_ address: String?) {
+        endHyperlink()
+        paragraph.fieldLink = address
+    }
+
+    /// Begins a field's link before the first thing it shows, and again after
+    /// a link inside it, or in the next paragraph.
+    private func beginFieldLink() {
+        if let address = paragraph.fieldLink, !paragraph.isInHyperlink { beginHyperlink(to: address) }
+    }
+
     // MARK: - Hyperlink Processing
+
+    /// A link to `target` begins, or one without an address, whose words alone
+    /// are read.
+    private func beginHyperlink(to target: String?) {
+        // The words so far of a link that this one stands in are a link of
+        // their own (cache format 3.0.7 lost them)
+        if keepsLinksApart { endHyperlink() }
+        // A page that began before the link begins before its words, not
+        // inside the label (PG07)
+        startWaitingPage()
+        let touchesWord = paragraph.line.endsWithoutSpace
+        paragraph.linkTouchesWord = !placePendingPage() && touchesWord
+        paragraph.isInHyperlink = true
+        paragraph.linkTarget = target
+        paragraph.linkLine = StyledLine()
+    }
 
     /// Emit a completed hyperlink as Markdown. The white space at either end
     /// of its words stands outside it (`keepsLinksApart`).
@@ -1465,7 +1548,7 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         guard start < end else { return }
 
         let text = String(label[start..<end])
-        if let target = relationships[paragraph.hyperlinkRelId], !target.isEmpty {
+        if let target = paragraph.linkTarget, !target.isEmpty {
             // Escape parentheses in URLs to avoid breaking markdown link syntax
             var escapedTarget = target
                 .replacingOccurrences(of: "(", with: "%28")
