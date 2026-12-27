@@ -15,6 +15,7 @@ A double dash in American braille keeps all four cells, as in "d——d".
 Each letter of a range such as "A–Z." has a sign of its own in American braille.
 Older exports can read "A—As." there, so export the book again from print to tell them apart.
 After a dash, American braille now tells the two letters "ch" from the word "child".
+Before a dash it spells out "his" and "was", whose shorter signs there would read as quotation marks.
 In capitals, "AS'LL" and "MORE'S" keep their words as they do in lowercase.
 In British braille three typed hyphens make one dash, so "them---eh" comes back without an extra "com".
 The dash in "his --there" keeps its two cells even with a space on only one side.

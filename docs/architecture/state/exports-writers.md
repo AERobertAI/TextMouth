@@ -231,6 +231,7 @@ UEB's have cures of their own for "ing" and the closing single quotation mark (`
   A word drawn out, "so-o-o", is written in its letters too (B324).
 - A double dash in American braille keeps all four cells, as in "d——d" and "d----d" (EBAE I §5b, §6).
   `settle_print` writes three typed hyphens as a short dash in British braille so the third cannot read as "com".
+  When the American table drops a space that stood before a dash, `put_word` spells out "his" or "was" beside it (EBAE XIII §39).
   In "his --there" the British table writes the second hyphen twice, once with "his" and once at the hyphen.
   `put_word` keeps only the second copy.
 - The pound sign in American braille: liblouis writes the number sign for it.

@@ -916,6 +916,14 @@ final class BrailleExportSignsTests: XCTestCase {
         XCTAssertEqual(try written(["----shire"], contracted), ["----%IRE"])
     }
 
+    /// Even with an extra space, "His" takes its letters beside
+    /// a dash (EBAE XIII §39). The word sign would open a quote.
+    func testHisBeforeADashWithAnExtraBlank() throws {
+        try assertWrites([
+            ("His --  there", ",HIS-- \"!"), ("his —  it", "HIS-- X"), ("was --  he", "WAS-- HE"),
+        ], contracted, readsAs: ["His --  there", "his --  it", "was --  he"])
+    }
+
     /// A typed dash of three hyphens lost its last cell to "com" in
     /// "them---eh". British 4.3.6 and 8.4.20 distinguish the two dashes.
     func testBritishTypedDashDoesNotBeginTheNextWord() throws {

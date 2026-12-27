@@ -6352,6 +6352,14 @@ put_word(const table_emphasis *emphasis, const widechar *print, int count, const
 		if (sign < 0 && word.start < word.end && t->chars[word.start] == CELL_56) word.start++;
 		if (!put_word_beside_apostrophe(rules, print, count, t, word, capitals, out))
 			put_capitals(print, t, word, capitals, signed_letter, out);
+		/* The table may drop a blank after writing the word sign,
+		   "His --  there". Beside the dash that sign is a quotation
+		   mark. Spell out the word (EBAE XIII §39). */
+		if (rules == RULES_AMERICAN && out->count > 0 && is_one_of(out->cells[out->count - 1], "80") &&
+				begins_with(t->chars, word.end, t->length, "--") && is_listed(print, word.i, word.next, " his was ")) {
+			out->count--;
+			put_spelled_word(print, word.i, word.next, out);
+		}
 		/* A whole ⠡ after a dash reads "child" (EBAE XI §36).
 		   Write the letters of "ch" there as liblouis does alone.
 		   "Ch." keeps its contraction (the manual, 13.2c). */
