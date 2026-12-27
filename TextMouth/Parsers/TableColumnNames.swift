@@ -53,7 +53,10 @@ package struct TableColumnNames: Sendable {
         let width = rows.joined().lazy.map(\.columns.upperBound).max() ?? 0
         var headers = Array(repeating: [HeaderCell](), count: rows.count > Self.maximumRows ? 0 : width)
         for cell in rows.joined() where !headers.isEmpty && cell.columns.count < width {
-            let words = cell.words.whitespaceCollapsed
+            // Cut where it is too long to be said, or every wide cell of the
+            // table would pay for a long text over its columns.
+            let scalars = cell.words.whitespaceCollapsed.unicodeScalars.prefix(Self.maximumLength + 1)
+            let words = String(String.UnicodeScalarView(scalars))
             guard !words.isEmpty else { continue }
             for column in cell.columns where headers[column].last?.words != words {
                 headers[column].append(HeaderCell(words, over: cell.columns))
@@ -108,6 +111,8 @@ package struct TableGrid {
     private var column = 0
     /// For each column, the first row that no cell from above reaches down to.
     private var free: [Int] = []
+    /// The first row that no cell from above reaches down to in any column.
+    private var end = 0
 
     /// A grid before its first row.
     package init() {}
@@ -119,7 +124,11 @@ package struct TableGrid {
     }
 
     /// Ends a group of rows, which no cell reaches out of.
-    package mutating func endGroup() { free = [] }
+    package mutating func endGroup() { (free, end) = ([], 0) }
+
+    /// Whether a cell of a row above reaches down into this row; asked before
+    /// the row's own cells are placed.
+    package var isReachedFromAbove: Bool { end > row }
 
     /// The columns of the row's next cell, which spans `columns` columns, and
     /// `rows` rows from this one on: 0 rows, as in HTML, for the rest of the
@@ -127,14 +136,15 @@ package struct TableGrid {
     package mutating func place(columns: Int = 1, rows: Int = 1) -> Range<Int> {
         while column < free.count, free[column] > row { column += 1 }
         // Held to the limit before it is added, since a file may claim any number.
-        let end = min(column + min(max(columns, 1), Self.maximumColumns), Self.maximumColumns)
-        let place = min(column, end)..<end
+        let after = min(column + min(max(columns, 1), Self.maximumColumns), Self.maximumColumns)
+        let place = min(column, after)..<after
         if rows != 1 {
-            if free.count < end { free += Array(repeating: 0, count: end - free.count) }
+            if free.count < after { free += Array(repeating: 0, count: after - free.count) }
             let next = rows < 1 ? Int.max : row + min(rows, Int.max - row)
             for covered in place { free[covered] = max(free[covered], next) }
+            end = max(end, next)
         }
-        column = end
+        column = after
         return place
     }
 }

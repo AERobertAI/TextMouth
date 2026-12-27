@@ -262,6 +262,9 @@ private struct PlainTextExtractor {
     /// The names that the header row of the Markdown file's table being read
     /// gives its columns; nil in every other table.
     private var headerNames: TableColumnNames?
+    /// How many bytes such names may still take in this text: a crafted table
+    /// of empty cells could otherwise read as hundreds of times its size.
+    private var roomForNames = DocumentByteLimit.standard
     /// The cells of that header row while it is read; nil at any other time.
     private var header: [TableColumnNames.HeaderCell]?
     /// The column of the row's next cell in such a table.
@@ -685,7 +688,10 @@ private struct PlainTextExtractor {
         // covers is empty, so it says nothing.
         let columns = column..<column + max(1, cell.tableCellSpan.columns)
         column += 1
-        pendingName = headerNames?.label(over: columns) ?? ""
+        if let name = headerNames?.label(over: columns), name.utf8.count <= roomForNames {
+            pendingName = name
+            roomForNames -= Int64(name.utf8.count)
+        }
         cellWordsStart = nil
         descend(into: cell)
         // A header cell without words names nothing, but its column is one of the table's.

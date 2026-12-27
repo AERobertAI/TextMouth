@@ -16,8 +16,11 @@ package final class TableExtraction: Sendable {
     /// Only mark a file whose converter encountered a table or whose source
     /// can hold a Markdown table. Keep every other cache byte for byte.
     private let flattened = OSAllocatedUnfairLock(initialState: false)
-    /// Whether a spreadsheet's cells follow their columns' names.
-    private let namesColumns: Bool
+    /// Whether a table's cells follow their columns' names: a spreadsheet's
+    /// (FR58), and any other's whose file declares a header (FR25).
+    let namesColumns: Bool
+    /// How many bytes the names in the text's tables may still take.
+    private let roomForNames = OSAllocatedUnfairLock(initialState: DocumentByteLimit.current)
     /// The rows of the spreadsheet read so far, kept only for a book whose
     /// places are to be carried from one reading to the other; nil otherwise.
     private let rows: OSAllocatedUnfairLock<[SheetRow]>?
@@ -49,6 +52,20 @@ package final class TableExtraction: Sendable {
     /// - Throws: `TableCellMap.Refusal.rowMissing` when a row is not in the text.
     package func tableCells(in content: DocumentContent) throws -> TableCellMap? {
         try sheetRows.map { try TableCellMap(of: $0, in: content, namesColumns: namesColumns) }
+    }
+
+    /// Whether the names of one more table fit in the text, `labels` being
+    /// what is said before each of its cells that has one. All of a text's
+    /// names, with their marks, take no more room than a document may, or a
+    /// crafted table could ask for hundreds of times its own size. A table
+    /// whose names don't fit is read without them.
+    func takesNames(_ labels: some Sequence<String>) -> Bool {
+        let length = labels.reduce(Int64(0)) { $0 + Int64($1.utf8.count + ColumnNameMark.usualLength) }
+        return roomForNames.withLock { room in
+            guard length <= room else { return false }
+            room -= length
+            return true
+        }
     }
 
     /// Remember the rule even if conversion removes every trace of the table.
@@ -299,13 +316,18 @@ package struct TableRowMarkdown {
     /// Joins `cell`, the Markdown one cell of the row was written as on its
     /// own, to `row`, the Markdown being written.
     /// - Parameters:
+    ///   - label: What the row says before the words of the cell, its column's
+    ///     name (FR25), if it has one. A cell without words says none, nor
+    ///     does one that stands apart, whose blocks a name can't lead into.
     ///   - readsWords: Whether the cell's reading holds any words, as far as
     ///     the caller knows: a cell whose Markdown is only marks, such as a
     ///     picture's with no description, reads as none. The cell holds
     ///     words when this is true and its Markdown after its leading markers
     ///     holds anything but whitespace.
     ///   - standsApart: Whether the cell holds a block needing lines of its own.
-    package mutating func append(_ cell: String, readsWords: Bool = true, standsApart: Bool, to row: inout String) {
+    package mutating func append(
+        _ cell: String, label: String = "", readsWords: Bool = true, standsApart: Bool, to row: inout String
+    ) {
         // The space between two cells of the source comes here as nothing.
         guard standsApart || !cell.isEmpty else { return }
         let (markers, words) = Self.leadingMarkers(of: cell)
@@ -330,11 +352,17 @@ package struct TableRowMarkdown {
         }
         // Words already on the row's line are an earlier cell's.
         var ownWords = words
+        // What stands before the first cell's words and reads as nothing, as a
+        // picture above its caption does: the name goes after it.
+        var opening = ""
         if let last = row.unicodeScalars.last, last != "\n" {
             row += SheetBookWriter.cellSeparator
             let start = Self.splittingSilentStart(of: words)
             waiting += start.silent
             ownWords = start.words
+        } else if !label.isEmpty {
+            ownWords = Self.splittingSilentStart(of: words).words
+            opening = String(decoding: words.utf8.dropLast(ownWords.utf8.count), as: UTF8.self)
         }
         // The markers belong to these words; the pictures wait on.
         for silent in waiting {
@@ -345,7 +373,7 @@ package struct TableRowMarkdown {
             }
         }
         let (text, silent) = Self.splittingSilentEnd(of: ownWords)
-        row += text
+        row += opening + ColumnNameMark.said(label) + text
         waiting = silent
     }
 

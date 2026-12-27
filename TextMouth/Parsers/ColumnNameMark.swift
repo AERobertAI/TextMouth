@@ -24,6 +24,8 @@ package enum ColumnNameMark: Equatable, Sendable {
     private static let nameOpening = opening + ": "
     private static let endOpening = opening + " name ends: " // l10n: no (Markdown marker syntax)
     private static let closing = MarkdownPageMarker.suffix
+    /// About how many bytes a mark takes beside the name it goes with.
+    static let usualLength = 36
 
     /// The mark as content.md holds it.
     package var markdown: String {
@@ -54,6 +56,12 @@ package enum ColumnNameMark: Equatable, Sendable {
         } else {
             return nil
         }
+    }
+
+    /// `label`, what a row says before a cell (`TableColumnNames`), as the
+    /// row's own words and the mark after them; empty for none.
+    package static func said(_ label: String) -> String {
+        label.isEmpty ? "" : MarkdownLiteral.escaped(label) + Self.end(length: label.utf16Length).markdown
     }
 
     /// Whether `markdown` holds a mark. A book's own words can't spell one
