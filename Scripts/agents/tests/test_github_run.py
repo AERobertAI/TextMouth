@@ -535,8 +535,11 @@ class CollectingARecordedRunTests(RemoteTestCase):
     def send(self, request=None, attempt="t1"):
         """Send the given request with a persistent record and fresh download folder."""
         request = {**REQUEST, **(request or {})}
-        return github_run.run_remotely(self.repo, self.head, request, self.folder / f"results-{attempt}", "Test build: t",
-                                       progress=lambda text: None, pending=self.pending, limit_minutes=10)
+        # Ten minutes of lost contact can pass in one real second. Give Git the sender's clock
+        # so an identical request after the outage gets a different commit even on a fast run.
+        with mock.patch.dict(os.environ, GIT_COMMITTER_DATE=f"@{int(self.now)} +0000"):
+            return github_run.run_remotely(self.repo, self.head, request, self.folder / f"results-{attempt}", "Test build: t",
+                                           progress=lambda text: None, pending=self.pending, limit_minutes=10)
 
     def lose_the_connection_for_good(self):
         """A first send whose watch ends at the limit with the connection lost; returns the commit it pushed."""
@@ -638,17 +641,25 @@ class CollectingARecordedRunTests(RemoteTestCase):
         self.assertNotEqual(result["commit"], commit)
         self.assertEqual(self.pushed_refs(), {"refs/heads/TestBuild": result["commit"]})
 
-    def test_a_record_whose_run_was_cancelled_or_whose_commit_is_not_the_runs_is_ignored(self):
+    def assert_replaced(self, commit, view):
+        """A run with no usable verdict must leave a new commit on the remote and return its result."""
+        self.gh_state({"list": [[STARTED]], "view": [view, self.DONE],
+                       "download": [results(PASSING_SUMMARY, PASSING_LOG)]})
+        result = self.send(attempt="t2")
+        self.assertNotEqual(result["commit"], commit)
+        self.assertNotIn("collected", result)
+        self.assertEqual(result["conclusion"], "success")
+        self.assertEqual(self.pushed_refs(), {"refs/heads/TestBuild": result["commit"]})
+
+    def test_a_cancelled_run_is_replaced(self):
+        """Keep the same tree, request and message. Only cancellation rules out this run."""
         commit = self.lose_the_connection_for_good()
-        for view in ({**self.DONE, "conclusion": "cancelled", "headSha": commit},
-                     {**self.DONE, "headSha": "0" * 40}):
-            self.gh_state({"list": [[STARTED]], "view": [view, self.DONE],
-                           "download": [results(PASSING_SUMMARY, PASSING_LOG)]})
-            result = self.send(attempt="t3")
-            self.assertNotEqual(result["commit"], commit, view)
-            # The record now holds the new run; put the old one back for the next round.
-            github_run.write_record(self.pending, {"run_id": 7001, "url": "u", "commit": commit,
-                                                   **github_run.request_key(self.repo, self.head, {**REQUEST})})
+        self.assert_replaced(commit, {**self.DONE, "conclusion": "cancelled", "headSha": commit})
+
+    def test_a_run_of_another_commit_is_replaced(self):
+        """Use a fresh remote so a previous replacement cannot satisfy the check for a new push."""
+        commit = self.lose_the_connection_for_good()
+        self.assert_replaced(commit, {**self.DONE, "headSha": "0" * 40})
 
     def test_a_damaged_record_is_ignored_outside_the_strict_list_check(self):
         self.pending.write_text("not json {")
