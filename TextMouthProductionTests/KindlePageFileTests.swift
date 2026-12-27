@@ -67,7 +67,7 @@ final class KindlePageFileTests: XCTestCase {
     /// The words of `chapter` from the place where its page `index` begins: a page's offset counts
     /// UTF-16 units, which a Character of Thai, or one with a combining mark, holds several of.
     private func words(from index: Int, of chapter: Chapter) -> String {
-        guard index < chapter.pages.count else { return "" }
+        guard chapter.pages.indices.contains(index) else { return "" }
         return String(decoding: Array(chapter.text.utf16.dropFirst(chapter.pages[index].characterOffset)), as: UTF16.self)
     }
 
@@ -137,13 +137,19 @@ final class KindlePageFileTests: XCTestCase {
         XCTAssertNil(KindlePageFile(bytes: Self.pageFile(pageMap: "(1,a,1)", positions: [10, 20], bits: 24)))
         XCTAssertNil(KindlePageFile(bytes: Self.pageFile(pageMap: "(1,a,1)", positions: [20, 10])))
         // Page maps that do not read.
-        // A first number that would overflow as the pages count on from it, or is below 0.
-        for map in ["(0,a,1)", "(2,a,1),(1,a,1)", "(1,x,1)", "(1,a,one)", "(1,a)", "(1,a,1",
-                    "(1,a,9223372036854775807)", "(1,r,-1)"] {
+        for map in ["(0,a,1)", "(2,a,1),(1,a,1)", "(1,x,1)", "(1,a,one)", "(1,a)", "(1,a,1", "(1,r,-1)"] {
             XCTAssertNil(KindlePageFile(bytes: Self.pageFile(pageMap: map, positions: [10, 20])), map)
         }
         // A content header that is not a JSON object.
         XCTAssertNil(KindlePageFile(bytes: Self.replacing(12..<13, in: good, with: [UInt8(ascii: "[")])))
+    }
+
+    /// Counting a second page from Int.max used to overflow. A regression
+    /// here must never take down a test host on a listener's Mac.
+    func testPageNumbersCannotOverflowAsTheMapCountsOn() throws {
+        try TestMachine.skipUnlessGitHubRunner("Adding one page to Int.max could trap the host")
+        let bytes = Self.pageFile(pageMap: "(1,a,9223372036854775807)", positions: [10, 20])
+        XCTAssertNil(KindlePageFile(bytes: bytes))
     }
 
     func testThePageFileBesideABookIsFoundByItsNameInEitherCase() throws {
