@@ -125,6 +125,7 @@ The listener counts as out of the text then (`isLeavingText`), so Control-Tab ag
 [Out of Plain Text](#out-of-plain-text-to-play) the same holds, until VoiceOver lands or the arrival ends (`isInside`).
 
 VoiceOver hears only of a keyboard that moves, so where the control has it already, the window takes it for one turn of the main queue.
+A slider doesn't say that it has the keyboard, so for a view its window is asked too (`hasKeyboard`): VoiceOver said an audiobook's speed in Book Settings after 0.9 seconds then (15 of 16; once after 2.5), and after 2.4 seconds without (58 of 58).
 A key in that turn gives the control the keyboard first, and what it does there stands.
 A field that is typed in keeps the keyboard, or its text would be selected, and is asked for.
 A LongList keeps it, since it tells of its rows itself: after a Delete VoiceOver was on the next bookmark after 0.33 seconds without that turn and 0.43 with it, 20 of 20 in both (`final-keys` and `final-lead-long`).
