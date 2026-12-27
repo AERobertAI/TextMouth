@@ -30,7 +30,7 @@ final class LanguagePickerUITests: TextMouthUITestCase {
     /// Start Settings at Interface Language in the test sandbox. Keep the normal search as a fallback
     /// if the form hasn't laid out that row when it first receives the scroll request.
     private func openSettingsAtTheLanguageRow() throws -> XCUIApplication {
-        let app = try launch(sendingBookAt: nil, environment: ["TEXTMOUTH_UI_LANGUAGE_PICKER": "1"])
+        let app = try launch(sendingBookAt: nil, settingsAt: .interfaceLanguage)
         tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
         return app
     }

@@ -21,13 +21,15 @@ enum ScanQuestionScreen {
 extension TextMouthUITestCase {
     /// Launches the app with a scan of two pages that an older TextMouth read,
     /// and returns it with the question its reader asks.
-    func openScan() throws -> (app: XCUIApplication, question: XCUIElement) {
+    func openScan(settingsAt section: SettingsSection? = nil) throws -> (app: XCUIApplication, question: XCUIElement) {
         let page = CGRect(x: 0, y: 0, width: 300, height: 400)
         let scan = UIGraphicsPDFRenderer(bounds: page).pdfData { context in
             for _ in 1...2 { context.beginPage() }
         }
         let path = try writeFileToSend(named: "Harbour Notice.pdf", data: scan)
-        let app = try launch(sendingBookAt: path, environment: ["TEXTMOUTH_UI_SCAN": ScanQuestionScreen.words])
+        let app = try launch(
+            sendingBookAt: path, environment: ["TEXTMOUTH_UI_SCAN": ScanQuestionScreen.words], settingsAt: section
+        )
         let question = app.alerts[ScanQuestionScreen.readAgain]
         XCTAssertTrue(question.appears(within: Self.patience), "The scan's reader asked nothing:\n\(app.debugDescription)")
         return (app, question)
@@ -89,7 +91,7 @@ final class ScanQuestionUITests: TextMouthUITestCase {
     /// Redo Text Extraction asks the same in Settings as it ends, and Change
     /// Nothing leaves the listener there.
     func testRedoTextExtractionAsksAboutPoorerPages() throws {
-        let (app, question) = try openScan()
+        let (app, question) = try openScan(settingsAt: .storage)
         press(ScanQuestionScreen.leave, in: question, of: app)
         tap(app.navigationBars.buttons.element(boundBy: 0), until: app.navigationBars["Library"], in: app, what: "Back")
         openSettings(in: app)

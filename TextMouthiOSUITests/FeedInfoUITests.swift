@@ -16,6 +16,9 @@ import XCTest
 /// and plays nothing. None opens the system's file picker, which belongs to
 /// another process.
 final class FeedInfoUITests: TextMouthUITestCase {
+    /// Read settled details, choices and commands. Keep motion for both ways to move an episode out of a feed.
+    override class var showsAnimations: Bool { false }
+
     // MARK: - What Feed Info Says
 
     /// The folder row's label, which also titles the list of folders it opens.
@@ -240,7 +243,7 @@ final class FeedInfoUITests: TextMouthUITestCase {
     /// (`PhoneFeedFocusTests` has the rule). Types the feed's address, so it runs only where nobody listens.
     func testMoveToLibraryMovesADownloadedEpisodeAndItsRowSaysInLibrary() throws {
         try requireSound("Typing the feed's address")
-        let app = try launchWithTheStandInFeed()
+        let app = try launchWithTheStandInFeed(environment: Self.withAnimations)
 
         // Its row, a downloaded book's now, offers the command, as a person holding the row down finds it.
         try downloadTheNewestEpisode(in: app).press(forDuration: 1.5)
@@ -269,7 +272,7 @@ final class FeedInfoUITests: TextMouthUITestCase {
     /// A successful move keeps this paused reader open and removes the command.
     func testMoveFromBookActionsLeavesTheEpisodeOpenAsALibraryBook() throws {
         try requireSound("Typing the feed's address")
-        let app = try launchWithTheStandInFeed()
+        let app = try launchWithTheStandInFeed(environment: Self.withAnimations)
         _ = try openTheNewestEpisode(in: app)
         let heading = "Move “\(StandInFeed.newestEpisode)” to Library"
         let sheet = try openReaderSheet("Move to Library…", titled: heading, waitingFor: "Move", in: app)
@@ -338,7 +341,7 @@ final class FeedInfoUITests: TextMouthUITestCase {
     /// Download on cellular. With no feed, Refresh All Feeds Now is dimmed, and Export OPML… opens no exporter: an
     /// alert says there are no subscriptions to export, and OK closes it. Nothing is typed, and nothing sounds.
     func testSettingsFeedsSectionEndsWithTheCommandsOnEveryFeed() throws {
-        let app = try launch(sendingTheBook: false)
+        let app = try launch(sendingBookAt: nil, settingsAt: .feeds)
         tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
         let refresh = app.buttons["Refresh All Feeds Now"]
         let export = app.buttons["Export OPML…"]

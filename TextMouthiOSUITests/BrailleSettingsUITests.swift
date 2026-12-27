@@ -9,6 +9,9 @@ import XCTest
 /// sound: no book is sent, nothing is played or typed.
 @MainActor
 final class BrailleSettingsUITests: TextMouthUITestCase {
+    /// These checks read the table choices and the resulting settings once the list has settled.
+    override class var showsAnimations: Bool { false }
+
     /// The row's label, and the title of its list.
     private static let row = "Braille code"
     /// The default table's words, which are the row's value and the label of its choice until another is chosen.
@@ -19,7 +22,9 @@ final class BrailleSettingsUITests: TextMouthUITestCase {
     /// Opens Settings from the library and scrolls to the Braille code row, which waits among the later sections.
     /// A test that `onlyReads` may take the app from the test before it.
     private func openSettingsAtTheBrailleRow(onlyReads: Bool) throws -> XCUIApplication {
-        let app = try onlyReads ? appToRead(on: .emptyLibrary) : launch(sendingTheBook: false)
+        let app = try onlyReads
+            ? appToRead(on: .emptyLibrary, settingsAt: .braille)
+            : launch(sendingBookAt: nil, settingsAt: .braille)
         try scrollToTheBrailleRow(afterOpeningSettingsIn: app)
         return app
     }

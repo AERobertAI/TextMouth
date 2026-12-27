@@ -85,7 +85,7 @@ final class NewFromTextUITests: TextMouthUITestCase {
     /// goes in, Paste from Clipboard, the text area, and Add to Library, dimmed while there is no text. It passes the
     /// audit, and Cancel returns to the Library with no book made.
     func testTheScreenHasTheMacsFieldsInTheMacsOrder() throws {
-        let app = try launch(sendingTheBook: false)
+        let app = try launch(sendingBookAt: nil, environment: Self.withoutAnimations)
         openNewFromText(in: app)
 
         let elements = try elementsOfSheet(titled: Self.screenTitle, in: app)
