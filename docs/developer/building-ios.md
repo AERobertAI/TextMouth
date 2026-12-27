@@ -185,10 +185,10 @@ The user's limits are the same for both apps: 30 MB, and 40 MB a strict one (see
   A device build that fails or runs late says `Size: not measured` and changes nothing else.
   Its executable, link map, and whole log go to the run's artifact `size-files`, kept three days ([The Mac app's size on GitHub](building-release.md#the-mac-apps-size-on-github)).
   It checks the toolchain stamp as the Simulator build does, and any failure but the time limit runs once more from an empty device folder, on a runner only, since emptying the module caches alone left the build database claiming modules that were gone.
-- The device build takes `-Osize` and the settings of `Scripts/size_settings.py`'s profile `auto` (see [The Release size settings](building-release.md#the-release-size-settings)): `app-size.py` passes `size_settings.settings()` to `xcodebuild`.
-  That is every setting for the GitHub size job and the light ones on a Mac.
-  A Simulator build, and the tests, do not.
-  `make ios-size` measures the result.
+- The device build takes `-Osize` and defaults to the [Release size settings](building-release.md#the-release-size-settings) of the full profile on GitHub and the light profile on a Mac.
+  `make ios-size SIZE_PROFILE=full` also selects the full profile on a Mac.
+  The size lines name the profile the tool passed to `xcodebuild`.
+  The Simulator build and the tests omit the size settings.
 - `make check` builds the iPhone app for a device too and holds it to 30 MB (a warning) and 40 MB (a failure), even under `--without-tests` (see [Building TextMouth](building.md)).
   `app-size.py` reads the limits from `Scripts/check.sh`, and its default derived-data folder, `build/ios-size-DerivedData`, is absolute.
   Only a GitHub runner skips the step, with a line saying so.

@@ -263,8 +263,10 @@ It is no Swift warning: the hosted step counts those warnings by test class and 
 A test waits for its own thread at its priority (`startOnMainSizedStack`) or by asking (`eventually`), never on a semaphore a lower-priority thread signals (B39).
 The rule is one module's, `Scripts/agents/swift_warnings.py`, which the standalone suite and the GitHub runner read their logs with too, and by which `Scripts/test/run-area.py` lists a run's warnings, failing nothing.
 
-It also reports the size of the Release app it built, build/TextMouth.app, the app `make install` copies, counted as Finder counts it (the sizes of its files, a megabyte being a million bytes), as in "build/TextMouth.app is 17.9 MB (17,888,466 bytes), within the 30 MB limit".
-It warns, without failing, above 30 MB and fails above 40 MB, limits set once, as APP_SIZE_WARNING_MB and APP_SIZE_LIMIT_MB in Scripts/check.sh, which `app-size.py` reads for the iPhone app too ([the gate's step](#the-iphone-app-in-the-gate)).
+It reports the profile and size of `build/TextMouth.app`, counting the sizes of its files as Finder does, a megabyte being a million bytes.
+The default on a Mac is light for the gate and full for `make install`.
+Use [`make check CHECK_ARGS=--compare-sizes`](building-release.md#comparing-sizes) to build and measure both.
+Each profile warns above 30 MB and fails above 40 MB, the limits in `Scripts/check.sh` that `app-size.py` reads for [the iPhone app](#the-iphone-app-in-the-gate) too.
 It fails when either app ships a table of Apple's, or a `.lproj` folder without its `InfoPlist.strings` ([what the apps ship](localization.md#what-the-apps-ship)).
 It fails when either app does not hold exactly one BrailleTables.pack in its resources, within BRAILLE_PACK_LIMIT_BYTES (the iPhone's) or MAC_BRAILLE_PACK_LIMIT_BYTES (the Mac's), or holds a raw liblouis table.
 A raw table is a `liblouis/tables` folder, or a `.ctb`, `.cti`, `.utb`, `.uti`, `.tbl`, `.dis`, or `.dic` file anywhere (`require_braille_pack` in Scripts/check.sh; see [Braille table pack](../architecture/state/braille-table-pack.md#building-the-pack)).

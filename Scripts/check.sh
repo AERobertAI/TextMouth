@@ -14,7 +14,7 @@
 #   3. builds the Release app from scratch (make build SIGN_APP=:, so the app
 #      keeps Xcode's ad hoc signature and the gate never asks for the keychain)
 #      and requires that the build reports no Swift warning, and that the app it packages,
-#      build/TextMouth.app, which `make install` copies, is no larger than
+#      build/TextMouth.app, is no larger than
 #      APP_SIZE_LIMIT_MB megabytes, a limit this script sets once. It warns,
 #      without failing, when the app is larger than APP_SIZE_WARNING_MB, and
 #      reports the app's size either way, so growth is noticed long before
@@ -29,8 +29,8 @@
 #      it (FR39; Scripts/l10n/pack.py); the gate reports its size. Each app must
 #      likewise hold exactly one braille-table pack, BrailleTables.pack, in its resources
 #      folder (the build phase "Pack braille tables", Scripts/packs/braille_tables.py, FR40),
-#      within its limit, and no liblouis/tables folder of raw tables. Still in step 3, a
-#      plain run (not --without-tests) then builds the iPhone app for a device
+#      within its limit, and no liblouis/tables folder of raw tables. Still in step 3,
+#      a local run then builds the iPhone app for a device
 #      (Scripts/ios/app-size.py build) and holds it to the same two limits: a
 #      warning above APP_SIZE_WARNING_MB and a failure above APP_SIZE_LIMIT_MB,
 #      by the sum of its files' sizes. The build takes about 8 minutes the
@@ -75,7 +75,11 @@
 # TextMouthTests/.build), keeping the package checkouts step 2 verified, so
 # every source compiles in the gate's own run, on this Mac as on CI.
 #
-# Usage: Scripts/check.sh [--dry-run] [--help]
+# Usage: Scripts/check.sh [--dry-run] [--without-tests] [--compare-sizes] [--help]
+#
+#   --compare-sizes  Check both light and full builds against the same limits.
+#              This costs a second Release build and several GB to link the
+#              full one. SIZE_PROFILE selects the build to leave in place.
 #
 #   --dry-run  Print the build commands instead of running them. The pin
 #              comparison still reads the real files, so a dry run checks the
@@ -209,6 +213,7 @@ readonly JQ_PIN_DEFINITIONS='
 
 dry_run=0            # 1 when --dry-run was given
 without_tests=0      # 1 when --without-tests was given
+compare_sizes=0      # 1 when --compare-sizes was given
 simulate_failure=""  # step a dry run should fail, from TEXTMOUTH_CHECK_SIMULATE_FAILURE
 simulate_resolved="" # file a dry run treats as the resolution's Package.resolved
 step_number=0        # number of the step in progress, for failure reports
@@ -217,7 +222,8 @@ step_started=0       # value of $SECONDS when the step in progress began
 catalog_pid=""       # process of the String Catalog's check while it runs beside the steps, else empty
 catalog_title=""     # title of the step that check belongs to, for its failure report
 catalog_started=0    # value of $SECONDS when that check began
-size_profile=""      # size settings' profile (light or full), from Scripts/size_settings.py --which
+mac_size=""          # latest Mac and iPhone bundle sizes for --compare-sizes
+iphone_size=""
 
 # say <text>: prints one line of the gate's report.
 say() {
@@ -295,6 +301,7 @@ parse_arguments() {
     case $argument in
       --dry-run) dry_run=1 ;;
       --without-tests) without_tests=1; STEP_COUNT=3 ;;
+      --compare-sizes) compare_sizes=1 ;;
       -h|--help) usage; exit 0 ;;
       *) setup_error "unknown argument: $argument (see $0 --help)" ;;
     esac
@@ -592,15 +599,16 @@ require_app_within_size_limit() {
   if ! bytes=$(app_size "$RELEASE_APP") || [[ ! $bytes =~ ^[0-9]+$ ]]; then
     fail "step $step_number of $STEP_COUNT ($step_title): cannot measure the size of $RELEASE_APP"
   fi
+  mac_size=$(describe_size "$bytes")
   if (( bytes > limit )); then
     detail "the limits are APP_SIZE_WARNING_MB and APP_SIZE_LIMIT_MB in Scripts/check.sh; find what grew before raising them"
-    fail "step $step_number of $STEP_COUNT ($step_title): $app_label is $(describe_size "$bytes"), more than the $APP_SIZE_LIMIT_MB MB strict limit"
+    fail "step $step_number of $STEP_COUNT ($step_title): $app_label is $mac_size, more than the $APP_SIZE_LIMIT_MB MB strict limit"
   fi
   if (( bytes > warning )); then
-    detail "WARNING: $app_label is $(describe_size "$bytes"), more than the $APP_SIZE_WARNING_MB MB limit; the gate fails above $APP_SIZE_LIMIT_MB MB"
+    detail "WARNING: $app_label is $mac_size, more than the $APP_SIZE_WARNING_MB MB limit; the gate fails above $APP_SIZE_LIMIT_MB MB"
     return 0
   fi
-  detail "$app_label is $(describe_size "$bytes"), within the $APP_SIZE_WARNING_MB MB limit"
+  detail "$app_label is $mac_size, within the $APP_SIZE_WARNING_MB MB limit"
 }
 
 # require_app_free_of_mac_paths: fails the gate when a file of the Release app
@@ -726,7 +734,7 @@ require_braille_pack() {
   detail "$app holds no raw liblouis tables"
 }
 
-# require_ios_app_within_size_limit: builds the iPhone app for a device and
+# require_ios_app_within_size_limit <log name>: builds the iPhone app for a device and
 # measures it with Scripts/ios/app-size.py, which counts the app's size as
 # app_size does and has the same two limits (its own tests check that they
 # match APP_SIZE_WARNING_MB and APP_SIZE_LIMIT_MB). Reports the app, its IPA,
@@ -736,32 +744,35 @@ require_braille_pack() {
 # directly, not through run_locked.py: this gate's caller already holds the
 # heavy-work lock, which a second wait for it would never get.
 require_ios_app_within_size_limit() {
-  local status=0 headlines app_line ios_label="the iPhone app ($size_profile build)"
-  run_step ios-size python3 -I -B "$IOS_SIZE_TOOL" build --summary --check || status=$?
+  local name=$1 status=0 headlines app_line ios_label="the iPhone app ($size_profile build)"
+  run_step "$name" python3 -I -B "$IOS_SIZE_TOOL" build --summary --check --profile "$size_profile" || status=$?
   if (( dry_run )); then
     if (( status != 0 )); then
-      step_failed ios-size "$status"
+      step_failed "$name" "$status"
     fi
     detail "would require $ios_label to be no larger than $APP_SIZE_LIMIT_MB MB, and warn above $APP_SIZE_WARNING_MB MB"
     return 0
   fi
   # The headline lines of the tool's summary: the app, the IPA, the download.
-  headlines=$(sed -n -E 's/^Size: //p' "$LOG_DIR/ios-size.log")
+  headlines=$(sed -n -E 's/^Size: //p' "$LOG_DIR/$name.log")
   # The app's own headline: the IPA and download lines follow it, and only the app is held to the limits.
-  app_line=$(grep -m 1 -E '^iPhone app( \((light|full) build\))?: ' <<<"$headlines")
+  app_line=$(grep -m 1 "^iPhone app ($size_profile build): " <<<"$headlines")
   # Exit status 3 says the app is over the strict limit; so does its headline, a second guard.
   if (( status == 3 )) || grep -q -F -e "over the strict" <<<"$app_line"; then
     detail_lines "" "$headlines"
-    detail "the limits are APP_SIZE_WARNING_MB and APP_SIZE_LIMIT_MB in Scripts/check.sh; the biggest files and libraries are in $LOG_DIR/ios-size.log"
+    detail "the limits are APP_SIZE_WARNING_MB and APP_SIZE_LIMIT_MB in Scripts/check.sh; the biggest files and libraries are in $LOG_DIR/$name.log"
     fail "step $step_number of $STEP_COUNT ($step_title): $ios_label is more than the $APP_SIZE_LIMIT_MB MB strict limit"
   elif (( status != 0 )); then
     # Name the iPhone in the verdict: a failed Mac build ends the same line.
     step_title="$step_title, the iPhone app's device build"
-    step_failed ios-size "$status" "The iPhone device build (Scripts/ios/app-size.py) failed, not the Mac's build."
+    step_failed "$name" "$status" "The iPhone device build (Scripts/ios/app-size.py) failed, not the Mac's build."
   fi
   if [[ -z $app_line ]]; then
-    fail "step $step_number of $STEP_COUNT ($step_title): $LOG_DIR/ios-size.log has no size lines, so the iPhone app's size is unknown"
+    fail "step $step_number of $STEP_COUNT ($step_title): $LOG_DIR/$name.log has no size lines for $ios_label, so the iPhone app's size is unknown"
   fi
+  # Keep only the bundle size, before the file count and the verdict.
+  iphone_size=${app_line#*: }
+  iphone_size=${iphone_size%% in *}
   if grep -q -F -e "over the $APP_SIZE_WARNING_MB MB limit" <<<"$app_line"; then
     detail "WARNING: $ios_label is more than the $APP_SIZE_WARNING_MB MB limit; the gate fails above $APP_SIZE_LIMIT_MB MB"
   fi
@@ -913,6 +924,37 @@ report_performance() {
   detail_lines "" "$lines"
 }
 
+# check_release_apps <profile> <log suffix>: check both bundles using this
+# profile for their builds and labels. Keep separate logs for a comparison.
+check_release_apps() {
+  local size_profile=$1 suffix=$2 name="build$2"
+  detail "the size settings' profile: $size_profile"
+  remove_earlier_builds
+  # SIGN_APP=: keeps the ad hoc signature Xcode gives the app. The gate's app is
+  # never installed (make install builds and signs its own), and an unattended
+  # gate must never ask for the keychain: it once kept a password dialog on the
+  # user's screen for hours, and then failed.
+  run_step "$name" make build SIGN_APP=: "SIZE_PROFILE=$size_profile" || step_failed "$name" $?
+  # Asked for here, unless it had ended before the build.
+  if [[ -n $catalog_pid ]] || { (( dry_run )) && [[ -z $suffix ]]; }; then
+    finish_catalog_check
+  fi
+  require_no_swift_warnings "$RELEASE_BUILD_LOG"
+  require_app_within_size_limit
+  require_app_free_of_mac_paths
+  require_language_layout "$RELEASE_APP" "$MAC_RESOURCES" "$RELEASE_APP"
+  require_one_interface_pack "$RELEASE_APP" "$MAC_RESOURCES" "$RELEASE_APP"
+  require_braille_pack "$RELEASE_APP" "$MAC_RESOURCES" "$RELEASE_APP" "$MAC_BRAILLE_PACK_LIMIT_BYTES"
+  if [[ ${GITHUB_ACTIONS:-} == true ]]; then
+    detail "the iPhone app is not built or measured on a GitHub runner (GITHUB_ACTIONS=true)"
+  else
+    require_ios_app_within_size_limit "ios-size$suffix"
+    require_language_layout "$IOS_APP" "$IOS_APP" "the iPhone app"
+    require_one_interface_pack "$IOS_APP" "$IOS_APP" "the iPhone app"
+    require_braille_pack "$IOS_APP" "$IOS_APP" "the iPhone app" "$BRAILLE_PACK_LIMIT_BYTES"
+  fi
+}
+
 # main <arguments...>: runs the gate.
 main() {
   parse_arguments "$@"
@@ -966,34 +1008,25 @@ main() {
   fi
 
   begin_step 3 "build the Release app"
-  remove_earlier_builds
-  # SIGN_APP=: keeps the ad hoc signature Xcode gives the app. The gate's app is
-  # never installed (make install builds and signs its own), and an unattended
-  # gate must never ask for the keychain: it once kept a password dialog on the
-  # user's screen for hours, and then failed.
-  run_step build make build SIGN_APP=: || step_failed build $?
-  # Asked for here, unless it had ended before the build.
-  if (( dry_run )) || [[ -n $catalog_pid ]]; then
-    finish_catalog_check
-  fi
-  # The sizes below are the profile's: a Mac's development build is light (no
-  # link-time optimization), so it is larger than the app make install ships.
-  size_profile=$(python3 -I -B Scripts/size_settings.py --which) ||
-    fail "step $step_number of $STEP_COUNT ($step_title): Scripts/size_settings.py could not say which profile the build used"
-  detail "the size settings' profile: $size_profile (full on GitHub Actions and for make install and make release; light for a Mac's other builds)"
-  require_no_swift_warnings "$RELEASE_BUILD_LOG"
-  require_app_within_size_limit
-  require_app_free_of_mac_paths
-  require_language_layout "$RELEASE_APP" "$MAC_RESOURCES" "$RELEASE_APP"
-  require_one_interface_pack "$RELEASE_APP" "$MAC_RESOURCES" "$RELEASE_APP"
-  require_braille_pack "$RELEASE_APP" "$MAC_RESOURCES" "$RELEASE_APP" "$MAC_BRAILLE_PACK_LIMIT_BYTES"
-  if [[ ${GITHUB_ACTIONS:-} == true ]]; then
-    detail "the iPhone app is not built or measured on a GitHub runner (GITHUB_ACTIONS=true)"
+  local primary other=full other_mac other_iphone
+  primary=$(python3 -I -B Scripts/size_settings.py --which --profile "${SIZE_PROFILE-auto}") ||
+    setup_error "Scripts/size_settings.py could not resolve SIZE_PROFILE"
+  if (( compare_sizes )); then
+    # Build the requested profile last so its app is the one left in build/.
+    [[ $primary == full ]] && other=light
+    detail "comparing both profiles. The full build takes several GB to link."
+    check_release_apps "$other" "-$other"
+    other_mac=$mac_size
+    other_iphone=$iphone_size
   else
-    require_ios_app_within_size_limit
-    require_language_layout "$IOS_APP" "$IOS_APP" "the iPhone app"
-    require_one_interface_pack "$IOS_APP" "$IOS_APP" "the iPhone app"
-    require_braille_pack "$IOS_APP" "$IOS_APP" "the iPhone app" "$BRAILLE_PACK_LIMIT_BYTES"
+    detail "to measure both profiles together, give make check CHECK_ARGS=--compare-sizes"
+  fi
+  check_release_apps "$primary" ""
+  if (( compare_sizes && ! dry_run )); then
+    detail "Mac app sizes: $primary $mac_size, $other $other_mac"
+    if [[ -n $iphone_size ]]; then
+      detail "iPhone app sizes: $primary $iphone_size, $other $other_iphone"
+    fi
   fi
 
   if (( without_tests )); then

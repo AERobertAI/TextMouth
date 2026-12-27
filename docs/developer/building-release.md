@@ -40,11 +40,21 @@ How a Release build is made smaller, which settings it takes, how GitHub measure
   - For good, delete its entry from `SETTINGS`, `FRONTEND_FLAGS`, or `LIGHT_FLAGS` in `Scripts/size_settings.py`, and both apps follow; `Scripts/agents/tests/test_size_settings.py` checks the list.
   - `python3 -I -B Scripts/size_settings.py --list --without NAME[,NAME]` prints the list less settings (by name) or flags (by flag), as the golden tests' build asks it (see below).
     A name it does not know, or any other argument, is refused with exit status 2, so a typo cannot leave a setting in; `--help` prints the usage.
-- **Measure.**
-  `make check` prints the Mac app's size and, in its iPhone step, the iPhone app's; `make ios-size` measures the iPhone app alone.
-  On a Mac both use the light profile.
-  GitHub's size jobs and `make check` use the full profile.
-  The Mac size job can also split the executable by library (below).
+
+### Comparing sizes
+<!-- id: comparing-build-sizes; keys: --compare-sizes, light, full, 30 MB, 40 MB, SIZE_PROFILE; src: Makefile, Scripts/check.sh, Scripts/check-selftest.sh, Scripts/ios/app-size.py -->
+
+On a Mac, `make check` measures both apps with the light profile by default.
+GitHub uses the full profile and measures the iPhone app in a separate job.
+For one profile, use `make check SIZE_PROFILE=full` or `make check SIZE_PROFILE=light`.
+The gate warns above 30 MB and fails above 40 MB for each app bundle it measures.
+These limits apply to both profiles because `make install` defaults to full and `make install-ios` defaults to light.
+
+`make check CHECK_ARGS=--compare-sizes` prints the two sizes together for each app.
+Allow time for a second Release build and several GB of memory for the full build's link.
+The gate builds the selected profile last, leaves it in place and runs the tests once.
+`make ios-size` measures the iPhone app alone.
+The Mac size job on GitHub can also split the executable by library (below).
 
 ## The light build
 <!-- id: light-build; keys: enable-single-module-llvm-emission, LIGHT_FLAGS, compiler memory, 9.3 GB, build time, 25.7 MB, size_trial; src: Scripts/size_settings.py, Scripts/agents/runner_size_trial.py, Scripts/agents/resource_guard.py -->

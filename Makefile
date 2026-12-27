@@ -348,9 +348,10 @@ test:
 ## Run the reproducibility gate: regenerate the project, verify the package
 ## pins, build Release and run the hosted tests from scratch, and fail on any
 ## Swift warning. Pass options through CHECK_ARGS, for example:
-## make check CHECK_ARGS=--dry-run
+## make check CHECK_ARGS=--dry-run. Use --compare-sizes to measure both
+## profiles (a second Release build, several GB to link the full one).
 check: lint-source-rules
-	@Scripts/check.sh $(CHECK_ARGS)
+	@SIZE_PROFILE="$(SIZE_PROFILE)" Scripts/check.sh $(CHECK_ARGS)
 
 ## Run the golden tests that pin every reader's output against a Release build
 ## made with testability on (Scripts/test/release-goldens.sh), once per release
@@ -411,7 +412,7 @@ tools-tests:
 ## the heavy-work lock, so it waits behind any build or test run already going.
 ## IOS_SIZE_ARGS passes options to Scripts/ios/app-size.py build, such as --json.
 ios-size: generate
-	@python3 -I -B Scripts/agents/run_locked.py ios-size python3 -I -B Scripts/ios/app-size.py build $(IOS_SIZE_ARGS)
+	@python3 -I -B Scripts/agents/run_locked.py ios-size python3 -I -B Scripts/ios/app-size.py build --profile "$(SIZE_PROFILE)" $(IOS_SIZE_ARGS)
 
 ## Build the iPhone app signed for your own team and install it on your own
 ## iPhone, from the command line (Scripts/ios/install-on-device.py: its --help
