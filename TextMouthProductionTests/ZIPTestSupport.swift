@@ -338,11 +338,11 @@ private func zip64Records(directorySize: UInt64, beforeEndRecordAt end: Int, in 
     var record: [UInt8] = [0x50, 0x4B, 0x06, 0x06]
     record += littleEndian(44) + littleEndian(45, count: 2) + littleEndian(45, count: 2)
     record += littleEndian(0, count: 4) + littleEndian(0, count: 4)
-    record += littleEndian(entries) + littleEndian(entries) + littleEndian(directorySize) + littleEndian(directoryOffset)
+    record += joinedBytes(littleEndian(entries), littleEndian(entries), littleEndian(directorySize), littleEndian(directoryOffset))
     // Its locator: its signature, the disk the record is on, where the
     // record starts (where the end record started), and the disks in all.
     let locator: [UInt8] = [0x50, 0x4B, 0x06, 0x07]
-    return record + locator + littleEndian(0, count: 4) + littleEndian(UInt64(end)) + littleEndian(1, count: 4)
+    return joinedBytes(record, locator, littleEndian(0, count: 4), littleEndian(UInt64(end)), littleEndian(1, count: 4))
 }
 
 /// Changes both 16-bit counts without changing the directory or its size.
