@@ -246,8 +246,8 @@ final class BookExportModel: ObservableObject, Identifiable {
     enum SpeechOptionsMaking {
         /// Not yet: the kind has not been checked.
         case notMade
-        /// The book's text is being read for its headings.
-        case making
+        /// Identifies this reading of the headings and lookup of the voice.
+        case making(UUID)
         /// Made, as they stand now.
         case made(SpeechExportOptionsState)
         /// The book's text can't be read, so it can't be spoken.
@@ -536,47 +536,17 @@ final class BookExportModel: ObservableObject, Identifiable {
         }
     }
 
-    /// The spoken audio options of the one book `offers` list: its headings,
-    /// read off the main thread as the reader parses them, and the voice,
-    /// speed, and pitch it is read with now, as the library holds it and its
-    /// feed or folder says (FR23). Nil when
-    /// its text cache cannot be read.
-    private func makeSpeechOptions(from offers: [BookExportOffer]) async -> SpeechExportOptionsState? {
-        guard let offer = offers.first, let markdown = offer.item(.spokenAudio)?.files.first?.source.url else {
-            return nil
+    /// The headings, as the reader parses them. A missing or unreadable
+    /// cache rules out spoken audio, so check it before asking for a voice.
+    private nonisolated static func speechHeadings(
+        at markdown: URL, for book: Book, access: MaintenanceFileAccess
+    ) -> [Heading]? {
+        try? access.read(markdown) {
+            let bytes = try Data(contentsOf: markdown)
+            return try BookExportService.readingContent(
+                fromMarkdown: bytes, at: markdown, title: book.title, tables: book.tableReading
+            ).allHeadings
         }
-        let access = self.access
-        let title = offer.book.title
-        let tables = offer.book.tableReading
-        let headings = await OffMainWork.run { () -> [Heading]? in
-            try? access.read(markdown) {
-                let bytes = try Data(contentsOf: markdown)
-                return try BookExportService.readingContent(
-                    fromMarkdown: bytes, at: markdown, title: title, tables: tables
-                ).allHeadings
-            }
-        }
-        guard let headings else { return nil }
-        let book = currentBooks([offer.book]).first ?? offer.book
-        let layers = playbackLayers(book)
-        let global = SpeechExportVoiceSettings.global(in: speechDefaults)
-        let voiceInfo = speechEnvironment.voiceInfo
-        // A slow answer must not send the file to another voice. Wait off
-        // the main actor for the real answer, including for US English.
-        let (settings, voice) = await OffMainWork.run {
-            var chosen: SpeechExportVoiceInfo?
-            let settings = SpeechExportVoiceSettings.of(book, around: layers, global: global, isInstalled: { identifier in
-                chosen = voiceInfo(identifier)
-                return chosen != nil
-            })
-            return (settings, chosen ?? settings.voiceIdentifier.flatMap(voiceInfo))
-        }
-        return SpeechExportOptionsState(
-            headings: headings,
-            skippedHeadingIDs: Set(book.skippedHeadingIDs ?? []),
-            voice: voice,
-            settings: settings
-        )
     }
 
     // MARK: State the Dialog Shows
@@ -604,20 +574,43 @@ final class BookExportModel: ObservableObject, Identifiable {
         }
     }
 
-    /// Makes spoken audio's options, off the main thread, unless they are
-    /// made or being made, or the kind is not on this Mac: reading the book's
-    /// whole text for its headings takes up to a second for a large book,
-    /// which only someone who wants spoken audio waits for.
+    /// Read the text and find the book's voice only on first checking
+    /// spoken audio. Take the listener's choices together on the main
+    /// actor. A stalled voice service must never hold the sheet open.
     private func makeSpeechOptionsOnce() {
         guard case .notMade = speechOptionsMaking,
               choices.contains(where: { $0.kind == .spokenAudio && $0.isAvailable }) else { return }
-        speechOptionsMaking = .making
-        let listed = offers
-        Task {
-            let made = await makeSpeechOptions(from: listed)
-            // A dialog listed again meanwhile makes them afresh.
-            guard case .making = speechOptionsMaking else { return }
-            speechOptionsMaking = made.map(SpeechOptionsMaking.made) ?? .unreadable
+        guard let offer = offers.first, let markdown = offer.item(.spokenAudio)?.files.first?.source.url else {
+            speechOptionsMaking = .unreadable
+            return
+        }
+        let book = currentBooks([offer.book]).first ?? offer.book
+        let layers = playbackLayers(book)
+        let global = SpeechExportVoiceSettings.global(in: speechDefaults)
+        let voiceInfo = speechEnvironment.voiceInfo
+        let request = UUID()
+        speechOptionsMaking = .making(request)
+        Task { [weak self, access] in
+            // Wait for the real answer, even for US English. A timeout
+            // could put the wrong voice in an entire exported book.
+            let answer = await OffMainWork.run { () -> ([Heading], SpeechExportVoiceSettings, SpeechExportVoiceInfo?)? in
+                guard let headings = Self.speechHeadings(at: markdown, for: book, access: access) else { return nil }
+                var chosen: SpeechExportVoiceInfo?
+                let settings = SpeechExportVoiceSettings.of(book, around: layers, global: global, isInstalled: { identifier in
+                    chosen = voiceInfo(identifier)
+                    return chosen != nil
+                })
+                return (headings, settings, chosen ?? settings.voiceIdentifier.flatMap(voiceInfo))
+            }
+            // A dialog listed again can already be waiting for another reply.
+            guard let self, case .making(request) = speechOptionsMaking else { return }
+            guard let (headings, settings, voice) = answer else {
+                speechOptionsMaking = .unreadable
+                return
+            }
+            speechOptionsMaking = .made(SpeechExportOptionsState(
+                headings: headings, skippedHeadingIDs: Set(book.skippedHeadingIDs ?? []), voice: voice, settings: settings
+            ))
         }
     }
 
