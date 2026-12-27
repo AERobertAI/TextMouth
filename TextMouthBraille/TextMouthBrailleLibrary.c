@@ -6364,6 +6364,10 @@ letter_sign(int rules, const widechar *print, int count, const translation *t, p
 	widechar after = word.next < count ? print[word.next] : ' ';
 	/* "Insert a letter sign before the first Latin letter" after others, "µsec" (Rule VIII.31.c), which liblouis does before some units. */
 	if (is_micro(before)) return rules == RULES_AMERICAN && word.start < word.end && t->chars[word.start] != CELL_56;
+	/* Keep the letter sign for an accent outside a computer name,
+	   even when the next character is an apostrophe (".a_ç's"). */
+	if (rules == RULES_AMERICAN && letter > 'z' && word.start >= 2 &&
+			spells(t->chars, word.start - 2, word.start, "_:")) return 0;
 	if (is_letter_with_s(print, word, capitals)) return 1;
 	if (word.next > word.i + 1) return print[word.i + 1] == '\'' ? -1 : 0;
 	if (before == '\'' || after == '\'') return -1;

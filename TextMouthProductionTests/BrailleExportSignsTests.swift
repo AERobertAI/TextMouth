@@ -928,6 +928,8 @@ final class BrailleExportSignsTests: XCTestCase {
                 (".aç", "_+.A_:;@C"), ("=itemç", "_+=ITEM_:;@C"), (".aý", "_+.A_:;@Y"),
                 ("(.aFç)", "7_+.A_F_:;@C7"), (".a.cà", "_+.A.C_:;@A"), (".aça", "_+.A_:@CA"),
                 (".a1ç", "_+.A1_:;@C"), (".a¢", "_+.A_:@C"), ("=a¥", "_+=A_:@Y"),
+                // The apostrophe pass must keep the letter sign too.
+                (".a_ç’s", "_+.A___:;@C'S"), ("=x+ç's", "_+=X+_:;@C'S"),
                 // Even where a number makes a currency sign likely.
                 (".aç1", "_+.A_:;@C#A"), (".a¢1", "_+.A_:@C#A"),
                 (".aè2", "_+.A_:;@E#B"), (".a€2", "_+.A_:@E#B"),
