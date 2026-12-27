@@ -238,7 +238,7 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
 - **Voice listings leave the concurrency pool free** (`VoiceCatalogTests.testListingsThatNeverComeBackLeaveTheConcurrencyPoolFree`).
   Each `VoiceCatalog` has a serial queue that skips replaced requests and starts each listing on a separate thread.
   After `listingDeadline` (10 seconds) the queue moves on even if that thread stays stuck, so `VoiceCatalog.shared` can refresh.
-  `waitUntilListed(limit: 15)` returns false if its wait expires, and the iPhone voice sheet can open without voices.
+  `waitUntilListed(limit: 15)` returns false if its wait expires, and Book Settings can open without voices.
   The Mac tests these paths in `testAListingCancelledWhileItWaitsOnTheQueueIsSkipped`, `testAListingThatNeverReturnsIsGivenUpOnAndTheNextOneIsListed` and `testWaitingForAListingThatDoesNotEndGivesUpAtItsLimit`.
 - **A cancel is heard at once** (`OfficeXMLGuardTests.testCancelLandsInTheMiddleOfARead`, `OwnReaderCancellationTests.testCancelPartwayThroughALargeWordDocumentIsHeardAtOnce`).
   `XMLInputGuard`'s attribute-count scan of the whole part, which runs before the parser, asks every 4,096 start tags whether the import was cancelled.

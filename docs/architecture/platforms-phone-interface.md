@@ -148,7 +148,7 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
     It pauses without the pause sound, since the preview is about to speak.
   - `PhoneSettingsVoicePreview` asks `audioMayStart` first.
     It pauses the book only at the first of a run of previews, and resumes it once, when the last preview ends, is cancelled, is refused by the speech engine, or is stopped.
-  - Settings and the reader's Voice sheet both use it.
+  - Settings and Book Settings both use it.
 
 ## PhoneFieldScrollView: a scrolling panel with a text field
 <!-- id: phone-field-scroll-view; keys: ScrollView, keyboard freeze, List of one row, text field, FB22832280, KeyboardChainTests, KeyboardFreezeProbeTests, B145; src: TextMouth/Platform/iOS/Views/PhoneFieldScrollView.swift, TextMouth/Views/Protection/UnlockBookPanel.swift, TextMouth/Views/AudioEditor/AudioEditorCommandViews.swift, TextMouthiOSTests/KeyboardChainTests.swift, TextMouthiOSTests/KeyboardFreezeProbeTests.swift, Scripts/test/scroll_fields.py -->
@@ -177,7 +177,7 @@ As the keyboard opens, UIKit holds Core Animation's lock and asks each view arou
     It finds iOS's secondary gray only "nearly" enough contrast, and the tint a button draws its words in no better.
   - So the phone draws every word in the primary label color, and tells the kinds apart by font, weight, and position.
   - The Library did this first for its rows (`PhoneRowLines`).
-    Settings, Headings, Go To, Sleep Timer, Bookmarks, the Voice sheet, Add to Library, Book Information, and the choice sheet use the same style now, with no word changed.
+    Settings, Headings, Go To, Sleep Timer, Bookmarks, Add to Library, Book Settings, and the choice sheet use the same style now, with no word changed.
 - `PhoneTextColor` names three colors:
   - `secondary`, for captions, details, values, and section headings: the words a design would draw in gray.
   - `primary`, for the words of a button or of a row that is one, which iOS would draw in the tint.
@@ -190,11 +190,9 @@ As the keyboard opens, UIKit holds Core Animation's lock and asks each view arou
   - They name a color outright and not a hierarchical style, because inside a button the hierarchical styles take the button's tint.
 
 ### PhoneActionButton and PhoneValueRow
-<!-- id: phone-action-button-value-row; keys: LabeledContent, ButtonRole, accessibility text size, VStack, stacking; src: TextMouth/Phone/PhoneBookInfoKind.swift, TextMouth/Platform/iOS/Views/Library/PhoneFeedItemBookInfo.swift, TextMouth/Platform/iOS/Views/Library/PhoneBookInfoSheet.swift, TextMouth/Platform/iOS/Views/PhoneTextStyle.swift, TextMouthiOSTests/PhoneValueRowTests.swift -->
+<!-- id: phone-action-button-value-row; keys: LabeledContent, ButtonRole, accessibility text size, VStack, stacking; src: TextMouth/Phone/PhoneBookInfoSave.swift, TextMouth/Views/Library/BookSettingsSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneBookDetailsEditor.swift, TextMouth/Platform/iOS/Views/PhoneTextStyle.swift, TextMouthiOSTests/PhoneValueRowTests.swift -->
 
-- `PhoneBookInfoSheet` asks `PhoneBookInfoKind` which sheet to show.
-  A feed item's `PhoneFeedItemBookInfo` uses one `PhoneValueRow` per detail, with the spoken value when it differs from the displayed one.
-  Other books open `PhoneEditableBookInfoSheet`.
+- `BookFact` draws each detail in Book Settings as one `PhoneValueRow`, with the spoken value when it differs from the displayed one.
 - `PhoneActionButton` is a `Button` whose plain words take `phonePrimaryText()`.
   Use it in place of `Button(title, action:)`.
   VoiceOver reads the same label.
@@ -227,11 +225,11 @@ As the keyboard opens, UIKit holds Core Animation's lock and asks each view arou
   The audit accepts them by the header's label and the contrast kind only (see [The audit and its accepted findings](../developer/testing-iphone-audit.md)).
 
 ## PhoneSheetButton: where a sheet's buttons go
-<!-- id: phone-sheet-button; keys: toolbar, topBarTrailing, cancellationAction, confirmationAction, ToolbarContent, button order; src: TextMouth/Platform/iOS/Views/PhoneSheetButton.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderSheetContent.swift, TextMouth/Platform/iOS/Views/PhoneTextStyle.swift, TextMouth/Platform/iOS/Views/PhoneChoiceSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneBookInfoSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneFolderSheetForm.swift, TextMouth/Platform/iOS/Views/Library/PhoneFolderDeleteSheet.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddToLibrarySheet.swift, TextMouth/Platform/iOS/Views/Reader/PhoneSpeechRefusalSheet.swift, TextMouth/Platform/iOS/Views/Reader/PhoneGoToSheet.swift, TextMouth/Platform/iOS/Views/Reader/PhoneHeadingsSheet.swift, TextMouth/Platform/iOS/Views/Reader/PhoneSleepTimerSheet.swift, TextMouth/Platform/iOS/Views/Reader/PhoneVoiceSheet.swift, TextMouth/Platform/iOS/Views/Reader/PhoneBookmarksSheet.swift -->
+<!-- id: phone-sheet-button; keys: toolbar, topBarTrailing, cancellationAction, confirmationAction, ToolbarContent, button order; src: TextMouth/Platform/iOS/Views/PhoneSheetButton.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderSheetContent.swift, TextMouth/Platform/iOS/Views/PhoneTextStyle.swift, TextMouth/Platform/iOS/Views/PhoneChoiceSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneBookDetailsEditor.swift, TextMouth/Platform/iOS/Views/Library/PhoneFolderSheetForm.swift, TextMouth/Platform/iOS/Views/Library/PhoneFolderDeleteSheet.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddToLibrarySheet.swift, TextMouth/Platform/iOS/Views/Reader/PhoneSpeechRefusalSheet.swift, TextMouth/Platform/iOS/Views/Reader/PhoneGoToSheet.swift, TextMouth/Platform/iOS/Views/Reader/PhoneHeadingsSheet.swift, TextMouth/Platform/iOS/Views/Reader/PhoneSleepTimerSheet.swift, TextMouth/Views/Library/BookSettingsSheet.swift, TextMouth/Platform/iOS/Views/Reader/PhoneBookmarksSheet.swift -->
 
 - `TextMouth/Platform/iOS/Views/PhoneSheetButton.swift` holds `PhoneSheetButtonPlacement` and `PhoneSheetButton`.
   Every sheet's Cancel, Close, Done, Save, and Back to Book comes from it, and no sheet places one itself.
-  - The sheets: Book Information (and its loading state), the choice sheet, both folder sheets (the form and Delete Folder), the stand-in sheet for a panel not built yet (`PhoneUnbuiltSheet`), Speech Stopped, Go To, Headings, Sleep Timer, Voice, Bookmarks, and Add to Library.
+  - The sheets: Book Settings, Edit Details, the choice sheet, both folder sheets (the form and Delete Folder), the stand-in sheet for a panel not built yet (`PhoneUnbuiltSheet`), Speech Stopped, Go To, Headings, Sleep Timer, Bookmarks, and Add to Library.
 - `PhoneSheetButtonPlacement.placement` is the one place the placement is decided.
   It is `.topBarTrailing`.
   Changing it back is one line.
@@ -263,7 +261,7 @@ As the keyboard opens, UIKit holds Core Animation's lock and asks each view arou
 - `PhoneSheetButtonPlacement` has no probe: no launch variable changes the placement, and `placement` is a computed property, `.topBarTrailing`, since `ToolbarItemPlacement` is not `Sendable` and a stored one is not concurrency-safe.
 - This probe read the simulator's element tree.
   To check what a listener hears, use the [VoiceOver tests on GitHub](../developer/testing-voiceover.md).
-- A related fix from the same round: a `Slider` in the Voice sheet is labeled by its label closure alone.
+- A related fix from the same round: a `Slider` in a `PhoneSliderRow` is labeled by its label closure alone.
   A `.accessibilityLabel` on top of it made VoiceOver read "Speed, Speed", so the extra modifier was removed.
 
 ### Search in Book on the iPhone

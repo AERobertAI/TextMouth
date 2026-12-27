@@ -217,7 +217,7 @@ An index is a picture of the tree when it was made, so it is made again after an
 ## EPUBPackageEditor
 <!-- id: epubpackageeditor; keys: EPUB metadata save, write-back, package document, OPF, byte-identical, PackageMarkup, EPUBPackageWriter, FR90; src: TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Parsers/EPUBPackageEditor.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Phone/PhoneEPUBDetailsSave.swift, TextMouthProductionTests/EPUBPackageEditorTests.swift, TextMouthProductionTests/EPUBMetadataKeptBytesTests.swift -->
 
-Book Info's "Also write to the library's copy of the EPUB file" ends in `EPUBParser.writeMetadata`, whose `packageWriter` says how the package document is rewritten (`EPUBPackageWriter`).
+Book Settings' "Also write to the library's copy of the EPUB file" ends in `EPUBParser.writeMetadata`, whose `packageWriter` says how the package document is rewritten (`EPUBPackageWriter`).
 The Mac's is `.rebuildingTree`: Foundation's tree is changed and its pretty printer writes the whole document.
 The iPhone's is `.keepingBytes`, `EPUBPackageEditor`, since iOS has no tree that writes and other reading apps depend on a package's namespaces, comments, entities, and spacing:
 

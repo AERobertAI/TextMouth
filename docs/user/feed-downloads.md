@@ -16,7 +16,7 @@ Part of [TextMouth's documentation](../../README.md).
 ### The List and download choices
 <!-- id: feeds-list-download-choices; keys: feedItems, feedNewestCount, global setting, per feed, ten seconds, 1 to 2,000; src: TextMouth/Models/FeedItemPolicy.swift, TextMouth/Models/FeedSettings.swift, TextMouth/Views/Feeds/FeedItemPolicyControls.swift, TextMouth/Views/Feeds/FeedInfoSheet.swift -->
 
-Every feed follows one List and download choice, the one for every feed, set in the Feeds tab of Settings, or one of its own, set in its [Feed Info](feed-commands.md):
+Every feed follows one List and download choice, the one for every feed, set in the Feeds tab of Settings, or one of its own, set in its [Feed Settings](feed-commands.md):
 - Every item listed, newest 5 downloaded, the default;
 - Every item listed, downloads by hand;
 - or Only the newest 5 listed, where 5 stands for the number that goes with the choice, from 1 to 2,000, 5 unless you change it.
@@ -71,7 +71,7 @@ The first launch after an update moves the earlier settings over, once:
 - Keep every entry becomes Every item listed, downloads by hand;
 - and any other number of entries becomes Only the newest of that number listed, at least 1.
 
-A feed's own number of entries, from its Feed Info, becomes its own Only the newest of that number listed, 10 included, and a feed's own Keep every entry makes it follow the choice for every feed when that lists every item, and otherwise gives it Every item listed, downloads by hand.
+A feed's own number of entries, from its Feed Settings, becomes its own Only the newest of that number listed, 10 included, and a feed's own Keep every entry makes it follow the choice for every feed when that lists every item, and otherwise gives it Every item listed, downloads by hand.
 So, in a library whose settings were as TextMouth shipped them, that launch downloads each feed's newest 5 not yet played or downloaded, its episodes on a network without data limits, and removes nothing.
 
 ## Downloads under way

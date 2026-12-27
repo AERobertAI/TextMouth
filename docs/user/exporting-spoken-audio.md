@@ -81,7 +81,7 @@ The iPhone does it too, from its Export sheet's "Text as spoken audio" switch (s
 
 - Each reason is said before anything is spoken, with what to do:
   - A Personal Voice: "“Ana” is a Personal Voice, which macOS can't record to a file.
-    Choose another voice with the Voice button in the reader, then export again."
+    Choose another voice with the Book Settings button in the reader, then export again."
   - No voice: "No voice is installed.
     Add one in System Settings, Accessibility, Spoken Content, then export again."
   - Too little disk: "The disk lacks room: this needs about 400 MB, and TextMouth keeps 1 GB free.

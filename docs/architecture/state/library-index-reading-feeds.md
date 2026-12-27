@@ -236,7 +236,7 @@ Or it is reported at once when no question was asked.
 ### Feed folders, counts, and the data-directory move
 <!-- id: feed-items-folders-counts-move; keys: feedItems(listedIn:), FeedFolderListing, Recently Opened, CountWording, Library Statistics, stageFeedIndexes; src: TextMouth/Models/Library.swift, TextMouth/Models/LibraryBookSorter.swift, TextMouth/Base/CountWording.swift, TextMouth/ViewModels/LibraryListCache.swift, TextMouth/Views/Feeds/LibraryFeedFolders.swift, TextMouth/Models/FolderNavigationHistory.swift, TextMouth/Views/Settings/StorageSettingsView.swift, TextMouth/Services/DataDirectoryMigrator.swift -->
 
-A feed's folder lists its items beside its books by feed ID (feedItems(listedIn:), through feedID(listedIn:)), so renaming or moving the folder, or Feed Info's choice of another, takes them along without changing a row.
+A feed's folder lists its items beside its books by feed ID (feedItems(listedIn:), through feedID(listedIn:)), so renaming or moving the folder, or Feed Settings' choice of another, takes them along without changing a row.
 And FeedFolderListing.make pairs each item with its book through FeedItemState.linkedBookID, a download or the book Move to Library… made of it, so a book moved into its own feed's folder is listed once, as its book's row with its item's commands.
 LibraryListCache.Key holds the feed whose folder is shown, so a feed given another folder derives the list again.
 Recently Opened lists, of each feed's items, the one opened last (LibraryBookSorter.recent(_:limit:)), and the reading list any it holds.

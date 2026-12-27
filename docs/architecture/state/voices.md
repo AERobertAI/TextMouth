@@ -13,7 +13,7 @@ The installed voices.
   Since 0.4.5 each listing runs on a thread of its own, started from the catalog's own serial queue and never in Swift's concurrency pool, where a listing that never returned held one of its few threads for good.
   The queue gives up on a listing after 10 seconds (listingDeadline), skips one cancelled before it starts, and a later loadIfNeeded() or reload() tries again. waitUntilListed(limit:) answers false when its limit (15 seconds unless given) passes first.
 - Who may write it:
-  - loadIfNeeded(), which the first Library window, the Settings window, and the reader's voice sheet call as they appear, lists the voices once;
+  - loadIfNeeded(), which the first Library window, the Settings window, and Book Settings call as they appear, lists the voices once;
   - listNow() lists them at once, on the main thread, only at the very first launch, when SettingsViewModel must choose a default voice, and waits at most 3 seconds (launchListingDeadline);
   - and reload() lists them again on AVSpeechSynthesizer.availableVoicesDidChangeNotification, as when a voice finishes downloading.
   A service that does not answer in time leaves nothing listed and logs VOICE_LISTING_GAVE_UP; the launch goes on, loadIfNeeded() lists the voices later, and Settings chooses the default voice when they arrive.
@@ -31,7 +31,7 @@ The installed voices.
   If the catalog answers first, it tells speech before Play can queue words in the temporary voice.
   A list that arrives while a language reply is pending preserves that choice if the voice is still listed (`LateVoiceTests`).
   Until then the system's default voice speaks; each utterance takes its voice when it is made.
-- How others observe it: SettingsViewModel offers the list for the chosen language each time the catalog lists (observeVoiceCatalog, through didList), and the reader's voice sheet observes the catalog; neither lists voices itself.
+- How others observe it: SettingsViewModel offers the list for the chosen language each time the catalog lists (observeVoiceCatalog, through didList), and Book Settings observes the catalog; neither lists voices itself.
   A late answer for the chosen voice also refreshes Settings without writing a preference.
 
 ## A place's own voice, speed, and pitch
@@ -44,8 +44,8 @@ The voice, speed, and pitch that a feed, a folder, or the Reading List has of it
   A kind that is present is switched on, even with nothing chosen, and a place with neither stores nothing.
   A damaged one reads as off, and what a later TextMouth saved there is kept (`UnreadableFields`).
 - Who may write it: `LibraryViewModel.setPlaybackScope(_:of:)`, for a `PlaybackPlace`.
-  `PlaybackScopeModel` calls it from `PlaybackScopeControls`, one view for Feed Info, Folder Settings, and the Reading List's settings on both apps.
-  A reader calls it from `keepPlaybackChoice(_:as:saying:)`, and a merge writes it through `SyncPlaybackValues` ([Recording and applying](library-sync.md#recording-and-applying)).
+  `PlaybackScopeModel` calls it from `PlaybackScopeControls`, one view for Feed Settings, Folder Settings, and the Reading List's settings on both apps.
+  A reader, and [Book Settings](book-settings.md#a-books-voice-and-speed-open-or-closed) of a closed book, call it from `keepPlaybackChoice(_:as:saying:)`, and a merge writes it through `SyncPlaybackValues` ([Recording and applying](library-sync.md#recording-and-applying)).
 - Which counts: `PlaybackPlaces.layers(around:fromReadingList:)` gives the places around a book, nearest first, and `nearest(_:)` finds the voice, the speed, and the pitch each by itself.
   A feed's item follows its own feed, another book its folder's chain, and a folder that lists a feed's items has the feed's settings.
   `speeds(around:fromReadingList:wpm:defaultAudioSpeed:)` is what every time left in the Library is figured at.

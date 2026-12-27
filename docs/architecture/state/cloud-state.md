@@ -27,8 +27,8 @@ Tests install fakes (TextMouthProductionTests/CloudTestDoubles.swift) and put th
     The refusal of a book with changes not uploaded reads the package's upload flag.
     A download asks for the package and ends on its download error.
     And a removal evicts it.
-    Nothing inside such a package can be looked up while it is evicted without downloading the whole package, so every check of a file inside a package runs with downloading off, as the reader's and Book Info's do (LocalBookFiles.availability(of:isDataless:)).
-    Book Info looks at the package first and then the file (LibraryBookInfoReader).
+    Nothing inside such a package can be looked up while it is evicted without downloading the whole package, so every check of a file inside a package runs with downloading off, as the reader's and Book Settings' do (LocalBookFiles.availability(of:isDataless:)).
+    Book Settings looks at the package first and then the file (LibraryBookInfoReader).
   - It downloads by asking the sync service for every missing item and checking every half second until all are here.
     It fails at once while this Mac is offline (NetworkReachability), when an item reports a download error, or when the package disappears, and after a minute in which nothing arrives or downloads.
     Meanwhile it listens, through PublishedFileProgress (Progress.addSubscriber), for the progress the sync service publishes for the package as a whole, as iCloud Drive publishes it for a package it syncs whole, and for each file still to come, as Google Drive and Dropbox publish it.
@@ -69,7 +69,7 @@ The list's cloud commands.
   A removal that kept any download is shown in an alert alone (LibraryCloudRefusal), whose message is the whole summary of what was removed, what stayed, and why, with nothing announced besides (REV14's alert-only rule, #2094).
   Keep on This Mac's one announcement covers the start of the downloads it begins, and a refresh's downloads of kept books announce nothing but that notice for the reading list's books.
   LibraryCloudWording words every title and announcement.
-  Book Info reads a book's metadata off the main thread through LibraryBookInfoReader and never downloads: a book only in the cloud shows the metadata the library keeps, and writing such an EPUB's file is refused.
+  Book Settings reads a book's metadata off the main thread through LibraryBookInfoReader and never downloads: a book only in the cloud shows the metadata the library keeps, and writing such an EPUB's file is refused.
 - With library sync on, Keep on All Devices and Stop Keeping on All Devices stand in the two Keep on This Mac commands, and a placeholder offers Download Now ([Library sync: what each device holds](library-sync-devices.md#keep-on-all-devices-and-the-downloads-after-a-sync)).
 
 ## Books kept on this Mac
@@ -119,7 +119,7 @@ Books kept on this Mac (Keep on This Mac).
   One huge book of unknown size can still fill the disk once it has started.
   VoiceOver hears one notice, at medium priority, the first time the list's books start or find no room (LibraryCloudWording.readingListDownloadsStarted(titles:short:quietly:)), once for each book, so a book evicted again or still short of room says nothing more.
   Turning the checkbox on says it afresh.
-  Book Information says "for the reading list" (BookInfoFacts.isKeptOnlyForReadingList).
+  Book Settings says "for the reading list" (BookInfoFacts.isKeptOnlyForReadingList).
   Nothing is removed by a book's leaving the list.
 - With library sync on, the checkbox shows in a library that is not in a cloud folder too, and the downloads run after each sync, on Wi-Fi or Ethernet only ([Library sync: what each device holds](library-sync-devices.md#keep-on-all-devices-and-the-downloads-after-a-sync)).
 ## Maintenance in a cloud library

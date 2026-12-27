@@ -17,7 +17,7 @@ The feature is described in [Picture descriptions](../architecture/state/picture
 - `PictureDescriptionRecordTests`: descriptions.json and `PictureDescriptionStore`, damage included.
 - `PictureReadingTests`: the Pictures read setting and what speech leaves out of the reading text.
 - `UndescribedPictureTests`: undescribed picture notes, decoration, ornaments, adjacent grouping, and file-name descriptions (FR62, FU116).
-- `BookPictureCountTests`: Book Information's Pictures row count and when it is omitted (FR62).
+- `BookPictureCountTests`: Book Settings' Pictures row count and when it is omitted (FR62).
 - `PictureNoteTests` and `PictureNoteSpeechTests`: the sound before a description in direct speech, rendered speech, spoken export, and against a real voice's first word (FR64).
 - `DTBookPictureTests` and `TableCellPictureRereadTests`: DAISY 3 pictures and re-reading books for table-cell and undescribed pictures.
 - `PictureDescriberTests`: a run end to end with scripted evidence, the 1,000-picture limit, progress, edits made during a run, and the refusals.

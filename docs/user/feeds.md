@@ -74,7 +74,7 @@ It shortens names to 80 characters or fewer to fit on the disk before adding any
 For a web page that names several feeds, the import takes the first.
 It says how many feeds you subscribed to, how many you had already, which failed and why, and which use plain http.
 A feed it lists that is in your library, unsubscribed, stays unsubscribed and is named, as in "Finish It! is in your library, unsubscribed.
-Choose Resubscribe on its row, or in its Feed Info, to check it again."
+Choose Resubscribe on its row, or in its Feed Settings, to check it again."
 Cancel stops it after the feed under way.
 On the Mac, Return presses Import and Escape presses Cancel.
 While you can edit the New Folder fields, Return presses Create and Escape closes the fields first.
@@ -99,7 +99,7 @@ Where there are feeds, a Feeds section follows the folders:
 - Recently Opened and the Reading List list none.
 
 Each row says, in one sentence, the feed's title, Feed, its episodes counted, and its last check, or why it failed, as in "Planet Money, Feed, 381 episodes, 5 downloaded, 1 downloading, 2 new, 370 unplayed, checked today at 3:05 PM".
-Opening the row opens the feed's folder; when that folder is gone, VoiceOver says so and Feed Info opens, where you can choose another.
+Opening the row opens the feed's folder; when that folder is gone, VoiceOver says so and Feed Settings opens, where you can choose another.
 A feed you unsubscribed from says so after Feed, and since when it hasn't been checked, as in "Finish It!, Feed, unsubscribed, 10 of 381 episodes listed, 2 downloaded, not checked since", then the date and time of the last check.
 Its row and its folder's row show an Unsubscribed badge, and entering its folder says "unsubscribed" after Feed too.
 
@@ -116,7 +116,7 @@ A view of your own can list feeds too: one set to list Feeds with the condition 
 ### How a feed's episodes are counted
 <!-- id: feeds-episode-counts; keys: episode count, 10 of 381, unplayed, 2000 entries, Speak Info, Folders rotor, summary bar; src: TextMouth/Views/Feeds/FeedLibraryPresentation.swift, TextMouth/Views/Feeds/FeedLibraryWording.swift, TextMouth/Models/FeedItemPolicy.swift -->
 
-A feed's episodes are counted the same way wherever TextMouth counts them: on its row, on its folder's summary bar, entering its folder, in VoiceOver's Folders rotor, in Feed Info, and in Speak Info.
+A feed's episodes are counted the same way wherever TextMouth counts them: on its row, on its folder's summary bar, entering its folder, in VoiceOver's Folders rotor, in Feed Settings, and in Speak Info.
 The count begins with how many of the feed's entries TextMouth lists, of how many the feed lists, as in "10 of 381 episodes listed": under the first two List and download choices, every entry you haven't deleted.
 Under Only the newest 10 listed, the newest 10, less those played whose download isn't here, beside every one downloaded, downloading, or waiting to download, wherever it falls (see [Listing and downloading](feed-downloads.md)).
 Then come the episodes downloaded, downloading, and new, and last those not yet played, each left out when it is 0; one waiting to download counts as neither downloaded nor downloading.
@@ -132,10 +132,10 @@ In Folders, a feed's folder has no row of its own, since the feed's row in the F
 A feed's folder holding only its items offers no Delete Folder…: Delete Feed… (see [Commands](feed-commands.md)) deletes the feed, and its folder when nothing else is in it, so a feed has one command that deletes it.
 A feed's folder that also holds books or folders of your own does offer Delete Folder…; its first question ends
 "It is the folder of the feed “Finish It!”.
-Either way, the feed and its downloads stay, listed in no folder until Feed Info gives the feed another; Delete Feed… on its row deletes it.", and its second names the feed as staying without a folder.
+Either way, the feed and its downloads stay, listed in no folder until Feed Settings gives the feed another; Delete Feed… on its row deletes it.", and its second names the feed as staying without a folder.
 Delete Folder… on a folder holding feeds' folders, at any depth, asks first and never deletes a feed: its first question ends, as in "It holds the folder of the feed “Planet Money”.
 With Move Contents Out, the feed's folder moves with the rest.
-With Move Everything to Trash, the feed and its downloads stay, listed in no folder until Feed Info gives the feed another; Delete Feed… on its row deletes it.", and its second, "The feed “Planet Money” stays, with its downloads, without a folder until Feed Info gives it another."
+With Move Everything to Trash, the feed and its downloads stay, listed in no folder until Feed Settings gives the feed another; Delete Feed… on its row deletes it.", and its second, "The feed “Planet Money” stays, with its downloads, without a folder until Feed Settings gives it another."
 VoiceOver's Folders rotor still lists the feed, as in "Planet Money, Feed, 381 episodes, 5 downloaded", and moves to its row.
 Entering the folder says its name, Feed, and its episodes counted.
 It lists the episodes newest first, under a heading that counts them, as in "Episodes (12)", or "Episodes (10 of 381 listed)" when the feed lists more than TextMouth does, and "Episodes (2)" while a search narrows them:

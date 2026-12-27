@@ -17,7 +17,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 An audiobook's speed and its pitch are set apart.
 - Speed runs from 0.25 to 4 times in steps of 0.05, and pitch from 0.5 to 2 times in steps of 0.05.
   Pitch changes the sound of the recording, higher or lower, without changing its speed.
-  Both sliders are in the book's Audio Settings (see [Reader windows](reader-windows.md#a-books-own-settings)), and their defaults in the Playback tab of Settings (see [Settings](settings.md#audiobooks)).
+  Both sliders stand first in Book Settings (see [Reader windows](reader-windows.md#a-books-own-settings)), and their defaults in the Playback tab of Settings (see [Settings](settings.md#audiobooks)).
 - A book keeps its own pitch in the field that holds a text book's voice pitch, as it keeps its speed in the field of a text book's speed.
   A TextMouth from before audiobooks had a pitch, reading such a book, would speak Where Am I? at that pitch (read from the code, not tried).
 - At pitch 1, the recording is played as it was before audiobooks had a pitch.

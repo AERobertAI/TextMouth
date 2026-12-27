@@ -141,7 +141,7 @@ Nothing here opens a browser or a mail app, and nothing speaks.
   `WebLinkOpener.open` opens nothing in a test's process and logs `FORMATTED_LINK_NOT_OPENED`, pinned in `LogContentPolicyTests`.
 - `FeedShowNotesFormattedTests` (9 tests) holds the notes:
   - read from their Markdown with its structure, or as plain text when the Markdown is empty;
-  - no feed HTML in the page, and Show Description's and Feed Info's sources;
+  - no feed HTML in the page, and Show Description's and Feed Settings' sources;
   - a page with no place and no highlight, and a pressed link that asks;
   - focus taken once on the first paragraph, or left where the person moved it.
 - `FeedUICommandsTests` hosts the real sheets.

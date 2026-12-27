@@ -77,11 +77,11 @@ The moments are the Mac's (launch, hourly, the network coming back, three minute
 Changes made with no network stay on the iPhone until iCloud Drive has uploaded them; the status line counts them.
 
 ## Keep on All Devices on the iPhone
-<!-- id: iphone-keep-all-devices; keys: row action, Kept on all devices, switch, Book Information; src: TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Phone/PhoneLibraryRows.swift, TextMouth/Platform/iOS/Views/Library/PhoneBookInfoSheet.swift, TextMouth/Phone/PhoneSyncSettingsModel.swift -->
+<!-- id: iphone-keep-all-devices; keys: row action, Kept on all devices, switch, Book Information; src: TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Phone/PhoneLibraryRows.swift, TextMouth/Platform/iOS/Views/Library/PhoneBookDetailsEditor.swift, TextMouth/Phone/PhoneSyncSettingsModel.swift -->
 
 While sync is on, a book's actions offer Keep on All Devices, or Stop Keeping on All Devices for a book kept already.
-For your own books, Book Information has a switch, "Kept on all devices", with the hint "Every device that syncs keeps this book's files, and downloads them when it can."
-A feed's episode or article has [read-only Book Information](feeds-on-iphone.md#book-information-for-a-feeds-episode-or-article) without that switch.
+For your own books, Book Settings has a switch, "Kept on all devices", with the hint "Every device that syncs keeps this book's files, and downloads them when it can."
+A feed's episode or article has [Book Settings](feeds-on-iphone.md#book-settings-for-a-feeds-episode-or-article) without that switch.
 A kept book's row is read with ", Kept on all devices" after its other words.
 VoiceOver hears "Keeping Moby-Dick on all devices." or "No longer keeping Moby-Dick on all devices."; a choice that is already so changes and says nothing.
 
@@ -103,7 +103,7 @@ So an iPhone restored from a backup has the rows of these books without their fi
 After its first sync they say In Cloud, with your places, bookmarks and choices, and download like any other.
 
 ## Saving space on the iPhone
-<!-- id: iphone-saving-space; keys: Books on this device, Books you open or keep, 7 days, Remove Download, stepper, Keep the reading list's books, Remove from Library; src: TextMouth/Views/Settings/SyncSpaceControls.swift, TextMouth/Phone/PhoneReadingListOptions.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSyncSettingsSection.swift, TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Phone/PhoneRowWording.swift, TextMouth/Models/RemovalWording.swift, TextMouth/Platform/iOS/Views/Library/PhoneBookInfoSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Platform/iOS/Views/Library/PhoneFolderDeleteSheet.swift -->
+<!-- id: iphone-saving-space; keys: Books on this device, Books you open or keep, 7 days, Remove Download, stepper, Keep the reading list's books, Remove from Library; src: TextMouth/Views/Settings/SyncSpaceControls.swift, TextMouth/Phone/PhoneReadingListOptions.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSyncSettingsSection.swift, TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Phone/PhoneRowWording.swift, TextMouth/Models/RemovalWording.swift, TextMouth/Platform/iOS/Views/Library/PhoneBookDetailsEditor.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Platform/iOS/Views/Library/PhoneFolderDeleteSheet.swift -->
 
 The Sync section, once sync is on, has the Mac's three settings with the iPhone's first values: Books on this device is Books you open or keep, Remove unopened downloads after is 7 days, and Automatic syncing uses is Wi-Fi only.
 The days are one adjustable element: VoiceOver reads its label, value, and hint, and each step says the new value once.
@@ -119,9 +119,9 @@ Turned off, it stops those downloads and removes nothing, and a book on the list
 Turned on again, it acts at the next sync.
 [Syncing your library](syncing-your-library.md) says what the settings do and when a download is never removed.
 
-Remove Download is a row action and a button in Book Information, for a book whole on the iPhone, and is the way to free space on the iPhone without removing the book from your library.
+Remove Download is a row action and a button in Book Settings, for a book whole on the iPhone, and is the way to free space on the iPhone without removing the book from your library.
 You needn't close the book first: once its copy in iCloud Drive is checked, TextMouth closes it and saves your place.
-In Book Information the button's hint says so while the book plays, as in "“Moby-Dick” stops playing."
+In Book Settings the button's hint says so while the book plays, as in "“Moby-Dick” stops playing."
 A book being transcribed, exported, or edited keeps its files.
 In the Library's [Edit Mode](library-window.md#edit-mode-on-the-iphone), Book Actions does it for all the books you checked, and also has Download Now, Keep on All Devices and Stop Keeping on All Devices.
 A refusal is an alert in words.

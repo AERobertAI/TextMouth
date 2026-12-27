@@ -10,7 +10,7 @@ The Mac's Export dialog, its kinds, its file names, and what each format holds a
 - In the Library, "Export…" is a command of a book's row: on VoiceOver's Actions rotor and in the row's context menu.
   It comes after "Move to Folder..." and before Move Up, Move Down, and the removal.
   It has no hint.
-- In the reader, "Export this book" is an item of the Book Actions menu, after Book Info.
+- In the reader, "Export this book" is an item of the Book Actions menu, after Book Settings.
   Its hint is "Opens the Export dialog: the book's audio, its text, or its own file."
   It is drawn as "Export".
 - On a folder's row, "Export 12 Books…" is a command after Move Folder... and before Delete Folder..., named by the books in the folder and below it ("Export…" for one).

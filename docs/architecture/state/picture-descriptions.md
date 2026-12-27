@@ -55,7 +55,7 @@ The marker is inert and adds no reading text, so no saved place moves.
 The reading text never depends on the Pictures read setting: `PictureLineFilter` removes unspoken words in speech preparation (`ChapterSpeechInputs.prepare()`) and in spoken export.
 Speech preparation also inserts `PictureNoteMark` (U+FDD0) before each spoken description (not before `none` notes or inside a word), splitting utterances there (FR64).
 Direct speech plays the sound and delays the utterance by `PictureNoteSound.longestLead` (0.15 s), while `PictureNoteMixer` mixes up to 0.15 s before the words and the rest under them in rendered speech and spoken exports.
-`BookPictureCount` counts a book's pictures and undescribed pictures from content.md off the main thread for Book Information's `BookPictureCountRow`.
+`BookPictureCount` counts a book's pictures and undescribed pictures from content.md off the main thread for Book Settings' `BookPictureCountRow`.
 `ReadingTextCache` has stored each chapter's pictures since layout 3 and parses an older file again once (`ReadingTextCache.formatVersion`).
 After a run, `rewriteText(afterDescribingPicturesOf:)` rewrites that one book's text, and saved places move as in a Redo Text Extraction.
 

@@ -637,7 +637,7 @@ Older versions hide caption books and can undo changes you sync, such as deletin
 - In the [Library](library-window.md#edit-mode-on-the-iphone), use Edit or the Select action on a book to check several books to move, remove, export or put on the Reading List.
   With sync on, you can also download them, remove their downloads or keep them on all devices.
   Go Forward returns to a folder you left with Back.
-- In [Feed Info](feeds-on-iphone.md#feed-info-and-show-description), choose what plays next, whether to skip finished episodes and whether to download the next one ahead of time.
+- In [Feed Info](feeds-on-iphone.md#feed-settings-and-show-description), choose what plays next, whether to skip finished episodes and whether to download the next one ahead of time.
   To keep an episode or article, choose [Move to Library…](feeds-on-iphone.md#move-to-library) in the reader's Book Actions.
 - In Settings under Feeds, you can turn on [alerts for new episodes](feeds-on-iphone.md#new-episodes-and-articles), background notifications or both.
   Both switches are off at first.
@@ -779,19 +779,19 @@ Older versions hide caption books and can undo changes you sync, such as deletin
   Under This Feed's Settings, you can give that feed its own download and deletion rules.
 - To keep a downloaded episode or article even if you delete its feed, choose Move to Library… on its row and choose a folder.
 - See [Checking feeds in the background](feeds-on-iphone.md#checking-feeds-in-the-background), [Settings for feeds](feeds-on-iphone.md#settings-for-feeds) and [Importing and exporting subscriptions](feeds-on-iphone.md#importing-and-exporting-subscriptions).
-  See also [Feed Info](feeds-on-iphone.md#feed-info-and-show-description) and [Move to Library](feeds-on-iphone.md#move-to-library).
+  See also [Feed Info](feeds-on-iphone.md#feed-settings-and-show-description) and [Move to Library](feeds-on-iphone.md#move-to-library).
 
 ### Book Information for episodes and articles on the iPhone
 - While an episode or article belongs to its feed, Book Info shows the details from the feed, as on the Mac.
   To edit them, choose Move to Library… on the downloaded item's row first.
 - In the reader, choose Book Info in Book Actions for the same read-only details.
-- See [Book Information for a feed's episode or article](feeds-on-iphone.md#book-information-for-a-feeds-episode-or-article).
+- See [Book Information for a feed's episode or article](feeds-on-iphone.md#book-settings-for-a-feeds-episode-or-article).
 
 ### Feed details with VoiceOver on macOS 27
 - On the Mac, VoiceOver now recognizes each detail in Feed Info, a feed item's Book Information and Folder Settings, and the web address in Show Description, as text.
   It reads each one's name and value once.
 - The iPhone already reads each detail of Feed Info and of a feed item's Book Information, and Show Description's web address, as one line.
-- See [Feed Info](feed-commands.md#feed-info) and [Show Description](feed-commands.md#show-description).
+- See [Feed Info](feed-commands.md#feed-settings) and [Show Description](feed-commands.md#show-description).
 
 ### Listening from the Reading List on the iPhone
 - Open a book from its row in the Reading List and the list decides what plays when it ends.
@@ -858,7 +858,7 @@ Older versions hide caption books and can undo changes you sync, such as deletin
   If the file is only in the cloud, download it first.
 - On both the Mac and the iPhone you can add a missing author, publisher or date even if the EPUB uses an unusual prefix for those fields.
   Both apps refuse to rewrite a damaged EPUB that lists one of its files as taking up more space in the EPUB than the whole book.
-- See [Book Information on the iPhone](book-information.md#on-the-iphone) and [A book package that is too large](import-progress-and-errors.md#a-book-package-that-is-too-large).
+- See [Book Information on the iPhone](editing-book-details.md#writing-details-into-an-epub-file) and [A book package that is too large](import-progress-and-errors.md#a-book-package-that-is-too-large).
 
 ### Decimal marks and French punctuation
 - In the Mac reader's status row, choose the time left for Go to Time or the percent for Go to Percent.
@@ -1079,7 +1079,7 @@ Older versions hide caption books and can undo changes you sync, such as deletin
   They are Book Information; Editing a book's text; Feed, episode, and article commands; Downloading feed episodes and articles; Listening on, feed settings, and transcripts; The Library window; and Transcribing an audiobook.
 - Other pages say in a line or two where the iPhone differs.
 - This changes the documentation only, which both apps share.
-- See [On the iPhone](book-information.md#on-the-iphone) in Book Information, and the same section of each page named above.
+- See [On the iPhone](book-information.md#the-rows-that-read-a-book-again-on-the-iphone) in Book Information, and the same section of each page named above.
 
 ### Fixes
 - While formatted text follows the speech, VoiceOver no longer says "Current location" at each paragraph, about every 6 seconds. It says it once when you pause the book, and nothing while the book plays.
@@ -1118,7 +1118,7 @@ Older versions hide caption books and can undo changes you sync, such as deletin
 - The setting Ask before opening web links, on by default, is with the other Formatted Text settings.
 - Feed Info and Show Description… show an episode's description as formatted text, with the same links.
 - In a Mac reader window, Return presses a link that has focus.
-- See [Web links in formatted text](reader-windows.md#web-links-in-formatted-text) for the Mac, [the same on the iPhone](reader-on-iphone.md#web-links-in-formatted-text), and [Feed Info and Show Description as formatted text](feed-commands.md#feed-info-and-show-description-as-formatted-text).
+- See [Web links in formatted text](reader-windows.md#web-links-in-formatted-text) for the Mac, [the same on the iPhone](reader-on-iphone.md#web-links-in-formatted-text), and [Feed Info and Show Description as formatted text](feed-commands.md#feed-settings-and-show-description-as-formatted-text).
 
 ### eBraille books
 - eBraille books import: .ebrl files, EPUB files that are eBraille books, and eBraille folders through Import Folder….

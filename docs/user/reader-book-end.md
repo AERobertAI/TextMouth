@@ -15,7 +15,7 @@ Four settings can decide, the first that applies winning:
 - Second, each book can override that choice in its own settings (see [A book's own settings](reader-windows.md#a-books-own-settings)).
   The settings sheet's picker, When this book ends, which VoiceOver calls "End of book behavior for this book", names the choice in force, and names Continue to Next Book whether the book's feed or folder plays the book below or the one above.
   Use Global Default, which VoiceOver calls "Reset to global end-of-book setting" and which shows only while the book has a choice of its own, removes the book's own choice, so that the choice of its feed or folder applies, or the global setting where it has none.
-- Third, a feed and a plain folder each choose for their own books with a pop-up button, "When an episode ends" in Feed Info and "When a book ends" in Folder Settings (see [Listening on, feed settings, and transcripts](feed-listening-and-settings.md) and [The Library window](library-window.md)).
+- Third, a feed and a plain folder each choose for their own books with a pop-up button, "When an episode ends" in Feed Settings and "When a book ends" in Folder Settings (see [Listening on, feed settings, and transcripts](feed-listening-and-settings.md) and [The Library window](library-window.md)).
   Its choices are Play the book below, which is Continue to Next Book; Play the book above, which is Continue to Next Book going up the list or folder instead of down; Stop; and Use the global setting, which leaves the choice to the Playback tab.
   A feed says episode in place of book, or article or item when its items are those.
   A folder's choice applies to the books directly in it, never to those in the folders inside it, and the top of the library has none.
@@ -63,7 +63,7 @@ A timer counting minutes does not: it goes on with the next book (see The sleep 
 <!-- id: reader-where-next-book-opens; keys: NextBookWindow, This Window, A New Window, same window, new window, next book window; src: TextMouth/Models/NextBookWindow.swift, TextMouth/ViewModels/ReaderViewModel+NextBookWindow.swift, TextMouth/Views/NextBookWindowPicker.swift -->
 
 Where the next book opens, whenever listening goes on from one book to another, is the Playback tab's "Open the next book in" (see [Settings](settings.md)).
-For a feed or a plain folder, it is that feed's or folder's own choice in Feed Info and Folder Settings (see [Listening on, feed settings, and transcripts](feed-listening-and-settings.md) and [The Library window](library-window.md)):
+For a feed or a plain folder, it is that feed's or folder's own choice in Feed Settings and Folder Settings (see [Listening on, feed settings, and transcripts](feed-listening-and-settings.md) and [The Library window](library-window.md)):
 
 - This Window, the default, shows the next book in this window in place of the book here.
   No new window opens, and the window, which keeps its place and size on the screen, becomes the next book's.
@@ -78,7 +78,7 @@ For a feed or a plain folder, it is that feed's or folder's own choice in Feed I
   With A New Window, this window stays open.
 - With This Window, a new window opens all the same when switching this window could lose something:
   - this window has closed, as when you press Command-W just after VoiceOver says "Starting: TITLE", or is no longer on screen (a window that is minimized, or hidden along with TextMouth by Command-H, still counts as on screen);
-  - a sheet or an alert is open over it (Edit Book Information, Search in Book, the headings, the bookmarks, the sleep timer, the voice, Export, or an error);
+  - a sheet or an alert is open over it (Book Settings, Search in Book, the headings, the bookmarks, the sleep timer, Export, or an error);
   - a text field of the window is being typed in (Go to Percent, Go to Time, or Go to Page);
   - this book's text is being edited in another app with Edit Text;
   - or the library is moving or not available.

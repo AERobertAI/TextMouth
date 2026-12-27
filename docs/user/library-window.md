@@ -17,7 +17,7 @@ Part of [TextMouth's documentation](../../README.md).
   The last two switches give the folder [a voice, speed, and pitch of its own](own-voice-and-speed.md).
   Each change takes effect at once.
   Only the Mac offers Open the next book in.
-- For a feed's folder, the button says "Feed settings for …" and the row action is Feed Settings; both open [Feed Info](feeds-on-iphone.md#feed-info-and-show-description).
+- For a feed's folder, the button says "Feed settings for …" and the row action is Feed Settings; both open [the feed's settings](feeds-on-iphone.md#feed-settings-and-show-description).
 - When you choose Done, TextMouth asks VoiceOver to return to the bottom button or the row you used to open the sheet.
 - To move by the books or the folders shown, turn VoiceOver's rotor to Books or Folders and swipe up or down.
 - To get a removed book back, choose Recover in [Recently Deleted](settings-storage.md#recently-deleted-on-the-iphone).
@@ -31,7 +31,7 @@ Part of [TextMouth's documentation](../../README.md).
 
 In Edit Mode you select several books.
 Double tap a book to check it; VoiceOver reads a checked book as selected, with no tap to open it until you leave.
-Or choose Select, the action after Book Info, on a book's row, which enters Edit Mode with that book checked.
+Or choose Select, the action after Book Settings, on a book's row, which enters Edit Mode with that book checked.
 Folders and feeds can't be checked, and a row offers only its information actions meanwhile.
 VoiceOver then calls the button "Exit edit mode" and adds how many books you checked, as in "2 of 40 selected".
 
@@ -148,7 +148,7 @@ Whether leading articles count in the Title and Series sorts, and in title ties,
 A book's author comes from its file.
 An EPUB names its author in a creator element, or, in files some converters write, only in a dcterms:creator meta element or in a contributor marked as the author.
 TextMouth reads them all, preferring a creator marked as the author to one listed before it, such as an illustrator, and reading a creator that says only Unknown as naming no one.
-A book whose file names no one is listed under Unknown, and Book Info, or an EPUB's metadata editor, lets you type an author in, which is kept whatever the file says.
+A book whose file names no one is listed under Unknown, and [Edit Details…](editing-book-details.md) in Book Settings lets you type an author in, which is kept whatever the file says.
 
 ## Moving books in manual order
 <!-- id: moving-books-manual-order; keys: reorder, drag to reorder, Move Book Up, Move Book Down, manual sort; src: TextMouth/ViewModels/LibraryViewModel+SortAndOrder.swift, TextMouth/Models/LibrarySortState.swift, TextMouth/App/MenuCommands.swift -->
@@ -217,16 +217,15 @@ If TextMouth ends in the middle of a folder move, as when iOS ends the iPhone's 
 A book's reading place saved during the move comes back with it.
 Deleting a book while its files are moving is refused, saying that books are being moved; try again when the move ends.
 
-## Book Info and Command-I
+## Book Settings and Command-I
 <!-- id: book-info-command-i; keys: Info sheet, title and author, metadata editor, showBookInfo; src: TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/Models/LibraryInfoWording.swift, TextMouth/Views/Library/LibraryBookInfoLoader.swift, TextMouth/Models/KeyboardShortcut.swift -->
 
-Book Info, in a book's context menu, edits a book's details (see [Book Information](book-information.md)); an EPUB or audiobook opens its own metadata editor, and a feed item opens read-only (see [Feed, episode, and article commands](feed-commands.md)).
-Save waits for a title of more than spaces, and drops the spaces typed around the title or the author.
+[Book Settings](book-information.md), in a book's context menu, holds the book's voice and speed, its details, and its file, whether a reader has the book open or not.
 
 ### The Braille Code row
 <!-- id: braille-code-row; keys: braille table, braille language, bookInfoLabel, mac: table name; src: TextMouth/Models/LibraryInfoWording.swift, TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/Parsers/BrailleTableCatalog.swift -->
 
-A braille book's Book Information sheet has one more row, "Braille Code", after Format, which names the code the book is read in, such as "Unified English Braille, contracted (Grade 2)".
+A braille book's Book Settings has a row, "Braille Code", under the heading Braille, which names the code the book is read in, such as "Unified English Braille, contracted (Grade 2)".
 It is a pop-up button that reads the book again in another code (see [Braille Code](book-information.md#braille-code)).
 A book read with one of this Mac's tables (see [Settings](settings.md)) has its language after the code, as in "French braille, contracted (Grade 2), in French", or, for a table that states no contraction, "Italian braille, in Italian"; Speak Full Info says the same words after "Braille code: ".
 A book an iPhone read with a table of that kind, whose stored name has no "mac:" in front, is named the same way.
@@ -236,13 +235,13 @@ A book read with a table that only writes braille (see [Tables that only write b
 ### The Text Encoding row
 <!-- id: text-encoding-row; keys: character encoding, charset, bookInfoLabel; src: TextMouth/Models/LibraryInfoWording.swift, TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/ViewModels/TextEncodingChoiceModel.swift -->
 
-A plain text, Markdown, HTML, CSV, TSV, WebVTT, SubRip, or LRC book you added from a file has one more row in its Book Information sheet, "Text Encoding", after Format.
-It is a pop-up button that names the encoding the book's file is read in and reads the file again in another when you choose one (see Text Encoding, in [Book Information](book-information.md#text-encoding)).
+A plain text, Markdown, HTML, CSV, TSV, WebVTT, SubRip, or LRC book you added from a file has a "Text Encoding" row in its Book Settings, under the name of its kind of file.
+It is a pop-up button that names the encoding the book's file is read in and reads the file again in another when you choose one (see Text Encoding, in [Book Settings](book-information.md#text-encoding)).
 
 ### Command-I
 <!-- id: command-i; keys: Info shortcut, Feed Info, folder summary, showBookInfo; src: TextMouth/Models/KeyboardShortcut.swift, TextMouth/App/MenuCommands.swift, TextMouth/ViewModels/LibraryInfoSpeaker.swift -->
 
-Command-I opens Book Info for the selected book and Feed Info for a feed's row, and, for a folder, which has no Info sheet, speaks the folder's full summary, as Speak Full Info does (see [Letter keys and Speak Info](library-typing-and-speak-info.md#speak-full-info)).
+Command-I opens Book Settings for the selected book and Feed Settings for a feed's row, and, for a folder, speaks the folder's full summary, as Speak Full Info does (see [Letter keys and Speak Info](library-typing-and-speak-info.md#speak-full-info)).
 With several rows selected it acts on the first in the list's order, in Edit Mode on the first book selected, and with none it does nothing.
 
 ## Commands in a book's context menu
@@ -288,7 +287,7 @@ The toolbar's buttons for adding and for settings:
 - Between New Folder and the Sort menu, a folder of the Folders view has Feed Settings or Folder Settings, and the Reading List has Reading List Settings.
   The top of the library and the other views have none of them.
   A feed's folder, the folder that lists the feed's episodes or articles, gets Feed Settings, even when it also holds books of your own; any other folder gets Folder Settings.
-  - Feed Settings opens the feed's Feed Info, the sheet that Command-I opens on the feed's row (see [Feed, episode, and article commands](feed-commands.md)).
+  - Feed Settings opens the sheet that Command-I opens on the feed's row (see [Feed, episode, and article commands](feed-commands.md)).
     VoiceOver calls the button "Feed settings for" and the feed's title, as in "Feed settings for Planet Money", and its hint is "Opens the feed's settings: where its downloads go, what it lists and downloads, and what happens when an episode ends".
   - Folder Settings opens the Folder Settings sheet (below).
     VoiceOver calls the button "Folder settings for" and the folder's name, as in "Folder settings for Classics", and its hint is "Opens the folder's settings: what it holds, and what happens when one of its books ends".

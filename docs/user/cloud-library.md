@@ -86,11 +86,11 @@ TextMouth never deletes anything for you.
 When it keeps any download, an alert says what was removed, what stayed, and why; VoiceOver reads the alert, and nothing repeats it.
 When every download is removed, one announcement says so.
 
-### Book Info and a book in the cloud
+### Book Settings and a book in the cloud
 <!-- id: book-info-book-cloud; keys: Book Information, metadata, EPUB write refused, details appear; src: TextMouth/Views/Library/LibraryBookInfoLoader.swift, TextMouth/Models/CloudStorageContract.swift -->
 
-Book Info never waits for a download.
-For a book only in the cloud, it shows the details the library keeps, with "Some details appear once the book is downloaded.", and refuses to write changes into the book's EPUB file until the book is downloaded.
+Book Settings never waits for a download.
+For a book only in the cloud, it shows the details the library keeps, with "Some details appear once the book is downloaded.", and [Edit Details…](editing-book-details.md) refuses to write changes into the book's EPUB file until the book is downloaded.
 
 ## Keep on This Mac
 <!-- id: keep-this-mac; keys: Keep Downloaded, pin, offline, KeptBooks; src: TextMouth/Services/KeptBooks.swift, TextMouth/Models/LibraryCloudWording.swift -->
@@ -156,7 +156,7 @@ Take it off the reading list, or clear Keep these books on this Mac in the Readi
 A book you kept yourself that is on the list too is refused with both reasons named, and the advice in order.
 Stop Keeping on This Mac is offered only for a book you kept yourself; it says the reading list still keeps the book when it does, and, from the Library menu on a book only the list keeps, VoiceOver says the book is kept for the reading list and how to let it go.
 A book you kept stays kept after it leaves the list.
-Book Information says "Kept on this Mac for the reading list" for a book the list alone keeps.
+Book Settings says "Kept on this Mac for the reading list" for a book the list alone keeps.
 
 ### A book that leaves the list
 <!-- id: book-that-leaves-list; keys: Keep Reading List Books.json, Remove books when finished, keeps nothing; src: TextMouth/Services/KeptBooks.swift, TextMouth/ViewModels/LibraryViewModel+ReadingList.swift -->
