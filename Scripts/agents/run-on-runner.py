@@ -427,7 +427,9 @@ def run_tests(request, out, limit_minutes, derived):
     failure, _ = build_failure(log.read_text(encoding="utf-8", errors="replace"), errors)
     if failure:
         started_over = runner_module_cache.reset_for_retry(derived, ROOT)
-        if started_over is None:
+        # Removing the old build and checking the toolchain again use the same time allowance.
+        left = limit_minutes - (time.monotonic() - started) / 60
+        if started_over is None or left < MINIMUM_RETRY_MINUTES:
             return output, timed_out
         # The retry cannot reuse an occupied result path. Keep the first verdict if the move fails.
         try:

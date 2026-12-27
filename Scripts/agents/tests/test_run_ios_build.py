@@ -519,6 +519,8 @@ class RetryTests(unittest.TestCase):
         retried = [line for line in files["ios-summary.txt"].splitlines() if line.startswith("Retried: ")]
         self.assertIn("(1.4 minutes)", retried[0])
         self.assertEqual(ios.retry_note(2.9).count("2.9 minutes"), 1)
+        # The next 87 seconds went into resetting the build folder. Those minutes have gone too.
+        self.assertAlmostEqual(self.limits[-1], 20 - 2 * 87 / 60)
 
     def test_both_tries_are_in_the_log_and_the_retry_has_what_is_left_of_the_limit(self):
         _, files, _ = self.run_main(self.fake_build(STALE_ERROR, "** TEST BUILD SUCCEEDED **"), limit="20")

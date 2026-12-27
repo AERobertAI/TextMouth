@@ -515,7 +515,9 @@ def main(argv):
             # to the same log, and only that part is read for the result.
             failure = runner_module_cache.cache_failure(log_text)
             started_over = runner_module_cache.reset_for_retry(derived, ROOT)
-            if started_over is not None:
+            # The first try's duration goes in the note. The reset also counts against the job's limit.
+            left = args.limit_minutes - (time.monotonic() - started) / 60
+            if started_over is not None and left >= MINIMUM_RETRY_MINUTES:
                 action = "starting from an empty derived-data folder" if started_over else "emptying the module caches"
                 print(f"run-ios-build: {failure}; {action} and building once more", flush=True)
                 first_size = log.stat().st_size

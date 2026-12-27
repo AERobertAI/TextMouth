@@ -725,6 +725,26 @@ class StaleCacheTests(RunnerTestCase):
         self.assertNotIn("Module caches:", (self.out / "summary.md").read_text())
         self.assertTrue((self.derived / "ModuleCache.noindex" / "old.pcm").exists())
 
+    def test_a_retry_has_only_the_time_left_after_the_folder_reset(self):
+        """A five-minute part can run out of time while a restored build is being cleared."""
+        def build(derived, command, full, request, log, minutes):
+            """Report a missing scan and record the time allowed for each attempt."""
+            limits.append(minutes)
+            log.write_text(SCAN_LOG)
+            return self.build_summary(SCAN_LOG), False
+
+        def reset(derived, root):
+            """Spend the given time on the folder and its new stamp."""
+            clock.return_value = seconds
+            return True
+
+        for seconds, expected in ((60, [5, 4]), (300, [5])):
+            limits = []
+            with self.subTest(seconds=seconds), mock.patch.object(runner.time, "monotonic", return_value=0) as clock, \
+                    mock.patch.object(runner.runner_module_cache, "reset_for_retry", side_effect=reset):
+                self.run_as_runner(build)
+                self.assertEqual(limits, expected)
+
     def test_with_too_little_of_the_limit_left_there_is_no_retry(self):
         with mock.patch.object(runner, "MINIMUM_RETRY_MINUTES", 100), \
                 mock.patch.object(test_command, "area_command", self.stale_then(LOG_PASSED, SUMMARY_PASSED)):
