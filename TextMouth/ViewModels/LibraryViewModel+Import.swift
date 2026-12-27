@@ -207,9 +207,8 @@ extension LibraryViewModel {
             if !mailboxes.isEmpty { return (FileImportService.isFolderOfTracks(url) ? [url] : []) + mailboxes }
         }
         // An unpacked book is one book, however many package files it has.
-        // Its marker files are read only when there are several, since this
-        // runs on the main thread, where a marker only in iCloud would be
-        // downloaded while the window waits; the names alone answer the rest.
+        // Only several entry points need a marker read on the import
+        // queue to tell one book from a folder of them.
         guard packageFiles.count > 1, PublicationFolder.detect(at: url) == nil else { return [url] }
         return packageFiles
     }

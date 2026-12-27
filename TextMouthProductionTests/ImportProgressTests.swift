@@ -352,6 +352,12 @@ final class ImportProgressTests: XCTestCase {
             ("Memo.rtf", .copying, "Cancelling now..."),
             ("Minutes.ODT", .readingText, "Cancelling now..."),
             ("Survey.csv", .readingText, "Cancelling now..."),
+            // An EPUB may still be eBraille and a package check may
+            // reach its next file before it finishes.
+            ("Almanac.epub", .readingSource, "Cancelling..."),
+            ("Travel.tmb", .checkingPackage, "Cancelling..."),
+            ("Invoice.pdf", .readingSource, "Cancelling now..."),
+            ("Letters.rtf.gz", .readingSource, "Cancelling now..."),
             ("Notes.txt", .readingText, "Cancelling after this book..."),
             ("Notes.txt", .copying, "Cancelling after this book..."),
             ("Almanac.epub", .readingText, "Cancelling after this book..."),
@@ -444,6 +450,7 @@ final class ImportProgressTests: XCTestCase {
         progress.showBook("Moby Dick.epub")
         XCTAssertEqual(progress.state.lines(at: clock.now), ["“Moby Dick.epub”, reading the file", "1 more import waiting"])
 
+        progress.recognized(.epub)
         progress.cancel()
         XCTAssertEqual(progress.state.details(at: clock.now), ["Cancelling after this book..."])
 
@@ -1072,6 +1079,7 @@ final class ImportProgressTests: XCTestCase {
 
             progress.showArchive("Cancelled.zip")
             progress.receive(.importingBook(number: 1, total: 2, book: "One.epub", step: .readingSource))
+            progress.recognized(.epub)
             clock.advance(by: 20)
             progress.cancel()
             progress.receive(.importing(done: 1, total: 2))
@@ -1218,6 +1226,7 @@ final class ImportProgressTests: XCTestCase {
             library.cancelImports()
             library.cancelImports()
             library.importProgress.showBook("Moby Dick.epub")
+            library.importProgress.recognized(.epub)
             library.cancelImports()
         }
 
