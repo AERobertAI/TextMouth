@@ -184,6 +184,27 @@ final class ArchiveBudgetTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: folder.appendingPathComponent("note.txt")), Data([1]))
     }
 
+    /// A path in the next entry may need the first file as its folder.
+    /// The listener needs the conflicting name, not the name inside it.
+    func testAnEntryNeedsAnExistingFileAsItsFolder() throws {
+        let entries = [("notes", Data([1])), ("notes/page.txt", Data([2]))]
+        let zip = try makeTemporaryZip(prefix: "ArchiveFolder", orderedEntries: entries.map { TestZIPEntry($0.0, $0.1) })
+        defer { try? FileManager.default.removeItem(at: zip) }
+        let bytes = RAR5Builder.archive(entries.map { RAR5Builder.file($0.0, data: Array($0.1)) })
+        let rar = try RARSamples.open(volumeBytes: [bytes])
+        let folder = try makeSandboxDirectory("archive-folder")
+        /// Exercise each extractor in its own empty folder.
+        func check(_ kind: String, extract: (URL, ArchiveBudget) throws -> Void) throws {
+            let destination = folder.appendingPathComponent(kind, isDirectory: true)
+            XCTAssertThrowsError(try extract(destination, ArchiveBudget(limits: Self.limits())), kind) {
+                XCTAssertEqual(($0 as? FileImportError)?.errorDescription, "Two items in the archive have the same name, “notes”.", kind)
+            }
+            XCTAssertEqual(try Data(contentsOf: destination.appendingPathComponent("notes")), Data([1]), kind)
+        }
+        try check("ZIP") { try ArchiveExtractor.extract(archiveAt: zip, into: $0, budget: $1) }
+        try check("RAR") { try ArchiveExtractor.extract(ownArchive: rar, into: $0, budget: $1) }
+    }
+
     /// While making the plain copy, the limit also applies to a later
     /// track, even a plain member beside a protected one. Only its size
     /// matters, so a plain ZIP exercises admission on both platforms.
