@@ -1776,7 +1776,8 @@ final class ReaderViewModel: ObservableObject {
             : BookContentAnalysisService.load(
                 book: book,
                 regenerateTextCache: cacheOutdated,
-                readingTexts: readingTexts
+                readingTexts: readingTexts,
+                audioPages: .reading
             )
         // A saved text without a word in it is no text to read.
         guard !fromSavedText || analysis.content.totalCharacterCount > 0 else { throw SavedTextRefusal.notSaved }
@@ -1862,9 +1863,8 @@ final class ReaderViewModel: ObservableObject {
             // the book's file, which may not be the text the record describes (FR115).
             shouldPersistContentIndex: !book.isPasswordProtected && !fromSavedText && (!analysis.usedPersistedIndex
                 || transcriptIndexChanged
-                || book.contentIndexVersion != BookContentIndex.currentVersion
-                || (!format.isAudio
-                    && book.cacheFormatVersion != MarkdownCacheService.currentCacheVersion)),
+                || book.contentIndexVersion != index.version
+                || (!format.isAudio && book.cacheFormatVersion != MarkdownCacheService.currentCacheVersion)),
             cacheFormatVersion: analysis.cacheFormatVersion,
             movedPlaces: movedPlaces,
             // The manifest is read afresh, so a load from the saved index

@@ -59,13 +59,20 @@ extension LibraryViewModel: FeedLibraryHost {
         library.folders.first { $0.id == folderID }?.fullPath
     }
 
+    /// Take one snapshot for an export or a Library view. Keep the
+    /// first of a repeated ID as the single-folder lookup does.
+    func libraryFoldersByID() -> [UUID: BookFolder] {
+        Dictionary(library.folders.lazy.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
     /// Each feed's folder path, by feed ID, for the folder conditions of a
     /// Library view that lists episodes or articles, which are in their
     /// feeds' folders: every feed whose folder is in the library, the first
     /// kept should two share an ID.
     func feedFolderPathsByFeedID() -> [UUID: String] {
+        let folders = libraryFoldersByID()
         let pairs = feeds.feeds.compactMap { feed in
-            feedFolderPath(forFolderID: feed.folderID).map { (feed.id, $0) }
+            folders[feed.folderID].map { (feed.id, $0.fullPath) }
         }
         return Dictionary(pairs, uniquingKeysWith: { first, _ in first })
     }
@@ -388,27 +395,100 @@ extension LibraryViewModel: FeedLibraryHost {
     /// while a folder of that name is there already.
     /// - Throws: `FeedFolderError` when the parent folder is gone, or no
     ///   folder could be made there.
-    func makeFeedFolder(named title: String, inParentPath parentPath: String) throws(FeedFolderError) -> UUID {
-        // A parent path naming no folder would leave the new folder outside
-        // the library's tree.
-        guard parentPath.isEmpty || library.existingFolder(equivalentTo: parentPath) != nil else {
+    func makeFeedFolder(
+        named title: String, inParentPath parentPath: String, groups: [String] = []
+    ) throws(FeedFolderError) -> UUID {
+        // The listener can move the chosen parent between subscriptions.
+        let rule = FolderPathEquivalence.library
+        feedFolderLookup.refresh(library.folders, revision: listCache.contentRevision, rule: rule)
+        let existing = feedFolderLookup.folder(at: parentPath)
+        guard parentPath.isEmpty || existing != nil else {
             throw FeedFolderError(message: FeedFolderNaming.parentMissingMessage)
         }
-        let base = FeedFolderNaming.baseName(for: title)
+        // Validate just the new part of this single descending path.
+        // Known parents supply their stored spelling. Each new component
+        // is deeper than the previous ones, so none can be its sibling.
+        let names = FeedFolderNaming.names(for: title, groups: groups, in: parentPath)
+        var additions: [BookFolder] = []
+        var parent = existing?.fullPath ?? ""
+        for name in names.groups {
+            parent = try feedFolder(named: name, under: parent, in: &additions, isGroup: true).fullPath
+        }
+        let folder = try feedFolder(named: names.leaf, under: parent, in: &additions, isGroup: false)
+        var proposed = library
+        proposed.folders.append(contentsOf: additions)
+        do {
+            // Names from a feed or an OPML file must never direct a
+            // subscription through a link into another book or folder.
+            try publishFolder(folder, in: proposed, followingLinks: false)
+            feedFolderLookup.published(additions, revision: listCache.contentRevision)
+        } catch {
+            throw FeedFolderError(message: error.outcome.failureMessage ?? FeedFolderNaming.notMadeMessage)
+        }
+        return folder.id
+    }
+
+    /// Share an existing group at this path, using the volume's spelling
+    /// rules. A feed's own folder is always private, even after Unsubscribe.
+    /// Skip occupied names just as Add Feed does.
+    private func feedFolder(
+        named name: String, under parent: String, in additions: inout [BookFolder], isGroup: Bool
+    ) throws(FeedFolderError) -> BookFolder {
+        let base = isGroup ? FeedFolderNaming.groupName(for: name) : FeedFolderNaming.baseName(for: name)
         for name in FeedFolderNaming.candidates(for: base) {
+            let folder: BookFolder
             do {
-                return try createFolderReturningFolder(name: name, parentPath: parentPath).id
+                folder = try Library.folderForCreation(name: name, parentPath: parent)
             } catch {
-                switch error {
-                case .refused(.nameInUse):
-                    // Taken: try the next name.
-                    continue
-                default:
-                    throw FeedFolderError(message: error.outcome.failureMessage ?? FeedFolderNaming.notMadeMessage)
-                }
+                let outcome = FolderCreationFailure.refused(error).outcome
+                throw FeedFolderError(message: outcome.failureMessage ?? FeedFolderNaming.notMadeMessage)
             }
+            if let existing = feedFolderLookup.folder(at: folder.fullPath) {
+                if isGroup, feeds.feed(inFolder: existing.id) == nil { return existing }
+                continue
+            }
+            additions.append(folder)
+            return folder
         }
         throw FeedFolderError(message: FeedFolderNaming.notMadeMessage)
+    }
+}
+
+/// One lookup for successive subscriptions. Recomputing the full library's
+/// stored spellings for every group and leaf made large imports quadratic.
+@MainActor
+final class FeedFolderLookup {
+    private var revision: Int?
+    private var rule = FolderPathEquivalence.caseInsensitive
+    private var byPath: [String: BookFolder] = [:]
+
+    /// Start over after any other library edit or change of volume rules.
+    func refresh(_ folders: [BookFolder], revision: Int, rule: FolderPathEquivalence) {
+        guard self.revision != revision || self.rule != rule else { return }
+        self.rule = rule
+        byPath.removeAll(keepingCapacity: true)
+        include(folders, revision: revision)
+    }
+
+    /// Publishing one path advances the revision once. If an observer
+    /// made another change too, let the next refresh read the whole tree.
+    func published(_ additions: [BookFolder], revision: Int) {
+        guard let previous = self.revision, revision == previous &+ 1 else { return }
+        include(additions, revision: revision)
+    }
+
+    /// Keep the first matching row, as Library.existingFolder does.
+    private func include(_ folders: [BookFolder], revision: Int) {
+        for folder in folders {
+            let key = rule.comparisonKey(for: folder.fullPath)
+            if byPath[key] == nil { byPath[key] = folder }
+        }
+        self.revision = revision
+    }
+
+    /// The stored spelling and identity, including any chosen parent.
+    func folder(at path: String) -> BookFolder? {
+        byPath[rule.comparisonKey(for: path)]
     }
 }
 
@@ -474,15 +554,49 @@ enum FeedFolderNaming {
     static let maximumLength = 80
     /// How many numbered names are tried before giving up: " 2" to " 99".
     static let maximumNumber = 99
+    /// Keep the longest suffix available even for a name of wide letters.
+    private static let roomForName = FileNameLength.limit - FileNameLength(of: " \(maximumNumber)")
+
+    /// A reserved group still has a name worth keeping. Give it the
+    /// first numbered spelling, as for a name occupied by another feed.
+    /// Leave a real group called "Feed" for feeds filed there on purpose.
+    static func groupName(for name: String) -> String {
+        let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if title == "." || title == ".." { return "_" + title }
+        let rule = FolderPathEquivalence.library
+        if title.lowercased().hasSuffix(".tmb") || BookFolder.reservedNames.contains(where: { rule.areEquivalent(title, $0) }) {
+            return baseName(for: title + " 2")
+        }
+        return baseName(for: title)
+    }
+
+    /// Reserve the last level for the feed. Join excess OPML names on the
+    /// deepest available group, or on the feed itself when the listener
+    /// chose a parent just one level above the library's limit.
+    static func names(for title: String, groups: [String], in parentPath: String) -> (groups: [String], leaf: String) {
+        let room = BookFolder.maxDepth - FolderSubtree.components(of: parentPath).count - 1
+        guard !groups.isEmpty, groups.count > room else { return (groups, title) }
+        let separator = " – " // l10n: no (separator in a folder name kept on disk)
+        guard room > 0 else {
+            return ([], title + separator + groups.joined(separator: separator))
+        }
+        var kept = Array(groups.prefix(room - 1))
+        kept.append(groups.dropFirst(room - 1).joined(separator: separator))
+        return (kept, title)
+    }
 
     /// What a new subscription's folder is called, before any number: the
     /// feed's title as a folder name may hold it (`BookFolder.normalizedName`,
     /// which turns "/" into "-"), cut to `maximumLength` characters at a
     /// word where it can be, or "Feed" for a title no folder name can hold.
     static func baseName(for title: String) -> String {
-        guard let normalized = BookFolder.normalizedName(title) else { return "Feed" } // l10n: no (a folder name made on disk, stored as made)
-        guard normalized.count > maximumLength else { return normalized }
-        let cut = String(normalized.prefix(maximumLength))
+        guard let name = BookFolder.normalizedName(title) else { return "Feed" } // l10n: no (a folder name made on disk, stored as made)
+        // A leading dot hides the folder from a scan. Some hidden names
+        // belong to interrupted library operations. Test the scalar even
+        // when the dot has a combining mark in the same Character.
+        let normalized = name.unicodeScalars.first == "." ? "_" + name : name
+        let cut = normalized.prefix(maximumLength).droppingMarksAFileNameRefuses().fileNamePrefix(within: roomForName)
+        guard cut != normalized else { return normalized }
         // Cut at the last space, unless that leaves too little of the title.
         if let space = cut.lastIndex(of: " "), cut.distance(from: cut.startIndex, to: space) >= maximumLength / 2 {
             return BookFolder.normalizedName(String(cut[..<space])) ?? cut

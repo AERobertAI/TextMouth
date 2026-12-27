@@ -152,10 +152,13 @@ final class OPMLImportModel: ObservableObject, Identifiable {
     @discardableResult
     func start() -> Task<Void, Never>? {
         guard work == nil, summary == nil else { return nil }
-        let choice = FeedFolderChoice.newFolder(inParentPath: parentPath)
+        let parent = parentPath
         let work = Task {
             var summary = OPMLImportSummary()
             for (index, subscription) in subscriptions.enumerated() {
+                // A whole list of known addresses makes no network call.
+                // Let Stop and VoiceOver get a turn on the main actor too.
+                if index > 0, index.isMultiple(of: 64) { await Task.yield() }
                 if Task.isCancelled {
                     summary.stopped = true
                     break
@@ -169,6 +172,9 @@ final class OPMLImportModel: ObservableObject, Identifiable {
                     }
                     continue
                 }
+                // Resolve the groups only when a new feed is ready to
+                // subscribe, after discovery, redirects and duplicate checks.
+                let choice = FeedFolderChoice.newFolder(inParentPath: parent, groups: subscription.folders)
                 await subscribe(subscription, into: choice, recordingIn: &summary)
             }
             progress = nil
@@ -367,11 +373,21 @@ struct OPMLExport: Equatable, Sendable {
     /// Every subscription of `center`, as an OPML document dated now.
     @MainActor
     static func of(_ center: FeedCenter) -> OPMLExport {
-        let feeds = center.feeds.filter(\.isSubscribed)
+        let all = center.feeds
+        let feeds = all.filter(\.isSubscribed)
+        let folders = center.library?.libraryFoldersByID() ?? [:]
+        // Use the current library path, including moves since import.
+        // The feed itself is the leaf outline. Making its own folder a
+        // group too would add a level on every round trip.
+        let data = FeedOPML.document(listing: feeds, title: FeedWording.exportDocumentTitle, date: center.environment.now()) { feed in
+            guard let folder = folders[feed.folderID], folder.depth <= BookFolder.maxDepth,
+                  BookFolder.isValidLibraryPath(folder.parentPath) else { return [] }
+            return FolderSubtree.components(of: folder.parentPath)
+        }
         return OPMLExport(
-            data: FeedOPML.document(listing: feeds, title: FeedWording.exportDocumentTitle, date: center.environment.now()),
+            data: data,
             count: feeds.count,
-            unsubscribedCount: center.feeds.count - feeds.count
+            unsubscribedCount: all.count - feeds.count
         )
     }
 }

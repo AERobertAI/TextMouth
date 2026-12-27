@@ -663,6 +663,8 @@ final class LibraryViewModel: ObservableObject {
     /// engine's counts and states find rows through
     /// (`feedItemRows(of:)`, `feedBook(withID:)`).
     let feedItemRowLookup = FeedItemRowLookup()
+    /// Existing folder spellings while an OPML list adds subscriptions.
+    let feedFolderLookup = FeedFolderLookup()
 
     /// How many readers rest on each book they read from the reading list
     /// and have finished: a book so held does not leave the list when it is

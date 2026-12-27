@@ -134,6 +134,7 @@ These still work, though tracks does their work in one place and can't be used w
   Its `headingsBefore` lists the headings, each with a `title`, a `level` left out at 1 as a section's is, and maybe a `nameClip`, that begin where the section begins, as a part that starts with its first chapter.
   Its `bookTitle` is the name the book gave the section, kept when the import named the section from its audio and put the name heard in `title` (see [A DAISY audio book in a ZIP](reads-audiobooks.md#a-daisy-audio-book-in-a-zip)); a section named by its book has none.
   A manifest without these keys, or with something else under them, reads as before: level 1, no name clip, no heading before, and the title as its name.
+  A section's `pages` list gives each printed page's `label`, the `clipIndex` of the clip where it begins (0 for the first) and its `startTime` in seconds from the start of that clip's file.
 
 ## Mistakes TextMouth reports
 <!-- id: manifest-mistakes; keys: invalid JSON, smart quotes, TextEdit, unknown key, import alert, line and column; src: TextMouth/Parsers/AudioManifestCheck.swift, TextMouth/Parsers/AudioManifest.swift -->

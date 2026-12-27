@@ -6,8 +6,32 @@ import TextMouthSearch
 /// Loads content and produces the versioned per-package index. Callers invoke
 /// this service from import/analysis queues; it performs no main-actor work.
 enum BookContentAnalysisService {
+    /// A conversion, transcription or edit loads the clock as it stands.
+    /// Opening the book may read its pages immediately. Only the library's
+    /// maintenance pass may put recovered targets in the manifest.
+    enum AudioPageRecovery: Sendable {
+        case reading
+        case maintenance(AudioEditActivity, conversions: OggConversionProgress? = nil)
+
+        /// Opening a book may use a read-only map. The statistics pass
+        /// must be able to keep it together with the book's clock.
+        var writesPages: Bool {
+            if case .maintenance = self { return true }
+            return false
+        }
+
+        /// A session may have begun while the page map was being read.
+        func canProceed(for id: UUID) -> Bool {
+            if case .maintenance(let activity, let conversions) = self,
+               activity.isBeingEdited(id) || conversions?.underWay?.id == id { return false }
+            return !BookManifestEditSessions.shared.isEditing(id)
+        }
+    }
+
     struct Result {
         var content: DocumentContent
+        /// The index for the record. A reader may show extra pages from
+        /// the original ZIP until maintenance can keep them in the manifest.
         var index: BookContentIndex
         var audioFilePaths: [String]?
         var audioSegments: [AudioSegment]?
@@ -26,6 +50,9 @@ enum BookContentAnalysisService {
         /// with the analysis (`LibraryPersistenceService.saveContentAnalysis`),
         /// which also discards the copy of the old text they were moved from.
         var movedPlaces: MovedPlaces? = nil
+        /// The clock and chapters a page upgrade used. A later edit of
+        /// either must win over the upgrade when it reaches the save queue.
+        var originalAudioIndex: BookContentIndex? = nil
     }
 
     /// Load `book`'s content with its index. The index saved in the book's
@@ -53,27 +80,28 @@ enum BookContentAnalysisService {
         regenerateTextCache: Bool = false,
         hasher: FingerprintHasher = .md5,
         isDataless: (URL) -> Bool = DatalessFiles.isDataless,
-        readingTexts: ReadingTextCache? = nil
+        readingTexts: ReadingTextCache? = nil,
+        audioPages: AudioPageRecovery? = nil
     ) throws -> Result {
         let url = URL(fileURLWithPath: book.filePath)
 
         if book.format.isAudio {
             // An audio index's file paths are relative to the book's own path.
-            if let savedIndex = trustedSavedIndex(for: book, audioBaseURL: url),
-               let content = savedIndex.makeAudioDocumentContent(
-                   title: book.title,
-                   author: book.author
-               ) {
-                return Result(
-                    content: content,
-                    index: savedIndex,
-                    audioFilePaths: savedIndex.resolvedAudioFilePaths(relativeTo: url),
-                    audioSegments: savedIndex.restoredAudioSegments(),
-                    usedPersistedIndex: true,
-                    cacheFormatVersion: nil
-                )
+            if let (index, original) = savedAudioIndex(of: book, at: url, for: audioPages, isDataless: isDataless) {
+                if let content = index.makeAudioDocumentContent(title: book.title, author: book.author) {
+                    let record = indexForRecord(index, replacing: original, for: audioPages)
+                    return Result(
+                        content: content,
+                        index: record,
+                        audioFilePaths: index.resolvedAudioFilePaths(relativeTo: url),
+                        audioSegments: index.restoredAudioSegments(),
+                        usedPersistedIndex: original == nil || original?.version == record.version,
+                        cacheFormatVersion: nil,
+                        originalAudioIndex: original
+                    )
+                }
             }
-            return try analyzeAudio(book: book, url: url)
+            return try analyzeAudio(book: book, url: url, isDataless: isDataless, audioPages: audioPages)
         }
 
         // A book whose file has a password keeps no plain copy of its text
@@ -659,7 +687,9 @@ enum BookContentAnalysisService {
         url: URL,
         prober: AudioMediaProber = .avFoundation,
         readingPodcastChapters: Bool = true,
-        leavingOut replaced: Set<String> = []
+        leavingOut replaced: Set<String> = [],
+        isDataless: (URL) -> Bool = DatalessFiles.isDataless,
+        audioPages: AudioPageRecovery? = nil
     ) throws -> Result {
         var isDirectory: ObjCBool = false
         let parsed: (
@@ -685,27 +715,219 @@ enum BookContentAnalysisService {
             parsed = (file.content, nil, nil)
         }
 
-        let index = BookContentIndex.build(
+        var index = BookContentIndex.build(
             from: parsed.content,
             format: book.format,
             audioFilePaths: parsed.filePaths,
             audioSegments: parsed.segments,
             audioBaseURL: isDirectory.boolValue ? url : nil
         )
+        // A book can lose its index file or predate the version on its
+        // row. Check the original only for an installed book. The import
+        // staging a new book has just read the very same archive.
+        var chapters = parsed.content.chapters
+        var measured: BookContentIndex?
+        if index.audioLayout == .segmented, parsed.content.pages.isEmpty,
+           book.contentIndexVersion == nil || book.contentIndexVersion == BookContentIndex.versionBeforeAudioPages,
+           replaced.isEmpty, url.path == book.filePath, !book.tmbDirectoryName.isEmpty,
+           ImportStaging.directory(ofStagedPackage: book.tmbDirectoryName) == nil, pageArchive(of: book) != nil {
+            index.version = BookContentIndex.versionBeforeAudioPages
+            measured = index
+            index = addingAudioPages(to: index, of: book, for: audioPages, isDataless: isDataless)
+            for (position, chapter) in index.chapters.enumerated() {
+                if let pages = chapter.audio?.pages { chapters[position].pages = pages }
+            }
+        }
         let indexedContent = DocumentContent(
             title: parsed.content.title,
             author: parsed.content.author,
-            chapters: parsed.content.chapters,
+            chapters: chapters,
             contentIndex: index
         )
         return Result(
             content: indexedContent,
-            index: index,
+            index: indexForRecord(index, replacing: measured, for: audioPages),
             audioFilePaths: parsed.filePaths,
             audioSegments: parsed.segments,
             usedPersistedIndex: false,
             cacheFormatVersion: nil
         )
+    }
+
+    // MARK: - Printed Pages in an Earlier Audio Index (PG14)
+
+    /// A reader never writes the manifest. Saving a rebuilt clock or a
+    /// changed transcript must still leave the page check pending. Only
+    /// maintenance can first put the map beyond an older writer's reach.
+    private static func indexForRecord(
+        _ index: BookContentIndex, replacing original: BookContentIndex?, for recovery: AudioPageRecovery?
+    ) -> BookContentIndex {
+        if case .reading = recovery, let original { return original }
+        return index
+    }
+
+    /// The main thread can rule out ordinary folders and single files
+    /// from the row alone. A synced recording may have a manifest with
+    /// pages but no path to the other device's original archive.
+    static func couldHaveAudioPages(_ book: Book) -> Bool {
+        book.format.isAudio && book.contentIndexVersion == BookContentIndex.versionBeforeAudioPages
+            && !book.tmbDirectoryName.isEmpty && book.filePath.hasSuffix("/audio")
+            && (book.sourceFilePath == nil || pageArchivePath(of: book) != nil)
+    }
+
+    /// Only a ZIP can supply the navigation of an earlier import. Test
+    /// its spelling without constructing a file URL, which can stat it.
+    private static func pageArchivePath(of book: Book) -> String? {
+        guard let path = book.sourceFilePath, path.hasPrefix("/"),
+              ["zip", "daisy"].contains((path as NSString).pathExtension.lowercased()) else { return nil }
+        return path
+    }
+
+    /// Older conversions kept the path to the original, not a second copy.
+    private static func pageArchive(of book: Book) -> URL? {
+        pageArchivePath(of: book).map { URL(fileURLWithPath: $0, isDirectory: false) }
+    }
+
+    /// The statistics pass needs only the saved timing. Never probe a
+    /// recording or build its placeholder text to check for print pages.
+    /// Return the original as well when there is a change to commit.
+    static func savedAudioIndex(
+        of book: Book, at url: URL, for recovery: AudioPageRecovery?, isDataless: (URL) -> Bool
+    ) -> (index: BookContentIndex, original: BookContentIndex?)? {
+        guard let saved = trustedSavedIndex(for: book, audioBaseURL: url) else { return nil }
+        let index = addingAudioPages(to: saved, of: book, for: recovery, isDataless: isDataless)
+        return (index, index.version == saved.version ? nil : saved)
+    }
+
+    /// A 1.0.0 index still has the recording's clock. Restore only the
+    /// page breaks, leaving every chapter length, heading and transcript
+    /// as saved. This also handles an older app rebuilding the derived
+    /// index from a newer manifest without knowing what its pages mean.
+    private static func addingAudioPages(
+        to saved: BookContentIndex, of book: Book, for recovery: AudioPageRecovery?, isDataless: (URL) -> Bool
+    ) -> BookContentIndex {
+        guard let recovery, saved.version == BookContentIndex.versionBeforeAudioPages,
+              let measured = saved.restoredAudioSegments(), recovery.canProceed(for: book.id) else { return saved }
+        var index = saved
+        index.version = BookContentIndex.currentVersion
+        let folder = book.bookFileURL
+        return DatalessFiles.withoutDownloading {
+            guard !isDataless(folder), let location = AudioManifestLocation.find(in: folder),
+                  !isDataless(location.url), canRestorePages(of: book, at: location, writing: recovery.writesPages),
+                  OriginalFileStamp(of: location.url) != nil,
+                  let data = try? Data(contentsOf: location.url),
+                  var sections = try? AudioManifest.decoded(from: data).segments,
+                  sections.count == measured.count else { return saved }
+            // Do not start a download. Remember each track once even
+            // when thousands of sections share it.
+            var checked: [String: OriginalFileStamp] = [:]
+            for (section, played) in zip(sections, measured) {
+                guard section.clips.count == played.clips.count else { return saved }
+                for (clip, timed) in zip(section.clips, played.clips) {
+                    guard location.path(ofTrackNamed: clip.file) == timed.file,
+                          clip.startTime == timed.startTime,
+                          fitsRecordedEnd(clip.endTime, measured: timed.endTime) else { return saved }
+                    if checked[timed.file] == nil {
+                        let file = folder.appendingPathComponent(timed.file)
+                        guard !isDataless(file), LibraryViewModel.isOwn(file, of: book),
+                              let stamp = OriginalFileStamp(of: file) else { return saved }
+                        checked[timed.file] = stamp
+                    }
+                }
+            }
+
+            // Older imports kept the recording and its manifest, leaving
+            // the printed-page links in the original ZIP. Defer when the
+            // archive is away, or when it now describes another recording.
+            if !sections.contains(where: { !$0.pages.isEmpty }) {
+                guard let source = pageArchive(of: book), !isDataless(source), let before = OriginalFileStamp(of: source),
+                      (try? source.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false,
+                      let reread = try? DAISYAudioConverter.pageSections(in: source),
+                      OriginalFileStamp(of: source) == before else { return saved }
+                // An editor can publish new audio under the old names
+                // while the ZIP is read. The manifest alone cannot tell.
+                guard checked.allSatisfy({ path, stamp in
+                    let file = folder.appendingPathComponent(path)
+                    return !isDataless(file) && OriginalFileStamp(of: file) == stamp
+                }) else { return saved }
+                guard reread.contains(where: { !$0.pages.isEmpty }) else { return index }
+                // Compare every clip, including its open end. A chapter
+                // title may have been edited or transcribed since import.
+                guard reread.map(\.clips) == sections.map(\.clips) else { return saved }
+                if recovery.writesPages {
+                    guard recovery.canProceed(for: book.id),
+                          keepAudioPages(reread, in: location, replacing: data, of: book) else { return saved }
+                }
+                sections = reread
+            }
+
+            guard recovery.canProceed(for: book.id) else { return saved }
+            // A compatible older writer may already have kept some pages.
+            var remaining = index.chapters.reduce(MarkdownPageMarker.maximumPagesPerBook) {
+                $0 - ($1.audio?.pages?.count ?? 0)
+            }
+            for (position, section) in sections.enumerated() where !section.pages.isEmpty {
+                let chapter = index.chapters[position]
+                guard let audio = chapter.audio, audio.pages == nil,
+                      audio.unknownKeys.unreadable["pages"] == nil else { continue }
+                var played = measured[position]
+                played.pages = section.pages
+                let pages = played.pageBreaks(
+                    characterCount: chapter.characterCount, duration: audio.duration, limit: remaining
+                )
+                if !pages.isEmpty {
+                    index.chapters[position].audio?.pages = pages
+                    remaining -= pages.count
+                }
+            }
+            return index
+        }
+    }
+
+    /// A clip may play to the file's end, or the audio parser may have
+    /// shortened it by the encoder's padding. Allow the same tolerance
+    /// here, and the rounding in adding a duration back to its start.
+    private static func fitsRecordedEnd(_ end: TimeInterval, measured: TimeInterval) -> Bool {
+        end == 0 || (end >= measured - 1e-9 && end <= measured + AudioBookParser.endTolerance(forFileLasting: measured))
+    }
+
+    /// Compare from the library down, since the package itself can be a
+    /// symbolic link. To write, the matching index and record also need
+    /// a writable package. Opening a book can use the map in memory.
+    private static func canRestorePages(of book: Book, at location: AudioManifestLocation, writing: Bool) -> Bool {
+        let package = book.tmbDirectory
+        let folder = package.appendingPathComponent("audio", isDirectory: true)
+        return !book.tmbDirectoryName.isEmpty && location.prefix.isEmpty
+            && location.url.path == folder.appendingPathComponent(AudioManifest.fileName).path
+            && LibraryViewModel.isOwn(location.url, of: book)
+            && (!writing || FileManager.default.isWritableFile(atPath: package.path))
+            && book.ownStoredRecord() != nil
+    }
+
+    /// The manifest travels with the recording, including when an older
+    /// device writes its own index back. Add only the page targets. Never
+    /// replace another writer's key, a changed file, or a file outside the
+    /// package. A failed write leaves the old index available for a retry.
+    private static func keepAudioPages(
+        _ sections: [AudioSegment], in location: AudioManifestLocation, replacing data: Data, of book: Book
+    ) -> Bool {
+        let boundary = BookManifestEditSessions.shared.boundary
+        return boundary.perform(.contentAnalysis) { _ in
+            let current = boundary.rebasedToCurrent(book)
+            guard canRestorePages(of: current, at: location, writing: true),
+                  FileManager.default.isWritableFile(atPath: location.url.path),
+                  let encoded = try? JSONEncoder().encode(sections.map(\.pages)),
+                  let additions = try? JSONSerialization.jsonObject(with: encoded) as? [[Any]] else { return false }
+            return (try? BookManifestFile.change(manifestAt: location, of: current.id, ifStill: data) { object in
+                let key = AudioManifest.CodingKeys.segments.rawValue
+                guard var rows = object[key] as? [[String: Any]], rows.count == additions.count,
+                      rows.allSatisfy({ $0["pages"] == nil }) else { return }
+                for (position, pages) in additions.enumerated() where !pages.isEmpty {
+                    rows[position]["pages"] = pages
+                }
+                object[key] = rows
+            }) == true
+        }
     }
 
     // MARK: - A Podcast's Chapters (FMT25)

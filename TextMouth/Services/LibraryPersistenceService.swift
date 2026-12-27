@@ -831,8 +831,9 @@ enum LibraryPersistenceService {
     /// matching the revision it started from would be thrown away whenever
     /// the user kept reading during a long extraction, and the book open in
     /// the reader would never get its index. None of those writes can make
-    /// an analysis wrong: it reads only the book's source, and only another
-    /// source can.
+    /// an analysis wrong. For a page check the source includes the old
+    /// audio index, since a chapter edit or a conversion can change that
+    /// index without changing the book's path or hash.
     @discardableResult
     static func saveContentAnalysis(
         for analyzed: Book,
@@ -847,7 +848,8 @@ enum LibraryPersistenceService {
         htmlReading: HTMLReading? = nil,
         tableReading: TableReading? = nil,
         marginReading: MarginReading? = nil,
-        webSource: WebSource? = nil
+        webSource: WebSource? = nil,
+        replacingAudioIndex original: BookContentIndex? = nil
     ) throws -> Book? {
         guard !analyzed.tmbDirectoryName.isEmpty else { return nil }
         // Nothing of a protected book's text or headings is saved (FR41).
@@ -864,6 +866,15 @@ enum LibraryPersistenceService {
             if let change = contentChange(from: state.book, to: state.latest) {
                 logDroppedAnalysis(of: state.book, because: change)
                 return nil
+            }
+            // Check on the same queue as the write. A waiting checkpoint
+            // alone has no index and its place will be merged below.
+            if let original {
+                guard state.pendingContentIndex == nil,
+                      DatalessFiles.withoutDownloading({ state.book.storedBookInfo()?.contentIndex == original }) else {
+                    logDroppedAnalysis(of: state.book, because: "its audio index changed") // l10n: no (debug log text)
+                    return nil
+                }
             }
 
             var merged = state.latest
