@@ -131,7 +131,9 @@ extension XCTestCase {
     /// The library of the app that hosts the tests, which is empty, hears the
     /// switch there too, so only a test of what reads no other store uses them.
     func preservedColumnNamesSwitch() -> UserDefaults {
-        preservePreferences([SpreadsheetPreferences.namesColumns.key, SpreadsheetPreferences.progress.key])
+        preservePreferences([
+            SpreadsheetPreferences.namesColumns.key, SpreadsheetPreferences.progress.key, BookTableReading.progress.key,
+        ])
         return TextMouthRuntime.current.preferences
     }
 }

@@ -869,13 +869,15 @@ final class ConfigService: ObservableObject {
             ///   library has followed the Spreadsheets switch
             ///   (`SpreadsheetPreferences.progress`, FR58): state, not a
             ///   setting.
+            /// - `bookColumnNamesProgress`: the same for the tables of its
+            ///   other books (`BookTableReading.progress`, FR25).
             /// - `documentReadingProgress`: the same for the Documents
             ///   switches (`DocumentPreferences.progress`, DR15, DR16).
             static let localStoreKeys = DataDirectoryPreferences.keys
                 + [LibrarySessionLease.macIDPreference.key, "sleepTimer.lastUsedDuration", "NSQuitAlwaysKeepsWindows"]
                 + [BookTextEditor.explainedPreference.key, BookManifestEditor.explainedPreference.key]
                 + [LibraryViewModel.finishedBooksAtEndKey, BookContentMode.preference.key]
-                + [SpreadsheetPreferences.progress.key, DocumentPreferences.progress.key]
+                + [SpreadsheetPreferences.progress.key, BookTableReading.progress.key, DocumentPreferences.progress.key]
                 + [FormattedTextFollowPolicy.movesVoiceOverPreference.key, AudioOriginalPolicy.olderBooksPreference.key]
                 + [PlaybackFeedPlaces.preference.key]
                 + SyncPreferences.keys

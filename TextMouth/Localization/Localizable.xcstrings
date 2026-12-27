@@ -854161,6 +854161,102 @@
         }
       }
     },
+    "tableSettings.kept" : {
+      "comment" : "Said after the switch \"Say column names before cells\" changed: books with tables (not spreadsheets) that are still read as before. %lld is how many.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld book stays as it was, because you edited its text or it has a password."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld books stay as they were, because you edited their text or they have a password."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "tableSettings.noLongerNamed" : {
+      "comment" : "Said after the switch \"Say column names before cells\" was turned off and the library's other books with tables (not the spreadsheets) were read again. %lld is how many.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld book no longer says its tables' column names."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld books no longer say their tables' column names."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "tableSettings.nowNamed" : {
+      "comment" : "Said after the switch \"Say column names before cells\" was turned on and the library's other books with tables (not the spreadsheets) were read again. %lld is how many.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld book now says its tables' column names."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld books now say their tables' column names."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "tableSettings.waiting" : {
+      "comment" : "Said after the switch \"Say column names before cells\" changed: books with tables (not spreadsheets) that couldn't be read now, such as those only in the cloud. %lld is how many.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld book couldn't be read now. The next time TextMouth opens, it will try again."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld books couldn't be read now. The next time TextMouth opens, it will try again."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "tar.compressedDamaged" : {
       "comment" : "Why a compressed file (gzip, bzip2, or xz, or a tar archive compressed with one) could not be opened: it is damaged or cut short.",
       "extractionState" : "manual",
