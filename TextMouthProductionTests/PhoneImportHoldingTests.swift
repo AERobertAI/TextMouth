@@ -70,6 +70,35 @@ final class PhoneImportHoldingTests: XCTestCase {
 
     // MARK: - The Record
 
+    /// A background launch can see the file before it can read it. Neither starting up nor the first idle sweep
+    /// may erase the only report. A read error after unlock also leaves the copier able to try again (FU74).
+    func testAReportStaysUntilThePhoneCanReadIt() throws {
+        let file = PhoneImportRecord.file(in: try makeSandboxDirectory("locked-report"))
+        let stopped = PhoneImportRecord(entries: [.init(name: "Bus Routes", copyPath: nil)])
+        try stopped.save(to: file)
+        var holding = PhoneImportHolding()
+
+        holding.readLastRun(at: file, protectedDataAvailable: false) { _ in
+            XCTFail("read before protected data became available")
+            throw CocoaError(.fileReadNoPermission)
+        }
+        holding.clearFinishedImports(at: file)
+        XCTAssertNil(holding.lastRun)
+        XCTAssertEqual(PhoneImportRecord.load(from: file), stopped)
+
+        holding.readLastRun(at: file, protectedDataAvailable: true) { _ in throw CocoaError(.fileReadNoPermission) }
+        holding.clearFinishedImports(at: file)
+        XCTAssertNil(holding.lastRun)
+        XCTAssertEqual(PhoneImportRecord.load(from: file), stopped)
+
+        holding.readLastRun(at: file, protectedDataAvailable: true)
+        XCTAssertEqual(holding.lastRun, stopped)
+        holding.readLastRun(at: file, protectedDataAvailable: true) { _ in
+            XCTFail("a second activation took this run's imports")
+            return Data()
+        }
+    }
+
     /// The record survives a write and a read, as it must across a kill.
     func testRecordRoundTrips() throws {
         let folder = try makeSandboxDirectory("PhoneImportRecord")

@@ -168,6 +168,8 @@ Import Folder… copies every file of the folder to scratch before the shared im
 An entry in `PhoneImport/importing.json` can hold `finished` with counts for `imported`, `skipped` and `failed`.
 If a folder question outlives the process, startup can report that result and exclude completed copies from the request to add missing files again.
 Older records omit the field.
+`PhoneImportHolding.readLastRun` waits for protected data and a successful read or a missing file before letting the copier replace or sweep the record.
+Activation and the library becoming available retry a blocked read.
 
 ## Files sent to the iPhone
 <!-- id: phone-sent-files; keys: Inbox, AirDrop, B274, importEnded, errorFiles, sentFile, wholeIn; src: TextMouth/Phone/PhoneSentFiles.swift, TextMouth/Phone/PhoneImportHolding.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->

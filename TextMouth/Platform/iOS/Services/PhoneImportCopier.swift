@@ -197,18 +197,15 @@ final class PhoneImportCopier: ObservableObject {
             guard !staying.isEmpty else { return }
             library.tellOfImport(PhoneImportWording.alertMessage("", keeping: staying.map(\.lastPathComponent)))
         }
-        // Read, then removed, before this run's first import writes its own.
-        lastRun = PhoneImportRecord.load(from: Self.recordFile)
-        try? FileManager.default.removeItem(at: Self.recordFile)
+        readLastRun()
         questionsChanged()
         updateUnderWay()
     }
 
-    /// The earlier run's completed archives and interrupted imports, read as
-    /// the copier is installed, before anything sweeps the record; told once
-    /// the first screen has settled, less what is added again by then
-    /// (`record(starting:)`).
-    private var lastRun: PhoneImportRecord?
+    /// Read the previous report before the first sweep or a new import, once the phone allows it.
+    private func readLastRun() {
+        holding.readLastRun(at: Self.recordFile, protectedDataAvailable: UIApplication.shared.isProtectedDataAvailable)
+    }
 
     /// Whether `rootAppeared()` has run.
     private var hasRootAppeared = false
@@ -219,6 +216,8 @@ final class PhoneImportCopier: ObservableObject {
     func rootAppeared() {
         install()
         guard !hasRootAppeared else { return }
+        // The app delegate may have installed the copier before unlock.
+        if holding.lastRun == nil { readLastRun() }
         hasRootAppeared = true
         #if DEBUG
         // Exercise the real import sheet once without unpacking gigabytes.
@@ -229,7 +228,7 @@ final class PhoneImportCopier: ObservableObject {
             )
         }
         #endif
-        guard lastRun != nil else { return }
+        guard holding.lastRun?.entries.isEmpty == false else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.launchSentenceDelay) {
             self.tellOfLastRun()
         }
@@ -241,8 +240,8 @@ final class PhoneImportCopier: ObservableObject {
     /// alert a failed one has (B274). Only a library that has started knows
     /// what came in: one that is found later is asked then.
     private func tellOfLastRun() {
-        guard library.hasStartedLibrary, var record = lastRun else { return }
-        lastRun = nil
+        guard hasRootAppeared, library.hasStartedLibrary, var record = holding.lastRun, !record.entries.isEmpty else { return }
+        holding.lastRun = PhoneImportRecord()
         let books = library.library.books
         let imported = Set(books.compactMap(\.sourceFilePath))
         remove(sentFiles.files(named: record.takeSentFilesInLibrary(listed: Set(books.map(\.id)), importedPaths: imported)))
@@ -341,10 +340,12 @@ final class PhoneImportCopier: ObservableObject {
         enqueue(Request(urls: all, destination: .opened(route)))
     }
 
-    /// Gives the files held to the library, once it has started.
+    /// Activation and the library's return both give a locked report another chance before a new copy starts.
     private func releaseHeldFiles() {
-        guard library.hasStartedLibrary, !holding.heldFiles.isEmpty else { return }
-        receiveOpenedFiles(holding.takeHeldFiles())
+        let wasWaiting = holding.lastRun == nil
+        if wasWaiting { readLastRun() }
+        if library.hasStartedLibrary, !holding.heldFiles.isEmpty { receiveOpenedFiles(holding.takeHeldFiles()) }
+        if wasWaiting { tellOfLastRun() }
     }
 
     // MARK: - Files That Stay (B274)
@@ -708,7 +709,7 @@ final class PhoneImportCopier: ObservableObject {
             saving: { LibraryPersistenceService.saveAndWait(library.library) }
         ) else { return }
         let manager = FileManager.default
-        try? manager.removeItem(at: Self.recordFile)
+        holding.clearFinishedImports(at: Self.recordFile)
         let scratchRoot = PhoneImportCopyPlan.scratchRoot(in: manager.temporaryDirectory)
         let scratch = (try? manager.contentsOfDirectory(at: scratchRoot, includingPropertiesForKeys: nil)) ?? []
         remove(scratch + whole)
@@ -741,8 +742,8 @@ final class PhoneImportCopier: ObservableObject {
     /// report.
     private func record(starting urls: [URL]) {
         let names = urls.map(PhoneImportWording.displayName(of:))
-        lastRun?.leaveOut(addedAgain: names)
-        var record = PhoneImportRecord.load(from: Self.recordFile) ?? PhoneImportRecord()
+        holding.lastRun?.leaveOut(addedAgain: names)
+        guard holding.lastRun != nil, var record = PhoneImportRecord.load(from: Self.recordFile, startingIfMissing: true) else { return }
         record.entries += zip(names, urls).map { PhoneImportRecord.Entry(name: $0, copyPath: nil, sentFile: sentName(of: $1)) }
         try? record.save(to: Self.recordFile)
     }
@@ -753,7 +754,8 @@ final class PhoneImportCopier: ObservableObject {
     /// of `copies`, the copies of `sources` in the same order, that are
     /// imported as books.
     private func record(books: [URL], among copies: [URL], of sources: [URL]) {
-        guard var record = PhoneImportRecord.load(from: Self.recordFile), record.entries.count >= sources.count else { return }
+        guard holding.lastRun != nil, var record = PhoneImportRecord.load(from: Self.recordFile),
+              record.entries.count >= sources.count else { return }
         let origins = Dictionary(zip(copies, sources)) { first, _ in first }
         record.entries.removeLast(sources.count)
         record.entries += books.map { book in

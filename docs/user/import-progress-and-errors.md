@@ -58,6 +58,7 @@ How books are added is in [Adding books](adding-books.md).
 - On the iPhone, import questions and alerts take turns.
   If TextMouth closed while it asked about an archive's folder, the next launch says what came in and asks you to add again only what is missing.
   If TextMouth closed while importing a picked file, listen at the next launch for its name and "Add it again."
+  If TextMouth starts before you unlock the iPhone, this report waits for you to unlock it.
 - For a talking book, the announcement can include "Named 15 of 17 chapters from the audio."
   If Cancel stopped the naming, VoiceOver says so and the book keeps its own chapter names.
   If leaving TextMouth on the iPhone stopped it, you hear why on your return, once no book plays and nothing records.

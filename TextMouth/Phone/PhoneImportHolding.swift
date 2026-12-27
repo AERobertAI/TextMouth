@@ -45,6 +45,25 @@ struct PhoneImportHolding: Equatable {
     /// When the last copies were handed to the shared import; nil before any.
     private(set) var lastHandOff: Date?
 
+    /// Nil until the phone can check the previous record. An empty record means it has checked and owes no report.
+    var lastRun: PhoneImportRecord?
+
+    /// A launch before unlock cannot decide that a record is missing. Retry on activation or when the library
+    /// returns. Only a successful read lets this run start its own record (FU74).
+    mutating func readLastRun(
+        at file: URL, protectedDataAvailable: Bool, reader: SavedFile.Reader = SavedFile.readWithoutDownloading
+    ) {
+        guard lastRun == nil, protectedDataAvailable else { return }
+        lastRun = PhoneImportRecord.load(from: file, startingIfMissing: true, reader: reader)
+        clearFinishedImports(at: file)
+    }
+
+    /// An idle sweep must also leave a record we could not read in place.
+    func clearFinishedImports(at file: URL) {
+        guard lastRun != nil else { return }
+        try? FileManager.default.removeItem(at: file)
+    }
+
     // MARK: Holding
 
     /// Holds `urls`, sent by another app, until the library has started.
@@ -130,10 +149,25 @@ struct PhoneImportRecord: Codable, Equatable {
         folder.appendingPathComponent(fileName, isDirectory: false)
     }
 
-    /// The record at `url`, or nil when there is none or it can't be read.
-    static func load(from url: URL) -> PhoneImportRecord? {
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        return try? JSONDecoder().decode(PhoneImportRecord.self, from: data)
+    /// Only a missing file lets the copier start an empty record. A read failure leaves the previous run
+    /// untouched. Keep a damaged record beside the new one before replacing it.
+    static func load(
+        from url: URL, startingIfMissing: Bool = false, reader: SavedFile.Reader = SavedFile.readWithoutDownloading
+    ) -> PhoneImportRecord? {
+        switch SavedFile.read(url, using: reader) {
+        case .missing: return startingIfMissing ? PhoneImportRecord() : nil
+        case .inCloud, .unreadable: return nil
+        case .contents(let data):
+            do {
+                return try JSONDecoder().decode(PhoneImportRecord.self, from: data)
+            } catch {
+                guard startingIfMissing, SavedFile.preserveUnusable(
+                    url, bytes: data, because: error.localizedDescription, logging: "IMPORT_RECORD", in: .import,
+                    standIn: "a new import record can start once a copy is kept" // l10n: no (debug log text)
+                ) != nil else { return nil }
+                return PhoneImportRecord()
+            }
+        }
     }
 
     /// Writes the record to `url` in one replacement, making its folder.
