@@ -86,15 +86,11 @@ struct RepeatedSymbolsSettingsView: View {
                     .frame(width: 44)
                     .accessibilityLabel(Self.thresholdLabel)
                     .accessibilityHint(Self.thresholdFieldHint)
-                // The stepper's own label is empty: a hidden label would be
-                // spoken before the accessibility label, so VoiceOver would
-                // read the label twice.
-                Stepper(value: thresholdBinding, in: SettingsPolicy.repeatedSymbolThreshold.range) {
-                    EmptyView()
-                }
-                .accessibilityLabel(Self.thresholdLabel)
-                .accessibilityValue(Self.thresholdValue(displayedThreshold))
-                .accessibilityHint(Self.thresholdStepperHint)
+                UnlabeledStepper(
+                    value: thresholdBinding, in: SettingsPolicy.repeatedSymbolThreshold.range,
+                    label: Self.thresholdLabel, spokenValue: Self.thresholdValue(displayedThreshold),
+                    hint: Self.thresholdStepperHint
+                )
                 Text(Self.thresholdUnit)
                     .accessibilityHidden(true)
             }

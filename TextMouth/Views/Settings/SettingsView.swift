@@ -337,18 +337,11 @@ struct PlaybackSettingsView: View {
                             // once, as the stepper's value (TODO A10).
                             Text(SettingsWording.minimumPauseText(Int(settingsViewModel.rewindSmartThreshold)))
                                 .accessibilityHidden(true)
-                            // The stepper's own label is empty: a hidden
-                            // title would be spoken before the accessibility
-                            // label ("Seconds, Minimum pause threshold").
-                            Stepper(
-                                value: $settingsViewModel.rewindSmartThreshold,
-                                in: 5...600,
-                                step: 5
-                            ) {
-                                EmptyView()
-                            }
-                            .accessibilityLabel(SettingsWording.minimumPauseLabel)
-                            .accessibilityValue(CountWording.seconds(Int(settingsViewModel.rewindSmartThreshold)))
+                            UnlabeledStepper(
+                                value: $settingsViewModel.rewindSmartThreshold, in: 5...600, step: 5,
+                                label: SettingsWording.minimumPauseLabel,
+                                spokenValue: CountWording.seconds(Int(settingsViewModel.rewindSmartThreshold))
+                            )
 
                             Text(SettingsWording.minimumPauseExplanation).secondaryCaption()
                         }
@@ -437,18 +430,11 @@ struct PlaybackSettingsView: View {
                     // does (TODO A10).
                     Text(SettingsWording.fadeOutLine(Self.fadeOutText(settingsViewModel.sleepFadeOutDuration)))
                         .accessibilityHidden(true)
-                    // The stepper's own label is empty: a hidden title
-                    // would be spoken before the accessibility label
-                    // ("Seconds, Fade out duration").
-                    Stepper(
-                        value: $settingsViewModel.sleepFadeOutDuration,
-                        in: 0...10,
-                        step: 1
-                    ) {
-                        EmptyView()
-                    }
-                    .accessibilityLabel(SettingsWording.fadeOutLabel)
-                    .accessibilityValue(Self.fadeOutText(settingsViewModel.sleepFadeOutDuration))
+                    UnlabeledStepper(
+                        value: $settingsViewModel.sleepFadeOutDuration, in: 0...10, step: 1,
+                        label: SettingsWording.fadeOutLabel,
+                        spokenValue: Self.fadeOutText(settingsViewModel.sleepFadeOutDuration)
+                    )
 
                     Text(SettingsWording.fadeOutExplanation).secondaryCaption()
                 }

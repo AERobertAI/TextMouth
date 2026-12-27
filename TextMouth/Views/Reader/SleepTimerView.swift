@@ -217,18 +217,10 @@ struct SleepTimerView: View {
                     .accessibilityLabel(Self.customMinutesLabel)
                     .accessibilityValue(customMinutesSpoken)
                     .accessibilityHint(Self.customMinutesHint)
-                // Its value is the field's, unit and all: it was the bare
-                // number, "Adjust minutes, 30" (TODO A10). It has no title of
-                // its own: an empty title was a string of its own for
-                // translators, with nothing to translate (FR35), and a hidden
-                // title is read before the label on the Mac ("Adjust minutes,
-                // Adjust minutes", board #121), so the label stands alone.
-                Stepper(value: $customMinutes, in: Self.customMinutesRange, step: Self.customMinutesStep) {
-                    EmptyView()
-                }
-                .labelsHidden()
-                .accessibilityLabel(Self.adjustMinutesLabel)
-                .accessibilityValue(customMinutesSpoken)
+                UnlabeledStepper(
+                    value: $customMinutes, in: Self.customMinutesRange, step: Self.customMinutesStep,
+                    label: Self.adjustMinutesLabel, spokenValue: customMinutesSpoken, hidesLabel: true
+                )
                 Text(Self.minutesUnit)
                     .foregroundColor(.secondary)
                     .accessibilityHidden(true)

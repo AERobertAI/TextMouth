@@ -115,19 +115,16 @@ struct DoublePressTimeStepper: View {
                 // from the stepper itself, so they are not read twice.
                 Text(ShortcutsSettingsWording.labeled(ShortcutsSettingsWording.doublePressTimeLabel, spokenTime))
                     .accessibilityHidden(true)
-                Stepper(
+                UnlabeledStepper(
                     value: Binding(
                         get: { shortcutManager.doublePressTime },
                         set: { shortcutManager.setDoublePressTime($0) }
                     ),
                     in: SettingsPolicy.shortcutDoublePressSeconds.range,
-                    step: 1 / SettingsPolicy.shortcutDoublePressTenthsPerSecond
-                ) {
-                    EmptyView()
-                }
-                .accessibilityLabel(ShortcutsSettingsWording.doublePressTimeLabel)
-                .accessibilityValue(spokenTime)
-                .accessibilityHint(ShortcutsSettingsWording.doublePressTimeHint)
+                    step: 1 / SettingsPolicy.shortcutDoublePressTenthsPerSecond,
+                    label: ShortcutsSettingsWording.doublePressTimeLabel, spokenValue: spokenTime,
+                    hint: ShortcutsSettingsWording.doublePressTimeHint
+                )
             }
 
             // The hint for the eye; VoiceOver hears it as the stepper's hint.
