@@ -20,7 +20,7 @@ What a person reads is in [Feeds on the iPhone](../user/feeds-on-iphone.md), and
 - `PhoneLibraryChoices.views` offers Feeds in the Library view sheet, and any view that lists feeds, once a feed exists.
 
 ## The hub and the presentations
-<!-- id: phone-feeds-hub; keys: PhoneFeedsHub, PhoneFeedPresentations, FeedCommandRunner, Add Feed sheet, requestAddFeed, FeedCommandContext, presenter; src: TextMouth/Platform/iOS/Services/PhoneFeedsHub.swift, TextMouth/Platform/iOS/App/PhoneFeedPresentations.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneAddFeedSheet.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedInfoSheet.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedItemDescriptionSheet.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddToLibrarySheet.swift, TextMouth/Views/Feeds/FeedCommandRunner.swift -->
+<!-- id: phone-feeds-hub; keys: PhoneFeedsHub, PhoneFeedPresentations, FeedCommandRunner, Add Feed sheet, requestAddFeed, FeedCommandContext, presenter; src: TextMouth/Phone/PhoneAppModel.swift, TextMouth/Platform/iOS/Services/PhoneFeedsHub.swift, TextMouth/Platform/iOS/App/PhoneFeedPresentations.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneAddFeedSheet.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedInfoSheet.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedItemDescriptionSheet.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddToLibrarySheet.swift, TextMouth/Views/Feeds/FeedCommandRunner.swift -->
 
 The Mac gives each Library window a `LibraryFeedsPresenter`; the phone has one window, so `PhoneFeedsHub.shared` holds one presenter for every Library screen stacked in it.
 - The root shows the presenter's sheets and alerts (`PhoneFeedPresentations`, a modifier for each so the type checker takes the chain):
@@ -29,6 +29,8 @@ The Mac gives each Library window a `LibraryFeedsPresenter`; the phone has one w
   A Library row only hands its command to the hub, which runs it through the Mac's `FeedCommandRunner` with a `FeedCommandContext` that has no window.
 - Add Feed… closes the Add to Library sheet first and opens its own once that has closed (`requestAddFeed(parentPath:)`, `showRequestedAddFeed(in:)`), since a sheet opened while another closes is refused.
   The feed's folder goes in the folder the Library showed when that can hold one, else at the top (`AddFeedPlaces.initialParent`).
+  Leaving that screen retires the subscription confirmation, even on a quick return (`PhoneAppModel.screenConfirmations`).
+  The warning about an unencrypted feed still appears.
 - The presenter's announcements go to `PhoneAnnouncer`, queued after VoiceOver's own speech.
 - Feed Info's Unsubscribe and Delete Feed… each ask in an alert of the sheet's own, and the runner says what was done once it has closed.
 
