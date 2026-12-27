@@ -19,6 +19,23 @@ final class PhoneExportSpeechTests: XCTestCase {
     /// A voice that is not a Personal Voice.
     private let moira = SpeechExportVoiceInfo(identifier: "com.apple.voice.compact.en-IE.Moira", name: "Moira", isPersonalVoice: false)
 
+    /// A book can have the same missing voice as its folder, and another
+    /// folder may have no selection. Neither needs a second service wait.
+    func testExportAsksOnlyOnceForEachNonemptyVoiceInOrder() {
+        let book = Book(title: "Routes", format: .txt, filePath: "Routes.txt", md5Hash: "routes", localVoiceID: "missing")
+        let layers = ["", "missing", "voix.élise"].map {
+            PlaybackLayer(place: .folder(UUID()), name: "Routes", choices: PlaybackChoices(voiceID: $0))
+        }
+        let settings = SpeechExportVoiceSettings(voiceIdentifier: "", wordsPerMinute: 200, pitch: 1)
+        var asked: [String] = []
+        let chosen = SpeechExportVoiceSettings.of(book, around: layers, global: settings, isInstalled: { identifier in
+            asked.append(identifier)
+            return false
+        }, fallback: { "fallback" })
+        XCTAssertEqual(asked, ["missing", "voix.élise"])
+        XCTAssertEqual(chosen.voiceIdentifier, "fallback")
+    }
+
     /// An export whose book has a voice of its own. Only the supplied
     /// service answers the dialog's question about that voice.
     private func dialogLookingUp(_ info: @escaping @Sendable (String) -> SpeechExportVoiceInfo?) async throws -> BookExportModel {

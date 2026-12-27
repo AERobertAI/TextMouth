@@ -389,6 +389,8 @@ final class VoiceLookup: Sendable {
     /// speech service's answer if it comes within `deadline`. If it answers
     /// "none" later, ask for `lateFallback` on the answering thread.
     func voice(_ question: Question, lateFallback: Question? = nil) -> Answer {
+        // Settings stores an empty string when no voice is selected.
+        if case .identifier(let id) = question, id.isEmpty { return .answered(nil) }
         let known = knowledge.withLock { knowledge -> Answer? in
             if let voice = knowledge.voices[question] { return .answered(voice) }
             if let lateFallback { knowledge.lateFallbacks[question] = lateFallback }

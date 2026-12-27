@@ -70,8 +70,7 @@ struct SpeechExportVoiceSettings: Equatable, Sendable {
     ) -> SpeechExportVoiceSettings {
         // The book's voice comes first and the global one last; the first
         // of them installed speaks.
-        let chosenVoices = ([book.localVoiceID] + layers.map(\.choices.voiceID) + [global.voiceIdentifier])
-            .compactMap { $0 }
+        let chosenVoices = layers.voiceIDs(for: book, global: global.voiceIdentifier)
         let speeds = SettingsPolicy.wordsPerMinute.range
         return SpeechExportVoiceSettings(
             voiceIdentifier: chosenVoices.first(where: isInstalled) ?? fallback(),

@@ -20,6 +20,7 @@ The installed voices.
   On the iPhone simulator on GitHub a stuck service once held the first launch for the whole 5 minutes of the test runner's wait.
 - Finding one voice: speech, the reader's per-book voice, Settings' selectedVoice, the voice pickers, and the previews go through VoiceLookup, never AVSpeechSynthesisVoice(identifier:) or (language:), which wait on the calling thread for as long as the service takes.
   A lookup answers at once from the voices the catalog listed last and from the answers it kept; otherwise it asks the service on a thread of its own (ThreadOfItsOwn) and the asking thread waits at most 3 seconds (standardDeadline).
+  The reader and spoken export skip empty and repeated identifiers in the book's local choices.
   A question already waiting on the service is not asked again, so a stuck service holds the main thread once.
   When the service or a catalog listing names a voice after the wait, the lookup keeps it and posts `answeredLateNotification` on the main queue.
   Speech checks the known answers in the reader's current order, with the book and its places ahead of Settings, and refreshes the next chapter if the voice changed.

@@ -154,7 +154,7 @@ final class LateVoiceTests: XCTestCase {
     func testSpeechTakesLateUSEnglishWithoutAskingForAMissingVoiceAgain() async throws {
         let voice = try OfflineRenderProbe.compactVoice()
         let fallback = VoiceLookup.Question.language("en-US")
-        for saved in [nil, "missing.voice"] {
+        for saved in [nil, "", "missing.voice"] {
             let service = GatedVoiceService(naming: voice)
             defer { service.answer() }
             let lookup = VoiceLookup(deadline: 0) { question in
@@ -168,7 +168,9 @@ final class LateVoiceTests: XCTestCase {
             service.answer()
             let applied = await eventually(timeout: 5) { speech.currentVoice === voice }
             XCTAssertTrue(applied, "No fallback for \(String(describing: saved)) after \(service.questions)")
-            let expected = saved.map { [VoiceLookup.Question.identifier($0)] } ?? []
+            // Settings stores an empty identifier for no choice.
+            let identifier = saved ?? ""
+            let expected: [VoiceLookup.Question] = identifier.isEmpty ? [] : [.identifier(identifier)]
             XCTAssertEqual(service.questions, expected + [fallback])
             XCTAssertEqual(defaults.string(forKey: "selectedVoiceID"), saved)
         }

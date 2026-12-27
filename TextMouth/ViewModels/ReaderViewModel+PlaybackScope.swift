@@ -59,7 +59,7 @@ extension ReaderViewModel {
 
     /// The same priority applies when a voice is still on its way.
     var localVoiceIDs: [String] {
-        ([book.localVoiceID] + playbackLayers.map(\.choices.voiceID)).compactMap { $0 }
+        playbackLayers.voiceIDs(for: book)
     }
 
     /// The voice set for this book, by the book itself or by the nearest
