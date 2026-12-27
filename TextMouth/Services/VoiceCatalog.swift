@@ -440,9 +440,11 @@ final class VoiceLookup: Sendable {
             var firstAnswer = false
             for question in knowledge.pending {
                 if known[question] != nil && knowledge.voices[question] == nil { firstAnswer = true }
-                // A list supplies identifiers, never language choices. Do
-                // not erase a pending reply if the voice is still listed.
-                if case .language = question, let voice = knowledge.voices[question] {
+                // A list supplies the voices' own identifiers: never language
+                // choices, nor another name that the service took for a voice,
+                // as the iPhone does with the Mac's compact Samantha. Do not
+                // erase a pending reply if the voice is still listed.
+                if listed[question] == nil, let voice = knowledge.voices[question] {
                     listed[question] = known[.identifier(voice.identifier)]
                 }
             }
