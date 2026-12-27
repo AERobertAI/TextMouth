@@ -826,8 +826,9 @@ final class OnDiskContractTests: XCTestCase {
                     // signs of arithmetic, and more words are read right
                     // (B276, B277, B282); 1.4.0 shipped in 0.6.13, so 0.6.14
                     // reads each braille book again once more. At 1.5.1
-                    // contracted Hungarian reads "kicsi" as written (B317),
-                    // and only a book in that table is read again.
+                    // contracted Hungarian reads "kicsi" as written (B317), and
+                    // contracted American and British "vitamin C--that" (B338);
+                    // only a book in one of those three tables is read again.
                     "braille": "1.5.1",
                     // B73 rebuilds Kindle text changed by a page file. At 1.1.2 such a
                     // page begins at its word in Chinese, Japanese, and Thai too (B81).

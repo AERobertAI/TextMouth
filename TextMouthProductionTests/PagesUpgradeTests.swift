@@ -91,18 +91,25 @@ final class PagesUpgradeTests: XCTestCase {
         XCTAssertFalse(PageReaderVersions.isOutdated(notes))
     }
 
-    /// Braille's page reader 1.5.1 reads contracted Hungarian alone better than
-    /// 1.5.0 (B317), so the next launch reads a book of 1.5.0 again only when it
-    /// is in that table, TextMouth's own or a Mac's. A book of an earlier page
-    /// reader, and one whose pages could not be read, is read again in any table.
-    func testOnlyContractedHungarianBrailleIsReadAgainForItsWords() {
+    /// Braille's page reader 1.5.1 reads three contracted codes alone better than
+    /// 1.5.0, American and British (B338) and Hungarian (B317), so the next launch
+    /// reads a book of 1.5.0 again only when it is in one of their tables,
+    /// TextMouth's own or a Mac's. A book of an earlier page reader, and one whose
+    /// pages could not be read, is read again in any table.
+    func testOnlyBrailleInATableReadBetterIsReadAgainForItsWords() {
         let current = PageReaderVersions.current(for: .braille)
-        for (table, isHungarian) in [
+        for (table, isReadBetter) in [
+            ("en_US.tbl", true), ("mac:en_US.tbl", true), ("en_GB.tbl", true), ("mac:en_GB.tbl", true),
             ("hu-hu-g2.ctb", true), ("mac:hu-hu-g2.ctb", true),
-            (nil, false), ("en-ueb-g2.ctb", false), ("hu-hu-g1.ctb", false), ("mac:hu.tbl", false), ("mac:en-us-g2.ctb", false),
+            // A book that records no table is read with the default one, contracted UEB.
+            (nil, false), ("en-ueb-g2.ctb", false), ("mac:en-ueb-g2.ctb", false),
+            // Other tables of the same three languages.
+            ("en-us-g1.ctb", false), ("mac:en-gb-g1.utb", false), ("hu-hu-g1.ctb", false), ("mac:hu.tbl", false),
+            // TextMouth writes these otherwise than in 0.6.14, but reads them the same (B317).
+            ("zh-hk.ctb", false), ("mac:zh_HK.tbl", false), ("zh-tw.ctb", false), ("gez.tbl", false), ("fa-ir-g1.utb", false),
         ] as [(String?, Bool)] {
             for (stamp, isDue) in [
-                ("1.5.0", isHungarian), ("1.5.0+failed", isHungarian), ("1.5.0+failed-once", true),
+                ("1.5.0", isReadBetter), ("1.5.0+failed", isReadBetter), ("1.5.0+failed-once", true),
                 ("1.4.0", true), (nil, true), (current, false),
             ] as [(String?, Bool)] {
                 let book = Book(

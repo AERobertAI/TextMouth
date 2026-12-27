@@ -293,8 +293,11 @@ enum PageReaderVersions {
             // again once more; one with none of these reads byte for byte
             // as before. At "1.5.1" a contracted Hungarian book reads
             // "kicsi" instead of "kicsakis" and "nincs" instead of
-            // "ninemcsak" (B317). 1.5.0 shipped in 0.6.14, and only a book
-            // in that table is read again for this (`hungarianReader`).
+            // "ninemcsak" (B317), and a contracted American or British one
+            // "vitamin C--that" instead of "vitamin C--t" and "Fr-Frieda"
+            // instead of "Friend-Frieda" (B338). 1.5.0 shipped in 0.6.14,
+            // and only a book in one of these three tables is read again
+            // for this (`tablesReadBetter`).
             return "1.5.1"
         case .txt:
             // Plain text's form feeds begin pages (PG13), and its own case
@@ -423,14 +426,18 @@ enum PageReaderVersions {
         .epub: ("1.0.3", "1.0.4"), .html: ("1.0.5", "1.0.6"), .mobi: ("1.1.2", "1.1.3"),
     ]
 
-    /// The braille page reader that reads only contracted Hungarian better than
-    /// the one before it (B317). To a book in any other braille table the
-    /// older version is as good as the newer one
+    /// The braille page reader that reads only the books in some tables
+    /// (`tablesReadBetter`) better than the one before it. To a book in any
+    /// other table the older version is as good as the newer one
     /// (`reader(named:format:tables:brailleTable:)`).
-    private static let hungarianReader = (before: "1.5.0", now: "1.5.1")
+    private static let brailleTableReader = (before: "1.5.0", now: "1.5.1")
 
-    /// The file name of contracted Hungarian's table, TextMouth's own and the Mac's.
-    private static let hungarianTable = "hu-hu-g2.ctb"
+    /// The file names, the same in TextMouth and on the Mac, of the braille
+    /// tables whose books `brailleTableReader` reads better: contracted
+    /// American, contracted British, which is read with American's table
+    /// (B338), and contracted Hungarian (B317). Not a table that only writes
+    /// other braille than before.
+    private static let tablesReadBetter: Set<String> = ["en_US.tbl", "en_GB.tbl", "hu-hu-g2.ctb"]
 
     /// The page readers that read the books of the one before them better,
     /// but only when the listener says so (FU98): reading a scan again takes
@@ -497,13 +504,13 @@ enum PageReaderVersions {
     /// (`Book.tableReading`) and `brailleTable` as its braille table
     /// (`Book.brailleTable`): the one of `cellPictureReaders` when the
     /// stamp names the one before it and the book has no tables read with
-    /// commas, `hungarianReader` when the book is in another braille table, and
-    /// the one of `offeredReaders` likewise.
+    /// commas, `brailleTableReader` when the book is in none of
+    /// `tablesReadBetter`, and the one of `offeredReaders` likewise.
     private static func reader(named stamp: String, format: BookFormat, tables: TableReading?, brailleTable: String?) -> String {
         let version = version(of: stamp)
-        let isHungarian = brailleTable.map { BrailleTableSource.parse($0).fileName } == hungarianTable
+        let isReadBetter = brailleTable.map { tablesReadBetter.contains(BrailleTableSource.parse($0).fileName) } ?? false
         let unchanged: (before: String, now: String)? = format == .braille
-            ? (isHungarian ? nil : hungarianReader)
+            ? (isReadBetter ? nil : brailleTableReader)
             : (tables == .commas ? nil : cellPictureReaders[format])
         guard let reader = offeredReaders[format] ?? unchanged, reader.before == version else { return version }
         return reader.now

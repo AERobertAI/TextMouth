@@ -65,7 +65,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   Add it on your Mac, then send the book here."
   The iPhone stops a translation by the same limits as the Mac, and one that runs 5 seconds past its limit is abandoned.
   Every later translation then says "TextMouth stopped the braille translation earlier because it took too long, and won't try again until TextMouth is closed and opened again."
-- When a new version reads braille better, its first launch reads every braille book again, once, and your places follow their words (see [Braille books read again](book-packages.md#braille-books-read-again)).
+- When a new version reads braille better, its first launch reads again, once, every braille book that gains by it, and your places follow their words (see [Braille books read again](book-packages.md#braille-books-read-again)).
 - An eBraille book is read as described in eBraille books, below.
 
 ### Guessing the braille code when a book is added

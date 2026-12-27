@@ -158,7 +158,12 @@ Of 33,383 places in three British novels, where one word in five changes, four i
 - American braille's combined bold and italic (DR10), and print page numbers in Roman numerals or for two pages (PG15).
 
 A book with none of those reads byte for byte as before (PagesUpgradeTests, OnDiskContractTests.testThePageReaderVersions).
-1.5.1 reads only contracted Hungarian better (B317), so for a book in any other table 1.5.0 counts as current (`hungarianReader`).
+1.5.1 reads better in three tables alone (`tablesReadBetter`):
+- contracted Hungarian, for its short words and endings (B317);
+- contracted American, and contracted British, which is read with American's table, for stammers and for the word after a letter sign's hyphen or dash (B338).
+
+For a book in any other table 1.5.0 counts as current (`brailleTableReader`), and so it does for one that records no table, which is read as contracted UEB.
+A table whose reading improves before 1.5.1 ships is added to `tablesReadBetter`; after that the version rises.
 The braille helper's EBAE fixes ([The EBAE fix pass](braille-reading-passes.md#the-ebae-fix-pass)) ride on these bumps and raise no version of their own.
 
 ### Suggesting English Braille, American Edition
