@@ -527,6 +527,30 @@ final class BookContentIndexTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: manifest), before)
     }
 
+    /// The archive can take long enough for a file to be replaced or
+    /// evicted after the first local check. Neither allows the old map
+    /// to be attached to the recording that is now there.
+    func testAudioPageRecoveryRechecksTracksAfterReadingTheZIP() throws {
+        let source = try talkingBookSource()
+        let book = try oldTalkingBook(keepingPages: false, source: source)
+        let folder = book.bookFileURL
+        let manifest = folder.appendingPathComponent(AudioManifest.fileName)
+        let before = try Data(contentsOf: manifest)
+        let track = folder.appendingPathComponent("b.mp3")
+        let replacement = Data("Replacement recording".utf8)
+        let result = try BookContentAnalysisService.load(book: book, isDataless: { file in
+            if file.path == source.path {
+                do { try replacement.write(to: track, options: .atomic) }
+                catch { XCTFail("Could not replace the stand-in track: \(error)") }
+            }
+            return false
+        }, audioPages: pageCheck)
+        XCTAssertEqual(try Data(contentsOf: track), replacement)
+        XCTAssertEqual(try Data(contentsOf: manifest), before)
+        XCTAssertTrue(result.usedPersistedIndex)
+        XCTAssertEqual(result.index.version, "1.0.0")
+    }
+
     /// A conversion owns its tracks until it finishes. The first pass
     /// must leave it alone, the next may save the recovered map.
     @MainActor

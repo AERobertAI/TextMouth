@@ -794,18 +794,20 @@ enum BookContentAnalysisService {
                   let data = try? Data(contentsOf: location.url),
                   var sections = try? AudioManifest.decoded(from: data).segments,
                   sections.count == measured.count else { return saved }
-            // Do not start a cloud download for a rereading. Check each
-            // track just once even if thousands of sections share it.
-            var checked: Set<String> = []
+            // Do not start a download. Remember each track once even
+            // when thousands of sections share it.
+            var checked: [String: OriginalFileStamp] = [:]
             for (section, played) in zip(sections, measured) {
                 guard section.clips.count == played.clips.count else { return saved }
                 for (clip, timed) in zip(section.clips, played.clips) {
                     guard location.path(ofTrackNamed: clip.file) == timed.file,
                           clip.startTime == timed.startTime,
                           fitsRecordedEnd(clip.endTime, measured: timed.endTime) else { return saved }
-                    if checked.insert(timed.file).inserted {
+                    if checked[timed.file] == nil {
                         let file = folder.appendingPathComponent(timed.file)
-                        guard !isDataless(file), OriginalFileStamp(of: file) != nil else { return saved }
+                        guard !isDataless(file), LibraryViewModel.isOwn(file, of: book),
+                              let stamp = OriginalFileStamp(of: file) else { return saved }
+                        checked[timed.file] = stamp
                     }
                 }
             }
@@ -818,6 +820,12 @@ enum BookContentAnalysisService {
                       (try? source.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false,
                       let reread = try? DAISYAudioConverter.pageSections(in: source),
                       OriginalFileStamp(of: source) == before else { return saved }
+                // An editor can publish new audio under the old names
+                // while the ZIP is read. The manifest alone cannot tell.
+                guard checked.allSatisfy({ path, stamp in
+                    let file = folder.appendingPathComponent(path)
+                    return !isDataless(file) && OriginalFileStamp(of: file) == stamp
+                }) else { return saved }
                 guard reread.contains(where: { !$0.pages.isEmpty }) else { return index }
                 // Compare every clip, including its open end. A chapter
                 // title may have been edited or transcribed since import.
@@ -830,7 +838,10 @@ enum BookContentAnalysisService {
             }
 
             guard recovery.canProceed(for: book.id) else { return saved }
-            var remaining = MarkdownPageMarker.maximumPagesPerBook
+            // A compatible older writer may already have kept some pages.
+            var remaining = index.chapters.reduce(MarkdownPageMarker.maximumPagesPerBook) {
+                $0 - ($1.audio?.pages?.count ?? 0)
+            }
             for (position, section) in sections.enumerated() where !section.pages.isEmpty {
                 let chapter = index.chapters[position]
                 guard let audio = chapter.audio, audio.pages == nil,
