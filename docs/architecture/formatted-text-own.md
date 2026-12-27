@@ -33,16 +33,17 @@ What the person sees is in [Reader windows](../user/reader-windows.md#a-books-ow
   An HTML book's charset is its record's.
 
 ## Each chapter's document
-<!-- id: formatted-text-own-map; keys: FormattedDocumentMapCache, Formatted Documents, document(forChapter:of:), chapterIndex(forDocument:of:), cache key, DAISY pairing, first look; src: TextMouth/Services/FormattedText/FormattedBookSource.swift, TextMouth/Base/MachineLocalPaths.swift, TextMouth/Parsers/DAISYParser+PackageInventory.swift, TextMouthProductionTests/FormattedBookSourceTests.swift, TextMouthProductionTests/FormattedTextAlignmentTests.swift; status: incomplete; issues: FU55 -->
+<!-- id: formatted-text-own-map; keys: FormattedDocumentMapCache, Formatted Documents, document(forChapter:of:), chapterIndex(forDocument:of:), cache key, DAISY pairing, first look; src: TextMouth/Services/FormattedText/FormattedBookSource.swift, TextMouth/Base/MachineLocalPaths.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/DAISYParser+PackageInventory.swift, TextMouthProductionTests/FormattedBookSourceTests.swift, TextMouthProductionTests/FormattedTextAlignmentTests.swift; status: incomplete; issues: FU55 -->
 
 `FormattedBookFiles.document(forChapter:of:)` gives a chapter's document, for a book the reader holds as that many chapters; the map is found once and kept by the actor.
 - An EPUB: its reading order's documents, as the import reads them (`EPUBParser.prepareBook`), since only that read tells which documents held no text and made no chapter.
   The read parses the whole book, as an import does (an EPUB novel's import took about 80 ms in `research/HTML-PARSER-AND-IMPORT-RESEARCH-2026-11-14.md`), so its map is kept in the Caches folder.
 - An HTML book or a web archive: its one file, for every chapter.
-- A DAISY 2.02 book uses its HTML documents in the order of their names, numbers counted as numbers, when there are as many as chapters, or its one document when there is only one.
+- A DAISY 2.02 book uses its one HTML document for every chapter when there is only one.
+  With several, the map follows the importer's navigation headings and SMIL links (`DAISYParser.navigation202`), counting consecutive fragments of a document together.
   The navigation file is `ncc.html` or `ncc.htm` in any case (`DAISYParser.isNCCFileName`).
   A file such as `ncc.notes.html` can hold text.
-  The order of names is a guess at the reading order; any other count has no map.
+  A name that matches two files, a return to a file after another, or an unknown order gives no map.
 - A map of another length than the reader's chapters is no map: the text was edited into other chapters, and each chapter shows TextMouth's page.
 - `Document.isShared` holds when every chapter was read from the one file; see the section on shared documents below.
   A file only some chapters share is not marked, so each of those chapters lines up with all of it, and the span floor decides.

@@ -178,6 +178,7 @@ TextMouth's own page of the chapter shows instead, with nothing said, when:
 - the chapter is longer than about 200,000 characters, so it keeps its Previous part and Next part buttons;
 - the book's page is larger than 2 MB, is missing, or is only in the cloud;
 - a web archive holds a page of plain text.
+For a DAISY 2.02 book with several documents, TextMouth follows the book's reading order and shows its own page if it cannot tell which document goes with the chapter.
 A DAISY 3 book, a braille book, and every other format show TextMouth's own page, as before.
 
 Limits today (FU55):

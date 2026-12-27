@@ -326,21 +326,39 @@ final class FormattedBookSourceTests: XCTestCase {
         XCTAssertFalse(FormattedBookFiles.isDAISYContentDocument("master.smil"))
     }
 
-    /// As many content documents as chapters pair with them in the order
-    /// of their names, numbers counted as numbers; any other count but
-    /// one gives no map.
-    func testDAISYDocumentsPairWithChaptersByName() async throws {
+    /// The navigation file and its SMIL point to part 10 before part 2.
+    /// Keep the two fragments of part 10 together and ignore the link
+    /// back to a navigation label. File names alone would reverse the book.
+    func testDAISYDocumentsPairWithChaptersInReadingOrder() async throws {
         let book = try makeSandboxDirectory("OwnDAISY")
-        for name in ["part10.html", "part2.html", "ncc.html"] {
-            try Data("<html><body><p>\(name)</p></body></html>".utf8).write(to: book.appendingPathComponent(name))
-        }
-        let files = FormattedBookFiles(source: FormattedBookSource(kind: .daisy, fileURL: book), maps: try mapCache())
+        let navigation = book.appendingPathComponent("ncc.html")
+        try Data("""
+            <html><body><h1 id="title"><a href="start.smil#begin">Departures</a></h1>
+            <h1><a href="end.smil">Arrivals</a></h1></body></html>
+            """.utf8).write(to: navigation)
+        try Data("""
+            <smil><body><seq><par id="begin"><text src="ncc.html#title"/></par>
+            <par><text src="part10.html#a"/></par><par><text src="part10.html#b"/></par></seq></body></smil>
+            """.utf8).write(to: book.appendingPathComponent("start.smil"))
+        try Data(#"<smil><body><par><text src="part2.html"/></par></body></smil>"#.utf8)
+            .write(to: book.appendingPathComponent("end.smil"))
+        try Data(#"<html><body><p id="a">First.</p><p id="b">Second.</p></body></html>"#.utf8)
+            .write(to: book.appendingPathComponent("part10.html"))
+        try Data("<html><body><p>Third.</p></body></html>".utf8).write(to: book.appendingPathComponent("part2.html"))
+        let source = FormattedBookSource(kind: .daisy, fileURL: book)
+        let files = FormattedBookFiles(source: source, maps: try mapCache())
         let first = await files.document(forChapter: 0, of: 2)
-        XCTAssertEqual(first, FormattedBookFiles.Document(path: "part2.html", isShared: false))
+        XCTAssertEqual(first, FormattedBookFiles.Document(path: "part10.html", isShared: false))
         let second = await files.document(forChapter: 1, of: 2)
-        XCTAssertEqual(second?.path, "part10.html")
+        XCTAssertEqual(second?.path, "part2.html")
+        let back = await files.chapterIndex(forDocument: "part10.html", of: 2)
+        XCTAssertEqual(back, 0)
         let three = await files.document(forChapter: 0, of: 3)
         XCTAssertNil(three, "two documents and three chapters do not pair")
+
+        try Data("<html><body><h1>Contents</h1></body></html>".utf8).write(to: navigation)
+        let unknown = await FormattedBookFiles(source: source, maps: try mapCache()).document(forChapter: 0, of: 2)
+        XCTAssertNil(unknown, "Without an order the page must not be guessed by name")
     }
 
     /// A DAISY 2.02 book's ZIP archive that counts a file too few still

@@ -319,9 +319,8 @@ actor FormattedBookFiles {
     /// - An HTML book and a web archive are one document, which every
     ///   chapter was read from; an archive only when it holds a web page
     ///   (`openedWebPage()`).
-    /// - A DAISY 2.02 book's content documents pair with its chapters when
-    ///   there are as many of one as of the other, in the order of their
-    ///   names, or when there is one document for them all.
+    /// - A DAISY 2.02 book has one document for all chapters or one for
+    ///   each, in the order of the navigation file and its SMIL links.
     ///
     /// A map of another length than `chapterCount` is no map: the text was
     /// edited into other chapters, and TextMouth's own page shows it.
@@ -338,14 +337,29 @@ actor FormattedBookFiles {
             return paths.count == chapterCount ? paths : nil
         case .daisy:
             guard let provider = openedProvider() else { return nil }
-            let documents = provider.listFiles().filter(Self.isDAISYContentDocument).sorted {
-                $0.compare($1, options: [.numeric, .caseInsensitive]) == .orderedAscending
-            }
-            if documents.count == chapterCount { return documents }
+            let book = CachingFileProvider(wrapping: provider)
+            let documents = book.listFiles().filter(Self.isDAISYContentDocument)
             if let only = documents.first, documents.count == 1 {
                 return Array(repeating: only, count: chapterCount)
             }
-            return nil
+            guard !documents.isEmpty else { return nil }
+            // File names can run backwards. Follow the importer's links,
+            // checking the navigation files as we check the page itself.
+            guard let navigation = try? DAISYParser.navigation202(from: book, includesPages: false, admit: { path in
+                try Self.checkPath(path)
+                if let folder = provider as? DirectoryFileProvider { try Self.admit(path, in: folder.baseURL) }
+            }) else { return nil }
+            // Consecutive fragments belong to one file. A return to a
+            // previous file or a name that could mean two files is ambiguous.
+            let names = Dictionary(grouping: documents, by: { $0.lowercased() })
+            var order: [String] = []
+            for reference in navigation.references {
+                let path = ParserUtilities.splitFragment(reference).path
+                guard Self.isDAISYContentDocument(path) else { continue }
+                guard let matches = names[path.lowercased()], matches.count == 1, let file = matches.first else { return nil }
+                if file != order.last { order.append(file) }
+            }
+            return order.count == chapterCount && Set(order).count == chapterCount ? order : nil
         }
     }
 
@@ -359,12 +373,18 @@ actor FormattedBookFiles {
 
     // MARK: The Files
 
-    /// The file at `path` of the book.
-    /// - Throws: `Refusal`, or the error reading the file threw.
-    func resource(at path: String) throws -> Resource {
+    /// The same rule for a file the page asks for and for a navigation
+    /// file followed while pairing that page with a chapter.
+    private static func checkPath(_ path: String) throws {
         guard FormattedBookSource.isInsideTheBook(path), !ArchiveEntryLimits.isAudio(path) else {
             throw Refusal.noSuchFile
         }
+    }
+
+    /// The file at `path` of the book.
+    /// - Throws: `Refusal`, or the error reading the file threw.
+    func resource(at path: String) throws -> Resource {
+        try Self.checkPath(path)
         return try DatalessFiles.withoutDownloading { try read(path) }
     }
 
