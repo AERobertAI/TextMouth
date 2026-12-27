@@ -530,8 +530,7 @@ extension ShortcutEdits {
     /// changes nothing in the store. Nil only should encoding fail, which
     /// leaves the store as it was.
     var storedData: Data? {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = .sortedKeys
+        let encoder = StoredJSON.encoder(.sortedKeys)
         var entries: [String: StoredEntry] = [:]
         for (action, keys) in keysByEditedAction {
             entries[action.rawValue] = StoredEntry(keys: keys, worksIn: scopesByEditedAction[action])

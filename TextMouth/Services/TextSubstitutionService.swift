@@ -684,8 +684,7 @@ final class TextSubstitutionService: ObservableObject {
     /// Writes `rules` to the substitutions file, which then stands for itself.
     private func write(_ rules: [SubstitutionRule]) throws {
         try TextMouthPaths.ensureDirectoryStructure()
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let encoder = StoredJSON.encoder([.prettyPrinted, .sortedKeys])
         try SavedFile.write(encoder.encode(rules), to: TextMouthPaths.substitutionsFile)
         rulesStandInForMissingFile = false
     }

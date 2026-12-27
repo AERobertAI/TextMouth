@@ -17,12 +17,13 @@ A few sentences deliberately drop the number for one ("Remove Book?", "the book 
 PDFTextParser's two line readers, `plainLines(in:)` and `formattedLines(in:)`, which `embeddedLines(of:detectsHeadings:)` chooses between, share most of their loop, but record font sizes differently in ways that the paragraph joiner reads, so merging them would change some PDFs' paragraphs.
 
 ## JSON encoder configuration
-<!-- id: json-encoder-configuration; keys: JSONEncoder, prettyPrinted, sortedKeys, iso8601, withoutEscapingSlashes, library.json; src: TextMouth/Models/BookInfo.swift, TextMouth/Models/RemovedFromLibraryMarker.swift, TextMouth/Services/ReadingStatsService.swift, TextMouth/Services/DataDirectoryMigrator.swift, TextMouth/Services/LibraryIdentity.swift, TextMouth/Services/LibrarySessionLease.swift, TextMouth/Services/AudioEditing/AudioEditHistoryStore.swift, TextMouth/Services/LibraryPersistenceService.swift -->
+<!-- id: json-encoder-configuration; keys: JSONEncoder, prettyPrinted, sortedKeys, iso8601, withoutEscapingSlashes, library.json; src: TextMouth/Base/JSONValue.swift, TextMouth/Models/BookInfo.swift, TextMouth/Services/DataDirectoryMigrator.swift, TextMouth/Services/AudioEditing/AudioEditHistoryStore.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Models/Sync/SyncValueCoding.swift -->
 
-Several stores configure their own JSON encoder with ISO 8601 dates and sorted, pretty output (bookInfo.json in BookInfo, RemovedFromLibraryMarker, ReadingStatsService, DataDirectoryMigrator, LibraryIdentity, LibrarySessionLease, and AudioEditHistoryStore, which also leaves slashes unescaped).
-The files library.json (LibraryPersistenceService.encodedIndex(_:), whose keys are sorted so that equal libraries encode to equal bytes for the write-only-what-changed memory), contentIndex.json, and reading-checkpoints.json are written compact with sorted keys.
-So sharing one encoder with the pretty ones would change those files' layouts.
-DataDirectoryMigrator writes a moved library's library.json with its own pretty, sorted encoder rather than encodedIndex(_:), so the index stays pretty-printed after a move until the library is next saved.
+`StoredJSON` creates a fresh coder with each file's layout and date format.
+`LibraryPersistenceService.encodedIndex(_:)` writes compact JSON with sorted keys so an unchanged library produces the same bytes and needs no write.
+`DataDirectoryMigrator` leaves the moved index indented until the next save.
+The sync files and audio edit history keep slashes unescaped.
+`BookInfo` keeps its own coders for the indented package record and compact content index.
 
 ## Coding keys of arbitrary names
 <!-- id: any-coding-key; keys: AnyCodingKey, LibraryViewFileKey, CodingKey; src: TextMouth/Base/UnknownKeys.swift, TextMouth/Models/LibraryViewDefinition.swift, TextMouth/Models/LenientFields.swift -->

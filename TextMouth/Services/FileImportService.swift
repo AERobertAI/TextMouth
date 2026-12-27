@@ -3680,8 +3680,7 @@ enum FileImportService {
             let chapterNaming = try nameChapters(
                 of: &conversion, audioDirectory: audioDirectory, by: chapterNames, run: &run, in: staging.directory
             )
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            let encoder = StoredJSON.encoder([.prettyPrinted, .sortedKeys])
             try encoder.encode(conversion.manifest).write(to: audioDirectory.appendingPathComponent("manifest.json"))
 
             let staged = stagedAudioBook(

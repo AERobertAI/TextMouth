@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// A navigation destination stored separately from the words read aloud.
 /// Base64 keeps arbitrary TOC labels out of Markdown/HTML syntax in content.md.
@@ -11,20 +12,9 @@ package struct MarkdownHeadingAnnotation: Codable {
 
     /// Emit an inert HTML comment that the cache parser can recognize.
     package var markdown: String {
-        guard let data = try? Self.encoder.encode(self) else { return "" }
+        // A fixed key order keeps the same destination byte-identical in content.md.
+        guard let data = try? StoredJSON.encoder(.sortedKeys).encode(self) else { return "" }
         return Self.prefix + data.base64EncodedString() + Self.suffix
-    }
-
-    /// Sorted keys make every encoding of an annotation identical. Without
-    /// them JSONEncoder's key order can differ between encodings, so the same
-    /// destination produced different markers and content.md was not
-    /// reproducible. Decoding ignores key order, so existing markers still read.
-    /// A fresh encoder per use, as before, keeps parallel cache workers from
-    /// sharing a non-Sendable instance.
-    private static var encoder: JSONEncoder {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = .sortedKeys
-        return encoder
     }
 
     /// Accept only our complete, well-formed annotation; ordinary source HTML

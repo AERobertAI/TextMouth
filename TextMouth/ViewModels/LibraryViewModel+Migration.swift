@@ -516,9 +516,7 @@ extension LibraryViewModel {
         // destroys the user's only known-good library.
         do {
             let data = try Data(contentsOf: containerRoot.appendingPathComponent("library.json"))
-            let decoder = JSONDecoder()
-            decoder.dateDecodingStrategy = .iso8601
-            let oldLibrary = try decoder.decode(Library.self, from: data)
+            let oldLibrary = try StoredJSON.decoder(isoDates: true).decode(Library.self, from: data)
             _ = try DataDirectoryMigrator.prepareMigration(
                 from: containerRoot,
                 to: defaultRoot,
