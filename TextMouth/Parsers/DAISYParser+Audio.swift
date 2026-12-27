@@ -857,7 +857,7 @@ package enum DAISYAudioConverter {
             try ImportCancellation.throwIfCancelled()
             guard let targets = readings[path], let text = try ImportCancellation.attempt({
                 try EPUBNarratedDocument(
-                    html: EPUBParser.decodedText(provider.readFile(at: path)),
+                    html: TextFileDecoder.markupText(provider.readFile(at: path)),
                     narrated: Set(targets.map { $0.id }), firstParagraph: paragraph
                 )
             }) else { continue }

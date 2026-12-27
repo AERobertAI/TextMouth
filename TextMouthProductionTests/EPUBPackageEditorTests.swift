@@ -379,14 +379,14 @@ final class EPUBPackageEditorTests: XCTestCase {
             .replacingOccurrences(of: "Ngozi Okafor<", with: "Ngozi Okáfor<")
         let data = try XCTUnwrap(source.data(using: .isoLatin1))
         XCTAssertNil(String(data: data, encoding: .utf8), "The fixture should not be valid UTF-8")
-        var typed = try EPUBParser.parseMetadata(try EPUBParser.decodedText(data), file: "content.opf")
+        var typed = try EPUBParser.parseMetadata(TextFileDecoder.markupText(data), file: "content.opf")
         typed.title = "Café “Iron”"
 
         let result = try EPUBPackageEditor.edited(data, file: "content.opf", taking: typed)
 
         let expected = source.replacingOccurrences(of: ">Salt &amp; Iron<", with: ">Caf&#xE9; &#x201C;Iron&#x201D;<")
         XCTAssertEqual(result, expected.data(using: .isoLatin1))
-        XCTAssertEqual(try EPUBParser.parseMetadata(try EPUBParser.decodedText(result), file: "content.opf").title, "Café “Iron”")
+        XCTAssertEqual(try EPUBParser.parseMetadata(TextFileDecoder.markupText(result), file: "content.opf").title, "Café “Iron”")
     }
 
     /// A UTF-8 package that begins with a byte-order mark keeps it.
@@ -423,14 +423,14 @@ final class EPUBPackageEditorTests: XCTestCase {
             .replacingOccurrences(of: "encoding=\"UTF-8\"", with: "encoding=\"ISO-8859-1\"")
             .replacingOccurrences(of: "Ngozi Okafor<", with: "Ngozi Ok\u{E1}for<")
         let data = try XCTUnwrap(source.data(using: .isoLatin1))
-        var typed = try EPUBParser.parseMetadata(try EPUBParser.decodedText(data), file: "content.opf")
+        var typed = try EPUBParser.parseMetadata(TextFileDecoder.markupText(data), file: "content.opf")
         typed.title = typedTitle
 
         let result = try EPUBPackageEditor.edited(data, file: "content.opf", taking: typed)
 
         let expected = source.replacingOccurrences(of: ">Salt &amp; Iron<", with: ">Kiln &#x1F3FA; &#x20BB7;<")
         XCTAssertEqual(result, expected.data(using: .isoLatin1))
-        XCTAssertEqual(try EPUBParser.parseMetadata(try EPUBParser.decodedText(result), file: "content.opf").title, typedTitle)
+        XCTAssertEqual(try EPUBParser.parseMetadata(TextFileDecoder.markupText(result), file: "content.opf").title, typedTitle)
     }
 
     // MARK: - Every Shape of Package
@@ -773,7 +773,7 @@ final class EPUBPackageEditorTests: XCTestCase {
         typed.seriesToWrite = series
         let result = try EPUBPackageEditor.edited(latin1, file: "content.opf", taking: typed)
         XCTAssertNotNil(String(data: result, encoding: .ascii), "every other character as a reference")
-        XCTAssertEqual(try metadata(of: EPUBParser.decodedText(result)).details, wanted)
+        XCTAssertEqual(try metadata(of: TextFileDecoder.markupText(result)).details, wanted)
     }
 
     /// A package that names an encoding of its own reads with its accented
@@ -838,7 +838,7 @@ final class EPUBPackageEditorTests: XCTestCase {
             XCTAssertEqual(typed.title, "Mapmakers of Lund", place)
             typed.publisher = "Harbour Press"
             for save in saves(of: typed, into: deepest) {
-                XCTAssertEqual(try metadata(of: EPUBParser.decodedText(save())).publisher, "Harbour Press", place)
+                XCTAssertEqual(try metadata(of: TextFileDecoder.markupText(save())).publisher, "Harbour Press", place)
             }
 
             let deeper = nested(to: PortableXMLDocument.maximumDepth + 1)
