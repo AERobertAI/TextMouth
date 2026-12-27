@@ -6238,24 +6238,43 @@ put_spelled_word(const widechar *print, int start, int end, cell_list *out) {
  * nothing written, for any other word, and for "o'clock", whose short form ⠕⠄⠉ is no word sign.
  */
 static int
-put_word_beside_apostrophe(int rules, const widechar *print, int count, const translation *t, print_piece word, cell_list *out) {
+put_word_beside_apostrophe(int rules, const widechar *print, int count, const translation *t, print_piece word, capital_range *capitals, cell_list *out) {
 	static const char familiar[] = " can's child's it's people's so's still's that's will's can't that'd that'll it'd it'll you'd you'll you're you've ";
 	int first = word.i;
 	int last = word.next;
 	int sign = word.start;
+	int in_capitals = capitals->start <= word.i && word.i < capitals->end;
+	/* A whole British word in capitals can have the same contraction,
+	   "AS'LL". Leave capitals shared across words to put_capitals. */
+	if (in_capitals && (rules != RULES_BRITISH || capitals->start != word.i || capitals->end != word.next)) return 0;
 	/* The words before the first apostrophe and after the last one. */
 	while (first < word.next && !is_apostrophe(print[first])) first++;
 	while (last > word.i && !is_apostrophe(print[last - 1])) last--;
 	while (sign < word.end && t->chars[sign] == CELL_6) sign++;
 	if (first - word.i > 1 && sign < word.end && is_upper_sign(t->chars[sign]) &&
 			(first == word.next ? sign + 1 == word.end && first < count && print[first] == '\'' : sign + 1 < word.end && t->chars[sign + 1] == CELL_3)) {
-		if (first < word.next && (rules == RULES_BRITISH ? is_listed(print, first + 1, word.next, " d ll re s t ve ") : is_listed(print, word.i, word.next, familiar)))
-			return 0;
+		/* Capitals reach across an apostrophe (British 5.2.2–3).
+		   End them before a small s, to tell "YOU's" from "YOU'S". */
+		int ends_capitals = rules == RULES_BRITISH && sign == word.start + 2 && first + 2 == word.next && print[first + 1] == 's';
+		/* British 8.2.3 leaves rare colloquial forms in letters. "as'll"
+		   and "z'll" would otherwise both be ⠵⠄⠇⠇. A letter before 's
+		   has its own sign, so "more's" can keep its contraction. */
+		if (!ends_capitals && first < word.next) {
+			if (is_listed(print, word.i, word.next, familiar)) return 0;
+			if (rules == RULES_BRITISH && (is_listed(print, first + 1, word.next, " s ") ||
+					(!is_letter_cell(t->chars[sign]) && is_listed(print, first + 1, word.next, " d ll re t ve ")))) return 0;
+		}
+		if (in_capitals) capitals->sign = out->count;
 		put_cells(out, t->chars, word.start, sign);
 		put_spelled_word(print, word.i, first, out);
-		put_cells(out, t->chars, sign + 1, word.end);
+		if (ends_capitals) put_letters(out, ",'");
+		if (in_capitals) {
+			word.start = sign + 1;
+			put_capitals(print, t, word, capitals, -1, out);
+		} else put_cells(out, t->chars, sign + 1, word.end);
 		return 1;
 	}
+	if (in_capitals) return 0;
 	sign = word.end - 1;
 	if (last == word.i || word.next - last < 2 || is_listed(print, word.i, word.next, " o'clock ") || sign <= word.start || !is_letter_cell(t->chars[sign]) || t->chars[sign - 1] != CELL_3) return 0;
 	put_cells(out, t->chars, word.start, sign);
@@ -6281,7 +6300,7 @@ put_word(const table_emphasis *emphasis, const widechar *print, int count, const
 		signed_letter = sign > 0 ? word.i : -1;
 		if (sign <= 0 && emphasis->is_written_contracted) signed_letter = letters_like_a_word(print, word);
 		if (sign < 0 && word.start < word.end && t->chars[word.start] == CELL_56) word.start++;
-		if ((capitals->start <= word.i && word.i < capitals->end) || !put_word_beside_apostrophe(rules, print, count, t, word, out))
+		if (!put_word_beside_apostrophe(rules, print, count, t, word, capitals, out))
 			put_capitals(print, t, word, capitals, signed_letter, out);
 		if (rules == RULES_AMERICAN && word.next == capitals->end && is_compound_hyphen(print, word.next, count) && next < count &&
 				is_print_letter(print[next]) && !is_print_capital(print[next]) && holds_capitals(out, capitals)) {

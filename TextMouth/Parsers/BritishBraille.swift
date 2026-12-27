@@ -61,6 +61,10 @@ package struct BritishBraille {
         static let consonants: Set<UInt8> = [
             0x03, 0x09, 0x19, 0x0B, 0x1B, 0x13, 0x1A, 0x05, 0x07, 0x0D, 0x1D, 0x0F, 0x1F, 0x17, 0x0E, 0x1E, 0x27, 0x3A, 0x2D, 0x35,
         ]
+        /// Letters that stand for words before 's (3.1, 8.2.3) and
+        /// need a gap. EBAE already reads p, s, t, w and x there.
+        /// Keep ⠎⠄⠎⠄ together for section numbers ("§§ 3") too.
+        static let needsGapBeforeS = consonants.union([0x11, 0x25, y]).subtracting([p, s, 0x1E, 0x3A, 0x2D])
         /// "and", "for", "of", "the", "with", and "a", which are written
         /// together, "of the" as ⠷⠮ (8.2.7).
         static let wordSigns: Set<UInt8> = [0x2F, 0x3F, 0x37, 0x2E, 0x3E, 0x01]
@@ -377,7 +381,9 @@ package struct BritishBraille {
     /// after ⠠⠠ it is "com", "COMMON" ⠠⠠⠤⠍⠕⠝.
     private func endsCapitals(at index: Int, in word: Range<Int>) -> Bool {
         let next = cell(index + 1)
-        guard !isInCapitals, ![Cell.blank, Cell.hyphen, Cell.capital].contains(next) else { return false }
+        // A dash already ends the capitals (5.2.3). Keep its cells
+        // together, including after an apostrophe in "IT'S—but".
+        guard !isInCapitals, cell(index - 1) != Cell.hyphen, ![Cell.blank, Cell.hyphen, Cell.capital].contains(next) else { return false }
         // After a letter ⠠ begins "ation" or "ally".
         let last = cells[word.lowerBound..<index].indices.last { cells[$0] == Cell.capital && ($0 == 0 || !Cell.isUpper(cells[$0 - 1])) }
         return last.map { $0 > word.lowerBound && $0 + 1 < index && cells[$0 - 1] == Cell.capital } ?? false
@@ -394,10 +400,20 @@ package struct BritishBraille {
             written += signs.map { capitals + [$0] }.joined(separator: [Cell.blank])
             return signs.endIndex
         }
-        // "you's", where EBAE has a letter's plural; that has a letter sign here too.
-        if has(Cell.y, Cell.dot3, Cell.s, at: index), !Cell.isUpper(cell(index + 3)), !cells[word.lowerBound..<index].contains(Cell.letterSign) {
-            written += capitals + [Cell.y, Cell.gap, Cell.blank]
-            return index + 1
+        // A word sign before 's is still a word (8.2.3). Give it a gap
+        // so EBAE reads "more's". The letter in "m's" has a sign (4.1.2),
+        // and an apostrophe before the letter rules out a word sign ("'e's").
+        // Leave an abbreviation after a slash ("Mr/m's") and a sign
+        // with dot 4 ("£'s") alone.
+        let before = cells[word.lowerBound..<index].last { $0 != Cell.capital }
+        if Cell.needsGapBeforeS.contains(cells[index]), has(Cell.dot3, Cell.s, at: index + 1),
+           !Cell.isUpper(cell(index + 3)), before != Cell.letterSign, before != Cell.dot3, before != Cell.dot4, before != Cell.dots34 {
+            // Keep the s a letter before a hyphen in "more's-name".
+            written += capitals + [cells[index], Cell.gap, Cell.blank, Cell.dot3, Cell.letterSign]
+            // The blank ends the capitals in "IT'S". Repeat them for the s.
+            if isInCapitals || has(Cell.capital, Cell.capital, at: index - 2) { written.append(Cell.capital) }
+            written.append(Cell.s)
+            return index + 3
         }
         let next = has(Cell.in, Cell.to, at: index) ? index + 2 : index + 1
         written += capitals + cells[index..<next]

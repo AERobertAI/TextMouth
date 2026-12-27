@@ -15,6 +15,7 @@ A double dash in American braille keeps all four cells, as in "d——d".
 In British braille three typed hyphens make one dash, so "them---eh" comes back without an extra "com".
 In American braille the pound sign, § and ¶, and the marks inside a word such as "a.m.", have their own cells.
 Contracted British braille keeps its short forms inside longer words, as in "greatest", where its rules let it.
+It spells out "as" in "as'll", which older exports wrote the same way as "z'll".
 Web addresses and file names are in each code's own computer braille, and "æ" and "œ" are two letters each.
 Raised and lowered figures, as in "m²" and "H₂O", have their signs in Unified English Braille and British braille, and are in parentheses in American braille: "H(2)O".
 A note's number stands after an asterisk in American and British braille, as their rules say.

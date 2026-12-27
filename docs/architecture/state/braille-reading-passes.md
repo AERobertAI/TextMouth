@@ -141,6 +141,9 @@ The code shares its contractions, punctuation, and letter sign with EBAE, so `Br
 - Raised and lowered figures, ⠬ or ⠡ with lowered digits, and the signs × ÷ + = − (⠰ and a lowered sign) become cells the helper knows (`APP_CELLS`, B276).
   "Going.)" and "Bach," are the same cells, so `isIndexSign` takes ⠬ and ⠡ for an index only after a number, a unit, a formula's capitals, or letters with a letter sign, and before + or −.
 - A gap on either side of a slash keeps word signs words: "in/out" read "in/ou".
+- A gap before the ending 's lets a single letter stand for its word (British 8.2.3).
+  ⠍⠄⠎ is "more's" and ⠰⠍⠄⠎, with the letter sign, is "m's".
+  A dash ends a capital word (5.2.3), so `endsCapitals` leaves the two cells of a dash together in "IT'S—but".
 - It is for reading alone, and for a book whose table is British: print is written with the British table, and a British book that was guessed as EBAE is read as EBAE, since the guess can't tell the two apart.
 - Still misread: accented letters, and at times "1;" as "1/2".
 

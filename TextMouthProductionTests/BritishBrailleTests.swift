@@ -69,6 +69,21 @@ final class BritishBrailleTests: XCTestCase {
         try assertReads([(",8--,I", "' -- I"), (",HIS--,I", "His -- I")])
     }
 
+    /// A letter sign tells "m's" from "more's" before 's (British 4.1.2,
+    /// 5.6.1 and 8.2.3). Older exports gave "as'll" and "z'll" the same
+    /// cells. Keep that reading and distinguish them in new exports.
+    func testWordsAndLettersBeforeAnApostrophe() throws {
+        try assertReads([
+            ("M'S", "more's"), (";M'S", "m's"), (",M'S", "More's"), (";,M'S", "M's"),
+            ("L'S", "like's"), (";L'S", "l's"), ("@L'S", "£'s"), ("Z'LL", "z'll"),
+            (",MR_/M'S", "Mr/m's"), (",,X'S--B", "IT'S -- but"),
+            ("'E'S", "'e's"), (":AT'S-X'S-\"N'S", "what's-it's-name's"),
+        ])
+        try assertComeBack(["as'll", "z'll", "more's", "m's", "More's the pity.", "as'd", "us'll", "but'll", "you's", "it's"])
+        // The gap before the ending must not turn "IT'S" into "IT's".
+        try assertComeBack(["AS'LL", "MORE'S", "M'S", "IT'S", "THAT'S", "PEOPLE'S", "YOU'S", "YOU's"])
+    }
+
     /// Plain sentences, which liblouis's own British table read as "it1",
     /// "//every", "Miß", and "£14y". TextMouth's own exports are such braille.
     func testWordsAndMarksComeBack() throws {

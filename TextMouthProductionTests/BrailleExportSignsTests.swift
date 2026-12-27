@@ -1080,6 +1080,15 @@ final class BrailleExportSignsTests: XCTestCase {
         try skipWithoutBritishTables()
         try assertWrites(samples, british)
         try assertWrites([("this'll", "?'LL"), ("which'll", ":'LL")], british)
+        // British 8.2.3 spells rare colloquial forms out. "as'll" had
+        // the very same cells as the letter and its ending in "z'll".
+        try assertWrites([
+            ("as'll", "AS'LL"), ("As’ll", ",AS'LL"), ("AS'LL", ",,AS'LL"), ("z'll", "Z'LL"),
+            ("us'll", "US'LL"), ("more's", "M'S"), ("m's", ";M'S"),
+            // A capital terminator before the apostrophe ends the
+            // capitals of "YOU" (5.2.2–3). Keep a letter sign in 'al.
+            ("YOU's", ",,Y\\,''S"), ("YOU'S", ",,Y'S"), ("but'al", "BUT';AL"),
+        ], british)
     }
 
     /// "The letter sign is placed before a letter or letters to distinguish between the letter meaning and a number, a word, a
