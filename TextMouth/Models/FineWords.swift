@@ -135,10 +135,27 @@ enum FineWords {
         return offset
     }
 
-    /// The fine words of `text`, in order.
-    static func words(in text: String) -> [Word] {
+    /// Calls `body` as `forEachWord(in:_:)` does, but for the words that begin
+    /// in one of `ranges`, stretches of `text` in order that are TextMouth's
+    /// words among the book's: the note that a picture has no description, or
+    /// a column's name before a cell.
+    @discardableResult
+    static func forEachWord(
+        in text: String, leavingOut ranges: [Range<Int>], _ body: (_ start: Int, _ end: Int, _ key: UInt64) -> Void
+    ) -> Int {
+        var ahead = ranges[...]
+        return forEachWord(in: text) { start, end, key in
+            while let range = ahead.first, range.upperBound <= start { ahead.removeFirst() }
+            if let range = ahead.first, range.contains(start) { return }
+            body(start, end, key)
+        }
+    }
+
+    /// The fine words of `text`, in order, but for those that begin in one of
+    /// `ranges` (`forEachWord(in:leavingOut:_:)`).
+    static func words(in text: String, leavingOut ranges: [Range<Int>] = []) -> [Word] {
         var words: [Word] = []
-        forEachWord(in: text) { start, end, key in
+        forEachWord(in: text, leavingOut: ranges) { start, end, key in
             words.append(Word(start: start, end: end, key: key))
         }
         return words
@@ -348,10 +365,7 @@ struct BookWords: Sendable {
         for (chapter, text) in texts.enumerated() {
             chapterFirstWords.append(keys.count)
             chapterStarts.append(bookLength)
-            var notesAhead = chapter < notes.count ? notes[chapter][...] : []
-            bookLength += FineWords.forEachWord(in: text) { start, end, key in
-                while let note = notesAhead.first, note.upperBound <= start { notesAhead.removeFirst() }
-                if let note = notesAhead.first, note.contains(start) { return }
+            bookLength += FineWords.forEachWord(in: text, leavingOut: chapter < notes.count ? notes[chapter] : []) { start, end, key in
                 keys.append(key)
                 starts.append(start)
                 ends.append(end)

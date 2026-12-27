@@ -39,16 +39,19 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
         let files: FormattedBookFiles
     }
 
-    /// Reads the fixture EPUB as the reader does and hosts a coordinator
-    /// that may show its own documents. `change` edits the chapters the
-    /// reader holds, and `keptMap` is put in the map cache before the
-    /// first load.
+    /// Reads the fixture EPUB as the reader does, its tables as `tables`
+    /// says (nil: as before B26), and hosts a coordinator that may show its
+    /// own documents. `change` edits the chapters the reader holds, and
+    /// `keptMap` is put in the map cache before the first load.
     private func makeShown(
+        tables: TableReading? = nil,
         change: ((inout [Chapter]) -> Void)? = nil,
         keptMap: [String]? = nil
     ) throws -> Shown {
         let epub = try Fixtures.makeEPUB(in: makeSandboxDirectory("OwnMarkup"))
-        let read = try EPUBParser.prepareBook(url: epub).chapters.map(\.chapter)
+        let read = try TableExtraction.$current.withValue(tables.map { TableExtraction(reading: $0) }) {
+            try EPUBParser.prepareBook(url: epub).chapters.map(\.chapter)
+        }
         // A fixture that lost a chapter fails here, before a `change` of
         // the first chapter would trap on an empty list.
         var chapters = try XCTUnwrap(read.count == 2 ? read : nil, "the fixture EPUB reads as two chapters")
@@ -194,6 +197,48 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
         XCTAssertEqual(state["otherChanges"] as? Int, 0, "speech changed the document beyond aria-current")
         XCTAssertEqual(state["live"] as? Int, 0)
         XCTAssertTrue(host.played.isEmpty)
+    }
+
+    /// A book that says its tables' column names before the cells (FR25) is
+    /// shown as its own document all the same, where the names stand over the
+    /// columns alone. While a name is spoken its cell is the current block,
+    /// with its words painted and none of them as the word spoken; a cell
+    /// that is pressed plays from its name.
+    func testABookThatNamesItsColumnsKeepsItsOwnDocument() async throws {
+        let shown = try makeShown(tables: .columnNames)
+        let host = shown.host
+        defer { host.takeDown() }
+        let text = shown.chapters[0].text
+        XCTAssertTrue(text.contains("\n\nPort: Northquay, Tide: High at noon\n\n"), text)
+        guard await host.load(place(0)) else { return }
+        XCTAssertEqual(host.coordinator.ownPage?.path, "OEBPS/ch1.xhtml")
+        let alignment = try XCTUnwrap(host.coordinator.alignment)
+        let alone = try makeShown(tables: .commas)
+        defer { alone.host.takeDown() }
+        XCTAssertEqual(alignment.chapterWordCount, FineWords.words(in: alone.chapters[0].text).count, "a name counts as a word of the book")
+
+        let name = offset(of: "Tide: High", in: text)
+        host.coordinator.show(place(name + 2))
+        var state = await host.coordinator.scriptState()
+        let paints = state["paints"] as? Bool ?? false
+        if paints {
+            XCTAssertEqual(state["sentence"] as? [String], ["High at noon"])
+            XCTAssertEqual(state["word"] as? [String], [])
+        }
+        let current = "const e = document.querySelectorAll('[aria-current]'); return e.length + ':' + (e[0] ? e[0].textContent : '')"
+        let naming = await answer(host, current)
+        XCTAssertEqual(naming, "1:High at noon")
+        host.coordinator.show(place(name + "Tide: ".utf16.count))
+        state = await host.coordinator.scriptState()
+        if paints { XCTAssertEqual(state["word"] as? [String], ["High"]) }
+        let saying = await answer(host, current)
+        XCTAssertEqual(saying, "1:High at noon")
+
+        // A press as VoiceOver's comes, on the first cell of the row.
+        await host.script("document.querySelector('td').click()")
+        let played = await host.wait { !host.played.isEmpty }
+        XCTAssertTrue(played, "the cell pressed did not play")
+        XCTAssertEqual(host.played, [place(offset(of: "Port: Northquay", in: text))])
     }
 
     /// A paragraph the book's style hides, whose words the reader reads

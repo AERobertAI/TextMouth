@@ -95,6 +95,8 @@ What the person sees is in [Reader windows](../user/reader-windows.md#a-books-ow
 - `Result.words` holds each word that lined up as four numbers: its start and length in the reading text, then in the page's text, in UTF-16 units.
   `blocks` and `blockMap` hold each block with such a word and its stretch of the reading text; in the chapter's order a block ends where the next begins, so none overlap.
 - A word that lines up with nothing gets no highlight; the sentence is painted from its first word that lined up to its last.
+- The column names that a reading text says before the cells of its tables (`Chapter.columnNames`, FR25) are not in the document, so they are no words of the chapter here: it scores the same with them as without.
+  A block that begins with the word after a name is read from the name on (`FormattedBlock.spokenStart`): pressing it plays from there, and while speech is in the name the block's first sentence is painted, with no word.
 - `isGood` asks for a word lined up, a chapter score (`alignedWordCount` over `chapterWordCount`) of at least `chapterFloor`, 0.85, and a span score of at least `spanFloor`, 0.5.
   The span score is the words lined up over the page's words from the first that lined up to the last: low when the stretch holds much the reading text does not.
   Both floors are estimates; a reading text adds a picture's description and leaves out what a document hides, so a chapter seldom lines up to its last word.
@@ -114,10 +116,10 @@ The book's style never hides a word that is read aloud.
   This exposes every part of the word to VoiceOver while keeping pictures, labels and links in neighboring elements hidden.
 
 ## Documents several chapters share
-<!-- id: formatted-text-own-shared; keys: isShared, trims, data-tm-outside, align(chapter:of:page:), readings(of:shown:), hideOthers, shared document; src: TextMouthProductionTests/FormattedBookSourceTests.swift, TextMouth/Services/FormattedText/FormattedTextAlignment.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouthProductionTests/FormattedTextAlignmentTests.swift, TextMouthProductionTests/FormattedTextOwnMarkupTests.swift; status: incomplete; issues: FU55 -->
+<!-- id: formatted-text-own-shared; keys: isShared, trims, data-tm-outside, align(chapter:of:names:page:), readings(of:shown:), hideOthers, shared document; src: TextMouthProductionTests/FormattedBookSourceTests.swift, TextMouth/Services/FormattedText/FormattedTextAlignment.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouthProductionTests/FormattedTextAlignmentTests.swift, TextMouthProductionTests/FormattedTextOwnMarkupTests.swift; status: incomplete; issues: FU55 -->
 
 A DAISY 2.02 book with one content document, and an HTML book or a web archive held as several chapters, have one document for every chapter (`Document.isShared`).
-- Every chapter's words line up with the document at once, end to end, and the shown chapter's result is kept (`align(chapter:of:page:)`, with each chapter's text from `readings(of:shown:)`).
+- Every chapter's words line up with the document at once, end to end, and the shown chapter's result is kept (`align(chapter:of:names:page:)`, with each chapter's text from `readings(of:shown:)`).
   Lined up alone, a chapter's common words paired with the same words of the chapters before it, since the diff pairs a word as early as it can: of ten chapters of Pride and Prejudice in one document, eight were refused, and one would have shown the chapter before it too.
   Together, all 60 of that book's chapters line up with their own stretch, in about 34 ms for each chapter shown, on a Mac.
 - `setupAligned` with `trims` shows only the chapter's part.

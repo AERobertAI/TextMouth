@@ -133,6 +133,74 @@ final class FormattedTextAlignmentTests: XCTestCase {
         }
     }
 
+    /// The names of a table's columns, which a text says before each cell
+    /// (FR25), are TextMouth's and not the document's. Though most of this
+    /// chapter's words are names, it lines up as well as without them, and is
+    /// shown. Each cell's block has the cell's words, and is read from its
+    /// name on.
+    func testTheNamesOfATablesColumnsAreCountedOut() {
+        let headers = ["Name of harbour", "Depth at noon"]
+        var text = headers.joined(separator: ", ")
+        var names: [Range<Int>] = []
+        var nodes = headers.enumerated().map { ($1, $0) }
+        for row in 1...30 {
+            for (column, header) in headers.enumerated() {
+                text += column == 0 ? "\n\n" : ", "
+                let start = text.utf16.count
+                text += header + ": "
+                names.append(start..<text.utf16.count)
+                let cell = word(column == 0 ? "port" : "deep", row)
+                text += cell
+                nodes.append((cell, nodes.count))
+            }
+        }
+        let page = makePage(nodes)
+        let result = Alignment.align(chapter: text, names: names, page: page)
+        XCTAssertEqual(result.chapterWordCount, 6 + 60)
+        XCTAssertEqual(result.chapterScore, 1)
+        XCTAssertEqual(result.spanScore, 1)
+        XCTAssertEqual(pairs(result, chapter: text, page: page).map(\.first), pairs(result, chapter: text, page: page).map(\.last))
+        XCTAssertFalse(Alignment.align(chapter: text, page: page).isGood, "the names taken for the book's words would hide the page")
+
+        // The header's two cells have no name, and every other has its own.
+        XCTAssertEqual(result.blocks.prefix(2).map(\.spokenStart), result.blocks.prefix(2).map(\.range.lowerBound))
+        XCTAssertEqual(result.blocks.dropFirst(2).map { $0.spokenStart..<$0.range.lowerBound }, names)
+        // The page's script is told where the words are, not the names.
+        XCTAssertEqual(stride(from: 1, to: result.blockMap.count, by: 3).map { result.blockMap[$0] }, result.blocks.map(\.range.lowerBound))
+
+        // A place in a name is its cell's; the comma before it is the cell's before.
+        let shown = FormattedChapter(html: "", blocks: result.blocks, range: 0..<text.utf16.count)
+        XCTAssertEqual(shown.blockIndex(at: names[1].lowerBound), 3)
+        XCTAssertEqual(shown.blockIndex(at: names[1].upperBound - 1), 3)
+        XCTAssertEqual(shown.blockIndex(at: names[1].lowerBound - 1), 2)
+
+        // One page of the chapter, which begins with a name (FR95).
+        let turned = result.part(in: names[2].lowerBound..<text.utf16.count)
+        XCTAssertEqual(turned.blocks, Array(result.blocks.dropFirst(4)))
+        // A window that cuts a name keeps what it has of it.
+        let cut = result.part(in: (names[2].lowerBound + 5)..<text.utf16.count)
+        XCTAssertEqual(cut.blocks.first?.spokenStart, names[2].lowerBound + 5)
+        XCTAssertEqual(cut.blocks.first?.range, turned.blocks.first?.range)
+    }
+
+    /// A name belongs to the words right after it. A cell whose words are not
+    /// in the document gives its name to no block that comes later, and in a
+    /// document several chapters were read from no chapter's names count.
+    func testANameBelongsToTheWordsRightAfterIt() {
+        // "Port: " stands at 0..<6.
+        let chapter = "Port: Northquay\n\nThe ferry left."
+        let result = Alignment.align(chapter: chapter, names: [0..<6], page: makePage([("another spelling", 0), ("The ferry left.", 1)]))
+        XCTAssertEqual(result.blocks, [FormattedBlock(kind: .paragraph, range: 17..<31)])
+
+        let page = makePage([("Northquay", 0), ("The ferry left.", 1), ("Northquay", 2), ("The ferry left.", 3)])
+        for shown in 0...1 {
+            let result = Alignment.align(chapter: shown, of: [chapter, chapter], names: [[0..<6], [0..<6]], page: page)
+            XCTAssertEqual(result.chapterScore, 1, "chapter \(shown)")
+            XCTAssertEqual(result.blockMap, [2 * shown, 6, 9, 2 * shown + 1, 17, 14], "chapter \(shown)")
+            XCTAssertEqual(result.blocks.map(\.spokenStart), [0, 17], "chapter \(shown)")
+        }
+    }
+
     // MARK: - The Score
 
     /// A chapter whose text was edited away from its document lines up

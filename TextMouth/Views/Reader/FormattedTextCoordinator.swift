@@ -326,10 +326,11 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// The writer gives each new page its braille names first.
     private var showsPrintNumbers = false
 
-    /// Where that block stands in the chapter's reading text; nil for none.
+    /// Where speech reads that block in the chapter's reading text; nil for
+    /// none.
     private var focusedBlockRange: Range<Int>? {
         guard let focusedBlock, let blocks = chapter?.blocks, blocks.indices.contains(focusedBlock) else { return nil }
-        return blocks[focusedBlock].range
+        return blocks[focusedBlock].spokenRange
     }
 
     /// Whether the page's focus is on Previous part or Next part, as the
@@ -541,6 +542,10 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// replaced book text changed it. It shares the chapter's storage, so it
     /// costs no memory, and comparing it with the same text again is instant.
     private var shownText = ""
+
+    /// Where that text says the names of a table's columns
+    /// (`Chapter.columnNames`), which the book's own document doesn't.
+    private var shownNames: [Range<Int>] = []
 
     /// The book's pages as they were when the page shown was loaded; nil for
     /// one that shows a chapter (`Reader.pages`).
@@ -973,7 +978,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             // The block of the page shown that holds the place bounds its
             // sentence.
             let spokenBlock = self.spokenBlock
-            let block = spokenBlock.flatMap { self.chapter?.blocks[$0].range }
+            let block = spokenBlock.flatMap { self.chapter?.blocks[$0] }
             paint(
                 FormattedTextFollowPolicy.ranges(in: chapter.text, at: place.offset, cached: painted, block: block),
                 following: following,
@@ -1195,6 +1200,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         alignment = nil
         pressedLink = nil
         shownText = chapter.text
+        shownNames = chapter.columnNames
         shownPages = reader?.pages()
         shown = FormattedTextFollowPolicy.Shown(
             // A document's range is its window clamped to the chapter.
@@ -1294,7 +1300,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     private func prepareOwnPage() {
         guard let ownPage, let shown else { return }
         let generation = generation
-        let (readings, index) = readings(of: ownPage, shown: shown)
+        let (readings, names, index) = readings(of: ownPage, shown: shown)
         let options: [String: Any] = [
             // A web archive's own pictures and style sheets, by number.
             "base": ownWebFiles?.base ?? "", // l10n: no (script)
@@ -1318,7 +1324,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             let began = Date()
             self.loadTask = Task { [weak self] in
                 let aligned = await Task.detached(priority: .userInitiated) {
-                    FormattedTextAlignment.align(chapter: index, of: readings, page: page)
+                    FormattedTextAlignment.align(chapter: index, of: readings, names: names, page: page)
                 }.value
                 guard let self, generation == self.generation else { return }
                 let milliseconds = Int((Date().timeIntervalSince(began) * 1000).rounded())
@@ -1327,21 +1333,24 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         }
     }
 
-    /// The reading texts `ownPage` is lined up with, and which of them is
-    /// the chapter `shown`: the chapter's own text alone, or, for a document
-    /// every chapter of the book was read from (`FormattedBookFiles
-    /// .Document.isShared`), every chapter's text in order, the shown one
-    /// as it is shown (`FormattedTextAlignment.align(chapter:of:page:)`).
+    /// The reading texts `ownPage` is lined up with, the columns' names in
+    /// each, and which of them is the chapter `shown`: the chapter's own text
+    /// alone, or, for a document every chapter of the book was read from
+    /// (`FormattedBookFiles.Document.isShared`), every chapter's text in
+    /// order, the shown one as it is shown
+    /// (`FormattedTextAlignment.align(chapter:of:names:page:)`).
     private func readings(
         of ownPage: OwnPage,
         shown: FormattedTextFollowPolicy.Shown
-    ) -> (readings: [String], index: Int) {
+    ) -> (readings: [String], names: [[Range<Int>]], index: Int) {
         let count = reader?.ownMarkup?.chapterCount() ?? 0
-        guard ownPage.isShared, (0..<count).contains(shown.chapterIndex) else { return ([shownText], 0) }
-        let readings = (0..<count).map { index in
-            index == shown.chapterIndex ? shownText : reader?.chapter(index)?.text ?? ""
+        guard ownPage.isShared, (0..<count).contains(shown.chapterIndex) else { return ([shownText], [shownNames], 0) }
+        let chapters = (0..<count).map { index in
+            index == shown.chapterIndex
+                ? (text: shownText, names: shownNames)
+                : reader?.chapter(index).map { (text: $0.text, names: $0.columnNames) } ?? (text: "", names: [])
         }
-        return (readings, shown.chapterIndex)
+        return (chapters.map(\.text), chapters.map(\.names), shown.chapterIndex)
     }
 
     /// The own document's words are lined up: a chapter that lined up well
@@ -1803,7 +1812,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         lastClick = nil
         guard let reader, reader.isPaused(), let shown, let chapter,
               chapter.blocks.indices.contains(block) else { return }
-        reader.play(ReaderSpokenPlace(chapterIndex: shown.chapterIndex, offset: chapter.blocks[block].range.lowerBound))
+        reader.play(ReaderSpokenPlace(chapterIndex: shown.chapterIndex, offset: chapter.blocks[block].spokenStart))
     }
 
     /// The page's focus, and VoiceOver's cursor with it, came to `block` of

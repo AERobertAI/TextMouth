@@ -27,6 +27,22 @@ struct FormattedBlock: Equatable, Sendable {
     /// Where its text stands, in UTF-16 offsets of the chapter's reading
     /// text. The block's text in the page is exactly the reading text here.
     var range: Range<Int>
+    /// Where speech begins to read it: at its text's start, or before it at
+    /// the name of a cell's column (FR25), which the page has over the column
+    /// and not in the cell, since VoiceOver says a table's headers itself.
+    var spokenStart: Int
+
+    /// A block of `kind` whose text stands at `range`, read from `spokenStart`
+    /// on, or, with nil, from its text's start.
+    init(kind: Kind, range: Range<Int>, spokenStart: Int? = nil) {
+        self.kind = kind
+        self.range = range
+        self.spokenStart = spokenStart ?? range.lowerBound
+    }
+
+    /// The part of the reading text that is the block's to speech: its text,
+    /// after its column's name where one is said.
+    var spokenRange: Range<Int> { spokenStart..<range.upperBound }
 }
 
 /// A chapter, or a window of one, written as an HTML document, with the map
@@ -46,9 +62,10 @@ struct FormattedChapter: Equatable, Sendable {
         blocks.flatMap { [$0.range.lowerBound, $0.range.count] }
     }
 
-    /// The block that holds `offset`, or, for an offset between two blocks
-    /// (the blank lines that part them), the one before it; the first block
-    /// for an offset before every block; nil when there are no blocks.
+    /// The block that holds `offset`, in its text or in the name said before
+    /// it, or, for an offset between two blocks (the blank lines that part
+    /// them), the one before it; the first block for an offset before every
+    /// block; nil when there are no blocks.
     func blockIndex(at offset: Int) -> Int? {
         guard !blocks.isEmpty else { return nil }
         // The last block that starts at or before the offset, by halving.
@@ -56,7 +73,7 @@ struct FormattedChapter: Equatable, Sendable {
         var high = blocks.count
         while low < high {
             let middle = (low + high) / 2
-            if blocks[middle].range.lowerBound <= offset {
+            if blocks[middle].spokenStart <= offset {
                 low = middle + 1
             } else {
                 high = middle

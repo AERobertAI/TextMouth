@@ -224,7 +224,7 @@ actor FormattedBookFiles {
         /// when every chapter of the book was (an HTML book or a web archive
         /// of several chapters, or a DAISY 2.02 book's one content
         /// document): every chapter's text is then lined up with it
-        /// (`FormattedTextAlignment.align(chapter:of:page:)`), and the page
+        /// (`FormattedTextAlignment.align(chapter:of:names:page:)`), and the page
         /// shows only the part that is the chapter's.
         var isShared: Bool
     }
