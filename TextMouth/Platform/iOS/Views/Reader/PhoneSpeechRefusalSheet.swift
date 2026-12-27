@@ -67,7 +67,7 @@ struct PhoneSpeechRefusalSheet: View {
         .navigationBarTitleDisplayMode(.inline)
         .phoneSheetEscape { reader.closeSpeechRefusalReport() }
         .toolbar {
-            PhoneSheetButton(title: PhoneAppWording.close, hint: SpeechRefusalWording.closeHint) {
+            PhoneSheetButton(title: CommonWording.close, hint: SpeechRefusalWording.closeHint) {
                 reader.closeSpeechRefusalReport()
             }
         }

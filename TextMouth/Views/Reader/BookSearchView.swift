@@ -396,9 +396,7 @@ struct BookSearchView: View {
         VStack(spacing: 0) {
             // Header
             HStack {
-                Text(BookSearchWording.sheetTitle)
-                    .font(.headline)
-                    .accessibilityAddTraits(.isHeader)
+                Text(BookSearchWording.sheetTitle).sectionHeading()
                 Spacer()
                 Button(BookSearchWording.backToBookTitle) { dismiss() }
                     .keyboardShortcut(.escape, modifiers: [])
@@ -544,16 +542,13 @@ struct SearchResultRow: View {
 
             HStack {
                 if let locationTitle = result.locationTitle {
-                    Text(locationTitle)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text(locationTitle).secondaryCaption()
                 }
 
                 Spacer()
 
                 Text(positionText)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                    .secondaryCaption()
                     .frame(minWidth: 60, alignment: .trailing)
             }
         }

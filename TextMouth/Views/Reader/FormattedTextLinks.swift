@@ -62,7 +62,7 @@ private struct FormattedTextLinkQuestion: ViewModifier {
         #if os(macOS)
         content.alertWithSafeKeys(
             question, isPresented: isAsking,
-            cancel: BookContentWording.cancelLinkTitle, answer: BookContentWording.openLinkTitle, isDestructive: false
+            cancel: CommonWording.cancel, answer: BookContentWording.openLinkTitle, isDestructive: false
         ) { [link = coordinator.linkQuestion] in
             if let link { coordinator.openAskedLink(link) }
         }
@@ -94,7 +94,7 @@ private struct FormattedTextLinkQuestion: ViewModifier {
             return
         }
         let alert = UIAlertController(title: link.question, message: nil, preferredStyle: .alert)
-        let cancel = UIAlertAction(title: BookContentWording.cancelLinkTitle, style: .cancel) { [weak coordinator] _ in
+        let cancel = UIAlertAction(title: CommonWording.cancel, style: .cancel) { [weak coordinator] _ in
             guard let coordinator, coordinator.linkQuestion == link else { return }
             #if DEBUG && targetEnvironment(simulator)
             // The keyboard test can distinguish Cancel from an Open that

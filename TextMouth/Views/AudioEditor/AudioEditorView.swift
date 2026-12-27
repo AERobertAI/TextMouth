@@ -63,7 +63,7 @@ struct AudioEditorView: View {
             Button(AudioEditorWording.revertButton, role: .destructive) {
                 Task { await model.revertToOriginal() }
             }
-            Button(AudioEditorWording.cancelButton, role: .cancel) {}
+            Button(CommonWording.cancel, role: .cancel) {}
         } message: {
             Text(AudioEditorWording.revertExplanation(model.session.list.cursor, markers: model.markers.count))
         }
@@ -86,7 +86,7 @@ struct AudioEditorView: View {
                 .editorSelectChapter, .editorSelectAll, .editorClearSelection, .editorSpeakSelection,
                 .editorPlaySelection, .editorAddMarker, .editorShowMarkers,
             ]),
-            AudioEditorCommandList(heading: AudioEditorWording.editHeading, actions: [
+            AudioEditorCommandList(heading: CommonWording.edit, actions: [
                 .editorUndo, .editorRedo, .editorCut, .editorCopy, .editorPaste, .editorTrimToSelection,
                 .editorInsertSilence, .editorInsertChapter, .editorApplyFilter, .editorPunchIn,
             ]),
@@ -125,9 +125,7 @@ struct AudioEditorView: View {
     /// book of several.
     private var header: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(model.bookTitle)
-                .font(.title2)
-                .accessibilityAddTraits(.isHeader)
+            Text(model.bookTitle).sectionHeading(.title2)
             if let track = model.trackTitle {
                 Text(track)
                     .foregroundColor(.secondary)

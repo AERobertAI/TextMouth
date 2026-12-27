@@ -133,9 +133,7 @@ struct BookmarkPanelView: View {
         Group {
             // Header bar
             HStack {
-                Text(Self.title)
-                    .font(.headline)
-                    .accessibilityAddTraits(.isHeader)
+                Text(Self.title).sectionHeading()
                 Spacer()
 
                 Button {
@@ -158,7 +156,7 @@ struct BookmarkPanelView: View {
                     takesKeyboard: { if mode == .list { addButtonFocused = true } }
                 ))
 
-                Button(Self.doneTitle) { dismiss() }
+                Button(CommonWording.done) { dismiss() }
                     .keyboardShortcut(.escape, modifiers: [])
             }
             .padding()
@@ -170,9 +168,7 @@ struct BookmarkPanelView: View {
                 VStack(spacing: 8) {
                     Text(Self.emptyList)
                         .foregroundColor(.secondary)
-                    Text(Self.emptyListHelp(keys: Self.addBookmarkKeysInForce()))
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text(Self.emptyListHelp(keys: Self.addBookmarkKeysInForce())).secondaryCaption()
                 }
                 .accessibilityElement(children: .combine)
                 .padding()
@@ -279,14 +275,12 @@ struct BookmarkPanelView: View {
 
     private var addContent: some View {
         VStack(spacing: 16) {
-            Text(Self.addBookmarkTitle)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(Self.addBookmarkTitle).sectionHeading()
 
             noteField(Self.addNoteField)
 
             HStack {
-                Button(Self.cancelTitle) {
+                Button(CommonWording.cancel) {
                     noteText = ""
                     mode = .list
                     requestFocus(Self.focusTarget(after: .cancelAdd, in: viewModel))
@@ -312,14 +306,12 @@ struct BookmarkPanelView: View {
 
     private func editContent(_ bookmark: Bookmark) -> some View {
         VStack(spacing: 16) {
-            Text(Self.editTitle(number: bookmark.number))
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(Self.editTitle(number: bookmark.number)).sectionHeading()
 
             noteField(Self.editNoteField)
 
             HStack {
-                Button(Self.cancelTitle) {
+                Button(CommonWording.cancel) {
                     mode = .list
                     requestFocus(Self.focusTarget(after: .edit(bookmark.id), in: viewModel))
                 }
@@ -327,7 +319,7 @@ struct BookmarkPanelView: View {
 
                 Spacer()
 
-                Button(Self.saveTitle) {
+                Button(CommonWording.save) {
                     let target = Self.saveNote(noteText, for: bookmark, in: viewModel)
                     mode = .list
                     requestFocus(target)
@@ -383,12 +375,6 @@ extension BookmarkPanelView {
         InterfaceText.line("bookmarkPanelView.addBookmarkHint", "Asks for an optional note, then marks the reading position.")
     }
 
-    /// The button that closes the panel.
-    nonisolated static var doneTitle: String {
-        // Translators: Button that finishes with a sheet or list and closes it, keeping what was done, such as the Bookmarks list over a book's reader, a feed's information, the OPML import, or the duplicate finder.
-        InterfaceText.line("common.done", "Done")
-    }
-
     /// What the panel says while the book has no bookmark.
     nonisolated static var emptyList: String {
         // Translators: Shown and read in the Bookmarks list of a book with no bookmark. A sentence saying how to add one follows it.
@@ -413,22 +399,10 @@ extension BookmarkPanelView {
         InterfaceText.line("bookmarkPanelView.noteLabel", "Bookmark note")
     }
 
-    /// The button that leaves the Add or Edit panel without a change.
-    nonisolated static var cancelTitle: String {
-        // Translators: Button that leaves a sheet, panel, or question without making its change, such as the panel for adding a bookmark or editing its note.
-        InterfaceText.line("common.cancel", "Cancel")
-    }
-
     /// The Add panel's button that adds the bookmark.
     nonisolated static var addTitle: String {
         // Translators: Button of the panel for adding a bookmark: adds it, with the note written.
         InterfaceText.line("common.add", "Add")
-    }
-
-    /// The Edit panel's button that keeps the note.
-    nonisolated static var saveTitle: String {
-        // Translators: Button that keeps what was typed or changed in a sheet and closes it, such as a bookmark's note, a book's information, or a library view's name.
-        InterfaceText.line("common.save", "Save")
     }
 
     /// The Edit panel's heading, as in "Edit Bookmark 3".
@@ -642,8 +616,7 @@ enum BookmarkCommand: CaseIterable {
             // Translators: A command on a bookmark of the Bookmarks list, as a button beside its row, a VoiceOver action, and a context menu item: edits the bookmark's note.
             return InterfaceText.line("bookmarkCommand.title.editNote", "Edit Note")
         case .delete:
-            // Translators: A command on a bookmark of the Bookmarks list, as a button beside its row, a VoiceOver action, and a context menu item: deletes the bookmark.
-            return InterfaceText.line("common.delete", "Delete")
+            return CommonWording.delete
         }
     }
 
@@ -709,9 +682,7 @@ struct BookmarkRow: View {
                     .font(.headline)
 
                 if let headingText {
-                    Text(headingText)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text(headingText).secondaryCaption()
                 }
 
                 if !bookmark.label.isEmpty {

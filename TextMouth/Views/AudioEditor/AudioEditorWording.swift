@@ -82,18 +82,6 @@ enum AudioEditorWording {
         InterfaceText.line("audioEditor.trackLabel", "Track")
     }
 
-    /// The button that opens the editor on the track chosen.
-    static var editButton: String {
-        // Translators: Button of the track question that opens the audio editor on the track chosen, and the heading of the audio editor's editing buttons.
-        InterfaceText.line("common.edit", "Edit")
-    }
-
-    /// Every dialog's Cancel button.
-    static var cancelButton: String {
-        // Translators: Button that closes a sheet or dialog without making its change.
-        InterfaceText.line("common.cancel", "Cancel")
-    }
-
     /// Said for a book whose sections are stretches of its tracks, as a
     /// DAISY-style manifest makes them: editing a track would move them.
     static func sectionsNotEditable(book: String) -> String {
@@ -154,12 +142,6 @@ enum AudioEditorWording {
             InterfaceText.line("audioEditor.openFailed", "The audio of \(book) couldn't be opened for editing."),
             reason
         ])
-    }
-
-    /// The OK button of a notice.
-    static var okButton: String {
-        // Translators: Button that closes a notice.
-        InterfaceText.line("common.ok", "OK")
     }
 
     // MARK: - Time
@@ -560,24 +542,6 @@ enum AudioEditorWording {
     static var selectButton: String {
         // Translators: Button of a pause's row in the audio editor's list that selects the pause.
         InterfaceText.line("common.select", "Select")
-    }
-
-    /// The button that names a marker.
-    static var renameButton: String {
-        // Translators: Button of a marker's row in the audio editor's list that gives the marker a name.
-        InterfaceText.line("common.rename", "Rename")
-    }
-
-    /// The button that deletes a marker.
-    static var deleteButton: String {
-        // Translators: Button of a marker's row in the audio editor's list that deletes the marker.
-        InterfaceText.line("common.delete", "Delete")
-    }
-
-    /// The button that closes a list.
-    static var closeButton: String {
-        // Translators: Button that closes a sheet, such as the audio editor's list of markers.
-        InterfaceText.line("common.close", "Close")
     }
 
     /// The button that keeps a new name.
@@ -989,12 +953,6 @@ enum AudioEditorWording {
     static var stopPreviewButton: String {
         // Translators: Button of the audio editor's Apply Filter sheet that stops the preview.
         InterfaceText.line("audioEditor.stopPreviewButton", "Stop Preview")
-    }
-
-    /// The button that applies the filter.
-    static var applyButton: String {
-        // Translators: Button of the audio editor's Apply Filter sheet that applies the filter.
-        InterfaceText.line("common.apply", "Apply")
     }
 
     /// Shown when there are no presets.
@@ -1421,12 +1379,7 @@ enum AudioEditorWording {
         InterfaceText.line("audioEditor.closeExplanation", "Not in the book's audio yet. Discard undoes them; next time you edit this book, Redo brings them back until you make another edit.")
     }
 
-    /// The close question's buttons.
-    static var saveButton: String {
-        // Translators: Button that saves what a sheet or window edited, such as a filter preset or the audio editor's edits.
-        InterfaceText.line("common.save", "Save")
-    }
-
+    /// The close question's button that discards the edits.
     static var discardButton: String {
         // Translators: Button of the audio editor's close question that undoes the unsaved edits.
         InterfaceText.line("common.discard", "Discard")
@@ -1492,12 +1445,6 @@ enum AudioEditorWording {
     static var selectHeading: String {
         // Translators: Heading of the audio editor's buttons for the selection and the markers.
         InterfaceText.line("audioEditor.selectHeading", "Select and Mark")
-    }
-
-    /// The heading of the editing buttons.
-    static var editHeading: String {
-        // Translators: Button of the track question that opens the audio editor on the track chosen, and the heading of the audio editor's editing buttons.
-        InterfaceText.line("common.edit", "Edit")
     }
 
     /// The heading of the saving buttons.

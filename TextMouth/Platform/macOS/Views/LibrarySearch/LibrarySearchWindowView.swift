@@ -79,7 +79,7 @@ struct LibrarySearchWindowView: View {
                     .accessibilityHint(LibrarySearchWording.regexHint)
                 Spacer()
                 // Escape, as Search in Book's Back to Book has it.
-                Button(LibrarySearchWording.closeButton, action: close)
+                Button(CommonWording.close, action: close)
                     .keyboardShortcut(.escape, modifiers: [])
                     .accessibilityHint(LibrarySearchWording.closeHint)
             }
@@ -208,9 +208,7 @@ private struct LibrarySearchSectionView: View {
             }
             moreRow
         } header: {
-            Text(section.group.heading)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(section.group.heading).sectionHeading()
         }
     }
 
@@ -256,9 +254,7 @@ struct LibrarySearchMatchRowView: View {
             Text(row.match.contextSnippet)
                 .lineLimit(2)
             if let location = row.placeLine {
-                Text(location)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                Text(location).secondaryCaption()
             }
         }
         .padding(.vertical, 2)

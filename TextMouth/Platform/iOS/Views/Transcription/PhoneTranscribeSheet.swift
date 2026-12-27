@@ -64,11 +64,11 @@ struct PhoneTranscribeSheet: View {
     private var bar: some ToolbarContent {
         switch model.phase {
         case .checking:
-            PhoneSheetButton(title: TranscriptionWording.cancelTitle, hint: TranscriptionWording.cancelHint) { model.close() }
+            PhoneSheetButton(title: CommonWording.cancel, hint: TranscriptionWording.cancelHint) { model.close() }
         case .unavailable:
-            PhoneSheetButton(title: TranscriptionWording.okTitle) { model.close() }
+            PhoneSheetButton(title: CommonWording.ok) { model.close() }
         case .ready:
-            PhoneSheetButton(title: TranscriptionWording.cancelTitle, hint: TranscriptionWording.cancelHint) { model.close() }
+            PhoneSheetButton(title: CommonWording.cancel, hint: TranscriptionWording.cancelHint) { model.close() }
             PhoneSheetButton(title: model.transcribeTitle, hint: transcribeHint, isEnabled: model.canTranscribe) {
                 cancelPressed = false
                 model.transcribe()
@@ -76,11 +76,11 @@ struct PhoneTranscribeSheet: View {
                 PhoneListFocus.focus(Target.progress, state: $focus)
             }
         case .transcribing:
-            PhoneSheetButton(title: TranscriptionWording.closeTitle, hint: PhoneTranscriptionWording.closeWhileTranscribing) {
+            PhoneSheetButton(title: CommonWording.close, hint: PhoneTranscriptionWording.closeWhileTranscribing) {
                 model.close()
             }
         case .failed:
-            PhoneSheetButton(title: TranscriptionWording.closeTitle) { model.close() }
+            PhoneSheetButton(title: CommonWording.close) { model.close() }
         }
     }
 
@@ -193,7 +193,7 @@ struct PhoneTranscribeSheet: View {
                 }
             }
             transcriptionProgress
-            PhoneActionButton(title: TranscriptionWording.cancelTitle, role: .destructive) {
+            PhoneActionButton(title: CommonWording.cancel, role: .destructive) {
                 cancelPressed = true
                 model.cancelTranscription()
             }

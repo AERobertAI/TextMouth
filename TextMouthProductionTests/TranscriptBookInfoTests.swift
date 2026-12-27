@@ -398,7 +398,7 @@ final class TranscriptBookInfoTests: XCTestCase {
         expecting label: String? = nil,
         _ body: (NSView) throws -> Void
     ) throws {
-        let editor = MetadataEditorView(audioMetadata: metadata, book: book) { _, _ in }
+        let editor = AudioMetadataEditor(audioMetadata: metadata, book: book) { _, _ in }
         let wanted = label ?? "Duration: \(metadata.duration)"
         try withHostedView(editor, size: NSSize(width: 450, height: 640), until: {
             !self.accessibilityElements(labelled: wanted, in: $0).isEmpty

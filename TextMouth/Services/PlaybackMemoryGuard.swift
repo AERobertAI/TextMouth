@@ -460,8 +460,7 @@ final class PlaybackMemoryGuard {
             // Translators: Title of the alert at launch telling that TextMouth quit at its last run because its memory grew too large while a book played.
             alert.messageText = InterfaceText.line("playbackMemoryGuard.quitProtectMac", "TextMouth Quit to Protect Your Mac")
             alert.informativeText = marker.announcement()
-            // Translators: Button that dismisses an alert, here the one that tells TextMouth quit to protect the Mac.
-            alert.addEscapeButton(withTitle: InterfaceText.line("common.ok", "OK"))
+            alert.addEscapeButton(withTitle: CommonWording.ok)
             alert.runModal()
         }
 #else

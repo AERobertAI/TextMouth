@@ -40,7 +40,7 @@ final class LibraryViewEditorTests: XCTestCase {
             W.editDisabledHint,
             "Folders and the Reading List list what they always have. You can move them, and hide the Reading List."
         )
-        XCTAssertEqual([W.cancel, W.save, W.nameLabel, W.listsLabel], ["Cancel", "Save", "Name", "Lists"])
+        XCTAssertEqual([CommonWording.cancel, CommonWording.save, W.nameLabel, W.listsLabel], ["Cancel", "Save", "Name", "Lists"])
         XCTAssertEqual(LibraryViewItemKind.allCases.map(W.kindName), ["Books", "Episodes", "Articles", "Feeds"])
         XCTAssertEqual(
             W.listsCaption,

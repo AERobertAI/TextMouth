@@ -71,8 +71,8 @@ struct PhoneTextRuleEditorView: View {
             .navigationTitle(Words.editorTitle(isNew: isNew))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                PhoneSheetButton(title: Words.cancelTitle) { dismiss() }
-                PhoneSheetButton(title: isNew ? Words.addTitle : Words.saveTitle, isEnabled: rule.canBeSaved) {
+                PhoneSheetButton(title: CommonWording.cancel) { dismiss() }
+                PhoneSheetButton(title: isNew ? Words.addTitle : CommonWording.save, isEnabled: rule.canBeSaved) {
                     onSave(rule)
                     dismiss()
                 }
@@ -94,7 +94,7 @@ struct PhoneTextRuleEditorView: View {
             .accessibilityLabel(Words.patternLabel)
         asTyped(TextField(Words.replacementPrompt, text: $rule.replacement))
             .accessibilityLabel(Words.replacementLabel)
-            .accessibilityHint(SubstitutionRuleEditorView.replacementHint)
+            .accessibilityHint(SubstitutionsWording.replacementHint)
         if let error = rule.patternError {
             // Words, never colour alone, say that the pattern is broken and why.
             Text(error)

@@ -277,9 +277,7 @@ struct OPMLImportSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(FeedWording.importTitle)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(FeedWording.importTitle).sectionHeading()
             Text(FeedWording.importLists(fileName: model.fileName, count: model.subscriptions.count))
                 .fixedSize(horizontal: false, vertical: true)
                 .modifier(InitialVoiceOverFocusModifier(isTarget: true))
@@ -308,7 +306,7 @@ struct OPMLImportSheet: View {
 
             HStack {
                 if model.summary == nil {
-                    Button(FeedWording.cancelTitle) {
+                    Button(CommonWording.cancel) {
                         model.stop()
                         onClose()
                     }
@@ -325,7 +323,7 @@ struct OPMLImportSheet: View {
                     .disabled(model.isRunning)
                 } else {
                     Spacer()
-                    Button(FeedWording.doneTitle, action: onClose)
+                    Button(CommonWording.done, action: onClose)
                         .keyboardShortcut(.defaultAction)
                         // Only the summary has Done. Earlier Escape belongs
                         // to Cancel New Folder or the import's Cancel.
@@ -429,11 +427,7 @@ extension LibraryFeedsPresenter {
             guard response == .OK, let url = panel.url else { return }
             self?.readOPMLFile(url, in: context, parentPath: parentPath)
         }
-        if let window = context.window {
-            panel.beginSheetModal(for: window, completionHandler: finish)
-        } else {
-            panel.begin(completionHandler: finish)
-        }
+        panel.present(on: context.window, completion: finish)
         #else
         opmlFileRequest = OPMLFileRequest(parentPath: parentPath)
         #endif
@@ -526,11 +520,7 @@ extension LibraryFeedsPresenter {
             guard response == .OK, let url = panel.url else { return }
             self?.exportOPML(to: url, in: context)
         }
-        if let window = context.window {
-            panel.beginSheetModal(for: window, completionHandler: finish)
-        } else {
-            panel.begin(completionHandler: finish)
-        }
+        panel.present(on: context.window, completion: finish)
         #else
         // The exporter writes the subscriptions as they are when it is asked for.
         opmlExportRequest = OPMLExport.of(context.center)

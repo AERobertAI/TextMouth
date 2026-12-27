@@ -505,12 +505,7 @@ struct BrailleExportOptionsView: View {
         HStack(spacing: 6) {
             Text(label)
                 .accessibilityHidden(true)
-            Stepper(value: number, in: range) {
-                EmptyView()
-            }
-            .accessibilityLabel(label)
-            .accessibilityValue(value)
-            .accessibilityHint(hint)
+            UnlabeledStepper(value: number, in: range, label: label, spokenValue: value, hint: hint)
             Text(value)
                 .accessibilityHidden(true)
         }

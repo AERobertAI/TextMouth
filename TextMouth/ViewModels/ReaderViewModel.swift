@@ -2833,9 +2833,7 @@ final class WhereAmIDelegateHelper: NSObject, AVSpeechSynthesizerDelegate, @unch
 private extension Notification {
     /// Whether the key that posted this command was pressed with Shift held
     /// (the skip commands then use their Shift unit).
-    var shiftHeld: Bool {
-        userInfo?["shiftHeld"] as? Bool ?? false // l10n: no (a user-info key)
-    }
+    var shiftHeld: Bool { userInfo?[ShortcutAction.shiftHeldKey] as? Bool ?? false }
 
     /// Whether a key held down posted this command again, by its automatic
     /// repeat.

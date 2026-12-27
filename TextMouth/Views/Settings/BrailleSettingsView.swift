@@ -225,24 +225,6 @@ struct BrailleSettingsView: View {
     /// unless a test shows its own (an empty list is the broken bundle).
     var codes: [BrailleCode] = BrailleTableCatalog.offeredCodes
 
-    /// The table in use, as the setting stores it (`SettingsViewModel.brailleTable`).
-    private var tableBinding: Binding<String> {
-        Binding(
-            get: { settingsViewModel.brailleTable },
-            set: { settingsViewModel.brailleTable = $0 }
-        )
-    }
-
-    /// The braille file characters imports read a BRF or BRL file with, by
-    /// the code's id, as the setting stores it
-    /// (`SettingsViewModel.brailleFileCode`).
-    private var fileCodeBinding: Binding<String> {
-        Binding(
-            get: { settingsViewModel.brailleFileCode },
-            set: { settingsViewModel.brailleFileCode = $0 }
-        )
-    }
-
     /// What the group shows above its caption: the pop-ups, or the sentence
     /// that says the bundle holds no tables. A pure choice of the codes, so
     /// a test can pin it without drawing the view (hosted SwiftUI text is not
@@ -306,7 +288,7 @@ struct BrailleSettingsView: View {
                 switch content {
                 case .choices:
                     BrailleTablePickers(
-                        table: tableBinding,
+                        table: $settingsViewModel.brailleTable,
                         codes: codes,
                         languageHint: BrailleSettingsWording.languageHint,
                         codeHint: BrailleSettingsWording.codeHint,
@@ -328,13 +310,9 @@ struct BrailleSettingsView: View {
                     case .fileCodeCaption:
                         captionText(BrailleSettingsWording.fileCodeCaption)
                     case .guessSwitch:
-                        // An explicit binding, so the settings model announces the change.
-                        Toggle(BrailleSettingsWording.guessLabel, isOn: Binding(
-                            get: { settingsViewModel.guessesBrailleTable },
-                            set: { settingsViewModel.guessesBrailleTable = $0 }
-                        ))
-                        .accessibilityLabel(BrailleSettingsWording.guessLabel)
-                        .accessibilityHint(BrailleSettingsWording.guessHint)
+                        Toggle(BrailleSettingsWording.guessLabel, isOn: $settingsViewModel.guessesBrailleTable)
+                            .accessibilityLabel(BrailleSettingsWording.guessLabel)
+                            .accessibilityHint(BrailleSettingsWording.guessHint)
                     case .guessCaption:
                         captionText(BrailleSettingsWording.guessCaption)
                     }
@@ -347,10 +325,7 @@ struct BrailleSettingsView: View {
 
     /// `text` drawn as the tab's captions are: small, secondary, and wrapped.
     private func captionText(_ text: String) -> some View {
-        Text(text)
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+        Text(text).secondaryCaption(wraps: true, hierarchical: true)
     }
 
     /// The pop-up of braille file characters: the codes an import may be
@@ -361,7 +336,7 @@ struct BrailleSettingsView: View {
     /// code's name is its value, so VoiceOver says "North American Braille
     /// ASCII, Braille file characters, pop-up button".
     private var fileCodePicker: some View {
-        Picker(BrailleSettingsWording.fileCodeLabel, selection: fileCodeBinding) {
+        Picker(BrailleSettingsWording.fileCodeLabel, selection: $settingsViewModel.brailleFileCode) {
             ForEach(BrailleFileCode.importChoices) { code in
                 Text(code.name).tag(code.id)
             }

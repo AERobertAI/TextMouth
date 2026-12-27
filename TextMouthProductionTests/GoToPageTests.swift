@@ -801,7 +801,7 @@ final class GoToPageTests: XCTestCase {
     /// asked for again from the open field; asked for from anywhere else, it
     /// doesn't.
     func testThePagePanelAskedForFromTheTextGoesBackIntoIt() throws {
-        for (button, place) in [(JumpInputValidator.jumpTitle, "0:100"), (JumpInputValidator.cancelTitle, "0:120")] {
+        for (button, place) in [(JumpInputValidator.jumpTitle, "0:100"), (CommonWording.cancel, "0:120")] {
             for isInText in [true, false] {
                 let reader = makePagedReader(pages: [0, 100].map { PageBreak(label: "\($0)", chapterIndex: 0, characterOffset: $0) })
                 defer { reader.close() }
@@ -844,7 +844,7 @@ final class GoToPageTests: XCTestCase {
         VoiceOverLanding.voiceOverRuns = { true }
         VoiceOverLanding.isFront = { _ in true }
         let size = NSSize(width: 640, height: 400)
-        for button in [JumpInputValidator.jumpTitle, JumpInputValidator.cancelTitle] {
+        for button in [JumpInputValidator.jumpTitle, CommonWording.cancel] {
             for isInText in [true, false] {
                 let what = "\(button), asked for from inside the text: \(isInText)"
                 // Who is asked is read after the press, which would be answered with no for a question to SwiftUI's button in the middle of it.

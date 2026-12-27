@@ -41,9 +41,6 @@ enum AddFromURLWording {
         InterfaceText.line("common.add", "Add")
     }
 
-    /// The Cancel button, which Escape presses.
-    static var cancel: String { AddToLibraryWording.cancel }
-
     /// What the sheet says while the address is fetched.
     static var working: String { FeedWording.checkingAddress }
 

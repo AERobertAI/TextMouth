@@ -61,7 +61,7 @@ final class PhoneLibraryVocabularyTests: XCTestCase {
     func testRemovalsCancelIsTheMacs() throws {
         let macView = try Self.source("Views/ContentView.swift")
 
-        XCTAssertTrue(macView.contains("Button(LibraryWindowWording.cancel, role: .cancel)"))
+        XCTAssertTrue(macView.contains("Button(CommonWording.cancel, role: .cancel)"))
     }
 
     /// Book Info's words are the Mac's simple Book Information sheet's, and
@@ -95,10 +95,11 @@ final class PhoneLibraryVocabularyTests: XCTestCase {
             XCTAssertEqual(pair.phone, pair.mac, pair.shown)
             XCTAssertTrue(sheet.contains(pair.shown), "The sheet no longer says \(pair.shown)")
         }
-        XCTAssertEqual(PhoneAppWording.save, LibraryWindowWording.save)
-        XCTAssertEqual(PhoneAppWording.cancel, LibraryWindowWording.cancel)
-        XCTAssertTrue(sheet.contains("Button(LibraryWindowWording.save)"))
-        XCTAssertTrue(sheet.contains("Button(LibraryWindowWording.cancel)"))
+        let phone = try Self.source("Platform/iOS/Views/Library/PhoneBookInfoSheet.swift")
+        XCTAssertTrue(phone.contains("PhoneActionButton(title: CommonWording.save)"))
+        XCTAssertTrue(phone.contains("PhoneSheetButton(title: CommonWording.cancel,"))
+        XCTAssertTrue(sheet.contains("Button(CommonWording.save)"))
+        XCTAssertTrue(sheet.contains("Button(CommonWording.cancel)"))
         // The Mac reader's words after a save are its localized static, which the
         // phone reads rather than copies (FR35): the same words, their English
         // unchanged, and the reader's source says them through the static.

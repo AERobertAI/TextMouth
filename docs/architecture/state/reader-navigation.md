@@ -260,7 +260,8 @@ Search in Book on a transcribed audiobook, and Go Back (FR05): what the search r
   That converts the text offset to an audio offset (TranscriptText.audioOffset(atTextOffset:inChapter:)) and jumps through navigatePreservingReturnPosition, honouring Auto-play on navigate (autoPlayIfEnabled()).
   It sets pendingJumpAnnouncement (BookSearchWording.movedTo(time:location:)), which the sheet's onDismiss speaks through announcePendingJump().
   The text book's counterpart is navigateToSearchResult.
-  The goBack notification reaches the key Library window, for its folders, and the reader that takes it (shouldAcceptPanelCommand), which calls goBack(): returnToSavedPosition() while hasSavedPosition holds, otherwise BookSearchWording.nothingToGoBackTo.
+  The key Library window handles `goBack` for its folders, and a reader takes it through `onWindowCommand`.
+  In the reader, `goBack()` first tries `returnToFormattedLink()`, then returns to a saved position if one exists and otherwise says `BookSearchWording.nothingToGoBackTo`.
   A click, Space, Return, and VoiceOver's activation of a result's row (`LongListRow.ownPress`) all go to the result through choose(_:), for every book, and close the sheet.
 - How others observe it: BookSearchView draws a timed result's row with its time as TimeFormatting.format, no Display picker (isTimed), and the field hint BookSearchWording.transcriptFieldHint; SearchResultRow's positionText and accessibilityDescription are internal, so tests read what a row says.
 - Shared with the iPhone's Search in Book (0.4.4; the phone's side is in [The iPhone reader](../platforms-phone-reader.md#search-in-book)), with the Mac's behavior unchanged:

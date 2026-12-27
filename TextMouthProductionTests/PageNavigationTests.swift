@@ -480,6 +480,29 @@ final class PageNavigationTests: XCTestCase {
         }
     }
 
+    /// Shift-L must carry Shift through the manager's notification and into
+    /// the reader. The next page starts in the middle of the first paragraph.
+    func testShiftSkipReachesTheReaderWithItsOwnUnit() throws {
+        let settings = try makeIsolatedSettings("shift-skip")
+        settings.skipForwardUnit = .paragraph
+        settings.shiftSkipForwardUnit = .page
+        let center = NotificationCenter()
+        let reader = makePagedReader(pages: [
+            PageBreak(label: "1", chapterIndex: 0, characterOffset: 0),
+            PageBreak(label: "2", chapterIndex: 0, characterOffset: 100),
+        ], settings: settings, notificationCenter: center)
+        defer { reader.close() }
+        let window = makeShortcutWindow(.reader)
+        reader.hostWindow = window
+        let manager = KeyboardShortcutManager(
+            userDefaults: makeSandboxedPreferences("shift-skip-keys"), installsEventMonitor: false, notificationCenter: center
+        )
+        let press = try ShortcutKeyPresses.keyPress(of: KeyBinding(key: "l", shift: true))
+        XCTAssertEqual(reader.playbackSkipForwardUnit, .paragraph)
+        XCTAssertTrue(manager.handleKeyEvent(press, keyWindow: window, firstResponder: nil))
+        XCTAssertEqual(pagedPlace(of: reader), "0:100")
+    }
+
     /// A held key says it once, at the press, that the book has no pages to skip by, and not again over the book at each
     /// repeat that the skip's debounce lets through: from the key press, through the manager's post, to the reader's words.
     func testAHeldSkipKeySaysOnceThatThereAreNoPages() throws {

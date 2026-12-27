@@ -59,7 +59,7 @@ final class MenuKeyShortcutTests: XCTestCase {
         XCTAssertEqual(ShortcutAction.recordingStop.rawValue, "New Recording: Stop", "config.json tells it from the editor's Stop")
         XCTAssertEqual(ShortcutAction.recordingWindowCategory, RecordingWording.windowTitle, "the group is named as VoiceOver names the window")
         XCTAssertEqual(ShortcutAction.recordingRecord.title, RecordingWording.recordTitle)
-        XCTAssertEqual(ShortcutAction.recordingStop.title, RecordingWording.stopTitle)
+        XCTAssertEqual(ShortcutAction.recordingStop.title, CommonWording.stop)
         // Add Marker (FR60) is the button's own title and the audio editor's command's, and config.json tells the
         // two apart by their groups.
         XCTAssertEqual(ShortcutAction.recordingAddMarker.title, RecordingWording.addMarkerTitle)

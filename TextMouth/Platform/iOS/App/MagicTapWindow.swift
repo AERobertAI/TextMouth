@@ -29,7 +29,7 @@ final class MagicTapWindow: UIWindow {
         [
             priorityCommand(PhoneShortcuts.settings, title: PhoneRowWording.settingsTitle,
                             action: #selector(MagicTapWindow.openLibrarySettings(_:))),
-            priorityCommand(PhoneShortcuts.stopProgress, title: LibrarySearchWording.stopButton,
+            priorityCommand(PhoneShortcuts.stopProgress, title: CommonWording.stop,
                             action: #selector(MagicTapWindow.pressStopKey(_:))),
         ]
     }

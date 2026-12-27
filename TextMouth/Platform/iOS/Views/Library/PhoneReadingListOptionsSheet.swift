@@ -93,7 +93,7 @@ struct PhoneReadingListOptionsSheet: View {
             .navigationTitle(PhoneReadingListOptions.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                PhoneSheetButton(title: PhoneBookmarksVocabulary.done) { dismiss() }
+                PhoneSheetButton(title: CommonWording.done) { dismiss() }
             }
         }
     }

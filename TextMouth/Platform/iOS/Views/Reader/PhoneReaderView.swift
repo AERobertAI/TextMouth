@@ -84,7 +84,7 @@ struct PhoneReaderView: View {
                 Button(PhoneReaderWording.remove, role: .destructive) {
                     model.confirmBookmarkRemoval(question)
                 }
-                Button(PhoneBookmarksVocabulary.cancel, role: .cancel) {}
+                Button(CommonWording.cancel, role: .cancel) {}
             } message: { question in
                 Text(question.bookmark.label)
             }
@@ -679,7 +679,7 @@ struct PhoneReaderView: View {
         question.addAction(UIAlertAction(title: PhoneReaderWording.remove, style: .destructive) { [model] _ in
             model.confirmBookmarkRemoval(removal)
         })
-        question.addAction(UIAlertAction(title: PhoneBookmarksVocabulary.cancel, style: .cancel))
+        question.addAction(UIAlertAction(title: CommonWording.cancel, style: .cancel))
         front.present(question, animated: true)
     }
 

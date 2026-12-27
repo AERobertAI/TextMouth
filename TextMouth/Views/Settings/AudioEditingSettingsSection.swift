@@ -260,10 +260,7 @@ struct AudioEditingSettingsSection: View {
 
     var body: some View {
         Section {
-            Picker(AudioEditingSettingsWording.policyLabel, selection: Binding(
-                get: { settings.choice },
-                set: { settings.choice = $0 }
-            )) {
+            Picker(AudioEditingSettingsWording.policyLabel, selection: $settings.choice) {
                 ForEach(AudioOriginalPolicy.Choice.allCases, id: \.self) { choice in
                     Text(AudioEditingSettingsWording.choiceTitle(choice)).tag(choice)
                 }
@@ -275,7 +272,7 @@ struct AudioEditingSettingsSection: View {
 
             if settings.choice == .deleteAfterDays {
                 Stepper(
-                    value: Binding(get: { settings.days }, set: { settings.days = $0 }),
+                    value: $settings.days,
                     in: Int(SettingsPolicy.recordingOriginalDays.range.lowerBound)...Int(SettingsPolicy.recordingOriginalDays.range.upperBound)
                 ) {
                     Text(AudioEditingSettingsWording.daysTitle(settings.days))
@@ -285,38 +282,23 @@ struct AudioEditingSettingsSection: View {
                 .accessibilityValue(AudioEditingSettingsWording.days(settings.days))
             }
 
-            Text(AudioEditingSettingsWording.policyCaption(settings.policy))
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Text(AudioEditingSettingsWording.policyCaption(settings.policy)).secondaryCaption(wraps: true)
 
             if let ffmpeg = settings.installedFFmpeg {
-                Toggle(AudioEditingSettingsWording.ffmpegLabel, isOn: Binding(
-                    get: { settings.usesFFmpeg },
-                    set: { settings.usesFFmpeg = $0 }
-                ))
-                .accessibilityHint(AudioEditingSettingsWording.ffmpegHint(path: ffmpeg.executable.path))
-                .help(AudioEditingSettingsWording.ffmpegHint(path: ffmpeg.executable.path))
+                Toggle(AudioEditingSettingsWording.ffmpegLabel, isOn: $settings.usesFFmpeg)
+                    .accessibilityHint(AudioEditingSettingsWording.ffmpegHint(path: ffmpeg.executable.path))
+                    .help(AudioEditingSettingsWording.ffmpegHint(path: ffmpeg.executable.path))
             } else if settings.hasLookedForFFmpeg {
-                Text(AudioEditingSettingsWording.noFFmpeg)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(AudioEditingSettingsWording.noFFmpeg).secondaryCaption(wraps: true)
             }
 
-            Toggle(AudioEditingSettingsWording.previewFiltersLabel, isOn: Binding(
-                get: { settings.previewsFiltersFirst },
-                set: { settings.previewsFiltersFirst = $0 }
-            ))
-            .accessibilityHint(AudioEditingSettingsWording.previewFiltersHint)
-            .help(AudioEditingSettingsWording.previewFiltersHint)
+            Toggle(AudioEditingSettingsWording.previewFiltersLabel, isOn: $settings.previewsFiltersFirst)
+                .accessibilityHint(AudioEditingSettingsWording.previewFiltersHint)
+                .help(AudioEditingSettingsWording.previewFiltersHint)
 
-            Toggle(AudioEditingSettingsWording.playAfterMovesLabel, isOn: Binding(
-                get: { settings.playsAfterMoves },
-                set: { settings.playsAfterMoves = $0 }
-            ))
-            .accessibilityHint(AudioEditingSettingsWording.playAfterMovesHint)
-            .help(AudioEditingSettingsWording.playAfterMovesHint)
+            Toggle(AudioEditingSettingsWording.playAfterMovesLabel, isOn: $settings.playsAfterMoves)
+                .accessibilityHint(AudioEditingSettingsWording.playAfterMovesHint)
+                .help(AudioEditingSettingsWording.playAfterMovesHint)
 
             Button(AudioEditingSettingsWording.presetsButton) { showsPresets = true }
                 .accessibilityHint(AudioEditingSettingsWording.presetsHint)

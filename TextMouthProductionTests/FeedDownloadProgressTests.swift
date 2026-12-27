@@ -191,7 +191,7 @@ final class FeedDownloadProgressTests: XCTestCase {
     /// Cancel would say it (FR14, REV14 feeds 5); its bar is named too.
     func testTheCancelButtonSaysWhatItStopsAndWhatItLeaves() {
         XCTAssertEqual(FeedDownloadProgressWording.title, "Feed Downloads")
-        XCTAssertEqual(FeedDownloadProgressWording.cancelButtonTitle, "Cancel")
+        XCTAssertEqual(CommonWording.cancel, "Cancel")
         XCTAssertEqual(FeedDownloadProgressWording.cancelButtonLabel, "Cancel Feed Downloads")
         XCTAssertNotEqual(FeedDownloadProgressWording.cancelButtonLabel, ProgressOverlay.cancelButtonLabel)
         let stops = "Stops every feed download, including those waiting, and deletes what they had downloaded."
