@@ -1,8 +1,8 @@
 """github_run.py: sends a commit to GitHub Actions to be built and tested, and brings the result back.
 
 The Mac's side of the TestBuild workflow (.github/workflows/test-build.yml).
-Both the remote build train (build-train.py --remote) and the remote full
-suite (run_suite.py --remote) go through here:
+The shared list (mac-list.py) and the standalone suite (run_suite.py --remote)
+use the same push queue and wait for their own commit.
 
 1. `commit_with_request` makes a commit on top of the tree to test, holding
    one more file, the test request the workflow reads. It is made with git's
@@ -17,7 +17,7 @@ suite (run_suite.py --remote) go through here:
    by the commit's SHA): GitHub takes a few seconds to register a run, and a second sender whose idle check ran
    in that gap found nothing queued, pushed, and cancelled the first (November 11, 2026: run 43000459553, 3
    seconds after it began). Senders wait for that lock in the order they came, each with a numbered ticket
-   beside it (`push_lock`): on December 12, 2026 a waiting train lost its turn to three hand-sent runs that
+   beside it (`push_lock`): on December 12, 2026 a waiting sender lost its turn to three hand-sent runs that
    asked after it (TL63). A sender that watches its run (`run_remotely`) keeps its place until the run's last
    attempt has ended (`_send`): between a failed attempt and the re-run of its lost jobs GitHub lists no
    unfinished run, and on December 18, 2026 a sender waiting in line found TestBuild idle there, pushed, and
@@ -95,7 +95,7 @@ RUN_APPEARS_SECONDS = 5 * 60
 # checks it against tests.yml). No fixed limit holds the one plan of 6 macOS jobs (plan_shards.py: a full suite with a size
 # job), whose sixth job waits for another to end.
 # Nor does it hold a run of more jobs than GitHub runs at once: it starts at most five macOS jobs, and the
-# iPhone's jobs run on macOS too. A full train of 16 jobs (4 Mac shards, the size job, 11 iPhone jobs) took
+# iPhone's jobs run on macOS too. A run of 16 jobs (4 Mac shards, the size job, 11 iPhone jobs) took
 # 145 minutes (run 50697333043, December 20), and a measurement of 11 jobs 140, so 140 cut both off just as
 # they ended. 300 leaves room for a slower day; GitHub's own job limits still end any run.
 RUN_LIMIT_MINUTES = 300
@@ -137,18 +137,13 @@ CALL_SECONDS = 120
 CONNECT_SECONDS = 20
 DOWNLOAD_BYTES_PER_SECOND = 50_000
 # The conclusions of a run that ended without a verdict on its tests (a cancelled run's results are partial, and none is
-# collected later). build-train.py and run_suite.py judge a finished run by this list too.
+# collected later). run_suite.py judges a finished run by this list too.
 UNFINISHED_RUNS = ("cancelled", "timed_out", "startup_failure", "skipped", "stale", "action_required")
 # The words with which `gh run download` says the run has no such artifact (a run that was cancelled or broke before its
 # upload), which no retry will change; any other failure of the download is a lost connection, and is retried.
 NO_ARTIFACT_WORDS = ("no artifact", "no valid artifact")
 # The words of a failed `gh run view` that say the run is not there at all (a record of a run that has since gone).
 NO_SUCH_RUN_WORDS = ("404", "not found", "could not find")
-# The parts of a request that do not say what is tested, and so are left out when a recorded run is matched with a new
-# request: the train's own name, which is new at every train.
-REQUEST_KEYS_NOT_TESTED = ("train",)
-# How many times an automatic train may collect a recorded run before it pushes again.
-MAX_COLLECT_TRIES = 3
 # What GitHub's annotation on a job says when no runner took it ("The job was not acquired by Runner of type hosted even
 # after multiple attempts", run 45667831635 and 45639853419, November 25, 2026, when macOS runners were scarce): a job lost
 # to the runner pool, not one whose steps failed. Compared in lower case.
@@ -518,7 +513,7 @@ def _send(cwd, commit, idle_minutes, progress, description, limit_minutes=None, 
     # A sender waits in line for the whole turn of the one ahead: that one's wait for an idle branch, its push and
     # registration, and its watch through a re-run (_watch_seconds, at the longest limit of any caller). Before TL85 the
     # watch was waited for after the turn, in wait_until_idle on a limit of its own; without it here, a sender behind a
-    # train whose lost job was re-run (gate B's first attempt took 111 minutes), or behind a train and a hand-sent run,
+    # run whose lost job was re-run (gate B's first attempt took 111 minutes), or behind two consecutive runs,
     # gave up while the line was held as it should be. The limit is also this sender's ticket's deadline (push_lock).
     wait = idle_minutes * 60 + REGISTER_SECONDS + 60 + _watch_seconds(LIST_RUN_LIMIT_MINUTES)
     with contextlib.ExitStack() as watching:
@@ -708,7 +703,7 @@ def is_lost_job(job, annotations, run_conclusion):
     """Whether `job` (a job of `gh api .../runs/ID/jobs`) never had a runner: its annotations (`annotations`, the messages of
     `gh api .../check-runs/ID/annotations`) say no runner acquired it (LOST_RUNNER_WORDS), or it was cancelled before its
     first step (no steps at all) in a run that was not itself cancelled (a newer push cancels the queued jobs of a run, which
-    have no steps either). A job that began its steps and failed, or was cancelled in the middle of them (the train's own
+    have no steps either). A job that began its steps and failed, or was cancelled in the middle of them (the sender's own
     limit), is not lost."""
     if any(words in message.lower() for message in annotations for words in LOST_RUNNER_WORDS):
         return True
@@ -718,12 +713,6 @@ def is_lost_job(job, annotations, run_conclusion):
 def jobs_of(run_id):
     """The jobs of the run's latest attempt, as `gh api` shows them."""
     return gh_json("api", f"repos/{REPO}/actions/runs/{run_id}/jobs?per_page=100").get("jobs", [])
-
-
-def job_log(job_id):
-    """The plain-text log of one job from `gh api repos/<repo>/actions/jobs/<id>/logs`, or None when unreadable."""
-    result = gh_call(["api", f"repos/{REPO}/actions/jobs/{job_id}/logs"])
-    return result.stdout if result.returncode == 0 else None
 
 
 def failed_jobs(run_id, run_conclusion):
@@ -772,7 +761,7 @@ def _lost_and_failed(run, state):
 def rerun_lost_jobs(cwd, commit, run, state, limit_minutes, progress, deadline=None, reruns=RERUNS):
     """After a run ended, re-runs it if a job never had a runner and every other job that did not succeed is the join: once, or for a
     sender that allows more until every job had one, `reruns` times at most. Returns (the state to judge, a note or None): the note is
-    {"lost": [job names], "lost_again": [job names]} for the train's summary when the run was re-run ("lost" from its first attempt,
+    {"lost": [job names], "lost_again": [job names]} for the sender's summary when the run was re-run ("lost" from its first attempt,
     "lost_again" from its last), and the state is then the new attempt's, waited for; a re-run GitHub refused
     adds "refused", and a run not re-run because a job began and failed has "failed": [those jobs].
 
@@ -1023,15 +1012,12 @@ def collect_logs(destination, name, progress=list_progress):
 
 
 def request_key(cwd, parent, request):
-    """What a run tested, as a dictionary that two sends share exactly when they test the same thing: the tree of
-    `parent` (the tree, not the commit's id, since a merge made twice differs in id and time only) and the request
-    without the keys that do not say what is tested (REQUEST_KEYS_NOT_TESTED)."""
-    return {"tree": git(cwd, "rev-parse", f"{parent}^{{tree}}"),
-            "request": {name: value for name, value in request.items() if name not in REQUEST_KEYS_NOT_TESTED}}
+    """Match the entire request and the tree. A repeated merge can give the same tree a new commit id."""
+    return {"tree": git(cwd, "rev-parse", f"{parent}^{{tree}}"), "request": dict(request)}
 
 
 def read_record(path, *, strict=False):
-    """Return the run, or None for a missing or cleared record. A train can ignore a damaged record too.
+    """Return the run, or None for a missing or cleared record.
     When checking a list, use strict so a write interrupted in an older sender cannot hide an outstanding result."""
     try:
         record = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -1067,29 +1053,19 @@ def write_record(path, record):
 
 
 def record_run(path, key, run, commit):
-    """Records, in `path`, the run that `commit` started and what it tests (`key`), so that a train that cannot collect
-    the results leaves the next send of the same tree a run to collect (see recorded_run). `tries` counts the uses."""
-    write_record(path, {**key, "run_id": run["databaseId"], "url": run["url"], "commit": commit, "tries": 0})
+    """Leave enough to collect this run on the next send of the same tree if the connection drops."""
+    write_record(path, {**key, "run_id": run["databaseId"], "url": run["url"], "commit": commit})
 
 
 def recorded_run(path, key, progress=None):
-    """The run to collect instead of pushing again, or None. The file `path` must hold a record whose tree and request
-    equal `key` exactly, that a train has used fewer than MAX_COLLECT_TRIES times, and whose run GitHub still has, built
-    from the recorded commit, and not ended without a verdict (a cancelled run has no results). The run comes back as
-    find_run's does, with its current status, conclusion, and attempt, and the record's commit. The attempt keeps a run
-    that the earlier send already re-ran (rerun_lost_jobs) from being re-run again: a run that has ended is not polled
-    again (wait_for_run), so without it the run would count as its first attempt. A record that does not match is
-    ignored, and left for the next push to replace.
+    """Resume a matching run only if GitHub still has a usable run of the recorded commit.
 
-    Asking GitHub about the run can fail by a lost connection; that is a RemoteFailure (the record stays, and the train
-    waits its turn, rather than pushing a run that would only repeat the first). A run that is not there
-    (NO_SUCH_RUN_WORDS) is ignored."""
+    Keep its attempt number so a lost job cannot be retried twice. A missing run can be replaced,
+    but a connection failure leaves the record in place for another try. Never limit collections
+    of a shared list. A late failure can still replace a part's earlier pass.
+    """
     record = read_record(path)
     if record is None or record.get("tree") != key["tree"] or record.get("request") != key["request"]:
-        return None
-    # A shared list resumes by hand. A new run would drop any late failure of a part already marked done,
-    # and when all parts have results the sender cannot start another run at all.
-    if shared_list.LIST_KEY not in key["request"] and record.get("tries", 0) >= MAX_COLLECT_TRIES:
         return None
     try:
         state = gh_json("run", "view", str(record["run_id"]), "-R", REPO, "--json", "status,conclusion,url,headSha,attempt")
@@ -1099,7 +1075,6 @@ def recorded_run(path, key, progress=None):
         raise
     if state.get("headSha") != record.get("commit") or state.get("conclusion") in UNFINISHED_RUNS:
         return None
-    write_record(path, {**record, "tries": record.get("tries", 0) + 1})
     if progress:
         progress(f"collecting run {record['url']} of the same tree, which an earlier send left, instead of pushing again")
     return {"databaseId": record["run_id"], "url": state.get("url") or record["url"], "status": state.get("status"),

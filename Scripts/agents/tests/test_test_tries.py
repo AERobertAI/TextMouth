@@ -18,6 +18,7 @@ from remote_case import RemoteTestCase  # noqa: F401  (puts the scripts' folder 
 import merge_shards  # noqa: E402
 import run_suite  # noqa: E402
 import test_command  # noqa: E402
+import test_results  # noqa: E402
 import test_tries  # noqa: E402
 import testkit_path  # noqa: F401,E402  (puts Scripts/test on the path)
 import testkit  # noqa: E402
@@ -57,7 +58,7 @@ class TriesTests(unittest.TestCase):
 
 
 class RunAreaSummaryTests(unittest.TestCase):
-    """testkit's summary, which every train and runner result is made from."""
+    """testkit's summary, which each Mac result is made from."""
 
     def test_a_pass_on_try_two_passes_and_is_listed_apart(self):
         summary = testkit.summarize_log(retry_logs.PASSED_ON_TRY_TWO, ROOT)
@@ -108,14 +109,13 @@ class RunAreaSummaryTests(unittest.TestCase):
         self.assertFalse(any(line.startswith("RETRIED") for line in lines))
 
 
-class TrainAndSuiteReadingTests(unittest.TestCase):
-    """build-train.py's and run_suite.py's reading of a log."""
+class RunnerAndSuiteReadingTests(unittest.TestCase):
+    """The runner's and the standalone suite's reading of a log."""
 
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
-        self.train = test_command.load_build_train()
 
     def log(self, text):
         path = self.folder / "run.log"
@@ -123,14 +123,14 @@ class TrainAndSuiteReadingTests(unittest.TestCase):
         return path
 
     def test_a_pass_on_a_later_try_passes_though_its_suite_line_says_failed(self):
-        self.assertTrue(self.train.tests_all_passed(self.log(retry_logs.PASSED_ON_TRY_TWO)))
+        self.assertTrue(test_results.tests_all_passed(self.log(retry_logs.PASSED_ON_TRY_TWO)))
 
     def test_a_test_that_failed_every_try_does_not_pass(self):
         # The same log with the second try failing too: its last result is a failure.
-        self.assertFalse(self.train.tests_all_passed(self.log(retry_logs.PASSED_ON_TRY_TWO.replace(PASS_LINE, FAIL_LINE))))
+        self.assertFalse(test_results.tests_all_passed(self.log(retry_logs.PASSED_ON_TRY_TWO.replace(PASS_LINE, FAIL_LINE))))
 
     def test_a_restart_during_a_retry_does_not_pass(self):
-        self.assertFalse(self.train.tests_all_passed(self.log(retry_logs.CRASH_DURING_A_RETRY)))
+        self.assertFalse(test_results.tests_all_passed(self.log(retry_logs.CRASH_DURING_A_RETRY)))
 
     def test_the_suite_judge_passes_a_pass_on_a_later_try_and_names_it(self):
         out = io.StringIO()
@@ -142,12 +142,12 @@ class TrainAndSuiteReadingTests(unittest.TestCase):
         with redirect_stdout(io.StringIO()):
             self.assertEqual(run_suite.judge_log(str(self.log(retry_logs.FAILED_ALL_TRIES_AND_A_CRASH))), 1)
 
-    def test_the_trains_summary_keeps_the_retried_tests_apart(self):
+    def test_the_summary_keeps_the_retried_tests_apart(self):
         output = "\n".join(summary_of(retry_logs.PASSED_ON_TRY_TWO))
-        verdict, executed, failures, _, _ = self.train.summarize(output)
+        verdict, executed, failures, _, _ = test_results.summarize(output)
         self.assertEqual((verdict, failures), ("PASSED", []))
         self.assertTrue(executed.startswith("Executed 2 tests"))
-        self.assertEqual(self.train.retried_tests(output), ["RETRIED CountWordingTests.testFlaky passed on try 2 of 3"])
+        self.assertIn("RETRIED CountWordingTests.testFlaky passed on try 2 of 3", output.splitlines())
 
 
 class TimeAllowanceTests(unittest.TestCase):
@@ -163,9 +163,8 @@ class TimeAllowanceTests(unittest.TestCase):
     ERROR = (f"/Users/reader/TextMouth/TextMouthProductionTests/PersistenceFailureCenterTests.swift:88: error: "
              f"-[TextMouthProductionTests.{NAME.replace('.', ' ')}] : XCTAssertTrue failed - the kept retry never ran\n")
 
-    def test_a_timeout_without_a_location_reaches_the_train_once(self):
+    def test_a_timeout_without_a_location_reaches_the_summary_once(self):
         """A test may never finish or may print a late result after XCTest has failed that try."""
-        train = test_command.load_build_train()
         for start in ("started.", "started (Iteration 1 of 3)."):
             for late in ("", "failed", "passed"):
                 with self.subTest(start=start, late=late):
@@ -174,7 +173,7 @@ class TimeAllowanceTests(unittest.TestCase):
                         log += f"{self.CASE} {late} (121.000 seconds).\n"
                     log += ("Test Case '-[M.ReaderTests testRead]' passed (0.001 seconds).\n"
                             "Executed 2 tests, with 1 failure (0 unexpected) in 121.0 (121.0) seconds\n")
-                    self.assertEqual(train.summarize("\n".join(summary_of(log)))[2], [f"FAILED {self.NAME} {self.WHY}"])
+                    self.assertEqual(test_results.summarize("\n".join(summary_of(log)))[2], [f"FAILED {self.NAME} {self.WHY}"])
                     self.assertEqual(merge_shards.case_counts(log), (2, 0, 1))
                     self.assertEqual(test_tries.outcomes(log)[self.NAME].results, ("failed",))
 
@@ -564,11 +563,11 @@ class SplitLinesTests(PitchTryLines, unittest.TestCase):
         self.assertFalse(any(line.startswith("FAILED ") for line in lines), "no FAILED line under TEST SUCCEEDED")
         self.assertEqual(lines[-1], "PASSED")
 
-    def test_the_train_and_the_suite_read_a_cut_last_pass_as_a_pass(self):
-        # A run stopped before xcodebuild's verdict: the train judges it by the tests' last results.
+    def test_the_runner_and_the_suite_read_a_cut_last_pass_as_a_pass(self):
+        # A run stopped before xcodebuild's verdict: the runner judges it by the tests' last results.
         path = self.folder / "run.log"
         path.write_text(self.retry_with_a_cut_last_pass())
-        self.assertTrue(test_command.load_build_train().tests_all_passed(path))
+        self.assertTrue(test_results.tests_all_passed(path))
         printed = io.StringIO()
         with redirect_stdout(printed):
             run_suite.report_retried(path)
@@ -594,7 +593,7 @@ class MergedShardsTests(unittest.TestCase):
             text = (out / "summary.md").read_text()
             self.assertIn("- Failures and errors: 0", text)
             self.assertIn("- Passed on a later try: 2", text)
-            self.assertTrue(test_command.load_build_train().tests_all_passed(out / "run.log"))
+            self.assertTrue(test_results.tests_all_passed(out / "run.log"))
 
     def test_the_merge_keeps_each_shards_iterations_line_apart_from_the_failures(self):
         # TL66's check, finding 3: a sharded iteration run's merged summaries say what the run was.
@@ -616,7 +615,7 @@ class MergedShardsTests(unittest.TestCase):
             self.assertIn("- Failures and errors: 0", text)
             self.assertIn("- Passed on a later try: 0", text)
 
-    def test_a_retried_skip_gets_its_own_heading_in_merge_runner_and_train(self):
+    def test_a_retried_skip_gets_its_own_heading_in_the_merge_and_runner(self):
         # TL78: a test that failed on try 1 and skipped on try 2 must not sit under "Passed on a later try".
         skipped_log = retry_logs.PASSED_ON_TRY_TWO.replace(PASS_LINE, PASS_LINE.replace("passed", "skipped"))
         skipped_line = "RETRIED CountWordingTests.testFlaky skipped on try 2 of 3"
@@ -640,7 +639,7 @@ class MergedShardsTests(unittest.TestCase):
             spec = importlib.util.spec_from_file_location("run_on_runner_tl78", Path(test_command.AGENTS) / "run-on-runner.py")
             runner = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(runner)
-            runner.write_results(test_command.load_build_train(), {"areas": ["all"], "classes": [], "full": False},
+            runner.write_results({"areas": ["all"], "classes": [], "full": False},
                                  runner_out, runner_summary, True, 5.0, left_out=0)
             runner_md = (runner_out / "summary.md").read_text()
             self.assertIn("- Passed on a later try: 0\n", runner_md)

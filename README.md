@@ -127,4 +127,4 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
 - [Working on TextMouth with coding agents](docs/agents/working-with-agents.md): the message board.
 - [The agents' history](docs/agents/history.md): earlier campaigns' status, and the stories behind the rules.
 - [Writing docs and memory files](docs/agents/writing-docs.md): the rules every page follows.
-- [Orchestrating TextMouth's agents](docs/agents/orchestrator.md): launching, merging, recording, trains, teams.
+- [Orchestrating TextMouth's agents](docs/agents/orchestrator.md): launching, merging, recording, test lists, teams.

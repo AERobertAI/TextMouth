@@ -9,7 +9,7 @@ Part of [TextMouth's documentation](../../README.md).
 The feature is described in [Picture descriptions](../architecture/state/picture-descriptions.md).
 
 - The classes are in the `pictures` area of `Scripts/test/areas.conf`.
-  Run it with `python3 Scripts/test/run-area.py pictures`, and ask for it by `--areas pictures` in a train.
+  Run it with `python3 Scripts/test/run-area.py pictures`.
 - `PictureEvidenceTests`: the rules that turn Vision's observations into a kind and facts.
 - `PictureSentenceTests`: the model's instructions and prompt, and `PictureEvidenceCheck`, including a language it can't check.
   A scripted writer stands in for the model, so no test asks a real one.
@@ -23,7 +23,7 @@ The feature is described in [Picture descriptions](../architecture/state/picture
 - `PictureDescriberTests`: a run end to end with scripted evidence, the 1,000-picture limit, progress, edits made during a run, and the refusals.
 - `PictureVisionSmokeTests` runs the real Vision reader on pictures drawn by code (`DrawnPictures` in `PictureTestSupport`): a chart, a table, and a QR code.
   It asserts shapes, never exact labels, since Vision's results change with each OS.
-- Other classes cover the settings keys (`ConfigSyncTests`) and the reading text cache's layout 3 (`ReadingTextCacheTests`); name them in a train when you touch those.
+- Other classes cover the settings keys (`ConfigSyncTests`) and the reading text cache's layout 3 (`ReadingTextCacheTests`); include them on the [list](testing-github-list.md#an-agents-parts) when you touch those.
 - Name `OnDiskContractTests` too for a change to descriptions.json, and the config fixtures' tests for a change to a settings key.
 - Nothing runs the real language model: Apple Intelligence is off on the test machines, and a test must never ask it.
 

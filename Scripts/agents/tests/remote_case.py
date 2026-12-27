@@ -3,7 +3,7 @@
 Nothing here reaches GitHub. A test gets:
 
 - a throwaway repository (`self.repo`) with a commit on `main`, standing for the
-  checkout a train or a suite pushes from;
+  checkout a list or suite pushes from;
 - a bare throwaway repository (`self.remote`) as github_run.PUSH_REMOTE, so
   `git push` is real but goes to a folder in the temporary directory, where the
   test can read exactly what was pushed. A test that needs a push to fail points
@@ -97,14 +97,6 @@ if arguments[:1] == ["api"]:
     elif "/annotations" in word:
         job_id = word.split("/check-runs/")[1].split("/")[0]
         print(json.dumps([{"message": m} for m in state.get("annotations", {}).get(job_id, [])]))
-    elif "/logs" in word:
-        # `gh api repos/R/actions/jobs/ID/logs`: plain-text job log from state["job_logs"][ID], or 404 when absent.
-        job_id = word.split("/jobs/")[1].split("/")[0]
-        text = state.get("job_logs", {}).get(job_id)
-        if text is None:
-            print("HTTP 404: Not Found", file=sys.stderr)
-            finish(1)
-        print(text, end="")
     else:
         print(json.dumps({"jobs": next_answer("jobs") or []}))
     finish(0)

@@ -1,7 +1,6 @@
-# build-slot-rules.sh: the rules of the machine-wide build slots, in one place for
-# the two scripts that take slots: the board's wrapper (build-slot-with-bbs.sh,
-# beside this file) and Scripts/agents/hold-build-slots.sh. Source it with `.`;
-# it sets variables and defines functions, and runs nothing. Bash 3.2, as macOS
+# build-slot-rules.sh defines the machine-wide build slots for build-slot-with-bbs.sh.
+# Source it with the dot command.
+# It sets variables and defines functions, and runs nothing. Bash 3.2, as macOS
 # ships it.
 #
 # A slot is the folder SLOT_ROOT/slotN, made atomically with mkdir: whoever made
@@ -11,9 +10,7 @@
 # taken back when it is:
 #   * abandoned: its pid file names a process that has ended, or it has no pid
 #     yet (no file, or an empty one) and is older than PIDLESS_SECONDS;
-#   * hung, which only the wrapper takes back: its holder is alive but has held
-#     it for longer than STALE_SECONDS. hold-build-slots.sh touches the slots it
-#     holds every minute, so they never look hung.
+#   * hung when the holder is alive but has held the slot longer than STALE_SECONDS.
 # A folder's age is the time since it last changed: since its mkdir, or since a
 # file in it was made or removed.
 #
@@ -24,8 +21,7 @@
 # runs at hour 0) deletes each file in /tmp not read, written or changed for
 # three days, then each empty folder not changed for three days. Deleting a
 # slot's old pid file changes the folder, so the folder stays, empty: a dead
-# holder's slots go pid-less that way. hold-build-slots.sh touches its slots'
-# pid files, so the cleaner never takes them while it runs; a wrapper's slot
+# holder's slots go pid-less that way. A wrapper's slot
 # may be taken back as hung once it is STALE_SECONDS old, long before the
 # cleaner's three days. A folder is pid-less, rightly, only between
 # its holder's mkdir and its write: on December 10, 500 such pairs on this Mac
@@ -110,8 +106,7 @@ remove_slot() {
 
 # release_slot <n>: removes slot n's folder, as its holder does when it is done,
 # but only while the folder's pid file names this script's process (TL58). A
-# slot taken back from a holder that still runs (the wrapper's, held longer than
-# STALE_SECONDS; hold-build-slots.sh's, after the Mac slept past the limits) may
+# slot taken back from a holder that still runs (held longer than STALE_SECONDS) may
 # be another holder's by the time it lets go, with that holder's pid or, for a
 # moment after its mkdir, none: it is left to that holder, and the status is 2.
 # Otherwise the status is remove_slot's. The pid is read, then the folder

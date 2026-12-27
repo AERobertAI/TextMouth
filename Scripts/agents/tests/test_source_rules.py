@@ -22,7 +22,7 @@ def sample(test):
 
 
 class SourceTree:
-    """A small passing tree shared by the lint and the train's request tests."""
+    """A small passing tree for the lint tests."""
 
     def write_sources(self):
         """Copy the policies, reducing only file counts and the sample import table."""

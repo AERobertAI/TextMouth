@@ -16,7 +16,7 @@ into the same output as XCTest's lines, and the two can meet in the middle of a 
 of that line, which then reads whole. It deletes nothing: an app line keeps its words, a test's line that landed inside
 an app line is still there for a reader that searches for it, and a line nothing cut is left as it is. So every reader
 that judges a run's tests reads the log through `rejoin` first: testkit.py (the Mac's summary), merge_shards.py (the
-shards' counts), run-ios-ui-tests.py (the iPhone's summary), build-train.py and run_suite.py (a retried run's last
+shards' counts), run-ios-ui-tests.py (the iPhone's summary), test_results.py and run_suite.py (a retried run's last
 results), and test-logs.py (slowest and flaky reports, TL78).
 
 It also mends lines cut by Xcode's Thread Performance Checker or Main Thread Checker warning and backtrace (which have

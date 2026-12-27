@@ -4,7 +4,7 @@ Run with: python3 -I -B -m unittest discover -s Scripts/agents/tests -p test_tes
 
 testkit.py's _COMPILE_ERROR must read plain and fatal compiler errors in Swift, C, Objective-C,
 headers, and module.modulemap files so that a branch breaking the Mac build in C or Objective-C
-produces ERROR lines that build-train.py can match against the branch's changed files.
+produces ERROR lines with repository-relative paths for the run summary.
 """
 import unittest
 from pathlib import Path

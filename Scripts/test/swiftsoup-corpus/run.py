@@ -5,8 +5,8 @@ Usage: python3 -I Scripts/agents/run_locked.py NAME python3 -I Scripts/test/swif
 
 Run it through the heavy-work lock (it compiles twice and parses tens of
 thousands of documents), when SwiftSoup is upgraded or make_vendor.py changes.
-SwiftSoupCorpusTests is the small, hosted version of the same check, which
-runs on GitHub with every train; this is the large one, in Release builds.
+The full suite on GitHub runs a smaller version, SwiftSoupCorpusTests.
+This script compares the full corpus in Release builds.
 
 What it does:
   1. Gathers the corpus: every markup document under TestData (loose .html,

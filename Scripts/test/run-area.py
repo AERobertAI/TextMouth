@@ -722,7 +722,7 @@ Test Suite 'Selected tests' failed at 2026-12-04 20:15:42.434.
 
 ** TEST FAILED **
 """
-# Both bundles passing, the hosted one last, as the trains run them.
+# Both bundles passing, the hosted one last, as the runner runs them.
 _LOG_TWO_BUNDLES_PASS = _LOG_MODULE_BUNDLE + """\
 Test Suite 'Selected tests' started at 2026-12-04 20:15:42.013.
 Test Suite 'TextMouthProductionTests.xctest' started at 2026-12-04 20:15:42.013.

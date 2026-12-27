@@ -2,7 +2,7 @@
 """run_locked.py NAME COMMAND...: runs one command under the Mac's heavy lock.
 
 The Mac has 8 GB of memory, so a full test run or a throwaway `swiftc` harness
-takes the same lock the build train takes (heavy_lock.py, beside this file).
+takes the shared heavy-work lock (heavy_lock.py, beside this file).
 
 Never wrap `make typecheck-*` in this: those take the same lock themselves, and
 wait on it until they give up. Run it with `python3 -I`, which leaves this
@@ -25,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import heavy_lock  # noqa: E402
 import resource_guard  # noqa: E402
 
-# How long to wait for the lock before giving up: longer than a train's build.
+# How long to wait for the lock before giving up.
 WAIT_SECONDS = 3 * 60 * 60
 
 
