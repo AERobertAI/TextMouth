@@ -136,7 +136,8 @@ As the panel's field goes, VoiceOver takes itself to the window's toolbar: 101 o
 
 - `BookInfoBar` keeps a way back (`WayBack`) from the moment a panel is asked for: into the book's text if VoiceOver is in it, or else to the element it is on, such as the panel's button, or Play as Go to Page's key is pressed.
 - `closePanel(hasJumped:)` goes that way as the panel closes: in Formatted Text to a paragraph (`returnIntoText()`, or `focusLastOrSpokenBlock()` without a jump), elsewhere by `comeBack(from:into:in:)` or `comeBack(from:to:in:)`.
-  They ask at once, before the field has gone: into Plain Text VoiceOver followed in 34 of 34, and began nothing else on the way.
+  They ask before VoiceOver leaves by itself: into Plain Text it followed in 34 of 34, and began nothing else on the way.
+  They ask a turn after the call (`beginAfterThePress`): SwiftUI answers VoiceOver's press of Jump or Cancel with no when it is asked for its elements in the middle of it.
   Asked after its landing on the toolbar it followed too, but had begun the window's title in 22 of 33.
 - VoiceOver is asked only while it is in the panel, or hasn't come to it yet: a listener who has gone on elsewhere stays there.
 - VoiceOver lands on a text field's cell, and there alone SwiftUI puts the field's identifier, so `voiceOverLanded(on:)` notes that one too.

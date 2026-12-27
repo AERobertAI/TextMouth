@@ -979,7 +979,7 @@ final class VoiceOverLanding: NSObject {
     /// in 22 (`final-plain`).
     func comeBack(from panel: String, into identifier: String, in window: NSWindow) {
         guard isInside(panel, in: window) || isInside(identifier, in: window) else { return }
-        begin(in: window, immediately: true, inside: identifier) { window in
+        beginAfterThePress(in: window, inside: identifier) { window in
             window.contentView.flatMap { Self.element(marked: identifier, under: $0, depth: 0) }
         }
     }
@@ -988,7 +988,16 @@ final class VoiceOverLanding: NSObject {
     /// left the window since is not asked for.
     func comeBack(from panel: String, to element: AnyObject, in window: NSWindow) {
         guard isInside(panel, in: window) || self.element(in: window) === element else { return }
-        begin(in: window, immediately: true) { [weak element] window in element.flatMap { Self.window(of: $0) === window ? $0 : nil } }
+        beginAfterThePress(in: window) { [weak element] window in element.flatMap { Self.window(of: $0) === window ? $0 : nil } }
+    }
+
+    /// Begins such a way back a turn later. The call can come from the middle of VoiceOver's own press of the panel's Jump or Cancel, and SwiftUI answers
+    /// such a press with no, as if nothing had been pressed, when it is asked for its elements meanwhile (macOS 27).
+    private func beginAfterThePress(in window: NSWindow, inside: String? = nil, target: @escaping @MainActor (NSWindow) -> Any?) {
+        DispatchQueue.main.async { [weak self, weak window] in
+            guard let self, let window else { return }
+            self.begin(in: window, immediately: true, inside: inside, target: target)
+        }
     }
 
     /// The app's own mover: the keyboard's focus, when the target is a view, and VoiceOver's, by telling it that the

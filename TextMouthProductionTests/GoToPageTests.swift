@@ -776,7 +776,7 @@ final class GoToPageTests: XCTestCase {
         for button in [JumpInputValidator.jumpTitle, JumpInputValidator.cancelTitle] {
             for isInText in [true, false] {
                 let what = "\(button), asked for from inside the text: \(isInText)"
-                // Who is asked is read after the press: in the middle of one, a question to SwiftUI's button makes the press answer false.
+                // Who is asked is read after the press: SwiftUI answers a press with no when it is asked for an element in the middle of it, as `comeBack` knows.
                 var asked: [AnyObject] = []
                 VoiceOverLanding.mover = { target, _ in asked.append(target as AnyObject) }
                 let reader = makePagedReader(pages: [0, 100].map { PageBreak(label: "\($0)", chapterIndex: 0, characterOffset: $0) })
@@ -805,6 +805,7 @@ final class GoToPageTests: XCTestCase {
                     XCTAssertTrue(waitUntil(timeout: 5) { isOpen(in: view) }, "no panel: \(what)")
                     try pressButton(named: button, in: view)
                     XCTAssertTrue(waitUntil(timeout: 5) { !isOpen(in: view) }, "the panel is still open: \(what)")
+                    XCTAssertTrue(waitUntil(timeout: 5) { !asked.isEmpty }, "VoiceOver wasn't asked: \(what)")
                     // On a slow Mac it is asked twice before it can follow here.
                     let names = asked.map { $0 === percent ? "the button" : $0.accessibilityIdentifier?() ?? "no identifier" }
                     XCTAssertEqual(Set(names), [isInText ? ReaderTextArea.accessibilityID : "the button"], what)
