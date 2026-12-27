@@ -144,7 +144,7 @@ final class FeedInfoModel: ObservableObject, Identifiable {
     /// Whether listening would go on from one of the feed's episodes to
     /// another, which is when downloading the next one can matter.
     var continuesToAnotherEpisode: Bool {
-        listeningOptions.goesOn(under: globalEndOfBookBehavior)
+        NextBookWindowRule.choiceIsAvailable(options: listeningOptions, globalEndOfBook: globalEndOfBookBehavior)
     }
 
     // MARK: The Feed's Folder
@@ -405,11 +405,11 @@ struct FeedInfoSheet: View {
                 .accessibilityAddTraits(.isHeader)
             Toggle(
                 FeedWording.useGlobal(FeedWording.itemPolicyTitle(model.globalSettings.itemPolicy, noun: nil)),
-                isOn: Binding(get: { model.usesGlobalItemPolicy }, set: { model.usesGlobalItemPolicy = $0 })
+                isOn: $model.usesGlobalItemPolicy
             )
             .accessibilityHint(FeedWording.useGlobalHint)
             FeedItemPolicyControls(
-                policy: Binding(get: { model.itemPolicy }, set: { model.itemPolicy = $0 }),
+                policy: $model.itemPolicy,
                 noun: noun,
                 isDisabled: model.usesGlobalItemPolicy
             )
@@ -420,13 +420,13 @@ struct FeedInfoSheet: View {
                         rule: SettingsPolicy.feedDeleteDownloadsDaysAfterPlayed
                     )
                 ),
-                isOn: Binding(get: { model.deletesAfterGlobalDays }, set: { model.deletesAfterGlobalDays = $0 })
+                isOn: $model.deletesAfterGlobalDays
             )
             .accessibilityHint(FeedWording.useGlobalHint)
             FeedThresholdControl(
                 rule: SettingsPolicy.feedDeleteDownloadsDaysAfterPlayed,
                 wording: .deleteDownloadsAfterPlaying,
-                value: Binding(get: { model.deleteDaysAfterPlaying }, set: { model.deleteDaysAfterPlaying = $0 }),
+                value: $model.deleteDaysAfterPlaying,
                 isDisabled: model.deletesAfterGlobalDays
             )
             listeningControls(noun: ListeningOptionsWording.Noun(noun))
@@ -437,59 +437,27 @@ struct FeedInfoSheet: View {
         }
     }
 
-    /// The feed's three listening controls (FR19), worded with `noun`: what
-    /// happens when one of its items ends, whether listening passes over the
-    /// finished ones, and whether the next one is downloaded before the
-    /// playing one ends. Built as the Reading List's options bar builds its
-    /// pop-up button and checkbox, so the keyboard and VoiceOver reach them
-    /// as they reach any other; each choice is saved as it is made.
+    /// Each listening option is saved as it is chosen. When the feed stops
+    /// after one item, keep the window and download choices but dim both.
     @ViewBuilder
     private func listeningControls(noun: ListeningOptionsWording.Noun) -> some View {
-        // The label is spoken from the control itself: a pop-up button takes
-        // no label from the picker's title.
-        let endLabel = ListeningOptionsWording.continuationLabel(noun)
-        let endHint = ListeningOptionsWording.continuationHint(noun)
-        Picker(endLabel, selection: Binding(get: { model.episodeEnd }, set: { model.episodeEnd = $0 })) {
-            ForEach(ListeningOptions.continuationChoices, id: \.self) { choice in
-                Text(ListeningOptionsWording.continuationTitle(choice, noun: noun, global: model.globalEndOfBookBehavior))
-                    .tag(choice)
-            }
-        }
-        .pickerStyle(.menu)
-        .fixedSize()
-        .help(endHint)
-        .accessibilityLabel(endLabel)
-        .accessibilityHint(endHint)
-
-        // Where the next item opens (0.2.5), dimmed while listening does not
-        // go on from one item to another.
-        NextBookWindowPicker(
-            noun: noun,
-            selection: Binding(get: { model.nextEpisodeWindow }, set: { model.nextEpisodeWindow = $0 }),
-            global: model.globalNextBookWindow,
-            isAvailable: model.continuesToAnotherEpisode
-        )
-
-        let skipLabel = ListeningOptionsWording.skipFinishedLabel(noun)
-        let skipHint = ListeningOptionsWording.skipFinishedHint(noun)
-        Toggle(skipLabel, isOn: Binding(get: { model.skipsFinishedEpisodes }, set: { model.skipsFinishedEpisodes = $0 }))
-            .checkboxToggleStyle()
-            .help(skipHint)
-            .accessibilityLabel(skipLabel)
-            .accessibilityHint(skipHint)
-
-        // Dimmed while listening would stop at the end of an item, since
-        // there is then no next one to download; the hint says so, and the
-        // choice is kept for when listening goes on again.
         let goesOn = model.continuesToAnotherEpisode
-        let downloadLabel = ListeningOptionsWording.predownloadLabel(noun)
-        let downloadHint = ListeningOptionsWording.predownloadHint(noun, enabled: goesOn)
-        Toggle(downloadLabel, isOn: Binding(get: { model.predownloadsNextEpisode }, set: { model.predownloadsNextEpisode = $0 }))
-            .checkboxToggleStyle()
-            .disabled(!goesOn)
-            .help(downloadHint)
-            .accessibilityLabel(downloadLabel)
-            .accessibilityHint(downloadHint)
+        ContinuationPicker(noun: noun, selection: $model.episodeEnd, global: model.globalEndOfBookBehavior)
+        NextBookWindowPicker(
+            noun: noun, selection: $model.nextEpisodeWindow, global: model.globalNextBookWindow,
+            isAvailable: goesOn
+        )
+        SpokenCheckbox(
+            label: ListeningOptionsWording.skipFinishedLabel(noun),
+            hint: ListeningOptionsWording.skipFinishedHint(noun),
+            isOn: $model.skipsFinishedEpisodes
+        )
+        SpokenCheckbox(
+            label: ListeningOptionsWording.predownloadLabel(noun),
+            hint: ListeningOptionsWording.predownloadHint(noun, enabled: goesOn),
+            isOn: $model.predownloadsNextEpisode,
+            isDisabled: !goesOn
+        )
     }
 
     /// Whether a question shows; dismissing it forgets it.

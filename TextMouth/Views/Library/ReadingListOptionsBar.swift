@@ -45,7 +45,7 @@ struct ReadingListOptionsBar: View {
             // a pop-up button takes no label from the picker's title.
             Picker(ReadingListWording.continuationLabel, selection: Binding(
                 get: { continuation },
-                set: { chooseContinuation($0) }
+                set: chooseContinuation
             )) {
                 ForEach(ReadingList.Continuation.allCases) { option in
                     Text(option.title).tag(option)
@@ -57,37 +57,24 @@ struct ReadingListOptionsBar: View {
             .accessibilityLabel(ReadingListWording.continuationLabel)
             .accessibilityHint(ReadingListWording.continuationHint)
 
-            Toggle(ReadingListWording.skipFinishedLabel, isOn: Binding(
-                get: { skipsFinished },
-                set: { chooseSkipsFinished($0) }
-            ))
-            .checkboxToggleStyle()
-            .help(ReadingListWording.skipFinishedHint)
-            .accessibilityLabel(ReadingListWording.skipFinishedLabel)
-            .accessibilityHint(ReadingListWording.skipFinishedHint)
+            SpokenCheckbox(
+                label: ReadingListWording.skipFinishedLabel, hint: ReadingListWording.skipFinishedHint,
+                isOn: Binding(get: { skipsFinished }, set: chooseSkipsFinished)
+            )
 
-            Toggle(ReadingListWording.removeFinishedLabel, isOn: Binding(
-                get: { removesFinished },
-                set: { chooseRemovesFinished($0) }
-            ))
-            .checkboxToggleStyle()
-            .help(ReadingListWording.removeFinishedHint)
-            .accessibilityLabel(ReadingListWording.removeFinishedLabel)
-            .accessibilityHint(ReadingListWording.removeFinishedHint)
+            SpokenCheckbox(
+                label: ReadingListWording.removeFinishedLabel, hint: ReadingListWording.removeFinishedHint,
+                isOn: Binding(get: { removesFinished }, set: chooseRemovesFinished)
+            )
 
             // Only a cloud library has downloads to keep; elsewhere there is
             // nothing to choose and no control to find.
             if showsKeepChoice {
-                Toggle(ReadingListWording.keepBooksLabel, isOn: Binding(
-                    get: { keepsBooks },
-                    set: { chooseKeepsBooks($0) }
-                ))
-                .checkboxToggleStyle()
-                .help(ReadingListWording.keepBooksHint)
-                .accessibilityLabel(ReadingListWording.keepBooksLabel)
-                .accessibilityHint(ReadingListWording.keepBooksHint)
+                SpokenCheckbox(
+                    label: ReadingListWording.keepBooksLabel, hint: ReadingListWording.keepBooksHint,
+                    isOn: Binding(get: { keepsBooks }, set: chooseKeepsBooks)
+                )
             }
-
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal)
