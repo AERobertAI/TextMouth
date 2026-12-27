@@ -172,25 +172,27 @@ enum PhoneImportCopyPlan {
     /// Find sets among files that are already local, in the Inbox or
     /// after coordinated copying. A numbered .rar without ".part" stays
     /// independent unless the archive headers say otherwise.
-    static func numberedSets(in files: [URL], from sources: [URL]) throws -> [[URL]] {
+    static func numberedSets(in files: [URL], from sources: [URL], renaming names: [URL: String] = [:]) throws -> [[URL]] {
+        /// Look up a possible retry under its old name, reading the actual file.
+        func name(of file: URL) -> String { names[file] ?? file.lastPathComponent }
         let candidates = files.filter {
-            let name = $0.lastPathComponent
-            return !$0.hasDirectoryPath && RARVolumeNames.isFirstVolume(name)
-                && !RARVolumeNames.isPartName(name) && RARVolumeNames.nextNew(after: name) != nil
+            let part = name(of: $0)
+            return !$0.hasDirectoryPath && RARVolumeNames.isFirstVolume(part)
+                && !RARVolumeNames.isPartName(part) && RARVolumeNames.nextNew(after: part) != nil
         }
         guard candidates.count > 1 else { return [] }
-        let byName = Dictionary(grouping: candidates) { CompanionFiles.caseFolded($0.lastPathComponent) }
+        let byName = Dictionary(grouping: candidates) { CompanionFiles.caseFolded(name(of: $0)) }
         let origins = Dictionary(zip(files, sources), uniquingKeysWith: { first, _ in first })
         var used = Set<URL>()
         /// Prefer the only match from the same source folder. Across
         /// folders both names have to be unique.
         func next(_ file: URL) -> URL? {
-            guard let number = RARVolumeNames.nextNew(after: file.lastPathComponent),
+            guard let number = RARVolumeNames.nextNew(after: name(of: file)),
                   let matches = byName[CompanionFiles.caseFolded(number)], let source = origins[file] else { return nil }
             let nearby = matches.filter {
                 origins[$0]?.deletingLastPathComponent() == source.deletingLastPathComponent()
             }
-            let choices = nearby.isEmpty && byName[CompanionFiles.caseFolded(file.lastPathComponent)]?.count == 1 ? matches : nearby
+            let choices = nearby.isEmpty && byName[CompanionFiles.caseFolded(name(of: file))]?.count == 1 ? matches : nearby
             guard choices.count == 1, let match = choices.first, !used.contains(match) else { return nil }
             return match
         }

@@ -327,7 +327,7 @@ final class PhoneImportCopier: ObservableObject {
     /// started, then copied and imported. With a book playing, the book goes
     /// on and nothing is said until the import ends; otherwise "Importing
     /// Dune" is said, and the book opens once imported.
-    func receiveOpenedFiles(_ urls: [URL]) {
+    func receiveOpenedFiles(_ urls: [URL], numberedNames: [URL: String] = [:]) {
         guard !urls.isEmpty else { return }
         guard library.hasStartedLibrary else {
             holding.hold(urls)
@@ -340,7 +340,8 @@ final class PhoneImportCopier: ObservableObject {
         }
         // The volumes of an archive sent one by one join what the Inbox already holds of it (B281).
         let selection = PhoneSentFiles.volumeSelection(urls, in: sentFiles.inbox)
-        enqueue(Request(urls: selection.files, destination: .opened(route), volumeNames: selection.names))
+        let names = selection.names.merging(numberedNames) { conventional, _ in conventional }
+        enqueue(Request(urls: selection.files, destination: .opened(route), volumeNames: names))
     }
 
     /// Activation and the library's return both give a locked report another chance before a new copy starts.
@@ -376,7 +377,7 @@ final class PhoneImportCopier: ObservableObject {
                 let sent = await Task.detached(priority: .userInitiated) {
                     PhoneSentFiles.withCompanions(files, in: inbox)
                 }.value
-                self?.receiveOpenedFiles(sent)
+                self?.receiveOpenedFiles(sent.files, numberedNames: sent.names)
             }
         }
     }

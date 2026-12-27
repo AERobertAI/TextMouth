@@ -539,15 +539,23 @@ final class PhoneImportCopyTests: XCTestCase {
     /// The second volume sent again replaces only its scratch name.
     /// Settlement must still know which of the two Inbox files was read.
     func testResentVolumeIsReadAndAccountedForUnderItsOwnInboxName() throws {
+        try checkResentVolume(first: "Records.part1.rar", second: "Records.part2.rar", retry: "Records.part2-1.rar")
+        try checkResentVolume(first: "Records 1.rar", second: "Records 2.rar", retry: "Records 2-1.rar")
+    }
+
+    /// Exercise both the ordinary opening and Try Again with numeric names.
+    private func checkResentVolume(first firstName: String, second: String, retry retryName: String) throws {
         let inbox = try makeSandboxDirectory("Inbox")
-        let first = inbox.appendingPathComponent("Records.part1.rar")
-        let old = inbox.appendingPathComponent("Records.part2.rar")
-        let retry = inbox.appendingPathComponent("Records.part2-1.rar")
+        let first = inbox.appendingPathComponent(firstName)
+        let old = inbox.appendingPathComponent(second)
+        let retry = inbox.appendingPathComponent(retryName)
         let volumes = RAR5Builder.volumes("Entries.txt", data: Array("Posted on Friday.\n".utf8), count: 2)
         try Data(try XCTUnwrap(volumes.first)).write(to: first)
         try Data(try XCTUnwrap(volumes.last)).write(to: retry)
         try Data().write(to: old)
-        let selection = PhoneSentFiles.volumeSelection([retry], in: inbox)
+        let byParts = RARVolumeNames.isPartName(firstName)
+        let selection = byParts ? PhoneSentFiles.volumeSelection([retry], in: inbox)
+            : PhoneSentFiles.withCompanions([retry], in: inbox)
         let run = PhoneImportCopyRun(
             sources: selection.files, temporaryDirectory: try makeSandboxDirectory("copies"), availableBytes: { _ in .max })
         guard case .copied(let copies) = try XCTUnwrap(waitForOutcome(of: run, volumeNames: selection.names)) else {
@@ -557,7 +565,8 @@ final class PhoneImportCopyTests: XCTestCase {
         XCTAssertEqual(sources.books.count, 1)
         let book = try XCTUnwrap(sources.books.first)
         let later = try OwnArchives.open(at: book).laterFiles
-        XCTAssertEqual(later.map(\.lastPathComponent), [old.lastPathComponent])
+        let scratchName = try XCTUnwrap(byParts ? second : RARVolumeNames.nextOld(after: firstName))
+        XCTAssertEqual(later.map(\.lastPathComponent), [scratchName])
         var sent = PhoneSentFiles(inbox: inbox)
         sent.handOver(selection.files, copiedTo: run.copies, books: copies, cancellation: ImportCancellation())
         let ids = [UUID()]

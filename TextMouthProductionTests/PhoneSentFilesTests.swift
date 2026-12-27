@@ -284,9 +284,9 @@ final class PhoneSentFilesTests: XCTestCase {
             (files[3], ["Dune.epub"]),
             (files[4], ["Shelf.part1.rar", "Shelf.part2.rar"]),
         ] {
-            XCTAssertEqual(names(PhoneSentFiles.withCompanions([tried], in: inbox)), sent)
+            XCTAssertEqual(names(PhoneSentFiles.withCompanions([tried], in: inbox).files), sent)
         }
-        XCTAssertEqual(PhoneSentFiles.withCompanions([files[3]], in: nil), [files[3]])
+        XCTAssertEqual(PhoneSentFiles.withCompanions([files[3]], in: nil).files, [files[3]])
     }
 
     /// The list for Settings has every file and folder of the Inbox, by name, with the bytes it takes: a hidden file too,
@@ -1327,8 +1327,32 @@ final class PhoneSentFilesTests: XCTestCase {
         for (file, bytes) in zip(files, volumes + [RAR5Builder.archive([])]) { try Data(bytes).write(to: file) }
         let chosen = try XCTUnwrap(files.dropFirst().first)
         let retry = PhoneSentFiles.withCompanions([chosen], in: inbox)
-        XCTAssertEqual(names(retry), ["Book 1.rar", "Book 2.rar", "Book 3.rar"])
+        XCTAssertEqual(names(retry.files), ["Book 1.rar", "Book 2.rar", "Book 3.rar"])
+        XCTAssertTrue(retry.names.isEmpty)
         XCTAssertEqual(names(try FileManager.default.contentsOfDirectory(at: inbox, includingPropertiesForKeys: nil)), names(files))
+    }
+
+    /// A replacement for Book 2 may be sent after both its neighbors.
+    /// Only the replacement's own header can confirm its place in the set.
+    func testRetryOfAResentNumberedVolumeLeavesTheOlderCopyAlone() throws {
+        let files = try receive("Book 1.rar", "Book 2-1.rar", "Book 3.rar", "Book 2.rar")
+        let volumes = RAR5Builder.volumes("Text.txt", data: Array("Report to the committee".utf8), count: 3)
+        for (file, bytes) in zip(files, volumes) { try Data(bytes).write(to: file) }
+        let resent = try XCTUnwrap(files.dropFirst().first)
+        let earlier = try XCTUnwrap(files.last)
+        let retry = PhoneSentFiles.withCompanions([resent], in: inbox)
+        XCTAssertEqual(names(retry.files), ["Book 1.rar", "Book 2-1.rar", "Book 3.rar"])
+        XCTAssertEqual(retry.names, [resent: "Book 2.rar"])
+        XCTAssertEqual(try Data(contentsOf: earlier), Data())
+        let both = PhoneSentFiles.withCompanions([earlier, resent], in: inbox)
+        XCTAssertEqual(both.files, [earlier, resent])
+        XCTAssertTrue(both.names.isEmpty)
+
+        // A separate complete book under the same name must stay separate.
+        try Data(RAR5Builder.archive([])).write(to: resent)
+        let separate = PhoneSentFiles.withCompanions([resent], in: inbox)
+        XCTAssertEqual(separate.files, [resent])
+        XCTAssertTrue(separate.names.isEmpty)
     }
 
     /// Volumes sent one by one, each while the one before still imports: every import but the last can only fail, and the

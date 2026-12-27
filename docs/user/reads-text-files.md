@@ -94,6 +94,7 @@ TextMouth reads RAR archives (.rar) and .cbr comics, made by RAR 1.5 to 5.
   On the iPhone, choose all of them together in Files, or send them from another app: volumes sent one by one come together there.
   If you send a volume again and the iPhone adds “-1” to its name, TextMouth uses the new copy with the other volumes and leaves the earlier copy alone.
   If you renamed the parts to numbers such as Book 1.rar and Book 2.rar, choose them together, or use Try Again after sending all of them.
+  If you sent Book 2.rar again, use Try Again on the new copy.
   If a password hides the part numbers, give the files their original names first.
   When one is missing, TextMouth names it and tells you to put all the parts in one folder and choose them together.
   When the volumes' names don't match their order, as after one was renamed, it says so, and tells you to give them their original names first.
