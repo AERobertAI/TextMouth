@@ -18,8 +18,8 @@ Keyboard shortcuts (FR12): the record of the shortcuts the user edited, every ac
   So an entry naming no action this build knows, or whose keys can't be read, is left out with a STORED_VALUE_REPAIRED line while the rest load.
   An entry naming a scope this build doesn't know, or one its action can't be given, keeps its keys at its default scope with such a line.
   Each action works in a scope (ShortcutScope: .app, every window but an audio editor's; .library; .reader; .audioEditor; .recording, the Record window; .headings, a reader's Headings sheet).
-  Its defaultScope is its group's or one of its own (ShortcutAction.defaultScopesOfTheirOwn: New from Text… and the Library menu's Import Folder… and Add Feed… in Library windows, Show Sleep Timer and the Playback menu's Copy Reading Position and Search in Book in reader windows).
-  The formatted Book content's three actions (FR78) all work in reader windows by default (ShortcutScope.reader).
+  ShortcutAction.defaultScopesOfTheirOwn overrides the group's defaultScope for New from Text…, Import Folder…, Add Feed… and Go to View 1 through Go to View 9 (Command-1 through Command-9), giving them Library windows.
+  Show Sleep Timer, Copy Reading Position, Search in Book and the three formatted Book content actions (FR78) default to reader windows, and Current Heading to the Headings sheet.
   The user may change it among availableScopes, which offer .app, .library, and .reader to the app's actions and the File menu's commands and fix every other's.
   The record keeps a chosen scope beside the action's keys only when it is not the default (scopesByEditedAction, setScope(_:for:keys:), cleared by Reset to Default).
   The actions switchBookContent ("Switch Formatted and Plain Text", Option-Command-R) and moveBetweenContentAndControls ("Move Between Book Content and Playback Controls", Control-Tab and Control-Shift-Tab) are in the Panels group.
