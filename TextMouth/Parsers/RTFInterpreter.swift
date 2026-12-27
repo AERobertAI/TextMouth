@@ -99,6 +99,9 @@ package struct RTFInterpreter {
     private var listMarker: String?
     /// The text of the list marker being read.
     private var markerText = ""
+    /// The right edges, `\cellxN`, of the cells of the row defined last,
+    /// `\trowd`, which is no row of a table in a cell.
+    private var cellEdges: [Int] = []
     /// The paragraph properties at the last text, for the paragraph a
     /// document ends in the middle of.
     private var lastParagraphProperties = RTFParagraphProperties()
@@ -1133,7 +1136,7 @@ package struct RTFInterpreter {
         case ansi, mac, pc, pca, ansicpg, deff
         case plain, b, i, v, deleted, mvf, f, fs, uc
         case line, lbr, par, pard, s, outlinelevel, ls, ilvl, intbl, itap
-        case cell, row, nestcell, nestrow
+        case cell, row, nestcell, nestrow, trowd, cellx
         case brdrt, brdrb, brdrnil, brdrnone
         case page, pagebb, sect, sectd, sbkpage, sbkeven, sbkodd, sbknone, sbkcol
         case facingp, titlepg
@@ -1206,6 +1209,14 @@ package struct RTFInterpreter {
         case .cell, .nestcell:
             try endNoteMarkWait(isParagraphStart: false)
             try endCell(depth: word == .cell ? 1 : max(state.paragraph.tableDepth, 2))
+        case .trowd, .cellx:
+            // Nothing depends on the columns of a table in a cell
+            guard state.paragraph.tableDepth < 2 else { break }
+            if word == .trowd {
+                cellEdges = []
+            } else if cellEdges.count <= Int(UInt16.max) { // No Markdown table has more columns
+                cellEdges.append(parameter ?? 0)
+            }
         case .row, .nestrow:
             try endNoteMarkWait(isParagraphStart: false)
             try endRow(depth: word == .row ? 1 : max(state.paragraph.tableDepth, 2))
@@ -1309,7 +1320,7 @@ package struct RTFInterpreter {
     /// `\row`, `\nestrow`: the row of the table `depth` deep ends.
     private mutating func endRow(depth: Int) throws {
         guard depth <= RTFBlockBuilder.deepestTable else { return }
-        try builder.endRow(lastParagraph: paragraphKind(of: state.paragraph), depth: depth)
+        try builder.endRow(lastParagraph: paragraphKind(of: state.paragraph), depth: depth, edges: depth == 1 ? cellEdges : [])
         listMarker = nil
     }
 }

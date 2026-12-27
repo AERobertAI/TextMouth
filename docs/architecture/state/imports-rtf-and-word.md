@@ -106,6 +106,7 @@ The rich text reader (RTFDocumentReader, written from Microsoft's RTF 1.9.1 spec
    - gathers the paragraphs, runs of one style joined;
    - places the page breaks;
    - groups cells into rows and tables by the depth \itap gives each paragraph (a table in which no cell holds a word is dropped, and the words of one nested more than 8 deep, `deepestTable`, stay in the cell around it);
+   - moves the cells after a wide one to their columns where every row of the table gives its cells' right edges (\cellx, `DocumentTable.aligned`);
    - writes a line (`RTFBlock.line`) for a paragraph outside tables without words that has a border above or below or holds a horizontal rule, one for several in a row; and
    - keeps the budget: the limit in bytes, charged the text's bytes, 16 for each piece of text, 64 for each paragraph and each table, and 81 for each cell (64 and its word's 17), past which DocumentTooLargeError (a table of about 790,000 cells, 5.5 MB of rich text, is the most a document may hold).
    A \page, a \pagebb (directly, or by its style), and a \sect whose section starts a page (\sbkpage, \sbkeven, \sbkodd, and \sectd's default; not \sbknone or \sbkcol) each add a pending break, written before the next letter or digit; a \pagebb or style break before any letter or digit adds none.

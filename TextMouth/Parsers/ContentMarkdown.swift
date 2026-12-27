@@ -107,7 +107,7 @@ struct DocumentTable {
     /// header. Every row, including the first, has the width of the widest,
     /// or Markdown would drop its extra cells.
     private var barredRows: String? {
-        let lines = alignedRows.map { $0.map(Self.line(of:)) }
+        let lines = Self.aligned(rows, starts: starts).map { $0.map(Self.line(of:)) }
         guard lines.contains(where: { $0.contains { !$0.isEmpty } }) else { return nil }
         let width = width
         var written = "\n"
@@ -124,33 +124,39 @@ struct DocumentTable {
     /// The cells of the widest row.
     private var width: Int { rows.lazy.map(\.count).max() ?? 0 }
 
-    /// The rows with empty cells where a wide cell covers columns, so that the
+    /// `rows` with empty cells where a wide cell covers columns, so that the
     /// cells after it stand under their own headings (B345). The columns are
     /// those of the widest row: borders that differ from row to row make more
     /// of them in the document's grid, which would be empty in most rows.
-    private var alignedRows: [Row] {
-        guard !starts.isEmpty, let widest = rows.firstIndex(where: { $0.count == width }) else { return rows }
+    /// - Parameters:
+    ///   - starts: Where the cells of a row begin, as in the property of that name.
+    ///   - slack: How far apart two cells of one column may begin.
+    static func aligned<Part>(_ rows: [[[Part]]], starts: [Int: [Int]], slack: Int = 0) -> [[[Part]]] {
+        let width = rows.lazy.map(\.count).max() ?? 0
+        guard !starts.isEmpty, canPad(rows, to: width), let widest = rows.firstIndex(where: { $0.count == width }) else { return rows }
         let columns = starts[widest] ?? Array(rows[widest].indices)
         return rows.enumerated().map { index, row in
             guard let begins = starts[index] else { return row }
-            var aligned: Row = []
+            var aligned: [[Part]] = []
             for (number, cell) in row.enumerated() {
                 // Each cell from this one on needs a column
-                while aligned.count < columns.count - (row.count - number), columns[aligned.count + 1] <= begins[number] { aligned.append([]) }
+                while aligned.count < width - (row.count - number), columns[aligned.count + 1] <= begins[number] + slack { aligned.append([]) }
                 aligned.append(cell)
             }
             return aligned
         }
     }
 
-    /// Whether a Markdown table can hold it: a cell of one cannot hold a
-    /// table, nor a row more cells than Markdown counts. Nor may one very
-    /// wide row multiply the size of many short ones, which are all padded to
-    /// its width: past 4,096 places, each cell pays for sixteen at most.
+    /// Whether every row may have `width` cells. One very wide row may not
+    /// multiply the size of many short ones: past 4,096 places, each cell pays
+    /// for sixteen at most. Nor has a row more cells than Markdown counts.
+    private static func canPad<Part>(_ rows: [[[Part]]], to width: Int) -> Bool {
+        width <= Int(UInt16.max) && width * rows.count <= max(rows.reduce(0) { $0 + $1.count } * 16, 4_096)
+    }
+
+    /// Whether a Markdown table can hold it: a cell of one cannot hold a table.
     private var fitsMarkdownTable: Bool {
-        let cells = rows.reduce(0) { $0 + $1.count }
-        guard width <= Int(UInt16.max), width * rows.count <= max(cells * 16, 4_096) else { return false }
-        return !rows.joined().joined().contains { if case .table = $0 { true } else { false } }
+        Self.canPad(rows, to: width) && !rows.joined().joined().contains { if case .table = $0 { true } else { false } }
     }
 
     /// A text cell on one line, which a row must fit on.

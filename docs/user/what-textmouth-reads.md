@@ -116,7 +116,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - A table is a table, read a row at a time (see [Tables](reads-pages-and-limits.md)).
   In rich text and OpenDocument text, as in a Word document, a nested table's rows are read between the words of the row around it.
   In Word 97-2003 and Word 2003 XML documents, its words stay in the cell around it.
-- In a Word document or OpenDocument text, the cells after one that is several columns wide stand under their own headings.
+- In rich text, OpenDocument text, or a Word document, the cells after one that is several columns wide stand under their own headings.
 - In rich text and OpenDocument text, as in a Word document, a link to a web or mail address is a link in formatted text and exports.
   Only its words are read aloud.
 - A line drawn between two parts of a rich text, OpenDocument text, or Word document is in its exports, and is neither read nor shown.

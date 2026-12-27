@@ -57,6 +57,8 @@ package struct RTFBlockBuilder {
         var table = RTFTable()
         var row: [[RTFBlock]] = []
         var cell: [RTFBlock] = []
+        /// Where the cells of each finished row begin, in twips.
+        var starts: [Int: [Int]] = [:]
 
         /// The cell being read ends.
         mutating func endCell() {
@@ -64,18 +66,23 @@ package struct RTFBlockBuilder {
             cell = []
         }
 
-        /// The row being read ends, if it has a cell.
-        mutating func endRow() {
+        /// The row being read ends, if it has a cell. `edges` are the right
+        /// edges of its cells, where the document says them all.
+        mutating func endRow(edges: [Int] = []) {
             guard !row.isEmpty else { return }
+            if edges.count == row.count { starts[table.rows.count] = [Int(Int32.min)] + edges.dropLast() }
             table.rows.append(row)
             row = []
         }
 
         /// The table ends, with any cell and row that damage left open: nil
-        /// when no cell of it holds a word (a layout grid).
+        /// when no cell of it holds a word (a layout grid). Where every row
+        /// says its edges, the cells after a wide one move to their columns,
+        /// which may begin some points apart: no column is that narrow.
         mutating func end() -> RTFTable? {
             if !cell.isEmpty { endCell() }
             endRow()
+            if starts.count == table.rows.count { table.rows = DocumentTable.aligned(table.rows, starts: starts, slack: 100) }
             return table.rows.contains { $0.contains { !$0.isEmpty } } ? table : nil
         }
     }
@@ -537,15 +544,17 @@ package struct RTFBlockBuilder {
     }
 
     /// `\row`: the row of the table `depth` deep ends.
-    /// - Parameter kind: what the words not yet closed in a cell are.
+    /// - Parameters:
+    ///   - kind: what the words not yet closed in a cell are.
+    ///   - edges: the right edges of its cells, `\cellx`, in twips.
     /// - Throws: `DocumentTooLargeError`.
-    package mutating func endRow(lastParagraph kind: Kind = .body, depth: Int = 1) throws {
+    package mutating func endRow(lastParagraph kind: Kind = .body, depth: Int = 1, edges: [Int] = []) throws {
         closeTables(to: depth)
         // Words not yet closed in a cell are kept in one.
         if currentParagraphHasWords || (tables.count == depth && !tables[depth - 1].cell.isEmpty) {
             try endCell(lastParagraph: kind, depth: depth)
         }
-        if tables.count == depth { tables[depth - 1].endRow() }
+        if tables.count == depth { tables[depth - 1].endRow(edges: edges) }
     }
 
     /// Ends the document: an unfinished paragraph and the open tables are

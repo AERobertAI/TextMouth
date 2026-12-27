@@ -203,6 +203,32 @@ final class RichDocumentMarkupTests: XCTestCase {
         ], readAs: "| Tool | Use |\n| --- | --- |\n| Saws |  |\n| Rip | Along |\n|  | With the grain |")
     }
 
+    /// The cells after a cell over two columns stand under their own headings.
+    /// Rich text says only where each cell ends, which may differ by a little.
+    func testTheCellsAfterAWideCellStandUnderTheirHeadings() throws {
+        /// A row of rich text whose cells end at `edges` and hold `words`.
+        func row(_ edges: [Int], _ words: [String]) -> String {
+            #"\trowd"# + edges.map { #"\cellx\#($0)"# }.joined() + #"\pard\intbl "# + words.map { $0 + #"\cell "# }.joined() + #"\row"# + "\n"
+        }
+        let heads = ["Tool", "Use", "Price"], edges = [2_880, 5_760, 8_640]
+        let read = "| Tool | Use | Price |\n| --- | --- | --- |\n| Saws |  | 9 |\n| Rip | Along the grain |  |"
+        let wide = "<table:table-row><table:table-cell table:number-columns-spanned=\"2\">\(openParagraph("Saws"))</table:table-cell>"
+            + "<table:covered-table-cell/><table:table-cell>\(openParagraph("9"))</table:table-cell></table:table-row>"
+        let last = "<table:table-row><table:table-cell>\(openParagraph("Rip"))</table:table-cell>"
+            + "<table:table-cell table:number-columns-spanned=\"2\">\(openParagraph("Along the grain"))</table:table-cell><table:covered-table-cell/></table:table-row>"
+        try check([
+            ("Word document", docx(wordTable([
+                heads.map { wordParagraph($0) }, ["<w:tcPr><w:gridSpan w:val=\"2\"/></w:tcPr>" + wordParagraph("Saws"), wordParagraph("9")],
+                [wordParagraph("Rip"), "<w:tcPr><w:gridSpan w:val=\"2\"/></w:tcPr>" + wordParagraph("Along the grain")],
+            ]))),
+            ("OpenDocument", makeODT(body: openTable([heads.map(openParagraph)]).replacingOccurrences(of: "</table:table>", with: wide + last + "</table:table>"))),
+            ("Rich text", rtf(row(edges, heads) + row([5_730, 8_640], ["Saws", "9"]) + row([2_910, 8_640], ["Rip", "Along the grain"]))),
+        ], readAs: read)
+        // A row that doesn't say where every cell ends leaves the table as it stands
+        let damaged = try rtf(row(edges, heads) + row([5_760], ["Saws", "9"]))
+        XCTAssertTrue(try markdown(of: damaged).contains("| Saws | 9 |  |"))
+    }
+
     /// Tables nested deeper than a reader opens them, with a list of forty
     /// levels in the innermost, keep every word in order.
     func testTablesAndListsNestedTooDeepKeepTheirWords() throws {
