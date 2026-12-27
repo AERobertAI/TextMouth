@@ -1,5 +1,6 @@
 import AVFoundation
 @testable import TextMouth
+@testable import TextMouthParsers
 
 // The pitch tests' reader (FU49): a file the tests wrote, read through a
 // pitch tap's audio mix into memory, as a player would play it, and never
@@ -14,7 +15,7 @@ import AVFoundation
 // this file to the read alone.
 
 extension AudioPitchTap {
-    /// Why `samples(readingFileAt:sampleRate:ranges:framesRead:)` read
+    /// Why `samples(readingFileAt:sampleRate:ranges:shifting:framesRead:)` read
     /// nothing, or stopped before the end.
     enum OfflineReadFailure: Error {
         /// The file is not of a kind the tests write
@@ -27,16 +28,18 @@ extension AudioPitchTap {
         case stopped(AVAssetReader.Status)
     }
 
-    /// The kinds of file the pitch tests write, and so the only ones this
-    /// reader opens: WAVE (`ToneWriting`) and the MPEG-4 audio the app's
-    /// recorder writes (`RecordingEncoder`).
-    static let readableExtensions: Set<String> = ["wav", "m4a"]
+    /// Generated tones only. Check the bytes as well as the extension,
+    /// including the app's check for Ogg under another name.
+    static let readableExtensions: [String: AudioContentSniffer.Kind] = [
+        "wav": .wave, "m4a": .mpeg4, "m4b": .mpeg4, "mp3": .mpegLayerIII,
+    ]
 
     /// The first channel of the audio file at `url` as this tap shifts it:
     /// read through the tap's audio mix by an `AVAssetReaderAudioMixOutput`,
     /// as a player plays it, and decoded into memory as 32-bit floats at
     /// `sampleRate`. Nothing is played, and no output device is opened.
     ///
+    /// With `shifting` off, read the same file without a mix as a control.
     /// With no `ranges` the whole file is read, in one piece. With ranges,
     /// in frames at `sampleRate`, each is read in turn, as a player seeks
     /// from one to the next, a piece for each. `framesRead` hears the count
@@ -47,9 +50,11 @@ extension AudioPitchTap {
         readingFileAt url: URL,
         sampleRate: Double,
         ranges: [Range<Int>] = [],
+        shifting: Bool = true,
         framesRead: ((Int) -> Void)? = nil
     ) async throws -> [[Float]] {
-        guard Self.readableExtensions.contains(url.pathExtension.lowercased()) else {
+        guard let kind = Self.readableExtensions[url.pathExtension.lowercased()],
+              AudioContentSniffer.kind(of: url) == kind, !ImportAudioConverter.isNeverDecodedInApp(url) else {
             throw OfflineReadFailure.notATestFile(url.lastPathComponent)
         }
         let asset = AVURLAsset(url: url)
@@ -66,7 +71,7 @@ extension AudioPitchTap {
             AVSampleRateKey: sampleRate,
             AVNumberOfChannelsKey: 1,
         ])
-        output.audioMix = audioMix(for: track)
+        if shifting { output.audioMix = audioMix(for: track) }
         // Each range in the reader's time: its frames over the sample rate.
         let timeScale = CMTimeScale(sampleRate)
         let timeRanges = ranges.map { frames in

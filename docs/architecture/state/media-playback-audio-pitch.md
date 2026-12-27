@@ -103,9 +103,14 @@ Not checked: a route change such as an AirPods switch (read as restarting the un
 - `AudioPitchTapTests` measure the pitch offline, through an `AVAssetReaderAudioMixOutput` with the player's own mix: a 440 Hz tone comes out at 880 Hz at 2, 220 at 0.5, 660 at 1.5, and 550 at 1.25, with its length kept and every frame rendered once.
   The files are at 44.1 kHz: mono and stereo WAVE, and the AAC `RecordingEncoder` writes.
   A seek resets the unit once.
-  The iPhone's unit tests share the file, which may therefore name no audio framework: `ToneWriting` writes the tones, and the read is the tests' own `samples(readingFileAt:sampleRate:ranges:framesRead:)` in `AudioPitchTapReading.swift`, which the no-sound check lets name the asset reader (FU49).
+  The iPhone's unit tests share the file, which may therefore name no audio framework.
+  `ToneWriting` writes the WAVE tones and `AudioPitchTapReading.swift` reads them into memory with the asset reader (FU49).
   The iPhone may unprepare the tap only after a read has returned, so both tests that read the counts the unprepare publishes, the rendering's and the seek's, wait for it.
   They pass on GitHub, on the Mac and the iPhone.
+- For FU50 the same reader checks a three-second recording in MP3 and M4B at 44.1 kHz, first without a mix and then at pitch 1.5.
+  The tones change from 440 to 660 to 880 Hz without a pause.
+  The test checks the pitch at both ends and in the middle, and counts the quiet frames at the two ends together.
+  This measures the silence in the audio alone, independent of how long a player takes to change files.
 - Eight `AudioPitchPlaybackTests` play silent files through the player and count what the tap's own callback did: a play through, a play held until the tap joins, the next file, a seek, a pause and a resume, speed 2, a pitch set while playing, and a player let go of as stuck.
   Two pin the player's clock, which a tap before the player's effects held: it moves after a play, and runs on once a tap set while playing has joined.
   They run on GitHub too; none can catch a wrong pitch (FU47).
