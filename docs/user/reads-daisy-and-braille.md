@@ -18,7 +18,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   - Without a DAISY 3 text book's text file, the book is refused.
   - Without an audio file that a section plays, a talking book is refused and the file named, as in "The file “audio/03.mp3” in this book is damaged or incomplete: the book's package lists it, but it is not there.
     Get a fresh copy of the book, then import it again."
-    A file of that name in another folder of the book is used instead, if there is one.
+    A file of the same name in another folder may play different words, so TextMouth leaves it alone.
 - A DTBook file on its own (.xml) imports as a book too, and so does a NIMAS package, which is a DTBook with its package file.
 - A DAISY 3 book that holds several DTBook files is read in one order every time (since version 0.4.7): the package's reading order, else the order its SMIL files point at the files, else the order the package lists them.
   A file that none of these places comes last.

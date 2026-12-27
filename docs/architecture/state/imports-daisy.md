@@ -16,7 +16,7 @@ A SMIL file that is missing or damaged orders nothing, so the files it would hav
 For DAISY 2.02 text and SMIL and both versions' talking-book SMIL, `DAISYFileProvider.readFileIfPresent(at:)` returns nil only for `DAISYParserError.missingContent`.
 `extractDAISY202Fragments`, `DAISY202SMILCache.references(at:)` and `DAISYAudioConverter.cachedAudioSMIL` pass over missing files and propagate damage.
 `DirectoryFileProvider.fileURL(at:)` treats a directory as missing, since a link without a file can resolve to the book's folder.
-A talking book that lacks a track is refused by the track's name (`PackageDamage.missingFile`), once the conversion has looked for a file of that name in the book's other folders (B189).
+A talking book that lacks a track is refused by the track's path (`PackageDamage.missingFile`).
 DTBookToMarkdownConverter(pagesBefore:) takes the number of pages the files before it read, and DTBookConversion.pagesRead hands it on, so a page that holds no words is numbered by its place in the whole book (1, 2, then 3, 4, not 1, 2, 1, 2).
 DAISY has its own page reader version, PageReaderVersions.current(for: .daisy) "1.0.3" (it once shared "1.0.0" with PDF), so every stamped DAISY book is read again once at the next launch (see [The page reader's version](page-markers.md#the-page-readers-version)).
 DAISYParser.parseTime reads a SMIL timecount, a number with ms, min, h, or s ("500ms" is 0.5, "2min" 120, "1h" 3,600), as well as "npt=38.228s", "0:02:43.650", and plain seconds.
@@ -46,8 +46,7 @@ A talking book's placeholder chapter names are named from its audio on the Mac (
 
 - `DAISYAudioConverter.convert(from:version:toDirectory:)` returns a `DAISYAudioConversion`: the manifest and `language`, the first non-empty `dc:language` of the OPF or the NCC (`DAISY202NCCResult.language`), empty when the book gives none.
   `convertToAudioBook` still returns the manifest alone.
-  While copying audio, `copyIfNeeded` passes over a track that isn't where the book says, since `copyRemainingAudioFiles` may still find a file of its name in another folder.
-  After that, `sectionSegments` refuses a book that lacks a track one of its sections plays, and names the track (B189).
+  `sectionSegments` checks the tracks each section plays before `copyRemainingAudioFiles` copies other audio, since another folder may hold an unrelated track of the same name.
   Any other error stops the copy and propagates: a damaged track, which is named (B86), `ImportCancelled`, or a full disk.
   `DirectoryFileProvider.contents(ofFileAt:named:)` refuses a file past `ArchiveEntryLimits.current` before it reads it, and `copyFile(at:to:)` has no limit.
 - `importDAISYAudioZipWithReport(...chapterNames:)` runs, in order: the conversion; `ImportCancellation.throwIfCancelled()`; `nameChapters(of:audioDirectory:by:run:in:)`; the write of `manifest.json`; and `publishReadableBook`, wrapped in `finishingImport(afterNaming:)`.

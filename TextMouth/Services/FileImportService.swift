@@ -3878,15 +3878,12 @@ enum FileImportService {
         var text = Set<String>()
         /// The tracks the audio elements name, in lowercase.
         var tracks = Set<String>()
-        /// The file names of the tracks that aren't where they are named, which the converter looks for in every folder.
-        var misplaced = Set<String>()
         /// Whether some files weren't read, so that any audio may be the book's.
         var isCutShort = false
 
         /// Whether the audio file at `path` is one of the book's tracks.
         func isTrack(_ path: String) -> Bool {
-            let path = path.lowercased()
-            return isCutShort || tracks.contains(path) || misplaced.contains((path as NSString).lastPathComponent)
+            isCutShort || tracks.contains(path.lowercased())
         }
     }
 
@@ -3940,7 +3937,6 @@ enum FileImportService {
             })
             named.tracks.formUnion(targets(of: "audio"))
         }
-        named.misplaced = Set(named.tracks.subtracting(held).map { ($0 as NSString).lastPathComponent })
         named.holdsText = named.holdsText || !named.text.isEmpty || named.isCutShort
         return named
     }
