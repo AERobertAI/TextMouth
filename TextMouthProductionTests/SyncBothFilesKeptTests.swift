@@ -112,6 +112,57 @@ final class SyncBothFilesKeptTests: XCTestCase {
 
     // MARK: - Both changes were sent
 
+    /// Start Over puts the sound aside on one device. An unsent edit on
+    /// the second still needs the take at its old path. A third device
+    /// with no local change takes the new empty history normally (FU108).
+    func testStartingOverElsewhereKeepsTheTakeOfAnUnsentEdit() async throws {
+        let file = "minutes.wav"
+        let devices = try await makeDevices(3, texts: [file: "the book"], source: file)
+        let mac = try XCTUnwrap(devices.first), phone = try XCTUnwrap(devices.dropFirst().first)
+        let other = try XCTUnwrap(devices.last)
+        let name = UUID().uuidString + ".caf"
+        let path = AudioEditPackage.takesFolder + "/" + name
+        let sound = "one spoken correction"
+        try write(sound, as: path, on: mac)
+        let range = AudioTimeRange(start: 0, end: 1)
+        try AudioEditHistoryStore.update(package: mac.package, bookFile: file) { history in
+            var list = history.listOrNew(for: file)
+            list.record(.replace(range, with: .init(file: path, range: range)), at: Date())
+            history.setList(list)
+        }
+        let first = try send(from: mac, source: file)
+        for device in [phone, other] {
+            _ = try await device.fetch.update(package: device.package, to: first, takesDerivedText: true, source: file)
+        }
+        try AudioEditHistoryStore.update(package: phone.package, bookFile: file) { history in
+            var list = try XCTUnwrap(history.list(for: file))
+            list.record(.trimEnd(at: 3), at: Date())
+            history.setList(list)
+        }
+        try AudioEditHistoryStore.update(package: mac.package, bookFile: file) { history in
+            _ = try AudioEditPackage.keepSetAside(XCTUnwrap(history.list(for: file)), inPackage: mac.package)
+            history.removeList(for: file)
+        }
+        let reset = try send(from: mac, source: file)
+        for device in [phone, other] {
+            _ = try await device.fetch.update(package: device.package, to: reset, takesDerivedText: true, source: file)
+            let kept = device.package.appendingPathComponent("audioEdits/takes-set-aside/" + name)
+            XCTAssertEqual(try Data(contentsOf: kept), Data(sound.utf8))
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: other.package.appendingPathComponent(path).path))
+        XCTAssertFalse(hasChange(other, since: reset))
+        XCTAssertEqual(try Data(contentsOf: phone.package.appendingPathComponent(path)), Data(sound.utf8))
+        XCTAssertTrue(hasChange(phone, since: reset))
+        let next = try send(from: phone, source: file)
+        _ = try await mac.fetch.update(package: mac.package, to: next, takesDerivedText: true, source: file)
+        XCTAssertEqual(try Data(contentsOf: mac.package.appendingPathComponent(path)), Data(sound.utf8))
+        guard case .found(let history, .editsFile) = AudioEditHistoryStore.read(fromPackage: mac.package, bookFile: file) else {
+            return XCTFail("The unsent history did not come back")
+        }
+        XCTAssertEqual(history.takesInUse, [path])
+        XCTAssertEqual(history.list(for: file)?.entries.count, 2)
+    }
+
     /// The two versions were recorded before either device had the other's: the later one is the book on both, and the
     /// device that made the other keeps its file, whichever names the two files have.
     func testTheFileOfTheVersionThatLostIsKept() async throws {

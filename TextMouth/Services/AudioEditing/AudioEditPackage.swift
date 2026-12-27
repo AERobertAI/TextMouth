@@ -31,6 +31,8 @@ enum AudioEditPackage {
     static let folderName = PackageFileNames.audioEditsFolderName
     /// The history's file name inside that folder.
     static let historyFileName = "edits.json"
+    /// The history as a package-relative path in a sync manifest.
+    static let historyPath = folderName + "/" + historyFileName
     /// The folder, inside `folderName`, of imported files' originals.
     static let originalsFolderName = "originals"
     /// The folder, inside `folderName`, of punch-in takes

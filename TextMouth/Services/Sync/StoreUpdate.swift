@@ -962,6 +962,17 @@ extension StoreFetch {
             }
             plan.keepIncoming += incoming.conflicts
             plan.remove.removeAll(where: isLeft)
+            // Start Over elsewhere put the takes aside. A history edited
+            // here can still need one at its original path (FU108). Leave
+            // it with that history for the next backup. If this device is
+            // taking the reset too, the old history has no say.
+            if plan.keptLocalChanges, plan.remove.contains(where: { $0.hasPrefix(AudioEditPackage.takesFolder + "/") }),
+               !plan.fetch.contains(where: { $0.path == AudioEditPackage.historyPath }),
+               !plan.remove.contains(AudioEditPackage.historyPath),
+               case .found(let history, .editsFile) = AudioEditHistoryStore.read(fromPackage: package, bookFile: original ?? "") {
+                let used = history.takesInUse
+                plan.remove.removeAll { $0.hasPrefix(AudioEditPackage.takesFolder + "/") && used.contains($0) }
+            }
             // Of a file to keep that a power cut emptied (B174), the store still has the bytes.
             if shared != nil {
                 for known in pointer.files where plan.keepLocal[known.path] == known.sha256

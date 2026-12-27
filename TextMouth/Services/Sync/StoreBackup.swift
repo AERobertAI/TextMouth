@@ -105,12 +105,11 @@ struct StoreBackup: Sendable {
     /// before a cleanup is no such copy: Undo Cleanup reads it wherever the cleaned transcript went.
     static func isDeviceCopy(_ relativePath: String, source: String? = nil) -> Bool {
         let unusable = LibraryIndexQuarantine.nameMarker
-        let history = AudioEditPackage.folderName + "/" + AudioEditPackage.historyFileName
         return relativePath == TextMouthPaths.pictureDescriptionsBeforeDescribingFileName
             || relativePath.hasPrefix(TextMouthPaths.pictureDescriptionsFileName + unusable)
             || relativePath.hasPrefix(TextMouthPaths.transcriptFileName + unusable)
             || PackageFileNames.isKeptCopy(relativePath, source: source)
-            || relativePath.hasPrefix(history + unusable)
+            || relativePath.hasPrefix(AudioEditPackage.historyPath + unusable)
     }
 
     /// A file's role in the manifest: the book's own files are content,
