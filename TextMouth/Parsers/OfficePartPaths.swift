@@ -91,13 +91,8 @@ package struct OfficeRelationships {
         guard let data = try package.part(file) else { return }
         try examine(data)
         let parser = DOCXRelationshipsParser(data: data, file: file)
-        do {
-            targets = try parser.parse()
-        } catch let cancelled as ImportCancelled {
-            throw cancelled
-        } catch {
-            throw damaged()
-        }
+        guard let parsed = try ImportCancellation.attempt({ try parser.parse() }) else { throw damaged() }
+        targets = parsed
         types = parser.types
         externalIDs = parser.externalIDs
     }
