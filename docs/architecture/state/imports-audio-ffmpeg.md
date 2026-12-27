@@ -39,8 +39,8 @@ The rest of the audio import is in [Imports: audio](imports-audio.md).
 - The helper: FFmpeg 9.0.2 is built into TextMouthFFmpeg, a program in the app's Contents/MacOS (FFmpegAudioConverter.locateBundled finds it; none on iOS), and an ffmpeg installed on the Mac is never used for the import (the editor's filters still use one: FFmpeg.locate).
   One run is one file: "probe" says what the file holds, "decode" adds its sound as plain samples, each as a stream of records on the helper's standard output that TextMouthFFmpegProtocol.h defines (HEAD, INFO, TAG, STAG, CHAP, PCM, END).
   FFmpegHelperStream reads them against the protocol's limits, so a helper that writes nonsense costs a failed import: a record over its kind's size, out of order, an empty PCM record, samples that are not whole frames, or an END that counts other frames.
-  In protocol 2, `INFO` gives the start of the chosen sound and the declared picture length.
-  `END` gives the furthest packet times for sound and moving pictures.
+  In protocol 3, `INFO` gives the start of the chosen sound and the declared picture length.
+  `END` gives the furthest packet times for sound and moving pictures and counts gaps filled between good frames.
   For a late Matroska track, `FFmpegReport` subtracts its start from the segment end, Lavf's end tag and chapter times.
   A track length that already measures the sound stays as given.
   The session asks for picture packets only when decoding ASF, FLV or a Matroska file with no sound track length.
@@ -170,7 +170,11 @@ The iPhone starts no afinfo and no afconvert, so its import converts their forma
   The silence is bounded by the file's stated length (an hour when it states none, 12 hours at most) and by the file's size at 1 kbit/s (`silence_limit`); past the bound none is owed and the decode goes on.
   A file with no good packet ends with exit 6 and the damaged sentence.
   END carries no silence length, so the import tells only that part was kept: `Conversion.partlyDecoded` and `FFmpegImportWording.partlyDecodedNotice` join the import's notices, for a single file, a folder, or several tracks.
-  `Conversion.keepsSilence` is true where packets were refused: refused frames leave no silence, so for a file with those alone the notice promises none (`partlyDecodedNotice(_:keptAsSilence:)`).
+  A recording made with Windows Media Encoder can have gaps even when the decoder refuses nothing.
+  Within the stated ASF duration, `note_asf_gap` compares each forward jump with the time missing since the first frame, counting all samples and silence already written.
+  When both exceed 0.2 seconds it fills the shorter interval within the same bounds, keeping the remaining sound at its time.
+  Either a filled gap or a refused packet gives the silence notice unless the result is short.
+  Refused frames alone leave no silence, so the notice promises none (`partlyDecodedNotice(_:keptAsSilence:)`).
   `ImportRun.audioNotice` keeps the notice when a cue sheet that didn't fit makes the book be published a second time.
 - The edge samples are in TestData/format-samples/ffmpeg-edge (see [Formats only ffmpeg reads](../../developer/testing-formats.md#formats-only-ffmpeg-reads)).
 - Limits on a source with no length: assumedDuration at 6 kbit/s, and an output cap of max(64 MB, 50 times the file) (unknownLengthOutputCap), refused before running when the volume lacks that and downmixReserveBytes.

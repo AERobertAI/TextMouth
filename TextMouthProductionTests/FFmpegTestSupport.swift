@@ -25,8 +25,8 @@ enum FFmpegTestStream {
         (0..<8).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) }
     }
 
-    /// HEAD of protocol `version` (2, the one the app reads).
-    static func head(version: UInt32 = 2) -> [UInt8] {
+    /// HEAD of protocol `version` (3, the one the app reads).
+    static func head(version: UInt32 = 3) -> [UInt8] {
         record("HEAD", littleEndian(version) + Array("9.0.2".utf8))
     }
 
@@ -57,11 +57,12 @@ enum FFmpegTestStream {
         record("PCM ", samples.flatMap(littleEndian))
     }
 
-    /// END, counting frames and refusals, then the packet ends in microseconds.
+    /// END, counting frames and refusals, packet ends in microseconds and timed gaps.
     static func end(frames: UInt64, refusedPackets: UInt32 = 0, refusedFrames: UInt32 = 0,
-                    soundEnd: UInt64 = 0, pictureEnd: UInt64 = 0) -> [UInt8] {
+                    soundEnd: UInt64 = 0, pictureEnd: UInt64 = 0, filledGaps: UInt32 = 0) -> [UInt8] {
         let counts = littleEndian(frames) + littleEndian(refusedPackets) + littleEndian(refusedFrames)
-        return record("END ", counts + littleEndian(soundEnd) + littleEndian(pictureEnd))
+        let times = littleEndian(soundEnd) + littleEndian(pictureEnd)
+        return record("END ", counts + times + littleEndian(filledGaps))
     }
 
     /// The INFO of wma/tones-wma1.wma as the helper writes it in a probe:

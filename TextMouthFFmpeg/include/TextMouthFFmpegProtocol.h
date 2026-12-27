@@ -12,7 +12,7 @@
  * limits, or the exit statuses. A change to the stream is made here, with a new
  * TMFF_PROTOCOL_VERSION.
  *
- * Protocol 2:
+ * Protocol 3:
  *
  * - The stream is a sequence of records. Each record is an 8-byte header, its kind (four ASCII
  *   letters, below, read as one little-endian 32-bit number) and the length of its payload (a
@@ -50,7 +50,8 @@
  * - END closes the stream: the frames written (64 bits), and how many packets and frames the
  *   decoder refused (32 bits each), which a damaged file shows as more than none. Then the
  *   latest packet ends for the chosen sound and for moving pictures (64 bits each, in
- *   microseconds, zero when unknown). Their clocks can run longer than the decoded sound.
+ *   microseconds, zero when unknown). Last comes the number of gaps between good frames
+ *   kept as silence (32 bits), so even a successful decode can warn and keep the original.
  *
  * TAG, STAG, and CHAP records come after INFO and before any PCM record. Every record's payload
  * is at most TMFF_MAX_RECORD_BYTES, and a PCM record's at most TMFF_MAX_PCM_RECORD_BYTES.
@@ -64,7 +65,7 @@
 #define TEXTMOUTH_FFMPEG_PROTOCOL_H
 
 /* The protocol's version, the first number of the HEAD record. */
-#define TMFF_PROTOCOL_VERSION 2u
+#define TMFF_PROTOCOL_VERSION 3u
 
 /* The records' kinds: four ASCII letters read as one little-endian 32-bit number. */
 #define TMFF_RECORD_HEAD 0x44414548u /* "HEAD" */

@@ -141,6 +141,20 @@ final class FFmpegImportConversionTests: XCTestCase {
         )
     }
 
+    /// A hole in the Windows Media timeline may have cost the listener
+    /// words. Even when all available packets decode, tell them about
+    /// the silence and keep the original (FU124).
+    func testAWindowsMediaPauseKeepsTheSourceAndTellsTheListener() throws {
+        let file = try source("ffmpeg-edge/pause.wma", named: "Pause.wma")
+        let imported = try FFmpegAudioConverter.$tool.withValue(try bundledFFmpegTool()) {
+            try FileImportService.importFileWithReport(from: file)
+        }
+        addTeardownBlock { try? FileManager.default.removeItem(at: imported.book.tmbDirectory) }
+        XCTAssertTrue(imported.lacksSound)
+        XCTAssertFalse(imported.mayDeleteOriginal)
+        XCTAssertEqual(imported.notice, "Part of “Pause.wma” could not be decoded and is kept as silence.")
+    }
+
     /// Frames that failed inside packets the decoder took are sound the .m4a
     /// lacks as well (B165), so their file is told of too, though not as kept
     /// as silence, since none stands in their place.

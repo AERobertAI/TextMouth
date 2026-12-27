@@ -47,7 +47,7 @@ final class FFmpegHelperStreamTests: XCTestCase {
             FFmpegTestStream.chapter(start: 0, end: 1.5, title: "Tone 440 Hz"),
             FFmpegTestStream.chapter(start: 1.5, title: "Tone 880 Hz (café)"),
             FFmpegTestStream.pcm16([1, -2, 3]), FFmpegTestStream.pcm16([-32_768, 32_767]),
-            FFmpegTestStream.end(frames: 5, refusedPackets: 2, refusedFrames: 1, soundEnd: 1_125_000, pictureEnd: 3_500_000)
+            FFmpegTestStream.end(frames: 5, refusedPackets: 2, refusedFrames: 1, soundEnd: 1_125_000, pictureEnd: 3_500_000, filledGaps: 3)
         )
     }
 
@@ -76,6 +76,7 @@ final class FFmpegHelperStreamTests: XCTestCase {
         XCTAssertEqual(stream.framesRead, 5)
         XCTAssertEqual([stream.refusedPackets, stream.refusedFrames], [2, 1])
         XCTAssertEqual([stream.soundEnd, stream.pictureEnd], [1.125, 3.5])
+        XCTAssertEqual(stream.filledGaps, 3)
     }
 
     /// The records are the same whatever pieces the bytes come in: one byte
@@ -165,8 +166,10 @@ final class FFmpegHelperStreamTests: XCTestCase {
     /// sources fails by name, never by misreading.
     func testAStreamOfAnotherVersionIsRefused() async {
         let rest = FFmpegTestStream.info(FFmpegTestStream.wmaInfo) + FFmpegTestStream.end(frames: 0)
-        let wrongVersion = await failure(of: FFmpegTestStream.head(version: 1) + rest)
-        XCTAssertEqual(wrongVersion, .otherProtocol)
+        for version in [UInt32(1), 2] {
+            let wrongVersion = await failure(of: FFmpegTestStream.head(version: version) + rest)
+            XCTAssertEqual(wrongVersion, .otherProtocol)
+        }
         let noHead = await failure(of: rest)
         XCTAssertEqual(noHead, .otherProtocol)
     }
@@ -196,6 +199,7 @@ final class FFmpegHelperStreamTests: XCTestCase {
             )),
             ("an END that counts wrong", joinedBytes(head, info, FFmpegTestStream.pcm32([0, 0]), FFmpegTestStream.end(frames: 3))),
             ("an END without packet times", joinedBytes(head, info, FFmpegTestStream.record("END ", [UInt8](repeating: 0, count: 16)))),
+            ("an END without the gap count", joinedBytes(head, info, FFmpegTestStream.record("END ", [UInt8](repeating: 0, count: 32)))),
             ("a tag with no end to its key", joinedBytes(
                 head, info, FFmpegTestStream.record("TAG ", Array("title".utf8)), FFmpegTestStream.end(frames: 0)
             )),

@@ -213,6 +213,7 @@ Not yet checked:
 
 - A file whose sound is partly refused by the decoder imports, with the damaged stretch kept as silence, and the import says so: "Part of “Lecture.wma” could not be decoded and is kept as silence.".
   For several files it says "Part of 2 files, “a.wma” and “b.wma”, could not be decoded and is kept as silence."
+  In a Windows Media recording, TextMouth also keeps a pause as silence and gives that warning when the recording's times and the sound both show a gap longer than 0.2 seconds.
   Damage inside a piece that the decoder took leaves no silence, and it then says "Part of “Lecture.wma” could not be decoded."
   It says so, too, when the converted recording it accepts is more than 0.2 seconds short of the stated length of the sound.
   When it gives that warning, TextMouth keeps [the original](adding-books.md#the-original-file-after-an-import) where it is the only copy of that sound.
