@@ -312,7 +312,7 @@ struct LibraryCopyReader: Sendable {
     /// Asks the sync service for the file at `url` and waits `seconds` for it. Returns why it did not arrive, or nil once it has.
     ///
     /// The fetch runs on a thread of its own at the waiting thread's quality
-    /// of service (`OffMainWork.runDetached`), as each `SyncFolderIO` call
+    /// of service (`OffMainWork.detachedQueue`), as each `SyncFolderIO` call
     /// has since B54 (B39). On GCD's shared utility pool, where it ran
     /// before, a busy process started it late, so a file not yet asked for
     /// could be listed as not arrived, and the waiter (the comparison's own
@@ -330,7 +330,7 @@ struct LibraryCopyReader: Sendable {
         let done = DispatchSemaphore(value: 0)
         let fetch = self.fetch
         let fetchGuard = self.fetchGuard
-        OffMainWork.runDetached {
+        OffMainWork.detachedQueue().async {
             do {
                 try fetch(url)
             } catch {

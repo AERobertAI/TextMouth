@@ -33,10 +33,7 @@ enum SyncFolderIO {
     /// calling task's QoS and awaits it, so a stuck iCloud Drive call holds neither an actor nor a cooperative
     /// thread for the limit it may take (R2).
     static func awaitDetached<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
-        let qos = OffMainWork.callerQoS()
-        return try await withCheckedThrowingContinuation { continuation in
-            OffMainWork.runDetached(at: qos) { continuation.resume(with: Result { try work() }) }
-        }
+        try await OffMainWork.runThrowing(on: OffMainWork.detachedQueue(), work)
     }
 
     // MARK: Coordinated calls
@@ -115,7 +112,7 @@ enum SyncFolderIO {
         coordinate: @escaping @Sendable (NSFileCoordinator, NSErrorPointer, (URL) -> Void) -> Void
     ) throws -> T {
         let call = CoordinatedCall<T>()
-        OffMainWork.runDetached {
+        OffMainWork.detachedQueue().async {
             var failure: NSError?
             coordinate(call.coordinator, &failure) { accessed in
                 guard call.begin() else { return }

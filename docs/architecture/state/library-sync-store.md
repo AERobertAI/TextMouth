@@ -250,7 +250,7 @@ A [removal](library-sync.md#book-removal-receipts) with a later stamp wins even 
 The engine reaches the folder only through the `SyncFolderAccess` protocol (`withFolder`, `list`, `read`, `fetch`, `write`, `copyIn`, `uploadState`, `evictLocalCopy`, `sweepPartialFiles`).
 `SyncFolderIO` is the work both platforms share, so the two never differ:
 - a staged write: the file is made whole under a hidden `.partial-<uuid>` name and moved in, so a crash never leaves a half file under a final name, and `moveItem` never goes over a file;
-- reads and copies through `NSFileCoordinator`, each call on a serial queue of its own at its caller's QoS (`OffMainWork.runDetached`, `SyncFolderIO.awaitDetached`), so a call stuck on iCloud Drive holds neither the engine nor a cooperative thread (B39, B54);
+- reads and copies through `NSFileCoordinator`, each call on a serial queue of its own at its caller's QoS (`OffMainWork.detachedQueue`, `SyncFolderIO.awaitDetached`), so a call stuck on iCloud Drive holds neither the engine nor a cooperative thread (B39, B54);
 - Compare Libraries' fetches start the same way (`LibraryCopyReader`);
 - a call not begun at its limit (`coordinationLimit`, 30 seconds) is cancelled as `.folderBusy`, never `.notDownloaded`, and its body never runs once the caller has given up; a body already running gets one more limit (`CoordinatedCall`);
 - `waitUntilHere`: it asks iCloud Drive for one file once, answers `.offline` at once when the network is gone, and gives up as `.notDownloaded` after a limit counting only time with no bytes arriving, so a long file that is arriving is never cancelled;
