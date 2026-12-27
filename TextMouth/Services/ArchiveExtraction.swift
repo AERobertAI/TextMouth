@@ -294,8 +294,16 @@ enum ArchiveExtractor {
     private static func createEntryFolder(at url: URL) throws {
         do {
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        } catch where url.isExistingFile {
-            throw FileImportError.archiveNameTaken(url.lastPathComponent)
+        } catch {
+            // In "notes/part/one" the file in the way may be "notes".
+            // Stop at the first existing folder, preserving other errors.
+            guard url.path.utf8.count < Int(PATH_MAX) else { throw error }
+            var item = url
+            while item.pathComponents.count > 1, !item.isFolder {
+                if item.isExistingFile { throw FileImportError.archiveNameTaken(item.lastPathComponent) }
+                item = item.deletingLastPathComponent()
+            }
+            throw error
         }
     }
 

@@ -187,7 +187,13 @@ final class ArchiveBudgetTests: XCTestCase {
     /// A path in the next entry may need the first file as its folder.
     /// The listener needs the conflicting name, not the name inside it.
     func testAnEntryNeedsAnExistingFileAsItsFolder() throws {
-        let entries = [("notes", Data([1])), ("notes/page.txt", Data([2]))]
+        try checkFolderCollision(at: "notes/page.txt")
+        try checkFolderCollision(at: "notes/section/one/page.txt")
+    }
+
+    /// An intervening folder must not hide the file in the way.
+    private func checkFolderCollision(at path: String) throws {
+        let entries = [("notes", Data([1])), (path, Data([2]))]
         let zip = try makeTemporaryZip(prefix: "ArchiveFolder", orderedEntries: entries.map { TestZIPEntry($0.0, $0.1) })
         defer { try? FileManager.default.removeItem(at: zip) }
         let bytes = RAR5Builder.archive(entries.map { RAR5Builder.file($0.0, data: Array($0.1)) })
@@ -197,7 +203,7 @@ final class ArchiveBudgetTests: XCTestCase {
         func check(_ kind: String, extract: (URL, ArchiveBudget) throws -> Void) throws {
             let destination = folder.appendingPathComponent(kind, isDirectory: true)
             XCTAssertThrowsError(try extract(destination, ArchiveBudget(limits: Self.limits())), kind) {
-                XCTAssertEqual(($0 as? FileImportError)?.errorDescription, "Two items in the archive have the same name, “notes”.", kind)
+                XCTAssertEqual(($0 as? FileImportError)?.errorDescription, "Two items in the archive have the same name, “notes”.", "\(kind) \(path)")
             }
             XCTAssertEqual(try Data(contentsOf: destination.appendingPathComponent("notes")), Data([1]), kind)
         }
