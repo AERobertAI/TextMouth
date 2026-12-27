@@ -149,13 +149,6 @@ package struct LZMADecoder {
 
     // MARK: The dictionary
 
-    /// Makes room for bytes up to index `end` of the dictionary.
-    private mutating func grow(to end: Int) {
-        // A zeroed array is made in one stroke, and appended in another;
-        // `repeatElement` is appended a byte at a time.
-        if window.count < end { window += [UInt8](repeating: 0, count: end - window.count) }
-    }
-
     /// Counts `count` bytes written at `position`.
     private mutating func wrote(_ count: Int) {
         position += count
@@ -177,7 +170,7 @@ package struct LZMADecoder {
         let count = min(limit, windowSize - position)
         let bytes = try input.read(count)
         let start = position
-        grow(to: start + count)
+        ArchiveWindowGrowth.hold(start + count, in: &window, size: windowSize)
         window.replaceSubrange(start..<(start + count), with: bytes)
         wrote(count)
         if position == windowSize { position = 0 }
@@ -333,7 +326,7 @@ package struct LZMADecoder {
     package mutating func decode(upTo limit: Int, from input: inout SevenZipByteReader) throws -> [UInt8] {
         let start = position
         let end = min(position + max(limit, 0), windowSize)
-        grow(to: end)
+        ArchiveWindowGrowth.hold(end, in: &window, size: windowSize)
         if pendingLength > 0 { copyMatch(length: pendingLength, end: end) }
         while position < end, !reachedEndMarker {
             let positionState = total & positionMask
