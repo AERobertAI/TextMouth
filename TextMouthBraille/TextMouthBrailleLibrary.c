@@ -7422,8 +7422,8 @@ put_american_sign(const widechar *print, int i, int end, int *capitals, cell_lis
 
 /*
  * Writes a file or expression like ".cat" or "=it", whose first cells
- * liblouis also gives to italic "cat" or "kit". Keep the whole name in
- * computer braille (EBAE Appendix C §3), leaving literary marks outside
+ * liblouis also gives to italic "cat" or "kit". Keep the whole ASCII name
+ * in computer braille (EBAE Appendix C §3), leaving literary marks outside
  * (§3j). Returns its end, or i if there is no such word.
  */
 static int
@@ -7483,6 +7483,14 @@ mend_addresses(int rules, const widechar *print, int count, translation *t) {
 		if (rules == RULES_AMERICAN && t->chars[k] == CELL_46) last = put_literal_word(print, first, count, &out);
 		if (last > first) {
 			while (k < t->length && t->input_pos[k] < last) k++;
+			/* CBC §2.1 has no accented alphabet. Mark a single letter
+			   left in literary braille (EBAE II §12a(2)). Without the
+			   letter sign the ç of ".aç" reads as cents, ý as yen. */
+			if (k < t->length && t->chars[k] == CELL_4 && last < count && is_print_letter(print[last]) &&
+					(last + 1 == count || !is_print_letter(print[last + 1]))) {
+				out.at = last;
+				put_cell(&out, CELL_56);
+			}
 			/* liblouis can join ".a" to a word sign, or ".to" to any
 			   word or number. Restore the missing blank (§3h), except
 			   beside a dash, which has its own spacing rules. */

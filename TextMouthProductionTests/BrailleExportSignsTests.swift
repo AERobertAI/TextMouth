@@ -920,6 +920,18 @@ final class BrailleExportSignsTests: XCTestCase {
         }
     }
 
+    /// The last letter of these names needs the literary accent sign.
+    /// Alone it would read as a currency sign. Keep the real ones too.
+    func testAnAccentedEndingOutsideComputerBrailleStaysALetter() throws {
+        for table in [contracted, uncontracted] {
+            try assertWrites([
+                (".aç", "_+.A_:;@C"), ("=itemç", "_+=ITEM_:;@C"), (".aý", "_+.A_:;@Y"),
+                ("(.aFç)", "7_+.A_F_:;@C7"), (".a.cà", "_+.A.C_:;@A"), (".aça", "_+.A_:@CA"),
+                (".a1ç", "_+.A1_:;@C"), (".a¢", "_+.A_:@C"), ("=a¥", "_+=A_:@Y"),
+            ], table)
+        }
+    }
+
     /// Unlike the contractions for "to", "by" and "into", a literal
     /// file ending stands apart from the word or number after it
     /// (EBAE Appendix C §3h). A mid-sentence dash still touches it.
