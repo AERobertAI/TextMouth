@@ -247,8 +247,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   See Web address and Reading in [Book Settings](book-information.md#web-address-and-reading).
 - An address a book was already added from is fetched again, and the import asks what it asks of a duplicate file: Replace Existing, Keep Both, or neither.
   A web page you replace the book with is read as that book is.
-- On the Mac, a web address dragged onto the Library window, or pasted into it with Edit, Paste, opens the sheet with the address filled in.
-  Press Add as usual.
+- On the Mac, a web address dragged onto the Library window, or pasted into it with Edit, Paste, opens the sheet with the address filled in, ready for Add.
 - A site that blocks apps answers with a refusal that says so, and one that gets too many requests says when to try again.
   A site on the internet that sends TextMouth to an address on your own network is not followed.
 - A ZIP or other archive of several books imports each book for itself.
