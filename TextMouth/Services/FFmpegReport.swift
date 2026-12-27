@@ -290,13 +290,16 @@ struct FFmpegReport: Equatable, Sendable {
     }
 
     /// The chapters as a conversion keeps them (`ImportAudioConverter.keepChapters`):
-    /// each start that is a finite number from zero on, in order, titled by
-    /// its own title.
+    /// each audible chapter in time order, titled by its own title.
     var chapterMarks: [NeroChapterReader.Chapter] {
         let delay = matroskaDelay
-        return chapters
-            .filter { $0.start.isFinite && $0.start >= 0 }
+        let ordered = chapters
+            .filter { $0.start.isFinite && $0.start >= 0 && (delay == 0 || ($0.end ?? .infinity) > delay) }
             .sorted { $0.start < $1.start }
+        // Several marks can precede the first sample, even without end
+        // times. Only the chapter in progress there should move to zero.
+        let firstSoundChapter = ordered.last { $0.start <= delay }?.start ?? 0
+        return ordered.drop(while: { $0.start < firstSoundChapter })
             .map { NeroChapterReader.Chapter(title: $0.title, start: max(0, $0.start - delay)) }
     }
 }

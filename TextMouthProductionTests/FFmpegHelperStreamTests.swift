@@ -286,6 +286,31 @@ final class FFmpegHelperStreamTests: XCTestCase {
         XCTAssertEqual(try report([], changing: ["format": "avi"]).duration, 6)
     }
 
+    /// The chapter writer keeps the first mark at a repeated time.
+    /// Titles from before the sound must not displace the one in progress.
+    func testLateMatroskaSoundKeepsTheFirstAudibleChapterTitle() throws {
+        let info = ["codec": "flac", "sample_rate": "22050", "channels": "1", "format": "matroska,webm",
+                    "start_time": "2", "format_duration": "6"]
+        for first in [1.5, 2.0] {
+            let chapters = [
+                FFmpegReport.Chapter(start: 0, end: 1, title: "Film title"),
+                FFmpegReport.Chapter(start: 1, end: nil, title: "Credits"),
+                FFmpegReport.Chapter(start: 4, end: 6, title: "Second part"),
+                FFmpegReport.Chapter(start: first, end: 4, title: "First words"),
+            ]
+            let report = try XCTUnwrap(FFmpegReport(info: info, fileTags: [], streamTags: [], chapters: chapters))
+            let placed = FileChapterReaders.placedChapters(report.chapterMarks, lasting: 4, leadingTitle: "Book")
+            XCTAssertEqual(placed.map(\.title), ["First words", "Second part"], "First at \(first)")
+            XCTAssertEqual(placed.map(\.startTime), [0, 2], "First at \(first)")
+        }
+        // A title that ends before the sound leaves the opening untitled.
+        let ended = [FFmpegReport.Chapter(start: 0, end: 2, title: "Film title"),
+                     FFmpegReport.Chapter(start: 4, end: 6, title: "Second part")]
+        let report = try XCTUnwrap(FFmpegReport(info: info, fileTags: [], streamTags: [], chapters: ended))
+        let placed = FileChapterReaders.placedChapters(report.chapterMarks, lasting: 4, leadingTitle: "Book")
+        XCTAssertEqual(placed.map(\.title), ["Book", "Second part"])
+    }
+
     /// Numbers a header can lie about are believed only when plausible: no
     /// rate above 768 kHz or of nothing, no channels past 64 or none, no
     /// length past a year or of nothing, no bit rate past 100 Mbit/s.

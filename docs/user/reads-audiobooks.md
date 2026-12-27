@@ -219,6 +219,7 @@ Not yet checked:
   An estimate from the file's size gives no such warning.
   In a film that gives only the length of the picture, TextMouth checks the recording against the sound alone if the picture continues to the end.
   When a Matroska recording starts late, its book and its chapter times start with the sound.
+  The first heading keeps the title of the chapter playing when the sound begins.
 - A file with a piece of sound too large for TextMouth to decode, as no good file has, is refused with "TextMouth can't convert “NAME”: part of its sound is in one piece too large to decode."
 - For a file with no length the converter can use, it allows up to 50 times the file's size, or 64 MB if that is more.
   Before it starts, it checks for that much free space and 512 MB more.
