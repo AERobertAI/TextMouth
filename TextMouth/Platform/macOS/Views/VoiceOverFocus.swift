@@ -977,9 +977,14 @@ final class VoiceOverLanding: NSObject {
     /// closed the panel (`final-panels`, `final-buttons`). Asked before that, at once, it came back into the text in 34 of 34, and
     /// began nothing else on the way. Asked once it had landed there, it came back in 33 of 33, later, and had begun the window's title
     /// in 22 (`final-plain`).
+    ///
+    /// Never put this off to a later turn. The call can come from the middle of VoiceOver's own press of the panel's Jump or Cancel, and SwiftUI
+    /// takes the panel away before that press ends: asked then, VoiceOver came back in 12 of 12; asked a turn later, when the button it was on had
+    /// gone, it went to the window's title in 24 of 24 (`final-pressed`). SwiftUI answers a press with no when it is asked for its elements in the
+    /// middle of it, though the button has worked (macOS 27). VoiceOver makes nothing of that: no second press, no click, no word.
     func comeBack(from panel: String, into identifier: String, in window: NSWindow) {
         guard isInside(panel, in: window) || isInside(identifier, in: window) else { return }
-        beginAfterThePress(in: window, inside: identifier) { window in
+        begin(in: window, immediately: true, inside: identifier) { window in
             window.contentView.flatMap { Self.element(marked: identifier, under: $0, depth: 0) }
         }
     }
@@ -988,15 +993,8 @@ final class VoiceOverLanding: NSObject {
     /// left the window since is not asked for.
     func comeBack(from panel: String, to element: AnyObject, in window: NSWindow) {
         guard isInside(panel, in: window) || self.element(in: window) === element else { return }
-        beginAfterThePress(in: window) { [weak element] window in element.flatMap { Self.window(of: $0) === window ? $0 : nil } }
-    }
-
-    /// Begins such a way back a turn later. The call can come from the middle of VoiceOver's own press of the panel's Jump or Cancel, and SwiftUI answers
-    /// such a press with no, as if nothing had been pressed, when it is asked for its elements meanwhile (macOS 27).
-    private func beginAfterThePress(in window: NSWindow, inside: String? = nil, target: @escaping @MainActor (NSWindow) -> Any?) {
-        DispatchQueue.main.async { [weak self, weak window] in
-            guard let self, let window else { return }
-            self.begin(in: window, immediately: true, inside: inside, target: target)
+        begin(in: window, immediately: true) { [weak element] window in
+            element.flatMap { Self.window(of: $0) === window ? $0 : nil }
         }
     }
 

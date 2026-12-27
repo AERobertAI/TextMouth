@@ -776,7 +776,7 @@ final class GoToPageTests: XCTestCase {
         for button in [JumpInputValidator.jumpTitle, JumpInputValidator.cancelTitle] {
             for isInText in [true, false] {
                 let what = "\(button), asked for from inside the text: \(isInText)"
-                // Who is asked is read after the press: SwiftUI answers a press with no when it is asked for an element in the middle of it, as `comeBack` knows.
+                // Who is asked is read after the press, which would be answered with no for a question to SwiftUI's button in the middle of it.
                 var asked: [AnyObject] = []
                 VoiceOverLanding.mover = { target, _ in asked.append(target as AnyObject) }
                 let reader = makePagedReader(pages: [0, 100].map { PageBreak(label: "\($0)", chapterIndex: 0, characterOffset: $0) })
@@ -803,9 +803,11 @@ final class GoToPageTests: XCTestCase {
                     VoiceOverLanding.shared.voiceOverLanded(on: isInText ? text : percent)
                     reader.requestGoToPage()
                     XCTAssertTrue(waitUntil(timeout: 5) { isOpen(in: view) }, "no panel: \(what)")
-                    try pressButton(named: button, in: view)
+                    // Bringing VoiceOver back asks for its element in the middle of the press.
+                    try pressButton(named: button, in: view, saysYes: false)
+                    // A turn later VoiceOver has lost the button it was on, and goes to the window's title.
+                    XCTAssertFalse(asked.isEmpty, "asked too late: \(what)")
                     XCTAssertTrue(waitUntil(timeout: 5) { !isOpen(in: view) }, "the panel is still open: \(what)")
-                    XCTAssertTrue(waitUntil(timeout: 5) { !asked.isEmpty }, "VoiceOver wasn't asked: \(what)")
                     // On a slow Mac it is asked twice before it can follow here.
                     let names = asked.map { $0 === percent ? "the button" : $0.accessibilityIdentifier?() ?? "no identifier" }
                     XCTAssertEqual(Set(names), [isInText ? ReaderTextArea.accessibilityID : "the button"], what)
@@ -860,10 +862,10 @@ final class GoToPageTests: XCTestCase {
                 XCTAssertTrue(waitUntil(timeout: 5) { field() != nil }, "no panel: \(hint)")
                 VoiceOverLanding.shared.voiceOverLanded(on: try XCTUnwrap(field()))
                 if let next { VoiceOverLanding.shared.voiceOverLanded(on: next) }
-                try pressButton(named: closing, in: view)
+                try pressButton(named: closing, in: view, saysYes: false)
+                // In the middle of the press: a turn later VoiceOver has lost the button it was on (`comeBack`).
+                XCTAssertTrue(next != nil || !asked.isEmpty, "asked too late, or not at all: \(closing), \(hint)")
                 XCTAssertTrue(waitUntil(timeout: 5) { field() == nil }, "\(closing) left the panel open")
-                // It is asked a turn after the press (`beginAfterThePress`).
-                waitForMainQueueTurn()
                 // On a slow Mac it is asked twice before it can follow here.
                 let isBroughtBack = asked.isEmpty ? nil : asked.allSatisfy { $0 === start }
                 VoiceOverLanding.shared.voiceOverLanded(on: next ?? start)

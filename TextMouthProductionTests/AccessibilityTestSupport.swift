@@ -205,11 +205,18 @@ extension XCTestCase {
     /// click's (`NSButton.performClick`): a field that the press draws loses
     /// the keyboard it asks for in `onAppear`, `task` or `onChange`, which a
     /// click never showed (B251).
+    ///
+    /// A button whose action looks for one of SwiftUI's elements, as to bring
+    /// VoiceOver there, works and is answered with no (macOS 27): `saysYes` is
+    /// false for it, and the test tells by what follows that it has worked.
     @MainActor
-    func pressButton(named name: String, in hostingView: NSView, file: StaticString = #filePath, line: UInt = #line) throws {
+    func pressButton(
+        named name: String, in hostingView: NSView, saysYes: Bool = true, file: StaticString = #filePath, line: UInt = #line
+    ) throws {
         let named = accessibilityElements(labelled: name, in: hostingView).first { $0.accessibilityRole() == .button }
         let button = try XCTUnwrap(named, "No button is called \(name)", file: file, line: line)
-        XCTAssertTrue(button.accessibilityPerformPress(), "\(name) can't be pressed", file: file, line: line)
+        let answer = button.accessibilityPerformPress()
+        if saysYes { XCTAssertTrue(answer, "\(name) can't be pressed", file: file, line: line) }
     }
 
     /// Offer `key` to the window hosting `hostingView` as a key equivalent,
