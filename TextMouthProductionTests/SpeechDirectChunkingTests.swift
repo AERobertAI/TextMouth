@@ -134,12 +134,16 @@ final class SpeechDirectChunkingTests: XCTestCase {
     /// watchdog used to be cancelled and the keeper stopped on that thread.
     func testSpeechReleasedOffMainEndsItsWatchdogOnMain() async throws {
         let timers = ManualWatchdogTimers()
+        // A lookup of its own, which has answered: the shared one tells every speech service of a late voice, whichever test asked for it.
+        let lookup = VoiceLookup(deadline: 5) { _ in nil }
         let holder = autoreleasepool {
-            let (speech, _) = makeDirectSpeech(watchdogTimers: timers)
+            let (speech, _) = makeDirectSpeech(watchdogTimers: timers, lookup: lookup)
             speech.speak(Self.longText)
             return OSAllocatedUnfairLock<SpeechService?>(initialState: speech)
         }
         let timer = try XCTUnwrap(timers.running.first)
+        // What the start has left on the main queue holds speech while it runs, and would be its last holder.
+        await waitForMainQueueTurnAsync()
         let releasedOffMain = await OffMainWork.run {
             holder.withLock { value in
                 // A strong capture here would move the final release.
