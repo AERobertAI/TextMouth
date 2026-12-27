@@ -1190,7 +1190,8 @@ extension SyncMergePropertyTests {
         let chapter = Chapter(text: String(repeating: " ", count: 2_000))
         let index = BookContentIndex.build(fromChapters: [chapter], format: .audio)
         let converted = try NarratedPlaces.moved(
-            placesOf: read, to: { .init(bookHash: recording.md5Hash, recording: index, words: nil) }, oldText: nil, oldIndex: nil
+            placesOf: read, to: { .init(edition: .init(book: recording.md5Hash, index: index), words: nil) },
+            oldText: nil, oldIndex: nil
         )
         recording.readingPosition = converted.places.position
         recording.bookmarks = converted.places.bookmarks

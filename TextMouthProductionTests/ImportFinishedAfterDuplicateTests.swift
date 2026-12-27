@@ -515,6 +515,91 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertEqual(model.duplicateMatch(for: first.withID(UUID()))?.id, exact.id)
     }
 
+    /// Two imports of one archive stay one book on each device until a
+    /// track changes. The very first backup after that save must let the
+    /// unedited device see the other book too, without a second edit (FU126).
+    func testBothDevicesSeeAnEditedCopyOfTheSameArchive() async throws {
+        let track = ToneWriting.wave([.silence(3)], sampleRate: 8_000)
+        let archive = try makeTemporaryZip(prefix: "Minutes", entries: ["a.wav": track, "b.wav": track])
+        defer { try? FileManager.default.removeItem(at: archive) }
+        let first = try FileImportService.importAudioZip(from: archive, toFolder: folderPath)
+        model.library = Library(books: [first])
+        let other = first.withID(UUID())
+        // What one merge offers on the receiving device, from the exact
+        // content value that the backup makes from the row.
+        func offered(_ book: Book, to local: Book) -> [Book] {
+            let content = SyncContent(manifest: "copy", of: book)
+            let entries = [
+                SyncTestFixtures.entry(.book(book.id, .presence), .bool(true), wall: 1),
+                SyncTestFixtures.entry(.book(book.id, .content), SyncValueCoding.json(content), wall: 2)
+            ]
+            return SyncMerge.apply(SyncTestFixtures.registers(entries), to: Library(books: [local]), voices: nil)
+                .booksToAdd.map(\.book)
+        }
+        XCTAssertTrue(offered(first, to: other).isEmpty)
+        let editor = try await AudioEditSession.open(bookID: first.id, audioFile: "audio/a.wav", in: model)
+        defer { editor.close() }
+        try await editor.setPolicyOverride(.keep)
+        try await editor.perform(.trimEnd(at: 2))
+        let edited = try await editor.save().book
+        XCTAssertNotEqual(edited.md5Hash, first.md5Hash)
+        XCTAssertEqual(edited.audioImportHash, first.md5Hash)
+        let new = try XCTUnwrap(offered(edited, to: other).first)
+        XCTAssertEqual(new.id, first.id)
+        XCTAssertEqual(new.audioImportHash, first.md5Hash)
+        XCTAssertEqual(offered(other, to: edited).map(\.id), [other.id])
+        XCTAssertTrue(offered(edited, to: edited.withID(UUID())).isEmpty)
+        XCTAssertEqual(model.duplicateMatch(for: other)?.id, first.id)
+
+        // A full undo must not turn the identical archive into two books.
+        _ = try await editor.undo()
+        let restored = try await editor.save().book
+        XCTAssertEqual(restored.md5Hash, first.md5Hash)
+        XCTAssertTrue(offered(restored, to: other).isEmpty)
+    }
+
+    /// A save must not read unrelated files after writing the new track.
+    /// A cover without permission used to leave an unfinished save here.
+    /// Each track contributes once, until its own last edit is undone.
+    func testAClosedCoverDoesNotStopASaveOrChangeWhichTracksCount() async throws {
+        let folder = try makeSandboxDirectory("Unrelated cover")
+        for name in ["a.wav", "b.wav"] {
+            try ToneWriting.writeWAVE([.silence(3)], to: folder.appendingPathComponent(name), sampleRate: 8_000)
+        }
+        let initial = try FileImportService.importAudioFolderWithReport(from: folder, toFolder: folderPath).book
+        model.library = Library(books: [initial])
+        let cover = initial.bookFileURL.appendingPathComponent("jacket.jpg")
+        try Data("cover".utf8).write(to: cover)
+        let files = FileManager.default
+        try files.setAttributes([.posixPermissions: 0], ofItemAtPath: cover.path)
+        defer { try? files.setAttributes([.posixPermissions: 0o644], ofItemAtPath: cover.path) }
+
+        // Open only one track at a time, as the listener does.
+        func save(_ track: String, undo: Bool = false) async throws -> Book {
+            let editor = try await AudioEditSession.open(bookID: initial.id, audioFile: "audio/" + track, in: model)
+            defer { editor.close() }
+            try await editor.setPolicyOverride(.keep)
+            if undo { _ = try await editor.undo() }
+            else { try await editor.perform(.trimEnd(at: 2)) }
+            return try await editor.save().book
+        }
+        let one = try await save("a.wav")
+        XCTAssertNotEqual(one.md5Hash, initial.md5Hash)
+        let two = try await save("b.wav")
+        XCTAssertNotEqual(two.md5Hash, one.md5Hash)
+        let back = try await save("b.wav", undo: true)
+        XCTAssertEqual(back.md5Hash, one.md5Hash)
+
+        // A device receiving an identical edit leaves it out. B269 must
+        // not then mistake this row for a pre-0.6.16 archive and split it.
+        try files.setAttributes([.posixPermissions: 0o644], ofItemAtPath: cover.path)
+        model.lookAtFiles(withChecksums: [back.md5Hash])
+        await model.checksumLook?.value
+        XCTAssertEqual(model.bookByID(back.id)?.md5Hash, one.md5Hash)
+        let restored = try await save("a.wav", undo: true)
+        XCTAssertEqual(restored.md5Hash, initial.md5Hash)
+    }
+
     // MARK: - A Duplicate Kept
 
     /// Add Anyway (Keep Both) says the import finished once, after the copy
@@ -928,6 +1013,13 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         let local = try await listen(in: edited, at: 12)
         XCTAssertEqual(local.file.render, try FileDigest.sha256(of: edited.bookFileURL.appendingPathComponent("a.wav")))
         let version = try backup.back(up: edited.tmbDirectory, bookID: edited.id)
+        // A corrected local row is evidence only for the backed-up edit.
+        // The previous version's pointer still names the uncut sound.
+        let legacy = SyncContent(manifest: version.manifestName, of: original)
+        XCTAssertFalse(StoreBackup.needsAudioCorrection(legacy, of: edited, held: legacy.manifest, storeID: backup.storeID))
+        try backup.markUploaded(package: edited.tmbDirectory, bookID: edited.id, result: version)
+        XCTAssertTrue(StoreBackup.needsAudioCorrection(legacy, of: edited, held: legacy.manifest, storeID: backup.storeID))
+        XCTAssertFalse(StoreBackup.needsAudioCorrection(legacy, of: edited, held: first.manifestName, storeID: backup.storeID))
 
         // The other device still has the old track open. The download
         // waits for the close, just as SyncCenter.mayReplaceFiles requires.

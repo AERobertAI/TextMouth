@@ -343,6 +343,13 @@ final class SyncLibraryHostTests: XCTestCase {
         try await session.perform(.trimEnd(at: 1))
         _ = try await session.save()
         session.close()
+        XCTAssertNotEqual(model.bookByID(edited.id)?.md5Hash, edited.md5Hash)
+        // An editor before 0.6.16 left the archive's checksum. Recreate
+        // that old row to check the repair at sync independently of FU126.
+        model.updateBook(id: edited.id) { row in
+            row.md5Hash = edited.md5Hash
+            row.audioImportHash = nil
+        }
         XCTAssertEqual(model.library.books.map(\.md5Hash), mine.map(\.md5Hash), "the edit leaves the archive's checksum")
 
         // The other device has a book with each of the five checksums.
@@ -361,6 +368,7 @@ final class SyncLibraryHostTests: XCTestCase {
         XCTAssertEqual(first, [])
         let look = try XCTUnwrap(model.checksumLook)
         XCTAssertNotEqual(model.bookByID(edited.id)?.md5Hash, edited.md5Hash)
+        XCTAssertEqual(model.bookByID(edited.id)?.audioImportHash, edited.md5Hash)
         XCTAssertEqual(model.bookByID(replaced.id)?.md5Hash, try FileImportService.md5Hash(of: replaced.bookFileURL))
         for book in [untouched, same, away] { XCTAssertEqual(model.bookByID(book.id)?.md5Hash, book.md5Hash, book.title) }
 

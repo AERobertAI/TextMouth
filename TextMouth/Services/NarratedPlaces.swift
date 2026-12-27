@@ -18,9 +18,9 @@ enum NarratedPlaces {
     /// What a recording reads, and when.
     struct Narration {
         /// Which recording these times describe, including a narrated EPUB's sections.
-        let bookHash: String
+        let edition: AudioEditPlaces.Edition
         /// The recording's chapters, each as long as it plays.
-        let recording: BookContentIndex
+        var recording: BookContentIndex { edition.index }
         /// The words it reads, laid over those chapters as the reader shows them, each sentence with its time; nil for one
         /// that reads none, as of a picture book.
         let words: TranscriptTextBuilder.Text?
@@ -75,16 +75,23 @@ enum NarratedPlaces {
         guard let recording = (try? BookInfo.load(from: copy.tmbDirectory))?.contentIndex, !recording.chapters.isEmpty else {
             throw NotMoved()
         }
-        guard TranscriptStore.hasTranscript(of: copy) else {
-            return Narration(bookHash: copy.md5Hash, recording: recording, words: nil)
+        // A track may already have edits of its own. Give the new time
+        // that render so a later merge won't count those edits again.
+        let edition: AudioEditPlaces.Edition
+        if recording.audioLayout == .multiFile {
+            guard let current = AudioEditHistoryStore.edition(of: copy, index: recording) else { throw NotMoved() }
+            edition = current.forSaving
+        } else {
+            edition = .init(book: copy.md5Hash, index: recording)
         }
+        guard TranscriptStore.hasTranscript(of: copy) else { return Narration(edition: edition, words: nil) }
         guard case .found(let transcript) = TranscriptStore.read(from: copy.tmbDirectory),
               let words = TranscriptTextBuilder.text(
                   of: TranscriptTextBuilder.chapters(of: transcript, over: recording, bookFileName: copy.bookFileURL.lastPathComponent),
                   bookTitle: copy.title,
                   bookAuthor: copy.author
               ) else { throw NotMoved() }
-        return Narration(bookHash: copy.md5Hash, recording: recording, words: words)
+        return Narration(edition: edition, words: words)
     }
 
     // MARK: Moving
@@ -125,7 +132,7 @@ enum NarratedPlaces {
             DiagnosticLog.event(.storage, found.counts.logLine(title: existing.title))
         }
 
-        let edition = AudioEditPlaces.Edition(book: narration.bookHash, index: narration.recording)
+        let edition = narration.edition
         // Keep the place as the listener saved it, even when the recording
         // omits those words and the time we found is only near them.
         func source(_ point: AudioEditPlaces.Place, _ anchor: TextAnchor?, global: Int? = nil) -> AudioEditPlaces.TextSource {

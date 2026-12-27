@@ -640,6 +640,23 @@ struct StoreBackup: Sendable {
         return isTurned(package, holding: pointer, isAudio: !rowIsAudio, source: source) ? .holdsAnotherVersion : .changed
     }
 
+    /// An older backup can have the archive's checksum even after the
+    /// duplicate check repaired the local row (B269). Only the device
+    /// that made this exact, unchanged backup can vouch for the edit.
+    static func needsAudioCorrection(_ content: SyncContent, of book: Book, held: String?, storeID: UUID) -> Bool {
+        guard book.format.isAudio, content.format.isAudio, content.audioImportHash == nil,
+              content.md5Hash != book.md5Hash, !content.md5Hash.isEmpty, !book.md5Hash.isEmpty,
+              held == content.manifest, let pointer = StoreFetch.pointer(in: book.tmbDirectory),
+              pointer.storeID == storeID, pointer.bookID == book.id, pointer.madeHere == true,
+              pointer.manifest == held, pointer.files.allSatisfy(\.onThisDevice),
+              BookFileReading.editedTracks(in: book)?.isEmpty == false else { return false }
+        // B269 used to keep only the corrected checksum. Confirm it from
+        // the actual tracks before associating it with the archive.
+        if let original = book.audioImportHash { return original == content.md5Hash }
+        guard case .read(let files) = try? BookFileReading.read(book) else { return false }
+        return files.checksum == book.md5Hash
+    }
+
     /// Whether the package at `package` holds the version `pointer` names, of the kind `isAudio` says, while the book's row
     /// is still of the other kind: TextMouth was stopped before the row said so (B250). Not so where the file that Replace
     /// Existing put there hasn't gone up. What was read from the files tells the kind, since a narrated EPUB can be either.

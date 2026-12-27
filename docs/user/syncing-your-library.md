@@ -407,4 +407,5 @@ After you go back to an older version, sync can drop the book from the Reading L
   If sync combines two folders, each device keeps its own listening choices for that folder.
 - Only iCloud Drive is used; Dropbox and Google Drive aren't.
 - Nothing is deleted from the TextMouth Sync folder, and books that are the same on two devices aren't folded together there.
-- So a book imported on both devices before they synced stays one book on each, but its place and bookmarks don't pass between them.
+- A book imported on both devices before they synced stays one book on each, but its place and bookmarks don't pass between them.
+  If you edit the sound in one copy and save it, both devices can then have the original and the edited copy.

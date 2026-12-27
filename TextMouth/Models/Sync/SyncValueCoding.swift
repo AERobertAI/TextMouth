@@ -154,9 +154,12 @@ extension SyncContent {
     /// repeating the companion. A replacement changes the audio checksum.
     static func read(_ value: JSONValue, checksums: JSONValue?) -> SyncContent? {
         guard var content = SyncValueCoding.decode(Self.self, from: value) else { return nil }
-        if content.format.isAudio, checksums?["md5Hash"]?.stringValue == content.md5Hash {
-            content.audioImportHash = checksums?["audioImportHash"]?.stringValue
-        }
+        guard content.format.isAudio, let original = checksums?["audioImportHash"]?.stringValue, !original.isEmpty,
+              let file = checksums?["md5Hash"]?.stringValue, !file.isEmpty else { return content }
+        // A repair to an older backup names that manifest alone. An
+        // ordinary pair is good while this is still the same recording.
+        if original == content.md5Hash, checksums?["manifest"]?.stringValue == content.manifest { content.md5Hash = file }
+        if file == content.md5Hash { content.audioImportHash = original }
         return content
     }
 }

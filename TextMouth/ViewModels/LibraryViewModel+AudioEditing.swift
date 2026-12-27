@@ -312,7 +312,8 @@ extension LibraryViewModel {
         let previousLayout: BookContentIndex?
         /// The book's file, or folder of tracks, as a full path now.
         let bookFilePath: String
-        /// The MD5 of a book of one file, now; nil for a book of several.
+        /// The edited file or set of tracks. Nil without a render or when
+        /// an earlier edit can no longer be identified.
         let hash: String?
     }
 
@@ -380,12 +381,18 @@ extension LibraryViewModel {
             readingPodcastChapters: readsPodcastChapters,
             leavingOut: replacedTrack.map { [$0] } ?? []
         )
+        // The two devices that imported the same archive must see the
+        // edited copy on the first sync, even if nobody edits it again.
+        let hash = try isOneFile ? FileImportService.md5Hash(of: bookURL) : BookFileReading.checksumOfTracks(in: analyzed, after: render)
+        if hash == nil {
+            DiagnosticLog.event(.storage, "AUDIO_EDITS_SAVED: could not identify all edited tracks, keeping the previous checksum")
+        }
         return RenderedBook(
             render: render,
             analysis: analysis.index,
             previousLayout: previousLayout,
             bookFilePath: bookURL.path,
-            hash: isOneFile ? try FileImportService.md5Hash(of: bookURL) : nil
+            hash: hash
         )
     }
 
@@ -498,7 +505,7 @@ extension LibraryViewModel {
             from: previous,
             to: current,
             noted: noted,
-            edition: .init(book: book.md5Hash, index: current, renders: renders)
+            edition: .init(book: track == nil ? book.md5Hash : book.audioTrackSourceHash, index: current, renders: renders)
         )
         library.books[row].bookmarks = moved.bookmarks
         library.books[row].readingPosition = moved.position
@@ -535,7 +542,8 @@ extension LibraryViewModel {
                 }
                 do {
                     try AudioEditHistoryStore.finishSave(
-                        of: render.audioFile, inPackage: package, bookFile: place.bookFile, bookHash: book.md5Hash
+                        of: render.audioFile, inPackage: package, bookFile: place.bookFile,
+                        bookHash: render.audioFile == book.fileInPackage ? book.md5Hash : book.audioTrackSourceHash
                     )
                 } catch {
                     let failure = error as NSError

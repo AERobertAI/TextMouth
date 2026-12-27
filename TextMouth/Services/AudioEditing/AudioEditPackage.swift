@@ -367,7 +367,7 @@ extension AudioEditHistoryStore {
         guard let move = save.move, let old = move.bookHash, !old.isEmpty, !bookHash.isEmpty else { return }
         let from: AudioEditPlaces.File, to: AudioEditPlaces.File
         if let track = AudioEditPlaces.Track.changed(from: save.before.path, to: save.after.path, in: bookFile) {
-            from = .init(book: old, track: track.before,
+            from = .init(book: bookHash, track: track.before,
                          render: save.before.renderedAt == nil ? nil : save.before.checksum)
             to = .init(book: bookHash, track: track.after, render: save.after.checksum)
         } else {
@@ -411,7 +411,8 @@ extension AudioEditHistoryStore {
                 }
             }
             guard let changes = try? routes(in: package) else { return nil }
-            return AudioEditPlaces.Edition(book: book.md5Hash, index: layout, changes: changes, renders: renders)
+            let hash = layout.audioLayout == .multiFile ? book.audioTrackSourceHash : book.md5Hash
+            return AudioEditPlaces.Edition(book: hash, index: layout, changes: changes, renders: renders)
         }
     }
 }

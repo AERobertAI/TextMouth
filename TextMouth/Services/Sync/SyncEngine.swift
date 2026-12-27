@@ -622,6 +622,21 @@ actor SyncEngine {
     /// Reserve the time of the scan before any copy can wait on the drive (B136).
     func beginBackup() -> SyncStamp { clock.next(at: now()) }
 
+    /// Identify an already uploaded edit without dating the old backup
+    /// anew. Neither a removal nor a competing backup may be undone by a
+    /// checksum repair. Recheck the winner after the disk scan (FU126).
+    func correctAudioChecksum(of book: Book, in old: SyncContent) throws {
+        let key = SyncKey.audioChecksums(book.id)
+        guard holdsWinningContent(old.manifest, of: book.id),
+              let entry = registers.entries[.book(book.id, .content)], entry.stamp.device == deviceID,
+              entry.value["md5Hash"]?.stringValue == old.md5Hash,
+              registers.entries[.book(book.id, .presence)]?.value != .null,
+              registers.entries[key].map({ $0.stamp >= entry.stamp }) != true else { return }
+        let value = JSONValue.object(["manifest": .string(old.manifest), "audioImportHash": .string(old.md5Hash),
+                                      "md5Hash": .string(book.md5Hash)])
+        try append([PendingChange(key: key, value: value, byHand: false, reserved: entry.stamp)], updatingBaseline: true)
+    }
+
     /// Records the next version of a book this device changed (B37), in place of `manifest`, the version
     /// the backup made it from. Returns false, recording nothing, when another device's version has arrived
     /// meanwhile: this device takes that one first, keeping its own changed files, and uploads the two

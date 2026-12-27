@@ -47,8 +47,9 @@ enum AudioEditPlaces {
         let offset: Int
     }
 
-    /// The checksum in the row names a single file. For a folder that checksum
-    /// stays the same through edits, so also name the track and its last render.
+    /// The checksum in the row names a single file. For a folder, use the
+    /// import's checksum with the track and its last render, since a save
+    /// in another track changes the folder checksum too.
     /// A track name is always relative. It is compared, never opened.
     struct File: Codable, Hashable, Sendable {
         let book: String

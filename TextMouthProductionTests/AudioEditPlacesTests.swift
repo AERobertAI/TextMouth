@@ -392,11 +392,13 @@ final class AudioEditPlacesTests: XCTestCase {
         let book = try XCTUnwrap(library.bookByID(fixture.book.id))
         XCTAssertEqual(book.bookmarks.map(\.chapterIndex), [0, 1])
         XCTAssertEqual(offsets(of: book), [30, 20])
-        // Editing a track leaves the folder checksum alone. Its own
-        // render must distinguish a new bookmark from an old one.
+        // Editing a track changes the folder checksum. A mark must still
+        // find the very same track by the original import and its render.
         let edition = try XCTUnwrap(AudioEditHistoryStore.edition(of: book))
         let now = try XCTUnwrap(book.bookmarks.last?.audioPlace)
-        let old = AudioEditPlaces.Mark(file: .init(book: book.md5Hash, track: "b.wav"), at: .init(chapter: 1, offset: 30))
+        let old = AudioEditPlaces.Mark(file: .init(book: fixture.book.md5Hash, track: "b.wav"), at: .init(chapter: 1, offset: 30))
+        XCTAssertNotEqual(book.md5Hash, fixture.book.md5Hash)
+        XCTAssertEqual(now.file.book, fixture.book.md5Hash)
         XCTAssertNotNil(now.file.render)
         XCTAssertEqual(edition.moved(old), now)
         XCTAssertEqual(edition.moved(now), now)

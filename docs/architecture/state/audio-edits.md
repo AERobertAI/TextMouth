@@ -71,7 +71,7 @@ From the list to sound: previewing, saving, and exporting edited audio.
   The edits are rendered into a hidden file beside the book's file, in its own format where TextMouth can write it (AudioRenderFormat.inPlace), and read back and checked for length.
   Once its bytes are on the disk it is put in the file's place in one step, or under a new name, the old file then deleted only once the book's record names the new one (LibraryPersistenceService.writePendingBookInfoNow).
   Under the lock again, the list notes what the file holds.
-  The book's audio is then analyzed afresh (BookContentAnalysisService.analyzeAudio), and its row, record, and index saved.
+  The book's audio is analyzed afresh (BookContentAnalysisService.analyzeAudio), and its row, record, and index saved with the [new checksum](imports-duplicates.md) of the file or folder.
   Its bookmarks and saved reading position follow the sound (AudioEditPlaces.follow).
   The session keeps the route from the file as last saved to the audio edited now (AudioEditSession.savedFileRoute, an AudioEditorTimeMap.Route: each edit, undo, and redo a crossing with the audio's lengths around it, an undo of the newest crossing taking it back).
   It works the route out from the list as it opens, and knows none when the file holds edits the list no longer has.

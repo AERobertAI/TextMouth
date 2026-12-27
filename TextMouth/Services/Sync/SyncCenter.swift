@@ -1450,6 +1450,11 @@ struct SyncCenterEnvironment {
                         rowIsAudio: row.changesKind ? row.book.format.isAudio : nil
                     ) {
                     case .unchanged:
+                        if let content = contents[row.bookID],
+                           StoreBackup.needsAudioCorrection(content, of: row.book, held: row.held, storeID: storeID) {
+                            // A failed write leaves the next scan the same mismatch.
+                            try? await engine.correctAudioChecksum(of: row.book, in: content)
+                        }
                         continue
                     case .namesAnotherBook(let former):
                         guard await self.mayTakeOver(row.bookID, from: former) else { continue }

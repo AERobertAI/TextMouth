@@ -278,6 +278,10 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         if audioImportHash == nil, !md5Hash.isEmpty { audioImportHash = md5Hash }
         md5Hash = hash
     }
+    /// Editing a different track changes the folder checksum but leaves
+    /// this track's places in the same recording (B213, FU126).
+    var audioTrackSourceHash: String { audioImportHash ?? md5Hash }
+
     /// e.g. "Fiction/Sci-Fi" or "" for root
     var folderPath: String {
         get { storage.folderPath }

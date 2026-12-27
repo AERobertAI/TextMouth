@@ -40,10 +40,9 @@ package enum ContentChecksum {
     /// The checksum `folderHash(of:in:)` makes, from `files` already read:
     /// each a path in the folder and the MD5 of its bytes, spelled as
     /// `md5Hash(of:)` spells it. The MD5 of a listing of each path and its
-    /// digest, in the order of the paths. Internal so an unpacked book's
-    /// packed file, whose entries are its folder's files, gives its folder's
-    /// checksum again (`PublicationFolder.contentHash(ofPackedFileAt:)`, FR79).
-    static func folderHash(ofDigests files: [(path: String, digest: String)]) -> String {
+    /// digest, in the order of the paths. Shared by packed publications
+    /// (FR79) and an edited recording's list of track checksums (FU126).
+    package static func folderHash(ofDigests files: [(path: String, digest: String)]) -> String {
         var listing = ""
         for file in files.sortedStably(by: { $0.path < $1.path }) {
             listing += "\(file.path)\n\(file.digest)\n"
