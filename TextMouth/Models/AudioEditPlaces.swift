@@ -45,6 +45,13 @@ enum AudioEditPlaces {
         let chapter: Int
         /// The offset in the chapter.
         let offset: Int
+
+        /// A damaged offset can fit on disk but overflow once the start
+        /// of its chapter is added. Leave that place for the reader.
+        func time(from start: Int) -> TimeInterval? {
+            guard chapter >= 0, start >= 0, offset >= 0, start <= Int.max - offset else { return nil }
+            return AudioEditPlaces.seconds(start + offset)
+        }
     }
 
     /// The checksum in the row names a single file. For a folder, use the
@@ -165,8 +172,7 @@ enum AudioEditPlaces {
         /// one, or a different replacement with no connection to this edit.
         func moved(_ mark: Mark) -> Mark? {
             var file = mark.file
-            let start = mark.start ?? 0
-            guard start >= 0, mark.at.chapter >= 0, mark.at.offset >= 0, start <= Int.max - mark.at.offset else { return nil }
+            guard let savedTime = mark.at.time(from: mark.start ?? 0) else { return nil }
             var route = AudioEditorTimeMap.Route()
             var seen = Set<File>()
             while !holds(file) {
@@ -180,7 +186,7 @@ enum AudioEditPlaces {
                 for crossing in change.route.made { route.make(crossing) }
                 file = change.to
             }
-            let time = route.map(seconds(start + mark.at.offset))
+            let time = route.map(savedTime)
             let at: Place
             if let track = file.track {
                 guard let chapter = chapters[track], index.chapters.indices.contains(chapter) else { return nil }
@@ -299,7 +305,7 @@ enum AudioEditPlaces {
         case (.singleFile?, .singleFile?):
             // A time on the whole file, which the chapters after the save
             // divide again.
-            let time = seconds(previous.chapterStartOffset(place.chapter) + place.offset)
+            guard let time = place.time(from: previous.chapterStartOffset(place.chapter)) else { return nil }
             let location = current.location(forGlobalOffset: characters(route.map(time)))
             return Place(chapter: location.chapterIndex, offset: location.localOffset)
         case (.multiFile?, .multiFile?):

@@ -1178,6 +1178,21 @@ extension SyncMergePropertyTests {
         XCTAssertTrue(again.entriesToRecord.isEmpty)
     }
 
+    /// A stored offset can fit on its own and still overflow the file's
+    /// clock in chapter two. Neither the editor nor sync may use it (B213).
+    func testAnOffsetThatOverflowsOnlyInALaterChapterStaysPut() throws {
+        try TestMachine.skipUnlessGitHubRunner("An unchecked addition could end the test host")
+        let chapter = Chapter(text: String(repeating: " ", count: 10))
+        let layout = BookContentIndex.build(fromChapters: [chapter, chapter], format: .audio)
+        let place = AudioEditPlaces.Place(chapter: 1, offset: .max)
+        let file = AudioEditPlaces.Edition(book: "spoken", index: layout)
+        let mark = try XCTUnwrap(file.mark(at: place))
+        XCTAssertNil(file.moved(mark))
+        XCTAssertNil(AudioEditPlaces.move(place, along: .init(), track: nil, from: layout, to: layout))
+        let valid = AudioEditPlaces.Place(chapter: 1, offset: 9)
+        XCTAssertEqual(AudioEditPlaces.move(valid, along: .init(), track: nil, from: layout, to: layout), valid)
+    }
+
     /// A late place from a later chapter names time on the entire file.
     /// Stop at the file in hand, even where an undo leads back to it.
     func testAPlaceCrossesOnlyTheSavesBetweenTheTwoFiles() throws {
