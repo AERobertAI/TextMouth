@@ -95,7 +95,12 @@ package struct RARHeaders4: RARHeaderReader {
         // Without its first, a later one that begins with a whole member
         // would pass for an archive, with all before that left out (B281).
         let isMarkedFirst = header.flags & 0x0100 != 0
-        guard hasOpenedVolume || !isMultiVolume || usesOldVolumeNames || isMarkedFirst else { throw RARError.missingVolume }
+        if hasOpenedVolume {
+            // A matching name may belong to a whole archive or a different set.
+            guard isMultiVolume, !isMarkedFirst else { throw RARError.missingVolume }
+        } else if isMultiVolume, !usesOldVolumeNames, !isMarkedFirst {
+            throw RARError.missingVolume
+        }
         hasOpenedVolume = true
         if headersAreEncrypted, !keys.hasPassword { throw RARError.passwordRequired }
         return nil
@@ -115,7 +120,11 @@ package struct RARHeaders4: RARHeaderReader {
     /// `nextBlock`).
     private mutating func nextCheckedBlock(_ cursor: inout RARVolumeCursor) throws -> RARBlock {
         while true {
-            guard var header = try readHeader(&cursor) else { return .endOfData }
+            guard var header = try readHeader(&cursor) else {
+                // A single archive can omit the end block too. Its neighbour
+                // is never a volume, even if its name has the next number.
+                return isMultiVolume ? .endOfData : .end(continues: false)
+            }
             switch header.type {
             case Self.fileBlock:
                 return .file(try fileBlock(from: &header))

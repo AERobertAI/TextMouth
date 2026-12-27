@@ -948,6 +948,33 @@ final class PhoneSentFilesTests: XCTestCase {
         return folder
     }
 
+    /// RAR 4 allows the bytes to run out without an end block. Only a
+    /// volume set may then look beside the file for another volume (FU31).
+    func testASingleRARWithoutAnEndBlockLeavesItsNeighbourAlone() throws {
+        /// An empty RAR 4 file, just the signature and the checked main header.
+        func rar(_ flags: UInt16) -> [UInt8] {
+            let header: [UInt8] = [0x73, UInt8(truncatingIfNeeded: flags), UInt8(flags >> 8), 13, 0, 0, 0, 0, 0, 0, 0]
+            let check = ArchiveCRC32.checksum(header[...])
+            let lowBytes = [UInt8(truncatingIfNeeded: check), UInt8(truncatingIfNeeded: check >> 8)]
+            return RARArchive.signature + [0] + lowBytes + header
+        }
+        let singles = try folder(of: ["Book 1.rar": rar(0x10), "Book 2.rar": rar(0x10)])
+        let files = RARFileVolumes(first: singles.appendingPathComponent("Book 1.rar"))
+        XCTAssertTrue(try RARArchive(volumes: files).laterFiles.isEmpty)
+        XCTAssertEqual(files.urls.map(\.lastPathComponent), ["Book 1.rar"])
+
+        let parts = try folder(of: ["Book 1.rar": rar(0x111), "Book 2.rar": rar(0x11)])
+        let set = try RARArchive(volumes: RARFileVolumes(first: parts.appendingPathComponent("Book 1.rar")))
+        XCTAssertEqual(set.laterFiles.map(\.lastPathComponent), ["Book 2.rar"])
+        // Even beside a set, a whole archive or the first of another set
+        // must never count as a later volume for After Importing.
+        for other: UInt16 in [0x10, 0x111] {
+            XCTAssertThrowsError(try RARSamples.open(volumeBytes: [rar(0x111), rar(other)])) {
+                XCTAssertEqual($0 as? RARError, .missingVolume)
+            }
+        }
+    }
+
     /// Of a set chosen together, each volume the archive was read from is told of as the archive is. A file that only its
     /// name makes a volume of the set is imported by itself: an archive of its own comes in, and a volume of another set
     /// is refused by its own name, with the archive that is whole without it.
