@@ -842564,7 +842564,7 @@
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "تعذّر على TextMouth قراءة «%@» على هذا الجهاز. احتفظ بالملف لحماية تغييراتك."
+            "value" : "تعذّر على TextMouth قراءة «%@» على هذا الجهاز. تم الاحتفاظ بالملف لحماية تغييراتك."
           }
         },
         "bn" : {
@@ -842576,7 +842576,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth konnte „%@“ auf diesem Gerät nicht lesen. Die Datei wurde behalten, damit Ihre Änderungen nicht verloren gehen."
+            "value" : "TextMouth konnte „%@“ auf diesem Gerät nicht lesen. Die Datei bleibt erhalten, damit deine Änderungen nicht verloren gehen."
           }
         },
         "en" : {
