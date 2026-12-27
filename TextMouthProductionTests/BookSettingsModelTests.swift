@@ -32,8 +32,13 @@ final class BookSettingsModelTests: XCTestCase {
 
         /// Book Settings as the Library opens it, over no reader.
         @MainActor
-        func sheet(fromReadingList: Bool = false) -> BookSettingsModel {
-            BookSettingsModel(book: book, library: library, settings: settings, fromReadingList: fromReadingList)
+        func sheet(
+            fromReadingList: Bool = false, catalog: VoiceCatalog = .shared, voiceLookup: VoiceLookup = .standard
+        ) -> BookSettingsModel {
+            BookSettingsModel(
+                book: book, library: library, settings: settings, fromReadingList: fromReadingList,
+                catalog: catalog, voiceLookup: voiceLookup
+            )
         }
     }
 
@@ -222,6 +227,29 @@ final class BookSettingsModelTests: XCTestCase {
         XCTAssertFalse(shelf.row?.hasLocalVoiceSettings ?? true)
         XCTAssertEqual(sheet.value(of: .audioSpeed), 1.5)
         XCTAssertFalse(sheet.shown.canReset)
+    }
+
+    // MARK: - The Installed Voices
+
+    /// A sheet opened while the installed voices are still being listed offers
+    /// them once they are, without being opened again, and says that there are
+    /// none only when the finished list is empty.
+    func testVoicesListedAfterTheSheetOpenedAreOffered() async throws {
+        let voice = try XCTUnwrap(AVSpeechSynthesisVoice.speechVoices().last, "This device has no voice")
+        let shelf = try makeShelf()
+        // No voice is in use, so that only the list can offer one.
+        let noVoiceInUse = VoiceLookup(askService: { _ in nil })
+        for installed in [[voice], []] {
+            let catalog = VoiceCatalog(notificationCenter: shelf.notifications, listVoices: { installed })
+            let sheet = shelf.sheet(catalog: catalog, voiceLookup: noVoiceInUse)
+            // The list is published on the main actor, so not before the wait.
+            XCTAssertTrue(sheet.voiceChoices.isEmpty)
+            XCTAssertFalse(sheet.hasNoVoices, "The sheet says there are no voices before they are listed")
+
+            await catalog.waitUntilListed()
+            XCTAssertEqual(sheet.voiceChoices.map(\.id), installed.map(\.identifier))
+            XCTAssertEqual(sheet.hasNoVoices, installed.isEmpty)
+        }
     }
 
     // MARK: - The Details
