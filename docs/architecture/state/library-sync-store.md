@@ -137,7 +137,11 @@ Matching an older blob in the store alone cannot prove that a file is safe to ov
 An ambiguous match is copied and both digests checked before replacement.
 The digest in the kept download's name lets another update reuse the same copy.
 A local change can remain in place for backup.
-Installation checks ownership again and cannot recreate a package removed during the fetch.
+To compare a leftover file, `StoreFetch.destination` restores owner read access only on a regular file of this user with one name and no link through the package.
+If it still cannot read the file, the download stops and the file stays.
+The download checks every folder from the package down for symbolic links before comparing a file and again before installing it.
+For a file with another hard link, the replacement takes its tags and creation date from a private copy of the metadata, so the other name keeps its permissions.
+Installation cannot recreate a package removed during the fetch.
 
 ### Files that a power cut damaged
 <!-- id: store-damaged-files; keys: power cut, forced restart, empty file, only zeros, isEmptied, canBeRemnant, restoreRemnants, B174; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreRemoval.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Base/SavedFile.swift, TextMouthProductionTests/StoreBackupTests.swift, TextMouthProductionTests/StoreFetchTests.swift -->

@@ -302,9 +302,14 @@ enum BookTextEditWording {
         SentenceWording.joined([
             // Translators: First sentence of the message when an automatic rebuild left a book's edited text alone. %@ is the book's title.
             InterfaceText.line("bookTextEdit.keptOnReRead.changed", "TextMouth kept the text you changed in \(bookTitle)."),
-            // Translators: Second sentence of that message. Redo Text Extraction is the name of a menu command.
-            InterfaceText.line("bookTextEdit.keptOnReRead.extraction", "Choose Redo Text Extraction to read the book's file again."),
+            redoExtraction,
         ])
+    }
+
+    /// How to try again when an automatic reading left the text as it was.
+    static var redoExtraction: String {
+        // Translators: Second sentence of that message. Redo Text Extraction is the name of a menu command.
+        InterfaceText.line("bookTextEdit.keptOnReRead.extraction", "Choose Redo Text Extraction to read the book's file again.")
     }
 
     /// Why an edit could not be committed while the book's record could

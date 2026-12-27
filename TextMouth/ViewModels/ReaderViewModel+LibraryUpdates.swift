@@ -47,10 +47,9 @@ extension ReaderViewModel {
             loadReturnedPackage()
         case .textReplaced(_, let content, let movedPlaces):
             showEditedText(content, movedPlaces: movedPlaces)
-            // The launch's batch may have read the pages the text lacked (B252).
-            if missingFiles == .pageTexts, !PageReaderVersions.leavesPagesUnread(book.pageReaderVersion) {
-                noteMissingFiles(nil)
-            }
+            // The launch's batch may have read the missing pages or finished
+            // its last try (B252, FU112). Refresh the open note silently.
+            if missingFiles?.isPageNote == true { missingFiles = MissingBookFiles.pageNote(for: book) }
         case .transcriptReplaced(_, let text):
             showTranscript(text)
         case .tracksRearranged(_, let edit):
@@ -76,6 +75,11 @@ extension ReaderViewModel {
         appliedLibraryRevision = update.revision
         let previous = book
         book.libraryFields = update.book.libraryFields
+        // Settling an edit at launch can change the advice without sending
+        // another text. Only the text itself can clear the warning above.
+        if missingFiles == .pageTexts, MissingBookFiles.pageNote(for: book) == .pagesNeedRedo {
+            missingFiles = .pagesNeedRedo
+        }
         if book.filePath != previous.filePath {
             // The plain form of a protected book is held by its file's path.
             if holdsUnlockedBook { UnlockedSources.moveHold(from: previous.bookFileURL, to: book.bookFileURL) }

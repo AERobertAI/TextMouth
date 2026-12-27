@@ -11,17 +11,26 @@ A package's name once held only the book's title, author and time, so two books 
 Now it ends with the book's ID (`TextMouthPaths.tmbName(title:author:dateAdded:bookID:)`).
 
 At launch `FileImportService.separateSharedTMBPackages` gives each such row a package of its own, and the row that the package's record names keeps the old one.
-It leaves a package as it is:
-- while any of its files is in the cloud;
-- while its record is there but can't be read; and
-- for good, once the text of one of its books was edited, since the edit is in the one `content.md`.
+It leaves the package alone while a file is in the cloud, a kept row names it or its record can't be read.
+It also skips packages reached through symbolic links below the library root, since a copy could still lead back to the original.
+
+The books stay together if no record identifies the owner of an existing `content.md`, which can hold an edit that neither row has recorded yet.
+An edit recorded in either the index or the package protects that text too.
+For two volumes with distinct, nonempty source files, the edited volume can keep the package when its row and record agree on the edit and its bytes, and the other volume has no edit or places.
+A traveling edit, even a note dropping one, keeps them together.
+So does a sync pointer that can't be read, names another book, records a change in progress or still has files away.
+The original stays intact, including its pointer.
+The new package gets its own record before the move into place, and only if no other row claims that destination.
+After a stop, launch checks the whole record and every copied file, including companions and the sync pointer, before using the copy.
+The next sync can [hand it over](#with-sync-on).
 
 So two rows can go on sharing a package, and every command below allows for it.
 They may name the same file in it or two different ones.
 
 ## Who owns a package
-<!-- id: shared-package-owners; keys: RemovalPackages, sharedKeys, needsFiles, wasShared, containsBook, kept rows, unreadable rows, symbolic link; src: TextMouth/ViewModels/RecentlyDeletedBooks.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+FolderManagement.swift, TextMouthProductionTests/RemovalOutcomeTests.swift -->
+<!-- id: shared-package-owners; keys: RemovalPackages, sharedKeys, needsFiles, wasShared, containsBook, kept rows, unreadable rows, symbolic link; src: TextMouth/Models/Library.swift, TextMouth/ViewModels/RecentlyDeletedBooks.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+FolderManagement.swift, TextMouthProductionTests/RemovalOutcomeTests.swift -->
 
+`LibraryPackageKey` pairs the folder and package names for launch and sync, excluding feed items and rows without a package.
 `RemovalPackages` holds who owned what as a command began, since a row that has gone can't be asked again.
 
 - Rows share a package when their paths resolve to one place, also through a link, by the volume's own rule for names (`FolderPathEquivalence.library`).

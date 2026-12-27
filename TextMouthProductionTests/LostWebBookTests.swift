@@ -140,6 +140,37 @@ final class LostWebBookTests: XCTestCase {
 
     private static let news = "From Monday the ferry sails at six, an hour earlier than before, until the days grow longer again in the spring."
 
+    /// Cancel Import can stop a scheduled reload just as it copies the new page. The address worked, so this must
+    /// neither add a third failure to its row nor make the next attempt wait a whole reload interval (FU75).
+    func testCancellingAScheduledImportLeavesTheEarlierFailureRecordAlone() async throws {
+        let model = try makeLibrary(), book = try addBook(to: model)
+        model.updateBook(id: book.id) {
+            $0.webSource?.etag = nil
+            $0.webSource?.failedReloads = 2
+            $0.webSource?.lastProblem = "Page unavailable."
+        }
+        let before = try row(book, in: model)
+        OnePageServer.page.value = Self.page(news: Self.news)
+        let queue = model.importOperationQueue
+        let stopped = LockedValue(false)
+        queue.stepObserver = { step, _ in
+            guard step == .copying else { return }
+            queue.cancelEnqueued()
+            stopped.value = true
+            try ImportCancellation.throwIfCancelled()
+        }
+        defer { queue.stepObserver = nil }
+
+        let outcome = await model.reloadFromWeb(bookID: book.id, network: network, origin: .scheduled)
+
+        XCTAssertTrue(stopped.value)
+        XCTAssertEqual(outcome, .kept(""))
+        let after = try row(book, in: model)
+        XCTAssertEqual(after.webSource, before.webSource)
+        XCTAssertEqual(after.tmbDirectoryName, book.tmbDirectoryName)
+        XCTAssertEqual(after.readingPosition, book.readingPosition)
+    }
+
     /// Reload from Web, and TextMouth's own reload, fetch a lost book without the validators of the copy that is gone: a
     /// server would answer them that nothing changed, and the book would stay as it couldn't be opened.
     func testAReloadFetchesALostBookAndKeepsThePlace() async throws {

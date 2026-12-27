@@ -6,7 +6,13 @@ import XCTest
 /// A library host that holds an empty library and applies nothing.
 @MainActor private final class StubHost: SyncLibraryHost {
     var library = Library()
-    var maySyncNow = true
+    /// A test can finish a storage operation as the host answers the question.
+    var checkSyncPermission: (@MainActor () -> Bool)?
+    private var available = true
+    var maySyncNow: Bool {
+        get { checkSyncPermission?() ?? available }
+        set { available = newValue }
+    }
     var isLibraryMoving = false
     var appliedCount = 0
     var lastKept: Set<UUID>?
@@ -757,9 +763,55 @@ final class SyncCenterTests: XCTestCase {
         world.host.maySyncNow = false
         await world.center.recordNow()
         XCTAssertNil(try presence(of: book, in: world), "not recorded while the library may not sync")
+        XCTAssertFalse(world.center.isRecordingScheduled, "the end of recovery wakes the recorder")
         world.host.maySyncNow = true
-        await world.center.recordNow()
+        world.center.libraryWasReadAgain()
+        await world.center.waitUntilIdle()
         XCTAssertEqual(try presence(of: book, in: world), .bool(true))
+    }
+
+    /// A folder edit can finish without another library change. Its release is enough.
+    func testARecordingHeldForAStorageOperationRunsOnRelease() async throws {
+        let world = try makeWorld()
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        try await world.center.setUp(in: world.parent)
+        await world.center.waitUntilIdle()
+        let hold = try StorageBoundary.shared.holdWork(for: .movingBooksBetweenFolders)
+        world.host.maySyncNow = false
+        var resumed = false
+        world.host.whileRecording = { resumed = true }
+        await world.center.recordNow()
+        XCTAssertTrue(world.center.isRecordingScheduled)
+        XCTAssertFalse(resumed)
+        world.host.maySyncNow = true
+        hold.release()
+        try await waitUntil { resumed }
+        XCTAssertFalse(world.center.isRecordingScheduled)
+    }
+
+    /// The host saw the hold, but the operation released it before the
+    /// recorder could register a wait. No further edit wakes it.
+    func testAReleaseAsTheHostAnswersDoesNotLoseTheRecording() async throws {
+        let world = try makeWorld()
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        try await world.center.setUp(in: world.parent)
+        await world.center.waitUntilIdle()
+        let boundary = StorageBoundary.shared
+        let hold = try boundary.holdWork(for: .movingBooksBetweenFolders)
+        defer { hold.release() }
+        world.host.checkSyncPermission = {
+            let allowed = boundary.heldFor == nil
+            hold.release()
+            return allowed
+        }
+        var resumed = false
+        world.host.whileRecording = { resumed = true }
+        await world.center.recordNow()
+        XCTAssertNil(boundary.heldFor)
+        // The scheduled task clears its wait before it opens the engine.
+        // Only the host's callback says that recording actually resumed.
+        try await waitUntil { resumed }
+        XCTAssertFalse(world.center.isRecordingScheduled)
     }
 
     /// While a merge is applied, a record is put off: the library's change then is the merge's, not the person's.

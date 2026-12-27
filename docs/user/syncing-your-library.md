@@ -206,6 +206,7 @@ With no network, or with the folder missing, your changes stay on this Mac and g
 
 A book that another device added, and this one hasn't fetched, is a row like any cloud book: it shows and speaks In Cloud, and its context menu and VoiceOver actions offer Download Now.
 Opening it shows the reader's download view, with its progress, Cancel, and Try Again; see [Keeping your library in the cloud](cloud-library.md).
+If TextMouth cannot read a file already on this device, it names the file and stops the download to protect your changes.
 Each file is checked after it arrives, so a book is never half there.
 A book you delete here while its files are arriving stays deleted; the arriving files don't bring it back.
 If you delete a book's package in Finder, or any of its files inside it, such as one track of an audiobook or its transcript, that does what Remove Download does, once the book's copy is in the sync folder.
@@ -271,7 +272,7 @@ The status line counts books kept for want of a proven copy, and books not downl
 Among the second are books of which another device has a newer file: this device keeps the old one until there is room.
 
 ## A text book without its file
-<!-- id: sync-text-book-without-file; keys: saved text, offline, couldn't be downloaded, file deleted in Finder, Pictures show only, your place, password; status: incomplete; issues: FU90; src: TextMouth/ViewModels/ReaderViewModel+SavedText.swift, TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Services/SyncPlaceholder.swift -->
+<!-- id: sync-text-book-without-file; keys: saved text, offline, couldn't be downloaded, file deleted in Finder, Pictures show only, your place, password; src: TextMouth/ViewModels/ReaderViewModel+SavedText.swift, TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Services/SyncPlaceholder.swift -->
 
 TextMouth saves the text of each text book beside its file, and Remove Download leaves that text on the device.
 So a text book still opens when its file can't be downloaded, as while you are offline: TextMouth tries the download first, then opens the book from the saved text.
@@ -283,7 +284,7 @@ When only some of a book's files are missing, they begin "Part of Moby-Dick isn'
 With sync off, a text book whose file was deleted opens in the same way, with "This book's file isn't on this Mac."
 
 A file that arrives while the book is open takes the words away and leaves your place where it is; the book's own pages show from the next chapter that opens.
-With sync off, a file you put back in Finder takes them away only when you open the book again (FU90).
+If you put the file back in Finder or Files, the message goes away when you return to TextMouth, even after a failed download.
 
 The book stays closed when you press Cancel while it downloads.
 It also stays closed, and one more sentence follows the reason why the download failed, when

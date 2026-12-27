@@ -211,6 +211,7 @@ Either way VoiceOver says which stayed, a moment after the dialog has closed whe
 <!-- id: when-move-fails; keys: move failed, sheet stays open, Delete Folder, Move Contents, rename; src: TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/ViewModels/LibraryViewModel+FolderManagement.swift, TextMouth/Models/FolderOperationConflict.swift, TextMouth/Services/FileImportService.swift -->
 
 A move, a folder's rename or move, or Delete Folder's Move Contents Out that fails keeps its sheet open with the reason, which VoiceOver hears once, and trying again clears that reason until the new attempt answers.
+If sync removes the folder you chose in New Folder or Move Folder, choose another folder in the same sheet.
 
 If TextMouth ends in the middle of a folder move, as when iOS ends the iPhone's app, the next launch finds each book's files where the move put them, so no book is listed without them, and Rebuild Directory does the same.
 A book's reading place saved during the move comes back with it.

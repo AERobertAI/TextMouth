@@ -414,6 +414,29 @@ final class PagesUpgradeTests: XCTestCase {
         XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live), [])
     }
 
+    /// Settling an edited scan at launch must leave the edit and the
+    /// warning in both the library row and the package (FU112).
+    func testAnEditKeepsTheNoteAboutUnreadPages() async throws {
+        let world = try makeIntegrationWorld("Pages Upgrade Edited Scan")
+        let fixture = try makeBookBeforePages(
+            sample: "pdf/labelled-pages.pdf", places: Self.pdfPlaces, withPages: true,
+            changingText: { $0 + "\nMy correction.\n" }, recordingEdit: true,
+            stamp: PageReaderVersions.stamp(
+                for: .pdf, pageRunFailed: true, previous: nil, stop: TextRecognitionStop(freeBytes: nil), leavesPagesUnread: true
+            ), in: world
+        )
+
+        await runBatch(in: world)
+
+        let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
+        XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: row)), fixture.bytes)
+        XCTAssertEqual(row.editedText, fixture.book.editedText)
+        XCTAssertEqual(try BookInfo.load(from: row.tmbDirectory).state.pageReaderVersion, row.pageReaderVersion)
+        XCTAssertEqual(MissingBookFiles.pageNote(for: row), .pagesNeedRedo)
+        XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live), [])
+        assertPlaces(of: row, areAt: Self.pdfPlaces, in: try MarkdownCacheService.loadFromCache(for: row))
+    }
+
     /// A PDF read before pages is read again with every place exactly where
     /// it was, since its pages add only markers, and gains its five labelled
     /// pages. The comparison with the file read without pages is timed for

@@ -208345,6 +208345,162 @@
         }
       }
     },
+    "duplicateCopy.differentTakes" : {
+      "comment" : "Replace Existing stopped. %1$@ is the book title. The original takes are the recordings before editing. %2$@ is the Keep Both button.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تختلف التسجيلات الأصلية بين نسختي «%@». اختر «%@» للاحتفاظ بالكتابين."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” এর দুটি কপির মূল রেকর্ডিং আলাদা। দুটি বইই রাখতে “%@” বেছে নিন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die beiden Exemplare von „%@“ haben unterschiedliche Originalaufnahmen. Wähle „%@“, um beide Bücher zu behalten."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The two copies of “%@” have different original takes. Choose %@ to keep both books."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Las dos copias de «%@» tienen tomas originales distintas. Elige «%@» para conservar ambos libros."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ضبط اولیهٔ دو نسخهٔ «%@» متفاوت است. برای نگه داشتن هر دو کتاب، «%@» را انتخاب کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Les deux exemplaires de « %@ » ont des prises de son originales différentes. Choisissez « %@ » pour conserver les deux livres."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "בשני העותקים של ״%@״ יש הקלטות מקור שונות. כדי לשמור את שני הספרים, יש לבחור ב״%@״."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” की दोनों प्रतियों की मूल रिकॉर्डिंग अलग-अलग हैं। दोनों किताबें रखने के लिए “%@” चुनें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kedua salinan “%@” memiliki rekaman asli yang berbeda. Pilih “%@” untuk menyimpan kedua buku."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Le due copie di «%@» hanno registrazioni originali diverse. Scegli «%@» per tenere entrambi i libri."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」の2つのコピーには異なる元の録音があります。両方の本を残すには「%@」を選んでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "‘%@’의 두 사본에 담긴 원본 녹음이 서로 다릅니다. 두 책을 모두 보관하려면 ‘%@’를 선택하세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De twee exemplaren van ‘%@’ hebben verschillende oorspronkelijke opnamen. Kies ‘%@’ om beide boeken te bewaren."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Obie kopie „%@” mają różne oryginalne nagrania. Wybierz „%@”, aby zachować obie książki."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "As duas cópias de “%@” têm gravações originais diferentes. Escolha “%@” para manter os dois livros."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "У двух копий «%@» разные исходные записи. Выберите «%@», чтобы сохранить обе книги."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De två exemplaren av ”%@” har olika originalinspelningar. Välj ”%@” för att behålla båda böckerna."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "สำเนา “%@” ทั้งสองมีเสียงบันทึกต้นฉบับต่างกัน เลือก “%@” เพื่อเก็บหนังสือทั้งสองเล่มไว้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” kitabının iki kopyasındaki özgün kayıtlar farklı. İki kitabı da tutmak için “%@” seçeneğini belirleyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Дві копії «%@» мають різні оригінальні записи. Виберіть «%@», щоб зберегти обидві книги."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "”%@“ کی دونوں کاپیوں کی اصل ریکارڈنگ الگ الگ ہے۔ دونوں کتابیں رکھنے کے لیے ”%@“ منتخب کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hai bản sao của “%@” có bản ghi âm gốc khác nhau. Chọn “%@” để giữ cả hai cuốn sách."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”的两个副本保留的原始录音不同。请选择“%@”以保留这两本书。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」的兩個副本保留的原始錄音不同。請選擇「%@」來保留這兩本書。"
+          }
+        }
+      }
+    },
     "duplicateCopy.libraryUnreachable" : {
       "comment" : "What the duplicate question says when Keep Both or Replace Existing is chosen while the library cannot be reached. %@ is the new copy's title.",
       "extractionState" : "manual",
@@ -844689,6 +844845,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "iCloud Drive 已停止傳送這本書的檔案。"
+          }
+        }
+      }
+    },
+    "sync.fetch.unreadableLocal" : {
+      "comment" : "Why a download stopped. %@ is the local file TextMouth could not compare with the incoming file.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تعذّر على TextMouth قراءة «%@» على هذا الجهاز. تم الاحتفاظ بالملف لحماية تغييراتك."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth এই ডিভাইসে “%@” পড়তে পারেনি। আপনার পরিবর্তনগুলি সুরক্ষিত রাখতে ফাইলটি রেখে দিয়েছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth konnte „%@“ auf diesem Gerät nicht lesen. Die Datei bleibt erhalten, damit deine Änderungen nicht verloren gehen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth couldn't read “%@” on this device. It kept the file to protect your changes."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth no pudo leer «%@» en este dispositivo. Conservó el archivo para proteger tus cambios."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "‏TextMouth نتوانست «%@» را در این دستگاه بخواند. برای حفظ تغییرات شما، فایل را نگه داشت."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth n’a pas pu lire « %@ » sur cet appareil. Le fichier a été conservé pour protéger vos modifications."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "‏TextMouth לא הצליח לקרוא את ״%@״ במכשיר זה. הקובץ נשמר כדי להגן על השינויים שלך."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth इस डिवाइस पर “%@” को पढ़ नहीं सका। आपके बदलाव सुरक्षित रखने के लिए फ़ाइल रख ली गई है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth tidak dapat membaca “%@” di perangkat ini. File tetap disimpan untuk melindungi perubahan Anda."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth non ha potuto leggere “%@” su questo dispositivo. Ha conservato il file per proteggere le tue modifiche."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouthはこのデバイスで「%@」を読み取れませんでした。変更内容が失われないように、ファイルを残しました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth가 이 기기에서 ‘%@’을(를) 읽을 수 없습니다. 변경 사항을 보호하기 위해 파일을 그대로 두었습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kon ‘%@’ niet lezen op dit apparaat. Het bestand is bewaard zodat je wijzigingen niet verloren gaan."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth nie mógł odczytać pliku „%@” na tym urządzeniu. Zachował plik, aby nie utracić Twoich zmian."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O TextMouth não conseguiu ler “%@” neste dispositivo. O arquivo foi mantido para proteger suas alterações."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth не удалось прочитать «%@» на этом устройстве. Файл сохранён, чтобы не потерять ваши изменения."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kunde inte läsa ”%@” på den här enheten. Filen behölls för att skydda dina ändringar."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth อ่าน “%@” บนอุปกรณ์นี้ไม่ได้ จึงเก็บไฟล์ไว้เพื่อไม่ให้การเปลี่ยนแปลงของคุณสูญหาย"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth bu aygıtta “%@” dosyasını okuyamadı. Değişikliklerinizi korumak için dosyayı sakladı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth не вдалося прочитати «%@» на цьому пристрої. Файл збережено, щоб не втратити ваші зміни."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "‏TextMouth اس ڈیوائس پر ”%@“ نہیں پڑھ سکا۔ آپ کی تبدیلیاں محفوظ رکھنے کے لیے فائل رکھ لی گئی ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth không đọc được “%@” trên thiết bị này. Tệp được giữ lại để bảo vệ các thay đổi của bạn."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 无法读取此设备上的“%@”。为防止你的更改丢失，已保留该文件。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 無法讀取此裝置上的「%@」。為避免你的更改遺失，已保留該檔案。"
           }
         }
       }
