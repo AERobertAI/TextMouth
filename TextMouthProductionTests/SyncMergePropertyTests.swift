@@ -1222,6 +1222,35 @@ extension SyncMergePropertyTests {
         XCTAssertTrue(again.entriesToRecord.isEmpty)
     }
 
+    /// A download can bring places before its manifest. An edit to a
+    /// third order must follow the named track, even before the reader
+    /// opens. An older app's changed numbers still outrank a stale mark.
+    func testEditingATrackOrderWithPlacesFromAnotherOrder() throws {
+        let track = Chapter(text: String(repeating: " ", count: 100))
+        // The same three tracks in the order each device knew.
+        func order(_ names: [String]) -> BookContentIndex {
+            BookContentIndex.build(fromChapters: [track, track, track], format: .audio, audioFilePaths: names)
+        }
+        let remote = AudioEditPlaces.Edition(book: "folder", index: order(["un.mp3", "deux.mp3", "trois.mp3"]))
+        let local = order(["deux.mp3", "trois.mp3", "un.mp3"])
+        let edited = order(["trois.mp3", "un.mp3", "deux.mp3"])
+        var position = ReadingPosition(characterOffset: 21, globalCharacterOffset: 21)
+        position.audioPlace = try XCTUnwrap(remote.mark(at: position.place))
+        var first = Bookmark(number: 1, chapterIndex: 0, characterOffset: 21)
+        first.audioPlace = position.audioPlace
+        var changed = Bookmark(number: 2, chapterIndex: 0, characterOffset: 21)
+        // The older app moved this bookmark from chapter 2 to chapter 0.
+        changed.audioPlace = try XCTUnwrap(remote.mark(at: .init(chapter: 2, offset: 21)))
+        let places = PlaceRelocator.Places(position: position, bookmarks: [first, changed])
+        let moved = TrackPlaces.moved(places, from: local, to: edited)
+        XCTAssertEqual(moved.position?.place, .init(chapter: 1, offset: 21))
+        XCTAssertEqual(moved.position?.globalCharacterOffset, 121)
+        XCTAssertEqual(moved.bookmarks.first?.place, moved.position?.place)
+        XCTAssertEqual(moved.bookmarks.last?.place, .init(chapter: 2, offset: 21))
+        XCTAssertNil(moved.bookmarks.last?.audioPlace)
+        XCTAssertEqual(remote.rearranged(edited).opening(moved), moved)
+    }
+
     /// A stored offset can fit on its own and still overflow the file's
     /// clock in chapter two. Neither the editor nor sync may use it (B213).
     func testAnOffsetThatOverflowsOnlyInALaterChapterStaysPut() throws {

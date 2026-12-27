@@ -57,29 +57,35 @@ enum TrackPlaces {
         let map = chapterMap(from: old, to: new)
         var moved = places
 
-        // Sync may already have put this place in the new order before the
-        // manifest arrived. Never move it a second time by its chapter alone.
-        func chapter(of place: AudioEditPlaces.Place, marked mark: AudioEditPlaces.Mark?) -> Int? {
-            if let mark, mark.at == place, let path = mark.file.track,
-               new.chapters.indices.contains(place.chapter), new.chapters[place.chapter].audioFilePath == path {
-                return place.chapter
+        // Only a place from a different order needs a second lookup.
+        lazy var markedTracks = chapters(in: new)
+
+        // A late place can name a track from a third order. Drop a stale
+        // mark before renumbering can make its numbers match by accident.
+        func destination(of place: AudioEditPlaces.Place, marked saved: AudioEditPlaces.Mark?)
+            -> (place: AudioEditPlaces.Place, mark: AudioEditPlaces.Mark?)? {
+            var mark = saved?.at == place ? saved : nil
+            var target = map[place.chapter]
+            if let path = mark?.file.track,
+               !old.chapters.indices.contains(place.chapter) || old.chapters[place.chapter].audioFilePath != path,
+               let chapter = markedTracks[path] {
+                guard chapter >= 0 else { return nil }
+                target = chapter
             }
-            return map[place.chapter]
+            guard let target else { return nil }
+            let point = AudioEditPlaces.Place(chapter: target, offset: place.offset)
+            mark?.at = point
+            return (point, mark)
         }
-        if let position = places.position, let chapter = chapter(of: position.place, marked: position.audioPlace) {
-            var mark = position.audioPlace
-            let point = AudioEditPlaces.Place(chapter: chapter, offset: position.characterOffset)
-            if mark?.at == position.place { mark?.at = point }
-            moved.position = position.followingSound(to: point, in: new, mark: mark)
+        if let position = places.position, let next = destination(of: position.place, marked: position.audioPlace) {
+            moved.position = position.followingSound(to: next.place, in: new, mark: next.mark)
         }
 
         moved.bookmarks = places.bookmarks.map { bookmark in
-            guard let chapter = chapter(of: bookmark.place, marked: bookmark.audioPlace) else { return bookmark }
+            guard let next = destination(of: bookmark.place, marked: bookmark.audioPlace) else { return bookmark }
             var copy = bookmark
-            if copy.audioPlace?.at == bookmark.place {
-                copy.audioPlace?.at = .init(chapter: chapter, offset: bookmark.characterOffset)
-            }
-            copy.chapterIndex = chapter
+            copy.audioPlace = next.mark
+            copy.chapterIndex = next.place.chapter
             return copy
         }
         return updatingSkips(in: moved, from: old, to: new, map: map)

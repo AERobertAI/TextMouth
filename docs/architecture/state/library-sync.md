@@ -292,6 +292,8 @@ A change to the transcript or cover can wait while a place in the recording here
 Matching coordinates and marks need no further read of the package.
 An answer giving the time in the new file is stamped just after the entry it answers.
 For a change of track order each device keeps its own chapter number in its baseline.
+If the listener edits the order before opening a download, a place from another order follows its named track.
+The edit drops a mark whose numbers no longer match, even if the new order would make them match again.
 
 TextMouth 0.6.11 through 0.6.14 keep an unknown key of a reading position and leave it out of comparisons.
 They would send a bookmark back if it had an extra key, so its mark goes in a separate `bookValue` under the bookmark's ID, with the book's ID in the name and the bookmark's stamp.
