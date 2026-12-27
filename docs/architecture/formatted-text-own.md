@@ -124,7 +124,11 @@ A DAISY 2.02 book with one content document, and an HTML book or a web archive h
   What lies between the part and those texts, such as a picture between two chapters, shows with both.
   An element around a block of the part is never hidden, only what in it is the other chapters'.
 - The trim passes once over each parent's children, after finding the child that holds each of those two texts; asking every child where it stood against them grew with the square of their count, to 1.1 s for a body of 20,000 paragraphs.
-- A place in a hidden part is no place: a link to it, such as a footnote at the end of a DAISY book's one document, goes nowhere (`goToAnchor` answers not found).
+- A link to a place in a hidden part, such as a contents page's entry or a footnote at the end of the document, shows the chapter that holds it, as a link to another document does (`goToAnchor(_:from:)`, `showChapter(_:at:from:)`).
+  The script answers where the place's first words stand in the document (`at`), and `Result.chapterEnds`, one number for each chapter, tells whose they are (`chapter(ofPage:)`).
+  An empty mark before a heading belongs to the heading's chapter, though it shows with the one before it too.
+- Where several places have one name, as when each chapter numbers its notes from 1, the one in the part shown is meant, and otherwise the first (`anchorElement`).
+- A name the document lacks changes nothing, and VoiceOver says so (`BookContentWording.linkLeadsNowhere`); a page loaded for such a link takes focus at its start.
 - The whole document loads for each chapter, so one over 2 MB is shown for no chapter.
 
 ## One page of a document

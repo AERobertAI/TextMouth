@@ -272,6 +272,7 @@ The words read aloud and the highlight are as in plain text.
 - A footnote's link says "Footnote 3".
 - A link to another place in the book, such as a contents page's entry or a footnote, moves the text and VoiceOver there, and the speech stays where it was.
   Return, after Go To ("Return to previous reading position"), or Command-Left Bracket on a hardware keyboard, brings the text and VoiceOver back to the link.
+- A link to a place the book doesn't have changes nothing, and VoiceOver says "This link's destination isn't in the book's text."
 - The book's text follows the iPhone's text size, unless the book's style fixes the size of its text.
 - Pinch zoom stays available even when the book tries to prevent zooming.
 - For a DAISY 2.02 book with several documents, TextMouth follows the book's reading order and shows its own page if it cannot tell which document goes with the chapter.
@@ -282,7 +283,6 @@ The words read aloud and the highlight are as in plain text.
 
 Limits today (FU55):
 - Hearing the book's page with VoiceOver and checking its layout on an iPhone still need a reader's help.
-- In a book whose chapters share one page, such as an HTML book, a web archive of several chapters, or a DAISY 2.02 book, a link to a place in another chapter does nothing.
 
 ## Following the speech, and a long chapter's parts
 <!-- id: iphone-formatted-text-following; keys: Move VoiceOver to the spoken paragraph, Play from VoiceOver's place, two-finger double tap, magic tap, Previous part, Next part, Current location, B58; src: TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Services/FormattedText/FormattedChapterWriter.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Phone/PhoneSession.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift; status: incomplete; issues: FU56 -->

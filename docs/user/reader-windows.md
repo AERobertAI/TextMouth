@@ -165,6 +165,7 @@ The words read aloud are the same as in plain text, and the highlight follows th
 - A link to another place in the book, such as a contents page's entry or a footnote, moves the text and VoiceOver there, and the speech stays where it was.
   With Play from VoiceOver's place on, Play then reads from where VoiceOver landed.
   Go Back brings the text and VoiceOver back to the link (see [Go Back](#go-back)).
+- A link to a place the book doesn't have changes nothing, and VoiceOver says "This link's destination isn't in the book's text."
 - A link to a web or mail address asks first, as in TextMouth's own page.
 - TextMouth shows the words it speaks and makes them available to VoiceOver even if the book hides them.
   The final word of a chapter stays on the page even if the book puts part of it in italics.
@@ -184,7 +185,6 @@ A heading with no file of its own does not keep the other chapters from showing 
 A DAISY 3 book, a braille book, and every other format show TextMouth's own page, as before.
 
 Limits today (FU55):
-- When chapters share a page in HTML, a web archive or DAISY 2.02, links to another chapter on that page do nothing.
 - The first time an EPUB is shown this way, TextMouth reads the whole book to pair its chapters with its pages, as an import does, and keeps the pairing in the Caches folder (see [Folders of this Mac's own](this-macs-folders.md#formatted-documents-cache)).
 - VoiceOver has not been heard in a book's own page.
 
