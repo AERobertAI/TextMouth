@@ -196,6 +196,19 @@ extension XCTestCase {
         view?.layoutSubtreeIfNeeded()
     }
 
+    /// Wait for this view's own draws, excluding those of earlier tests in the process.
+    @MainActor
+    func waitForDraw(
+        of name: String, in view: NSView, after before: Int, atLeast count: Int = 1,
+        file: StaticString = #filePath, line: UInt = #line
+    ) {
+        let drawn = waitUntil {
+            view.layoutSubtreeIfNeeded()
+            return ViewBodyCounter.count(of: name) - before >= count
+        }
+        XCTAssertTrue(drawn, "\(name) drew \(ViewBodyCounter.count(of: name) - before) times, expected at least \(count)", file: file, line: line)
+    }
+
     /// How many times the body of each view in `names` ran while `publish`
     /// was called `count` times, each followed by a flush of `view`, after
     /// `warmUps` publishes that are not counted; by view name. A change made

@@ -198,7 +198,8 @@ final class FeedDownloadProgressViewTests: XCTestCase {
         }
         flush(hosted.hostingView)
         XCTAssertEqual(hosted.hostingView.fittingSize.height, 0, "the section took room while no download ran")
-        let drawsBefore = ViewBodyCounter.count(of: "FeedDownloadProgressSection")
+        let section = "FeedDownloadProgressSection"
+        let drawsBefore = ViewBodyCounter.count(of: section)
 
         progress.begin(
             title: "Ep. 368",
@@ -207,20 +208,21 @@ final class FeedDownloadProgressViewTests: XCTestCase {
             queued: [],
             waits: FeedDownloadWaits()
         )
-        flush(hosted.hostingView)
-        XCTAssertGreaterThan(ViewBodyCounter.count(of: "FeedDownloadProgressSection"), drawsBefore, "the section was not drawn")
+        waitForDraw(of: section, in: hosted.hostingView, after: drawsBefore)
         XCTAssertGreaterThan(hosted.hostingView.fittingSize.height, 0)
 
-        let runs = bodyRuns(of: ["FeedDownloadProgressSection"], in: hosted.hostingView, publishing: 10) { index in
-            progress.receive(FeedDownloadProgressTests.transfer(Int64(10 + max(index, 0)) * 1_000_000, of: 63_000_000))
+        // Byte reports publish nothing. Let the opening draw finish,
+        // then count all ten reports from the first change.
+        XCTAssertTrue(settleUntilQuiet(hosted.hostingView, watching: [section], longerThan: 0))
+        let runs = bodyRuns(of: [section], in: hosted.hostingView, publishing: 10, warmUps: 0) { index in
+            progress.receive(FeedDownloadProgressTests.transfer(Int64(10 + index) * 1_000_000, of: 63_000_000))
         }
         // At most one redraw: the section's own tick may fall in the
         // middle; each report of the bytes would make ten.
-        XCTAssertLessThanOrEqual(runs["FeedDownloadProgressSection", default: 0], 1, "a download's bytes redrew the section")
+        XCTAssertLessThanOrEqual(runs[section, default: 0], 1, "a download's bytes redrew the section")
 
         progress.end(.downloaded, queued: [], waits: FeedDownloadWaits())
-        flush(hosted.hostingView)
-        XCTAssertEqual(hosted.hostingView.fittingSize.height, 0, "the section stayed after the downloads ended")
+        XCTAssertTrue(waitUntil { hosted.hostingView.fittingSize.height == 0 }, "the section stayed after the downloads ended")
     }
 }
 
