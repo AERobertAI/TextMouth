@@ -188,7 +188,8 @@ The user's limits are the same for both apps: 30 MB, and 40 MB a strict one (see
 - The device build takes `-Osize` and defaults to the [Release size settings](building-release.md#the-release-size-settings) of the full profile on GitHub and the light profile on a Mac.
   `make ios-size SIZE_PROFILE=full` also selects the full profile on a Mac.
   The size lines name the profile the tool passed to `xcodebuild`.
-  The Simulator build and the tests omit the size settings.
+  The ordinary Debug Simulator build omits the size settings.
+  The [release candidate](building-release.md#the-release-candidate-on-github) runs the unit tests with the full profile in Release and the interface tests in Debug.
 - `make check` builds the iPhone app for a device too and holds it to 30 MB (a warning) and 40 MB (a failure), even under `--without-tests` (see [Building TextMouth](building.md)).
   `app-size.py` reads the limits from `Scripts/check.sh`, and its default derived-data folder, `build/ios-size-DerivedData`, is absolute.
   Only a GitHub runner skips the step, with a line saying so.

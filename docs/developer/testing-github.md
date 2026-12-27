@@ -58,7 +58,9 @@ This page covers the common push queue, standalone runs and the limits of a runn
    The device build runs in the size job, outside that cache.
    [Shared lists](testing-github-list.md#how-to-use-a-list) reuse products within a job.
    `Scripts/agents/run-ios-build.py` runs `xcodebuild build-for-testing` on the `TextMouthiOS` scheme for a generic iOS Simulator destination, naming the runner's own architecture (`ARCHS=arm64`).
-   It compiles the app and its two test bundles, `TextMouthiOSTests` and `TextMouthiOSUITests`, without signing (the scheme's test action builds Debug, which is why the two unit tests inside `#if DEBUG` are there).
+   It compiles the app and its two test bundles, `TextMouthiOSTests` and `TextMouthiOSUITests`, without signing.
+   The scheme's test action builds Debug.
+   The [release candidate](building-release.md#the-release-candidate-on-github) builds the unit tests separately in Release.
    The `xcode-27` image has the iOS 27.2 runtime, so the platform download (`xcodebuild -downloadPlatform iOS`) should fetch nothing; it stays as a safety net.
    It uploads `ios-summary.txt`, `ios-errors.txt` (repository-relative `path:line:col: error: message` or `error: message`) and `ios.log`.
    A build that does not compile is a result, not a failure of the job.
@@ -70,7 +72,7 @@ This page covers the common push queue, standalone runs and the limits of a runn
 <!-- id: run-iphone-tests; keys: ios-ui-summary, ios_ui_tests, counts_by_bundle, PARALLEL_WORKERS, result bundle, keyboard preferences, NOT ASKED; src: Scripts/agents/run-ios-ui-tests.py, Scripts/agents/ios_ui_tests.py, TextMouthiOSUITests/ReaderUITests.swift, TextMouthiOSUITests/SearchUITests.swift, TextMouthiOSTests/PhoneValueRowTests.swift, TextMouthiOSUITests/TextMouthUITestCase.swift, project.yml -->
 
    - **The iPhone tests.**
-     Then `Scripts/agents/run-ios-ui-tests.py` runs `TextMouthiOSTests` (the unit tests, 19 of its own and the Mac's shared ones) and `TextMouthiOSUITests` (the interface tests) with `xcodebuild test-without-building`, in an iPhone 17 simulator on the image's iOS 27.2 runtime.
+     Then `Scripts/agents/run-ios-ui-tests.py` runs `TextMouthiOSTests` (the iPhone's own unit tests and those it shares with the Mac) and `TextMouthiOSUITests` (the interface tests) with `xcodebuild test-without-building`, in an iPhone 17 simulator on the image's iOS 27.2 runtime.
      The image has an iPhone 17 there, and the script makes one if it is missing.
      It does so when the request asks for them (`ios_ui_tests.py` decides):
      - every full suite,
@@ -99,8 +101,9 @@ This page covers the common push queue, standalone runs and the limits of a runn
      The script exits 1, the job turns red, and the later steps still run; the join keeps the Mac tests' verdict from `run-summary.txt`, which no iPhone test can change.
      A bundle that gives back fewer results than its asked classes hold (a unit test missing, or the whole unit bundle, though xcodebuild said it succeeded) fails the run too, with a reason that names the bundle.
      Each bundle's count is checked on its own, from the sources (`ios_ui_tests.counts_by_bundle`, which reads each folder's Swift files and subfolders as `project.yml` compiles them).
-     The methods inside `#if DEBUG` count, and so do tests written with attributes (`@MainActor func testA()`) or in an extension of a test class.
-     A Python test fails if any `func test` in either folder is left uncounted, which is how a test class that inherits another test class, not `XCTestCase` or `TextMouthUITestCase` itself, would show up, since the counter recognizes only those two parents.
+     Methods inside `#if DEBUG` count only for Debug runs.
+     The counter follows test classes that inherit from a shared base and counts methods with attributes (`@MainActor func testA()`) or in an extension.
+     A Python test fails if any `func test` in either folder is left uncounted.
      The run's page (`summary.md`) and `run_suite.py --remote` show `iOS UI tests: ...`, the Executed line with each bundle's count, each failed test, and each that passed on [a second try](testing-iphone-jobs.md#springboards-crash-and-the-second-try).
 
 ### Collecting and reading the results
@@ -205,7 +208,7 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
 - **Tests left out.**
   `Scripts/agents/runner-skips.conf` lists 23 tests and one class the runner leaves out.
   Each is `Class.testName  # reason`, or `Class  # reason` for a whole class, and each reason says why the test cannot work on the runner and that it still runs on this Mac.
-  The audio tests are no longer among them (see Audio under What differs from this Mac).
+  The audio tests that once hung in `AVAssetReader` run again.
   `AudioEngineBehaviorTests`' two offline render tests of a refused chunk, `testARefusedRenderIsReportedAtOnce` and `testARenderHandsTheSynthesizerTheTextGuarded`, run there.
   They skip themselves, as `testARefusedRenderIsRenderedAgainStrictlyGuarded` does, since the runner's voice renders the raw chunk.
   This Mac's voice does too on macOS 27, so all three skip here as well; a scripted refusal checks the engine's side (each refusal logged, the retry strictly guarded) on both, in `SpeechWriteTraceTests.testARefusedRenderIsWrittenAgainOnAFreshWriter`.
