@@ -99,6 +99,48 @@ final class PhoneImportHoldingTests: XCTestCase {
         }
     }
 
+    /// A second close before the launch sentence, even after the idle sweep,
+    /// must leave the next launch the same words to say (B127).
+    func testASecondCloseBeforeTheReportKeepsTheStoppedImport() throws {
+        let file = PhoneImportRecord.file(in: try makeSandboxDirectory("two-closes"))
+        let stopped = PhoneImportRecord(entries: [.init(name: "Bus Routes", copyPath: nil)])
+        try stopped.save(to: file)
+        var first = PhoneImportHolding()
+        first.readLastRun(at: file, protectedDataAvailable: true)
+        XCTAssertEqual(first.lastRun, stopped)
+        first.clearFinishedImports(at: file)
+
+        var second = PhoneImportHolding()
+        second.readLastRun(at: file, protectedDataAvailable: true)
+        XCTAssertEqual(second.lastRun, stopped)
+        XCTAssertEqual(second.lastRun?.launchReport(importedPaths: []), stopped.launchReport(importedPaths: []))
+    }
+
+    /// The counts still wait while the listener is away. A later launch must
+    /// not remove another archive sent under the retired file's name.
+    @MainActor
+    func testAWaitingArchiveReportCannotRemoveItsSentFileTwice() throws {
+        let file = PhoneImportRecord.file(in: try makeSandboxDirectory("archive-still-waiting"))
+        let inbox = try makeSandboxDirectory("archive-inbox")
+        let sent = inbox.appendingPathComponent("Routes.zip")
+        try Data("An archive".utf8).write(to: sent)
+        let files = PhoneSentFiles(inbox: inbox)
+        let record = PhoneImportRecord(entries: [
+            .init(name: "Routes", copyPath: "/tmp/Routes.zip", finished: .init(imported: 0, skipped: 1, failed: 0),
+                  sentFile: sent.lastPathComponent, wholeIn: [])
+        ])
+        try record.save(to: file)
+        var holding = PhoneImportHolding()
+        holding.readLastRun(at: file, protectedDataAvailable: true)
+        let model = modelOfAListenerAway(recordingArchivesIn: file)
+        let remove = record.reportAfterClose(in: model, sentFiles: files) { holding.updateLastRun($0, at: file) }
+        XCTAssertEqual(remove.map(\.lastPathComponent), [sent.lastPathComponent])
+        holding.clearFinishedImports(at: file)
+        var next = try XCTUnwrap(PhoneImportRecord.load(from: file))
+        XCTAssertEqual(next.takeSentFilesInLibrary(listed: [], importedPaths: []), [])
+        XCTAssertEqual(next.launchReport(importedPaths: []), record.launchReport(importedPaths: []))
+    }
+
     /// The record survives a write and a read, as it must across a kill.
     func testRecordRoundTrips() throws {
         let folder = try makeSandboxDirectory("PhoneImportRecord")

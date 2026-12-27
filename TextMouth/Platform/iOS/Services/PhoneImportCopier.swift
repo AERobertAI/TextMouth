@@ -72,6 +72,10 @@ final class PhoneImportCopier: ObservableObject {
     private let model: PhoneAppModel
     /// What is held, and when the last hand-off was.
     private var holding = PhoneImportHolding()
+    /// Activation can come again while the launch report is still queued.
+    private var isReportingLastRun = false
+    /// Only replace provisional entries when this copy actually wrote them.
+    private var recordedCopy = false
     /// The files other apps sent, and which of them the library has.
     private var sentFiles: PhoneSentFiles
     /// Those of them that Cancel Import kept from the library, to be told of.
@@ -240,18 +244,13 @@ final class PhoneImportCopier: ObservableObject {
     /// alert a failed one has (B274). Only a library that has started knows
     /// what came in: one that is found later is asked then.
     private func tellOfLastRun() {
-        guard hasRootAppeared, library.hasStartedLibrary, var record = holding.lastRun, !record.entries.isEmpty else { return }
-        holding.lastRun = PhoneImportRecord()
-        let books = library.library.books
-        let imported = Set(books.compactMap(\.sourceFilePath))
-        remove(sentFiles.files(named: record.takeSentFilesInLibrary(listed: Set(books.map(\.id)), importedPaths: imported)))
-        let stopped = record.takeStoppedSentFiles(importedPaths: imported) { !sentFiles.files(named: [$0]).isEmpty }
-        if let report = record.launchReport(importedPaths: imported) { library.tellOfImport(report) }
-        if let words = PhoneImportWording.stoppedWhenClosed(stopped.map(\.name), asksToAddAgain: false) {
-            // An archive's later volumes stay with the first, which the record names.
-            let kept = PhoneSentFiles.withVolumes(sentFiles.files(named: stopped.compactMap(\.sentFile)), in: sentFiles.inbox)
-            library.presentAlert(words, title: ImportProgressWording.nothingImportedTitle, keeping: kept)
+        guard hasRootAppeared, library.hasStartedLibrary, !isReportingLastRun,
+              let record = holding.lastRun, !record.entries.isEmpty else { return }
+        isReportingLastRun = true
+        let whole = record.reportAfterClose(in: library, sentFiles: sentFiles) { [weak self] pending in
+            self?.holding.updateLastRun(pending, at: Self.recordFile) == true
         }
+        remove(whole)
     }
 
     /// How long after the first screen appears what a close stopped is said:
@@ -449,7 +448,7 @@ final class PhoneImportCopier: ObservableObject {
     private func startNextCopy() {
         guard run == nil, !waiting.isEmpty else { return }
         let request = waiting.removeFirst()
-        record(starting: request.urls)
+        recordedCopy = record(starting: request.urls)
         let copy = PhoneImportCopyRun(sources: request.urls, stillDownloading: { elapsed in
             // Said over no book that plays, as nothing of an import is.
             VoiceOverAnnouncer.announceProgress(ReaderCloudWording.stillDownloading(elapsed: elapsed), priority: .low)
@@ -740,12 +739,13 @@ final class PhoneImportCopier: ObservableObject {
     /// Adds the items of `urls` to the record as their copy starts. One the
     /// last close stopped, sent again before its report was told, needs no
     /// report.
-    private func record(starting urls: [URL]) {
+    private func record(starting urls: [URL]) -> Bool {
         let names = urls.map(PhoneImportWording.displayName(of:))
-        holding.lastRun?.leaveOut(addedAgain: names)
-        guard holding.lastRun != nil, var record = PhoneImportRecord.load(from: Self.recordFile, startingIfMissing: true) else { return }
-        record.entries += zip(names, urls).map { PhoneImportRecord.Entry(name: $0, copyPath: nil, sentFile: sentName(of: $1)) }
-        try? record.save(to: Self.recordFile)
+        var lastRun = holding.lastRun
+        if !isReportingLastRun { lastRun?.leaveOut(addedAgain: names) }
+        guard let lastRun else { return false }
+        let copies = zip(names, urls).map { PhoneImportRecord.Entry(name: $0, copyPath: nil, sentFile: sentName(of: $1)) }
+        return holding.updateLastRun(lastRun, starting: copies, at: Self.recordFile)
     }
 
     /// Only one copy runs at a time. Replace its provisional entries
@@ -754,8 +754,8 @@ final class PhoneImportCopier: ObservableObject {
     /// of `copies`, the copies of `sources` in the same order, that are
     /// imported as books.
     private func record(books: [URL], among copies: [URL], of sources: [URL]) {
-        guard holding.lastRun != nil, var record = PhoneImportRecord.load(from: Self.recordFile),
-              record.entries.count >= sources.count else { return }
+        guard recordedCopy, let lastRun = holding.lastRun, var record = PhoneImportRecord.load(from: Self.recordFile),
+              record.entries.count >= lastRun.entries.count + sources.count, record.entries.starts(with: lastRun.entries) else { return }
         let origins = Dictionary(zip(copies, sources)) { first, _ in first }
         record.entries.removeLast(sources.count)
         record.entries += books.map { book in

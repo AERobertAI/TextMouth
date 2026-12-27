@@ -46,7 +46,7 @@ struct PhoneImportHolding: Equatable {
     private(set) var lastHandOff: Date?
 
     /// Nil until the phone can check the previous record. An empty record means it has checked and owes no report.
-    var lastRun: PhoneImportRecord?
+    private(set) var lastRun: PhoneImportRecord?
 
     /// A launch before unlock cannot decide that a record is missing. Retry on activation or when the library
     /// returns. Only a successful read lets this run start its own record (FU74).
@@ -55,13 +55,35 @@ struct PhoneImportHolding: Equatable {
     ) {
         guard lastRun == nil, protectedDataAvailable else { return }
         lastRun = PhoneImportRecord.load(from: file, startingIfMissing: true, reader: reader)
-        clearFinishedImports(at: file)
     }
 
-    /// An idle sweep must also leave a record we could not read in place.
+    /// Keep the report as the first entries of the ordinary record until the
+    /// alert appears or the words finish. A second close then needs no special
+    /// handling. A new copy may start, or finish, before either happens.
+    mutating func updateLastRun(
+        _ pending: PhoneImportRecord, starting copies: [PhoneImportRecord.Entry] = [], at file: URL
+    ) -> Bool {
+        guard let lastRun, var all = PhoneImportRecord.load(from: file, startingIfMissing: true),
+              all.entries.starts(with: lastRun.entries) else { return false }
+        if pending == lastRun, copies.isEmpty { return true }
+        all.entries.replaceSubrange(..<lastRun.entries.count, with: pending.entries)
+        all.entries += copies
+        do {
+            try all.saveOrRemove(at: file)
+            self.lastRun = pending
+            return true
+        } catch {
+            // Keep the previous report. Another launch can repeat it.
+            return false
+        }
+    }
+
+    /// An idle sweep may retire only this run's imports, never a report
+    /// waiting to be read, spoken or shown.
     func clearFinishedImports(at file: URL) {
-        guard lastRun != nil else { return }
-        try? FileManager.default.removeItem(at: file)
+        guard let lastRun, let all = PhoneImportRecord.load(from: file),
+              all.entries.starts(with: lastRun.entries), lastRun.entries.isEmpty || all != lastRun else { return }
+        try? lastRun.saveOrRemove(at: file)
     }
 
     // MARK: Holding
@@ -108,7 +130,7 @@ struct PhoneImportHolding: Equatable {
 /// import TextMouth's closing stopped can be named at the next launch: "
 /// Importing “Dune” was stopped when TextMouth closed. Add it again." (the
 /// spec's "Progress"). It is written as a copy starts and as its copies are
-/// handed over, and removed once nothing imports.
+/// handed over, and removed once nothing imports and no report waits.
 struct PhoneImportRecord: Codable, Equatable {
     /// Only counts survive a close. The next launch makes the sentence
     /// of them, in the language then in use.
@@ -176,6 +198,15 @@ struct PhoneImportRecord: Codable, Equatable {
         try SavedFile.write(JSONEncoder().encode(self), to: url)
     }
 
+    /// An empty record is no longer needed after the last import or report.
+    fileprivate func saveOrRemove(at url: URL) throws {
+        if entries.isEmpty {
+            try FileManager.default.removeItem(at: url)
+        } else {
+            try save(to: url)
+        }
+    }
+
     /// Keeps what `archive` brought in, or, with no `result`, retires its
     /// row in the record at `file`: the folder question told of it. The same
     /// display name can arrive twice, so only the scratch path identifies
@@ -239,6 +270,45 @@ struct PhoneImportRecord: Codable, Equatable {
     /// still told.
     mutating func leaveOut(addedAgain names: [String]) {
         entries.removeAll { $0.finished == nil && names.contains($0.name) }
+    }
+
+    /// Offer the files still in the Inbox and say what happened to the others.
+    /// Return only the files accounted for in the library and retired in the record.
+    @MainActor
+    func reportAfterClose(
+        in library: LibraryViewModel, sentFiles: PhoneSentFiles, save: @escaping @MainActor (PhoneImportRecord) -> Bool
+    ) -> [URL] {
+        var record = self
+        let books = library.library.books
+        let imported = Set(books.compactMap(\.sourceFilePath))
+        let whole = record.takeSentFilesInLibrary(listed: Set(books.map(\.id)), importedPaths: imported)
+        var stopped = record.takeStoppedSentFiles(importedPaths: imported) { !sentFiles.files(named: [$0]).isEmpty }
+        // A completed archive still has counts to tell. Once its Inbox file
+        // goes, a later launch must never remove a new file of the same name.
+        record.entries = record.entries.compactMap { entry in
+            if entry.finished == nil, let path = entry.copyPath, imported.contains(path) { return nil }
+            return Entry(name: entry.name, copyPath: entry.copyPath, finished: entry.finished)
+        }
+        // Either the alert or the words can wait behind another question.
+        // Keep just the part still owed, ahead of any new imports (B127).
+        let keepPending: @MainActor () -> Bool = { save(PhoneImportRecord(entries: record.entries + stopped)) }
+        let removable = keepPending() ? sentFiles.files(named: whole) : []
+        if let report = record.launchReport(importedPaths: imported) {
+            library.launchImportReport = (report, {
+                record.entries = []
+                _ = keepPending()
+            })
+            library.tellOfImport(report)
+        }
+        if let words = PhoneImportWording.stoppedWhenClosed(stopped.map(\.name), asksToAddAgain: false) {
+            // An archive's later volumes stay with the first, which the record names.
+            let kept = PhoneSentFiles.withVolumes(sentFiles.files(named: stopped.compactMap(\.sentFile)), in: sentFiles.inbox)
+            library.presentAlert(words, title: ImportProgressWording.nothingImportedTitle, keeping: kept) {
+                stopped = []
+                _ = keepPending()
+            }
+        }
+        return removable
     }
 
     /// Tell completed archives first. "Add it again" applies only to

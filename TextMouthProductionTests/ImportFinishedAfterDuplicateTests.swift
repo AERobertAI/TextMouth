@@ -1301,6 +1301,48 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         }
     }
 
+    /// On relaunch, a sent file's alert and a picked file's words can both
+    /// wait behind another alert. Neither owns a new copy started meanwhile.
+    func testAnImportReportSurvivesUntilEachPartGetsItsTurn() throws {
+        let inbox = try makeSandboxDirectory("HeldInbox")
+        let sent = inbox.appendingPathComponent("Route.txt")
+        try Data("Two stops".utf8).write(to: sent)
+        let file = PhoneImportRecord.file(in: try makeSandboxDirectory("HeldReport"))
+        let picked = PhoneImportRecord.Entry(name: "Schedule", copyPath: nil)
+        let retry = PhoneImportRecord.Entry(name: "Route", copyPath: nil, sentFile: sent.lastPathComponent)
+        let record = PhoneImportRecord(entries: [picked, retry])
+        try record.save(to: file)
+        var holding = PhoneImportHolding()
+        holding.readLastRun(at: file, protectedDataAvailable: true)
+        model.listenerPlace = { .library }
+        model.isScreenCovered = { false }
+        model.importResults = AnnouncementResults(reports: { false }, playing: { false })
+        model.presentAlert("Earlier alert.")
+        XCTAssertTrue(model.showError)
+        let removable = record.reportAfterClose(in: model, sentFiles: PhoneSentFiles(inbox: inbox)) {
+            holding.updateLastRun($0, at: file)
+        }
+        XCTAssertTrue(removable.isEmpty)
+        holding.clearFinishedImports(at: file)
+        XCTAssertEqual(PhoneImportRecord.load(from: file), record)
+        XCTAssertTrue(heard.isEmpty)
+        let later = PhoneImportRecord.Entry(name: "Journey", copyPath: nil)
+        XCTAssertTrue(holding.updateLastRun(record, starting: [later], at: file))
+
+        model.showError = false
+        waitForWordsAfterAnswers(in: model)
+        XCTAssertTrue(model.showError)
+        XCTAssertEqual(model.errorFiles.map(\.lastPathComponent), [sent.lastPathComponent])
+        XCTAssertEqual(PhoneImportRecord.load(from: file)?.entries, [picked, later])
+        XCTAssertTrue(heard.isEmpty)
+        model.showError = false
+        waitForWordsAfterAnswers(in: model)
+        XCTAssertEqual(heard.map(\.words), [try XCTUnwrap(PhoneImportWording.stoppedWhenClosed([picked.name]))])
+        XCTAssertEqual(PhoneImportRecord.load(from: file)?.entries, [later])
+        holding.clearFinishedImports(at: file)
+        XCTAssertNil(PhoneImportRecord.load(from: file))
+    }
+
     // MARK: - Words VoiceOver Was Cut Off In
 
     /// Words cut off as the listener presses Play, or leaves TextMouth, are
