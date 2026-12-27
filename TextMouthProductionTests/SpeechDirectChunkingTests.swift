@@ -142,9 +142,10 @@ final class SpeechDirectChunkingTests: XCTestCase {
         let timer = try XCTUnwrap(timers.running.first)
         let releasedOffMain = await OffMainWork.run {
             holder.withLock { value in
-                weak var released = value
+                // A strong capture here would move the final release.
+                let released = { [weak speech = value] in speech == nil }
                 value = nil
-                return released == nil && !Thread.isMainThread
+                return released() && !Thread.isMainThread
             }
         }
         await waitForMainQueueTurnAsync()

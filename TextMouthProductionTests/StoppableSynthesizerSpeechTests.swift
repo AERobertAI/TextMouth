@@ -201,7 +201,7 @@ final class StoppableSynthesizerSpeechTests: XCTestCase {
         /// was first found speaking: what a stop that holds would have ended.
         var heardAfterTheAllowance: [Int] {
             guard let first = speakingSamples.first else { return [] }
-            return speakingSamples.filter { $0 > first + StoppableSynthesizerSpeechTests.quietAllowance }
+            return speakingSamples.filter { $0 > first + SpeechStopProbe.quietAllowance }
         }
 
         /// Everything watched, in one line.
