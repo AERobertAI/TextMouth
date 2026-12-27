@@ -121,7 +121,9 @@ A test binds others with `MarkupGuard.$limits.withValue(_:operation:)`, a task-l
   The deepest real book nests 12 levels and the deepest web page tried 36.
   The converter's recursion reads at least 552 levels in a Release build (nested quotes, where the Markdown parser runs out), 862 of lists, and about 1,190 of most other shapes, and a tree can go twice as deep as the count, and two more, so the deepest tree at 128 is 258 levels.
   A debug build reads only 108 levels of lists and 117 of divisions, so a hostile file nested 108 to 128 deep can overflow a developer's debug build and never the app.
-- Memory, 1,000,000 units (`mostMemoryUnits`), where a unit is `tags + 2 * tagsWithAttributes + attributes / 3` (about 800 bytes of SwiftSoup's tree for a node with text).
+- Memory, 1,000,000 units (`mostMemoryUnits`), counted as `tags + 2 * tagsWithAttributes + attributes / 3`.
+  Three links with one attribute each count as ten units.
+  Since FU23 SwiftSoup makes room for attributes as they come, so a unit on a page of links can take much less memory than one on a page of plain paragraphs.
   The most in a real document is 431,296, Webster's Unabridged Dictionary as one 32 MB HTML file.
 - Attributes on one tag, 1,000 (`mostAttributesOnATag`).
   No real tag has more than 7; SwiftSoup's time grows with the square of them.

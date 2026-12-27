@@ -228,7 +228,7 @@ final class LegacyHTMLToMarkdownTests: XCTestCase {
                 switch event {
                 case .open(let element):
                     var opensList = false
-                    if case .list(let ordered, let start) = element {
+                    if case .list(let ordered, let start, _) = element {
                         next.append(ordered ? start : nil)
                         opensList = true
                     } else if case .listItem = element, let number = next.last {

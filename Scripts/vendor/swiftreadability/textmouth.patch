@@ -1,6 +1,6 @@
 --- a/ArticleGrabber.swift
 +++ b/ArticleGrabber.swift
-@@ -167,10 +167,10 @@
+@@ -167,10 +167,14 @@
      private let linkDensityModifier: Double
  
      // Dictionaries keyed by Element identity
@@ -8,13 +8,17 @@
 -    private var readabilityDataTable: [ObjectIdentifier: Bool] = [:]
 +    private var readabilityObjects: [ElementKey: ReadabilityObject] = [:]
 +    private var readabilityDataTable: [ElementKey: Bool] = [:]
++    // TextMouth (FU36): each link may be weighed for several ancestors.
++    // Its text length belongs to one tree at one version. The density
++    // belongs to a particular caller's measure of the surrounding text.
      private final class LinkDensityCache {
 -        var map: [ObjectIdentifier: Double] = [:]
-+        var map: [ElementKey: Double] = [:]
++        var map: [ElementKey: Int] = [:]
++        weak var root: Node?
          var textMutationVersion: Int = -1
      }
  
-@@ -204,7 +204,7 @@
+@@ -204,7 +208,7 @@
          outputSettings.prettyPrint(pretty: originalPrettyPrint)
  
          var attempts: [(Element, Int)] = []
@@ -23,7 +27,7 @@
          let linkDensityCache = LinkDensityCache()
          while true {
              let elementsToScore: [Element]
-@@ -329,6 +329,13 @@
+@@ -329,6 +333,13 @@
                  // dictionaries must be cleared between attempts to avoid stale lookups (and pointer reuse).
                  readabilityObjects.removeAll(keepingCapacity: true)
                  readabilityDataTable.removeAll(keepingCapacity: true)
@@ -37,7 +41,7 @@
  
                  if options.stripUnlikelyCandidates {
                      options.stripUnlikelyCandidates = false
-@@ -366,7 +373,7 @@
+@@ -366,7 +377,7 @@
                                metadata: ArticleMetadata,
                                options: ArticleGrabberOptions,
                                timing: TimingSink? = nil,
@@ -46,7 +50,7 @@
                                linkDensityCache: LinkDensityCache) -> [Element] {
          var elementsToScore: [Element] = []
          var node: Element? = doc.body()
-@@ -521,42 +528,52 @@
+@@ -521,42 +532,64 @@
          guard let doc = div.ownerDocument() else { return }
          var phrasingCache: [ObjectIdentifier: Bool] = [:]
  
@@ -95,6 +99,7 @@
 +        // square of its nodes; from the back, a run costs its nodes times
 +        // what follows the run, which is nothing for a div that is all text.
 +        let children = div.getChildNodes()
++        var hasLooseWhiteSpace = false
 +        // One past the last child not yet looked at.
 +        var end = children.count
 +        while end > 0 {
@@ -107,13 +112,8 @@
 +            while start > 0, isPhrasingContent(children[start - 1], cache: &phrasingCache) {
 +                start -= 1
 +            }
-+            var fragment = children[start..<end]
-+            for node in fragment.reversed() {
-+                // Taking a node out moves every node after it along one place.
-+                work.childNodesShifted += div.childNodeSize() - node.siblingIndex - 1
-+                _ = try? node.remove()
-+            }
-+
++            let run = children[start..<end]
++            var fragment = run
 +            while let first = fragment.first, isWhitespace(first) {
 +                fragment = fragment.dropFirst()
 +            }
@@ -121,6 +121,19 @@
 +                fragment = fragment.dropLast()
 +            }
 +
++            // TextMouth (FU36): keep the blank text between blocks until
++            // all other text has gone into paragraphs. Removing each gap
++            // here would shift every block after it once for every gap.
++            if fragment.isEmpty, run.allSatisfy({ $0 is TextNode }) {
++                hasLooseWhiteSpace = true
++                end = start
++                continue
++            }
++            for node in run.reversed() {
++                // Taking a node out moves every node after it along one place.
++                work.childNodesShifted += div.childNodeSize() - node.siblingIndex - 1
++                _ = try? node.remove()
++            }
 +            if !fragment.isEmpty, let p = try? doc.createElement("p") {
 +                for n in fragment {
 +                    _ = try? p.appendChild(n)
@@ -132,10 +145,13 @@
 +                _ = try? div.insertChildren(start, [p])
 +            }
 +            end = start
++        }
++        if hasLooseWhiteSpace {
++            work.childNodesShifted += div.removeInterblockWhiteSpace()
          }
      }
  
-@@ -701,36 +718,6 @@
+@@ -701,36 +734,6 @@
          return 1 - distanceB
      }
  
@@ -172,7 +188,7 @@
      private func isElementWithoutContent(node: Element) -> Bool {
          let textBlank = !hasNonWhitespaceText(node)
          if !textBlank { return false }
-@@ -769,14 +756,14 @@
+@@ -769,14 +772,14 @@
      private func scoreElements(elementsToScore: [Element],
                                 options: ArticleGrabberOptions,
                                 timing: TimingSink? = nil,
@@ -189,7 +205,7 @@
              if textLengthCache[key] == nil {
                  textLengthCache[key] = innerText.count
              }
-@@ -820,7 +807,7 @@
+@@ -820,7 +823,7 @@
  
      private func initializeNode(node: Element, options: ArticleGrabberOptions) -> ReadabilityObject {
          let readability = ReadabilityObject()
@@ -198,7 +214,7 @@
  
          switch node.tagNameUTF8() {
          case ReadabilityUTF8Arrays.div: readability.contentScore += 5
-@@ -880,8 +867,8 @@
+@@ -880,8 +883,8 @@
  
      private func textLength(of element: Element,
                              normalizeSpaces: Bool,
@@ -209,7 +225,7 @@
          if let cached = cache[key] { return cached }
          let length: Int
          if normalizeSpaces {
-@@ -928,7 +915,10 @@
+@@ -928,7 +931,10 @@
                                              length: inout Int,
                                              lastWasWhitespace: inout Bool) {
          for scalar in text.unicodeScalars {
@@ -221,7 +237,7 @@
                  lastWasWhitespace = true
                  continue
              }
-@@ -945,7 +935,7 @@
+@@ -945,7 +951,7 @@
                                   candidates: [Element],
                                   options: ArticleGrabberOptions,
                                   timing: TimingSink? = nil,
@@ -230,16 +246,76 @@
                                   linkDensityCache: LinkDensityCache) -> (Element, Bool) {
          var topCandidates: [Element] = []
  
-@@ -1069,7 +1059,7 @@
-             cache.map.removeAll(keepingCapacity: true)
-             cache.textMutationVersion = currentVersion
+@@ -1060,20 +1066,12 @@
          }
+     }
+ 
++    /// The share of this candidate's text in links, with less weight
++    /// for links inside the page. Each caller already measured the text.
+     private func getLinkDensity(element: Element,
+-                                textLength: Int? = nil,
++                                textLength: Int,
+                                 timing: TimingSink? = nil,
+                                 cache: LinkDensityCache) -> Double {
+-        let currentVersion = element.swiftReadabilityTextMutationVersionToken()
+-        if cache.textMutationVersion != currentVersion {
+-            cache.map.removeAll(keepingCapacity: true)
+-            cache.textMutationVersion = currentVersion
+-        }
 -        let cacheKey = ObjectIdentifier(element)
-+        let cacheKey = ElementKey(element)
-         if let cached = cache.map[cacheKey] {
-             return cached
+-        if let cached = cache.map[cacheKey] {
+-            return cached
+-        }
+-        let textLength = textLength ?? getInnerText(element, regEx: regEx).count
+         if textLength == 0 { return 0.0 }
+         var linkLength = 0.0
+         let links: Elements?
+@@ -1084,30 +1082,35 @@
+         } else {
+             links = try? element.select("a")
          }
-@@ -1218,7 +1208,7 @@
+-        if let links {
+-            var textCache: [ObjectIdentifier: Int] = [:]
+-            textCache.reserveCapacity(links.count)
++        if let links, links.count > 0 {
++            // TextMouth (FU36): SwiftSoup exposes the mutation counter
++            // in this module. The port's fallback hashed the entire text
++            // of this candidate and compared it with another candidate's.
++            let root = element.textMutationRoot()
++            if cache.root !== root || cache.textMutationVersion != root.textMutationVersion {
++                cache.map.removeAll(keepingCapacity: true)
++                cache.root = root
++                cache.textMutationVersion = root.textMutationVersion
++            }
+             for link in links {
+                 let href = link.attrOrEmptyUTF8(ReadabilityUTF8Arrays.href)
+                 // Match Readability.js REGEXPS.hashUrl: /^#.+/ (exclude bare "#").
+                 let coefficient: Double = (href.count > 1 && href.first == ReadabilityUTF8Arrays.hash.first) ? 0.3 : 1.0
+-                let identifier = ObjectIdentifier(link)
++                let identifier = ElementKey(link)
+                 let linkTextLength: Int
+-                if let cached = textCache[identifier] {
++                if let cached = cache.map[identifier] {
+                     linkTextLength = cached
+                 } else {
+                     linkTextLength = timing?.measure("grab.getLinkDensity.innerText") {
+                         getInnerText(link, regEx: regEx).count
+                     } ?? getInnerText(link, regEx: regEx).count
+-                    textCache[identifier] = linkTextLength
++                    cache.map[identifier] = linkTextLength
+                 }
+                 if linkTextLength == 0 { continue }
+                 linkLength += Double(linkTextLength) * coefficient
+             }
+         }
+-        let density = linkLength / Double(textLength)
+-        cache.map[cacheKey] = density
+-        return density
++        return linkLength / Double(textLength)
+     }
+ 
+     // MARK: Fourth step: create article content
+@@ -1218,7 +1221,7 @@
                  if shareRegex.firstMatch(in: matchString, options: [], range: range) == nil {
                      return false
                  }
@@ -248,7 +324,7 @@
                  return self.isTextLengthLessThan(text, shareElementThreshold)
              }
          }
-@@ -1747,8 +1737,15 @@
+@@ -1747,8 +1750,15 @@
              self.isCompactRelatedSection(node, linkDensityCache: linkDensityCache)
          }
  
@@ -265,7 +341,7 @@
          }
  
          removeCompactComponentContainers(
-@@ -1814,10 +1811,22 @@
+@@ -1814,10 +1824,22 @@
          return hasFollowingArticleBody(after: node)
      }
  
@@ -292,7 +368,7 @@
          return isCompactStandaloneBylineChrome(parent, authorLabels: authorLabels)
      }
  
-@@ -1842,8 +1851,10 @@
+@@ -1842,8 +1864,10 @@
      }
  
      private func isKnownAuthorLabel(_ node: Element, authorLabels: [String]) -> Bool {
@@ -304,7 +380,7 @@
          var remainder = text
          for label in authorLabels.sorted(by: { $0.count > $1.count }) {
              remainder = remainder.replacingOccurrences(of: label, with: "")
-@@ -1890,7 +1901,8 @@
+@@ -1890,7 +1914,8 @@
      private func hasFollowingArticleBody(after node: Element) -> Bool {
          var current: Element? = node
          while let element = current, let parent = element.parent() {
@@ -314,7 +390,7 @@
              while let candidate = sibling {
                  let text = getInnerText(candidate, regEx: regEx)
                  let hasMedia = ((try? candidate.select("img, figure, picture").count) ?? 0) > 0
-@@ -1900,7 +1912,7 @@
+@@ -1900,7 +1925,7 @@
                  if text.count > 100 || hasMedia {
                      return false
                  }
@@ -323,7 +399,7 @@
              }
              current = parent
          }
-@@ -2068,17 +2080,10 @@
+@@ -2068,17 +2093,10 @@
          return nextNode
      }
  
@@ -344,7 +420,7 @@
      }
  
      private func getTextDirection(topCandidate: Element, doc: Document) {
-@@ -2099,15 +2104,15 @@
+@@ -2099,15 +2117,15 @@
      }
  
      private func getReadabilityObject(element: Element) -> ReadabilityObject? {
@@ -360,6 +436,22 @@
      private func setReadabilityDataTable(table: Element, value: Bool) {
 -        readabilityDataTable[ObjectIdentifier(table)] = value
 +        readabilityDataTable[ElementKey(table)] = value
+     }
+ }
+ 
+--- a/Helpers.swift
++++ b/Helpers.swift
+@@ -14,13 +14,6 @@
+     }
+     func tagNameSafe() -> String {
+         tagName()
+-    }
+-
+-    /// Fallback token to detect text mutations when SwiftSoup doesn't expose one.
+-    /// Uses the full text hash plus child count to invalidate caches when content changes.
+-    func swiftReadabilityTextMutationVersionToken() -> Int {
+-        let textHash = textContentPreservingWhitespace(of: self).hashValue
+-        return textHash ^ getChildNodes().count
      }
  }
  
@@ -408,16 +500,46 @@
          }
 --- a/Readability.swift
 +++ b/Readability.swift
-@@ -54,6 +54,9 @@
-     private lazy var metadataParser = MetadataParser(regEx: regEx)
+@@ -55,6 +55,9 @@
      private lazy var articleGrabber = ArticleGrabber(options: options, regEx: regEx)
      private lazy var postprocessor = Postprocessor()
-+
+ 
 +    // TextMouth (FU23): the work of every processor of this extraction, for the tests (ReaderSpeed.swift).
 +    var work: ReaderWork { preprocessor.work + metadataParser.work + articleGrabber.work + postprocessor.work }
- 
++
      var debugEnabled: Bool { options.debug }
      var nbTopCandidates: Int { options.nbTopCandidates }
+     var maxElemsToParse: Int { options.maxElemsToParse }
+@@ -84,8 +87,8 @@
+     }
+ 
+     /// Run the full readability algorithm and return the extracted result.
+-    func parse() throws -> ReadabilityResult? {
+-        guard let parsed = try parseArticle() else { return nil }
++    func parse(onlyIfReaderable: Bool = false) throws -> ReadabilityResult? {
++        guard let parsed = try parseArticle(onlyIfReaderable: onlyIfReaderable) else { return nil }
+         let textContent = (try? parsed.articleContent.text()) ?? ""
+         let contentHTML: String
+         if let serializer = options.serializer {
+@@ -315,7 +318,7 @@
+         let isLiveDocument: Bool
+     }
+ 
+-    private func parseArticle(timing: TimingSink? = nil) throws -> ParsedArticle? {
++    private func parseArticle(timing: TimingSink? = nil, onlyIfReaderable: Bool = false) throws -> ParsedArticle? {
+         let document: Document
+         let isLiveDocument: Bool
+         if let provided = self.document {
+@@ -337,6 +340,9 @@
+         } else {
+             readerable = Readability.isProbablyReaderable(doc: document)
+         }
++        // TextMouth (FU36): the app used to run the same check before
++        // calling parse. Stop here while the original page is intact.
++        if onlyIfReaderable && !readerable { return nil }
+ 
+         if options.maxElemsToParse > 0 {
+             let numTags = (try? document.getAllElements().count) ?? 0
 --- a/RegExUtil.swift
 +++ b/RegExUtil.swift
 @@ -74,8 +74,14 @@

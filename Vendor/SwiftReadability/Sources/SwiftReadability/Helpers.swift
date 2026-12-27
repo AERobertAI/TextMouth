@@ -15,13 +15,6 @@ extension Element {
     func tagNameSafe() -> String {
         tagName()
     }
-
-    /// Fallback token to detect text mutations when SwiftSoup doesn't expose one.
-    /// Uses the full text hash plus child count to invalidate caches when content changes.
-    func swiftReadabilityTextMutationVersionToken() -> Int {
-        let textHash = textContentPreservingWhitespace(of: self).hashValue
-        return textHash ^ getChildNodes().count
-    }
 }
 
 extension Elements {

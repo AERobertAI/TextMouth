@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthBase
+import TextMouthParsers
 
 // MARK: - The Markup of an Exported Document's Blocks (FMT18, FMT28)
 
@@ -90,10 +91,8 @@ package struct XHTMLMarkup {
 
     /// `list` as a line opening it, a few lines per item, and a line closing it.
     private func listLines(_ list: ExportList) -> [String] {
-        let tag = list.isOrdered ? "ol" : "ul"
-        // Only an ordered list that does not begin at 1 says where it does.
-        let start = list.isOrdered && list.start != 1 ? " start=\"\(list.start)\"" : ""
-        return ["<\(tag)\(start)>"] + list.items.flatMap(itemLines) + ["</\(tag)>"]
+        let opening = list.isOrdered ? NumberedListParts.opening(style: list.style, start: list.start) : "<ul>"
+        return [opening] + list.items.flatMap(itemLines) + [list.isOrdered ? "</ol>" : "</ul>"]
     }
 
     /// `item` as lines: its first block, when a paragraph, on the `<li>`

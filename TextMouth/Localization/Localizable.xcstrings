@@ -204650,157 +204650,157 @@
       }
     },
     "describePictures.unsupported" : {
-      "comment" : "Said by the Describe Pictures command for a book that is not an EPUB book. \"EPUB\" is a format's name and stays as written.",
+      "comment" : "Said by Describe Pictures for another format. Leave the format names EPUB and FictionBook as written.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "يصف TextMouth حاليًا صور كتب EPUB فقط."
+            "value" : "يصف TextMouth الصور في ملفات EPUB وFictionBook."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "আপাতত TextMouth শুধু EPUB বইয়ের ছবির বর্ণনা দেয়।"
+            "value" : "TextMouth EPUB ও FictionBook ফাইলের ছবির বর্ণনা দেয়।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth beschreibt vorerst nur die Bilder von EPUB-Büchern."
+            "value" : "TextMouth beschreibt Bilder in EPUB- und FictionBook-Dateien."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "TextMouth describes the pictures of EPUB books only, for now."
+            "value" : "TextMouth describes pictures in EPUB and FictionBook files."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Por ahora, TextMouth solo describe las imágenes de los libros EPUB."
+            "value" : "TextMouth describe las imágenes de los archivos EPUB y FictionBook."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "فعلاً TextMouth فقط تصاویر کتاب‌های EPUB را توصیف می‌کند."
+            "value" : "TextMouth تصاویر فایل‌های EPUB و FictionBook را توصیف می‌کند."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pour l’instant, TextMouth ne décrit que les images des livres EPUB."
+            "value" : "TextMouth décrit les images des fichiers EPUB et FictionBook."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "בשלב זה TextMouth מתאר רק תמונות בספרי EPUB."
+            "value" : "TextMouth מתאר תמונות בקובצי EPUB ו-FictionBook."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "फ़िलहाल TextMouth केवल EPUB पुस्तकों के चित्रों का वर्णन करता है।"
+            "value" : "TextMouth EPUB और FictionBook फ़ाइलों में चित्रों का वर्णन करता है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Untuk saat ini, TextMouth hanya mendeskripsikan gambar dalam buku EPUB."
+            "value" : "TextMouth mendeskripsikan gambar dalam file EPUB dan FictionBook."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Per ora TextMouth descrive solo le immagini dei libri EPUB."
+            "value" : "TextMouth descrive le immagini nei file EPUB e FictionBook."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "現在、TextMouth が説明できるのは EPUB ブックの画像だけです。"
+            "value" : "TextMouth は EPUB および FictionBook ファイルの画像を説明します。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "현재 TextMouth는 EPUB 책의 이미지만 설명합니다."
+            "value" : "TextMouth는 EPUB 및 FictionBook 파일의 이미지를 설명합니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth beschrijft voorlopig alleen de afbeeldingen van EPUB-boeken."
+            "value" : "TextMouth beschrijft afbeeldingen in EPUB- en FictionBook-bestanden."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Na razie TextMouth opisuje tylko obrazy w książkach EPUB."
+            "value" : "TextMouth opisuje obrazy w plikach EPUB i FictionBook."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Por enquanto, o TextMouth descreve apenas as imagens de livros EPUB."
+            "value" : "O TextMouth descreve as imagens dos arquivos EPUB e FictionBook."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Пока TextMouth описывает изображения только в книгах EPUB."
+            "value" : "TextMouth описывает изображения в файлах EPUB и FictionBook."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth beskriver tills vidare bara bilderna i EPUB-böcker."
+            "value" : "TextMouth beskriver bilder i EPUB- och FictionBook-filer."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ขณะนี้ TextMouth บรรยายได้เฉพาะรูปภาพในหนังสือ EPUB เท่านั้น"
+            "value" : "TextMouth บรรยายรูปภาพในไฟล์ EPUB และ FictionBook"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth şimdilik yalnızca EPUB kitaplarının resimlerini betimliyor."
+            "value" : "TextMouth, EPUB ve FictionBook dosyalarındaki resimleri betimliyor."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Поки що TextMouth описує зображення лише в книгах EPUB."
+            "value" : "TextMouth описує зображення у файлах EPUB і FictionBook."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "فی الحال TextMouth صرف EPUB کتابوں کی تصاویر بیان کرتا ہے۔"
+            "value" : "TextMouth، EPUB اور FictionBook فائلوں میں موجود تصاویر کی وضاحت کرتا ہے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Hiện tại TextMouth chỉ mô tả hình ảnh trong sách EPUB."
+            "value" : "TextMouth mô tả hình ảnh trong tệp EPUB và FictionBook."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "目前 TextMouth 只能描述 EPUB 图书中的图片。"
+            "value" : "TextMouth 可以描述 EPUB 和 FictionBook 文件中的图片。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "目前 TextMouth 只能描述 EPUB 書籍中的圖片。"
+            "value" : "TextMouth 可以描述 EPUB 和 FictionBook 檔案中的圖片。"
           }
         }
       }
@@ -336242,157 +336242,157 @@
       }
     },
     "fileImportError.unsupportedXML" : {
-      "comment" : "Why an XML file was refused at import: its root element is not one of the three kinds TextMouth reads. DTBook, Word 2003 XML, and PEF are format names.",
+      "comment" : "An XML file was refused at import. Leave all six format names as written.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ملف XML هذا ليس كتاب DTBook ولا مستند Word 2003 XML ولا ملف برايل PEF، وهي الأنواع الوحيدة من XML التي يقرؤها TextMouth."
+            "value" : "يقرأ TextMouth كتب XML بتنسيقات DTBook، FictionBook، Word 2003 XML، PEF، TTML، SSML فقط."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "এই XML ফাইলটি DTBook বই, Word 2003 XML নথি বা PEF ব্রেইল ফাইল নয়; TextMouth শুধু এই ধরনের XML পড়ে।"
+            "value" : "TextMouth শুধু DTBook, FictionBook, Word 2003 XML, PEF, TTML ও SSML ফরম্যাটের XML বই পড়ে।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Diese XML-Datei ist weder ein DTBook-Buch noch ein Word-2003-XML-Dokument noch eine PEF-Brailledatei, die einzigen XML-Arten, die TextMouth liest."
+            "value" : "TextMouth liest XML-Bücher nur in den Formaten DTBook, FictionBook, Word 2003 XML, PEF, TTML und SSML."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This XML file is not a DTBook book, a Word 2003 XML document, or a PEF braille file, the only XML TextMouth reads."
+            "value" : "TextMouth reads XML books in DTBook, FictionBook, Word 2003 XML, PEF, TTML and SSML formats only."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Este archivo XML no es un libro DTBook, un documento XML de Word 2003 ni un archivo de braille PEF, los únicos XML que TextMouth lee."
+            "value" : "TextMouth solo lee libros XML en los formatos DTBook, FictionBook, Word 2003 XML, PEF, TTML y SSML."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "این فایل XML کتاب DTBook، سند XML Word 2003 یا فایل بریل PEF نیست، و TextMouth فقط همین قالب‌های XML را می‌خواند."
+            "value" : "TextMouth کتاب‌های XML را فقط در قالب‌های DTBook، FictionBook، Word 2003 XML، PEF، TTML و SSML می‌خواند."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ce fichier XML n’est ni un livre DTBook, ni un document XML Word 2003, ni un fichier braille PEF, les seuls formats XML que TextMouth lit."
+            "value" : "TextMouth lit uniquement les livres XML aux formats DTBook, FictionBook, Word 2003 XML, PEF, TTML et SSML."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "קובץ ה-XML הזה אינו ספר DTBook, מסמך XML של Word 2003 או קובץ ברייל PEF, שהם סוגי ה-XML היחידים ש-TextMouth קורא."
+            "value" : "TextMouth קורא ספרי XML בפורמטים DTBook, FictionBook, Word 2003 XML, PEF, TTML ו-SSML בלבד."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "यह XML फ़ाइल DTBook पुस्तक, Word 2003 XML दस्तावेज़ या PEF ब्रेल फ़ाइल नहीं है, जो TextMouth के पढ़ने योग्य एकमात्र XML हैं।"
+            "value" : "TextMouth केवल DTBook, FictionBook, Word 2003 XML, PEF, TTML और SSML फ़ॉर्मैट में XML पुस्तकें पढ़ता है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "File XML ini bukan buku DTBook, dokumen XML Word 2003, atau file braille PEF, satu-satunya XML yang dibaca TextMouth."
+            "value" : "TextMouth hanya membaca buku XML dalam format DTBook, FictionBook, Word 2003 XML, PEF, TTML, dan SSML."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Questo file XML non è un libro DTBook, un documento XML di Word 2003 o un file braille PEF, gli unici XML che TextMouth legge."
+            "value" : "TextMouth legge libri XML solo nei formati DTBook, FictionBook, Word 2003 XML, PEF, TTML e SSML."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "この XML ファイルは、TextMouth が読み取れる XML（DTBook ブック、Word 2003 XML 書類、PEF 点字ファイル）のいずれでもありません。"
+            "value" : "TextMouth が読み込める XML ブックの形式は DTBook、FictionBook、Word 2003 XML、PEF、TTML、SSML のみです。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "이 XML 파일은 TextMouth가 읽을 수 있는 XML인 DTBook 책, Word 2003 XML 문서, PEF 점자 파일 중 어느 것도 아닙니다."
+            "value" : "TextMouth는 DTBook, FictionBook, Word 2003 XML, PEF, TTML 및 SSML 형식의 XML 책만 읽습니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Dit XML-bestand is geen DTBook-boek, geen Word 2003 XML-document en geen PEF-braillebestand, de enige XML die TextMouth leest."
+            "value" : "TextMouth leest XML-boeken alleen in de structuren DTBook, FictionBook, Word 2003 XML, PEF, TTML en SSML."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ten plik XML nie jest książką DTBook, dokumentem Word 2003 XML ani plikiem PEF Braille’a, a TextMouth odczytuje tylko takie pliki XML."
+            "value" : "TextMouth czyta książki XML tylko w formatach DTBook, FictionBook, Word 2003 XML, PEF, TTML i SSML."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Este arquivo XML não é um livro DTBook, um documento XML do Word 2003 nem um arquivo braille PEF, os únicos tipos de XML que o TextMouth lê."
+            "value" : "O TextMouth lê livros XML apenas nos formatos DTBook, FictionBook, Word 2003 XML, PEF, TTML e SSML."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Этот файл XML не является ни книгой DTBook, ни документом Word 2003 XML, ни файлом Брайля PEF — других XML TextMouth не читает."
+            "value" : "TextMouth читает книги XML только в форматах DTBook, FictionBook, Word 2003 XML, PEF, TTML и SSML."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Den här XML-filen är inte en DTBook-bok, ett Word 2003 XML-dokument eller en PEF-punktskriftsfil, de enda XML-filer som TextMouth läser."
+            "value" : "TextMouth läser bara XML-böcker i formaten DTBook, FictionBook, Word 2003 XML, PEF, TTML och SSML."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ไฟล์ XML นี้ไม่ใช่หนังสือ DTBook เอกสาร Word 2003 XML หรือไฟล์อักษรเบรลล์ PEF ซึ่ง TextMouth อ่านได้เฉพาะ XML ชนิดเหล่านี้"
+            "value" : "TextMouth อ่านหนังสือ XML ได้เฉพาะในรูปแบบ DTBook, FictionBook, Word 2003 XML, PEF, TTML และ SSML เท่านั้น"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Bu XML dosyası, TextMouth'un okuduğu tek XML türleri olan DTBook kitabı, Word 2003 XML belgesi veya PEF braille dosyası değil."
+            "value" : "TextMouth, XML kitaplarını yalnızca DTBook, FictionBook, Word 2003 XML, PEF, TTML ve SSML biçimlerinde okur."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Цей файл XML не є ні книгою DTBook, ні документом Word 2003 XML, ні файлом Брайля PEF: лише такий XML читає TextMouth."
+            "value" : "TextMouth читає книги XML лише у форматах DTBook, FictionBook, Word 2003 XML, PEF, TTML і SSML."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "یہ XML فائل نہ DTBook کتاب ہے، نہ Word 2003 XML دستاویز، نہ PEF بریل فائل، جو TextMouth کی پڑھی جانے والی واحد XML اقسام ہیں۔"
+            "value" : "TextMouth صرف DTBook، FictionBook، Word 2003 XML، PEF، TTML اور SSML فارمیٹس میں XML کتابیں پڑھتا ہے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Tệp XML này không phải sách DTBook, tài liệu XML Word 2003 hay tệp braille PEF, những loại XML duy nhất mà TextMouth đọc."
+            "value" : "TextMouth chỉ đọc sách XML ở các định dạng DTBook, FictionBook, Word 2003 XML, PEF, TTML và SSML."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "此 XML 文件不是 DTBook 图书、Word 2003 XML 文档或 PEF 盲文文件，而 TextMouth 只读取这三种 XML。"
+            "value" : "TextMouth 只能读取 DTBook、FictionBook、Word 2003 XML、PEF、TTML 和 SSML 格式的 XML 图书。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "此 XML 檔案不是 DTBook 書籍、Word 2003 XML 文件或 PEF 點字檔案；TextMouth 只讀取這幾種 XML。"
+            "value" : "TextMouth 只能讀取 DTBook、FictionBook、Word 2003 XML、PEF、TTML 和 SSML 格式的 XML 書籍。"
           }
         }
       }
@@ -912129,6 +912129,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "這本書的頁面已不在此裝置上，而其位址現在的頁面標題和文字都與原來不同。它可能是另一個頁面。"
+          }
+        }
+      }
+    },
+    "webSource.missingArchiveBook" : {
+      "comment" : "Reload from Web could not find the same book inside the downloaded ZIP or other archive.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لم يتمكن TextMouth من العثور على هذا الكتاب في الأرشيف الجديد."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth নতুন আর্কাইভে এই বইটি খুঁজে পায়নি।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth konnte dieses Buch im neuen Archiv nicht finden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth couldn't find this book in the new archive."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth no encontró este libro en el nuevo archivo comprimido."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth نتوانست این کتاب را در بایگانی جدید پیدا کند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth n’a pas trouvé ce livre dans la nouvelle archive."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לא ניתן היה למצוא את הספר הזה בארכיון החדש באמצעות TextMouth."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth को नए आर्काइव में यह पुस्तक नहीं मिली।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth tidak dapat menemukan buku ini di arsip baru."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth non ha trovato questo libro nel nuovo archivio."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth は新しいアーカイブ内にこのブックを見つけられませんでした。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth가 새 압축 파일에서 이 책을 찾지 못했습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kon dit boek niet vinden in het nieuwe archief."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth nie znalazł tej książki w nowym archiwum."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O TextMouth não encontrou este livro no novo arquivo compactado."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth не удалось найти эту книгу в новом архиве."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kunde inte hitta den här boken i det nya arkivet."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ไม่พบหนังสือเล่มนี้ในไฟล์บีบอัดใหม่"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth bu kitabı yeni arşivde bulamadı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth не вдалося знайти цю книжку в новому архіві."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth کو نئے آرکائیو میں یہ کتاب نہیں ملی۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth không tìm thấy sách này trong tệp nén mới."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 在新压缩包中找不到这本书。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 在新壓縮檔中找不到這本書。"
           }
         }
       }

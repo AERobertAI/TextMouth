@@ -33,6 +33,9 @@ package final class FictionBookContentReader: PackageSAXParser {
     private(set) var metadata = EPUBMetadata(
         title: "", author: "", publisher: "", publicationDate: "", isbn: "", language: "", identifier: "", epubVersion: "")
 
+    /// The embedded pictures, collected only on a read that needs their bytes.
+    private(set) var pictures = FictionBookPictures()
+
     /// The text, in the sections the chapters are made of.
     var sections: [MOBIBook.Section] {
         pieces.enumerated().map { index, piece in
@@ -48,6 +51,11 @@ package final class FictionBookContentReader: PackageSAXParser {
 
     /// Whether the read ends where the text begins, with the description read.
     private let stopsAtText: Bool
+    /// Ordinary imports skip all binary data. For Describe Pictures the
+    /// parser can deliver one binary in many text and CDATA pieces.
+    private let readsPictures: Bool
+    private var binaryID: String?
+    private var encoded = Data()
     /// How this reader ended the read before the end of the file, once it
     /// has: with all it was asked for, or with a refusal.
     private var outcome: Result<Void, Error>?
@@ -140,8 +148,9 @@ package final class FictionBookContentReader: PackageSAXParser {
 
     /// Prepares to read `data`, reporting problems under the name `file`, up
     /// to the book's text when `stopsAtText` is true.
-    init(data: Data, file: String, stopsAtText: Bool) {
+    init(data: Data, file: String, stopsAtText: Bool, readsPictures: Bool = false) {
         self.stopsAtText = stopsAtText
+        self.readsPictures = readsPictures
         super.init(
             data: data, file: file,
             malformedXMLError: { _, reason in FictionBookError.damaged(reason: reason) }, refusedXMLError: EPUBParserError.unsafeFile)
@@ -189,8 +198,9 @@ package final class FictionBookContentReader: PackageSAXParser {
             } else {
                 startInText(name, attributes: attributes)
             }
+        } else if readsPictures, path.count == 2, name == "binary", let id = attributes["id"], !id.isEmpty {
+            binaryID = id
         }
-        // Anything else is a style sheet or a picture's data.
     }
 
     func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName: String?) {
@@ -198,6 +208,13 @@ package final class FictionBookContentReader: PackageSAXParser {
         if path.count > 1 {
             if path[1] == "description" { endInDescription() }
             if path[1] == "body" { endInText(name) }
+            if path.count == 2, let id = binaryID {
+                // A repeated ID is ambiguous. Never put one picture's words
+                // on another even when the second copy is unreadable.
+                pictures.encoded[id] = pictures.encoded[id] == nil ? encoded : Data()
+                binaryID = nil
+                encoded = Data()
+            }
         }
         path.removeLast()
     }
@@ -207,6 +224,13 @@ package final class FictionBookContentReader: PackageSAXParser {
         guard !stopIfCancelled(parser), outcome == nil, path.count > 1 else { return }
         if path[1] == "description" { value += string }
         if path[1] == "body" { line.write(string) }
+        if binaryID != nil, path.count == 2 {
+            // XML's base64 allows only these four whitespace characters.
+            // Leave any other bad byte for the strict decoder to reject.
+            for byte in string.utf8 where byte != 9 && byte != 10 && byte != 13 && byte != 32 {
+                encoded.append(byte)
+            }
+        }
     }
 
     func parser(_ parser: XMLParser, foundCDATA CDATABlock: Data) {
@@ -477,7 +501,8 @@ package final class FictionBookContentReader: PackageSAXParser {
     /// search, and hard spaces as spaces), on one line, with no white space at
     /// its ends.
     private static func tidy(_ text: String) -> String {
-        HTMLReadingText.collapsingWhitespace(OfficeOpenParagraph.spoken(text)).trimmingCharacters(in: .whitespacesAndNewlines)
+        let joined = HTMLReadingText.joiningLines(OfficeOpenParagraph.spoken(text))
+        return HTMLReadingText.collapsingWhitespace(joined).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Where a link or a picture's `href` leads, whatever prefix the file

@@ -142,7 +142,8 @@ extension LibraryViewModel {
                     asksAboutLockedBooks: asks
                 )
             } else {
-                importSingleFileAsync(from: url, toFolder: "", openAfterImport: true, origin: origin, asksAboutLockedBooks: asks)
+                importSingleFileAsync(from: url, toFolder: "", openAfterImport: true, origin: origin,
+                                      asksAboutLockedBooks: asks, pageFile: sources.pageFiles[url])
             }
         }
     }
@@ -169,18 +170,19 @@ extension LibraryViewModel {
     /// Files chosen together, sorted by what becomes of them: those imported
     /// as books of their own; the volumes that follow a RAR archive's first,
     /// by that first, which is among the books; and the captions beside audio
-    /// that no audio among them can use.
-    typealias ChosenSources = (books: [URL], laterVolumes: [URL: [URL]], unmatched: [URL])
+    /// that no audio among them can use. Keep each chosen page file's URL
+    /// with its book so the import can open it even before it downloads.
+    typealias ChosenSources = (books: [URL], laterVolumes: [URL: [URL]], unmatched: [URL], pageFiles: [URL: URL])
 
     /// An import takes its transcript, page file or WavPack correction
     /// with the book. Never queue that same file again as a book.
     nonisolated static func bookSources(_ urls: [URL]) -> ChosenSources {
         let sources = TranscriptPairing.bookSources(urls)
-        let withoutPages = KindlePageFile.droppingPageFilesChosenWithTheirBooks(sources.books)
-        let books = OwnAudioConverter.droppingCorrectionsChosenWithTheirAudio(withoutPages)
+        let kindle = KindlePageFile.selection(sources.books)
+        let books = OwnAudioConverter.droppingCorrectionsChosenWithTheirAudio(kindle.books)
         let volumes = RARVolumeNames.laterVolumes(amongFiles: books)
         let later = Set(volumes.values.joined())
-        return (books.filter { !later.contains($0) }, volumes, sources.unmatched)
+        return (books.filter { !later.contains($0) }, volumes, sources.unmatched, kindle.pageFiles)
     }
 
     /// What the item `url`, chosen with Import Folder… or in the Open
@@ -789,7 +791,8 @@ extension LibraryViewModel {
         applyingAfterImportingBehavior: Bool = true,
         laterVolumes: [URL] = [],
         leftOutOf wholeArchive: String? = nil,
-        asksAboutLockedBooks: Bool = true
+        asksAboutLockedBooks: Bool = true,
+        web: WebImportOrigin? = nil
     ) {
         let request = importRequest(
             from: origin,
@@ -846,7 +849,8 @@ extension LibraryViewModel {
                     existingBooks: { DispatchQueue.main.sync { self.archiveMatches } },
                     match: { self.lookForFile(withChecksum: $0) },
                     isCancelled: cancellation.check,
-                    chapterNames: chapterNames
+                    chapterNames: chapterNames,
+                    web: web
                 )
                 if case .book(let imported) = imported { self.lookForFile(withChecksum: imported.book.md5Hash) }
                 let request = request.reading(laterVolumes: collection.laterFiles, stamps: collection.laterFileStamps)
@@ -908,7 +912,8 @@ extension LibraryViewModel {
         origin: ImportOrigin? = nil,
         addingToReadingList: Bool = false,
         applyingAfterImportingBehavior: Bool = true,
-        asksAboutLockedBooks: Bool = true
+        asksAboutLockedBooks: Bool = true,
+        pageFile: URL? = nil
     ) {
         let request = importRequest(
             from: origin,
@@ -923,6 +928,8 @@ extension LibraryViewModel {
             guard let self, self.mayStart(url.lastPathComponent) else { return }
             let didAccess = url.startAccessingSecurityScopedResource()
             defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
+            let didAccessPages = pageFile?.startAccessingSecurityScopedResource() == true
+            defer { if didAccessPages { pageFile?.stopAccessingSecurityScopedResource() } }
             // Inspect a folder's books together off the main thread, keeping
             // the folder's access until every child has had its turn.
             let plan = Self.importPlan(for: url)
@@ -941,7 +948,8 @@ extension LibraryViewModel {
                     let observer = progress.observeBook(source.lastPathComponent, then: queue.stepObserver)
                     let imported: ImportedBook
                     if asksIfIndexFile {
-                        imported = try FileImportService.importChosenFile(from: source, toFolder: folderPath, observer: observer)
+                        imported = try FileImportService.importChosenFile(from: source, toFolder: folderPath, observer: observer,
+                                                                         pageFile: source == url ? pageFile : nil)
                     } else {
                         var result = try FileImportService.importFileWithReport(from: source, toFolder: folderPath, observer: observer)
                         // A folder import never offers to remove any of its files.
@@ -978,8 +986,8 @@ extension LibraryViewModel {
     /// download's folder is removed once the import ends.
     ///
     /// An archive is imported as an archive chosen in Open Book… is: each
-    /// book it holds for itself, none recording the address, since a
-    /// reload could not say which of them it brings. Its working copy skips
+    /// book it holds for itself, with the path that identifies it on
+    /// reload (`WebSource.archiveMember`). Its working copy skips
     /// "After Importing a Book" (B43), and its folder waits for the sweep
     /// of stale downloads (`WebFetcher.sweepStaleDownloads(now:)`), since
     /// the archive's questions may come after its import was queued.
@@ -996,12 +1004,15 @@ extension LibraryViewModel {
         addingToReadingList: Bool = false, reading: HTMLReading = .article
     ) {
         guard !download.isArchive else {
-            importFiles(
-                urls: [download.file],
+            // One download, so there are no other volumes to group.
+            // HTML inside an archive still opens as a local file does.
+            importZipAsync(
+                from: download.file,
                 toFolder: folderPath,
-                from: origin,
+                origin: origin,
                 addingToReadingList: addingToReadingList,
-                applyingAfterImportingBehavior: false
+                applyingAfterImportingBehavior: false,
+                web: WebImportOrigin(source: download.source, reading: .wholePage)
             )
             return
         }
@@ -1045,17 +1056,25 @@ extension LibraryViewModel {
     func importWebCopy(_ download: WebDownload, as web: WebImportOrigin, toFolder folderPath: String) async -> Result<Book, Error> {
         let queue = importOperationQueue
         let progress = importProgress
+        // Read here, on the main actor, for the import queue.
+        let chapterNames = self.chapterNames
         return await withCheckedContinuation { continuation in
             enqueueImport {
                 defer { WebFetcher.discard(download) }
                 let imported: Result<Book, Error> = Result {
                     // Cancelled while it waited: its reload says so.
                     try ImportCancellation.throwIfCancelled()
+                    let observer = progress.observeBook(download.file.lastPathComponent, then: queue.stepObserver)
+                    if download.isArchive {
+                        return try FileImportService.reloadArchive(
+                            at: download.file, web: web, toFolder: folderPath, observer: observer, chapterNames: chapterNames
+                        )
+                    }
                     return try FileImportService.importFileWithReport(
                         from: download.file,
                         checksum: nil,
                         toFolder: folderPath,
-                        observer: progress.observeBook(download.file.lastPathComponent, then: queue.stepObserver),
+                        observer: observer,
                         web: web
                     ).book
                 }
@@ -1480,7 +1499,8 @@ extension LibraryViewModel {
                     origin: origin,
                     addingToReadingList: addingToReadingList,
                     applyingAfterImportingBehavior: applyingAfterImportingBehavior,
-                    asksAboutLockedBooks: asks
+                    asksAboutLockedBooks: asks,
+                    pageFile: sources.pageFiles[url]
                 )
             }
         }

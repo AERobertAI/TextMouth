@@ -154,6 +154,13 @@ final class ODTExportWriterTests: XCTestCase {
         XCTAssertEqual(first.map { $0.stringValue }, ["Inside", "Two"])
     }
 
+    /// Roman and decimal lists at the same margin need different styles.
+    func testRomanNumeralsHaveTheirOwnListStyle() throws {
+        let document = try Support.document("3. <!--list:I-->\n   First\n\nText\n\n1. Second")
+        let xml = try Support.part("content.xml", of: document, by: writer)
+        for type in ["I", "1"] { XCTAssertTrue(xml.contains("style:num-format=\"\(type)\""), xml) }
+    }
+
     /// A list that begins at 5 says so at its first item, and one whose numbers run on from 1 says nothing.
     func testNumbersOfLists() throws {
         let document = try Support.document("5. Five\n6. Six")

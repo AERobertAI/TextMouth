@@ -26,34 +26,91 @@ extension String {
         guard place < endIndex else { return endIndex..<endIndex }
         // Reuse a dictionary lookup while both ends lie in the same block.
         var unspaced: UnspacedWords?
-        /// Whether a word begins at `index` with no white space before it.
-        func divides(_ previous: Index, _ index: Index) -> Bool {
-            guard UnspacedWords.meet(previous, index, in: self) else { return false }
-            if let unspaced, unspaced.block.contains(index) { return unspaced.begin(at: index, in: self) }
-            let words = UnspacedWords(around: index, in: self)
-            unspaced = words
-            return words.begin(at: index, in: self)
-        }
-
-        var start = place
-        var steps = 0
-        while start > startIndex {
-            let previous = index(before: start)
-            if self[previous].isWhitespace || divides(previous, start) { break }
-            guard steps < reach else { start = place; break }
-            start = previous
-            steps += 1
-        }
-
+        let start = wordBeginning(at: place, within: reach, since: startIndex, cache: &unspaced).start
         var end = place
-        steps = 0
+        var steps = 0
         while end < endIndex, steps < reach, !self[end].isWhitespace {
             let last = end
             end = index(after: end)
-            if end < endIndex, divides(last, end) { break }
+            if end < endIndex, divides(last, end, cache: &unspaced) { break }
             steps += 1
         }
         return start..<end
+    }
+
+    /// Whether a word begins here with no space before it. Keep the
+    /// dictionary block for nearby boundaries in either direction.
+    private func divides(_ previous: Index, _ index: Index, cache: inout UnspacedWords?) -> Bool {
+        guard UnspacedWords.meet(previous, index, in: self) else { return false }
+        if let cache, cache.block.contains(index) { return cache.begin(at: index, in: self) }
+        let words = UnspacedWords(around: index, in: self)
+        cache = words
+        return words.begin(at: index, in: self)
+    }
+
+    /// Walk back no farther than a place already resolved. Count the
+    /// steps too, so two short walks still respect a single word's limit.
+    private func wordBeginning(
+        at place: Index, within reach: Int, since known: Index, cache: inout UnspacedWords?
+    ) -> (start: Index, steps: Int) {
+        var start = place
+        var steps = 0
+        while start > known {
+            let previous = index(before: start)
+            if self[previous].isWhitespace || divides(previous, start, cache: &cache) { break }
+            steps += 1
+            if steps > reach { return (place, steps) }
+            start = previous
+        }
+        return (start, steps)
+    }
+
+    /// The first words of pages in ascending UTF-16 order. Walk each
+    /// gap at most once, backwards only as far as the previous place or
+    /// a word boundary. Every page in one run of spaces goes to its end.
+    package func firstWordStarts(at offsets: [Int], checking checkCancellation: () throws -> Void) rethrows -> [Int] {
+        guard !offsets.isEmpty else { return [] }
+        let length = utf16Length
+        var starts: [Int] = []
+        starts.reserveCapacity(offsets.count)
+        var previous = startIndex
+        var previousOffset = 0
+        var coveredUntil = 0
+        var answer = 0
+        var steps = 0
+        var cache: UnspacedWords?
+        for (index, offset) in offsets.enumerated() {
+            if index.isMultiple(of: 256) { try checkCancellation() }
+            let target = max(0, offset)
+            guard target < length else { starts.append(length); continue }
+            // The preceding page already settled this whitespace run
+            // and every unit of the Character immediately after it.
+            if target < coveredUntil { starts.append(answer); continue }
+            let unit = utf16.index(previous, offsetBy: target - previousOffset)
+            var place = characterStart(at: unit)
+            var at = target - utf16.distance(from: place, to: unit)
+            if self[place].isWhitespace {
+                var skipped = 0
+                while place < endIndex, self[place].isWhitespace {
+                    at += self[place].utf16.count
+                    formIndex(after: &place)
+                    skipped += 1
+                    if skipped.isMultiple(of: 1_024) { try checkCancellation() }
+                }
+                steps = 0
+                answer = at
+            } else {
+                let word = wordBeginning(at: place, within: Self.longestWord, since: previous, cache: &cache)
+                steps = word.steps + (word.start == previous ? steps : 0)
+                if steps > Self.longestWord { answer = at }
+                else if word.start != previous { answer = at - utf16.distance(from: word.start, to: place) }
+            }
+            starts.append(answer)
+            previous = place
+            previousOffset = at
+            coveredUntil = place == endIndex ? length : at + self[place].utf16.count
+        }
+        return starts
     }
 }
 
@@ -182,9 +239,16 @@ package enum WordScript: CaseIterable, Sendable {
     /// belongs to the letter before it, so none of those tells.
     fileprivate static func isUnspaced(goingIn scalars: some Sequence<Unicode.Scalar>) -> Bool {
         guard let nearest = scalars.prefix(wrappedLineLength).first(where: { !standsInAnyScript($0) }) else { return false }
-        return switch script(of: nearest) {
+        return joinsAcrossLines(nearest)
+    }
+
+    /// A character that can stand at either end of a line break read
+    /// without a space. The HTML readers use this to skip unaffected texts.
+    package static func joinsAcrossLines(_ scalar: Unicode.Scalar) -> Bool {
+        guard scalar.value >= lowestValue else { return false }
+        return switch script(of: scalar) {
         case .thai, .lao, .khmer, .myanmar: false
-        case .han, .kana, nil: UnspacedWords.isOfTheirs(nearest)
+        case .han, .kana, nil: UnspacedWords.isOfTheirs(scalar)
         }
     }
 

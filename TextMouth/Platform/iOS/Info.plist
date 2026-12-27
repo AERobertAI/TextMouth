@@ -959,7 +959,7 @@
 				<string>xml</string>
 			</array>
 			<key>CFBundleTypeName</key>
-			<string>XML Document (DTBook, Word 2003 XML, or PEF)</string>
+			<string>XML</string>
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
 			<key>LSHandlerRank</key>
@@ -1086,6 +1086,22 @@
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>com.textmouth.fb2</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>fbz</string>
+			</array>
+			<key>CFBundleTypeName</key>
+			<string>FictionBook (ZIP)</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.textmouth.fbz</string>
 			</array>
 		</dict>
 		<dict>
@@ -1850,6 +1866,27 @@
 				<key>public.mime-type</key>
 				<array>
 					<string>application/x-fictionbook+xml</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.zip-archive</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>FictionBook (ZIP)</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.textmouth.fbz</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>fbz</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/fictionbook2+zip</string>
 				</array>
 			</dict>
 		</dict>

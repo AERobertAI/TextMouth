@@ -27,6 +27,14 @@ package enum KFXSidecar {
         package var containers: [URL] = []
     }
 
+    /// The Kindle's same-named folder, if a real directory beside the
+    /// book. MOBI page files and KFX containers share this location.
+    static func folder(beside book: URL) -> URL? {
+        let base = book.deletingPathExtension().lastPathComponent
+        let folder = book.deletingLastPathComponent().appendingPathComponent(base + ".sdr", isDirectory: true)
+        return isPlainDirectory(folder) ? folder : nil
+    }
+
     /// Looks at the places that belong to the book at `book`: its `.sdr`
     /// folder, and the files beside it that share its name.
     package static func scan(near book: URL) -> Scan {
@@ -40,8 +48,7 @@ package enum KFXSidecar {
         if exists(parent.appendingPathComponent(base + ".voucher"), manager) { scan.isProtected = true }
 
         // The .sdr folder: Book.kfx and Book.sdr.
-        let folder = parent.appendingPathComponent(base + ".sdr", isDirectory: true)
-        guard isPlainDirectory(folder) else { return scan }
+        guard let folder = folder(beside: book) else { return scan }
 
         var visited = 0
         // Breadth first, so the files nearest the book come first.

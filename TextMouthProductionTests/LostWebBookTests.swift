@@ -138,6 +138,40 @@ final class LostWebBookTests: XCTestCase {
         }
     }
 
+    /// The book's own record, copied to a second device, names the
+    /// member to reload even when two books have the same file name.
+    func testAnArchiveRestoresOnlyTheMemberNamedInTheBookRecord() throws {
+        let model = try makeLibrary()
+        let zip = try makeTemporaryZip(prefix: "Ledger", entries: [
+            "North/Orders.txt": Data("Order for seven desks.".utf8),
+            "South/Orders.txt": Data("Order for three chairs.".utf8)
+        ])
+        defer { try? FileManager.default.removeItem(at: zip) }
+        let collection = try CollectionArchive(of: zip, questions: nil, isCancelled: { false })
+        defer { collection.remove() }
+        let imported = try FileImportService.importCollection(
+            collection, chosen: zip, toFolder: "", observers: CollectionImportObservers(),
+            existingBooks: { ([], []) }, isCancelled: { false }, web: WebImportOrigin(source: WebSource(address: Self.address))
+        )
+        guard case .batch(let batch) = imported else { return XCTFail("expected two individual books") }
+        XCTAssertEqual(batch.books.count, 2)
+        model.library.books = batch.books
+        let chosen = try XCTUnwrap(model.bookAdded(fromWebAddress: Self.address, archiveMember: ["South/Orders.txt"]))
+        let source = try XCTUnwrap(BookInfo.load(from: chosen.tmbDirectory).metadata.webSource)
+        XCTAssertEqual(source.archiveMember, ["South/Orders.txt"])
+        XCTAssertFalse(chosen.reloadsInPlace, "the archive cannot stand in for a text file in the reader")
+        model.openBookIDs = [chosen.id]
+        XCTAssertNotNil(model.webReloadRefusal(of: chosen), "the Mac's reader window is the listener's to close")
+        // A played book stays open behind the iPhone's Library, where nothing closes it but another book.
+        model.closesReaders = true
+        XCTAssertNil(model.webReloadRefusal(of: chosen), "the iPhone asked for a book to be closed")
+        model.openBookIDs = []
+        let reloaded = try FileImportService.reloadArchive(at: zip, web: WebImportOrigin(source: source), toFolder: "", observer: nil)
+        XCTAssertEqual(reloaded.md5Hash, chosen.md5Hash)
+        XCTAssertEqual(try String(contentsOf: reloaded.bookFileURL, encoding: .utf8), "Order for three chairs.")
+        XCTAssertNil(model.bookAdded(fromWebAddress: Self.address), "a loose file cannot match a member by address alone")
+    }
+
     // MARK: A Lost Book
 
     private static let news = "From Monday the ferry sails at six, an hour earlier than before, until the days grow longer again in the spring."
@@ -211,6 +245,36 @@ final class LostWebBookTests: XCTestCase {
         let started = ReaderCloudWording.downloadStarted(title: book.title, provider: .other("harbour.example"), chapterNumber: nil)
         XCTAssertTrue(said.contains(started), "\(said)")
         try assertIsBack(book, in: model, with: "sails at six")
+    }
+
+    /// Sync made a row, then stopped before this device saw the book.
+    /// Even a schedule since set back to manual leaves the first load to
+    /// the address. The reader must not report a missing local file.
+    func testOpeningAWebBookForTheFirstTimeAfterSyncStops() async throws {
+        let model = try makeLibrary()
+        let id = UUID()
+        var source = WebSource(address: Self.address)
+        source.awaitsFirstLoad = true
+        let waiting = try SyncPlaceholder.makeWebPackage(for: Book(
+            id: id, title: "Crossings", format: .html, filePath: "", md5Hash: "web-" + id.uuidString.lowercased(),
+            webSource: source
+        ))
+        model.library.books.append(waiting)
+        XCTAssertTrue(waiting.wasNeverFetchedHere)
+        OnePageServer.page.value = Self.page()
+
+        // ReaderFixture gives StoreBookStorage a switch that is always off.
+        let reader = ReaderFixture(book: waiting, library: model, settings: settings(), network: network).makeReader()
+        defer { reader.close() }
+        _ = await saidUntil { reader.content != nil || reader.errorMessage != nil || reader.cloudPhase?.endsTheOpening == true }
+        XCTAssertNil(reader.errorMessage)
+        XCTAssertNil(reader.cloudPhase)
+        let content = try XCTUnwrap(reader.content)
+        XCTAssertTrue(content.chapters.contains { $0.text.contains("Gulls follow") })
+        let fetched = try row(waiting, in: model)
+        XCTAssertFalse(fetched.awaitsFirstWebLoad)
+        XCTAssertNil(fetched.webSource?.reloadHours)
+        XCTAssertEqual(OnePageServer.validators.value, [nil])
     }
 
     /// Without a connection, opening a lost book says so. The book keeps its place, its row says that it isn't loaded, on
@@ -308,14 +372,33 @@ final class LostWebBookTests: XCTestCase {
 
         try withHostedView(Text("The page").modifier(WebReloadQuestionAlert(reload: reload)), until: { _ in true }) { hostingView in
             try assertOnlyTheAnswerActs("Replace", to: title, over: hostingView, isDone: { reload.message != nil }) {
-                reload.question = WebReloadQuestion(
-                    bookID: book.id, download: page, title: title, message: WebSourceWording.confirmMessage, safeAnswer: WebSourceWording.keepButton
-                )
+                let question = WebReloadQuestion(book: book, download: page, message: WebSourceWording.confirmMessage)
+                reload.library.webReloadQuestions.add(question)
+                reload.question = question
             }
         }
         XCTAssertNil(reload.question)
     }
     #endif
+
+    /// A closed page used to take the new headline while an open one
+    /// kept the library title. Test both on the same change of headline.
+    func testAnEstablishedPageKeepsItsLibraryTitleOpenOrClosed() async throws {
+        for open in [false, true] {
+            let model = try makeLibrary(), book = try addBook(to: model)
+            model.updateBook(id: book.id) { $0.webSource?.etag = nil }
+            if open { model.registerOpenBook(book.id) }
+            defer { if open { model.unregisterOpenBook(book.id) } }
+            OnePageServer.page.value = Self.page(news: Self.news, titled: "New crossing times")
+            let outcome = await model.reloadFromWeb(bookID: book.id, network: network)
+            XCTAssertEqual(outcome, .updated(WebSourceWording.updated(bookTitle: book.title)))
+            let after = try row(book, in: model)
+            XCTAssertEqual(after.title, book.title)
+            XCTAssertEqual(try BookInfo.load(from: after.tmbDirectory).metadata.title, book.title)
+            XCTAssertTrue(try String(contentsOf: after.bookFileURL, encoding: .utf8).contains("New crossing times"))
+            try assertIsBack(book, in: model, with: "sails at six")
+        }
+    }
 
     /// A lost book that the listener gave a title of its own takes the page it had without a question.
     func testALostBookOfAnotherTitleTakesThePageItHad() async throws {
@@ -446,6 +529,50 @@ final class LostWebBookTests: XCTestCase {
     }
 
     // MARK: Stopping a download
+
+    /// The scheduled reload must leave a waiting question to its listener.
+    /// A later answer cannot take a copy after its source changed.
+    func testAQuestionHoldsJustItsBookUntilAnswered() async throws {
+        let model = try makeLibrary(), first = try addBook(to: model)
+        let other = try addBook(to: model, named: "Return.html", holding: Self.page(news: Self.news).body)
+        model.updateBook(id: first.id) { $0.webSource?.etag = nil }
+        OnePageServer.page.value = Self.signIn
+        guard case .asks(let question) = await model.reloadFromWeb(bookID: first.id, network: network) else {
+            return XCTFail("the sign-in page should wait for an answer")
+        }
+        let second = await model.reloadFromWeb(bookID: first.id, network: network, origin: .scheduled)
+        XCTAssertEqual(second, .kept(""))
+        XCTAssertEqual(OnePageServer.validators.value.count, 1)
+        let free = await model.reloadFromWeb(bookID: other.id, network: network)
+        XCTAssertEqual(free, .unchanged(WebSourceWording.unchanged(bookTitle: other.title)))
+
+        // Clearing the interval while the question waited must survive.
+        model.updateBook(id: first.id) { $0.webSource?.reloadHours = nil }
+        let answered = await model.finishReload(question, replacing: true)
+        XCTAssertEqual(answered, .kept(WebSourceWording.changedWhileReloading(bookTitle: first.title)))
+        XCTAssertEqual(try row(first, in: model).md5Hash, first.md5Hash)
+        XCTAssertNil(try row(first, in: model).webSource?.reloadHours)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: question.download.folder.path))
+        OnePageServer.page.value = Self.page()
+        let again = await model.reloadFromWeb(bookID: first.id, network: network)
+        XCTAssertEqual(again, .unchanged(WebSourceWording.unchanged(bookTitle: first.title)))
+    }
+
+    /// Book Settings can go away without answering its
+    /// question. No other owner should then keep the book busy.
+    func testClosingAnUnansweredQuestionLetsTheBookReloadAgain() async throws {
+        let model = try makeLibrary(), book = try addBook(to: model)
+        model.updateBook(id: book.id) { $0.webSource?.etag = nil }
+        OnePageServer.page.value = Self.signIn
+        let sheet = WebReloadModel(book: book, library: model, network: network, announce: { _ in })
+        await sheet.reload()
+        XCTAssertNotNil(sheet.question)
+        sheet.question = nil
+        OnePageServer.page.value = Self.page()
+        let again = await model.reloadFromWeb(bookID: book.id, network: network)
+        XCTAssertEqual(again, .unchanged(WebSourceWording.unchanged(bookTitle: book.title)))
+        XCTAssertEqual(OnePageServer.validators.value.count, 2)
+    }
 
     /// A page the server starts sending and never finishes.
     private func holdPageOpen() {

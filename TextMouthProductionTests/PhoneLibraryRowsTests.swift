@@ -712,6 +712,32 @@ final class PhoneLibraryRowsTests: XCTestCase {
         print("PHONE_ROWS_TIMING: \(model.library.books.count) books, one Library screen: \(words.joined(separator: ", "))")
     }
 
+    /// A web placeholder uses the cloud's download command. The row on
+    /// each device should say where it waits only once and keep progress.
+    func testWaitingWebBooksOmitOnlyTheInCloudNote() throws {
+        var waiting = PhoneLibraryFixture.book("Rail timetable")
+        waiting.webSource = WebSource(address: try XCTUnwrap(URL(string: "https://timetable.invalid/")))
+        waiting.webSource?.awaitsFirstLoad = true
+        let cloud = PhoneLibraryFixture.book("Bus timetable")
+        let states = BookCloudStates()
+        states.setSyncIsOn(true)
+        states.record(.inCloud, for: [waiting.id, cloud.id])
+        let model = PhoneLibraryFixture.model(books: [waiting, cloud])
+        let rows = PhoneLibraryFixture.rows(of: model, cloudStates: states)
+        let row = try XCTUnwrap(rows.row(.book(waiting.id)))
+        let desktop = BookRow(book: waiting, cloudState: .inCloud)
+        for words in [desktop.rowAccessibilityLabel, row.label, row.detail ?? ""] {
+            XCTAssertFalse(words.contains("In Cloud"), words)
+            XCTAssertTrue(words.contains(WebSourceWording.notLoadedYet()), words)
+        }
+        XCTAssertTrue(row.commands.contains { $0.action == .downloadNow })
+        XCTAssertEqual(rows.row(.book(cloud.id))?.label.contains("In Cloud"), true)
+        states.record(.downloadFailed("Offline."), for: waiting.id)
+        drainMainQueue()
+        XCTAssertEqual(rows.row(.book(waiting.id))?.label.contains("Download Failed"), true)
+        XCTAssertEqual(rows.row(.book(waiting.id))?.detail?.contains("Download Failed"), true)
+    }
+
     /// A web book's row says that it couldn't be reloaded as soon as the third reload has failed, and no longer that it isn't on this
     /// iPhone once it has come, while the list is on the screen (FR69). The list isn't built again, and a row that has no such news
     /// keeps its words, also when its book's place has moved (F11).

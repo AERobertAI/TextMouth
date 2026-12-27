@@ -156,7 +156,9 @@ package struct MarkdownExportWriter: TextExportFileWriter {
                 lines.append("")
             }
             // CommonMark reads at most nine digits of a number, and no sign.
-            lines += itemLines(item, marker: list.isOrdered ? "\(min(max(number, 0), 999_999_999))\(delimiter) " : "- ")
+            let marker = list.isOrdered ? "\(min(max(number, 0), 999_999_999))\(delimiter) " : "- "
+            let style = lines.isEmpty || item.number != nil ? list.style : nil
+            lines += itemLines(item, marker: marker, style: style)
         }
         return lines
     }
@@ -164,8 +166,9 @@ package struct MarkdownExportWriter: TextExportFileWriter {
     /// One list item: its blocks (apart by a blank line) with the first line
     /// after `marker` and the others indented by the marker's width; blank
     /// lines stay empty. An item with no block is its marker alone.
-    private static func itemLines(_ item: ExportListItem, marker: String) -> [String] {
-        let body = blockLines(item.blocks)
+    private static func itemLines(_ item: ExportListItem, marker: String, style: NumberedListParts.Style?) -> [String] {
+        var body = blockLines(item.blocks)
+        if let style { body.insert(style.comment, at: 0) }
         guard let first = body.first else {
             return [String(marker.dropLast())]
         }

@@ -6,6 +6,20 @@ import Foundation
 /// (`OwnAudioConverter.companion(of:)`).
 package enum CompanionFiles {
 
+    /// One name in one selection folder. Only the stem is case-folded,
+    /// so separate folders on a case-sensitive disk keep their own books.
+    package struct SelectionKey: Hashable {
+        package let parent: String?
+        package let stem: String
+
+        /// Use the source folder from before the iPhone's scratch copy.
+        /// A selection of names alone shares one unnamed folder.
+        package init(_ item: URL, in folder: URL?) {
+            parent = folder?.standardizedFileURL.path
+            stem = CompanionFiles.caseFolded(item.deletingPathExtension().lastPathComponent)
+        }
+    }
+
     /// The file beside `url` with its name and the extension `ending`, a short one, in any mix
     /// of small and capital letters (as a disk that tells case apart may hold it, B91); nil when
     /// there is none there. Found by the names alone: nothing is listed or read.

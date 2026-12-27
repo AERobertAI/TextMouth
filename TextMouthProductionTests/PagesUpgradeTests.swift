@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// Books that were read before their format had pages gain them at the next
@@ -37,9 +38,9 @@ final class PagesUpgradeTests: XCTestCase {
         // Pictures of pages and comic book archives (FMT34) have their pages from their first reading.
         let withPages: Set<BookFormat> = [
             .epub, .html, .pdf, .docx, .daisy, .rtf, .rtfd, .doc, .odt, .wordml, .braille, .txt, .kfx, .mobi, .picture, .comic,
-            // A slide deck's slides are its pages from its first reading (FMT33, FMT36), at 1.1.0 since FR63.
+            // A slide deck's slides are its pages from its first reading (FMT33, FMT36).
             .slides,
-            // A Keynote presentation's slides are its pages, at 1.1.0 since FR63.
+            // A Keynote presentation's slides are its pages (FR63).
             .iworkKeynote,
             // Pages and Numbers documents and sheets have no pages; their version has them read again (FU16, B258).
             .iworkPages, .iworkNumbers, .spreadsheet,
@@ -50,6 +51,69 @@ final class PagesUpgradeTests: XCTestCase {
             XCTAssertEqual(PageReaderVersions.isOutdated(format: format, stored: nil, tables: nil),
                            withPages.contains(format), format.rawValue)
             XCTAssertFalse(PageReaderVersions.isOutdated(format: format, stored: current, tables: nil), format.rawValue)
+        }
+    }
+
+    /// Plain text 1.1.0 kept every source line. An already marked heading
+    /// needs no work, while even a colon escaped by the cache can start a title.
+    func testOnlyUnmarkedNumberedChaptersNeedThePlainTextFile() throws {
+        let book = Book(title: "Ferry", format: .txt, filePath: "/Users/reader/Ferry.txt", md5Hash: "m", pageReaderVersion: "1.1.0")
+        let change = try XCTUnwrap(PageReaderVersions.changeToldByText(of: book))
+        for text in ["第一章", "前文\n第2話\n本文", "제 3 장", "第4章\\: Stop", "第一章<!-- page: 2 -->"] {
+            XCTAssertTrue(change(text), text)
+        }
+        for text in ["Books", "## 第一章", "前文\n第一章里说过。", "제2장에서는", "下一章"] {
+            XCTAssertFalse(change(text), text)
+        }
+    }
+
+    /// Only a bullet in a legacy PowerPoint file might stand for a number.
+    func testLegacyPowerPointNumbersOnlyRevisitDecksWithBullets() throws {
+        for ext in ["ppt", "PPS", "pot", "odp"] {
+            let book = Book(title: "Talk", format: .slides, filePath: "/Users/reader/Talk.\(ext)", md5Hash: "m", pageReaderVersion: "1.1.0")
+            let changed = try XCTUnwrap(PageReaderVersions.changeToldByText(of: book))
+            XCTAssertEqual(changed("# Start\n\n  - An item"), ext != "odp", ext)
+            XCTAssertFalse(changed("# Start\n\nLine - text"), ext)
+        }
+    }
+
+    /// The old writer used Latin digits. Only a region that writes other
+    /// digits, and a possible number in a row, warrant reading the file.
+    func testOnlySheetsThatCanHaveDifferentDigitsNeedTheirFiles() throws {
+        for format in [BookFormat.spreadsheet, .iworkNumbers, .iworkPages, .iworkKeynote] {
+            let book = Book(title: "Prices", format: format, filePath: "/Users/reader/Prices", md5Hash: "m", pageReaderVersion: "1.1.0")
+            try InterfaceLanguage.withScope(language: "fa", region: "US") {
+                if format == .spreadsheet {
+                    XCTAssertFalse(PageReaderVersions.isOutdated(book))
+                } else {
+                    let changed = try XCTUnwrap(PageReaderVersions.changeToldByText(of: book))
+                    XCTAssertFalse(changed("Total, 29"))
+                    XCTAssertTrue(changed(PictureMarkdown.image("Port Description générée automatiquement.", source: "")))
+                }
+            }
+            try InterfaceLanguage.withScope(language: "fa", region: "IR") {
+                XCTAssertTrue(PageReaderVersions.isOutdated(book))
+                let changed = try XCTUnwrap(PageReaderVersions.changeToldByText(of: book))
+                XCTAssertTrue(changed("# Sheet 1\n\nTotal, 29"))
+                XCTAssertFalse(changed("# Sheet 1\n\nTotal, ۲۹"))
+            }
+        }
+    }
+
+    /// The words must be part of a picture and end its description.
+    /// Neither the same words in prose nor another picture is a reason
+    /// to open a file again for Office's automatic descriptions.
+    func testOnlyOfficeNotesInPicturesRequireTheSource() throws {
+        let note = "Description générée automatiquement."
+        for (format, stamp) in [
+            (BookFormat.docx, "1.5.0"), (.docx, "1.6.0"), (.doc, "1.4.0"), (.wordml, "1.4.0"),
+            (.rtfd, "1.5.0"), (.rtf, "1.4.0"), (.odt, "1.3.0"), (.slides, "1.1.0"),
+        ] {
+            let book = Book(title: "Port", format: format, filePath: "/Users/reader/Port", md5Hash: "m", pageReaderVersion: stamp)
+            let changed = try XCTUnwrap(PageReaderVersions.changeToldByText(of: book), format.rawValue)
+            XCTAssertTrue(changed(PictureMarkdown.image("Quai " + note, source: "")))
+            XCTAssertFalse(changed(note + "\n\n" + PictureMarkdown.image("Quai", source: "")))
+            XCTAssertFalse(changed(PictureMarkdown.image(note + " Suite", source: "")))
         }
     }
 
@@ -65,14 +129,14 @@ final class PagesUpgradeTests: XCTestCase {
             book.pageReaderVersion = stored
             XCTAssertEqual(PageReaderVersions.isOutdated(book), outdated, "stored \"\(stored)\"")
         }
-        // An EPUB's is 1.0.5, so a book any earlier reader stamped is behind
-        // it. The text of one stamped 1.0.3 or 1.0.4 tells whether it is read
+        // An EPUB's is 1.0.6, so a book any earlier reader stamped is behind
+        // it. The text of one stamped 1.0.3 to 1.0.5 tells whether it is read
         // again or only stamped (`TableCellPictureRereadTests`).
         let epub = Book(title: "Outdated", format: .epub, filePath: "/tmp/outdated.epub", md5Hash: "m", folderPath: "")
         XCTAssertTrue(PageReaderVersions.isOutdated(epub), "no page reader recorded")
         for (stored, outdated) in [
             ("0.9.0", true), ("1", true), ("1.0.0", true), ("1.0.1", true), ("1.0.2", true), ("1.0.3", true),
-            ("1.0.4", true), ("1.0.5", false), ("1.2.0", false),
+            ("1.0.4", true), ("1.0.5", true), ("1.0.6", false), ("1.2.0", false),
         ] {
             var book = epub
             book.pageReaderVersion = stored

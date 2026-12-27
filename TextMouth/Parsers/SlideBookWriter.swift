@@ -92,7 +92,7 @@ package enum SlideBookWriter {
         case .paragraph(let paragraph):
             let text = tidied(paragraph.text)
             guard !text.isEmpty else { return [] }
-            let written = RTFParagraph(inlines: [words(text)], listNumber: paragraph.number)
+            let written = RTFParagraph(inlines: [words(text)], listNumber: paragraph.number, numberStyle: paragraph.numberStyle)
             switch paragraph.list {
             case .none: return [.paragraph(written)]
             case .bulleted: return [.listItem(written, level: max(paragraph.level, 0), numbered: false)]
@@ -142,6 +142,62 @@ package enum SlideBookWriter {
         "AI-generated content may be incorrect", // l10n: no (text Office writes into a file, matched to leave it out)
     ]
 
+    /// File text, as quoted in Microsoft's PowerPoint accessibility and
+    /// Reading Order instructions in each locale. The confidence variants
+    /// also occur in Microsoft Learn's Power Apps and Surface image text.
+    /// See the source links in imports-slides-sheets.md (FU118).
+    private static let localizedMachineNotes = [
+        "تم إنشاء الوصف تلقائيا", "الوصف المنشأ تلقائيا", // l10n: no (ar-sa Office metadata)
+        "Автоматично генерирано описание", // l10n: no (bg-bg Office metadata)
+        "Popis generován automaticky", "automaticky vygenerovaný popis", // l10n: no (cs-cz Office metadata)
+        "Beskrivelse genereres automatisk", "beskrivelse, der genereres automatisk", // l10n: no (da-dk Office metadata)
+        "Beschreibung automatisch generiert", "automatisch generierte Beschreibung", // l10n: no (de-de Office metadata)
+        "Περιγραφή που δημιουργήθηκε αυτόματα", "Περιγραφή που δημιουργείται αυτόματα", // l10n: no (el-gr Office metadata)
+        "Descripción generada automáticamente", "Descripción generada automáticamente con confianza media", // l10n: no (es-es Office metadata)
+        "Kirjeldus genereeriti automaatselt", // l10n: no (et-ee Office metadata)
+        "automaattisesti luotu kuvaus", // l10n: no (fi-fi Office metadata)
+        "Description générée automatiquement", "description générée automatiquement avec un niveau de confiance moyen", "Description générée automatiquement avec une confiance moyenne", // l10n: no (fr-fr Office metadata)
+        "Opis automatski generiran", "automatski generirani opis", // l10n: no (hr-hr Office metadata)
+        "Leírás automatikusan generálva", // l10n: no (hu-hu Office metadata)
+        "Deskripsi dibuat secara otomatis", "Deskripsi yang dibuat secara otomatis", // l10n: no (id-id Office metadata)
+        "Descrizione generata automaticamente", // l10n: no (it-it Office metadata)
+        "自動的に生成された説明", // l10n: no (ja-jp Office metadata)
+        "설명이 자동으로 생성됨", "자동으로 생성된 설명", // l10n: no (ko-kr Office metadata)
+        "Aprašas automatiškai generuojamas", // l10n: no (lt-lt Office metadata)
+        "Apraksts automātiski ģenerēts", // l10n: no (lv-lv Office metadata)
+        "Beskrivelse automatisk generert", "Beskrivelse genereres automatisk", // l10n: no (nb-no Office metadata)
+        "Beschrijving automatisch gegenereerd", "automatisch gegenereerde beschrijving", // l10n: no (nl-nl Office metadata)
+        "Automatycznie wygenerowano opis", "Opis wygenerowany automatycznie", // l10n: no (pl-pl Office metadata)
+        "Descrição gerada automaticamente", "Descrição gerada automaticamente com confiança média", // l10n: no (pt-br Office metadata)
+        "Descriere generată automat", "Descrierea generată automat", // l10n: no (ro-ro Office metadata)
+        "Описание автоматически создается", "автоматически сгенерированное описание", // l10n: no (ru-ru Office metadata)
+        "Popis sa automaticky vygeneroval", "automaticky generovaný popis", // l10n: no (sk-sk Office metadata)
+        "Opis je samodejno ustvarjen", "samodejno ustvarjen opis", // l10n: no (sl-si Office metadata)
+        "Opis je automatski generisan", "opis koji je automatski generisan", // l10n: no (sr-latn-rs Office metadata)
+        "Beskrivning genereras automatiskt", // l10n: no (sv-se Office metadata)
+        "คําอธิบายที่สร้างขึ้นโดยอัตโนมัติ", "คําอธิบาย ที่สร้างขึ้นโดยอัตโนมัติ", // l10n: no (th-th Office metadata)
+        "Açıklama otomatik olarak oluşturuldu", // l10n: no (tr-tr Office metadata)
+        "Опис автоматично створюється", "автоматично згенерований опис", // l10n: no (uk-ua Office metadata)
+        "Mô tả được tạo tự động", // l10n: no (vi-vn Office metadata)
+        "自动生成的说明", "自动生成的描述", "自动生成的描述，具有中等置信度", // l10n: no (zh-cn Office metadata)
+        "描述自動生成", "自動產生的描述", // l10n: no (zh-tw Office metadata)
+    ]
+
+    /// The start of a whole localized Office note at the end of a picture
+    /// description. A similar phrase in the author's sentence leaves every
+    /// word intact. A full stop can separate sentences without a space.
+    package static func localizedNoteStart(in description: String) -> String.Index? {
+        var body = description[...]
+        if body.last == "." || body.last == "。" { body = body.dropLast() }
+        guard !body.isEmpty else { return nil }
+        for note in localizedMachineNotes {
+            guard let match = body.range(of: note, options: [.caseInsensitive, .backwards, .anchored]) else { continue }
+            if let before = body[..<match.lowerBound].last, !before.isWhitespace, before != "。" { continue }
+            return match.lowerBound
+        }
+        return nil
+    }
+
     /// `description`, tidied, without Office's own note that a machine wrote
     /// it, and whatever follows the note: the listener hears the picture's
     /// description, and not the same sentence after every picture of a deck.
@@ -149,7 +205,7 @@ package enum SlideBookWriter {
     package static func withoutMachineNote(_ description: String) -> String {
         // The first note found, whichever it is, ends the description.
         let starts = machineNotes.compactMap { description.range(of: $0, options: .caseInsensitive)?.lowerBound }
-        guard let noteStart = starts.min() else { return description }
+        guard let noteStart = starts.min() ?? localizedNoteStart(in: description) else { return description }
         return tidied(String(description[..<noteStart]))
     }
 

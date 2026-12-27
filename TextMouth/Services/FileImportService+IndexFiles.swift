@@ -80,7 +80,7 @@ extension FileImportService {
     /// index file.
     /// - Throws: an `ImportFailure` naming the file, around the refusal.
     static func importChosenFile(
-        from url: URL, toFolder folderPath: String, observer: ImportStepObserver?
+        from url: URL, toFolder folderPath: String, observer: ImportStepObserver?, pageFile: URL? = nil
     ) throws -> ImportedBook {
         #if os(iOS)
         let onPhone = true
@@ -95,7 +95,7 @@ extension FileImportService {
                     throw LoneWavPackCorrection()
                 }
             }
-            return try importFileWithReport(from: url, toFolder: folderPath, observer: observer)
+            return try importFileWithReport(from: url, checksum: nil, toFolder: folderPath, observer: observer, pageFile: pageFile)
         case .importFolder(let folder):
             return try importFileWithReport(from: folder, toFolder: folderPath, observer: observer)
         case .refuseWithoutBook(let error):

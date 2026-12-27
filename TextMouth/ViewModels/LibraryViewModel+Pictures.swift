@@ -73,14 +73,12 @@ extension LibraryViewModel {
     /// counts only, never a picture's words.
     nonisolated static let picturesDescribedLogTag = "PICTURES_DESCRIBED"
 
-    /// Whether Describe Pictures… can describe `book`'s pictures: an EPUB
-    /// in a package of its own that is not known to be locked. The other
-    /// formats' pictures are the design's third phase. It reads no file
+    /// Whether Describe Pictures… can describe `book`'s pictures. It reads no file
     /// (`Book.isLockedForDisplay`), since the Book menu asks it as it is
     /// drawn; a locked book it does not know of yet is refused by the
     /// reading itself, in its own words.
     nonisolated static func canDescribePictures(of book: Book) -> Bool {
-        book.format == .epub && !book.tmbDirectoryName.isEmpty && !book.isLockedForDisplay
+        book.supportsPictureDescriptions && !book.isLockedForDisplay
     }
 
     /// Describes the pictures of `book` that have no description (Describe
@@ -208,15 +206,20 @@ extension LibraryViewModel {
     /// Describes the pictures at `places` in `book`'s file, off the main
     /// actor, reading each picture from the file as its turn comes
     /// (`PictureDescriber.describing(_:beside:loadingEach:progress:)`): the
-    /// book's pictures are never all in memory. `progress` is told, before
+    /// book's pictures are decoded one at a time. `progress` is told, before
     /// each picture, how many are done and how many the run describes.
-    /// - Throws: `EPUBParserError` when the book's file cannot be opened,
-    ///   and what the describer throws.
+    /// - Throws: the reader's error if the file cannot be reopened, and
+    ///   what the describer throws.
     private nonisolated static func describing(
         _ places: [BookPicturePlace], of book: Book, beside existing: PictureDescriptionRecord?,
         with describer: PictureDescriber, progress: @Sendable (_ done: Int, _ total: Int) -> Void
     ) async throws -> PictureDescriber.Outcome {
-        let source = try EPUBPictures(url: book.bookFileURL)
+        let source: any BookPictureSource
+        if book.format == .fictionBook {
+            source = try FictionBookParser.pictures(at: book.bookFileURL)
+        } else {
+            source = try EPUBPictures(url: book.bookFileURL)
+        }
         return try await describer.describing(
             places, beside: existing, loadingEach: source.picture(at:), progress: progress
         )
@@ -236,7 +239,13 @@ extension LibraryViewModel {
                 return .failed(refusal)
             }
             do {
-                let places = try EPUBPictures.undescribedPictures(inBookAt: book.bookFileURL).places
+                let places: [BookPicturePlace]
+                if book.format == .fictionBook {
+                    let prepared = try FictionBookParser.bookAndPictures(url: book.bookFileURL)
+                    places = prepared.pictures.placesOfPicturesWithoutAlternativeText(in: prepared.book.chapters)
+                } else {
+                    places = try EPUBPictures.undescribedPictures(inBookAt: book.bookFileURL).places
+                }
                 switch PictureDescriptionStore.read(from: book.tmbDirectory) {
                 case .found(let record): return .ready(places: places, existing: record)
                 case .missing, .unusable: return .ready(places: places, existing: nil)

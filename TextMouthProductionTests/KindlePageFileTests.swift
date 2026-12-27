@@ -67,7 +67,7 @@ final class KindlePageFileTests: XCTestCase {
     /// The words of `chapter` from the place where its page `index` begins: a page's offset counts
     /// UTF-16 units, which a Character of Thai, or one with a combining mark, holds several of.
     private func words(from index: Int, of chapter: Chapter) -> String {
-        guard index < chapter.pages.count else { return "" }
+        guard chapter.pages.indices.contains(index) else { return "" }
         return String(decoding: Array(chapter.text.utf16.dropFirst(chapter.pages[index].characterOffset)), as: UTF16.self)
     }
 
@@ -90,6 +90,16 @@ final class KindlePageFileTests: XCTestCase {
         XCTAssertEqual(targets?.pageBreaksArePages, false)
         // A page file none of whose pages lands anywhere lists no page, so page-break elements stay pages.
         XCTAssertEqual(KindlePageFile(bytes: bytes)?.pageTargets(anchorIDs: [nil, nil, nil, nil]).pageBreaksArePages, true)
+    }
+
+    /// The first entry at one place wins, even without a label. A
+    /// missing anchor still counts towards the next page's ordinal.
+    func testTheFirstPageAtAnAnchorKeepsItsOrdinalAndSourceLabel() throws {
+        let bytes = Self.pageFile(pageMap: "(1,c,Start||Later|Final)", positions: [0, 11, 12, 19])
+        let pages = try XCTUnwrap(KindlePageFile(bytes: bytes)).pageTargets(anchorIDs: [nil, "a", "a", "b"])
+        XCTAssertEqual(pages.markers["a"]?.label, "2")
+        XCTAssertEqual(pages.sourceLabels, ["b": "Final"])
+        XCTAssertFalse(pages.pageBreaksArePages)
     }
 
     func testSixteenBitEntriesRead() {
@@ -137,13 +147,56 @@ final class KindlePageFileTests: XCTestCase {
         XCTAssertNil(KindlePageFile(bytes: Self.pageFile(pageMap: "(1,a,1)", positions: [10, 20], bits: 24)))
         XCTAssertNil(KindlePageFile(bytes: Self.pageFile(pageMap: "(1,a,1)", positions: [20, 10])))
         // Page maps that do not read.
-        // A first number that would overflow as the pages count on from it, or is below 0.
-        for map in ["(0,a,1)", "(2,a,1),(1,a,1)", "(1,x,1)", "(1,a,one)", "(1,a)", "(1,a,1",
-                    "(1,a,9223372036854775807)", "(1,r,-1)"] {
+        for map in ["(0,a,1)", "(2,a,1),(1,a,1)", "(1,x,1)", "(1,a,one)", "(1,a)", "(1,a,1", "(1,r,-1)"] {
             XCTAssertNil(KindlePageFile(bytes: Self.pageFile(pageMap: map, positions: [10, 20])), map)
         }
         // A content header that is not a JSON object.
         XCTAssertNil(KindlePageFile(bytes: Self.replacing(12..<13, in: good, with: [UInt8(ascii: "[")])))
+    }
+
+    /// A missing format is the old default. A non-string format, a
+    /// different page header version or a short table is damage.
+    func testBothPageFileHeadersAndTheEntrySpanAreChecked() throws {
+        let bytes = Self.pageFile(pageMap: "(1,a,1)", positions: [0, 20])
+        let header = try MOBIView(bytes).uint32(4, "page header")
+        XCTAssertNil(KindlePageFile(bytes: Self.replacing(header..<(header + 2), in: bytes, with: [0, 2])))
+        XCTAssertNil(KindlePageFile(bytes: Self.replacing((header + 4)..<(header + 6), in: bytes, with: [255, 255])))
+        // Eight characters like the string "MOBI_7" including its quotes.
+        let offset = try XCTUnwrap(Data(bytes).range(of: Data("\"MOBI_7\"".utf8)))
+        for other in ["12345678", "null    "] {
+            XCTAssertNil(KindlePageFile(bytes: Self.replacing(offset, in: bytes, with: Array(other.utf8))))
+        }
+    }
+
+    /// The whole map consists of comma-separated tuples. The first
+    /// tuple may follow padding but must still point to a real entry.
+    func testPageMapCannotLeaveJunkOrPointPastTheEntries() {
+        for map in ["", "junk", "x(1,a,1)", "(1,a,1)x", "(1,a,1),", "(1,a,1)(2,r,1)", "(1,a,1),,(2,r,1)",
+                    "(1,a,1),(3,a,1)", "(3,a,1)"] {
+            XCTAssertNil(KindlePageFile(bytes: Self.pageFile(pageMap: map, positions: [0, 20])), map)
+        }
+        XCTAssertEqual(labels(Self.pageFile(pageMap: " (1,a,2) , (2,r,3) ", positions: [0, 20])), ["2", "iii"])
+    }
+
+    /// An empty file or one made entirely of padding must not be
+    /// recorded as a companion that made it into the package.
+    func testAFileWithNoPagesIsLeftOutAndNamed() throws {
+        for positions in [[], [0, 0]] {
+            let bytes = Self.pageFile(pageMap: "(3,a,1)", positions: positions)
+            let source = try write(book: [1], named: "Quay.azw3", pageFile: bytes)
+            let copy = try makeSandboxDirectory("KindleEmpty").appendingPathComponent("Quay.azw3")
+            XCTAssertEqual(KindlePageFile.keepCompanion(of: source, besideCopy: copy),
+                           KindlePageFileWording.leftOut(fileName: "Quay.apnx"))
+            XCTAssertNil(KindlePageFile.companion(of: copy))
+        }
+    }
+
+    /// Counting a second page from Int.max used to overflow. A regression
+    /// here must never take down a test host on a listener's Mac.
+    func testPageNumbersCannotOverflowAsTheMapCountsOn() throws {
+        try TestMachine.skipUnlessGitHubRunner("Adding one page to Int.max could trap the host")
+        let bytes = Self.pageFile(pageMap: "(1,a,9223372036854775807)", positions: [10, 20])
+        XCTAssertNil(KindlePageFile(bytes: bytes))
     }
 
     func testThePageFileBesideABookIsFoundByItsNameInEitherCase() throws {
@@ -179,6 +232,42 @@ final class KindlePageFileTests: XCTestCase {
         }
         XCTAssertEqual(folded?.lastPathComponent, "Harbour.apnx")
         XCTAssertNil(CompanionFiles.file(beside: book, withExtension: KindlePageFile.fileExtension) { _ in false })
+    }
+
+    /// Kindle can store the page file in a same-named .sdr folder. Both
+    /// automatic discovery and an explicit selection use it, while the
+    /// established neighbor takes precedence when both are present.
+    func testPageFileInKindleSidecarFolder() throws {
+        let book = try write(book: harbourBook().data(), named: "Harbour.mobi", pageFile: nil)
+        let folder = book.deletingPathExtension().appendingPathExtension("sdr")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        let nested = folder.appendingPathComponent("Harbour.Apnx")
+        try Data(harbourPages()).write(to: nested)
+        XCTAssertEqual(KindlePageFile.beside(book)?.pages.map(\.label), ["1", "2"])
+        XCTAssertEqual(KindlePageFile.selection([nested, book]).pageFiles, [book: nested])
+        let imported = try FileImportService.importFile(from: book)
+        addTeardownBlock { try? FileManager.default.removeItem(at: imported.tmbDirectory) }
+        try assertHarbourPages(of: imported)
+        var archived = ArchiveCompanions(files: [nested])
+        archived.note(beside: book, cameIn: true)
+        XCTAssertTrue(archived.leftOut.isEmpty)
+
+        let beside = book.deletingPathExtension().appendingPathExtension("apnx")
+        try Data(harbourPages(startingAt: 9)).write(to: beside)
+        XCTAssertEqual(KindlePageFile.beside(book)?.pages.first?.label, "9")
+        let selected = KindlePageFile.selection([nested, book, beside])
+        XCTAssertEqual(selected.pageFiles, [book: beside])
+        XCTAssertEqual(selected.books, [nested, book])
+    }
+
+    /// Looking beside a book never follows a linked folder away from it.
+    func testLinkedKindleSidecarFolderIsNotSearched() throws {
+        let book = try writeMOBI([1], named: "Harbour.azw3")
+        let other = try makeSandboxDirectory("OtherEdition")
+        try Data(harbourPages()).write(to: other.appendingPathComponent("Harbour.apnx"))
+        try FileManager.default.createSymbolicLink(
+            at: book.deletingPathExtension().appendingPathExtension("sdr"), withDestinationURL: other)
+        XCTAssertNil(KindlePageFile.companion(of: book))
     }
 
     /// A page file that is a link to a pipe is no page file, and the pipe is never opened: a plain
@@ -344,6 +433,11 @@ final class KindlePageFileTests: XCTestCase {
             let chapter = try XCTUnwrap(chapters(of: bytes, format: "MOBI_8", pagesAt: [position]).first)
             XCTAssertEqual(words(from: 0, of: chapter), "am Ufer.", "byte \(position) of \((first + second).utf8.count)")
         }
+        // This word is inside a fragment in the second document, whose
+        // byte base includes the first document's multibyte character.
+        let withinSecond = try offset(of: "fer.", in: first + second)
+        let chapter = try XCTUnwrap(chapters(of: bytes, format: "MOBI_8", pagesAt: [withinSecond]).first)
+        XCTAssertEqual(words(from: 0, of: chapter), "Ufer.")
     }
 
     /// Where a page at each byte of a stretch is placed (`MOBIMarkup.anchors(for:in:atWordStarts:)`): at the
@@ -614,6 +708,19 @@ final class KindlePageFileTests: XCTestCase {
         try assertHarbourPages(of: book)
     }
 
+    /// A damaged package copy with no read permission must not pass
+    /// that mode on to the new file after the import reports success.
+    func testTheNewPageFileCanBeReadOverAnUnreadableCopy() throws {
+        let bytes = try harbourPages()
+        let source = try write(book: [1], named: "Harbour.mobi", pageFile: bytes)
+        let copy = try makeSandboxDirectory("KindleCopy").appendingPathComponent("Harbour.mobi")
+        let destination = copy.deletingPathExtension().appendingPathExtension(KindlePageFile.fileExtension)
+        try Data().write(to: destination)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: destination.path)
+        XCTAssertNil(KindlePageFile.keepCompanion(of: source, besideCopy: copy))
+        XCTAssertEqual(try Data(contentsOf: destination), Data(bytes))
+    }
+
     func testOnlyAPageFileThatReadsIsKept() throws {
         let source = try write(book: [1, 2, 3], named: "Quay.azw3", pageFile: [0, 1, 0, 1, 9])
         let copy = try makeSandboxDirectory("KindleCopy").appendingPathComponent("Quay.azw3")
@@ -659,6 +766,40 @@ final class KindlePageFileTests: XCTestCase {
         let notes = try writeMOBI([3], named: "Notes.txt")
         XCTAssertEqual(KindlePageFile.droppingPageFilesChosenWithTheirBooks([pageFile, book, alone, notes]), [book, alone, notes])
         XCTAssertEqual(KindlePageFile.droppingPageFilesChosenWithTheirBooks([book, notes]), [book, notes])
+    }
+
+    /// No source exists at selection time, as when a provider has only
+    /// supplied names. The original URL, even with a different spelling,
+    /// must reach the importer. An archive isn't a candidate by name.
+    func testChosenPageFileDoesNotRequireALocalCopyToPair() throws {
+        let folder = try makeSandboxDirectory("KindleChosen")
+        let book = folder.appendingPathComponent("Harbour.azw3")
+        let pages = folder.appendingPathComponent("harbour.ApNx")
+        let archive = folder.appendingPathComponent("Harbour.zip")
+        let other = folder.appendingPathComponent("Other/Harbour.apnx")
+        let selection = LibraryViewModel.bookSources([archive, other, pages, book])
+        XCTAssertEqual(selection.books, [archive, other, book])
+        XCTAssertEqual(selection.pageFiles, [book: pages])
+        try Data(harbourBook().data()).write(to: book)
+        try Data(harbourPages()).write(to: pages)
+        let chosen = try XCTUnwrap(selection.pageFiles[book])
+        let imported = try FileImportService.importChosenFile(from: book, toFolder: "", observer: nil, pageFile: chosen)
+        addTeardownBlock { try? FileManager.default.removeItem(at: imported.book.tmbDirectory) }
+        XCTAssertFalse(imported.leftOutCompanion)
+        try assertHarbourPages(of: imported.book)
+    }
+
+    /// A selected file that never arrives must still be named. Reporting
+    /// a complete copy could let a caller discard an unimported original.
+    func testMissingChosenPageFileLeavesTheBookAndANotice() throws {
+        let book = try write(book: harbourBook().data(), named: "Harbour.azw3", pageFile: nil)
+        let pages = book.deletingPathExtension().appendingPathExtension("APNX")
+        let imported = try FileImportService.importChosenFile(from: book, toFolder: "", observer: nil, pageFile: pages)
+        addTeardownBlock { try? FileManager.default.removeItem(at: imported.book.tmbDirectory) }
+        XCTAssertEqual(imported.notice, KindlePageFileWording.leftOut(fileName: "Harbour.APNX"))
+        XCTAssertTrue(imported.leftOutCompanion)
+        XCTAssertFalse(imported.holdsAllOfOriginal)
+        XCTAssertNil(KindlePageFile.companion(of: imported.book.bookFileURL))
     }
 
     /// A page file its book finds by a spelling that matches the chosen file's name only when the

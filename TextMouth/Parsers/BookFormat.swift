@@ -480,10 +480,8 @@ package enum BookFormat: String, Codable, CaseIterable {
         }
         let ext = url.pathExtension.lowercased()
         // A loose XML file is read by what its root element says it is
-        // (FMT04, FMT13), never by its extension alone: a DTBook is a
-        // DAISY book, and any other XML file is no book. A folder that
-        // happens to be named like an XML file is not a file, so it falls
-        // through to the folder check below.
+        // (including DTBook and FictionBook), never by its extension alone.
+        // A folder named like an XML file falls through to the folder check.
         if ext == "xml", let format = XMLDocumentSniffer.bookFormat(ofFileAt: url) {
             return format
         }

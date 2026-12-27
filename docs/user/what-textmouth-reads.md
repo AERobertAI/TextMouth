@@ -32,7 +32,8 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 ## FictionBook files
 <!-- id: fictionbook-files; keys: .fb2, .fb2.zip, FictionBook, series, notes, verse, blurb, windows-1251; src: TextMouth/Parsers/FictionBookParser.swift, TextMouth/Parsers/FictionBookContentReader.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Services/FileImportService.swift -->
 
-- TextMouth reads a FictionBook (.fb2, alone or in a ZIP) with code of its own, the same on the Mac as on iOS.
+- TextMouth reads a FictionBook (.fb2 or .xml) on the Mac and iPhone.
+  You can also open a zipped FictionBook (.fb2.zip or .fbz) directly.
 - Its title, author, and first series (with its number) come from the book's own description and appear in Book Settings.
 - A titled section is a chapter, and the titles in it are headings one level lower.
   A book with no titled section gets a chapter for each section.
@@ -41,7 +42,8 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   The marks that point to a note, and the number it stands under, aren't read.
 - A picture is read as its description, or its title if it has none; one with neither, or only its file's name, reads "Image, no description."
   See [Where a description shows](describing-pictures.md#where-a-description-shows).
-  A FictionBook already in the library stays silent for undescribed pictures until Redo Text Extraction.
+  Choose [Describe Pictures…](describing-pictures.md) to have TextMouth describe pictures stored in the book.
+  If you added the book before 0.6.13, use Redo Text Extraction to hear where pictures lack a description.
   The cover and the book's blurb aren't read.
 - A book whose letters are valid UTF-8 is read as UTF-8, whatever encoding its first line names.
 - It has no page numbers.
@@ -49,7 +51,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   When it isn't, the book is [refused](import-errors-formats.md#xml-parts-textmouth-cant-safely-read), with what is wrong.
   If a part lacks its end, TextMouth uses the next group of chapters to tell where the next part starts.
   For a book already in your library with later parts one level too deep, use Redo Text Extraction.
-- FictionBook 3, an .fbz file, and a FictionBook named .xml aren't read.
+- FictionBook 3 isn't read.
 
 ## Word documents and Word templates
 <!-- id: word-documents-word-templates; keys: .docx, .dotx, .docm, .dotm, macro, vbaProject.bin, Office Open XML; src: TextMouth/Parsers/DOCXParser.swift, TextMouth/Models/Book.swift -->
@@ -155,7 +157,7 @@ Rich text, Word 97-2003, Word, OpenDocument text, and Word 2003 XML documents fo
   One in the line of text is read where it stands, and a floating one right after its paragraph.
   A picture with no description, or only its file's name, reads "Image, no description."; pictures side by side share one note, and a Word page holding only such a picture still counts as a page.
   One marked decorative or hidden, a shape whose own words are read, or a file shown three times or more is silent (see [Where a description shows](describing-pictures.md#where-a-description-shows)).
-  Word's labels "Title:" and "Description:" are left out.
+  TextMouth skips Word's labels "Title:" and "Description:" and the note Office adds after an automatic description in English and other recognized languages.
   In OpenDocument text, a formula or chart is read like a picture, and the title stands in for a missing description; in a flat .fodt file, an ornament is noted every time.
 - The marks that show bold, italic, and strikethrough are never spoken.
 

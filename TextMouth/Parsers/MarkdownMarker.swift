@@ -66,9 +66,9 @@ package enum MarkdownMarker {
         }
         var markers: [MarkdownMarker] = []
         var hasPagePair = false
-        // A deleted newline after a transcript time must not turn the
-        // paragraph into silent HTML. Times have no navigation destination.
-        var foundTime = false
+        // A deleted newline after a time or list style must not turn the
+        // paragraph into silent HTML. Neither has a navigation destination.
+        var foundFormatting = false
         while rest.hasPrefix("<!--"), let close = rest.firstRange(of: "-->") {
             let comment = String(rest[..<close.upperBound])
             if let found = decode(comment) {
@@ -81,14 +81,14 @@ package enum MarkdownMarker {
                 // the space too. Leaving that comment in the rest would
                 // make the whole line raw HTML and hide its words (FR68).
                 hasPagePair = true
-            } else if MarkdownTranscriptTime.milliseconds(in: comment) != nil {
-                foundTime = true
+            } else if MarkdownTranscriptTime.milliseconds(in: comment) != nil || NumberedListParts.Style(comment: comment) != nil {
+                foundFormatting = true
             } else {
                 break
             }
             rest = rest[close.upperBound...].drop(while: { $0 == " " || $0 == "\t" })
         }
-        guard foundTime || !markers.isEmpty else { return nil }
+        guard foundFormatting || !markers.isEmpty else { return nil }
         if !rest.contains(where: { !$0.isWhitespace }) { return hasPagePair ? (markers, "") : nil }
         return (markers, rest)
     }

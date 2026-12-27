@@ -87,8 +87,8 @@ final class Readability {
     }
 
     /// Run the full readability algorithm and return the extracted result.
-    func parse() throws -> ReadabilityResult? {
-        guard let parsed = try parseArticle() else { return nil }
+    func parse(onlyIfReaderable: Bool = false) throws -> ReadabilityResult? {
+        guard let parsed = try parseArticle(onlyIfReaderable: onlyIfReaderable) else { return nil }
         let textContent = (try? parsed.articleContent.text()) ?? ""
         let contentHTML: String
         if let serializer = options.serializer {
@@ -318,7 +318,7 @@ private extension Readability {
         let isLiveDocument: Bool
     }
 
-    private func parseArticle(timing: TimingSink? = nil) throws -> ParsedArticle? {
+    private func parseArticle(timing: TimingSink? = nil, onlyIfReaderable: Bool = false) throws -> ParsedArticle? {
         let document: Document
         let isLiveDocument: Bool
         if let provided = self.document {
@@ -340,6 +340,9 @@ private extension Readability {
         } else {
             readerable = Readability.isProbablyReaderable(doc: document)
         }
+        // TextMouth (FU36): the app used to run the same check before
+        // calling parse. Stop here while the original page is intact.
+        if onlyIfReaderable && !readerable { return nil }
 
         if options.maxElemsToParse > 0 {
             let numTags = (try? document.getAllElements().count) ?? 0

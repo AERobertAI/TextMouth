@@ -206,7 +206,7 @@ The sheet shows why below the pop-ups, which VoiceOver reads as "Error: " and th
 - A changed copy replaces the book as Replace Existing does: your places move to the new text, a change you made with Edit Text is kept as a copy, and no earlier version is kept.
 - A text book open in a reader is reloaded there, and it reads the new text.
   A book being transcribed or exported waits until it is free.
-  So does an audiobook open in a reader on the Mac; the iPhone closes it once there is a changed copy, and saves your place.
+  On the Mac, close an audiobook or a book from an archive first; the iPhone closes it by itself when the copy has changed, and saves your place.
 - Use the Reload pop-up to choose Only when I ask (the default), Every hour, Every 6 hours, Every 12 hours, Every 24 hours, or Weekly.
   Its hint is "How often TextMouth reloads the book from the web while it runs".
 - Automatic reloads are silent and ask no questions.
@@ -222,7 +222,7 @@ The sheet shows why below the pop-ups, which VoiceOver reads as "Error: " and th
 - With sync on, the address and the Reload choice travel to your other devices.
   A device without a book that reloads by itself makes it from the address, and its row says "Not loaded on this Mac yet" or "Not loaded on this iPhone yet" until the page comes.
 - A page and every HTML book have a Reading pop-up with two items: Article only and Whole page.
-  The pop-up's hint is "Choose how much of the page is read.
+  Its hint is "Choose how much of the page is read.
   The book's file is read again."
   A page added from the web starts on Article only, and begins "From" and the site's name.
   A page in which no article is found is read whole, and the pop-up says "No article was found in this page, so the whole page is read."

@@ -38,7 +38,9 @@ enum PhoneImportWording {
             // Translators: VoiceOver announces a selection containing related files before their download. %lld is at least two.
             return InterfaceText.line("phoneImport.startingFiles", "Importing \(number: urls.count) files")
         }
-        return importing(urls.map(displayName(of:)))
+        // A page file chosen with its Kindle book is already known to
+        // belong to it, before the first download or scratch copy.
+        return importing(KindlePageFile.droppingPageFilesChosenWithTheirBooks(urls).map(displayName(of:)))
     }
 
     /// What VoiceOver says once, as the Add to Library sheet has closed or a

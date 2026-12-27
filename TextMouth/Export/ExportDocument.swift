@@ -412,6 +412,8 @@ package struct ExportList: Equatable, Sendable {
     package var depth: Int
     /// The items, in order.
     package var items: [ExportListItem]
+    /// The style of a numbered list, nil for decimal numbers.
+    package var style: NumberedListParts.Style?
 
     /// Each item's number, counted on from `start` and from each item that
     /// has a number of its own (wrapping, never trapping).
@@ -430,7 +432,7 @@ package struct ExportList: Equatable, Sendable {
         // Where the part written last begins, and how long it is.
         let part = items.lastIndex { $0.number != nil } ?? 0
         let count = items.count - part
-        guard isOrdered, next.isOrdered, count > 0, !next.items.isEmpty,
+        guard isOrdered, next.isOrdered, style == next.style, count > 0, !next.items.isEmpty,
               NumberedListParts.goesOn(at: next.start, afterItems: count) else { return false }
         let following = (items[part].number ?? start) &+ count
         items += next.items

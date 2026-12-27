@@ -52,9 +52,11 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
         return makeModel(with: [])
     }
 
-    /// Adds the page at `path` through the sheet's model and waits for its
-    /// import; the book as the library holds it.
-    private func addPage(_ path: String, to model: LibraryViewModel) async throws -> Book {
+    /// Adds the page or file at `path` through the sheet's model and waits
+    /// for the import of the `count` books it brings; the last of them as
+    /// the library holds it.
+    @discardableResult
+    private func addPage(_ path: String, to model: LibraryViewModel, bringing count: Int = 1) async throws -> Book {
         let before = model.library.books.count
         let sheet = AddFromURLModel(
             library: model, folderPath: folderPath, network: network, notePause: .milliseconds(50),
@@ -63,7 +65,7 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
         sheet.address = server.url(path).absoluteString
         await sheet.add()?.value
         XCTAssertTrue(sheet.isAdded, sheet.failureMessage ?? "the sheet added nothing")
-        await waitFor("the page is imported", timeout: 60) { model.library.books.count == before + 1 }
+        await waitFor("the page is imported", timeout: 60) { model.library.books.count == before + count }
         return try XCTUnwrap(model.library.books.last)
     }
 
@@ -183,6 +185,30 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
         XCTAssertEqual(try current(due, in: model).webSource?.reloadHours, 1, "the reload lost the interval")
         XCTAssertEqual(server.requests(to: "/manual").count, 1, "a manual book was reloaded: \(manual.title)")
         XCTAssertEqual(heard, [], "a scheduled reload spoke")
+    }
+
+    /// The books of one archive each have a schedule of their own, and the
+    /// server here sends no validators. The answer that the archive is the
+    /// same stands for them all, so a turn fetches it once.
+    func testOneAnswerStandsForEveryBookOfAnUnchangedArchive() async throws {
+        let file = try makeTemporaryZip(prefix: "Rounds", entries: [
+            "Orders.txt": Data("Seven parcels arrived.".utf8), "Rota.txt": Data("Late shift on Friday.".utf8)
+        ])
+        defer { try? FileManager.default.removeItem(at: file) }
+        server.serve("/rounds.zip", StubResponse(headers: ["Content-Type": "application/zip"], body: try Data(contentsOf: file)))
+        let model = makeLibrary()
+        try await addPage("/rounds.zip", to: model, bringing: 2)
+        for book in model.library.books { schedule(book, every: .everyHour, in: model) }
+        clock.value = Date().addingTimeInterval(2 * 3_600)
+        let scheduler = makeScheduler()
+        XCTAssertEqual(scheduler.dueBooks(in: model, at: clock.value).count, 2)
+
+        let tried = await scheduler.reloadDueBooks(in: model)
+
+        XCTAssertEqual(tried.count, 1, "\(tried)")
+        XCTAssertEqual(server.requests(to: "/rounds.zip").count, 2, "the archive was fetched once to add it, and once for each book")
+        XCTAssertEqual(model.library.books.map { $0.webSource?.lastChecked }, [clock.value, clock.value])
+        XCTAssertEqual(scheduler.dueBooks(in: model, at: clock.value), [])
     }
 
     /// The scheduler first looks a minute after it starts, so a session

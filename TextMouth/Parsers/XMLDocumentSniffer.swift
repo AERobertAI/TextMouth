@@ -8,6 +8,8 @@ import TextMouthBase
 package enum XMLRootKind: Equatable, Sendable {
     /// A DTBook, DAISY 3's XML text: a `dtbook` root in any namespace or none.
     case dtbook
+    /// A FictionBook 2 file, by the same local name its reader checks.
+    case fictionBook
     /// A Word 2003 XML (WordML) document: a `wordDocument` root in Word's
     /// 2003 namespace.
     case wordML
@@ -28,7 +30,7 @@ package enum XMLRootKind: Equatable, Sendable {
 
 /// Names the kind of an XML file by its root element, never by its
 /// extension alone. A loose .xml file may be a DTBook book (read by the
-/// DAISY reader), a Word 2003 XML document (handed to textutil), a PEF
+/// DAISY reader), a FictionBook, a Word 2003 XML document, a PEF
 /// braille file (read by the braille reader), a TTML timed-text file, an
 /// SSML speech document, or any of the countless other things that are XML
 /// (refused by name), and only the element the file begins with tells which.
@@ -104,6 +106,7 @@ package enum XMLDocumentSniffer {
 
         guard let root = finder.root else { return .other }
         if root.localName == "dtbook" { return .dtbook }
+        if root.localName == "FictionBook" { return .fictionBook }
         if root.localName == "wordDocument" && root.namespaceURI == wordMLNamespace { return .wordML }
         if root.localName == "pef" && root.namespaceURI == pefNamespace { return .pef }
         if root.localName == "tt" && ttmlNamespaces.contains(root.namespaceURI) { return .ttml }
@@ -111,13 +114,11 @@ package enum XMLDocumentSniffer {
         return .other
     }
 
-    /// The book format a loose .xml file at `url` imports as: `.daisy` for a
-    /// DTBook, `.wordml` for a Word 2003 XML document, `.braille` for a
-    /// PEF braille file, `.ttml` for TTML, `.ssml` for SSML, nil for every
-    /// other kind.
+    /// The format of a loose .xml file, or nil for an unrecognized root.
     package static func bookFormat(ofFileAt url: URL) -> BookFormat? {
         switch rootKind(ofFileAt: url) {
         case .dtbook: return .daisy
+        case .fictionBook: return .fictionBook
         case .wordML: return .wordml
         case .pef: return .braille
         case .ttml: return .ttml

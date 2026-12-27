@@ -255,6 +255,30 @@ final class DAISYChapterNamingTests: XCTestCase {
         XCTAssertEqual(names.heard.entries.first, "installed en", "the import never asked the library's recognizer")
     }
 
+    /// A reload of a talking book from its web address hears the new copy's
+    /// chapters too. The names heard as the book was added would otherwise
+    /// turn back into numbers (FU37).
+    @MainActor
+    func testAReloadFromTheWebNamesTheChapters() async throws {
+        let names = ScriptedChapterNames(script: Self.script)
+        let folder = try makeSandboxDirectory("Web talking book")
+        let file = folder.appendingPathComponent("times.zip")
+        try FileManager.default.copyItem(at: try makeTalkingBook(titles: Self.titles, language: "en"), to: file)
+        var source = WebSource(address: WebTestPages.address)
+        source.archiveMember = []
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library()
+        library.chapterNames = names
+
+        let copy = await library.importWebCopy(
+            WebDownload(file: file, folder: folder, source: source, isPage: false, isArchive: true),
+            as: WebImportOrigin(source: source), toFolder: folderPath
+        )
+
+        let sections = try XCTUnwrap(AudioManifest.read(inAudioFolder: try copy.get().bookFileURL)?.manifest.segments)
+        XCTAssertEqual(sections.map(\.title), ["Ferry schedules", "The Winter Fleet", "Salt pans", "Chapter 4"])
+    }
+
     // MARK: - Cancel
 
     /// A recognizer that does not answer within its time limit stops the

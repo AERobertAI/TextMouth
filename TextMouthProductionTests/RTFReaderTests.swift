@@ -425,6 +425,9 @@ final class RTFReaderTests: XCTestCase {
         XCTAssertEqual(
             try heard(picture("A dog Description automatically generated") + "\\par").text, "A dog"
         )
+        XCTAssertEqual(
+            try heard(picture("Un cane Descrizione generata automaticamente.") + "\\par").text, "Un cane"
+        )
         XCTAssertEqual(try heard(picture("{\\upr{Plain}{\\*\\ud{Unicode}}}") + "\\par").text, "Plain")
     }
 

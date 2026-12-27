@@ -18,8 +18,8 @@ import TextMouthBase
 ///   no book that could be read before reads differently now.
 /// - **Stack overflow from deep nesting.** SwiftSoup walks up an element's
 ///   parents by recursion, and the app's imports run on a 512 KiB stack.
-/// - **Memory.** An element takes a kilobyte or two, however few bytes its tag
-///   does, so the limit on the bytes of a document is no limit on its memory.
+/// - **Memory.** Even a short tag takes a node in the tree, so the limit
+///   on the bytes of a document alone cannot keep the tree small.
 ///
 /// The nesting is held in two layers, so that one slip of the first cannot
 /// crash the app. First, one pass over the bytes (`MarkupScanner`), as linear as
@@ -78,8 +78,9 @@ package enum MarkupGuard {
         ///   and 128 levels can overflow a developer's debug build, never the app. The
         ///   tests that convert in a debug test host keep to 40 levels at most.
         /// - **Memory, 1,000,000 units.** The most in a real document is 431,296,
-        ///   Webster's Unabridged Dictionary as one 32 MB HTML file. A unit is about
-        ///   800 bytes of SwiftSoup's tree, so the limit holds a parse near 800 MB.
+        ///   Webster's Unabridged Dictionary as one 32 MB HTML file. These
+        ///   units count the parts of a tree (`Inspection.memoryUnits`).
+        ///   The space they take depends on the markup.
         /// - **Attributes on a tag, 1,000.** No real tag has more than 7; SwiftSoup's
         ///   time grows with the square of them.
         /// - **Work, 30,000,000,000.** The most in a real document is 1,300; the limit
@@ -324,9 +325,10 @@ package enum MarkupGuard {
         /// Declarations that would trap SwiftSoup's XML parser, whole, in order.
         package var brokenDeclarations: [Range<Int>] = []
 
-        /// What the tree will take, in plain elements with their text, about 800
-        /// bytes each: a tag's first attribute takes about twice that again, and
-        /// each further one about a third of it.
+        /// A conservative count of the parts of the tree. A tag with
+        /// attributes still costs two extra units, though SwiftSoup has
+        /// allocated space for attributes as needed since FU23. Three
+        /// links with one attribute each cost ten units (FU36).
         package var memoryUnits: Int { tags + 2 * tagsWithAttributes + attributes / 3 }
     }
 

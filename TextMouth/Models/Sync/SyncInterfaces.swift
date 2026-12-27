@@ -144,6 +144,8 @@ struct SyncSourceValue: Codable, Equatable, Sendable {
     var address: URL
     /// The hours between the book's own reloads (`WebSource.reloadHours`); nil when only a person reloads it.
     var reload: Int?
+    /// Which book to fetch when the address is an archive (FU37).
+    var archiveMember: [String]?
 }
 
 /// The fields of a folder that sync. The last two are its own voice, speed,

@@ -11,7 +11,7 @@ import Foundation
 /// alive for as long as the entry is.
 ///
 /// The finder keeps what it knows of an element (its score, its text's
-/// length, its link density, whether its table holds data) in dictionaries.
+/// length, the lengths of its links, whether its table holds data) in dictionaries.
 /// It keyed them by `ObjectIdentifier`, an address, which is the element's
 /// only while the element lives: the search removes elements and makes new
 /// ones, a new one can be given a removed one's address, and it then read the
@@ -52,10 +52,10 @@ public struct ReaderWork: Equatable, Sendable {
     /// The nodes passed on the way from elements to their next sibling
     /// elements (`Element.nextElementSiblingFromHere`).
     public var siblingSteps = 0
-    /// The child nodes SwiftSoup moved along one place while runs of text
+    /// The child nodes SwiftSoup moved while runs of text
     /// and inline nodes were taken out of their divs and put back as
     /// paragraphs (`ArticleGrabber.putPhrasingContentIntoParagraphs`),
-    /// counted at each removal and insertion as it is made.
+    /// counted at each removal, compaction and insertion as it is made.
     public var childNodesShifted = 0
 
     /// No work.
@@ -149,6 +149,23 @@ public extension ReaderArticle {
 // MARK: - Walking the Tree
 
 extension Element {
+    /// Compact the child list once after `putPhrasingContentIntoParagraphs`
+    /// has moved all but blank text nodes into paragraphs. A text node's
+    /// removal needs no change to the element indexes (`Node.removeChild`).
+    /// Return the count of children that moved (FU36).
+    func removeInterblockWhiteSpace() -> Int {
+        guard let first = childNodes.firstIndex(where: { $0 is TextNode }) else { return 0 }
+        childNodes.removeAll { child in
+            guard child is TextNode else { return false }
+            child.parentNode = nil
+            return true
+        }
+        reindexChildren(first)
+        markSourceDirty()
+        bumpTextMutationVersion()
+        return childNodes.count - first
+    }
+
     /// The next sibling that is an element, or nil after the last one: what
     /// SwiftSoup's `nextElementSibling()` answers, found by walking on from
     /// this element's own place among its parent's nodes. SwiftSoup's lists

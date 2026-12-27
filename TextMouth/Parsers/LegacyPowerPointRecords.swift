@@ -36,6 +36,14 @@ package enum PPTRecordType {
     package static let styleTextPropAtom = 0x0FA1
     package static let textMasterStyleAtom = 0x0FA3
     package static let textBytesAtom = 0x0FA8
+    // PowerPoint 2000's extra styles, inside a named binary tag.
+    static let documentInfoList = 0x07D0
+    static let styleTextProp9Atom = 0x0FAC
+    static let outlineTextProps9 = 0x0FAE
+    static let outlineTextPropsHeader9Atom = 0x0FAF
+    static let progTags = 0x1388
+    static let progBinaryTag = 0x138A
+    static let binaryTagData = 0x138B
     /// The records that put a field (a slide number, a date, a header, a
     /// footer) at one character of the text before them.
     package static let fieldAtoms: Set<Int> = [0x0FD8, 0x0FF7, 0x0FF8, 0x0FF9, 0x0FFA, 0x1015]
@@ -116,6 +124,22 @@ package struct PPTRecordStream: Sendable {
     /// of a 256 MB stream could take more than a gigabyte.
     package func records(in range: Range<Int>) -> PPTRecordSequence {
         PPTRecordSequence(stream: self, range: range)
+    }
+
+    /// Only the paired name and data of a PowerPoint 2000 tag contain
+    /// these records ([MS-PPT] 2.4.23.5 and 2.7.18). Other tags may hold
+    /// arbitrary bytes, even if they look like a list of records.
+    func extraStyles(in container: PPTRecord) -> PPTRecordSequence? {
+        for tags in records(in: container.dataRange) where tags.type == PPTRecordType.progTags {
+            for tag in records(in: tags.dataRange) where tag.type == PPTRecordType.progBinaryTag {
+                var pair = records(in: tag.dataRange).makeIterator()
+                guard let name = pair.next(), name.type == PPTRecordType.string, name.length == 14,
+                      (try? bytes.utf16Units(at: name.dataOffset, count: 7)) == Array("___PPT9".utf16),
+                      let data = pair.next(), data.type == PPTRecordType.binaryTagData else { continue }
+                return records(in: data.dataRange)
+            }
+        }
+        return nil
     }
 
     /// The record at `offset` in the whole stream when it has the number

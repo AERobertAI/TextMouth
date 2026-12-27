@@ -1,5 +1,6 @@
 import Foundation
 import os
+import TextMouthBase
 import TextMouthParsers
 
 /// Which formats write page markers into a book's content.md, and the
@@ -31,7 +32,7 @@ enum PageReaderVersions {
     /// theirs later, each with a case of its own and its own version, which
     /// reads again only its own books (V07).
     ///
-    /// EPUB is at "1.0.5", and HTML at "1.0.7" (below). At "1.0.1" the HTML converter they
+    /// EPUB is at "1.0.6", and HTML at "1.0.8" (below). At "1.0.1" the HTML converter they
     /// share stopped leaving a page-break element's number in the label of a
     /// heading that holds one ("Part 9Two" is "Part Two"), which changed the
     /// reading text of the books that have such a heading and of no others.
@@ -57,7 +58,10 @@ enum PageReaderVersions {
     /// description (FR62), one described by its file's name alone too (FU116).
     /// They come with a numbered list's own numbers (FU113) too. Only a book
     /// whose stored text has such a row, such a picture, or a numbered list is
-    /// read again for them (`changeToldByText(of:)`).
+    /// read again for them (`changeToldByText(of:)`). The following versions
+    /// keep a list's letters and Roman numerals (FU127), so only a book with
+    /// a numbered list needs its source when that alone has changed, and is
+    /// read again if the source letters one (`mayLetterLists(in:)`).
     ///
     /// A picture without a description that stands in a heading keeps its place
     /// below it since B195, which raised no version: no words change, and no
@@ -74,8 +78,10 @@ enum PageReaderVersions {
     /// HTML's version is ahead of EPUB's. At "1.0.5" an HTML book can be read
     /// in reader mode, its article alone (`HTMLReading`, FR67): a book that
     /// records no reading is read whole, as before, so each HTML book is
-    /// read again once and its content.md is byte for byte as it was. At
-    /// "1.0.4" the decoder every plain
+    /// read again once and its content.md is byte for byte as it was.
+    /// At "1.0.8" an HTML book still at "1.0.5" set to Article only
+    /// gets the longer, repeatable search (FU23, FU36). At "1.0.4"
+    /// the decoder every plain
     /// text and HTML book goes through (`TextFileDecoder`) recognizes UTF-16
     /// in an alphabet and in Chinese, Japanese, and Korean, and UTF-32,
     /// written without a byte-order mark, and reads an HTML file that
@@ -89,9 +95,9 @@ enum PageReaderVersions {
     static func current(for format: BookFormat) -> String? {
         switch format {
         case .epub:
-            return "1.0.5"
+            return "1.0.6"
         case .html:
-            return "1.0.7"
+            return "1.0.8"
         case .pdf:
             // Every PDF imported was stamped "1.0.0" until text recognition
             // gained the lines whose letters touch, small print, and other
@@ -122,7 +128,7 @@ enum PageReaderVersions {
             // DAISY book is read again once more; a DAISY 2.02 book gains such
             // a picture, its line breaks, and a sentence's own number. "1.0.3"
             // is for a picture above its caption (B195, as EPUB's "1.0.5").
-            return "1.0.3"
+            return "1.0.4"
         case .docx:
             // The DOCX reader follows the policy every document reader of
             // TextMouth follows: hidden text (w:vanish) is not read, a
@@ -148,13 +154,15 @@ enum PageReaderVersions {
             // (B345). Only a book whose text has a link, a numbered list, or a
             // table is read again for it (`changeToldByText(of:)`), and its text
             // is written only where it changed.
-            return "1.6.0"
+            // As in Word 97, WordML, rich text, OpenDocument and slides,
+            // the next patch removes Office's localized picture notes (FU118).
+            return "1.6.1"
         case .rtfd:
             // A rich text package is read as rich text is (below), and from
             // "1.4.0" its attachments too: a picture as a picture, and any
             // other file named at its place (DR17). Only these books are read
             // again for it. "1.5.0" is for rich text's "1.4.0".
-            return "1.5.0"
+            return "1.5.1"
         case .rtf:
             // TextMouth's own reader reads rich text (FMT47) instead of
             // textutil: headings from the style sheet, bold and italic, and
@@ -170,7 +178,7 @@ enum PageReaderVersions {
             // is one in the Markdown, as a Word document's is, and a numbered
             // list begins at its own number (FR125). No stored text tells which
             // of them its file has, so every such book is read again once more.
-            return "1.4.0"
+            return "1.4.1"
         case .doc:
             // Word 97-2003 is read by TextMouth's own reader (FMT47) from
             // "1.1.0", which finds the pages and the headings by the
@@ -188,7 +196,7 @@ enum PageReaderVersions {
             // fonts name, so every .doc book is read again once more. At
             // "1.4.0" a Word 97 picture is read as its description (DR35), or
             // says that it has none (FR62).
-            return "1.4.0"
+            return "1.4.1"
         case .odt:
             // OpenDocument text (FMT27) is read by TextMouth's own reader from
             // "1.1.0": the document's own headings, the pages of its style
@@ -198,7 +206,7 @@ enum PageReaderVersions {
             // that the Pictures setting applies to it (B257), and a picture
             // without one says so (FR62), so every such book is read again once
             // more. "1.3.0" is for what rich text's "1.4.0" is.
-            return "1.3.0"
+            return "1.3.1"
         case .wordml:
             // Word 2003 XML (FMT53) is read by TextMouth's own reader from
             // "1.1.0", with the same policy for hidden text and notes. At
@@ -211,7 +219,7 @@ enum PageReaderVersions {
             // once more. At "1.4.0" a picture is read as its description
             // (DR35), or says that it has none (FR62), and a table style's
             // symbol font is read as its signs (DR20).
-            return "1.4.0"
+            return "1.4.1"
         case .braille:
             // Braille gained its pages later, each braille page of a BRF or
             // a PEF (PG12), so its own case reads again only braille books
@@ -332,8 +340,10 @@ enum PageReaderVersions {
             // speech, begins a paragraph (B198); and so does every line of a
             // text with a paragraph on each (B210). Every plain text book is
             // read again once more, one without such lines byte for byte as
-            // before.
-            return "1.1.0"
+            // before. At 1.1.1 the chapter numbers of Chinese, Japanese
+            // and Korean books give them headings (FU96). Only a text
+            // holding one of these lines needs a new reading.
+            return "1.1.1"
         case .mobi:
             // A Kindle book of the MOBI family has pages when it is in KF8
             // (FMT48): that format keeps the page-break elements of the EPUB
@@ -369,7 +379,7 @@ enum PageReaderVersions {
             // without a description says so (FR62). Since "1.1.2" a book without
             // a page file, and without tables read with commas, is asked by its
             // text whether it reads otherwise (`changeToldByText(of:)`).
-            return "1.1.4"
+            return "1.1.5"
         case .kfx:
             // A KFX book (FMT52) has pages when it carries a print page
             // list; one named APPROXIMATE_PAGE_LIST is a machine's guess and
@@ -400,14 +410,18 @@ enum PageReaderVersions {
             // one there too, so that the Pictures setting applies (B257), and a
             // picture without one says so (FR62). A PowerPoint
             // paragraph's bullet or number is its file's too (FU17).
-            return "1.1.0"
+            // At "1.1.1" an automatic number in a PowerPoint 2000 file
+            // replaces its old bullet, and the XML format can give its
+            // numbered lists letters or Roman numerals (FU127).
+            return "1.1.1"
         case .iworkKeynote:
             // A Keynote presentation's pages are its slides, from its first
             // reading. At "1.1.0" it is written as every slide deck is, its
             // notes after "Speaker notes:" (FU16), its headings saying their
             // slides' numbers, and its pictures marked as pictures (B258), or
             // as ones without a description (FR62).
-            return "1.1.0"
+            // Like the other iWork files, its tables use the region's digits at 1.1.1.
+            return "1.1.1"
         case .iworkPages, .iworkNumbers:
             // Neither app's file keeps pages, so these write no page
             // markers; a version is how their books are read again when what
@@ -417,12 +431,14 @@ enum PageReaderVersions {
             // a Numbers number, currency, or percentage is written as the
             // other spreadsheet readers write it (FU16). Nothing in a stored
             // text tells whether either would change it, so each is read once.
-            return "1.1.0"
+            // At 1.1.1 the shared writer uses Arabic and Persian digits too (FU127).
+            return "1.1.1"
         case .spreadsheet:
             // A sheet has no pages either. At "1.1.0" a number of sixteen
             // digits or more, which was read as an exponent, and a decimal of
             // more than ten have every digit (FU16).
-            return "1.1.0"
+            // At 1.1.1 the shared writer uses Arabic and Persian digits too (FU127).
+            return "1.1.1"
         default:
             return nil
         }
@@ -489,9 +505,22 @@ enum PageReaderVersions {
     /// again: only its stamp is raised
     /// (`LibraryViewModel.pageUpgradeCheck(of:access:)`).
     private static let toldByText: [BookFormat: (before: String, now: String)] = [
-        .epub: ("1.0.4", "1.0.5"), .html: ("1.0.6", "1.0.7"), .mobi: ("1.1.3", "1.1.4"), .daisy: ("1.0.2", "1.0.3"),
-        .docx: ("1.5.0", "1.6.0"),
+        .txt: ("1.1.0", "1.1.1"),
+        .epub: ("1.0.4", "1.0.6"), .html: ("1.0.6", "1.0.8"), .mobi: ("1.1.3", "1.1.5"), .daisy: ("1.0.2", "1.0.4"),
+        .docx: ("1.6.0", "1.6.1"), .doc: ("1.4.0", "1.4.1"), .wordml: ("1.4.0", "1.4.1"),
+        .rtf: ("1.4.0", "1.4.1"), .rtfd: ("1.5.0", "1.5.1"), .odt: ("1.3.0", "1.3.1"),
+        .slides: ("1.1.0", "1.1.1"),
+        .iworkPages: ("1.1.0", "1.1.1"), .iworkKeynote: ("1.1.0", "1.1.1"),
+        .iworkNumbers: ("1.1.0", "1.1.1"), .spreadsheet: ("1.1.0", "1.1.1"),
         .braille: ("1.5.1", "1.6.0"),
+    ]
+
+    /// These formats write numeric cells with the same formatter.
+    private static let sheetReaders: Set<BookFormat> = [.iworkPages, .iworkKeynote, .iworkNumbers, .spreadsheet]
+
+    /// The HTML readers that knew a numbered list's start but not its style.
+    private static let decimalReaders: [BookFormat: String] = [
+        .epub: "1.0.5", .html: "1.0.7", .mobi: "1.1.4", .daisy: "1.0.3",
     ]
 
     /// Whether the Word reader of now may write `markdown`, a stored text, in
@@ -500,6 +529,42 @@ enum PageReaderVersions {
     /// (`LibraryViewModel.pageUpgradeCheck(of:access:)`).
     @Sendable private static func wordTextMayChange(_ markdown: String) -> Bool {
         markdown.range(of: #"(?m)\]\([^<]|^ *(?:\||\d+[.)] |(?:#+|-|\d+[.)])$)"#, options: .regularExpression) != nil
+    }
+
+    /// Only the source tells whether a space was a line ending, and
+    /// emphasis or link syntax can intervene. Require characters that
+    /// could join on both sides of a space in the same saved line (FU96).
+    @Sendable private static func mayJoinLines(_ markdown: String) -> Bool {
+        guard markdown.containsUTF8Byte(32) else { return false }
+        var sawLetter = false, sawSpace = false
+        for scalar in markdown.unicodeScalars {
+            if scalar == "\n" {
+                sawLetter = false
+                sawSpace = false
+            } else if scalar == " " {
+                sawSpace = sawLetter
+            } else if WordScript.joinsAcrossLines(scalar) {
+                if sawSpace { return true }
+                sawLetter = true
+            }
+        }
+        return false
+    }
+
+    /// Whether a document in `file`, an EPUB or a DAISY 2.02 book, gives a
+    /// numbered list letters or Roman numerals (FU127), which a text stored
+    /// before doesn't tell. Few do, and looking takes far less time than
+    /// reading the book again. Each is decoded as its reader decodes it, and
+    /// may have its names in capitals. True of a file that is no such package:
+    /// a web page is read again as quickly, and a Kindle book's text is packed.
+    private static func mayLetterLists(in file: URL) -> Bool {
+        guard let package = try? DAISYParser.makeFileProvider(from: file) else { return true }
+        return package.listFiles().contains { path in
+            guard ["html", "htm", "xhtml", "xht", "xml"].contains((path as NSString).pathExtension.lowercased()),
+                  let document = try? package.readFile(at: path) else { return false }
+            return TextFileDecoder.markupText(document)
+                .range(of: #"(?i)<ol\b[^>]*\btype\s*=\s*["']?[ai]\b"#, options: .regularExpression) != nil
+        }
     }
 
     /// Whether the other readers of `toldByText` would give `markdown`, a
@@ -511,26 +576,65 @@ enum PageReaderVersions {
     ///   elsewhere in the book (FU113), which only the book's file tells.
     @Sendable private static func textChanges(_ markdown: String) -> Bool {
         PictureMarkdown.mayLackNotes(markdown) || TableRowMarkdown.hasRowEndingAtPicture(in: markdown)
-            || MarkdownMarkerWriter.hasNumberedList(in: markdown)
+            || MarkdownMarkerWriter.hasNumberedList(in: markdown) || mayJoinLines(markdown)
     }
 
     /// Whether the page reader of now would give a stored text other words,
-    /// asked of the text itself, for a `book` that is behind it in such a
+    /// asked of the text itself, and of the file where the text can't tell
+    /// (`mayLetterLists(in:)`), for a `book` that is behind it in such a
     /// change alone (`toldByText`); nil for any other book, which is read
     /// again. A Kindle book is one of those when its package holds a page file.
     static func changeToldByText(of book: Book) -> (@Sendable (String) -> Bool)? {
         guard let reader = toldByText[book.format], let stamp = book.pageReaderVersion,
-              self.reader(named: stamp, of: book) == reader.before,
               !stamp.contains(noteSeparator), current(for: book.format) == reader.now else { return nil }
+        // Only 1.0.5 shipped with the first article finder. Its text
+        // cannot say which nodes were dropped, or whether the page was
+        // too costly to search. Check before treating it as 1.0.6 on
+        // the strength of the table setting alone (FU36).
+        if book.format == .html, stamp == "1.0.5", book.htmlArticleRequest != nil { return nil }
+        let previous = self.reader(named: stamp, of: book)
+        if previous == decimalReaders[book.format] {
+            let file = book.bookFileURL
+            return { mayJoinLines($0) || (MarkdownMarkerWriter.hasNumberedList(in: $0, anyStart: true) && mayLetterLists(in: file)) }
+        }
+        if book.format == .docx, previous == "1.5.0" {
+            return { wordTextMayChange($0) || PictureMarkdown.hasLocalizedOfficeNote(in: $0) }
+        }
+        guard previous == reader.before else { return nil }
+        if book.format == .txt { return PlainTextParser.hasNumberedChapter }
+        // A table row is an ordinary paragraph. Slide and sheet headings
+        // can have numbers too, but they never come from cells.
+        if sheetReaders.contains(book.format) {
+            let changesDigits = SheetCellFormatter.localDigits() != nil
+            let hasPictures = book.format != .spreadsheet
+            return {
+                (changesDigits && $0.range(of: #"(?m)^(?!#|<!--)[^\r\n0-9]*[0-9]"#, options: .regularExpression) != nil)
+                    || (hasPictures && PictureMarkdown.hasLocalizedOfficeNote(in: $0))
+            }
+        }
         // Where a page file's pages begin has changed too (B82), and no text tells.
         if book.format == .mobi, KindlePageFile.companion(of: book.bookFileURL) != nil { return nil }
+        // PowerPoint 2000's numbers used to be bullets. Its XML successor
+        // wrote decimal numbers for all schemes, including letters.
+        if book.format == .slides {
+            switch book.bookFileURL.pathExtension.lowercased() {
+            case "ppt", "pps", "pot":
+                return { $0.range(of: #"(?m)^ *- "#, options: .regularExpression) != nil || PictureMarkdown.hasLocalizedOfficeNote(in: $0) }
+            case "odp", "otp", "fodp": return PictureMarkdown.hasLocalizedOfficeNote
+            default:
+                return { MarkdownMarkerWriter.hasNumberedList(in: $0, anyStart: true) || PictureMarkdown.hasLocalizedOfficeNote(in: $0) }
+            }
+        }
         // BRF and PEF need their source for the second names. A BRL has
         // no pages. eBraille's own page list already prefers print names.
         if book.format == .braille {
             if BrailleBookReader.isEBrailleSource(book.bookFileURL) { return { _ in false } }
             return { $0.contains(MarkdownPageMarker.prefix) }
         }
-        return book.format == .docx ? wordTextMayChange : textChanges
+        switch book.format {
+        case .docx, .doc, .wordml, .rtf, .rtfd, .odt: return PictureMarkdown.hasLocalizedOfficeNote
+        default: return textChanges
+        }
     }
 
     /// The page reader that `stamp` names, without the note of a failure, for
@@ -542,6 +646,9 @@ enum PageReaderVersions {
     /// `tablesReadBetter`, and the one of `offeredReaders` likewise.
     private static func reader(named stamp: String, format: BookFormat, tables: TableReading?, brailleTable: String?) -> String {
         let version = version(of: stamp)
+        // A spreadsheet has no pictures. Where the region keeps Latin
+        // digits its two readers agree without asking the stored text.
+        if version == "1.1.0", format == .spreadsheet, SheetCellFormatter.localDigits() == nil { return "1.1.1" }
         let isReadBetter = brailleTable.map { tablesReadBetter.contains(BrailleTableSource.parse($0).fileName) } ?? false
         let unchanged: (before: String, now: String)? = format == .braille
             ? (isReadBetter ? nil : brailleTableReader)

@@ -221,6 +221,12 @@ enum WebSourceWording {
 
     // MARK: What a Reload Came To
 
+    /// A book has moved, gone, or become a different kind of collection (FU37).
+    static var missingArchiveBook: String {
+        // Translators: Reload from Web could not find the same book inside the downloaded ZIP or other archive.
+        InterfaceText.line("webSource.missingArchiveBook", "TextMouth couldn't find this book in the new archive.")
+    }
+
     /// A reload found the book titled `bookTitle` unchanged.
     static func unchanged(bookTitle: String) -> String {
         // Translators: Said after Reload from Web when the web copy is the same as the book. %@ is the book's title.

@@ -36,6 +36,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 
 - TextMouth reads the start of each .xml file and names its kind by the element it begins with:
   - A DTBook goes to the DAISY reader.
+  - A [FictionBook](what-textmouth-reads.md#fictionbook-files) opens just like an .fb2 file.
   - Word 2003 XML goes to TextMouth's own Word 2003 XML reader.
   - A PEF braille file goes to the braille reader (below).
   - A TTML file is read as a [caption file](reads-text-files.md#caption-files-as-books), and an SSML file as [SSML](reads-text-files.md#ssml-files).

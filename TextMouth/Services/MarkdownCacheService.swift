@@ -1172,7 +1172,14 @@ enum MarkdownCacheService {
             markdown = try EmailParser.markdown(url: url)
         case .fictionBook:
             // A FictionBook's chapters are kept as a Kindle book's are (FMT26).
-            return extractFromKindle(try FictionBookParser.prepareBook(url: url, notesPictures: includesPages))
+            guard let pictureDescriptions, !pictureDescriptions.pictures.isEmpty else {
+                return extractFromKindle(try FictionBookParser.prepareBook(url: url, notesPictures: includesPages))
+            }
+            let prepared = try FictionBookParser.bookAndPictures(url: url, notesPictures: includesPages)
+            let described = prepared.pictures.markdown(of: prepared.book.chapters, describedBy: pictureDescriptions)
+            guard described.wroteAny else { return extractFromKindle(prepared.book) }
+            // Read the index from the changed text, as for a described EPUB.
+            return ExtractedCache(markdown: chapterMarkdown(prepared.book.chapters, texts: described.markdown))
         case .pdf:
             // The report says how each page was read and names any page
             // whose pictures OCR could not read, so an import warns and
@@ -1246,10 +1253,15 @@ enum MarkdownCacheService {
         }
         chapterMarkdown = noted.texts
         if noted.wroteAny { chapters = nil }
-        let markdown = zip(book.chapters, chapterMarkdown).map { prepared, markdown in
+        let markdown = Self.chapterMarkdown(book.chapters, texts: chapterMarkdown)
+        return ExtractedCache(markdown: markdown, chapters: chapters, report: book.report)
+    }
+
+    /// Keeps the chapter titles when picture descriptions change their text.
+    private static func chapterMarkdown(_ chapters: [EPUBParser.PreparedChapter], texts: [String]) -> String {
+        zip(chapters, texts).map { prepared, markdown in
             "\(chapterMarker(title: prepared.chapter.title))\n\(markdown)"
         }.joined(separator: "\n\n")
-        return ExtractedCache(markdown: markdown, chapters: chapters, report: book.report)
     }
 
     /// The words of the notes at pictures without a description
@@ -1268,7 +1280,7 @@ enum MarkdownCacheService {
     ///   in the cloud: the text is not written without them, and the book
     ///   is left for the next pass, as any book in the cloud is.
     private static func pictureDescriptions(of book: Book) throws -> PictureDescriptionRecord? {
-        guard book.format == .epub, !book.tmbDirectoryName.isEmpty else { return nil }
+        guard book.supportsPictureDescriptions else { return nil }
         switch PictureDescriptionStore.read(from: book.tmbDirectory) {
         case .found(let record):
             return record

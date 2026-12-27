@@ -22,7 +22,7 @@ Both ways, each device keeping the latest change of each thing:
 - how each book is read, including its text encoding, braille code and braille file characters, Article only or Whole page for HTML, and column names for a spreadsheet;
 - whether you hear a document's headers, footers, and comments, and a presentation's slide numbers;
 - [how much of a book's formatted text shows at once](reader-pages.md#one-page-at-a-time-in-formatted-text);
-- the web address of a book added from the web, and how often it reloads;
+- the web address of a book added from the web, its path inside an archive if it came in one, and how often it reloads;
 - folders and the books in them, with same-named folders combined only when they have the same parent or are both at the top level;
 - the books on the Reading List, their order and the list's options;
 - your feeds: each subscription, its folder, and its own settings (List and download, days after playing, listening options), and whether it is unsubscribed;
@@ -96,7 +96,9 @@ If a device can't read the book's file just then, as when its disk is full, it t
 The days after which an edited recording's original audio is deleted travel with the book, as they were set where it was last edited, so every device deletes on the same day.
 
 A book from the web that reloads by itself is the one book whose files stay out of the sync folder.
-Another device makes its row from the address and fetches the page itself; until it has, the row says "Not loaded on this Mac yet" or "Not loaded on this iPhone yet".
+Another device makes its row from the address and fetches the book itself.
+Until it does, the row says "Not loaded on this Mac yet" or "Not loaded on this iPhone yet" once, without "In Cloud".
+Download Now still works.
 
 ## Setting up
 <!-- id: sync-setting-up; keys: Set Up Sync, Join Sync Folder, Storage tab, folder panel, TextMouth Sync folder, first sync; src: TextMouth/Platform/macOS/Views/SyncSettingsSection.swift, TextMouth/ViewModels/SyncSettingsModel.swift, TextMouth/Models/Sync/SyncWording.swift -->
