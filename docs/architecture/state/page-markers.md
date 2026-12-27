@@ -128,6 +128,7 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
   Each page left unread when recognition stops (B252) keeps any words it had, and "+pages-unread" warns the reader and schedules another try each launch.
   Fresh words after a stop (`TextRecognitionStop.worksAgain`), even from checking an earlier page when only the last failed (`PDFExtractionDiagnostics.checkLastPageStop`), limit retries to one.
   After that retry or an edit, "+unread-kept" keeps the warning and the reader names Redo Text Extraction (`MissingBookFiles.pagesNeedRedo`).
+  A retry that still misses a page because of a page error keeps the warning even if recognition itself works again.
   A content.md that isn't this reader's text of the file as it is now, an edited one for instance, lends a page nothing: when recognition fails on a page with words there, nothing is written, and a package opened with its text keeps that text.
   Redo Text Extraction writes nothing when a page would keep its text: the listener chooses the text where every page was read (B225), and otherwise the book is named among those that couldn't be read again.
   A fix that lets a reader take a file it refused must raise that reader's version.

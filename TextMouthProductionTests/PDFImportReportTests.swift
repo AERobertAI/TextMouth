@@ -367,6 +367,29 @@ final class PDFImportReportTests: XCTestCase {
         XCTAssertTrue(try String(contentsOf: MarkdownCacheService.cacheURL(for: book), encoding: .utf8).contains("Page 4 of the notice"))
     }
 
+    /// Page two is still empty when the retry fails for a different reason.
+    /// Only a complete reading can retire the warning.
+    func testARetryWithAPageErrorAfterAStopKeepsTheWarning() throws {
+        let previous = PDFTextParser.defaultRecognizer
+        defer { PDFTextParser.defaultRecognizer = previous }
+        let pdf = try PDFFixtures.makePDF(for: self, pages: 2, named: "\(Self.uniqueTitle()).pdf") { _, _ in }
+        PDFTextParser.defaultRecognizer = Self.stopping(afterPage: 1)
+        var book = try importWithReport(pdf).book
+        XCTAssertEqual(MissingBookFiles.pageNote(for: book), .pageTexts)
+
+        PDFTextParser.defaultRecognizer = ScriptedTextRecognizer { request in
+            guard request.pageNumber != 2 else { throw PDFTextRecognitionError.failed("page error") }
+            return [PDFFixtures.line("Page 1 of the notice", at: request.region)]
+        }
+        _ = try XCTUnwrap(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &book))
+        XCTAssertFalse(PageReaderVersions.isDueForPages(book))
+        XCTAssertEqual(try ReaderViewModel.readContent(of: book).missingFiles, .pagesNeedRedo)
+
+        PDFTextParser.defaultRecognizer = Self.stopping(afterPage: 2)
+        _ = try XCTUnwrap(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &book))
+        XCTAssertNil(try ReaderViewModel.readContent(of: book).missingFiles)
+    }
+
     /// Recognition that stops is no fault of the book's, so it never ends the
     /// trying, and a scan none of whose pages could be read is not added.
     func testRecognitionThatStopsNeverEndsTheTrying() throws {

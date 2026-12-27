@@ -71,6 +71,15 @@ final class PhoneReaderCloudPhaseTests: XCTestCase {
         XCTAssertEqual(MissingBookFiles.pageNote(for: book), .pageTexts)
         XCTAssertEqual(PageReaderVersions.refusalStamp(for: book), PageReaderVersions.stampLeavingText(of: book))
         XCTAssertTrue(PageReaderVersions.leavesPagesUnread(PageReaderVersions.refusalStamp(for: book)))
+        // A retry can encounter a page error without a second recognition
+        // outage, with or without keeping older words on another page.
+        for keptEarlierWords in [false, true] {
+            let retry = PageReaderVersions.stamp(
+                for: .pdf, pageRunFailed: keptEarlierWords, previous: book.pageReaderVersion, leavesPagesUnread: true
+            )
+            XCTAssertEqual(retry, PageReaderVersions.stampLeavingText(of: book))
+            XCTAssertEqual(PageReaderVersions.stamp(for: .pdf, pageRunFailed: false, previous: retry), PageReaderVersions.current(for: .pdf))
+        }
         let before = PhoneReaderSnapshot(of: reader)
         let text = DocumentContent(title: book.title, author: book.author, chapters: [Chapter(title: "Monday", text: "At noon.")])
         reader.book.pageReaderVersion = PageReaderVersions.stamp(

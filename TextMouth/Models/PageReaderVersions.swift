@@ -609,12 +609,17 @@ enum PageReaderVersions {
     /// Text recognition that stopped (`stop`, B252) is no fault of the book's,
     /// so it never ends the trying; but when words were read after it, the
     /// fault may be a page's own, and a second failure ends it as ever.
-    /// - Parameter leavesPagesUnread: Whether the text written lacks a page
-    ///   that `stop` left unread.
+    /// - Parameter leavesPagesUnread: Whether the new text still lacks
+    ///   words from a page where recognition could not run.
     static func stamp(
         for format: BookFormat, pageRunFailed: Bool, previous: String?,
         stop: TextRecognitionStop? = nil, leavesPagesUnread: Bool = false
     ) -> String? {
+        // A page error on the retry can leave the same gap even though
+        // recognition itself now works. Keep the warning until a full read.
+        if stop == nil, leavesPagesUnread, Self.leavesPagesUnread(previous) {
+            return failedStamp(for: format, keeping: previous)
+        }
         guard pageRunFailed, let current = current(for: format) else { return current(for: format) }
         let isLastTry = previous == current + failedOnceNote || previous == current + pagesUnreadNote
         let unread = stop != nil && leavesPagesUnread
