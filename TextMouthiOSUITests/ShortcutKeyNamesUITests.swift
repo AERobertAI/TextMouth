@@ -47,7 +47,7 @@ final class ShortcutKeyNamesUITests: TextMouthUITestCase {
     func testTheReadersBookActionsNameTheirKeys() throws {
         let app = try launchIntoTheReader(environment: Self.stillKeyboard)
 
-        tap(app.buttons["Book Actions"], until: button(beginning: "Speak Full Info", in: app), in: app, what: "Book Actions")
+        openBookActions(until: button(beginning: "Speak Full Info", in: app), in: app)
 
         let commands: [(name: String, keys: String?)] = [
             ("Search in Book", "Command + F"), ("Sleep Timer", "Shift + Command + T"), ("Voice", nil),

@@ -22,7 +22,7 @@ final class FilePickerUITests: TextMouthUITestCase {
 
         // Attach Transcript…, in the reader's Book Actions.
         let attach = app.buttons["Attach Transcript…"]
-        tap(app.buttons["Book Actions"], until: attach, in: app, what: "Book Actions")
+        openBookActions(until: attach, in: app)
         openAndClosePicker(with: attach, in: app, what: "Attach Transcript…")
         XCTAssertTrue(app.buttons["Book Actions"].appears(within: Self.patience), "The reader is gone:\n\(app.debugDescription)")
 

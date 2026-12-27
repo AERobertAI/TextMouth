@@ -74,7 +74,7 @@ final class CleanUpTranscriptUITests: TextMouthUITestCase {
     /// transcript and the rules.
     private func openTheSheet(in app: XCUIApplication) -> XCUIElement {
         let command = app.buttons[Self.command]
-        tap(app.buttons["Book Actions"], until: command, in: app, what: "Book Actions")
+        openBookActions(until: command, in: app)
         tap(command, until: app.buttons[Self.editRules], in: app, what: "the Clean Up command")
         return app.navigationBars[Self.sheetTitle]
     }

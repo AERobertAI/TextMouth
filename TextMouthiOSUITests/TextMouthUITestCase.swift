@@ -61,8 +61,8 @@ class TextMouthUITestCase: XCTestCase {
     /// Whether the app moves in this class's launches as it does for a person: a sheet slides up, a menu grows and fades.
     ///
     /// XCUITest waits for every animation to end, before each touch and after it. That was a large part of these tests'
-    /// time, and in most launches whose first touch opened a menu iOS's count of running animations never came back to
-    /// none while the menu was open, so that the next touch waited the whole minute XCUITest allows (TL93). A class whose
+    /// time. When the first touch opens a menu the next touch can wait the whole minute XCUITest allows for the app
+    /// to settle (TL93). Use `openBookActions` for the reader's menu. A class whose
     /// tests look only at screens that have settled (what they hold, in what order, the audit, what was saved) overrides
     /// this with false. Leave it true for anything about a change of the screen itself: one screen that opens as another
     /// closes, Escape, the keyboard's focus, VoiceOver.
@@ -74,6 +74,10 @@ class TextMouthUITestCase: XCTestCase {
     static let withoutAnimations = [stillVariable: "1"]
     /// The app's variable for a screen without animations (`PhoneLaunchRequest.stillVariable`).
     private static let stillVariable = "TEXTMOUTH_UI_STILL"
+
+    /// Whether the shared tap helper has already sent a touch in this launch. Once it has, even an animated
+    /// reader needs no tap on its title before Book Actions.
+    private var hasTappedSinceLaunch = false
 
     /// Launches the app with an empty library of its own (TEXTMOUTH_UI_TEST),
     /// sending it the book when `sendingTheBook`, as another app would at a
@@ -101,6 +105,7 @@ class TextMouthUITestCase: XCTestCase {
         continueAfterFailure = false
         // This launch ends the app that a test before it handed back.
         Self.handedBack = nil
+        hasTappedSinceLaunch = false
         let app = XCUIApplication()
         app.launchEnvironment["TEXTMOUTH_UI_TEST"] = "1"
         app.launchEnvironment[Self.stillVariable] = Self.showsAnimations ? "0" : "1"
@@ -753,6 +758,7 @@ class TextMouthUITestCase: XCTestCase {
                 XCTFail("No \(what) to tap:\n\(app.debugDescription)")
                 return
             }
+            hasTappedSinceLaunch = true
             element.tap()
             if expected.appears(within: 5) { return }
         }
@@ -877,6 +883,18 @@ class TextMouthUITestCase: XCTestCase {
         app.buttons["Where Am I?"]
     }
 
+    /// Opens the reader's menu, whose name a translated test supplies. With animations, give the first tap
+    /// to the middle of the reader's inline navigation bar. Its title has no action and is below the status
+    /// bar, where a tap would scroll. In five suites a menu opened first cost a minute 36 times, a later
+    /// one never (TL93). Leave VoiceOver's own touches alone, including setup before it starts.
+    func openBookActions(_ menu: String = "Book Actions", until item: XCUIElement, in app: XCUIApplication) {
+        if !hasTappedSinceLaunch, app.launchEnvironment[Self.stillVariable] == "0",
+           ProcessInfo.processInfo.environment[VoiceOverProbeUITests.probeVariable] != "1" {
+            app.navigationBars.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+        tap(app.buttons[menu], until: item, in: app, what: "the \(menu) menu")
+    }
+
     /// Opens the reader's sheet from its control, waits for the sheet's
     /// navigation bar and for the button `element`, and returns the sheet's
     /// elements in order. A control that isn't on the reader is looked for
@@ -889,7 +907,7 @@ class TextMouthUITestCase: XCTestCase {
         in app: XCUIApplication
     ) throws -> [Element] {
         if !app.buttons[control].exists, app.buttons[menu].exists {
-            tap(app.buttons[menu], until: app.buttons[control], in: app, what: "the \(menu) menu")
+            openBookActions(menu, until: app.buttons[control], in: app)
         }
         // The tap is repeated if the sheet does not come: a first tap was seen
         // to do nothing (Bookmarks, pass 5, November 9, 2026).

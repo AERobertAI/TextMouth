@@ -117,7 +117,7 @@ final class AudioEditorUITests: TextMouthUITestCase {
 
         let command = app.buttons["Edit Audio…"]
         XCTAssertFalse(command.exists, "Edit Audio… is loose on the reader:\n\(app.debugDescription)")
-        tap(app.buttons["Book Actions"], until: command, in: app, what: "Book Actions")
+        openBookActions(until: command, in: app)
         // An audiobook's menu names its settings item differently from a text book's, so only the neighbors are fixed.
         assertOrder(["Search in Book", "Sleep Timer", "Book Info", "Export this book", "Edit Audio…"], in: try elementsInOrder(of: app))
         keepScreenshot(of: app, named: "Book Actions of an audiobook")
@@ -160,7 +160,7 @@ final class AudioEditorUITests: TextMouthUITestCase {
         let resume = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Continue listening")).firstMatch
         tap(resume, until: app.buttons["Book Actions"], in: app, what: "Continue")
         let command = app.buttons["Edit Audio…"]
-        tap(app.buttons["Book Actions"], until: command, in: app, what: "Book Actions")
+        openBookActions(until: command, in: app)
         command.tap()
         XCTAssertTrue(app.buttons["Position"].appears(within: Self.patience), "The editor never opened:\n\(app.debugDescription)")
         app.buttons["Close"].tap()

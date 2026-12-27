@@ -217,7 +217,7 @@ extension TextMouthUITestCase {
     func openTheTextEditor(in app: XCUIApplication) {
         let command = app.buttons[FileEditorUITests.editText]
         if !command.exists {
-            tap(app.buttons["Book Actions"], until: command, in: app, what: "the Book Actions menu")
+            openBookActions(until: command, in: app)
         }
         tap(command, until: textView(in: app), in: app, what: "the Edit Text command")
     }
