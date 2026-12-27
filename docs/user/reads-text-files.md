@@ -89,6 +89,7 @@ TextMouth reads RAR archives (.rar) and .cbr comics, made by RAR 1.5 to 5.
 - An archive in several volumes (.part1.rar, .part2.rar, or .rar with .r00, .r01) opens from its first volume when the others sit beside it in one folder.
   On the Mac, choose the first volume alone, or all of them.
   On the iPhone, choose all of them together in Files, or send them from another app: volumes sent one by one come together there.
+  If you send a volume again and the iPhone adds “-1” to its name, TextMouth uses the new copy with the other volumes and leaves the earlier copy alone.
   When one is missing, TextMouth names it and tells you to put all the parts in one folder and choose them together.
   When the volumes' names don't match their order, as after one was renamed, it says so, and tells you to give them their original names first.
   The iPhone copies the volumes before it reads them, so it needs free space for twice their size, and says so when there is too little.

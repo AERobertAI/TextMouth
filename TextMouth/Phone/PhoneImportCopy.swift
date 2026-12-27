@@ -612,8 +612,9 @@ final class PhoneImportCopyRun {
     }
 
     /// Starts the run; `completion` hears how it ended, once, on the main
-    /// thread. A second call does nothing.
-    func start(completion: @escaping @MainActor (Outcome) -> Void) {
+    /// thread. Only scratch copies get the restored volume names.
+    /// A second call does nothing.
+    func start(volumeNames: [URL: String] = [:], completion: @escaping @MainActor (Outcome) -> Void) {
         guard self.completion == nil else { return }
         self.completion = completion
         let sources = sources
@@ -646,7 +647,8 @@ final class PhoneImportCopyRun {
             // Constants, for the closure that crosses to the main thread.
             let plan = planned
             let ending = failure
-            let places = PhoneImportCopyPlan.copyPlaces(forItemsNamed: plan.map(\.name)) { plan[$0].source }
+            let names = plan.map { volumeNames[$0.source] ?? $0.name }
+            let places = PhoneImportCopyPlan.copyPlaces(forItemsNamed: names) { plan[$0].source }
             let folders = PhoneImportCopyPlan.scratchFolders(for: plan, owners: places.map(\.folder), in: temporary)
             DispatchQueue.main.async {
                 run.planned(plan, folders: folders, names: places.map(\.name), scoped: scoped, failure: ending)

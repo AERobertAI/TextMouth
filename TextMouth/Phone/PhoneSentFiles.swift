@@ -234,34 +234,72 @@ struct PhoneSentFiles {
     /// `files` is still under way: it can only fail, and the last import decides at settlement. A file that is no
     /// volume, and a volume whose first is not there, adds nothing. It reads the Inbox's names only.
     static func withVolumes(_ files: [URL], in inbox: URL?) -> [URL] {
+        volumeSelection(files, in: inbox).files
+    }
+
+    /// The files to copy, and any name to restore only on a scratch copy.
+    /// Keep the Inbox URL throughout so settlement never drops a different file.
+    static func volumeSelection(_ files: [URL], in inbox: URL?) -> (files: [URL], names: [URL: String]) {
         /// Whether `url` lies in the Inbox.
         func isInInbox(_ url: URL) -> Bool { inbox.map { PhoneImportCopyPlan.isInside(url, folder: $0) } ?? false }
         let volumes = files.filter {
             (RARVolumeNames.isFirstVolume($0.lastPathComponent) || RARVolumeNames.isLaterVolume($0.lastPathComponent))
                 && isInInbox($0)
         }
-        guard !volumes.isEmpty else { return files }
-        let held = Dictionary(
+        guard !volumes.isEmpty else { return (files, [:]) }
+        var held = Dictionary(
             contents(of: inbox).map { (CompanionFiles.caseFolded($0.lastPathComponent), $0) }, uniquingKeysWith: { first, _ in first }
         )
         var taken = Set(files.map { CompanionFiles.caseFolded($0.lastPathComponent) })
+        let names = retryNames(of: volumes, held: held, taken: taken)
+        for (file, name) in names { held[CompanionFiles.caseFolded(name)] = file }
         var all = files
         /// Adds `file` unless it is among them already.
         func take(_ file: URL) {
             if taken.insert(CompanionFiles.caseFolded(file.lastPathComponent)).inserted { all.append(file) }
         }
         for volume in volumes {
-            let name = volume.lastPathComponent
+            let name = names[volume] ?? volume.lastPathComponent
             let firstNames = RARVolumeNames.isLaterVolume(name) ? RARVolumeNames.firstNames(ofSetWith: name) : [name]
             guard let first = firstNames.lazy.compactMap({ held[CompanionFiles.caseFolded($0)] }).first else { continue }
-            let later = RARVolumeNames.laterVolumes(after: first.lastPathComponent, stoppingAtGap: true) {
+            let later = RARVolumeNames.laterVolumes(after: names[first] ?? first.lastPathComponent, stoppingAtGap: true) {
                 held[CompanionFiles.caseFolded($0)]
             }
             guard !later.isEmpty || RARVolumeNames.isLaterVolume(name) else { continue }
             take(first)
             later.forEach { take($0.item) }
         }
-        return all
+        return (all, names)
+    }
+
+    /// iOS appends "-1", "-2" and so on when a volume arrives again.
+    /// A literal set wins. Only replace an unselected earlier copy that
+    /// still has a partner, and only when the new copy is unambiguous.
+    private static func retryNames(of volumes: [URL], held: [String: URL], taken: Set<String>) -> [URL: String] {
+        /// A later volume wants its first. A first wants its next volume.
+        func hasPartner(_ name: String) -> Bool {
+            if RARVolumeNames.isLaterVolume(name) {
+                return RARVolumeNames.firstNames(ofSetWith: name).contains { held[CompanionFiles.caseFolded($0)] != nil }
+            }
+            guard let next = RARVolumeNames.next(after: name, byParts: RARVolumeNames.isPartName(name)) else { return false }
+            return held[CompanionFiles.caseFolded(next)] != nil
+        }
+        var retries: [String: [URL]] = [:]
+        for file in volumes {
+            let stem = file.deletingPathExtension().lastPathComponent
+            guard let dash = stem.lastIndex(of: "-"), dash != stem.startIndex else { continue }
+            let suffix = stem[stem.index(after: dash)...]
+            guard !suffix.isEmpty, suffix.first != "0", suffix.allSatisfy({ $0.isASCII && $0.isNumber }) else { continue }
+            let key = CompanionFiles.caseFolded(String(stem[..<dash]) + "." + file.pathExtension)
+            guard let old = held[key], !taken.contains(key), !hasPartner(file.lastPathComponent),
+                  hasPartner(old.lastPathComponent) else { continue }
+            retries[key, default: []].append(file)
+        }
+        var names: [URL: String] = [:]
+        for (key, files) in retries where files.count == 1 {
+            if let file = files.first { names[file] = held[key]?.lastPathComponent }
+        }
+        return names
     }
 
     // MARK: Trying Again

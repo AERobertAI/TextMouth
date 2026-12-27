@@ -46,6 +46,8 @@ final class PhoneImportCopier: ObservableObject {
     private struct Request {
         let urls: [URL]
         let destination: Destination
+        /// The names a resent volume needs in the scratch folder only.
+        var volumeNames: [URL: String] = [:]
     }
 
     /// The copy under way, for the progress card; nil between copies.
@@ -337,8 +339,8 @@ final class PhoneImportCopier: ObservableObject {
             PhoneAnnouncer.say(sentence)
         }
         // The volumes of an archive sent one by one join what the Inbox already holds of it (B281).
-        let all = PhoneSentFiles.withVolumes(urls, in: sentFiles.inbox)
-        enqueue(Request(urls: all, destination: .opened(route)))
+        let selection = PhoneSentFiles.volumeSelection(urls, in: sentFiles.inbox)
+        enqueue(Request(urls: selection.files, destination: .opened(route), volumeNames: selection.names))
     }
 
     /// Gives the files held to the library, once it has started.
@@ -457,7 +459,7 @@ final class PhoneImportCopier: ObservableObject {
         })
         run = copy
         let batch = library.importOperationQueue.currentCancellation
-        copy.start { [weak self] outcome in
+        copy.start(volumeNames: request.volumeNames) { [weak self] outcome in
             // Detection can hash a large file. Keep the run and its
             // scratch copies until it finishes, even across Cancel.
             Task { @MainActor in

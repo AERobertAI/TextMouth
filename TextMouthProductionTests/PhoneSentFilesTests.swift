@@ -1161,6 +1161,30 @@ final class PhoneSentFilesTests: XCTestCase {
         XCTAssertEqual(taken([long[1]]), ["Long.part1.rar", "Long.part10.rar"])
     }
 
+    /// On a retry iOS keeps the earlier file in the Inbox. Use the one
+    /// just sent, whether it is the first or a later volume, in either naming.
+    func testAVolumeSentAgainTakesItsOwnPlaceInTheSet() throws {
+        for (first, next, again, partner) in [
+            ("List.part1.rar", "List.part2.rar", "List.part2-1.rar", "List.part1.rar"),
+            ("List.part1.rar", "List.part2.rar", "List.part1-2.rar", "List.part2.rar"),
+            ("List.rar", "List.r00", "List-1.r00", "List.rar"),
+            ("List.rar", "List.r00", "List-1.rar", "List.r00")
+        ] {
+            let files = try receive(first, next, again)
+            let retry = try XCTUnwrap(files.last)
+            XCTAssertEqual(names(PhoneSentFiles.withVolumes([retry], in: inbox)), [again, partner].sorted())
+        }
+    }
+
+    /// Never take a copy number off a set that already fits, or take
+    /// the place of another file the listener chose at the same time.
+    func testTwoSetsKeepTheirOwnVolumes() throws {
+        let files = try receive("Art.rar", "Art.r00", "Art-1.rar", "Art-1.r00")
+        let later = try XCTUnwrap(files.last)
+        XCTAssertEqual(names(PhoneSentFiles.withVolumes([later], in: inbox)), ["Art-1.r00", "Art-1.rar"])
+        XCTAssertEqual(PhoneSentFiles.withVolumes(files, in: inbox), files)
+    }
+
     /// Volumes sent one by one, each while the one before still imports: every import but the last can only fail, and the
     /// last, with all of them, decides what stays.
     func testVolumesSentOneByOneGoOnceTheLastImportHasThem() throws {

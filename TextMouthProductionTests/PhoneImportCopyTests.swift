@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 import XCTest
 @testable import TextMouth
 @testable import TextMouthArchives
+@testable import TextMouthBase
 @testable import TextMouthFeeds
 @testable import TextMouthParsers
 
@@ -535,6 +536,37 @@ final class PhoneImportCopyTests: XCTestCase {
         XCTAssertEqual(Set(books.map { $0.deletingLastPathComponent().path }).count, 3, "Each archive has a folder of its own")
     }
 
+    /// The second volume sent again replaces only its scratch name.
+    /// Settlement must still know which of the two Inbox files was read.
+    func testResentVolumeIsReadAndAccountedForUnderItsOwnInboxName() throws {
+        let inbox = try makeSandboxDirectory("Inbox")
+        let first = inbox.appendingPathComponent("Records.part1.rar")
+        let old = inbox.appendingPathComponent("Records.part2.rar")
+        let retry = inbox.appendingPathComponent("Records.part2-1.rar")
+        let volumes = RAR5Builder.volumes("Entries.txt", data: Array("Posted on Friday.\n".utf8), count: 2)
+        try Data(try XCTUnwrap(volumes.first)).write(to: first)
+        try Data(try XCTUnwrap(volumes.last)).write(to: retry)
+        try Data().write(to: old)
+        let selection = PhoneSentFiles.volumeSelection([retry], in: inbox)
+        let run = PhoneImportCopyRun(
+            sources: selection.files, temporaryDirectory: try makeSandboxDirectory("copies"), availableBytes: { _ in .max })
+        guard case .copied(let copies) = try XCTUnwrap(waitForOutcome(of: run, volumeNames: selection.names)) else {
+            return XCTFail("The volume set was not copied")
+        }
+        let sources = LibraryViewModel.bookSources(copies)
+        XCTAssertEqual(sources.books.count, 1)
+        let book = try XCTUnwrap(sources.books.first)
+        let later = try OwnArchives.open(at: book).laterFiles
+        XCTAssertEqual(later.map(\.lastPathComponent), [old.lastPathComponent])
+        var sent = PhoneSentFiles(inbox: inbox)
+        sent.handOver(selection.files, copiedTo: run.copies, books: copies, cancellation: ImportCancellation())
+        let ids = [UUID()]
+        for copy in [book] + later { _ = sent.ended(copy, wholeIn: ids) }
+        let result = try XCTUnwrap(sent.settle(stillListed: { ids.contains($0) }, importedPaths: [], saving: { true }))
+        XCTAssertEqual(Set(result.whole.map(\.lastPathComponent)), [first.lastPathComponent, retry.lastPathComponent])
+        XCTAssertEqual(try Data(contentsOf: old), Data())
+    }
+
     /// Which volumes go beside which first: two sets of one name stay apart by their folders, a gap keeps its set
     /// together, letter case takes the first's spelling, and a volume without its first, another archive's file, or a
     /// plain ".rar" numbered like a volume stays where it is.
@@ -633,11 +665,13 @@ final class PhoneImportCopyTests: XCTestCase {
 
     /// Starts `run`, cancelling it at once when asked, and waits up to the
     /// download stall limit for its one outcome; nil if none came.
-    private func waitForOutcome(of run: PhoneImportCopyRun, cancellingAtOnce: Bool = false) -> PhoneImportCopyRun.Outcome? {
+    private func waitForOutcome(
+        of run: PhoneImportCopyRun, cancellingAtOnce: Bool = false, volumeNames: [URL: String] = [:]
+    ) -> PhoneImportCopyRun.Outcome? {
         let ended = expectation(description: "The run ends")
         ended.assertForOverFulfill = true
         var outcome: PhoneImportCopyRun.Outcome?
-        run.start { result in
+        run.start(volumeNames: volumeNames) { result in
             guard outcome == nil else { return XCTFail("A copy finished twice") }
             outcome = result
             ended.fulfill()
