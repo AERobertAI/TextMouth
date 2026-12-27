@@ -126,6 +126,14 @@ package struct OfficeOpenParagraph {
     /// reads a run of white space in the markup as one space, and none at
     /// the start of a paragraph or after a line break.
     private var followsSpace = true
+    /// Whether a shape that is read after the paragraph stood here last.
+    private var followsShape = false
+
+    /// Whether what comes next would touch the text so far.
+    private var endsInText: Bool {
+        guard case .text(let before, _)? = pieces.last, let last = before.unicodeScalars.last else { return false }
+        return !last.properties.isWhitespace
+    }
 
     package init(kind: RTFBlockBuilder.Kind, run: OfficeRun) {
         self.kind = kind
@@ -154,6 +162,10 @@ package struct OfficeOpenParagraph {
     package mutating func addCharacters(_ characters: String) -> Int {
         // Hidden text is not kept, and does not change the spacing around it.
         guard !run.hidden else { return 0 }
+        if followsShape, let first = characters.unicodeScalars.first {
+            followsShape = false
+            if endsInText, TextutilPageBreaks.isCounted(first) { add(" ") }
+        }
         var text = ""
         for scalar in characters.unicodeScalars {
             switch scalar {
@@ -216,14 +228,17 @@ package struct OfficeOpenParagraph {
         followsSpace = false
     }
 
+    /// Marks that a shape stands here in its line, though it is read after the
+    /// paragraph: a letter or digit that comes next begins a word of its own.
+    mutating func partWords() { followsShape = true }
+
     /// Marks that a page begins here. A hard break between words that touch
     /// (Word writes `and`, a page break, `continues` in one run) keeps them
     /// apart with a space, so that the marker, which is no white space,
     /// joins nothing. The layout's own break (`soft`) adds no space: it
     /// falls between words, and not inside one.
     package mutating func addPageStart(soft: Bool = false) {
-        if !soft, case .text(let before, _)? = pieces.last, let last = before.unicodeScalars.last,
-           !last.properties.isWhitespace {
+        if !soft, endsInText {
             add(" ")
             followsSpace = true
         }

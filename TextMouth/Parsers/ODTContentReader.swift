@@ -80,6 +80,8 @@ package final class ODTContentReader: ODTXMLReader {
         /// calls decoration.
         var picture: String?
         var isDecoration = false
+        /// Whether it stands between two words of its line, as a letter would.
+        var standsInLine = false
     }
     private var anchored: [Anchored] = []
     /// The elements that say that a frame shows a picture or an object.
@@ -233,7 +235,8 @@ package final class ODTContentReader: ODTXMLReader {
             }
             anchored.append(Anchored(
                 flow: writer.flow, paragraphCount: writer.flow.paragraphs.count,
-                isDecoration: attributes["draw:decorative"] == "true" || attributes["loext:decorative"] == "true"
+                isDecoration: attributes["draw:decorative"] == "true" || attributes["loext:decorative"] == "true",
+                standsInLine: attributes["text:anchor-type"] == "as-char"
             ))
             // A text box belongs to the frame that holds it.
             if name == "draw:text-box", anchored.count >= 2 { anchored[anchored.count - 2].holdsWords = true }
@@ -315,6 +318,7 @@ package final class ODTContentReader: ODTXMLReader {
         if name == "text:note" || name.hasPrefix("draw:") {
             guard let finished = anchored.popLast() else { return }
             try readDescription(finished)
+            if finished.standsInLine { writer.partWords() }
         }
     }
 

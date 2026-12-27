@@ -138,6 +138,12 @@ package final class OfficeBlockWriter {
         flow.paragraphs[last].addPicture(words)
     }
 
+    /// The words on both sides of this place in the paragraph open stay two
+    /// (`OfficeOpenParagraph.partWords()`).
+    func partWords() {
+        if let last = flow.paragraphs.indices.last { flow.paragraphs[last].partWords() }
+    }
+
     /// How many blocks wait for the paragraph open to be written.
     package var waitingCount: Int { flow.paragraphs.last?.deferred.count ?? 0 }
 

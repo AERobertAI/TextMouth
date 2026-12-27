@@ -646,6 +646,22 @@ final class RichDocumentMarkupTests: XCTestCase {
         }
     }
 
+    /// OpenDocument reads a picture after its paragraph. The words on both sides
+    /// of one that stands in the line stay two; one drawn beside a word parts nothing.
+    func testWordsOnBothSidesOfAPictureInALineStayApart() throws {
+        /// The Markdown of a paragraph with a picture, anchored as `anchor` says, between `before` and `after`.
+        func read(_ before: String, _ after: String, anchor: String = "as-char") throws -> String {
+            let frame = "<draw:frame text:anchor-type=\"\(anchor)\"><svg:desc>A reef knot</svg:desc></draw:frame>"
+            return try markdown(of: makeODT(body: openParagraph(before + frame + after)))
+        }
+        for (before, after) in [("Tie", "twice"), ("Tie ", "twice"), ("Tie", " twice"), ("Tie<text:s/>", "twice"), ("Tie", "<text:span>twice</text:span>")] {
+            XCTAssertTrue(try read(before, after).contains("Tie twice\n\n![A reef knot](<>)"), before + "|" + after)
+        }
+        XCTAssertTrue(try read("Tie", ", then").contains("Tie, then\n"))
+        XCTAssertTrue(try read("Tie", "<text:line-break/>twice").contains("Tie  \ntwice\n"))
+        XCTAssertTrue(try read("Bow", "line", anchor: "char").contains("Bowline\n"))
+    }
+
     // MARK: - Lines Between Sections
 
     /// The ways a line is drawn across the page: a border of a paragraph

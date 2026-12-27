@@ -87,6 +87,7 @@ They share a base and a writer, and reuse the rich text reader's RTFBlockBuilder
 - The writer: OfficeBlockWriter and OfficeParagraph gather the words, pages, tables, and lists in reading order.
   A paragraph is held until it ends, so a hidden one is dropped whole.
   What is anchored in it (a text box's or shape's paragraphs and tables, a picture's description) and the notes whose references it holds wait with it, and are written right after it in file order, and not at all if the paragraph is hidden.
+  A space parts the words on both sides of a shape that stands in the line (`as-char`).
   OfficeFlow keeps the main text and each note apart.
   A table in a cell is a table down to a depth of `deepestTable`, 8 in OpenDocument text and 1 in Word 2003 XML, whose nested tables leave their words in the cell around them.
   A repeated cell is read up to OfficeBlockWriter.mostRepeatedCells (16) times; lists are capped at 40 levels (their words still read); a table in a text box is written after its paragraph.
