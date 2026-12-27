@@ -40,7 +40,8 @@ enum StoreBackupLook: Equatable, Sendable {
     case changed
     /// The package holds another version than the one recorded, though this device is known to hold that one,
     /// as an older TextMouth leaves it, or its row doesn't name what opens it (`StorePointer.nameMissed`): it takes
-    /// the recorded version (`StoreFetch.update`), and uploads nothing.
+    /// the recorded version (`StoreFetch.update`), and uploads nothing. So does one whose damaged pointer doesn't say which
+    /// it holds, once its files have told that (`StoreFetch.mendPointer`, FU80).
     case holdsAnotherVersion
     /// The package's pointer names this book of the same store: the two share the package, or that one has left it, and
     /// then the pointer is this book's to have (`StoreFetch.handOver`, B328).
@@ -616,7 +617,7 @@ struct StoreBackup: Sendable {
     /// - While `held` is not `recorded`, another device's version waits for the apply to take it
     ///   (`SyncApplication.contentUpdates`), so nothing is uploaded over it.
     /// - A book with no pointer, or a pointer of another store, is left alone: what is here is not a copy this
-    ///   store tracks. One whose pointer names another book is only told of (B328).
+    ///   store tracks. One whose pointer names another book is only told of (B328), and a damaged pointer is written anew.
     /// - An older TextMouth could leave the package on another version or take the manifest's name
     ///   without the source it mistook for derived text. Check that version before uploading either.
     /// - A placeholder, or a book with a file away, is not whole here, and has nothing to upload.
@@ -629,7 +630,10 @@ struct StoreBackup: Sendable {
     static func look(
         at package: URL, bookID: UUID, storeID: UUID, recorded: String, held: String?, source: String? = nil, rowIsAudio: Bool? = nil
     ) -> StoreBackupLook {
-        guard held == recorded, let pointer = StoreFetch.pointer(in: package), pointer.storeID == storeID else { return .unchanged }
+        guard held == recorded else { return .unchanged }
+        guard let pointer = StoreFetch.pointer(in: package), pointer.storeID == storeID else {
+            return StoreFetch.isPointerDamaged(in: package) ? .holdsAnotherVersion : .unchanged
+        }
         guard pointer.bookID == bookID else { return .namesAnotherBook(pointer.bookID) }
         guard pointer.manifest == recorded, !pointer.needsSourceCheck(in: package, source: source) else { return .holdsAnotherVersion }
         guard !pointer.files.isEmpty, pointer.files.allSatisfy(\.onThisDevice) else { return .unchanged }

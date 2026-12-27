@@ -2222,4 +2222,193 @@ final class StoreUpdateTests: XCTestCase {
             XCTAssertEqual(text(of: Name.book, in: world.first), "The book, as it was first imported.")
         }
     }
+
+    // MARK: - A damaged pointer (FU80)
+
+    /// Leaves the pointer of the package at `package` as a power cut can: empty, or holding only a part.
+    private func damagePointer(in package: URL, to rest: String = "") throws {
+        try write(rest, as: StorePointer.fileName, in: package)
+        XCTAssertNil(StoreFetch.pointer(in: package))
+    }
+
+    /// Has the pointer of `package` written anew and brings the package to `newest`, as a sync does.
+    private func mend(_ package: URL, to newest: String, in world: World) async throws -> StoreUpdateOutcome {
+        XCTAssertEqual(look(package, world, recorded: newest, held: newest), .holdsAnotherVersion, "passed by")
+        try await world.fetch.mendPointer(in: package, of: bookID, newest: newest)
+        return try await world.fetch.update(package: package, to: newest, takesDerivedText: false)
+    }
+
+    /// The backup passed by a book whose pointer is damaged, for good and without a word. Now the files tell which version
+    /// they are. An older one makes room for the newest. A file changed here goes up, and since nothing says what that
+    /// change was made from, the other device keeps its own beside it, and so does this one where both changed it.
+    func testADamagedPointerIsWrittenAnewFromWhatThePackageHolds() async throws {
+        let ours = "The book, corrected here.", theirs = "Corrected elsewhere.", first = "The book, as it was first imported."
+        for isChangedHere in [false, true] {
+            for changedThere in [nil, Name.book, Name.descriptions] {
+                let world = try await makeWorld(), told = "\(isChangedHere), \(changedThere ?? "nothing")"
+                try damagePointer(in: world.first, to: isChangedHere ? "{\"formatVersion\":1,\"book" : "")
+                if isChangedHere { try write(ours, as: Name.book, in: world.first) }
+                var newest = world.manifest
+                if let changedThere {
+                    newest = try nextVersion(of: bookID, in: world.second, by: world.secondBackup) {
+                        try self.write(theirs, as: changedThere, in: $0)
+                    }.manifestName
+                }
+                let isBookChangedThere = changedThere == Name.book
+                let outcome = try await mend(world.first, to: newest, in: world)
+                XCTAssertEqual(outcome.keptBothFiles, isChangedHere && isBookChangedThere, told)
+                XCTAssertFalse(StoreFetch.isMissingFiles(world.first), told)
+                XCTAssertEqual(try keptFiles(in: world.first), outcome.keptBothFiles ? [theirs] : [], told)
+
+                let next = try world.backup.back(up: world.first, bookID: bookID)
+                XCTAssertEqual(next.manifestName == newest, !isChangedHere, "only a change makes a new version: \(told)")
+                _ = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
+                for package in [world.first, world.second] {
+                    XCTAssertEqual(text(of: Name.book, in: package), isChangedHere ? ours : isBookChangedThere ? theirs : first, told)
+                    XCTAssertEqual(text(of: Name.descriptions, in: package), changedThere == Name.descriptions ? theirs : "{\"pictures\":1}", told)
+                }
+                XCTAssertEqual(try keptFiles(in: world.second), isChangedHere ? [isBookChangedThere ? theirs : first] : [], told)
+            }
+        }
+    }
+
+    /// The same power cut left nothing of the book's file, or nothing or a part of its descriptions, which had just gone up.
+    /// That is no change made here either (B174). The good one comes back, at once or with the next download, and nothing goes
+    /// up. Descriptions that end elsewhere than a power cut would end them are a change.
+    func testWhatAPowerCutLeftIsNoChangeAfterADamagedPointer() async throws {
+        let cuts = PowerCut.toNothing.map { (Name.book, $0.left, false) } + PowerCut.allCases.map { (Name.descriptions, $0.left, false) }
+        for (name, left, isChange) in cuts + [(Name.descriptions, PowerCut.whole.prefix(8_000), true)] {
+            for isUpdated in [false, true] {
+                let world = try await makeWorld(), place = world.second.appendingPathComponent(name), told = "\(name), \(left.count), \(isUpdated)"
+                var newest = try nextVersion(world) { try PowerCut.whole.write(to: $0.appendingPathComponent(name)) }.manifestName
+                _ = try await world.fetch.update(package: world.second, to: newest, takesDerivedText: false)
+                if isUpdated {
+                    newest = try nextVersion(world) { try self.write("{\"segments\":[]}", as: Name.transcript, in: $0) }.manifestName
+                }
+                try left.write(to: place)
+                try damagePointer(in: world.second)
+
+                _ = try await mend(world.second, to: newest, in: world)
+                // What a sync does before it sends anything.
+                try await world.fetch.restoreRemnants(in: world.second, mayFetch: { _ in true }, mayReplace: { true })
+                do {
+                    _ = try world.secondBackup.back(up: world.second, bookID: bookID)
+                } catch is StoreBackup.FilesAreAway {
+                    try await world.fetch.fetch(package: world.second)
+                }
+                XCTAssertEqual(try Data(contentsOf: place), isChange ? left : PowerCut.whole, told)
+                XCTAssertEqual(try keptFileNames(in: world.second), [], told)
+                let next = try world.secondBackup.back(up: world.second, bookID: bookID).manifestName
+                XCTAssertEqual(next == newest, !isChange, told)
+            }
+        }
+    }
+
+    /// The power went as another device's version came in, so some of its files are there and some of the old ones still
+    /// are. None is a change made here: the old ones went up over the new ones, where the package was nearer to the newest
+    /// version. The update goes on, and nothing goes up. Where no old one tells of it, a file that hasn't come is away.
+    func testAnUpdateThatWasStoppedGoesOnAfterADamagedPointer() async throws {
+        let new = [Name.book: "The book, corrected.", Name.descriptions: "{\"pictures\":2}", Name.transcript: "{\"segments\":[]}"]
+        for dropsDescriptions in [false, true] {
+            for arrived in [[], [Name.book], [Name.descriptions], [Name.transcript], [Name.book, Name.transcript], [Name.book, Name.descriptions]] {
+                let world = try await makeWorld()
+                let next = try nextVersion(world) { package in
+                    for (name, words) in new { try self.write(words, as: name, in: package) }
+                    if dropsDescriptions { try FileManager.default.removeItem(at: package.appendingPathComponent(Name.descriptions)) }
+                }
+                for name in arrived where !(dropsDescriptions && name == Name.descriptions) {
+                    try write(XCTUnwrap(new[name]), as: name, in: world.second)
+                }
+                try damagePointer(in: world.second)
+                let outcome = try await mend(world.second, to: next.manifestName, in: world)
+                XCTAssertFalse(outcome.keptBothFiles)
+                let isAway = !dropsDescriptions && arrived == [Name.book, Name.descriptions]
+                XCTAssertEqual(StoreFetch.isMissingFiles(world.second), isAway, "\(arrived)")
+                if isAway { try await world.fetch.fetch(package: world.second) }
+                for (name, words) in new {
+                    XCTAssertEqual(
+                        text(of: name, in: world.second), dropsDescriptions && name == Name.descriptions ? nil : words, "\(name) after \(arrived)"
+                    )
+                }
+                XCTAssertEqual(try keptFiles(in: world.second), [])
+                XCTAssertEqual(try world.secondBackup.back(up: world.second, bookID: bookID).manifestName, next.manifestName, "\(arrived)")
+            }
+        }
+    }
+
+    /// The power went after this device's next version was copied and before it was recorded. That version is no other
+    /// device's, and what it changed is still to go up.
+    func testAVersionThatWasNeverRecordedStaysAChangeAfterADamagedPointer() async throws {
+        let world = try await makeWorld(), ours = "The book, corrected here."
+        try write(ours, as: Name.book, in: world.first)
+        _ = try world.backup.back(up: world.first, bookID: bookID)
+        try damagePointer(in: world.first)
+        let outcome = try await mend(world.first, to: world.manifest, in: world)
+        XCTAssertFalse(outcome.keptBothFiles)
+        XCTAssertEqual(text(of: Name.book, in: world.first), ours, "set aside for the version before it")
+        XCTAssertEqual(look(world.first, world), .changed)
+        let next = try world.backup.back(up: world.first, bookID: bookID)
+        XCTAssertEqual(next.manifest.files.first { $0.path == Name.book }?.sha256, try FileDigest.sha256(of: world.first.appendingPathComponent(Name.book)))
+    }
+
+    /// The book's files were freed, or never downloaded, and its pointer is damaged. The book is In Cloud again, and a
+    /// download brings it.
+    func testABookThatIsNotHereIsInTheCloudAgainAfterADamagedPointer() async throws {
+        let world = try await makeWorld()
+        for name in [Name.book, Name.descriptions] { try FileManager.default.removeItem(at: world.second.appendingPathComponent(name)) }
+        try damagePointer(in: world.second)
+        _ = try await mend(world.second, to: world.manifest, in: world)
+        XCTAssertTrue(StoreFetch.isMissingFiles(world.second))
+        try await world.fetch.fetch(package: world.second)
+        XCTAssertEqual(text(of: Name.book, in: world.second), "The book, as it was first imported.")
+        XCTAssertEqual(text(of: Name.descriptions, in: world.second), "{\"pictures\":1}")
+    }
+
+    /// The book's file was replaced here by one of another name, which hasn't gone up, and the note of that went with the
+    /// pointer. The book's record opens the new file, so the old one doesn't come back beside it. Nothing vouches for any
+    /// other file that is gone: it is away, and stays in the book.
+    func testAFileReplacedBeforeThePointerWasDamagedStaysReplaced() async throws {
+        let page = "page.html", words = "The page that took its place."
+        for losesDescriptions in [false, true] {
+            let world = try await makeWorld()
+            try write(words, as: page, in: world.first)
+            try Book(
+                id: bookID, title: "First", format: .txt, filePath: world.first.appendingPathComponent(page).path, md5Hash: "first",
+                tmbDirectoryName: world.first.lastPathComponent
+            ).makeBookInfo().saveRecord(to: world.first)
+            for name in [Name.book] + (losesDescriptions ? [Name.descriptions] : []) {
+                try FileManager.default.removeItem(at: world.first.appendingPathComponent(name))
+            }
+            try damagePointer(in: world.first)
+            _ = try await mend(world.first, to: world.manifest, in: world)
+            XCTAssertEqual(StoreFetch.pointer(in: world.first)?.deleted, [Name.book: page])
+            XCTAssertEqual(StoreFetch.isMissingFiles(world.first), losesDescriptions)
+            if losesDescriptions { try await world.fetch.fetch(package: world.first) }
+
+            let next = try world.backup.back(up: world.first, bookID: bookID)
+            _ = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
+            for package in [world.first, world.second] {
+                XCTAssertEqual(text(of: page, in: package), words)
+                XCTAssertNil(text(of: Name.book, in: package))
+                XCTAssertEqual(text(of: Name.descriptions, in: package), "{\"pictures\":1}")
+            }
+            XCTAssertEqual(try keptFiles(in: world.second), ["The book, as it was first imported."])
+        }
+    }
+
+    /// A pointer that a later TextMouth wrote is not damaged. It stays as it is, and so does a package that has none, and
+    /// one that came into use.
+    func testOnlyADamagedPointerIsWrittenAnew() async throws {
+        let world = try await makeWorld(), later = "{\"formatVersion\":99}"
+        let file = world.first.appendingPathComponent(StorePointer.fileName)
+        for (rest, isInUse) in [(later, false), (nil, false), ("{", true)] {
+            if let rest { try write(rest, as: StorePointer.fileName, in: world.first) } else { try FileManager.default.removeItem(at: file) }
+            XCTAssertEqual(look(world.first, world), isInUse ? .holdsAnotherVersion : .unchanged)
+            do {
+                try await world.fetch.mendPointer(in: world.first, of: bookID, newest: world.manifest) { !isInUse }
+                XCTFail("written over: \(rest ?? "nothing")")
+            } catch is StoreFetch.UpdateDeferred {}
+            XCTAssertEqual(text(of: StorePointer.fileName, in: world.first), rest)
+        }
+    }
 }

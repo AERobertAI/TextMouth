@@ -356,11 +356,23 @@ struct StoreFetch: Sendable {
         )
     }
 
+    /// The bytes of the pointer in the package at `package`, or nil where it has none, or none that can be read now. A
+    /// folder that is dataless is not downloaded to look for it.
+    private static func pointerData(in package: URL) -> Data? {
+        DatalessFiles.withoutDownloading { try? Data(contentsOf: package.appendingPathComponent(StorePointer.fileName)) }
+    }
+
     /// The pointer as the file in the package at `package` has it, or nil for a book that has none.
     static func storedPointer(in package: URL) -> StorePointer? {
-        // A folder that is dataless is not downloaded to look for the pointer.
-        let data = DatalessFiles.withoutDownloading { try? Data(contentsOf: package.appendingPathComponent(StorePointer.fileName)) }
-        return data.flatMap { try? SyncFormats.decodePointer($0) }
+        pointerData(in: package).flatMap { try? SyncFormats.decodePointer($0) }
+    }
+
+    /// Whether the package at `package` has a pointer that is damaged, as a power cut can leave it (FU80). One that a later
+    /// TextMouth wrote isn't.
+    static func isPointerDamaged(in package: URL) -> Bool {
+        guard let data = pointerData(in: package) else { return false }
+        do { _ = try SyncFormats.decodePointer(data) } catch SyncProblem.damaged { return true } catch {}
+        return false
     }
 
     /// The pointer in the package at `package`, or nil for a book that has none, corrected for what is there: a kept
@@ -476,9 +488,10 @@ struct StoreFetch: Sendable {
     /// what is there now, or was read by `pointer(in:)`, which has noted what an older TextMouth replaced: from here on a
     /// file that goes without a note is lost (`StorePointer.notesDeletions`). A pointer written again as it was stored,
     /// for a new note alone, says no more than it did.
-    static func write(_ pointer: StorePointer, in package: URL) throws {
+    /// - Parameter knowsDeletions: false for a pointer that takes the place of a damaged one, with which the notes went.
+    static func write(_ pointer: StorePointer, in package: URL, knowsDeletions: Bool = true) throws {
         var pointer = pointer
-        pointer.notesDeletions = true
+        pointer.notesDeletions = knowsDeletions ? true : nil
         try justDeleted.withLock { [pointer] in try write(pointer, in: package, noting: &$0) }
     }
 
