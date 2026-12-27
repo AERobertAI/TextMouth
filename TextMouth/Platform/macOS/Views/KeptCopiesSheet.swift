@@ -128,10 +128,10 @@ struct KeptCopiesSheet: View {
     ) -> Task<Void, Never> {
         // Only an export's success is a plain confirmation. Put Back can
         // warn about losing a transcript, and Delete reports a removal.
-        let stillOpen = sheet?.stillOpen ?? { true }
+        let stillOpen = sheet?.stillOpen
         return Task {
             if let said = await command() {
-                VoiceOverAnnouncer.announceAfterSheetCloses(said, from: sheet?.window, isCurrent: stillOpen)
+                VoiceOverAnnouncer.announceAfterSheetCloses(said, from: sheet?.window) { stillOpen?() ?? true }
             } else if let problem = model.problem {
                 VoiceOverAnnouncer.announceAfterSheetCloses(problem, from: nil)
                 await model.reload()
