@@ -22,7 +22,7 @@ Both ways, each device keeping the latest change of each thing:
 - how each book is read, including its text encoding, braille code and braille file characters, Article only or Whole page for HTML, and column names for a spreadsheet;
 - whether you hear a document's headers, footers, and comments, and a presentation's slide numbers;
 - [how much of a book's formatted text shows at once](reader-pages.md#one-page-at-a-time-in-formatted-text);
-- the web address of a book added from the web, its path inside an archive if it came in one, and how often it reloads
+- the web address of a book added from the web, its path inside an archive if it came in one, and how often it reloads;
 - folders and the books in them, with same-named folders combined only when they have the same parent or are both at the top level;
 - the books on the Reading List, their order and the list's options;
 - your feeds: each subscription, its folder, and its own settings (List and download, days after playing, listening options), and whether it is unsubscribed;
