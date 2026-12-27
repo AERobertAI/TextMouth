@@ -477,7 +477,7 @@ enum AudioChapterTrack {
             extensions: extensions as CFDictionary,
             formatDescriptionOut: &format
         )
-        guard status == noErr, let format else { throw AudioEditError.renderFailed("\(NSOSStatusErrorDomain) \(status)") }
+        guard status == noErr, let format else { throw AudioEditError.osStatus(status) }
         return format
     }
 
@@ -491,21 +491,9 @@ enum AudioChapterTrack {
             title = Array(String(decoding: title.prefix(Int(UInt16.max)), as: UTF8.self).utf8.prefix(Int(UInt16.max)))
         }
         var bytes = [UInt8(title.count >> 8), UInt8(title.count & 0xFF)] + title
-        var block: CMBlockBuffer?
-        var status = CMBlockBufferCreateWithMemoryBlock(
-            allocator: nil,
-            memoryBlock: nil,
-            blockLength: bytes.count,
-            blockAllocator: nil,
-            customBlockSource: nil,
-            offsetToData: 0,
-            dataLength: bytes.count,
-            flags: kCMBlockBufferAssureMemoryNowFlag,
-            blockBufferOut: &block
-        )
-        guard status == noErr, let block else { throw AudioEditError.renderFailed("\(NSOSStatusErrorDomain) \(status)") }
-        status = CMBlockBufferReplaceDataBytes(with: &bytes, blockBuffer: block, offsetIntoDestination: 0, dataLength: bytes.count)
-        guard status == noErr else { throw AudioEditError.renderFailed("\(NSOSStatusErrorDomain) \(status)") }
+        let block = try AudioEditRenderer.blockBuffer(length: bytes.count)
+        let copied = CMBlockBufferReplaceDataBytes(with: &bytes, blockBuffer: block, offsetIntoDestination: 0, dataLength: bytes.count)
+        try AudioEditError.check(copied)
 
         var timing = CMSampleTimingInfo(
             duration: CMTime(seconds: chapter.duration, preferredTimescale: 1_000_000),
@@ -514,7 +502,7 @@ enum AudioChapterTrack {
         )
         var size = bytes.count
         var sample: CMSampleBuffer?
-        status = CMSampleBufferCreate(
+        let status = CMSampleBufferCreate(
             allocator: nil,
             dataBuffer: block,
             dataReady: true,
@@ -528,7 +516,7 @@ enum AudioChapterTrack {
             sampleSizeArray: &size,
             sampleBufferOut: &sample
         )
-        guard status == noErr, let sample else { throw AudioEditError.renderFailed("\(NSOSStatusErrorDomain) \(status)") }
+        guard status == noErr, let sample else { throw AudioEditError.osStatus(status) }
         return sample
     }
 }
@@ -955,7 +943,7 @@ enum AudioEditRenderer {
             sampleRange: CFRange(location: offset, length: kept),
             sampleBufferOut: &cut
         )
-        guard status == noErr, let cut else { throw AudioEditError.renderFailed("\(NSOSStatusErrorDomain) \(status)") }
+        guard status == noErr, let cut else { throw AudioEditError.osStatus(status) }
         CMRemoveAttachment(cut, key: kCMSampleBufferAttachmentKey_TrimDurationAtStart)
         CMRemoveAttachment(cut, key: kCMSampleBufferAttachmentKey_TrimDurationAtEnd)
         return cut
@@ -1239,6 +1227,18 @@ enum AudioEditRenderer {
         return (reader, output)
     }
 
+    /// Allocate storage now for one chapter title, imported PCM or stretch
+    /// of silence. The caller's allocator owns both the block and its bytes.
+    static func blockBuffer(length: Int, allocator: CFAllocator? = nil) throws -> CMBlockBuffer {
+        var block: CMBlockBuffer?
+        let status = CMBlockBufferCreateWithMemoryBlock(
+            allocator: allocator, memoryBlock: nil, blockLength: length, blockAllocator: allocator, customBlockSource: nil,
+            offsetToData: 0, dataLength: length, flags: kCMBlockBufferAssureMemoryNowFlag, blockBufferOut: &block
+        )
+        guard status == noErr, let block else { throw AudioEditError.osStatus(status) }
+        return block
+    }
+
     /// `frames` frames of silence in `format`, decoded audio as a reader
     /// hands it over, timed to start `frame` frames into the render at
     /// `rate`.
@@ -1248,32 +1248,20 @@ enum AudioEditRenderer {
             throw AudioEditError.renderFailed("the decoded audio has no frame size") // l10n: no (a technical reason for the debug log (AudioEditError.renderFailed); the listener hears its fixed sentence)
         }
         let length = frames * Int(stream.mBytesPerFrame)
-        var block: CMBlockBuffer?
-        var status = CMBlockBufferCreateWithMemoryBlock(
-            allocator: kCFAllocatorDefault,
-            memoryBlock: nil,
-            blockLength: length,
-            blockAllocator: kCFAllocatorDefault,
-            customBlockSource: nil,
-            offsetToData: 0,
-            dataLength: length,
-            flags: kCMBlockBufferAssureMemoryNowFlag,
-            blockBufferOut: &block
-        )
-        guard status == noErr, let block else { throw AudioEditError.renderFailed("\(NSOSStatusErrorDomain) \(status)") }
+        let block = try blockBuffer(length: length, allocator: kCFAllocatorDefault)
         // Silence is zero in floats and in signed integers; an 8-bit integer
         // without a sign holds it at its middle, 128.
         let isUnsignedByte = stream.mBitsPerChannel == 8
             && stream.mFormatFlags & (kAudioFormatFlagIsFloat | kAudioFormatFlagIsSignedInteger) == 0
-        status = CMBlockBufferFillDataBytes(
+        let filled = CMBlockBufferFillDataBytes(
             with: CChar(bitPattern: isUnsignedByte ? 0x80 : 0),
             blockBuffer: block,
             offsetIntoDestination: 0,
             dataLength: length
         )
-        guard status == noErr else { throw AudioEditError.renderFailed("\(NSOSStatusErrorDomain) \(status)") }
+        try AudioEditError.check(filled)
         var sample: CMSampleBuffer?
-        status = CMAudioSampleBufferCreateReadyWithPacketDescriptions(
+        let status = CMAudioSampleBufferCreateReadyWithPacketDescriptions(
             allocator: kCFAllocatorDefault,
             dataBuffer: block,
             formatDescription: format,
@@ -1282,7 +1270,7 @@ enum AudioEditRenderer {
             packetDescriptions: nil,
             sampleBufferOut: &sample
         )
-        guard status == noErr, let sample else { throw AudioEditError.renderFailed("\(NSOSStatusErrorDomain) \(status)") }
+        guard status == noErr, let sample else { throw AudioEditError.osStatus(status) }
         return sample
     }
 
@@ -1307,7 +1295,7 @@ enum AudioEditRenderer {
             sampleTimingArray: &timing,
             sampleBufferOut: &placed
         )
-        guard status == noErr, let placed else { throw AudioEditError.renderFailed("\(NSOSStatusErrorDomain) \(status)") }
+        guard status == noErr, let placed else { throw AudioEditError.osStatus(status) }
         return placed
     }
 
