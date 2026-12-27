@@ -1273,6 +1273,7 @@ follows_number(const widechar *cells, int at) {
 static int spells(const widechar *cells, int from, int end, const char *letters);
 static int spells_one_of(const widechar *cells, int from, int end, const char *const *words, size_t count);
 static int dash_or_slash(const widechar *cells, int i, int end);
+static int is_digit_cell(widechar cell);
 static int end_of_computer_braille(const widechar *cells, int i, int n, int *after);
 
 /* A dash or slash ends this word. The marks beside it may already have
@@ -1321,6 +1322,15 @@ static const char *const ADDRESS_SIGNS[] = {
 		".txt", ".gif", ".jpg", ".png", ".wav", ".tar", ".zip",
 };
 
+/* EBAE XIII §39. The lower signs for be, enough, were, his, in and
+   was can stand with an italic or capital sign, but no punctuation. */
+static int
+is_lower_word(const widechar *cells, int start, int end) {
+	if (start < end && cells[start] == CELL_46) start++;
+	if (start < end && cells[start] == CELL_6) start++;
+	return start + 1 == end && is_one_of(cells[start], "257890");
+}
+
 /* EBAE II §10a puts ⠨ before the word. Rule I gives ⠲ for a period
    and §1 follows print. VII §28j spells out "equals" in general literature. liblouis uses
    ⠨ for a leading period too, and ⠨⠅ for "=". Keep a bare "=" or one
@@ -1337,7 +1347,8 @@ is_italic_word(const widechar *cells, int i, int end, int contracted, int closes
 		widechar second = cells[next + 1];
 		return contracted ? is_upper_sign(second) || is_one_of(second, "59") : is_letter_cell(second);
 	}
-	if (!is_one_of(cells[next], "abcdefghij")) return 0;
+	if (contracted && (i == 0 || cells[i - 1] == CELL_BLANK) && is_lower_word(cells, i, end)) return 1;
+	if (!is_digit_cell(cells[next])) return 0;
 	/* II §10b: a passage's closing sign takes precedence over a file ending. */
 	if (closes) return 1;
 	/* Match a whole ending, never the beginning of a word such as "dock". */
@@ -1662,7 +1673,7 @@ strip_ebae_word(const table_emphasis *emphasis, const widechar *cells, int start
    and the standalone lower words be, enough, were, his, in and was. */
 static int
 counts_in_italic_passage(const widechar *cells, int start, int end, int contracted) {
-	if (contracted && end == start + 1 && is_one_of(cells[start], "257890")) return 1;
+	if (contracted && is_lower_word(cells, start, end)) return 1;
 	for (int i = start; i < end; i++) {
 		if (dash_or_slash(cells, i, end)) {
 			i++;

@@ -179,6 +179,7 @@ These are read in a BRF, a PEF, and a BARD book; an eBraille book says itself wh
 - In contracted UEB a contraction just before the end of emphasis still reads as a word, as in "people" or "his".
 - In both grades of EBAE, the italic sign before a word such as "cat", "kite" or "me" gives the word italics.
   In a passage of four or more italic words, the single sign comes before the last word.
+  In contracted EBAE, "be", "enough", "were", "his", "in" and "was" keep their italics even when each word takes just one cell.
 - Some programs use that same sign for a period at the start of a word.
   Common file and address endings such as ".doc", ".exe" and ".com" keep their period.
   A less familiar ending may come through as an italic word instead.

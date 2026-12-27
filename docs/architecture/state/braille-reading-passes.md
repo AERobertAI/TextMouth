@@ -31,6 +31,7 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
   Next, may_strip leaves a sign out only where liblouis drops it anyway (find_strippable_signs: liblouis reads the sign and the cell after it, standing alone, exactly as it reads that cell alone).
   So the words stay those liblouis read before the pass and only emphasis is added, but for the signs the context makes certain (sure_signs, which the safety net leaves out too).
   In both grades `ebae_signs_at` accepts ⠨ before a to j or before k with more letters or contractions ([EBAE](https://www.duxburysystems.org/codes/ebae_entire.pdf), II §10a).
+  In contracted EBAE, `is_lower_word` recognizes the six lower signs for "be", "enough", "were", "his", "in" and "was" when only an italic or capital sign touches them (XIII §39).
   `is_italic_word` keeps the period of ".com" or ".exe" unless the sign closes a passage at its fourth word or later (II §10b).
   A word beginning with m follows the rules for the micro sign below.
   counts_in_italic_passage counts those words: a dash or an ellipsis alone is none, and a joined "to the" is two.
@@ -115,7 +116,8 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
     The sign stays "µ" for a word of one letter, a word that follows a number (follows_number: "5 µm", "10 µmol"), a sign inside a word ("km/µs"), and a ⠍ followed by the letter sign ⠰ (µm, µg, µs), the capital sign (µL, µA, µHz, µV), ⠐ ("µmother"), or the letters "mol".
     Where a micro unit with no number before it cannot be told from emphasis, it reads as emphasis.
   - Tests: BrailleEbaeFixesTests tests each rewrite, and each also reads the cells with liblouis alone and requires a different answer.
-    BrailleEmphasisReadingTests' seeded BANA test treats µ and m alike and leaves out the sentences liblouis alone misreads with "±", and its symbol sentences do not glue µ to a letter.
+    The seeded BANA test in `BrailleEmphasisReadingTests` compares the words after allowing for µ and m, liblouis's "±" for "ing" before a hyphen, and known readings of the italic sign.
+    For each lower sign in the test, it accepts only the word that sign stands for.
 
 ## Dashes and apostrophes in American and British braille
 <!-- id: braille-dashes-apostrophes; keys: EBAE, British, B347, end_letter_signs, put_word_beside_apostrophe, ampersand, range; src: TextMouthBraille/TextMouthBrailleLibrary.c, TextMouth/Parsers/BritishBraille.swift, TextMouthProductionTests/BrailleEbaeFixesTests.swift, TextMouthProductionTests/BritishBrailleTests.swift, TextMouthProductionTests/BrailleExportSignsTests.swift -->

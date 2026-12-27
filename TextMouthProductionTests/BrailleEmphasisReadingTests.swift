@@ -150,6 +150,21 @@ final class BrailleEmphasisReadingTests: XCTestCase {
         }
     }
 
+    /// EBAE XIII §39 gives "These were his books" with "his" in
+    /// italics. Only the italic and capital signs may touch these
+    /// contractions. A following period rules out the lower word.
+    func testAnItalicLowerWordStandsAlone() throws {
+        try assertReads([
+            (",^! 7 .8 books4", #"These were *his* books\."#),
+            (".2 .5 .7 .8 .9 .0", "*be enough were his in was*"),
+            ("..cat sat on .8 mat", "*cat sat on his* mat"),
+            ("in4", #"in\."#), ("#.h", #"\.8"#),
+        ], ebaeContracted)
+        try readingByLiblouis(alone: true) {
+            try assertReadsWords([(",? is .8 coat4", "This is .\" coat.")], ebaeContracted)
+        }
+    }
+
     /// Contracted EBAE as BANA writes it reads with
     /// the emphasis of each sign the pass can tell from print: a word's sign,
     /// a passage's (⠨⠨, then ⠨ before its last word, which ends it), bold's
@@ -165,7 +180,7 @@ final class BrailleEmphasisReadingTests: XCTestCase {
             ("..,pl1se6 ,hold ! .bus6", #"*Please\! Hold the bus*\!"#),
             (",w[6 ..,look at page .#c4", #"Wow\! *Look at page 3*\."#),
             (#",%e ?"\3 ..,poor ,alice ,faye .re,y ne$s .t .job4"#, #"She thought\: *Poor Alice Faye really* needs *that job*\."#),
-            (",? is .8 coat4", #"This is \.\" coat\."#),
+            (",? is .8 coat4", #"This is *his* coat\."#),
             (".,2 .c>e;l6", #"*Be careful*\!"#),
             (".96.t[n", #"\.into town"#),
             (",give x 6..hm1 n 6.me6", #"Give it to *him\, not to µe*\!"#),
@@ -359,9 +374,14 @@ final class BrailleEmphasisReadingTests: XCTestCase {
             // word has to hold no brace, and every other word has to be the same.
             // The generator writes no leading periods or equals signs.
             // Each word can lose one such period or recover k in "kite"
-            // or "knowledge". Everything else, including case, must agree.
+            // or "knowledge". The three lower words have their own
+            // exact readings. Everything else, including case, must agree.
             func sameWord(_ word: Substring, _ old: Substring) -> Bool {
                 if word == old || (old.contains("}") && !word.contains("}")) { return true }
+                // Only these three lower words occur in the generator.
+                if table.name == ebaeContracted &&
+                    ((old == ".\"" && word == "his") || (old == ".(" && word == "were") ||
+                     (old == ".en" && word == "enough")) { return true }
                 // The generator has "child" and no abbreviation "ch".
                 // A letter sign before the dash in "X-RAYs--child"
                 // makes liblouis read "ch". Keep all punctuation.
