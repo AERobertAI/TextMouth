@@ -266,19 +266,6 @@ enum BrailleTranslator {
     static let outputSuffix = ".braille-out.txt"
     static let checkSuffix = ".braille-check"
 
-    /// The translation of each of `texts`, in order, without emphasis: the
-    /// words alone, for the callers that need nothing else. See
-    /// `translate(_:table:direction:workingIn:)` for `EmphasizedText`, which
-    /// this is.
-    static func translate(
-        _ texts: [String],
-        table: String,
-        direction: Direction,
-        workingIn folder: URL
-    ) throws -> [String] {
-        try translate(texts, table: table, direction: direction, workingIn: folder, checksMacTable: true)
-    }
-
     /// The translation of each of `texts`, in order, with its emphasis.
     /// Synchronous, for the import and the cache, which run off the main
     /// thread. `folder` holds the hidden files the helper reads and writes,
@@ -330,7 +317,7 @@ enum BrailleTranslator {
         direction: Direction,
         workingIn folder: URL
     ) throws -> [EmphasizedText] {
-        let cells = try translate(texts, table: table, direction: direction, workingIn: folder, checksMacTable: true)
+        let cells = try translatePieces(texts, table: table, direction: direction, workingIn: folder)
         guard direction == .printToBraille, texts.contains(where: \.hasEmphasis),
               BrailleTableCatalog.table(withID: table)?.englishCode == .american else { return cells }
         return try checkedAmericanParagraphs(texts, cells: cells, table: table, workingIn: folder)
@@ -425,8 +412,7 @@ enum BrailleTranslator {
         finishPassage(before: texts.count)
         guard !groups.isEmpty else { return cells }
         let check = groups.flatMap { $0 }
-        let read = try translate(check.map { result[$0] }, table: table, direction: .brailleToPrint,
-                                 workingIn: folder, checksMacTable: true)
+        let read = try translatePieces(check.map { result[$0] }, table: table, direction: .brailleToPrint, workingIn: folder)
         guard read.count == check.count else { throw Failure.failed }
         var plain: [Int] = []
         var offset = 0
@@ -475,24 +461,23 @@ enum BrailleTranslator {
         table: String,
         direction: Direction,
         workingIn folder: URL,
-        checksMacTable: Bool,
+        checksMacTable: Bool = true,
         measure: RunMeasure? = nil
     ) throws -> [String] {
-        try translate(
+        try translatePieces(
             texts.map { EmphasizedText($0) }, table: table, direction: direction, workingIn: folder,
             checksMacTable: checksMacTable, measure: measure
         ).map(\.text)
     }
 
-    /// `translate(_:table:direction:workingIn:)`, checking one of this Mac's
-    /// tables first unless `checksMacTable` is false, and measured by
-    /// `measure`, as the `[String]` form says.
-    static func translate(
+    /// Translate the pieces and join them before any passage-wide emphasis
+    /// checks. Only a Mac table measuring itself bypasses its own check.
+    private static func translatePieces(
         _ texts: [EmphasizedText],
         table: String,
         direction: Direction,
         workingIn folder: URL,
-        checksMacTable: Bool,
+        checksMacTable: Bool = true,
         measure: RunMeasure? = nil
     ) throws -> [EmphasizedText] {
         let offered = try requireOfferedTable(table)
@@ -920,7 +905,7 @@ enum BrailleTranslator {
         return bundled
     }
 
-    /// `translate(_:table:direction:workingIn:checksMacTable:measure:)` on
+    /// `translatePieces(_:table:direction:workingIn:checksMacTable:measure:)` on
     /// the iPhone: the Mac's pieces and records, sent to the library in this
     /// process in batches (`LibraryBatches`) and joined as the Mac joins
     /// them. An empty list, or only empty texts, calls nothing.
