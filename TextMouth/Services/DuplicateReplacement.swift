@@ -811,6 +811,11 @@ enum DuplicateReplacement {
         // A re-import need not have kept its own originals. A recording
         // can also have its original take at the package root.
         carried.originals = try old.originals(in: names, for: copy.tmbDirectory)
+        // A damaged pointer that stops nothing goes along as it is. Without one the new copy would never go up, and the
+        // sync that next asks about the book writes it anew.
+        if carried.pointer == nil, StoreFetch.isPointerDamaged(in: old.package) {
+            carried.originals.append((StorePointer.fileName, StorePointer.fileName))
+        }
 
         // The old text, read once: for the places, and to keep when it holds
         // text TextMouth did not write. One only in the cloud is read only
@@ -957,8 +962,9 @@ enum DuplicateReplacement {
         /// that says of a file the new copy doesn't stand in for that it is away (`StoreFetch.canCarry`) stops the
         /// replacement while sync is on: the missing files can come first. With sync off nothing can bring them, and they
         /// stay in the book without being here (`StorePointer.replacementVersion`, B255). A pointer that can't be read
-        /// stops it too, until the next sync has written a damaged one anew; with sync off, the new copy then stays on this
-        /// device alone, and the other devices lose nothing.
+        /// stops it too, until the next sync has written a damaged one anew. With sync off none does, nor ever for a book
+        /// reloaded on a schedule (`Book.staysOffSyncBackup`): the damaged one then goes along (`readCarried`). Where one
+        /// that is only in the cloud stays behind, the new copy stays on this device alone, and the others lose nothing.
         ///
         /// The pointer can name another book that shares the package, or did. The new package has it alone, so the next
         /// sync makes it this book's there (`StoreFetch.handOver`, FU80).
@@ -969,7 +975,9 @@ enum DuplicateReplacement {
                 try requireOnThisMac(url)
                 guard let pointer = try read(url, { StoreFetch.pointer(in: package) }), !pointer.manifest.isEmpty,
                       !SyncActivity.isOn || StoreFetch.canCarry(pointer) else {
-                    throw StoreFetch.isPointerDamaged(in: package) ? .fileListDamaged(title: book.title) : refusal
+                    guard StoreFetch.isPointerDamaged(in: package) else { throw refusal }
+                    if book.staysOffSyncBackup { return nil }
+                    throw Refusal.fileListDamaged(title: book.title)
                 }
                 return pointer
             } catch where !SyncActivity.isOn {

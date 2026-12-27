@@ -664,6 +664,32 @@ final class DuplicateReplacementTests: XCTestCase {
         }
     }
 
+    /// No sync writes a damaged pointer anew while sync is off, nor that of a web page reloaded on a schedule, which every
+    /// sync passes by. Each reload of such a page was refused, for good, and asked for a sync that changed nothing. Now the
+    /// damaged pointer goes along as it is, for the sync that next asks about the book. Without one the new copy would
+    /// never go up (FU80).
+    func testADamagedPointerThatNoSyncMendsGoesAlong() throws {
+        let wasOn = SyncActivity.isOn
+        defer { SyncActivity.set(wasOn) }
+        for isScheduled in [false, true] {
+            let scene = try makeScene()
+            var existing = try scene.importText(Self.oldWords, named: "Earlier Atlas", into: scene.shelf)
+            let copy = try scene.importText(Self.newWords, named: "Revised Atlas", into: scene.imports)
+            var source = WebSource(address: WebTestPages.address)
+            source.reloadHours = 24
+            existing.webSource = isScheduled ? source : nil
+            SyncActivity.set(isScheduled)
+            let rest = Data("{".utf8), published = try entries(of: copy.tmbDirectory)
+            try rest.write(to: existing.tmbDirectory.appendingPathComponent(StorePointer.fileName))
+
+            let prepared = try DuplicateReplacement.prepare(replacing: existing, with: copy)
+            XCTAssertEqual(try Data(contentsOf: prepared.movedTo.appendingPathComponent(StorePointer.fileName)), rest)
+            XCTAssertTrue(prepared.isCurrent(for: existing))
+            prepared.undo()
+            XCTAssertEqual(try entries(of: copy.tmbDirectory), published)
+        }
+    }
+
     /// The backup writes the old package's pointer again while the originals are copied. As long as it lists the same files
     /// of the same version the replacement goes on, and hands it on as it is by then; it was refused for files in the cloud
     /// (FU80). Else another version has come, or is coming in. The preparation is out of date then, which the library says,
