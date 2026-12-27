@@ -128,12 +128,6 @@ enum TranscriptPairing: Sendable, Equatable {
 
     // MARK: Finding a Track's Transcript File
 
-    /// Where the transcript file of the track whose path in the book is
-    /// `path` is (`foundFile(forTrack:)`); nil when there is none.
-    func transcriptFile(forTrack path: String) -> URL? {
-        foundFile(forTrack: path)?.url
-    }
-
     /// The transcript file of the track whose path in the book is `path`:
     /// the track's name without its extension (for `besideFile`, the chosen
     /// file's name, whatever `path` is), with each extension of

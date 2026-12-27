@@ -537,8 +537,8 @@ extension LibraryViewModel {
     /// and a book listed before the move is then analyzed in the new data
     /// directory.
     ///
-    /// A book whose files are in the cloud is left as it is (FR02), and the
-    /// pass's one `MAINTENANCE_SKIPPED_IN_CLOUD` line counts such books (see
+    /// A book whose files are in the cloud is left as it is (FR02). Only
+    /// books known to need analysis count in `MAINTENANCE_SKIPPED_IN_CLOUD` (see
     /// `commitStatistics(of:access:skips:recovery:pagesOnly:inCloudLibrary:)`).
     ///
     /// The pass also counts the words of a Chinese, Japanese, or Thai book
@@ -620,9 +620,9 @@ extension LibraryViewModel {
     /// commits the analysis to the book's record; returns the analysis
     /// fields its package now records, or nil when nothing was committed.
     ///
-    /// A book is left as it is, and counted in `skips`, when any of its
-    /// files is in the cloud (FR02): the pass can read its record, its text
-    /// cache, and its content, which for an audiobook is every track. Every
+    /// A book is left as it is when any of its files is in the cloud
+    /// (FR02). The pass can read its record, its text cache, and its
+    /// content, which for an audiobook is every track. Every
     /// read runs with dataless files left in the cloud, and a read refused
     /// because it met a dataless file leaves the book the same way, as does
     /// a file that went to the cloud while the book was read: nothing read in
@@ -642,6 +642,7 @@ extension LibraryViewModel {
         // Its analysis is committed as its edit is taken, or as it opens.
         guard !BookTextEditSessions.shared.isEditing(book.id) else { return nil }
         guard !book.format.isAudio || recovery.canProceed(for: book.id) else { return nil }
+        var analysisStarted = false
         do {
             // An otherwise complete 1.0.0 recording came here for pages
             // only. Its manifest names every track the check must see.
@@ -661,6 +662,7 @@ extension LibraryViewModel {
             guard !ReadingNotes.closedTextMouth(book) else { return nil }
             return try access.read(book.bookFileURL) { try ReadingNotes.whileReading(book) {
                 guard try needsContentAnalysis(book) || recordHoldsOtherWordCount(than: book) else { return nil }
+                analysisStarted = true
                 let index: BookContentIndex
                 let original: BookContentIndex?
                 let cacheVersion: String?
@@ -699,7 +701,9 @@ extension LibraryViewModel {
                 return ContentAnalysisSummary(committed: committed, movedPlaces: movedPlaces)
             } }
         } catch where DatalessFiles.isDownloadRefusal(error) {
-            skips.record(book)
+            // A low word count alone can bring a complete book here every
+            // launch. Count only work the row or the index has confirmed.
+            if analysisStarted || rowNeedsAnalysis(book) { skips.record(book) }
             return nil
         } catch {
             // A book that fails to parse is skipped, and parsed when it is
@@ -790,15 +794,18 @@ extension LibraryViewModel {
     /// Converted DAISY books live in the package's audio folder. A 1.0.0
     /// index there needs one check for printed pages (PG14).
     nonisolated static func needsContentAnalysis(_ book: Book) -> Bool {
-        // The cheap checks first; those that look at the file last: for its
-        // protection (FR41), and for a refusal that still stands (B79).
-        (!BookContentIndex.supports(book.contentIndexVersion)
+        rowNeedsAnalysis(book) && !book.isPasswordProtected && !book.isRefusedAsItIs
+    }
+
+    /// Work evident from the library row alone. After a download refusal
+    /// even checking protection or a previous refusal could look at a file.
+    nonisolated private static func rowNeedsAnalysis(_ book: Book) -> Bool {
+        !BookContentIndex.supports(book.contentIndexVersion)
             || BookContentAnalysisService.couldHaveAudioPages(book)
             || book.totalWordCount == nil
             || book.totalCharacterCount == nil
             || (book.format.isAudio && book.audioDuration == nil)
-            || needsTextCacheFingerprint(book))
-            && !book.isPasswordProtected && !book.isRefusedAsItIs
+            || needsTextCacheFingerprint(book)
     }
 
     /// Whether `book`'s row holds so few words for its length that they may

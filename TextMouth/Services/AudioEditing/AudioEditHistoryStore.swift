@@ -273,12 +273,12 @@ enum AudioEditHistoryStore {
         keepingUnusableBy keepUnusable: (URL) throws -> Void = AudioEditPackage.keepUnusableHistory(inPackage:),
         _ change: (inout AudioEditHistory) throws -> Result
     ) throws -> Result {
-        lock.lock()
-        defer { lock.unlock() }
-        return try updateLocked(
-            package: package, bookFile: bookFile, startingOver: startingOver, using: reader, loadOrigin: loadOrigin,
-            keepingUnusableBy: keepUnusable, change
-        )
+        try lock.withLock {
+            try updateLocked(
+                package: package, bookFile: bookFile, startingOver: startingOver, using: reader, loadOrigin: loadOrigin,
+                keepingUnusableBy: keepUnusable, change
+            )
+        }
     }
 
     /// Puts a rendered file in the place of the audio file `audioFile` of the
@@ -300,23 +300,23 @@ enum AudioEditHistoryStore {
         noting note: (inout AudioEditList) throws -> Void,
         by replace: () throws -> Void
     ) throws {
-        lock.lock()
-        defer { lock.unlock() }
-        try updateLocked(package: package, bookFile: bookFile) { history in
-            var list = history.listOrNew(for: audioFile)
-            try note(&list)
-            history.setList(list)
-        }
-        do {
-            try SavedFile.flushToDisk(AudioEditPackage.historyURL(in: package))
-            try replace()
-        } catch {
-            try? updateLocked(package: package, bookFile: bookFile) { history in
-                guard var list = history.list(for: audioFile) else { return }
-                list.withdrawSave()
+        try lock.withLock {
+            try updateLocked(package: package, bookFile: bookFile) { history in
+                var list = history.listOrNew(for: audioFile)
+                try note(&list)
                 history.setList(list)
             }
-            throw error
+            do {
+                try SavedFile.flushToDisk(AudioEditPackage.historyURL(in: package))
+                try replace()
+            } catch {
+                try? updateLocked(package: package, bookFile: bookFile) { history in
+                    guard var list = history.list(for: audioFile) else { return }
+                    list.withdrawSave()
+                    history.setList(list)
+                }
+                throw error
+            }
         }
     }
 

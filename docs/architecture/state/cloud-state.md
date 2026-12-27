@@ -135,4 +135,5 @@ Maintenance in a cloud library.
   In a synced library Remove Download leaves nothing in a file's place, so fileInCloud(of:reading:) also names a file that the sync has still to fetch (`SyncPlaceholder.missingContent(at:contentFile:)`).
   Each pass counts the books it left in its CloudSkips.
 - How others observe it: a pass that skipped any book writes one MAINTENANCE_SKIPPED_IN_CLOUD line, and Redo Text Extraction also says how many in Storage settings' status line (`textReextractionOutcome(skippedInCloud:heldByEdits:unread:)`).
+  The statistics pass counts a book there only when its row or its saved index shows that there is work to do.
   A skipped book is caught up the next time its files are on this Mac, and a reader that downloads a book rebuilds its outdated cache as it loads.

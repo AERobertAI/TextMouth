@@ -54,6 +54,7 @@ struct AudioFilterProcessor: AudioEditProcessing {
         } else if let ffmpeg = engine.ffmpeg {
             try await ffmpeg.filter(
                 input,
+                duration: stretch.duration,
                 chain: chain,
                 to: partial,
                 sampleRate: stretch.sampleRate,

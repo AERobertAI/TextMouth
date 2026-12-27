@@ -173,7 +173,7 @@ enum AudioFilterError: LocalizedError, Equatable, Sendable {
     case badValue(filter: String, option: String, value: String, expected: String)
     /// An option a filter needs that wasn't given: the filter, the option, and what it takes.
     case missingValue(filter: String, option: String, expected: String)
-    /// ffmpeg ran and refused the chain or the audio, as its own words say.
+    /// ffmpeg's refusal or the reason the watchdog stopped it.
     case ffmpegFailed(String)
     /// ffmpeg couldn't be started at all.
     case ffmpegMissing
@@ -204,7 +204,7 @@ enum AudioFilterError: LocalizedError, Equatable, Sendable {
             // Translators: Problem said when a filter lacks an option it needs. %1$@ is the filter's name, %2$@ the option's name, and %3$@ what the option takes, a clause such as "give a time such as 2.5", written without its full stop.
             return InterfaceText.line("audioFilterError.missingValue", "The \(filter) filter needs its \(option): \(expected).")
         case .ffmpegFailed(let words):
-            // Translators: Problem said when the ffmpeg program refused a filter chain or the audio. %@ is ffmpeg's own words, in English.
+            // Translators: Problem said when an ffmpeg run failed. %@ is ffmpeg's own words in English or the translated reason TextMouth stopped it.
             return InterfaceText.line("audioFilterError.ffmpegFailed", "ffmpeg couldn't run the filters: \(words)")
         case .ffmpegMissing:
             // Translators: Problem said when the ffmpeg program can't be started. "Use ffmpeg" is the name of a switch in the Storage settings.

@@ -34,16 +34,8 @@ final class SerialImportQueue: @unchecked Sendable {
     /// time that number changes. It may be set at any time, from any thread:
     /// the import queue reads it as each import finishes.
     var onActivityChanged: (@MainActor @Sendable (Int) -> Void)? {
-        get {
-            stateLock.lock()
-            defer { stateLock.unlock() }
-            return storedActivityObserver
-        }
-        set {
-            stateLock.lock()
-            storedActivityObserver = newValue
-            stateLock.unlock()
-        }
+        get { stateLock.withLock { storedActivityObserver } }
+        set { stateLock.withLock { storedActivityObserver = newValue } }
     }
 
     /// A queue whose imports run as storage work of `boundary`: the app's,
@@ -59,34 +51,24 @@ final class SerialImportQueue: @unchecked Sendable {
     /// enqueueing to hold an import at a step of their choosing. A ZIP batch
     /// of books does not report its steps here.
     var stepObserver: (@Sendable (ImportStep, URL) throws -> Void)? {
-        get {
-            stateLock.lock()
-            defer { stateLock.unlock() }
-            return storedStepObserver
-        }
-        set {
-            stateLock.lock()
-            storedStepObserver = newValue
-            stateLock.unlock()
-        }
+        get { stateLock.withLock { storedStepObserver } }
+        set { stateLock.withLock { storedStepObserver = newValue } }
     }
 
     /// The cancellation an import enqueued now shares with every import
     /// already waiting or running: `cancelEnqueued()` cancels it.
     var currentCancellation: ImportCancellation {
-        stateLock.lock()
-        defer { stateLock.unlock() }
-        return cancellation
+        stateLock.withLock { cancellation }
     }
 
     /// Cancels every import enqueued so far, running or waiting, and gives
     /// the imports enqueued afterwards a cancellation of their own, which
     /// this cancel never reaches (TODO I05).
     func cancelEnqueued() {
-        stateLock.lock()
-        let cancelled = cancellation
-        cancellation = ImportCancellation()
-        stateLock.unlock()
+        let cancelled = stateLock.withLock {
+            defer { cancellation = ImportCancellation() }
+            return cancellation
+        }
         cancelled.cancel()
     }
 
@@ -114,13 +96,11 @@ final class SerialImportQueue: @unchecked Sendable {
     /// Changes the number of imports queued or running by `delta`, and tells
     /// the activity observer the new number on the main queue.
     private func updateCount(by delta: Int) {
-        stateLock.lock()
-        activeCount += delta
-        let count = activeCount
-        // The stored observer, not `onActivityChanged`, whose getter takes
-        // this same lock, which is already held.
-        let callback = storedActivityObserver
-        stateLock.unlock()
+        let (count, callback) = stateLock.withLock {
+            activeCount += delta
+            // The public getter would take this same lock again.
+            return (activeCount, storedActivityObserver)
+        }
         DispatchQueue.main.async { callback?(count) }
     }
 }

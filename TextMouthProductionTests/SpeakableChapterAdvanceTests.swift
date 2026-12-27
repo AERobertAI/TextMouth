@@ -406,12 +406,10 @@ final class SpeakableChapterAdvanceTests: XCTestCase {
     // MARK: - Navigating while playing
 
     /// Navigating while playing onto silent text in another chapter ends the
-    /// book, whether the move is by position, by words, or by time, and Now
-    /// Playing is not told that playback continues.
+    /// book by position or by time. Now Playing must hear that playback ended.
     func testNavigatingWhilePlayingOntoSilentTextEndsTheBook() throws {
         let moves: [(name: String, move: (ReaderViewModel) -> Void)] = [
             ("position", { $0.navigateTo(chapterIndex: 1, characterOffset: 0) }),
-            ("words", { $0.skipWords(count: 10) }),
             ("time", { $0.skipByTime(seconds: 3_600) }),
         ]
         for (name, move) in moves {
@@ -449,15 +447,25 @@ final class SpeakableChapterAdvanceTests: XCTestCase {
         XCTAssertFalse(ReaderViewModel.hasSpeakableText(in: text, fromSpokenOffset: text.utf16.count + 5))
     }
 
+    /// Aim a timed skip from the start of the book half a UTF-16 unit
+    /// inside the heading, since the reader drops the fractional part.
+    private func skipByTime(_ reader: ReaderViewModel, to heading: Int) {
+        guard let content = reader.content, (0..<content.totalCharacterCount).contains(heading) else {
+            return XCTFail("Missing heading")
+        }
+        let duration = content.estimatedReadingTime(wpm: reader.speechService.wordsPerMinute)
+        reader.skipByTime(seconds: (Double(heading) + 0.5) * duration / Double(content.totalCharacterCount))
+    }
+
     /// Moving playing speech within its chapter onto a skipped section that
-    /// closes the chapter, by position or by words, restarts speech at the
+    /// closes the chapter, by position or by time, restarts speech at the
     /// next chapter instead of seeking to where nothing is left to say.
     func testMovingPlayingSpeechOntoASkippedClosingSectionContinuesAtTheNextChapter() throws {
         let opening = chapter(sections: [("Opening", "First words."), ("Appendix", "Back matter.")])
         let appendix = (opening.text as NSString).range(of: "Appendix").location
         let moves: [(name: String, move: (ReaderViewModel) -> Void)] = [
             ("position", { $0.navigateTo(chapterIndex: 0, characterOffset: appendix) }),
-            ("words", { $0.skipWords(count: 3) }),
+            ("time", { self.skipByTime($0, to: appendix) }),
         ]
         for (name, move) in moves {
             try withReader(
@@ -503,8 +511,8 @@ final class SpeakableChapterAdvanceTests: XCTestCase {
         ) { reader in
             reader.play()
             reader.pause()
-            reader.skipWords(count: 3)
-            let skippedOntoSilence = reader.currentChapterIndex == 0 && reader.currentCharacterOffset >= appendix
+            skipByTime(reader, to: appendix)
+            let skippedOntoSilence = reader.currentChapterIndex == 0 && reader.currentCharacterOffset == appendix
 
             reader.togglePlayPause()
             let resumedSpeaking = reader.speechService.isSpeaking && !reader.speechService.isPaused
