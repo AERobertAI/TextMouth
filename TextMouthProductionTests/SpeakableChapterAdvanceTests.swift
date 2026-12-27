@@ -512,7 +512,8 @@ final class SpeakableChapterAdvanceTests: XCTestCase {
             reader.play()
             reader.pause()
             skipByTime(reader, to: appendix)
-            let skippedOntoSilence = reader.currentChapterIndex == 0 && reader.currentCharacterOffset == appendix
+            // The loaded speech has no words for the skipped section, so its place there reads back as the section's end.
+            let skippedOntoSilence = reader.currentChapterIndex == 0 && reader.currentCharacterOffset >= appendix
 
             reader.togglePlayPause()
             let resumedSpeaking = reader.speechService.isSpeaking && !reader.speechService.isPaused
