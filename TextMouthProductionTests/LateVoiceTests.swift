@@ -6,6 +6,58 @@ import XCTest
 /// opens. The voice is only a stand-in for the replies. Nothing speaks.
 @MainActor
 final class LateVoiceTests: XCTestCase {
+    /// A start can reach the main queue ahead of the notice. A reply in
+    /// the cache cannot change the voice of words already handed over.
+    func testShortPassagesLastUntilSpeechCanTakeTheReplyOnMain() throws {
+        let voice = try OfflineRenderProbe.compactVoice()
+        let service = GatedVoiceService(naming: voice)
+        defer { service.answer() }
+        let lookup = VoiceLookup(deadline: 0, askService: service.ask)
+        let defaults = makeSandboxedPreferences("LateVoiceInFlight")
+        defaults.set(OfflineRenderProbe.compactVoiceIdentifier, forKey: "selectedVoiceID")
+        let speech = makeSilentSpeech(defaults: defaults, lookup: lookup)
+        let saved = VoiceLookup.Question.identifier(OfflineRenderProbe.compactVoiceIdentifier)
+
+        // Watch only the fake's in-memory reply, without turning the main
+        // queue as eventually would. The notice must still be in flight.
+        service.answer()
+        let deadline = DispatchTime.now() + 5
+        while lookup.knownVoice(saved) == nil && DispatchTime.now() < deadline {
+            Thread.sleep(forTimeInterval: 0.005)
+        }
+        XCTAssertTrue(lookup.knownVoice(saved) === voice)
+        XCTAssertNil(speech.currentVoice)
+        XCTAssertEqual(speech.openingChunkSize, 200)
+        XCTAssertTrue(eventually(within: 5) { speech.currentVoice === voice })
+        XCTAssertEqual(speech.openingChunkSize, 1_000)
+    }
+
+    /// Another reader can get US English before the saved choice here has
+    /// answered. Its notice must not end this reader's wait for that choice.
+    func testAnotherReadersEnglishReplyWaitsForTheSavedAnswer() async throws {
+        let voice = try OfflineRenderProbe.compactVoice()
+        let saved = GatedVoiceService(naming: nil)
+        defer { saved.answer() }
+        let english = VoiceLookup.Question.language("en-US")
+        let lookup = VoiceLookup(deadline: 0) { question in
+            question == english ? voice : saved.ask(question)
+        }
+        let defaults = makeSandboxedPreferences("OtherReadersVoice")
+        defaults.set("missing.voice", forKey: "selectedVoiceID")
+        let speech = makeSilentSpeech(defaults: defaults, lookup: lookup)
+        _ = lookup.voice(english)
+        let learned = await eventually(timeout: 5) { lookup.knownVoice(english) === voice }
+        XCTAssertTrue(learned)
+        NotificationCenter.default.post(name: VoiceLookup.answeredLateNotification, object: lookup)
+        XCTAssertNil(speech.currentVoice)
+        XCTAssertEqual(speech.openingChunkSize, 200)
+
+        saved.answer()
+        let applied = await eventually(timeout: 5) { speech.currentVoice === voice }
+        XCTAssertTrue(applied)
+        XCTAssertEqual(speech.openingChunkSize, 1_000)
+    }
+
     /// Both Settings views observe this model. Nothing is listed or edited
     /// during the wait, so only the reply can make the rows redraw.
     func testSettingsPublishesTheSelectedVoiceWhenItsAnswerArrives() async throws {

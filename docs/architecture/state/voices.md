@@ -24,7 +24,8 @@ The installed voices.
   When the service or a catalog listing names a voice after the wait, the lookup keeps it and posts `answeredLateNotification` on the main queue, and speech and the reader look their voices up again.
   A late answer of no voice sends no notice and never repeats the question.
   If the saved voice is missing, the lookup asks for US English on the answering thread.
-  Speech takes a late US English answer only if it still has no voice.
+  Speech takes a late US English answer only if it still has no voice and no saved choice is pending.
+  A late reply stays pending until speech can take it on the main queue.
   Until then the system's default voice speaks; each utterance takes its voice when it is made.
 - How others observe it: SettingsViewModel offers the list for the chosen language each time the catalog lists (observeVoiceCatalog, through didList), and the reader's voice sheet observes the catalog; neither lists voices itself.
   A late answer for the chosen voice also refreshes Settings without writing a preference.

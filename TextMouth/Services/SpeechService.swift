@@ -1239,10 +1239,11 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// A fallback can fill an empty choice, never replace a voice the
     /// listener or the book has chosen in the meantime.
     private func takeLateVoice() {
-        if let saved = userDefaults.string(forKey: "selectedVoiceID"),
-           let voice = voiceLookup.knownVoice(.identifier(saved)) {
+        let saved = userDefaults.string(forKey: "selectedVoiceID").map(VoiceLookup.Question.identifier)
+        if let saved, let voice = voiceLookup.knownVoice(saved) {
             if voice.identifier != currentVoice?.identifier { currentVoice = voice }
-        } else if currentVoice == nil, let voice = voiceLookup.knownVoice(.language(Self.fallbackVoiceLanguage)) {
+        } else if currentVoice == nil,
+                  let voice = voiceLookup.knownVoice(.language(Self.fallbackVoiceLanguage), unlessWaitingFor: saved) {
             currentVoice = voice
         }
     }
