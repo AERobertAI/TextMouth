@@ -94,6 +94,9 @@ Record a missing, repeated or cut-off reading even if the final control is right
 - The simulator's VoiceOver takes no key for a faster rate: with Control, Option, Command and Shift held, nine presses of an arrow were never answered, in three launches.
   In both launches that then typed a plain L, the app went to the Library, as Command-L does.
   So send no such keys, and read what a key reached the app as (`TEXTMOUTH_UI_KEYS`).
+- **On the Mac about one key press in a hundred reaches the app twice**, 0.1 to 0.9 s apart, both with one timestamp and from `testmanagerd`: the system hands the test tool's press over twice.
+  A sheet that closes as soon as it opens may be that.
+  The bench leaves such an opening out, and the app has no guard against it, since no real keyboard has shown it.
 - Every call is written as it returns, on a line that begins `VOPROBE` in `ios-ui.log` or the Mac job's log, and is bounded by a budget, so a call that never returns still leaves its record.
 
 The Mac probe above opens the Library, so it cannot check what VoiceOver says on Play in a reader.
