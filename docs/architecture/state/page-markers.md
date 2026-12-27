@@ -85,7 +85,8 @@ Page markers in content.md (PG01): `<!-- page: LABEL -->`, an inert HTML comment
 ### How page markers are read
 <!-- id: page-markers-observed; keys: PageBreak, BookPages, exports, HTML block, splitChapters; src: TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/MarkdownStructure.swift, TextMouth/Parsers/DocumentContent.swift, TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Services/MarkdownCacheService.swift -->
 
-- How others observe it: MarkdownParser turns each marker into a PageBreak in Chapter.pages, at the first whole word it stands before or in (PageBreak.firstWordStart: white space moves it forward to the next word, the middle of a word back to its start).
+- MarkdownParser turns each marker into a PageBreak in Chapter.pages at the first whole word it stands before or in.
+  `String.firstWordStarts(at:checking:)` handles ordered places in one pass, checking Cancel, moving forward over spaces and back to a word's start by the same rule as a single move.
   DocumentContent gathers the chapters' into BookPages (a book's pages, in [The reader](reader.md)).
   The exports leave markers out (ExportDocumentWalker, which every export writer reads, the Markdown writer included).
   An HTML block that begins with one or more complete markers of ours and then holds words (CommonMark swallows the rest of such a line, and an Edit Text change can make one) is read as its markers followed by the Markdown of the rest (PlainTextExtractor.readHTMLBlock, ST05).

@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// The page model and the parse that finds pages (PG01): where a marker in
@@ -67,6 +68,50 @@ final class PageModelTests: XCTestCase {
 
     func testAPageBeforeASpaceBeginsAtTheNextWord() throws {
         try assertPages("One <!-- page: 3 --> two", ["3@5"], text: "One  two")
+    }
+
+    /// A page at every UTF-16 unit, including inside a composed character
+    /// or a surrogate pair, must land where a single reader jump would.
+    func testOrderedPagePlacesAgreeWithIndividualWordLookups() {
+        let text = "  A 📖e\u{301}bc   Türkçe\u{A0}他终于明白了。昨日友達と ภาษาไทย  "
+        let offsets = [-2, 0] + Array(0...text.utf16Length) + [text.utf16Length + 4]
+        let expected = offsets.map { offset in
+            var index = text.index(atUTF16Offset: offset)
+            if index == text.endIndex { return text.utf16Length }
+            if !text[index].isWhitespace { return text.snappedWordStart(at: offset) }
+            while index < text.endIndex, text[index].isWhitespace { index = text.index(after: index) }
+            return text.utf16Offset(of: index)
+        }
+        XCTAssertEqual(text.firstWordStarts(at: offsets, checking: {}), expected)
+    }
+
+    /// Sorted pages share the walk, preserving the reader's limit on a
+    /// run too long to count as a word. Both pages and long whitespace
+    /// runs give Cancel a turn before finishing.
+    func testDensePagesAndLongSpacesCheckForCancel() {
+        let text = String(repeating: "x", count: 65_535)
+        let offsets = Array(0..<65_535)
+        let starts = text.firstWordStarts(at: offsets, checking: {})
+        XCTAssertEqual(starts, offsets.map { $0 <= String.longestWord ? 0 : $0 })
+        let composed = "e" + String(repeating: "\u{301}", count: 4_096) + " fin"
+        XCTAssertEqual(Set(composed.firstWordStarts(at: Array(0...4_096), checking: {})), [0])
+        for (source, places) in [(text, offsets), (String(repeating: " ", count: 65_535), [0])] {
+            var checks = 0
+            XCTAssertThrowsError(try source.firstWordStarts(at: places) {
+                checks += 1
+                if checks == 2 { throw ImportCancelled() }
+            }) { XCTAssertTrue($0 is ImportCancelled) }
+            XCTAssertEqual(checks, 2)
+        }
+    }
+
+    /// The parser's large-stack thread has no task locals of its own.
+    func testPagePlacementReceivesTheImportQueuesCancellation() {
+        let cancellation = ImportCancellation()
+        cancellation.cancel()
+        XCTAssertThrowsError(try ImportCancellation.$current.withValue(cancellation) {
+            try parse("tele<!-- page: 4 -->phone")
+        }) { XCTAssertTrue($0 is ImportCancelled) }
     }
 
     func testAPageInsideAWordBeginsAtTheWordsStart() throws {
