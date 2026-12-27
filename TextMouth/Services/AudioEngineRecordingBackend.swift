@@ -1,5 +1,6 @@
 import AVFoundation
 import os
+import TextMouthBase
 
 // MARK: - Where the Audio Comes From
 
@@ -124,7 +125,7 @@ final class RecordingTakeWriter: Sendable {
                 interleaved: false
             )
         } catch {
-            throw RecordingCaptureError.setupFailed(RecordingCaptureFormat.describe(error))
+            throw RecordingCaptureError.setupFailed(error.logSummary)
         }
         state.withLockUnchecked { state in
             state.file = file
@@ -167,7 +168,7 @@ final class RecordingTakeWriter: Sendable {
                 state.frames += AVAudioFramePosition(ready.frameLength)
                 return nil
             } catch {
-                let reason = RecordingCaptureFormat.describe(error)
+                let reason = error.logSummary
                 state.failure = reason
                 return Self.isDiskFull(error) ? .diskFull : .failed(reason)
             }

@@ -240,7 +240,7 @@ struct ReadingTextCache: Sendable {
             }
             return .found(chapters)
         } catch {
-            return .damaged("it cannot be read (\(ReaderWorkingCopies.describe(error)))")
+            return .damaged("it cannot be read (\(error.logSummary))")
         }
     }
 
@@ -331,7 +331,7 @@ struct ReadingTextCache: Sendable {
             } catch {
                 DiagnosticLog.trace(
                     .storage,
-                    "readingTextCache: store failed book=\(bookID.uuidString.prefix(8)) (\(ReaderWorkingCopies.describe(error)))"
+                    "readingTextCache: store failed book=\(bookID.uuidString.prefix(8)) (\(error.logSummary))"
                 )
             }
             cache.removeExpired()
