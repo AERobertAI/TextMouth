@@ -67,7 +67,7 @@ BYTE_LITERAL = r"(?<![\w)\]])\[(?=\s*(?:\d|UInt8\())"
 
 
 def short_byte_chain(lines, index):
-    """Excuse a literal unless its own expression joins four or more parts.
+    """Excuse an addition or literal unless its expression joins four or more parts.
     Count additions in nested arguments, arrays and closures separately."""
     first = last = index
     while first and (lines[first].lstrip().startswith("+") or lines[first - 1].rstrip().endswith("+")):
@@ -667,7 +667,8 @@ RULES = [
          unless=blocks_no_async_function),
 
     # ---- REVIEW: suspect; a person decides -------------------------------
-    Rule("byte-chain", REVIEW, BYTE_LITERAL,
+    # An added line can extend a chain whose literal is on an unchanged line (Q22).
+    Rule("byte-chain", REVIEW, BYTE_LITERAL + r"|\+(?!=)",
          "a long array addition with numeric literals can time out in the type checker. "
          "Use joinedBytes for byte fixtures or append each part with +=",
          unless=short_byte_chain),
@@ -993,6 +994,12 @@ def selftest():
     hits = difflint.lint_file("s.swift", "let a = x!\nlet b = y!", RULES, only_lines={2})
     if [h.line for h in hits] != [2]:
         failures.append("only_lines should limit the check")
+
+    # A new continuation can turn a three-part fixture into the chain that timed out in Xcode.
+    fixture = 'let bytes = head + Array("OggS".utf8) + [0, 0, 5]\n    + Array("OggS".utf8) + padding'
+    hits = difflint.lint_file("s.swift", fixture, RULES, only_lines={2})
+    if [(h.line, h.rule) for h in hits] != [(2, "byte-chain")]:
+        failures.append("the new part of a byte chain should flag the unchanged literal above it")
 
     for failure in failures:
         print(f"selftest FAILED: {failure}")
