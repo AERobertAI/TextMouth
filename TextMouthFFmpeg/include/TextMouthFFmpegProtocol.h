@@ -31,7 +31,9 @@
  *   channel_mask (the loudspeakers the file names for its channels, as a WAVE channel mask, in
  *   whose order the PCM records hold them; 0 when it names none), sample_format (s16, s32, or
  *   f32, as the PCM records hold it), bits (of each sample: 1 to 16 for s16, 17 to 32 for s32, 32
- *   for f32), and, when the file says them, duration (seconds, the stream's own), start_time (the
+ *   for f32), length_guessed (1 when the file states no length, so that duration and
+ *   format_duration, if given, are FFmpeg's guess from the file's size and its bit rates), and,
+ *   when the file says them, duration (seconds, the stream's own), start_time (the
  *   stream's first timestamp in seconds), format_duration (the file's), picture_duration (the
  *   longest moving picture track's declared length in seconds), bit_rate (the stream's, in bits a
  *   second), and format_bit_rate (the file's). In a decode the record comes after the first

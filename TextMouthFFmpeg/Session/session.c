@@ -1520,6 +1520,8 @@ static int make_info(tmff_session *session) {
     if (format->duration != AV_NOPTS_VALUE && format->duration > 0) {
         failed |= append_line(session, "format_duration", "%.6f", (double)format->duration / AV_TIME_BASE);
     }
+    /* A file that states no length has one that FFmpeg works out from its size and its bit rates. */
+    failed |= append_line(session, "length_guessed", "%d", format->duration_estimation_method == AVFMT_DURATION_FROM_BITRATE);
     if (picture_duration > 0) {
         failed |= append_line(session, "picture_duration", "%.6f", picture_duration);
     }

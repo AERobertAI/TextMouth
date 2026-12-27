@@ -311,6 +311,23 @@ final class FFmpegHelperStreamTests: XCTestCase {
         XCTAssertEqual(try report([], changing: ["format": "avi"]).duration, 6)
     }
 
+    /// A length that FFmpeg only guesses is told apart from one the file
+    /// states, and gives way to one that a tag states (B364).
+    func testAGuessedLengthIsNoStatedOne() throws {
+        let tag = [("DURATION", "00:00:05.000000000")]
+        let cases: [(guessed: String?, tags: [(String, String)], isGuess: Bool, length: TimeInterval)] = [
+            ("1", [], true, 7), ("1", tag, false, 5), ("0", [], false, 7), ("0", tag, false, 7), (nil, [], false, 7),
+        ]
+        for entry in cases {
+            var info = ["format": "matroska,webm", "codec": "pcm_s16le", "sample_rate": "22050", "channels": "1", "duration": "7"]
+            info["length_guessed"] = entry.guessed
+            let label = "\(entry.guessed ?? "none"), \(entry.tags.count) tags"
+            let report = try XCTUnwrap(FFmpegReport(info: info, fileTags: [], streamTags: entry.tags, chapters: []), label)
+            XCTAssertEqual(report.guessesItsLength, entry.isGuess, label)
+            XCTAssertEqual(report.duration, entry.length, label)
+        }
+    }
+
     /// The chapter writer keeps the first mark at a repeated time.
     /// Titles from before the sound must not displace the one in progress.
     func testLateMatroskaSoundKeepsTheFirstAudibleChapterTitle() throws {

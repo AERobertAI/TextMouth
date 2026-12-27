@@ -465,6 +465,18 @@ final class FFmpegImportConversionTests: XCTestCase {
         }
     }
 
+    /// A file that states no length, such as a recording that a crash cut
+    /// off, is measured once it is converted (B364). FFmpeg guesses at its
+    /// length from its whole size: here twenty-two seconds for one of sound,
+    /// since the rest belongs to a track that names no codec.
+    func testAFileIsNotHeldToALengthThatFFmpegGuesses() async throws {
+        let tracks = [MatroskaPCMTrack(rate: 22_050), MatroskaPCMTrack(frames: 480_000, codec: nil)]
+        let conversion = try await FFmpegAudioConverter.convert(
+            matroskaOfPCM(tracks, named: "Cut Off.mka"), using: try bundledFFmpegTool())
+        XCTAssertEqual(conversion.duration, 1, accuracy: 0.05)
+        XCTAssertFalse(conversion.partlyDecoded, "none of its sound is missing")
+    }
+
     /// The same holds in RealMedia, which says it in a stream's MIME type.
     /// The sample's one stream gets an encrypted twin before it, which no
     /// packet belongs to, so that it would give no sound.

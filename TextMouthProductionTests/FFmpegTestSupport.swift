@@ -71,6 +71,7 @@ enum FFmpegTestStream {
         ("format", "asf"), ("codec", "wmav1"), ("stream", "0"), ("streams", "1"), ("audio_streams", "1"),
         ("more_than_sound", "0"), ("default", "0"), ("sample_rate", "22050"), ("channels", "1"),
         ("stated_channels", "1"), ("channel_mask", "4"), ("sample_format", "f32"), ("bits", "32"), ("duration", "3.999000"), ("format_duration", "3.999000"),
+        ("length_guessed", "0"),
         ("bit_rate", "32000"), ("format_bit_rate", "40258"),
     ]
 

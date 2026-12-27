@@ -758,10 +758,11 @@ enum FFmpegAudioConverter {
     /// or, on the iPhone, afconvert's, for a file the Mac hands to afconvert
     /// (FMT55). A container that states no length of its own
     /// (`FFmpegContainer.statesItsLength`: a raw AC-3, MPEG audio, AAC, or
-    /// AMR stream) has FFmpeg's estimate for its limits and its plan, and the
-    /// converted file is measured, not held to the estimate; a CAF file is
-    /// held to the length its own chunks state, as on the Mac
-    /// (`Recipe.statedLength(of:as:reported:)`). A file of such
+    /// AMR stream), and a file that lacks the length its container has room
+    /// for (`FFmpegReport.guessesItsLength`), has FFmpeg's estimate for its
+    /// limits and its plan, and the converted file is measured, not held to
+    /// the estimate; a CAF file is held to the length its own chunks state, as
+    /// on the Mac (`Recipe.statedLength(of:as:reported:)`). A file of such
     /// a format whose sound is in a codec FFmpeg does not decode, and Apple's
     /// converter does, is refused on the iPhone with the next step
     /// (`PhoneImportRefusal.undecodedSound`), and a file of samples neither
@@ -804,6 +805,9 @@ enum FFmpegAudioConverter {
             recipe.statedLength(of: source, as: container, reported: report.duration), ofFileNamed: name, bytes: bytesBefore)
         let sizeAverage = recipe.sizeAverage(bytes: bytesBefore, duration: stated)
         let planned = try plan(for: report, fileName: name, sizeAverage: sizeAverage, bits: copy?.bits)
+        // FFmpeg's estimate of a length that neither the container nor this file states is no length to hold the .m4a to.
+        let isEstimate = !container.statesItsLength
+            || report.guessesItsLength && recipe.statedLength(of: source, as: container, reported: nil) == nil
         let duration = stated ?? assumedDuration(ofBytes: bytesBefore)
         var limits = tool.limits(duration)
         limits.maximumOutputBytes = limits.maximumOutputBytes
@@ -830,8 +834,7 @@ enum FFmpegAudioConverter {
         do {
             (written, lasts, losses, isShort) = try await decode(
                 source, readingCopy: copy, as: container, kind: kind, at: located, into: staged, limits: limits, tool: tool,
-                // FFmpeg's estimate of a raw stream's length is no length to hold the .m4a to.
-                stated: container.statesItsLength ? stated : nil,
+                stated: isEstimate ? nil : stated,
                 following: recipe, sizeAverage: sizeAverage
             )
             let chapters: [NeroChapterReader.Chapter]

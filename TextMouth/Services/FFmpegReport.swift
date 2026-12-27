@@ -71,6 +71,11 @@ struct FFmpegReport: Equatable, Sendable {
     let streamDuration: TimeInterval?
     /// How long the file lasts, in seconds; nil when unknown or implausible.
     let formatDuration: TimeInterval?
+    /// Whether the file states no length, so that `duration` is only what
+    /// FFmpeg makes of the file's size and its bit rates: a raw stream's, a
+    /// recording's cut off before its end was written, a live stream's. It
+    /// sets a conversion's limits, and nothing is held to it.
+    let guessesItsLength: Bool
     /// The longest moving picture track's declared length, excluding covers.
     private let pictureDuration: TimeInterval?
     /// The stream's bit rate in bits a second: its own, else the `BPS` tag
@@ -137,7 +142,12 @@ struct FFmpegReport: Equatable, Sendable {
         // older versions, with "-eng" after them.
         let taggedDuration = Self.matroskaDuration(lowercasedStreamTags["duration"] ?? lowercasedStreamTags["duration-eng"])
         let taggedBitRate = Self.number(lowercasedStreamTags["bps"] ?? lowercasedStreamTags["bps-eng"])
-        streamDuration = Self.plausibleDuration(Self.number(info["duration"])) ?? Self.plausibleDuration(taggedDuration)
+        // A length that a tag states goes before one that FFmpeg guesses.
+        let ownDuration = Self.plausibleDuration(Self.number(info["duration"]))
+        let statedDuration = Self.plausibleDuration(taggedDuration)
+        let isGuess = info["length_guessed"] == "1"
+        guessesItsLength = isGuess && statedDuration == nil
+        streamDuration = isGuess ? statedDuration ?? ownDuration : ownDuration ?? statedDuration
         formatDuration = Self.plausibleDuration(Self.number(info["format_duration"]))
         pictureDuration = Self.plausibleDuration(Self.number(info["picture_duration"]))
         streamBitRate = Self.plausibleBitRate(Self.number(info["bit_rate"])) ?? Self.plausibleBitRate(taggedBitRate)
