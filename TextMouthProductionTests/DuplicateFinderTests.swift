@@ -408,23 +408,23 @@ final class DuplicateFinderTests: XCTestCase {
     private func measureList(_ groups: [DuplicateGroup]) -> [String: Any] {
         let box = DuplicateSelectionBox()
         let mallocBefore = mallocBytesInUse()
-        let cpuStart = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        let cpuStart = ThreadCPUClock.nanoseconds()
         let wallStart = Date()
         let hosted = hostOffscreen(
             DuplicateSelectionHost(box: box, groups: groups).frame(width: 600, height: 550),
             size: NSSize(width: 600, height: 550)
         )
-        let firstLayoutCPU = Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - cpuStart) / 1_000_000
+        let firstLayoutCPU = ThreadCPUClock.seconds(since: cpuStart) * 1_000
         let firstLayoutWall = Date().timeIntervalSince(wallStart) * 1_000
         settle(hosted.hostingView, seconds: 0.5)
         let heldMB = Double(mallocBytesInUse() - mallocBefore) / 1_048_576
         // Checking a book redraws the list: what one check costs.
         var checkCPU = 0.0
         if let book = groups.first?.books.first {
-            let checkStart = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
-            box.selection.insert(book.id)
-            flush(hosted.hostingView)
-            checkCPU = Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - checkStart) / 1_000_000
+            checkCPU = ThreadCPUClock.measure {
+                box.selection.insert(book.id)
+                flush(hosted.hostingView)
+            }.seconds * 1_000
         }
         takeDown(hosted.window)
         settle(nil, seconds: 0.3)

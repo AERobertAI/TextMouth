@@ -395,10 +395,10 @@ final class XMLInputGuardTests: XCTestCase {
         """.utf8)
         XCTAssertEqual(SMILTextSources.scan(tricky), ["one.html#a", "two.html#b"])
         // Unclosed start tags are read in one pass.
-        let started = Date()
         let unclosed = Data("<!DOCTYPE x [<!ENTITY e \"x\">]>".utf8) + Data(String(repeating: "<text ", count: 200_000).utf8)
-        XCTAssertEqual(SMILTextSources.scan(unclosed), [])
-        XCTAssertLessThan(Date().timeIntervalSince(started), 5, "200,000 unclosed tags took too long")
+        let (scanned, elapsed) = ThreadCPUClock.measure { SMILTextSources.scan(unclosed) }
+        XCTAssertEqual(scanned, [])
+        XCTAssertLessThan(elapsed, 5, "200,000 unclosed tags took too long")
         // An external type, which DAISY's SMIL files name, is read.
         XCTAssertEqual(
             SMILTextSources.scan(smil(head: "<!DOCTYPE smil PUBLIC \"-//W3C//DTD SMIL 1.0//EN\" \"http://www.w3.org/TR/REC-smil/SMIL10.dtd\">")),

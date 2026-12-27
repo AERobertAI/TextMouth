@@ -28,21 +28,22 @@ final class CompoundFileTests: XCTestCase {
 
     /// Asserts that reading `data` ends with `OLEDamage` in under a second.
     private func assertDamaged(_ data: Data, _ message: String, file: StaticString = #filePath, line: UInt = #line) {
-        let start = Date()
+        let start = ThreadCPUClock.nanoseconds()
         XCTAssertThrowsError(try readAll(data), message, file: file, line: line) { error in
             XCTAssertTrue(error is OLEDamage, "\(message): \(error)", file: file, line: line)
         }
-        XCTAssertLessThan(Date().timeIntervalSince(start), 1.0, message, file: file, line: line)
+        XCTAssertLessThan(ThreadCPUClock.seconds(since: start), 1.0, message, file: file, line: line)
     }
 
     /// Asserts that reading `data` either succeeds or ends with `OLEDamage`,
     /// in under a second: the contract for any damaged file.
     private func assertSurvives(_ data: Data, _ message: String, file: StaticString = #filePath, line: UInt = #line) {
-        let start = Date()
-        do { _ = try readAll(data) } catch {
-            XCTAssertTrue(error is OLEDamage, "\(message): \(error)", file: file, line: line)
+        let (_, elapsed) = ThreadCPUClock.measure {
+            do { _ = try readAll(data) } catch {
+                XCTAssertTrue(error is OLEDamage, "\(message): \(error)", file: file, line: line)
+            }
         }
-        XCTAssertLessThan(Date().timeIntervalSince(start), 1.0, message, file: file, line: line)
+        XCTAssertLessThan(elapsed, 1.0, message, file: file, line: line)
     }
 
     /// A built file with a small, a medium, and a large stream.

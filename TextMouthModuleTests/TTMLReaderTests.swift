@@ -377,12 +377,11 @@ final class TTMLReaderTests: XCTestCase {
         }
         let spans = String(repeating: "<span ttm:agent=\"a\">la</span><span ttm:agent=\"b\">la</span>", count: 20_000)
         let data = ttml("<div><p begin=\"1s\">\(spans)</p></div>", head: agents())
-        var cue: TimedTextCue?
-        let elapsed = try ContinuousClock().measure { cue = try TTMLReader.read(data).cues.first }
+        let (cue, elapsed) = try ThreadCPUClock.measure { try TTMLReader.read(data).cues.first }
 
         XCTAssertEqual(cue?.isCutShort, true)
         XCTAssertLessThanOrEqual(cue?.text.count ?? .max, TimedTextLimits.maximumCueCharacters)
-        XCTAssertLessThan(elapsed, .seconds(TestMachine.allowed(10)))
+        XCTAssertLessThan(elapsed, TestMachine.allowed(10))
     }
 
     /// A file writes a speaker's name once and puts it before any number of

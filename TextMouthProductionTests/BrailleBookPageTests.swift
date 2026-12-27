@@ -510,9 +510,10 @@ final class BrailleBookPageTests: XCTestCase {
         let count = 30_000
         let starts = [start("1", block: 0)] + (2...count).map { start(String($0), block: 0, cell: 2) }
         let translation = BrailleBookReader.PagedTranslation(blocks: [.paragraph(text: cells("A B"))], starts: starts)
-        let began = Date()
-        let markdown = try XCTUnwrap(translation.markdown(from: printed(["a b", "a", "b"])))
-        XCTAssertLessThan(Date().timeIntervalSince(began), 10, "writing \(count) markers took too long")
+        let (markdown, elapsed) = try ThreadCPUClock.measure {
+            try XCTUnwrap(translation.markdown(from: printed(["a b", "a", "b"])))
+        }
+        XCTAssertLessThan(elapsed, 10, "writing \(count) markers took too long")
         XCTAssertEqual(markdown.components(separatedBy: "<!-- page: ").count - 1, count)
         let paged = try chapter(markdown)
         XCTAssertEqual(paged.text, "a b")
@@ -529,9 +530,10 @@ final class BrailleBookPageTests: XCTestCase {
         let translation = BrailleBookReader.PagedTranslation(blocks: [.paragraph(text: braille)], starts: starts)
         XCTAssertEqual(translation.texts.count, 1 + words)
         let whole = Array(repeating: "a", count: words).joined(separator: " ")
-        let began = Date()
-        let markdown = try XCTUnwrap(translation.markdown(from: printed([whole] + Array(repeating: "a", count: words))))
-        XCTAssertLessThan(Date().timeIntervalSince(began), 20, "placing \(words) pages took too long")
+        let (markdown, elapsed) = try ThreadCPUClock.measure {
+            try XCTUnwrap(translation.markdown(from: printed([whole] + Array(repeating: "a", count: words))))
+        }
+        XCTAssertLessThan(elapsed, 20, "placing \(words) pages took too long")
         XCTAssertEqual(markdown.components(separatedBy: "<!-- page: ").count - 1, words)
     }
 

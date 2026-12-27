@@ -75,9 +75,9 @@ final class WordDocumentLegacyHostileTests: XCTestCase {
     /// Reads `data` and returns how long it took; a thrown error is an acceptable outcome, a trap or a hang is not.
     @discardableResult
     private func read(_ data: Data, includesPages: Bool = true) -> TimeInterval {
-        let start = Date()
-        _ = try? WordDocumentReader.html(from: data, includesPages: includesPages)
-        return Date().timeIntervalSince(start)
+        ThreadCPUClock.measure {
+            _ = try? WordDocumentReader.html(from: data, includesPages: includesPages)
+        }.seconds
     }
 
     /// The real documents of the old layout, as streams, by name.
