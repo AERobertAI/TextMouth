@@ -366,7 +366,7 @@ package enum ASFHeader {
     package static func isCopyProtected(fileAt url: URL) -> Bool {
         guard let start = AudioContentSniffer.firstBytes(of: url, upTo: 30), start.count == 30,
               start.starts(with: headerObjectID) else { return false }
-        let claimed = littleEndian(start, at: 16, count: 8) ?? 0
+        let claimed = start.littleEndian(UInt64.self, at: 16) ?? 0
         let length = Int(min(claimed, UInt64(maximumHeaderBytes)))
         guard let header = AudioContentSniffer.firstBytes(of: url, upTo: length) else { return false }
         return isCopyProtected(header: header)
@@ -377,7 +377,7 @@ package enum ASFHeader {
     /// its Header Extension. A pure function of the bytes.
     package static func isCopyProtected(header: [UInt8]) -> Bool {
         guard header.count >= 30, header.starts(with: headerObjectID),
-              let claimed = littleEndian(header, at: 16, count: 8) else { return false }
+              let claimed = header.littleEndian(UInt64.self, at: 16) else { return false }
         let end = Int(min(claimed, UInt64(header.count)))
         return holdsProtection(header, from: 30, to: end, nested: true)
     }
@@ -390,7 +390,7 @@ package enum ASFHeader {
         var walked = 0
         while position + 24 <= end, walked < maximumObjects {
             walked += 1
-            guard let size = littleEndian(bytes, at: position + 16, count: 8), size >= 24,
+            guard let size = bytes.littleEndian(UInt64.self, at: position + 16), size >= 24,
                   size <= UInt64(end - position) else { return false }
             let identifier = Array(bytes[position..<(position + 16)])
             if protectionObjectIDs.contains(identifier) { return true }
@@ -404,17 +404,6 @@ package enum ASFHeader {
             position = objectEnd
         }
         return false
-    }
-
-    /// The little-endian unsigned number of `count` bytes (at most eight) at
-    /// `offset` of `bytes`, or nil when they run past the end.
-    private static func littleEndian(_ bytes: [UInt8], at offset: Int, count: Int) -> UInt64? {
-        guard offset >= 0, count <= 8, offset + count <= bytes.count else { return nil }
-        var value: UInt64 = 0
-        for index in (0..<count).reversed() {
-            value = value << 8 | UInt64(bytes[offset + index])
-        }
-        return value
     }
 }
 
