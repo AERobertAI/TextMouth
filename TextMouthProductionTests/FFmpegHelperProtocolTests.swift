@@ -86,16 +86,16 @@ final class FFmpegHelperProtocolTests: XCTestCase {
         XCTAssertLessThan(setting.lowerBound, opening.lowerBound, "the thread count must be set before the decoder opens")
     }
 
-    /// The probe of a WMA file is the protocol's stream: HEAD of version 3,
+    /// The probe of a WMA file is the protocol's stream: HEAD of version 4,
     /// INFO of the file's one WMA 1 stream, its tags and three chapters, and
     /// an END of no frames; the helper exits 0.
     func testTheProbeWritesTheProtocolsStream() async throws {
         let wma = try formatSampleURL("wma/tones-wma1.wma")
         let run = try await runHelper(["probe", "asf", wma.path])
         XCTAssertEqual(run.ending, WatchedProcess.Ending(outcome: .exited(status: 0)))
-        // HEAD, as its four letters, then its length, then the version 3, is the first record.
+        // HEAD, as its four letters, then its length, then the version 4, is the first record.
         XCTAssertEqual(Array(run.bytes.prefix(4)), Array("HEAD".utf8))
-        XCTAssertEqual(Array(run.bytes.dropFirst(8).prefix(4)), [3, 0, 0, 0])
+        XCTAssertEqual(Array(run.bytes.dropFirst(8).prefix(4)), [4, 0, 0, 0])
         var stream = FFmpegHelperStream(data: Data(run.bytes))
         let report = try await stream.readReport()
         XCTAssertEqual(report.formatName, "asf")
