@@ -354,7 +354,7 @@ final class SharedPackageMigrationTests: XCTestCase {
         try owner.makeBookInfo().save(to: package)
         let listed = try [owner, guest].map { book in
             StorePointer.File(path: book.bookFileURL.lastPathComponent,
-                              sha256: try MaintenanceFileAccess.live.hasher.digestOfFile(book.bookFileURL),
+                              sha256: try FileDigest.sha256(of: book.bookFileURL),
                               size: Int64(book.title.utf8.count), modified: 0, onThisDevice: true)
         }
         var pointer = StorePointer(formatVersion: SyncFormats.currentVersion, storeID: UUID(), bookID: guest.id,
@@ -380,6 +380,13 @@ final class SharedPackageMigrationTests: XCTestCase {
             XCTAssertEqual(StoreFetch.storedPointer(in: package)?.files, waiting.files)
         }
         try StoreFetch.write(pointer, in: package)
+        // The name can be back before the words. Publishing now would
+        // give the guest neither a source it can read nor a saved text.
+        try Data().write(to: guest.bookFileURL)
+        XCTAssertEqual(FileImportService.separateSharedTMBPackages(library: &library, libraryDirectory: root), 0)
+        XCTAssertEqual(library.books, [guest, owner])
+        XCTAssertEqual(try Data(contentsOf: text), edit)
+        try Data(guest.title.utf8).write(to: guest.bookFileURL)
         try Data("Another edit not yet recorded".utf8).write(to: text)
         XCTAssertEqual(FileImportService.separateSharedTMBPackages(library: &library, libraryDirectory: root), 0)
         try edit.write(to: text)

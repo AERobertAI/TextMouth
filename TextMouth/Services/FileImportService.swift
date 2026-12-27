@@ -4828,14 +4828,15 @@ enum FileImportService {
     private static func canSeparateEditedText(
         in package: URL, record: BookInfo, owner: Book, other: Book, access: MaintenanceFileAccess
     ) -> Bool {
-        /// Each volume must open a file of its own inside this package.
+        /// Each volume must have a nonempty source inside this package.
         /// A link could keep using the old package even after copying it.
         func source(of book: Book) -> FileIdentity? {
             let file = book.bookFileURL.standardizedFileURL
             guard !book.format.isAudio,
                   file.deletingLastPathComponent().path == package.standardizedFileURL.path,
-                  isPackageContentName(file.lastPathComponent), !isSymbolicLink(file) else { return nil }
-            return OriginalFileStamp(of: file)?.identity
+                  isPackageContentName(file.lastPathComponent), !isSymbolicLink(file),
+                  let original = OriginalFileStamp(of: file), original.stamp.byteCount > 0 else { return nil }
+            return original.identity
         }
         let text = TextMouthPaths.contentMarkdownPath(in: package)
         guard owner.id != other.id, record.metadata.bookID == owner.id,

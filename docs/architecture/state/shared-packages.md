@@ -16,7 +16,7 @@ It also skips packages reached through symbolic links below the library root, si
 
 The books stay together if no record identifies the owner of an existing `content.md`, which can hold an edit that neither row has recorded yet.
 An edit recorded in either the index or the package protects that text too.
-For two volumes with distinct source files, the edited volume can keep the package when its row and record agree on the edit and its bytes, and the other volume has no edit or places.
+For two volumes with distinct, nonempty source files, the edited volume can keep the package when its row and record agree on the edit and its bytes, and the other volume has no edit or places.
 A traveling edit, even a note dropping one, keeps them together.
 So does a sync pointer that can't be read, names another book, records a change in progress or still has files away.
 The original stays intact, including its pointer.
