@@ -211,14 +211,16 @@ struct PPTXPartStyles {
 /// standard gives (ECMA-376 part 1, 19.3.1.36 for how a placeholder inherits
 /// and 21.1.2.4 for a paragraph's properties): the shape's own list style,
 /// the layout's placeholder, the master's placeholder, then the master's
-/// text style, each at the paragraph's level. Apache POI reads them in the
-/// same order.
+/// text style, each at the paragraph's level. The presentation's
+/// p:defaultTextStyle applies only where none of those say.
 struct PPTXTextInheritance {
     /// The slide's layout; nil for a notes page, and for a slide whose
     /// layout is missing or damaged.
     var layout: PPTXPartStyles?
     /// The slide master, or a notes page's notes master.
     var master: PPTXPartStyles?
+    /// The presentation's defaults, absent from notes.
+    var defaults = PPTXListStyle()
 
     /// The bullet of a paragraph at `level` that names none itself, in a
     /// shape whose own list style is `own` and whose placeholder is
@@ -239,7 +241,7 @@ struct PPTXTextInheritance {
             }
         }
         let kind = isNotes ? .notes : PPTXTextStyleKind.ofSlideShape(placeholderType: type)
-        return master?.textStyles[kind]?.bullet(atLevel: level) ?? .noBullet
+        return master?.textStyles[kind]?.bullet(atLevel: level) ?? defaults.bullet(atLevel: level) ?? .noBullet
     }
 }
 

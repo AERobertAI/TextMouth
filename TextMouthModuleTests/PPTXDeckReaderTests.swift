@@ -244,6 +244,30 @@ final class PPTXDeckReaderTests: XCTestCase {
         try deck(slides: [pptxSlideXML(shapes)], overrides: overrides)?.slides.first?.blocks
     }
 
+    /// A text box can have a list without any layout. An explicit choice
+    /// on the paragraph or master still wins over the deck's default.
+    func testATextBoxCanInheritThePresentationDefault() throws {
+        let presentation = """
+            <p:presentation \(Self.pptxNamespaces)>
+            <p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst>
+            <p:defaultTextStyle>\(pptxListStyle([0: count, 1: dot]))</p:defaultTextStyle>
+            </p:presentation>
+            """
+        let shapes = pptxShape(pptxParagraph("Top") + pptxParagraph("Under", level: 1)
+            + pptxParagraph("Again") + pptxParagraph("Plain", properties: noBullet))
+        let main = "ppt/presentation.xml"
+        XCTAssertEqual(try blocks(of: shapes, over: [main: presentation]), [
+            slideParagraph("Top", list: .numbered, number: 1), slideParagraph("Under", level: 1, list: .bulleted),
+            slideParagraph("Again", list: .numbered, number: 2), slideParagraph("Plain"),
+        ])
+        var parts = pptxInheritance(textStyles: "<p:otherStyle>\(pptxListStyle([0: noBullet]))</p:otherStyle>")
+        parts[main] = presentation
+        XCTAssertEqual(try blocks(of: shapes, over: parts), [
+            slideParagraph("Top"), slideParagraph("Under", level: 1, list: .bulleted),
+            slideParagraph("Again"), slideParagraph("Plain"),
+        ])
+    }
+
     /// A body placeholder of one paragraph takes its master's body style, at
     /// the paragraph's level; a title style and another style are not its own.
     func testAPlaceholderTakesItsBulletFromTheMastersTextStyles() throws {
