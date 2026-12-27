@@ -651,6 +651,9 @@ final class MarkupGuardTests: XCTestCase {
         XCTAssertFalse(refused(String(repeating: "<i a></i>", count: 300), as: .html))
         XCTAssertTrue(refused(String(repeating: "<i a></i>", count: 301), as: .html))
         XCTAssertEqual(try inspected("<i a b c d>", as: .html).memoryUnits, 1 + 2 + 1)
+        // A link's allocation shrank in FU23. The tree guard's units did not.
+        let links = String(repeating: "<a href='#door'>Door</a>", count: 3)
+        XCTAssertEqual(try inspected(links, as: .html).memoryUnits, 10)
         // Formatting made again costs what its element costs: 100 for each of 12 paragraphs, with their own.
         let formatting = "<p>" + (0..<100).map { "<b n=\($0)>" }.joined() + "</p>"
         XCTAssertTrue(refused(formatting + String(repeating: "<p>x</p>", count: 12), as: .html))

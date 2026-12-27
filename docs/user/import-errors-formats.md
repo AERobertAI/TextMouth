@@ -56,7 +56,9 @@ Part of [Import progress and errors](import-progress-and-errors.md).
   - Markup nested too deeply, more than 128 levels (a Markdown file's block quotes and lists count too, since 0.4.7: a .md or .txt file of five thousand ">" marks is refused with this sentence and nothing is added to the library).
     "This file's markup nests more than 128 levels deep, which TextMouth can't read safely.
     Get another copy of the file, or save it in another format, then import it again."
-  - Too much markup in one document, more than 1,000,000 units of memory, a unit being about 800 bytes of the tree TextMouth builds: "One document in this file has too much markup for TextMouth to read in memory.
+  - Too much markup in one document.
+    TextMouth counts the tags and their attributes and stops past 1,000,000 units.
+    "One document in this file has too much markup for TextMouth to read in memory.
     Divide the document into smaller files, then import them."
   - Too many attributes on one tag, more than 1,000: "One tag in this file has more than 1,000 attributes, which TextMouth can't read safely.
     Get another copy of the file, or save it in another format, then import it again."
