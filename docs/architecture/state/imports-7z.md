@@ -44,6 +44,7 @@ Its tests are the `sevenzip` area of `Scripts/test/areas.conf`: the container, t
 - `SevenZipKeys.maxCyclesPower` is 24: a key that asks for more is `tooLarge(.keyDerivations)`.
   One archive's keys may cost at most `2^26` rounds in all (`standardRoundBudget`), so an archive that names a new salt for each folder is refused and does not hash for hours.
   Keys are kept by salt and cost, so each is derived once.
+  The reader wipes its UTF-16LE password and cached keys when released, and the temporary buffers after each calculation.
 - 7z holds no check of its password, so an encrypted header or file that does not read soundly is `wrongPasswordOrDamaged`, as in RAR 3 and 4.
   `provePassword` unpacks the quickest encrypted file to tell a wrong password before an import begins.
   It runs before any budget has seen the archive, so the bytes before the file and the file's own are held to the most any import may unpack (`OwnArchives.largestProof`), past which the archive's `memberTooLarge` refuses it.

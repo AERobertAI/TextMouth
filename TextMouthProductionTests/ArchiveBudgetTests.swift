@@ -14,6 +14,16 @@ final class ArchiveBudgetTests: XCTestCase {
 
     // MARK: - Limits
 
+    /// The 7z reader must forget its own encoded password with its cache.
+    /// An intentionally empty password still differs from a cleared one.
+    func testClearingSevenZipKeysAlsoForgetsThePassword() throws {
+        let keys = SevenZipKeys(password: "", roundBudget: 4)
+        _ = try keys.cipher(forProperties: [0])
+        keys.wipe()
+        XCTAssertThrowsError(try keys.cipher(forProperties: [0])) { XCTAssertEqual($0 as? SevenZipError, .passwordRequired) }
+        XCTAssertThrowsError(try keys.cipher(forProperties: [1])) { XCTAssertEqual($0 as? SevenZipError, .passwordRequired) }
+    }
+
     /// Even a one-byte file must fit with its ZIP headers and directory.
     /// Shrink the allowance instead of creating a large protected book.
     func testProtectedStandInIncludesTheDirectoryInItsMemoryLimit() throws {
