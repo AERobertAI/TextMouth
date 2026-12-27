@@ -618,6 +618,12 @@ struct BookRow: View {
     /// always has. The list passes what `BookCloudStates` recorded, so a row
     /// never asks the file system anything.
     var cloudState: BookCloudState? = nil
+    /// A web book has no copy in the sync folder. Its own waiting note
+    /// replaces “In Cloud” on both devices. Keep download errors and
+    /// progress, and leave the underlying state for Download Now (FU37).
+    var cloudNoteState: BookCloudState? {
+        book.awaitsFirstWebLoad && cloudState == .inCloud ? nil : cloudState
+    }
     /// Whether the row says the book is kept on this Mac (Keep on This Mac):
     /// "Kept on this Mac", shown and spoken after the cloud note. The list
     /// passes true only for a kept book in a cloud library.
@@ -727,8 +733,8 @@ struct BookRow: View {
                     }
 
                     // "Downloaded", "In Cloud", and so on, in a cloud library.
-                    if let cloudState {
-                        BookCloudNote(state: cloudState)
+                    if let cloudNoteState {
+                        BookCloudNote(state: cloudNoteState)
                     }
 
                     // "Kept on this Mac", after the cloud note.
@@ -861,7 +867,7 @@ struct BookRow: View {
         } else if isOpenInWindow {
             parts.append(LibrarySubviewWording.nowReading)
         }
-        if let cloudNote = cloudState?.spokenNote {
+        if let cloudNote = cloudNoteState?.spokenNote {
             parts.append(cloudNote)
         }
         if isKeptOnThisMac {
