@@ -230,7 +230,7 @@ package enum OwnAudioTagReader {
     package static func id3v2Tags(of bytes: OwnAudioBytes) -> OwnAudioTags {
         var tags = OwnAudioTags()
         let head = bytes.readUpTo(at: 0, count: 10)
-        let total = OwnAudioLeadingTag.id3v2Length(in: head)
+        let total = ID3v2Header.leadingLength(in: head)
         guard total > 10, head[3] >= 2, head[3] <= 4, head[5] & 0xC0 == 0 else { return tags }
         let version = Int(head[3])
         // The footer of a 2.4 tag repeats the header and holds no frames.

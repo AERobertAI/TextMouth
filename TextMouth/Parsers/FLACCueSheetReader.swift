@@ -153,13 +153,7 @@ package enum FLACCueSheetReader {
     /// nil when there is no "fLaC" there.
     private static func flacStart(handle: FileHandle, fileEnd: UInt64) -> UInt64? {
         guard let first = handle.exactBytes(at: 0, count: 10) else { return nil }
-        var start: UInt64 = 0
-        if first.holds("ID3") {
-            // The tag's size, after its 10-byte header, in four 7-bit bytes
-            // (a "syncsafe" integer), and a 10-byte footer when flag 0x10 is set.
-            let size = first[6..<10].reduce(UInt64(0)) { $0 << 7 | UInt64($1 & 0x7F) }
-            start = 10 + size + (first[5] & 0x10 != 0 ? 10 : 0)
-        }
+        let start = UInt64(ID3v2Header.leadingLength(in: first))
         guard start + 4 <= fileEnd, let marker = handle.exactBytes(at: start, count: 4),
               marker.holds("fLaC") else { return nil }
         return start + 4

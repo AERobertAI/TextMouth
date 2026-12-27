@@ -249,16 +249,23 @@ package enum OwnAudioCRC32 {
 }
 
 /// The ID3v2 tag some files carry ahead of their audio.
-package enum OwnAudioLeadingTag {
-    /// The length in bytes of an ID3v2 tag that starts `head`, the first
-    /// bytes of a file, or 0 when it starts with none: the ten-byte header,
-    /// the size its four 7-bit bytes give, and a footer when flagged, unless
-    /// `countsFooter` is false.
-    package static func id3v2Length(in head: [UInt8], countsFooter: Bool = true) -> Int {
-        guard head.count >= 10, head.holds("ID3") else { return 0 }
+package enum ID3v2Header {
+    /// The sniffer requires four seven-bit size bytes. Count the header and
+    /// any flagged footer even when the tag extends beyond the read window.
+    static func length(in bytes: [UInt8], at offset: Int, strict: Bool = true, countsFooter: Bool = true) -> Int? {
+        guard offset >= 0, bytes.count - offset >= 10, bytes.holds("ID3", at: offset) else { return nil }
         var size = 0
-        for index in 6..<10 { size = size << 7 | Int(head[index] & 0x7F) }
-        return size + 10 + (countsFooter && head[5] & 0x10 != 0 ? 10 : 0)
+        for byte in bytes[(offset + 6)..<(offset + 10)] {
+            if strict && byte & 0x80 != 0 { return nil }
+            size = size << 7 | Int(byte & 0x7F)
+        }
+        return size + 10 + (countsFooter && bytes[offset + 5] & 0x10 != 0 ? 10 : 0)
+    }
+
+    /// Own audio and FLAC mask stray high bits. XiphAudio also skips the
+    /// footer count to follow where the system looks for the audio.
+    package static func leadingLength(in head: [UInt8], countsFooter: Bool = true) -> Int {
+        length(in: head, at: 0, strict: false, countsFooter: countsFooter) ?? 0
     }
 }
 

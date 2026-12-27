@@ -305,13 +305,8 @@ package enum AudioContentSniffer {
         var offset = 0
         // A few tags in a row are allowed; no more, so no loop is unbounded.
         for _ in 0..<4 {
-            guard bytes.holds("ID3", at: offset), offset + 10 <= bytes.count else { break }
-            let sizeBytes = bytes[(offset + 6)..<(offset + 10)]
-            // A size byte with its top bit set is not synchsafe: no tag.
-            guard sizeBytes.allSatisfy({ $0 & 0x80 == 0 }) else { break }
-            let size = sizeBytes.reduce(0) { ($0 << 7) | Int($1) }
-            let footer = bytes[offset + 5] & 0x10 != 0 ? 10 : 0
-            offset += 10 + size + footer
+            guard let length = ID3v2Header.length(in: bytes, at: offset) else { break }
+            offset += length
         }
         return offset
     }

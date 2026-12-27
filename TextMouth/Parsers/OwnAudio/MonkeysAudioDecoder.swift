@@ -86,7 +86,7 @@ package struct MonkeysAudioDecoder: OwnAudioDecoder {
     /// passed over.
     /// - Throws: `OwnAudioError`.
     package init(_ bytes: OwnAudioBytes, verifiesChecksums: Bool = true) throws {
-        let start = OwnAudioLeadingTag.id3v2Length(in: bytes.readUpTo(at: 0, count: 10))
+        let start = ID3v2Header.leadingLength(in: bytes.readUpTo(at: 0, count: 10))
         let descriptor = bytes.readUpTo(at: start, count: Self.descriptorLength)
         guard descriptor.holds(Self.signature)
             || descriptor.holds(Self.floatSignature),

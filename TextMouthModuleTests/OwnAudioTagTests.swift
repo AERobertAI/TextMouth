@@ -275,10 +275,17 @@ final class OwnAudioTagTests: XCTestCase {
         let withFooter: [UInt8] = Array("ID3".utf8) + [4, 0, 0x10, 0, 0, 1, 2]
         let plain: [UInt8] = Array("ID3".utf8) + [3, 0, 0, 0, 0, 0, 5]
         let other: [UInt8] = Array("TTA1".utf8) + [0, 0, 0, 0, 0, 0]
-        XCTAssertEqual(OwnAudioLeadingTag.id3v2Length(in: withFooter), 10 + 130 + 10)
-        XCTAssertEqual(OwnAudioLeadingTag.id3v2Length(in: plain), 15)
-        XCTAssertEqual(OwnAudioLeadingTag.id3v2Length(in: other), 0)
-        XCTAssertEqual(OwnAudioLeadingTag.id3v2Length(in: Array("ID3".utf8)), 0)
+        XCTAssertEqual(ID3v2Header.leadingLength(in: withFooter), 10 + 130 + 10)
+        XCTAssertEqual(ID3v2Header.leadingLength(in: withFooter, countsFooter: false), 10 + 130)
+        XCTAssertEqual(ID3v2Header.length(in: plain + withFooter, at: 10), 10 + 130 + 10)
+        XCTAssertNil(ID3v2Header.length(in: plain, at: Int.max))
+        XCTAssertNil(ID3v2Header.length(in: plain, at: Int.min))
+        let strayBits: [UInt8] = Array("ID3".utf8) + [4, 0, 0, 0x80, 0, 0, 5]
+        XCTAssertNil(ID3v2Header.length(in: strayBits, at: 0))
+        XCTAssertEqual(ID3v2Header.leadingLength(in: strayBits), 15)
+        XCTAssertEqual(ID3v2Header.leadingLength(in: plain), 15)
+        XCTAssertEqual(ID3v2Header.leadingLength(in: other), 0)
+        XCTAssertEqual(ID3v2Header.leadingLength(in: Array("ID3".utf8)), 0)
     }
 
     // MARK: - The Bytes

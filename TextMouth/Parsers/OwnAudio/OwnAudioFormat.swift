@@ -86,7 +86,7 @@ package enum OwnAudioFormat: String, CaseIterable, Equatable, Sendable {
     package static func of(_ bytes: OwnAudioBytes) -> OwnAudioFormat? {
         let head = bytes.readUpTo(at: 0, count: signatureWindow)
         if let format = starting(head) { return format }
-        let tagLength = OwnAudioLeadingTag.id3v2Length(in: head)
+        let tagLength = ID3v2Header.leadingLength(in: head)
         guard tagLength > 0 else { return nil }
         return starting(bytes.readUpTo(at: tagLength, count: signatureWindow))
     }

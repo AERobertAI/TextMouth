@@ -85,7 +85,7 @@ package enum XiphAudio {
         var start = 0
         for _ in 0...mostLeadingTags {
             let head = file.readUpTo(at: start, count: 32)
-            let tag = OwnAudioLeadingTag.id3v2Length(in: head, countsFooter: false)
+            let tag = ID3v2Header.leadingLength(in: head, countsFooter: false)
             guard tag > 0 else { return head }
             start += tag
         }

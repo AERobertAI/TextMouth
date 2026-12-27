@@ -1221,7 +1221,7 @@ enum ImportAudioConverter {
     /// `source`, comes to without the ID3v2 tag before its raw AC-3 or
     /// Enhanced AC-3 frames; nil for every other file.
     static func lengthPastTag(_ stated: TimeInterval, of source: URL) -> TimeInterval? {
-        let tag = OwnAudioLeadingTag.id3v2Length(in: AudioContentSniffer.firstBytes(of: source, upTo: 10) ?? [])
+        let tag = ID3v2Header.leadingLength(in: AudioContentSniffer.firstBytes(of: source, upTo: 10) ?? [])
         let size = fileSize(of: source)
         // Both formats' frames begin with the sync word 0x0B77.
         guard tag > 0, size > tag, AudioContentSniffer.firstBytes(of: source, upTo: 2, from: tag) == [0x0B, 0x77] else {
