@@ -210,6 +210,7 @@ Show Description uses it for the web address.
 The iPhone's New Book from Text screen (FR85) is a view of its own over the Mac's rules and words (`TextImportPolicy`, `TextInputWording`).
 Text, Files and URL imports carry the folder and Reading List choice made when adding began.
 `PhoneAddToLibraryRequest` keeps both across the Files picker.
+`BookImportSheetHub` gives New from Text and Add from URL the choice once, after Add to Library closes.
 
 - Both apps use `NewFromTextHub` and `NewFromTextModel`, one hub per Library window on the Mac.
   `TextDraftStore` writes `Text Drafts/ID.draft` as JSON with the fields, folder, Reading List choice, version, ID and modification date.

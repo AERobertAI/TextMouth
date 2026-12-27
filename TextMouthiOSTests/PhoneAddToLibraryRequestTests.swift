@@ -520,9 +520,15 @@ final class PhoneAddFromURLHubReadingListTests: XCTestCase {
 
             hub.request(folderPath: "Articles", addsToReadingList: adds)
             hub.showRequested(in: library)
+            XCTAssertNil(hub.model, "the Add to Library sheet is still closing")
             drainMainQueue()
             XCTAssertEqual(hub.model?.folderPath, "Articles")
             XCTAssertEqual(hub.model?.addsToReadingList, adds)
+
+            hub.model = nil
+            hub.showRequested(in: library)
+            drainMainQueue()
+            XCTAssertNil(hub.model, "one choice opened the sheet twice")
         }
     }
 }
