@@ -242,7 +242,7 @@ private struct PhoneAudioBookInfo: View {
 // MARK: - The Parts They Share
 
 /// The sheet around a kind's fields: its title, a heading; Cancel and Save
-/// in the toolbar; the fields in a `Form`. Escape cancels.
+/// in the toolbar; the fields in a `Form`. Escape cancels, Command-Return saves.
 private struct PhoneBookInfoForm<Fields: View>: View {
     /// Whether Save can be chosen: not while the title is blank, as on the Mac.
     let canSave: Bool
@@ -252,33 +252,26 @@ private struct PhoneBookInfoForm<Fields: View>: View {
     @ViewBuilder let fields: () -> Fields
     /// Closes the sheet.
     @Environment(\.dismiss) private var dismiss
-    /// SwiftUI can send a shortcut through a screen that covers this form.
-    @State private var place = PhoneButtonPlace()
 
     var body: some View {
         NavigationStack {
             Form { fields() }
-            .phoneSheetEscape { dismiss() }
-            .background(PhoneButtonPlaceReader(place: place))
+            .phoneSheetEscape(save: saveIfAllowed) { dismiss() }
             .navigationTitle(BookSettingsWording.editDetails)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 // In this order, so VoiceOver reads the title, then Cancel,
                 // then Save (the spec).
                 PhoneSheetButton(title: CommonWording.cancel) { dismiss() }
-                // SwiftUI reported handling Command-Return on a hidden button
-                // without calling Save. The visible toolbar button gets it (FR123).
-                ToolbarItem(placement: PhoneSheetButtonPlacement.placement) {
-                    PhoneActionButton(title: CommonWording.save) {
-                        guard canSave, place.view?.belongsToFrontScreen == true else { return }
-                        save { dismiss() }
-                    }
-                    .accessibilityLabel(CommonWording.save)
-                    .keyboardShortcut(.return, modifiers: .command)
-                    .disabled(!canSave)
-                }
+                PhoneSheetButton(title: CommonWording.save, isEnabled: canSave, action: saveIfAllowed)
             }
         }
+    }
+
+    /// What Save does, and its key, which comes while Save is dimmed too.
+    private func saveIfAllowed() {
+        guard canSave else { return }
+        save { dismiss() }
     }
 }
 
