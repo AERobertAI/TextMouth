@@ -8,12 +8,13 @@ import TextMouthParsers
 extension FileFingerprint {
     /// Edit Text and Edit Manifest can skip the bytes only on an exact
     /// match with a precise clock (FU06). APFS keeps nanoseconds, but an
-    /// editor can still set a whole-second date. For that, coarser volumes
-    /// and unknown file systems, two saves may have the very same stamp.
+    /// editor can still set a whole-second date. Clamped dates also hide
+    /// changes, as can a newer attachment that sets an RTFD folder's date.
     func rulesOutEdit(with current: FileStamp, at url: URL) -> Bool {
-        guard current == stamp, !current.modificationTimeNanoseconds.isMultiple(of: 1_000_000_000) else { return false }
-        let volume = try? url.resourceValues(forKeys: [.volumeTypeNameKey])
-        return volume?.volumeTypeName?.lowercased() == "apfs"
+        let time = current.modificationTimeNanoseconds
+        guard current == stamp, time != .min, time != .max, !time.isMultiple(of: 1_000_000_000) else { return false }
+        let file = try? url.resourceValues(forKeys: [.volumeTypeNameKey, .isRegularFileKey])
+        return file?.isRegularFile == true && file?.volumeTypeName?.lowercased() == "apfs"
     }
 }
 

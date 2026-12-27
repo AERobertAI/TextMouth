@@ -104,7 +104,8 @@ A book whose text was that deep before, as an earlier TextMouth let it in, opens
 ## When the book's own file has changed
 <!-- id: book-text-file-changed; keys: book's file changed, read again at next open; src: TextMouth/Services/BookTextEditing.swift, TextMouth/Models/BookTextEditWording.swift -->
 
-When the book's own file has changed too, your edit isn't taken either, and is kept the same way; the book's text is read from that file again the next time the book opens.
+When the book's own file has changed too, TextMouth keeps your edit separately and reads the book from its own file the next time you open it.
+For a rich text document with attachments (.rtfd), this check includes the text even if a picture has a later date.
 
 ## Redo Text Extraction during an edit
 <!-- id: book-text-redo-extraction; keys: Done. 1 book whose edited text can't be used yet was skipped, Storage settings, skipped books; src: TextMouth/Services/BookTextEditing.swift, TextMouth/Models/BookTextEditWording.swift -->

@@ -12,8 +12,8 @@ Edited text (FR05): a text book's content.md, or a transcribed audiobook's, an e
 The user edits it in an editor of their own (Edit Text in Default Editor and Edit Text With…).
 - Owner: BookTextEditSessions.shared, one session for each book being edited.
   Its baseline is BookTextBaseline: the fingerprints of the source, a text book's own file or a transcribed audiobook's transcript.json, as BookTextEditSessions.sourceURL(of:) names it, and of content.md, taken when the edit began, or when TextMouth last took or rebuilt the text.
-  Edit Text and Edit Manifest skip reading an unchanged file only on APFS when the size and nanosecond date match and the date includes a fraction of a second (`FileFingerprint.rulesOutEdit(with:at:)`).
-  For a whole-second date or an unknown or coarser clock, they compare the bytes by digest, including the source when checking an edit to content.md.
+  Edit Text and Edit Manifest skip reading only a regular APFS file whose size and precise fractional date match (`FileFingerprint.rulesOutEdit(with:at:)`).
+  For whole seconds, clamped or uncertain dates and RTFD folders they compare digests, including the source when checking an edit to content.md.
   A session also holds the edit the last check refused, and a copy a rebuild under way kept.
   BookTextEditor.shared, on the main actor, starts sessions, for a text book or an audiobook whose package holds a transcript (looked for off the main thread), and for no book that is being read again in another encoding (LibraryViewModel.readingAgainRefusal(of:), asked again after its dialogs).
   It watches each content.md with the app's shared FileEventWatcher (see [The config.json mirror](preferences.md#the-configjson-mirror)), which checks 0.75 seconds after the last change, follows a file an editor's save replaces, and listens to no file only in the cloud, and says what happened.
