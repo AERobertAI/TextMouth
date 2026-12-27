@@ -557,15 +557,6 @@ enum ShortcutsSettingsWording {
         InterfaceText.line("common.valueColonValue", "\(label): \(value)")
     }
 
-    /// `text` ended as a sentence: with a full stop, unless it ends in a
-    /// question mark, a period, or an ellipsis already, as "Where Am I?"
-    /// does.
-    static func sentence(_ text: String) -> String {
-        guard let last = text.last, !"?.…。？！".contains(last) else { return text } // l10n: no (the marks that end a sentence already)
-        // Translators: Ends a sentence with its full stop. %@ is the sentence without it. Chinese and Japanese use their own full stop here.
-        return InterfaceText.line("common.valuePeriod", "\(text).")
-    }
-
     // MARK: The Recorder
 
     /// The label of the button adding a key.
@@ -648,7 +639,7 @@ enum ShortcutsSettingsWording {
     /// Command or Control."
     static func refused(_ refusal: ShortcutRefusal, for action: ShortcutAction) -> String {
         // Translators: Announced by VoiceOver when a key cannot become a keyboard shortcut. %1$@ is the key in words, %2$@ is the action's name, and %3$@ is the reason, which starts in lower case.
-        sentence(InterfaceText.line("shortcutsSettings.refused", "\(refusal.key.accessibleDisplayString) not recorded for \(action.fullTitle): \(refusal.reason)"))
+        SentenceWording.endingSentence(InterfaceText.line("shortcutsSettings.refused", "\(refusal.key.accessibleDisplayString) not recorded for \(action.fullTitle): \(refusal.reason)"))
     }
 
     // MARK: The Double-Press Time
@@ -754,11 +745,11 @@ enum ShortcutsSettingsWording {
             more.append(worksInSentence(scope))
         }
         if isEdited {
-            more.append(sentence(edited))
+            more.append(SentenceWording.endingSentence(edited))
         } else if !held.isEmpty {
             more.append(defaultsHeldElsewhere(held))
         }
-        return more.isEmpty ? label : SentenceWording.joined([sentence(label)] + more)
+        return more.isEmpty ? label : SentenceWording.joined([SentenceWording.endingSentence(label)] + more)
     }
 
     /// Whether a row says where `action` works, in `scope`: when the user
@@ -771,7 +762,7 @@ enum ShortcutsSettingsWording {
     /// The sentence saying where a shortcut works: "Works in reader windows."
     static func worksInSentence(_ scope: ShortcutScope) -> String {
         // Translators: Says where a keyboard shortcut works, in a row of the Shortcuts tab or an announcement. %@ names the windows, such as "every window", "Library windows", or "the audio editor".
-        sentence(InterfaceText.line("shortcutsSettings.worksInSentence", "Works in \(scope.inSentence)"))
+        SentenceWording.endingSentence(InterfaceText.line("shortcutsSettings.worksInSentence", "Works in \(scope.inSentence)"))
     }
 
     /// The Works in pop-up's label (FR12's branch E).
@@ -803,7 +794,7 @@ enum ShortcutsSettingsWording {
     /// to the one just recorded or moved.
     private static func takenFromSentence(_ previousOwners: [ShortcutAction]) -> String {
         // Translators: Announced by VoiceOver after a key was given to a keyboard shortcut action that another action had. %@ names the action or actions that lost the key, such as "Play / Pause and Where Am I?".
-        sentence(InterfaceText.line("shortcutsSettings.takenFromSentence", "Taken from \(CountWording.list(previousOwners.map(\.fullTitle)))"))
+        SentenceWording.endingSentence(InterfaceText.line("shortcutsSettings.takenFromSentence", "Taken from \(CountWording.list(previousOwners.map(\.fullTitle)))"))
     }
 
     /// What a row says, on screen and to VoiceOver, of the default keys its
@@ -812,7 +803,7 @@ enum ShortcutsSettingsWording {
     static func defaultsHeldElsewhere(_ held: [DefaultKeyHeldElsewhere]) -> String {
         SentenceWording.joined(held.map {
             // Translators: Said in the row of a keyboard shortcut action that has lost its default key to another action. %1$@ is the name of the action that now has the key, and %2$@ is the key in words, such as "Shift + Command + T".
-            sentence(InterfaceText.line("shortcutsSettings.defaultsHeldElsewhere", "\($0.holder.fullTitle) has its default, \($0.key.accessibleDisplayString)"))
+            SentenceWording.endingSentence(InterfaceText.line("shortcutsSettings.defaultsHeldElsewhere", "\($0.holder.fullTitle) has its default, \($0.key.accessibleDisplayString)"))
         })
     }
 
@@ -848,7 +839,7 @@ enum ShortcutsSettingsWording {
         nowWaitsBefore waitingAction: ShortcutAction? = nil
     ) -> String {
         // Translators: Announced by VoiceOver after a key became a keyboard shortcut. %1$@ is the key in words, such as "Shift + R" or "W twice", and %2$@ is the action's name.
-        var sentences = [sentence(InterfaceText.line("shortcutsSettings.sentences", "\(key.accessibleDisplayString), recorded for \(action.fullTitle)"))]
+        var sentences = [SentenceWording.endingSentence(InterfaceText.line("shortcutsSettings.sentences", "\(key.accessibleDisplayString), recorded for \(action.fullTitle)"))]
         if !previousOwners.isEmpty {
             sentences.append(takenFromSentence(previousOwners))
         }
@@ -873,7 +864,7 @@ enum ShortcutsSettingsWording {
     /// Library windows."
     static func resetAnnouncement(for action: ShortcutAction, keys: [KeyBinding], worksIn scope: ShortcutScope? = nil) -> String {
         // Translators: Announced by VoiceOver after a keyboard shortcut action was given its default keys again. %1$@ is the action's name and %2$@ is its keys in words, such as "Option + Shift + Command + B", or "No shortcut".
-        let reset = sentence(InterfaceText.line("shortcutsSettings.resetAnnouncement", "\(action.fullTitle) reset to default: \(KeyBinding.accessibleDisplayString(for: keys))"))
+        let reset = SentenceWording.endingSentence(InterfaceText.line("shortcutsSettings.resetAnnouncement", "\(action.fullTitle) reset to default: \(KeyBinding.accessibleDisplayString(for: keys))"))
         return scope.map { SentenceWording.joined([reset, worksInSentence($0)]) } ?? reset
     }
 }
