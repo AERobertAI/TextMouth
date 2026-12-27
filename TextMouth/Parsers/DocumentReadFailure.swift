@@ -11,9 +11,9 @@ package enum ReaderDocumentFormat: String, CaseIterable, Sendable {
     case rtf
     /// Rich text with attachments: a folder, not a file.
     case rtfd
-    /// Word 97-2003: a .doc, and a .dot, which textutil reads as a .doc.
+    /// Word 97-2003: a .doc, and a .dot, which is read as a .doc.
     case doc
-    /// OpenDocument text: an .odt, and an .ott, which textutil reads as an .odt.
+    /// OpenDocument text: an .odt, and an .ott, which is read as an .odt.
     case odt
     /// Word 2003 XML, whatever its file name.
     case wordml

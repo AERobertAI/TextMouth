@@ -26,8 +26,8 @@ package enum RTFSizeHeadings {
     private static let longestHeading = 120
 
     /// Counts the non-whitespace characters of `paragraphs` by font size and weight.
-    private static func census(of paragraphs: [RTFParagraph]) -> SizeCensus<Int> {
-        var result = SizeCensus<Int>()
+    private static func census(of paragraphs: [RTFParagraph]) -> SizeCensus {
+        var result = SizeCensus()
         for paragraph in paragraphs {
             for inline in paragraph.inlines {
                 guard case .text(let words, let bold, _, let size, _) = inline else { continue }
@@ -45,7 +45,7 @@ package enum RTFSizeHeadings {
 
         // First find the candidates: the larger sizes need all of them
         // before any level can be given.
-        var candidates: [(index: Int, census: SizeCensus<Int>)] = []
+        var candidates: [(index: Int, census: SizeCensus)] = []
         for (index, block) in blocks.enumerated() {
             guard case .paragraph(let paragraph) = block, !paragraph.isMargin, isHeadingLength(paragraph) else { continue }
             candidates.append((index, census(of: [paragraph])))

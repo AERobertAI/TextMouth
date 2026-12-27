@@ -5,15 +5,15 @@ import TextMouthBase
 
 /// Writes the HTML document of a Rich Text Format document that was read
 /// (FMT47), in the form `OwnDocumentReaders` describes, every text escaped,
-/// and, when pages are wanted, with the empty page-break spans
-/// `PageBreakMarkup` writes into textutil's.
+/// and, when pages are wanted, with empty page-break spans
+/// (`PageBreakMarkup`).
 package enum RTFHTMLWriter {
 
     /// The HTML document of `document`.
     /// - Parameter includesPages: whether page-break spans are written. They
     ///   are not written for a document with more breaks than
-    ///   `PageBreakMarkup.maximumPages` allows, nor, as for textutil's,
-    ///   for one that holds no letter or digit.
+    ///   `PageBreakMarkup.maximumPages` allows, nor for one that holds no
+    ///   letter or digit.
     /// - Parameter firstPageNumber: the number of the page that begins at
     ///   the start of the body: 1 for a document, whose pages are counted,
     ///   and the first slide's own number for a slide deck, whose pages are
