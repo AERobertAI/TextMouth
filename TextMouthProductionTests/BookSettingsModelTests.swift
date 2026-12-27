@@ -101,7 +101,10 @@ final class BookSettingsModelTests: XCTestCase {
     func testAVoiceSetInTheLibraryIsReadByTheReaderOpenedLater() throws {
         let voice = try OfflineRenderProbe.compactVoice()
         let shelf = try makeShelf()
-        let sheet = shelf.sheet()
+        // No voice is in use yet: this one is the default of some devices, and
+        // choosing the voice in use changes nothing.
+        let sheet = shelf.sheet(voiceLookup: VoiceLookup(askService: { $0 == .identifier(voice.identifier) ? voice : nil }))
+        XCTAssertEqual(sheet.voiceID, "")
         sheet.voiceID = voice.identifier
         XCTAssertEqual(shelf.row?.localVoiceID, voice.identifier)
         XCTAssertEqual(sheet.voiceID, voice.identifier)
