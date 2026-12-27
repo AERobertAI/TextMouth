@@ -4055,18 +4055,26 @@ signed_letters_end(const widechar *cells, int start, int at, int end) {
 	return ends_letter_sign(cells, next, end) ? stop : at;
 }
 
+/* Whether ⠤ at `cells[i]`, in the word that begins at `cells[start]`, is no hyphen or dash but the "com" that begins a word,
+   "comments" ⠤⠰⠞⠎. */
+static int
+is_com(const widechar *cells, int start, int i) {
+	return cells[i] == CELL_36 && (i == start || cells[i - 1] != CELL_36) && opens_word(cells, start, i);
+}
+
 /*
  * Writes the word `cells[start..end)` with the letters after a letter sign as TextMouth's own (`put_own_letters`) where a hyphen
  * or a dash and another word follow, since the sign's influence ends there (British 5.6.7; Rule II.12.a(4)):
  * liblouis took it on to the blank, and read "al-always" ⠰⠁⠇⠤⠁⠇⠺ as "al-alw" and "vitamin C--that" ⠰⠠⠉⠤⠤⠞ as "vitamin
- * C--t" (B338). After the letters of a word ⠰ is no such sign, but begins "-tion" ⠰⠝ and its like.
+ * C--t" (B338). After the letters of a word, or "com", ⠰ is no such sign, but begins "-tion" ⠰⠝ and its like.
  */
 static void
 end_letter_signs(const widechar *cells, int start, int end, int n, int has_letter_sign, cell_list *out) {
 	(void)n;
 	for (int i = start; i < end; i++) {
 		/* After an apostrophe ⠰ alone, "'n--n--not": before a capital of TextMouth's own, "s'I", liblouis would read "so'I". */
-		int may_begin = has_letter_sign && (i == start || is_leading_mark(cells[i - 1]) || (cells[i - 1] == CELL_3 && cells[i] == CELL_56));
+		int may_begin = has_letter_sign && (i == start || (is_leading_mark(cells[i - 1]) && !is_com(cells, start, i - 1)) ||
+				(cells[i - 1] == CELL_3 && cells[i] == CELL_56));
 		int stop = may_begin ? signed_letters_end(cells, start, i, end) : i;
 		if (stop > i) {
 			put_own_letters(cells, part_at(cells, i, end), stop, out);

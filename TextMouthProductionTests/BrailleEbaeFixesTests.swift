@@ -462,6 +462,8 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         // Letters drawn out have no sign of their own (Rule II.13.b), and TextMouth signs capitals after a hyphen. ⠰ begins "-tion" too.
         try assertUnchanged([
             ("WE-;L-L", "we-l-l"), ("SU-;U-*", "su-u-ch"), ("FR5-;N-*", "fren-n-ch"), (";,V-,X", "V-X"), (";,X--;Y", "X -- y"), ("M5;N--AT", "mention -- at"),
+            // The hyphen that begins a word is "com".
+            ("-;TS--& M", "comments -- and more"), ("8,-;T-B", "\"Comment-but"), (",,-;TATOR--,,&", "COMMENTATOR -- AND"), ("-;Y--N", "comity -- not"),
         ])
     }
 
