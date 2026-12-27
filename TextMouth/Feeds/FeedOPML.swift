@@ -14,9 +14,43 @@ package struct OPMLSubscription: Equatable, Sendable {
     package var feedURL: URL
     /// The feed's web site, when the outline names one.
     package var siteURL: URL?
+    /// A flat table keeps even a deeply nested document safe to release.
+    /// All subscriptions from one read share the finished table.
+    fileprivate struct Folder: Sendable {
+        let name: String
+        let parent: Int?
+    }
+    fileprivate var groups: [Folder] = []
+    fileprivate var folderIndex: Int?
+
     /// The named outlines around this subscription, outermost first.
-    /// These are names, never a path to open on disk (FMT38).
-    package var folders: [String] = []
+    /// Only the feed being imported needs its path expanded (FMT38).
+    package var folders: [String] {
+        var names: [String] = []
+        var index = folderIndex
+        while let current = index {
+            let folder = groups[current]
+            names.append(folder.name)
+            index = folder.parent
+        }
+        return names.reversed()
+    }
+
+    /// Make a single subscription, including one supplied without a file.
+    package init(title: String, feedURL: URL, siteURL: URL?, folders: [String] = []) {
+        self.title = title
+        self.feedURL = feedURL
+        self.siteURL = siteURL
+        for name in folders {
+            groups.append(Folder(name: name, parent: folderIndex))
+            folderIndex = groups.count - 1
+        }
+    }
+
+    /// Only this feed's own path matters when comparing two exports.
+    package static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.title == rhs.title && lhs.feedURL == rhs.feedURL && lhs.siteURL == rhs.siteURL && lhs.folders == rhs.folders
+    }
 }
 
 /// A subscription as TextMouth writes it into an OPML file (FR03): what
@@ -137,41 +171,52 @@ package enum FeedOPML {
     /// nesting on a stack, so an empty group makes no folder and siblings
     /// cannot inherit a group that has already ended.
     fileprivate struct Outlines {
-        private(set) var subscriptions: [OPMLSubscription] = []
+        private var pending: [OPMLSubscription] = []
         private var seen: Set<String> = []
-        private var folders: [String] = []
-        /// One entry per open outline, including feeds and ignored links.
-        private var openedFolder: [Bool] = []
+        private var groups: [OPMLSubscription.Folder] = []
+        private var folderIndex: Int?
+        /// The parent to restore on closing each outline, including
+        /// feeds and ignored links.
+        private var parents: [Int?] = []
+
+        /// Share the group names only once the table stops growing. A
+        /// copy at each feed would take quadratic space in a deep list.
+        var subscriptions: [OPMLSubscription] {
+            pending.map { entry in
+                var subscription = entry
+                if subscription.folderIndex != nil { subscription.groups = groups }
+                return subscription
+            }
+        }
 
         /// A feed's first occurrence wins, including its containing folders.
         /// Some writers mark a group as rss but give it no address. A
         /// link, an inclusion or an invalid address never names a folder.
         mutating func begin(_ attributes: [String: String]) {
+            parents.append(folderIndex)
             let fields = Dictionary(attributes.map { ($0.key.lowercased(), $0.value) }, uniquingKeysWith: { first, _ in first })
             let type = fields["type"]?.lowercased()
             if let address = fields["xmlurl"] {
-                openedFolder.append(false)
                 guard let url = FeedAddress.normalized(address),
                       seen.insert(FeedAddress.comparisonKey(url)).inserted else { return }
                 let site = fields["htmlurl"].flatMap { URL(string: $0.trimmingCharacters(in: .whitespacesAndNewlines)) }
-                subscriptions.append(OPMLSubscription(
+                var subscription = OPMLSubscription(
                     title: Self.name(fields["title"], fields["text"]) ?? url.host ?? url.absoluteString,
                     feedURL: url,
-                    siteURL: site.flatMap { FeedTransport.isWebAddress($0) ? $0 : nil },
-                    folders: folders
-                ))
+                    siteURL: site.flatMap { FeedTransport.isWebAddress($0) ? $0 : nil }
+                )
+                subscription.folderIndex = folderIndex
+                pending.append(subscription)
             } else if fields["url"] == nil, type != "link", type != "include",
                       let name = Self.name(fields["text"], fields["title"]) {
-                openedFolder.append(true)
-                folders.append(name)
-            } else {
-                openedFolder.append(false)
+                groups.append(.init(name: name, parent: folderIndex))
+                folderIndex = groups.count - 1
             }
         }
 
         /// Leave exactly the outline whose closing tag we reached.
         mutating func end() {
-            if openedFolder.popLast() == true { _ = folders.popLast() }
+            folderIndex = parents.popLast() ?? nil
         }
 
         /// The first nonblank spelling. A folder's name is its outline

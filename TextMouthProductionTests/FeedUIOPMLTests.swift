@@ -68,6 +68,32 @@ final class FeedUIOPMLTests: XCTestCase {
         ])
     }
 
+    /// A feed at each of 5,000 depths once retained 12,502,500 group
+    /// names. Keep the full path available, and close every group before
+    /// the following subscription at the root. Exercise the repair reader.
+    func testAFeedAtEveryDepthKeepsItsAncestorsWithoutCopyingTheTree() throws {
+        try TestMachine.skipUnlessGitHubRunner("Releasing a deep XML tree recursively could exhaust the stack")
+        let depth = 5_000
+        let nested = (1...depth).map { number in
+            "<outline text='Group \(number)'><outline xmlUrl='https://example.org/\(number)'/>"
+        }.joined()
+        let input = """
+        <opml><head><title>Print & audio</title></head><body>
+        \(nested)\(String(repeating: "</outline>", count: depth))
+        <outline xmlUrl='https://example.org/sibling'/></body></opml>
+        """
+        let subscriptions = try FeedOPML.subscriptions(in: Data(input.utf8))
+        XCTAssertEqual(subscriptions.count, depth + 1)
+        XCTAssertEqual(subscriptions.first?.folders, ["Group 1"])
+        let deepest = try XCTUnwrap(subscriptions.dropLast().last)
+        XCTAssertEqual(deepest.folders.count, depth)
+        XCTAssertEqual(deepest.folders.last, "Group \(depth)")
+        XCTAssertEqual(subscriptions.last?.folders, [])
+        let names = FeedFolderNaming.names(for: deepest.title, groups: deepest.folders, in: "")
+        XCTAssertEqual(names.groups.count, BookFolder.maxDepth - 1)
+        XCTAssertTrue(names.groups.last?.hasPrefix("Group 3 – Group 4") == true)
+    }
+
     /// A bare ampersand sends the document through the repair reader.
     /// Both readers must close every group at the right sibling.
     func testRepairedOPMLKeepsTheSameGroupingAsWellFormedXML() throws {
