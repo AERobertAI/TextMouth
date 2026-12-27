@@ -347,27 +347,19 @@ struct ReaderLocationHeader: View {
         let _ = ViewBodyCounter.record("ReaderLocationHeader")
         VStack(alignment: .leading, spacing: 4) {
             if viewModel.content != nil {
-                Text(viewModel.book.title)
-                    .font(.title2)
-                    .fontWeight(.bold)
-                    .accessibilityAddTraits(.isHeader)
+                Text(viewModel.book.title).sectionHeading(.title2, weight: .bold)
 
                 // A book read from the reading list says where it stands in
                 // the list, as plain text VoiceOver reads after the title
                 // (FR09); the window's title says "Reading List" too.
                 if let place = viewModel.readingListPlace {
-                    Text(ReadingListReaderWording.place(place))
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text(ReadingListReaderWording.place(place)).secondaryCaption()
                 }
 
                 // A book read from its saved text says that its file isn't
                 // here, for as long as it isn't (FR115).
                 if let note = viewModel.savedTextNote {
-                    Text(note)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Text(note).secondaryCaption(wraps: true)
                 }
 
                 let position = viewModel.displayHeadingPosition
@@ -382,9 +374,7 @@ struct ReaderLocationHeader: View {
 
                 // Empty for a book without headings.
                 if !position.label.isEmpty {
-                    Text(position.label)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text(position.label).secondaryCaption()
                 }
             }
         }
@@ -1142,8 +1132,7 @@ struct BookVoicePickerView: View {
             Text(BookSettingsWording.heading(
                 isAudioBook: viewModel.isAudioBook, isForThisBook: viewModel.playbackOwner == nil
             ))
-            .font(.headline)
-            .accessibilityAddTraits(.isHeader)
+            .sectionHeading()
 
             Form {
                 if !viewModel.playbackLayers.isEmpty {
