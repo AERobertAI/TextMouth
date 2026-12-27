@@ -318,6 +318,12 @@ class GateRulesTests(RunnerTestCase):
             self.assertEqual(ok, passes, out)
             self.assertIn(said, out)
         self.assertNotIn("FAILED", runner.check_alert_sounds("", True, log, 0, 1, query=lambda **kw: ([(t_inside, 10639)], 0.1))[0])
+        # Just before such a test it may be that test's as well: the two logs' clocks differ by a fraction of a second.
+        for early, passes in [(0.4, True), (0.8, False)]:
+            sound = runner.alert_sounds._timestamp("2026-12-26 15:00:00.500") - early
+            out, ok = runner.check_alert_sounds("PASSED\n", True, log, t_inside - 2, t_inside + 2,
+                                                query=lambda **kw: ([(sound, 10639)], 0.12))
+            self.assertEqual(ok, passes, out)
         log.write_text(text, encoding="utf-8")
 
         # 5. Unreadable log is noted in the summary without changing the verdict.

@@ -522,7 +522,7 @@ def enforce_no_warnings(request, output, passed, log):
 def check_alert_sounds(output, passed, log, started_wall, ended_wall, *, query=None):
     """Checks `systemsoundserverd`'s log once for alert sounds from the test host (TL105). Any sound names its test(s)
     in the summary and fails the run, unless a test that runs on GitHub's Macs only may have made it, being under way then or a
-    moment before; an unreadable log is noted without changing `passed`. The run's log says when each sound came."""
+    moment before or after; an unreadable log is noted without changing `passed`. The run's log says when each sound came."""
     if not log.exists():
         return output, passed
     text = log.read_text(encoding="utf-8", errors="replace")
@@ -544,7 +544,8 @@ def check_alert_sounds(output, passed, log, started_wall, ended_wall, *, query=N
     if not hits:
         return output, passed
     here = alert_sounds.github_only_tests(text)
-    faults = [when for when in hits if not here.intersection(alert_sounds.tests_before(text, when))]
+    early = alert_sounds.EARLY_SECONDS
+    faults = [when for when in hits if not here.intersection(alert_sounds.tests_before(text, when, early=early))]
     if meant := len(hits) - len(faults):
         output += f"\nAlert sounds: {meant} in tests that run on GitHub's Macs only, where they are meant\n"
     if not faults:
