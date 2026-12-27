@@ -3,26 +3,6 @@ import Combine
 import os
 import TextMouthBase
 
-/// Whether a render succeeded, kept by the render's completion for the
-/// render coordinator, which waits for that completion before it reports.
-/// `@unchecked Sendable`: the value is read and changed only under `lock`.
-private final class RenderResultBox: @unchecked Sendable {
-    private let lock = NSLock()
-    private var storedValue = false
-
-    var value: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return storedValue
-    }
-
-    func store(_ value: Bool) {
-        lock.lock()
-        storedValue = value
-        lock.unlock()
-    }
-}
-
 /// Chooses a concrete recovery path for a paused TTS session. Keeping the
 /// decision independent from AVFoundation makes every desynchronized backend
 /// state testable, including the state seen in logs where TextMouth was paused
@@ -524,17 +504,19 @@ final class SpeechRenderCoordinator: Sendable {
             }
 
             let finished = DispatchSemaphore(value: 0)
-            let result = RenderResultBox()
+            // Each render has its own result. Publish it before waking
+            // the coordinator and read it on the main queue as before.
+            let result = OSAllocatedUnfairLock(initialState: false)
             DispatchQueue.main.async {
                 start { succeeded in
-                    result.store(succeeded)
+                    result.withLock { $0 = succeeded }
                     finished.signal()
                 }
             }
             finished.wait()
 
             DispatchQueue.main.async {
-                completion(shouldStart() && result.value)
+                completion(shouldStart() && result.withLock { $0 })
             }
         }
     }

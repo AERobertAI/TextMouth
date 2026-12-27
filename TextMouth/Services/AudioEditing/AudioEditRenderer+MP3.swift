@@ -152,7 +152,7 @@ extension AudioEditRenderer {
             )
             return CMSampleBufferCopyPCMDataIntoAudioBufferList(sample, at: 0, frameCount: Int32(frames), into: &list)
         }
-        guard status == noErr else { throw AudioEditError.renderFailed("\(NSOSStatusErrorDomain) \(status)") }
+        try AudioEditError.check(status)
         return count
     }
 

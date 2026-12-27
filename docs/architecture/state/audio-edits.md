@@ -51,6 +51,8 @@ From the list to sound: previewing, saving, and exporting edited audio.
   AudioEditTimeline is the edited audio laid out in whole sample frames at the rate of the audio the edits start from, so every edit lands on the same sample however often it is applied; it applies the edits that only rearrange sound itself, and its chapter markers follow the sound.
   A filter's or a gain change's stretch goes through an AudioEditProcessing.
   AudioFilterProcessor renders the stretch to float PCM, runs its chain on the engine chosen when the session or the save began (AudioFilterEngine: TextMouth's own filters through AudioFilterRunner, or the installed ffmpeg as a child process).
+  An installed ffmpeg, for a filter or for MP3, runs under `WatchedProcess`: the stretch's length plus a minute, and a limit on memory that grows with a filter's input.
+  Only the encoder is also stopped when its output no longer grows, since a filter may read everything before it writes.
   It keeps the result in this Mac's Audio Edits folder (AudioEditScratch) under a digest of everything that decides it, so undo, redo, and a later render read it back.
   Whatever writes there makes the book's folder again first (AudioEditScratch.make), since a save removes it while an editor edits on, and macOS may empty the Caches folder.
   A stretch of the edited audio whose file macOS removed is made again when next needed (AudioEditSession.restorePurgedStretches, before an edit, a preview, a stretch copied or cut, and an export).

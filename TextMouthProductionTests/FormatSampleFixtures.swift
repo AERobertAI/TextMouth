@@ -3,6 +3,43 @@ import ZIPFoundation
 @testable import TextMouth
 @testable import TextMouthParsers
 
+/// Prepare and inspect a sample's text cache through the app's extraction
+/// paths, including the diagnostic for a generation that failed.
+extension MarkdownCacheService {
+    /// Generate the cache when the test needs only its success.
+    @discardableResult
+    static func generateCache(for book: Book) -> Bool {
+        generateCacheContent(for: book) != nil
+    }
+
+    /// Read the Markdown a generation would write without replacing a cache.
+    static func extractedMarkdown(for book: Book, includesPages: Bool) throws -> String? {
+        try extractedText(for: book, includesPages: includesPages)?.markdown
+    }
+
+    /// Generate a cache and advance the row's version on success.
+    @discardableResult
+    static func generateCacheAndStampVersion(for book: inout Book) -> Bool {
+        generateCacheAnalyzeAndStamp(for: &book) != nil
+    }
+
+    /// Return the generated index, treating a failed extraction as no cache.
+    static func generateCacheAnalyzeAndStamp(for book: inout Book) -> BookContentIndex? {
+        do {
+            return try generateReportedCacheAnalyzeAndStamp(for: &book)?.content.contentIndex
+        } catch {
+            logGenerationFailure(error, for: book)
+            return nil
+        }
+    }
+
+    /// Remove a fixture's cache to exercise the next rebuild.
+    static func deleteCache(for book: Book) {
+        guard !book.tmbDirectoryName.isEmpty else { return }
+        try? FileManager.default.removeItem(at: cacheURL(for: book))
+    }
+}
+
 /// What the format samples' tests do through the app: import a sample's
 /// copy as Open Book does, and read what the reader shows of it. The
 /// samples, and the copies a test imports, are FormatSampleFiles.swift's.

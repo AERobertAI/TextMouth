@@ -2,8 +2,8 @@ import XCTest
 @testable import TextMouth
 
 /// The statistics pass in a cloud library (FR02): a book whose source, text
-/// cache, record, or audio tracks are in the cloud is left as it is and
-/// counted in the pass's one `MAINTENANCE_SKIPPED_IN_CLOUD` line, a read
+/// cache, record, or audio tracks are in the cloud is left as it is. Only
+/// known work counts in the pass's `MAINTENANCE_SKIPPED_IN_CLOUD` line. A read
 /// refused for a dataless file writes nothing, and nothing read from a file
 /// that went to the cloud meanwhile is committed.
 final class CloudMaintenanceStatisticsTests: CloudMaintenanceTestCase {
@@ -26,6 +26,29 @@ final class CloudMaintenanceStatisticsTests: CloudMaintenanceTestCase {
         XCTAssertNil(contents(of: MarkdownCacheService.cacheURL(for: inCloud)))
         XCTAssertNil(contents(of: TextMouthPaths.bookInfoPath(in: inCloud.tmbDirectory)))
         XCTAssertEqual(logLineCount(skipLine(.statistics, count: 1)), skipLinesBefore + 1)
+    }
+
+    /// A single long word suggests an old count even in a current book.
+    /// Only a real gap in the same row should make a cloud skip count.
+    @MainActor
+    func testACloudBookWithFewWordsCountsOnlyWhenItNeedsAnalysis() async throws {
+        var book = try commitCache(of: makePackagedBook(text: String(repeating: "a", count: 80)))
+        XCTAssertTrue(LibraryViewModel.mayHoldOldWordCount(book))
+        XCTAssertFalse(LibraryViewModel.needsContentAnalysis(book))
+        cloud.markDataless(book.bookFileURL)
+        let line = skipLine(.statistics, count: 1)
+        let before = logLineCount(line)
+
+        let complete = makeModel(with: [book])
+        await runStatisticsPass(of: complete)
+        XCTAssertEqual(complete.bookByID(book.id), book)
+        XCTAssertEqual(logLineCount(line), before)
+
+        book.contentIndexVersion = nil
+        let incomplete = makeModel(with: [book])
+        await runStatisticsPass(of: incomplete)
+        XCTAssertEqual(incomplete.bookByID(book.id), book)
+        XCTAssertEqual(logLineCount(line), before + 1)
     }
 
     /// An audiobook kept as a folder of tracks, one of them dataless, is

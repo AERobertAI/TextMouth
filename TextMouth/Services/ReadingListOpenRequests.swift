@@ -14,6 +14,9 @@ import Foundation
 /// and the open brings it forward (`ReaderRequestStore.requestsMade`). It
 /// waits in `ReadingListOpenRequests`, a `ReaderRequestStore`.
 struct ReadingListOpenRequest: ReaderRequest {
+    /// The app's store for this request alone.
+    @MainActor static let sharedStore = ReadingListOpenRequests()
+
     /// The book to read from the reading list.
     let bookID: UUID
     /// When the request was made.
@@ -29,17 +32,7 @@ struct ReadingListOpenRequest: ReaderRequest {
 /// the reader is made, an autoplay request once the book has loaded.
 typealias ReadingListOpenRequests = ReaderRequestStore<ReadingListOpenRequest>
 
-/// The store readers and Library windows use unless a test gives a reader
-/// its own, made on the main actor at its first use.
-@MainActor private let sharedReadingListOpenRequests = ReadingListOpenRequests()
-
 extension ReaderRequestStore where Request == ReadingListOpenRequest {
-    /// The store readers and Library windows use unless a test gives a
-    /// reader its own.
-    static var shared: ReadingListOpenRequests {
-        sharedReadingListOpenRequests
-    }
-
     /// Ask that `bookID` be read from the reading list, replacing any
     /// request already waiting for that book, and tell `requestsMade`.
     ///

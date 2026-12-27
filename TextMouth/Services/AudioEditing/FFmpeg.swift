@@ -1,5 +1,4 @@
 import Foundation
-import os
 import TextMouthBase
 import TextMouthExport
 import TextMouthParsers
@@ -35,22 +34,10 @@ struct FFmpeg: Equatable, Sendable {
         in locations: [String] = standardLocations,
         environment: [String: String] = ProcessInfo.processInfo.environment
     ) -> FFmpeg? {
-        locateProgram(named: "ffmpeg", in: locations, environment: environment).map(FFmpeg.init(executable:))
-    }
-
-    /// The first executable file (not a folder) named `name` at one of
-    /// `locations`, then in each folder of the PATH in `environment`; nil
-    /// when there is none. On iOS always nil: an app there may start no
-    /// child process, even in the Simulator, which sees the Mac's own files.
-    private static func locateProgram(named name: String, in locations: [String], environment: [String: String]) -> URL? {
         #if os(macOS)
-        let path = (environment["PATH"] ?? "").split(separator: ":").map { "\($0)/\(name)" }
-        for candidate in locations + path where FileManager.default.isExecutableFile(atPath: candidate) {
-            var isFolder: ObjCBool = false
-            guard FileManager.default.fileExists(atPath: candidate, isDirectory: &isFolder), !isFolder.boolValue else { continue }
-            return URL(fileURLWithPath: candidate)
-        }
-        return nil
+        let path = (environment["PATH"] ?? "").split(separator: ":").map { "\($0)/ffmpeg" }
+        guard let file = (locations + path).first(where: WatchedProcess.canExecute) else { return nil }
+        return FFmpeg(executable: URL(fileURLWithPath: file, isDirectory: false))
         #else
         return nil
         #endif
@@ -65,7 +52,11 @@ struct FFmpeg: Equatable, Sendable {
     /// Runs `chain`, in ffmpeg's own syntax and with every filter it has, on
     /// `input`, writing 32-bit float PCM in a CAF file at `output` at
     /// `sampleRate` in `channels` channels, whatever the filters did to them.
-    func filter(_ input: URL, chain: String, to output: URL, sampleRate: Double, channels: Int) async throws {
+    /// Tests can advance the watchdog's clock without waiting a minute.
+    func filter(
+        _ input: URL, duration: TimeInterval, chain: String, to output: URL, sampleRate: Double, channels: Int,
+        uptime: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+    ) async throws {
         try await run(Self.quietOptions + [
             "-i", input.path,
             "-af", chain,
@@ -74,7 +65,7 @@ struct FFmpeg: Equatable, Sendable {
             "-c:a", "pcm_f32le",
             "-f", "caf",
             output.path,
-        ])
+        ], watching: output, duration: duration, filterBytes: FileStamp(of: input)?.byteCount ?? 0, uptime: uptime)
     }
 
     /// The constant bit rates, in kilobits a second, an MP3 can have; LAME
@@ -98,6 +89,7 @@ struct FFmpeg: Equatable, Sendable {
     /// ID3 chapter frames, read by ffmpeg from a metadata file in `scratch`.
     func encodeMP3(
         _ input: URL,
+        duration: TimeInterval,
         to output: URL,
         bitRate: Int,
         sampleRate: Double,
@@ -147,7 +139,7 @@ struct FFmpeg: Equatable, Sendable {
         // Names that ID3 has no frame for become its TXXX frames.
         arguments += AudiobookTags.customTags(for: metadata.details).flatMap { ["-metadata", "\($0.name)=\($0.value)"] }
         arguments += ["-f", "mp3", output.path]
-        try await run(arguments)
+        try await run(arguments, watching: output, duration: duration)
     }
 
     /// `chapters` as ffmpeg's metadata file holds them: a header, then one
@@ -199,48 +191,41 @@ struct FFmpeg: Equatable, Sendable {
 
     // MARK: Running
 
+    /// Allow a real-time pass plus a minute for setup. An MP3 grows as
+    /// ffmpeg encodes it. A filter such as areverse can hold every sample
+    /// before writing its first one, so only the overall deadline measures
+    /// elapsed time for filters. Allow room above the encoder's budget for
+    /// the entire 32-bit float CAF (`filterBytes`) at double precision.
+    static func limits(duration: TimeInterval, filterBytes: Int64?) -> WatchedProcess.Limits {
+        let bytes = filterBytes ?? 0
+        return WatchedProcess.Limits(
+            maximumSeconds: 60 + duration,
+            maximumResidentBytes: Int64(1 << 30).clampedPlus(bytes).clampedPlus(bytes),
+            maximumStalledSeconds: filterBytes == nil ? 60 : .infinity
+        )
+    }
+
     /// Runs ffmpeg with `arguments` and waits for it to end, off the main
-    /// thread.
+    /// thread. Only a nil `filterBytes` selects the MP3 limits, so a missing
+    /// filter input still gets ffmpeg's own diagnostic.
     /// - Throws: `AudioFilterError.ffmpegMissing` when it can't be started,
-    ///   `.ffmpegFailed` with its own words when it ends in failure, or
+    ///   `.ffmpegFailed` with its own words or the watchdog's reason, or
     ///   `CancellationError` when the task is cancelled, which stops it.
-    func run(_ arguments: [String]) async throws {
+    func run(
+        _ arguments: [String], watching output: URL, duration: TimeInterval, filterBytes: Int64? = nil,
+        uptime: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+    ) async throws {
         #if os(macOS)
-        let executable = self.executable
-        let running = OSAllocatedUnfairLock<Int32?>(initialState: nil)
-        let outcome: (status: Int32, errors: Data) = try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
-                DispatchQueue.global(qos: .userInitiated).async {
-                    let process = Process()
-                    process.executableURL = executable
-                    process.arguments = arguments
-                    let errors = Pipe()
-                    process.standardError = errors
-                    process.standardOutput = FileHandle.nullDevice
-                    process.standardInput = FileHandle.nullDevice
-                    do {
-                        try process.run()
-                    } catch {
-                        continuation.resume(throwing: AudioFilterError.ffmpegMissing)
-                        return
-                    }
-                    running.withLock { $0 = process.processIdentifier }
-                    // Read until ffmpeg closes standard error as it exits, so
-                    // a full pipe never stalls it.
-                    let data = errors.fileHandleForReading.readDataToEndOfFile()
-                    process.waitUntilExit()
-                    running.withLock { $0 = nil }
-                    continuation.resume(returning: (process.terminationStatus, data))
-                }
-            }
-        } onCancel: {
-            if let pid = running.withLock({ $0 }) {
-                kill(pid, SIGTERM)
-            }
-        }
-        try Task.checkCancellation()
-        guard outcome.status == 0 else {
-            throw AudioFilterError.ffmpegFailed(Self.describe(String(decoding: outcome.errors, as: UTF8.self), status: outcome.status))
+        let (outcome, errors) = try await WatchedProcess.runWatched(
+            executable, arguments: arguments, watching: output, launch: .installed,
+            limits: Self.limits(duration: duration, filterBytes: filterBytes), uptime: uptime
+        )
+        switch outcome {
+        case .couldNotStart: throw AudioFilterError.ffmpegMissing
+        case .killed(let reason): throw AudioFilterError.ffmpegFailed(reason.clause + ".")
+        case .exited(status: 0): return
+        case .exited(let status):
+            throw AudioFilterError.ffmpegFailed(Self.describe(String(decoding: errors, as: UTF8.self), status: status))
         }
         #else
         // iOS cannot start a child process, and `FFmpeg.locate` returns nil

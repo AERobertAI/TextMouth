@@ -22,6 +22,16 @@ final class AudioEditRenderingTests: XCTestCase {
     /// Frames a second of the audio.
     static let rate = 8_000.0
 
+    /// A failed copy keeps the signed code for the log. A call missing its
+    /// output may report zero and must still be describable as a failure.
+    func testCoreMediaStatusKeepsTheDomainAndCode() {
+        XCTAssertNoThrow(try AudioEditError.check(noErr))
+        XCTAssertThrowsError(try AudioEditError.check(-50)) { error in
+            XCTAssertEqual(error as? AudioEditError, .renderFailed("\(NSOSStatusErrorDomain) -50"))
+        }
+        XCTAssertEqual(AudioEditError.osStatus(noErr), .renderFailed("\(NSOSStatusErrorDomain) 0"))
+    }
+
     // MARK: - Sample-Exact Edits
 
     /// The edits the exactness tests make, in order, on 30 seconds of book

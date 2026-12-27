@@ -1,4 +1,5 @@
 import AVFoundation
+import os
 import XCTest
 @testable import TextMouth
 
@@ -231,6 +232,9 @@ final class AudioFilterTests: XCTestCase {
             FFmpeg(executable: onPath)
         )
         XCTAssertEqual(FFmpeg.locate(in: [onPath.path], environment: [:]), FFmpeg(executable: onPath))
+        let link = folder.appendingPathComponent("linked")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: onPath)
+        XCTAssertEqual(FFmpeg.locate(in: [folder.path, link.path], environment: [:]), FFmpeg(executable: link))
         XCTAssertNil(FFmpeg.locate(in: [notExecutable.path], environment: ["PATH": "/nowhere"]))
         XCTAssertEqual(FFmpeg.standardLocations, ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/opt/local/bin/ffmpeg"])
     }
@@ -272,13 +276,14 @@ final class AudioFilterTests: XCTestCase {
     func testFFmpegsRefusalIsReportedInItsOwnWords() async throws {
         let folder = try AudioTestFixtures.makeTemporaryDirectory()
         addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let output = folder.appendingPathComponent("refused.caf")
         let stub = try writeStub(in: folder, body: """
             echo "[AVFilterGraph @ 0x600003b0c000] No such filter: 'warble'" >&2
             echo "Error initializing complex filters." >&2
             exit 1
             """)
         do {
-            try await FFmpeg(executable: stub).run(["-i", "x"])
+            try await FFmpeg(executable: stub).run(["-i", "x"], watching: output, duration: 1)
             XCTFail("a failing ffmpeg succeeded")
         } catch {
             XCTAssertEqual(error as? AudioFilterError, .ffmpegFailed("No such filter: 'warble' Error initializing complex filters."))
@@ -288,12 +293,73 @@ final class AudioFilterTests: XCTestCase {
             )
         }
         do {
-            try await FFmpeg(executable: folder.appendingPathComponent("missing")).run([])
+            try await FFmpeg(executable: folder.appendingPathComponent("missing")).run([], watching: output, duration: 1)
             XCTFail("a missing ffmpeg ran")
         } catch {
             XCTAssertEqual(error as? AudioFilterError, .ffmpegMissing)
         }
         XCTAssertEqual(FFmpeg.describe("", status: 3), "it ended with code 3.")
+    }
+
+    /// An executable bit alone does not make a program. A shell would run
+    /// the plain text or report its own error for the missing interpreter.
+    func testFFmpegThatCannotStartIsNotRunAsShellText() async throws {
+        let folder = try AudioTestFixtures.makeTemporaryDirectory()
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let output = folder.appendingPathComponent("filtered.caf")
+        for header in ["", "#!/nonexistent/textmouth-test-interpreter\n"] {
+            let stub = try writeStub(in: folder, header: header, body: "exit 0")
+            let tool = try XCTUnwrap(FFmpeg.locate(in: [stub.path], environment: [:]))
+            do {
+                try await tool.run([], watching: output, duration: 1)
+                XCTFail("A file the system cannot launch ran")
+            } catch {
+                XCTAssertEqual(error as? AudioFilterError, .ffmpegMissing)
+            }
+        }
+    }
+
+    /// Reversing an hour of stereo can keep all the samples and write
+    /// nothing for over a minute. An MP3 is still expected to grow.
+    func testFFmpegCanBufferAWholeStretchBeforeWriting() async throws {
+        let bytes: Int64 = 3_600 * 48_000 * 2 * 4
+        let limits = FFmpeg.limits(duration: 3_600, filterBytes: bytes)
+        XCTAssertGreaterThan(limits.maximumResidentBytes, 2 * bytes)
+        XCTAssertEqual(FFmpeg.limits(duration: 1, filterBytes: .max).maximumResidentBytes, .max)
+        let mp3 = FFmpeg.limits(duration: 3_600, filterBytes: nil)
+        XCTAssertEqual(mp3.maximumResidentBytes, 1 << 30)
+        XCTAssertEqual(mp3.maximumStalledSeconds, 60)
+
+        try await runQuietFilter(duration: 3_600)
+    }
+
+    /// The chain still has a deadline, and the listener hears which limit
+    /// stopped it, with the length of the stretch included.
+    func testFFmpegReportsTheFilterDeadlineToTheListener() async throws {
+        do {
+            try await runQuietFilter(duration: 2)
+            XCTFail("An overdue chain succeeded")
+        } catch {
+            XCTAssertEqual(error.localizedDescription, "ffmpeg couldn't run the filters: it ran longer than 62 seconds.")
+        }
+    }
+
+    /// The stub sleeps through several polls. The first poll crosses a
+    /// minute of silence and the two-second stretch's 62-second deadline.
+    private func runQuietFilter(duration: TimeInterval) async throws {
+        let folder = try AudioTestFixtures.makeTemporaryDirectory()
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let stub = try writeStub(in: folder, body: "exec /bin/sleep 2")
+        // A zero-byte input still selects the filter limits.
+        let input = folder.appendingPathComponent("in.caf")
+        try Data().write(to: input)
+        let clock = OSAllocatedUnfairLock(initialState: 0.0)
+        try await FFmpeg(executable: stub).filter(
+            input, duration: duration, chain: "areverse",
+            to: folder.appendingPathComponent("out.caf"), sampleRate: 48_000, channels: 2,
+            uptime: { clock.withLock { $0 += 63; return $0 } }
+        )
+        XCTAssertGreaterThan(clock.withLock { $0 }, 63, "The watchdog must have polled the silent child")
     }
 
     /// The setting chooses the engine: an installed ffmpeg while it is on,
@@ -332,11 +398,13 @@ final class AudioFilterTests: XCTestCase {
         let folder = try AudioTestFixtures.makeTemporaryDirectory()
         addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
         let input = folder.appendingPathComponent("speech.caf")
-        try AudioTestFixtures.writeTones([
+        let speech: [AudioTestFixtures.Tone] = [
             .silence(0.6), .init(seconds: 1.2, frequency: 300, amplitude: 0.3), .silence(1.8),
             .init(seconds: 1, frequency: 50, amplitude: 0.3), .init(seconds: 1, frequency: 3_000, amplitude: 0.2),
             .silence(0.3), .init(seconds: 1.4, frequency: 300, amplitude: 0.6), .silence(0.9),
-        ], to: input, sampleRate: Self.rate)
+        ]
+        try AudioTestFixtures.writeTones(speech, to: input, sampleRate: Self.rate)
+        let speechDuration = speech.reduce(0) { $0 + $1.seconds }
         let steady = folder.appendingPathComponent("steady.caf")
         try AudioTestFixtures.writeTones([.init(seconds: 10, frequency: 300, amplitude: 0.1)], to: steady, sampleRate: Self.rate)
         let presets = await MainActor.run { AudioFilterPresetLibrary.standard }
@@ -346,7 +414,10 @@ final class AudioFilterTests: XCTestCase {
             let ours = folder.appendingPathComponent("ours.caf")
             let theirs = folder.appendingPathComponent("theirs.caf")
             try AudioFilterRunner.run(try AudioFilterChain.parse(preset.chain).builtInFilters(), input: source, output: ours, scratch: folder)
-            try await ffmpeg.filter(source, chain: preset.chain, to: theirs, sampleRate: Self.rate, channels: 1)
+            try await ffmpeg.filter(
+                source, duration: source == steady ? 10 : speechDuration, chain: preset.chain,
+                to: theirs, sampleRate: Self.rate, channels: 1
+            )
 
             let ourSamples = try AudioTestFixtures.floatSamples(of: ours)
             let theirSamples = try AudioTestFixtures.floatSamples(of: theirs)
@@ -407,11 +478,11 @@ final class AudioFilterTests: XCTestCase {
         return (AudioEditComposition.Sources(base: loaded, package: folder, scratch: folder), folder)
     }
 
-    /// An executable shell script named ffmpeg in `folder`, running `body`.
-    private func writeStub(in folder: URL, body: String) throws -> URL {
+    /// An executable file named ffmpeg. Use the shell unless testing a bad header.
+    private func writeStub(in folder: URL, header: String = "#!/bin/sh\n", body: String) throws -> URL {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let stub = folder.appendingPathComponent("ffmpeg")
-        try Data("#!/bin/sh\n\(body)\n".utf8).write(to: stub)
+        try Data("\(header)\(body)\n".utf8).write(to: stub)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: stub.path)
         return stub
     }
