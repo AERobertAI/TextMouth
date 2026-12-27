@@ -12,13 +12,13 @@ import TextMouthParsers
 /// An older TextMouth drops the key: a chosen encoding then reads as a guess
 /// of the same encoding, which reads the file alike unless the choice
 /// overruled what the bytes say of themselves (valid UTF-8, a byte-order
-/// mark, or an HTML declaration), and Book Information says "guessed".
+/// mark, or an HTML declaration), and Book Settings says "guessed".
 enum TextEncodingSource: String, Codable, Equatable, Sendable {
-    /// The listener chose `textEncoding` in Book Information. The file is
+    /// The listener chose `textEncoding` in Book Settings. The file is
     /// read in it, whatever its bytes say of themselves
     /// (`TextFileDecoder.EncodingPolicy.chosen(_:)`).
     case chosen = "chosen"
-    /// The listener chose Automatic in Book Information, which read the file
+    /// The listener chose Automatic in Book Settings, which read the file
     /// again as an import does: `textEncoding` is that reading's guess, or
     /// nil when it made none (the bytes named their encoding, or
     /// Windows-1252 read them well). Either stands as it is: a nil here is

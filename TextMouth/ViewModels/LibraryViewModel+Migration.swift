@@ -715,7 +715,7 @@ extension LibraryViewModel {
     }
 
     /// Bring every book's row and text up to date. Before anything else, on
-    /// the calling thread, each re-read from Book Information that a stop
+    /// the calling thread, each re-read from Book Settings that a stop
     /// left half-way has its book put back as it was, unless its record
     /// already holds the new reading (`settleStoppedRereads(access:)`,
     /// `RereadJournal`), and each conversion of audio that a stop left with a

@@ -100,7 +100,7 @@ enum TranscriptTextBuilder {
         }
     }
 
-    /// Book Information needs just one readable sentence that the book plays.
+    /// Book Settings needs just one readable sentence that the book plays.
     /// Stop there instead of placing and sorting the whole transcript again.
     static func containsMappedSentence(
         of transcript: Transcript, over audio: BookContentIndex, bookFileName: String,

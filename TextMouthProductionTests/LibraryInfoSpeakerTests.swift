@@ -381,7 +381,7 @@ final class LibraryInfoSpeakerTests: XCTestCase {
         XCTAssertNil(selected([]))
     }
 
-    /// Command-I opens Book Info for a book's row and Feed Info for a
+    /// Command-I opens Book Settings for a book's row and Feed Settings for a
     /// feed's row or a feed's folder, by the feed's ID, and speaks a plain
     /// folder's full summary, since a folder has no sheet (REV07, Library
     /// finding 8: what Command-I does for each row, not only that a feed's
@@ -690,7 +690,7 @@ final class LibraryInfoSpeakerTests: XCTestCase {
     /// Full Info speaks a row's full summary, and Speak Info on another row while a
     /// summary speaks speaks that row's. Command-I on the plain folder
     /// speaks its full summary, since a folder has no sheet, and on the
-    /// feed's row opens Feed Info and speaks nothing. The window's speaker
+    /// feed's row opens Feed Settings and speaks nothing. The window's speaker
     /// speaks through a recorder, so nothing is heard.
     func testThePlainIKeyInAHostedLibraryWindowSpeaksTheSelectedRow() async throws {
         let recorder = InfoSynthesizerRecorder()
@@ -805,13 +805,13 @@ final class LibraryInfoSpeakerTests: XCTestCase {
         XCTAssertGreaterThan(recorder.stops, stopsBefore, "Middlemarch's summary went on under Classics'")
 
         // Command-I on the plain folder speaks its full summary; on the
-        // feed's row it speaks nothing, opening Feed Info instead, as
+        // feed's row it speaks nothing, opening Feed Settings instead, as
         // `testCommandIOpensEachRowsInfo` pins (a sheet never shows on a
         // window kept off the screen).
         XCTAssertEqual(press(.showBookInfo), "Classics. Folder. 0 books. 1 subfolder.")
         let feedIndex = try XCTUnwrap(heard.first { $0.text.hasPrefix(atlasPrefix) }?.row)
         select(feedIndex)
-        XCTAssertNil(press(.showBookInfo), "Command-I on a feed's row spoke instead of opening Feed Info")
+        XCTAssertNil(press(.showBookInfo), "Command-I on a feed's row spoke instead of opening Feed Settings")
         settle(hosted.hostingView, seconds: 0.3)
     }
 

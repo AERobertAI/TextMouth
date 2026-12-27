@@ -1,5 +1,5 @@
 # Kept Copies
-<!-- id: kept-copies; keys: earlier text, earlier file, Book Information, backup copy, Put Back, Export, Share, Delete; src: TextMouth/Phone/KeptCopiesModel.swift, TextMouth/Phone/PhoneKeptCopy.swift, TextMouth/Platform/macOS/Views/KeptCopiesSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneKeptCopies.swift, TextMouth/Views/Library/KeptCopiesRow.swift -->
+<!-- id: kept-copies; keys: earlier text, earlier file, Book Information, backup copy, Put Back, Export, Share, Delete; src: TextMouth/Phone/KeptCopiesModel.swift, TextMouth/Phone/PhoneKeptCopy.swift, TextMouth/Platform/macOS/Views/KeptCopiesSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneKeptCopies.swift, TextMouth/Views/Library/BookSettingsSheet.swift -->
 
 Part of [TextMouth's documentation](../../README.md).
 
@@ -14,15 +14,15 @@ TextMouth keeps a copy before replacing text or files you might want back:
 - An earlier book file, when sync found that the book's own file changed on two devices at once (see [When a book changed on two devices](#when-a-book-changed-on-two-devices)).
 - An unreadable transcript, book details, or book index that TextMouth set aside.
 
-When TextMouth saves a copy of text after a replacement or a refused save, VoiceOver says "A copy of the text was saved in Book Information under Kept Copies."
-Before a replacement that will keep edited text, TextMouth says "TextMouth saves the edited text in Book Information under Kept Copies.
+When TextMouth saves a copy of text after a replacement or a refused save, VoiceOver says "A copy of the text was saved in Book Settings under Kept Copies."
+Before a replacement that will keep edited text, TextMouth says "TextMouth saves the edited text in Book Settings under Kept Copies.
 It won’t apply those edits to the new text."
 
 ## Opening Kept Copies
-<!-- id: kept-copies-opening; keys: Book Info, Mac, iPhone, VoiceOver, VO-Space, Actions rotor, episode, article; src: TextMouth/Platform/macOS/Views/KeptCopiesSheet.swift, TextMouth/Views/Library/KeptCopiesRow.swift, TextMouth/Platform/iOS/Views/Library/PhoneKeptCopies.swift -->
+<!-- id: kept-copies-opening; keys: Book Info, Mac, iPhone, VoiceOver, VO-Space, Actions rotor, episode, article; src: TextMouth/Platform/macOS/Views/KeptCopiesSheet.swift, TextMouth/Views/Library/BookSettingsSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneKeptCopies.swift -->
 
-When a book has earlier copies, [Book Information](book-information.md) offers Kept Copies with their count and total size, on both the Mac and the iPhone.
-It is the last row of the book's details, and appears for a downloaded feed episode or article too.
+When a book has earlier copies, [Book Settings](book-information.md) offers Kept Copies with their count and total size, on both the Mac and the iPhone.
+It stands under the heading File, for a downloaded feed episode or article too.
 Books with no kept copies do not show the row.
 
 Each row in the list says what the copy is, its date, time, and size, newest first.
@@ -33,8 +33,9 @@ Each row in the list says what the copy is, its date, time, and size, newest fir
 
 On the Mac, press VO-Space on a row to open its menu; on the iPhone, double tap.
 VoiceOver's Actions rotor offers the same commands on both.
-When the list closes, VoiceOver returns to the Kept Copies button in Book Information, on both the Mac and the iPhone.
-After you delete the last copy, the button is gone, and TextMouth moves VoiceOver nowhere.
+When the list closes, VoiceOver returns to the Kept Copies button in Book Settings, on both the Mac and the iPhone.
+After you delete the last copy, the button is gone.
+On the Mac, VoiceOver then goes to the voice or the speed at the top of Book Settings; on the iPhone, TextMouth moves it nowhere.
 
 ## Export, Share, Put Back, and Delete
 <!-- id: kept-copies-commands; keys: Export, Share, Put Back, Delete, 8 MB, Edit Text, transcript; src: TextMouth/Phone/KeptCopiesModel.swift, TextMouth/Phone/PhoneKeptCopy.swift, TextMouth/Phone/PhoneBookTextEditing.swift, TextMouth/Platform/macOS/Views/KeptCopiesSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneKeptCopies.swift -->

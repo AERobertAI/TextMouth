@@ -4,7 +4,7 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
 
-/// The Book Information sheet as VoiceOver meets it: one way to close
+/// The Book Settings sheet as VoiceOver meets it: one way to close
 /// without saving, the Cancel button that Escape presses, beside Save. A
 /// Close button in the sheet's header did the same as Cancel until October
 /// 6, 2026, so VoiceOver met two controls for it; the user asked for such

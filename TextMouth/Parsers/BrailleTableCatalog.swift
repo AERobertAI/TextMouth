@@ -949,7 +949,7 @@ package enum BrailleTableCatalog {
 
     /// Reads this Mac's tables, and makes the offered codes, on a background
     /// task (review R3): the app asks once at launch, so the Braille tab,
-    /// Export's braille options, and Book Info find them made and never read
+    /// Export's braille options, and Book Settings find them made and never read
     /// the Mac's 485 table headers on the main thread. Asking again, or
     /// using them meanwhile, reads nothing twice: Swift makes each `static
     /// let` once, and a thread that needs one while another makes it waits.
@@ -1142,7 +1142,7 @@ package enum BrailleTableCatalog {
     /// 2), in French". For a stored value no offered table has, such as a
     /// Mac table a macOS update removed, the value itself; on the iPhone, a
     /// Mac's own table is said to be one (`description(ofUnreadStored:hasMacTables:)`).
-    /// Book Info and Speak Info use it.
+    /// Book Settings and Speak Info use it.
     package static func description(ofTableID stored: String) -> String {
         // A value the lists spell otherwise is worded as the list's table is, with its language on the Mac (`listedID`).
         let id = listedID(forStored: stored)
@@ -1171,7 +1171,7 @@ package enum BrailleTableCatalog {
     package static func description(ofUnreadStored stored: String, hasMacTables: Bool) -> String {
         let (source, fileName) = BrailleTableSource.parse(stored)
         guard source == .mac, !hasMacTables else { return stored }
-        // Translators: The value of the iPhone's Braille Code row, in Book Information, for a braille book that a Mac read with a braille table only a Mac has. %@ is the table's file name, as in "fr-bfu-g2.ctb".
+        // Translators: The value of the iPhone's Braille Code row, in Book Settings, for a braille book that a Mac read with a braille table only a Mac has. %@ is the table's file name, as in "fr-bfu-g2.ctb".
         return InterfaceText.line("brailleCode.macOwnTable", "“\(fileName)”, one of a Mac's own braille tables")
     }
 

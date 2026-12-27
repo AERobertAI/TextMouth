@@ -3,7 +3,7 @@ import XCTest
 @testable import TextMouthBase
 @testable import TextMouthParsers
 
-/// The package editor (FR90): Book Info's title, author, publisher, and date
+/// The package editor (FR90): Book Settings' title, author, publisher, and date
 /// go into a package document's own bytes, and every other byte stays as it
 /// was. Each test names the exact text that may change and compares the
 /// whole document, then reads the result with the app's tree reader, which
@@ -113,7 +113,7 @@ final class EPUBPackageEditorTests: XCTestCase {
         XCTAssertEqual(read.author, typed.author, file: file, line: line)
         XCTAssertEqual(read.publisher, typed.publisher, file: file, line: line)
         XCTAssertEqual(read.publicationDate, typed.publicationDate, file: file, line: line)
-        // The fields Book Info only shows are never touched.
+        // The fields Book Settings only shows are never touched.
         XCTAssertEqual(read.identifier, typed.identifier, file: file, line: line)
         XCTAssertEqual(read.language, typed.language, file: file, line: line)
         XCTAssertEqual(read.epubVersion, typed.epubVersion, file: file, line: line)
@@ -438,7 +438,7 @@ final class EPUBPackageEditorTests: XCTestCase {
     /// Across the package shapes of `PackageShapes` and every edit of
     /// `PackageShapes.edits`, about 3,000 cases:
     /// - a save that changes nothing returns the package's own bytes;
-    /// - an edited package still reads, with the fields Book Info only shows
+    /// - an edited package still reads, with the fields Book Settings only shows
     ///   as they were, and it never grows or loses an element it was not
     ///   meant to: the scanner counts what it did before, and at most one
     ///   more for each of the three elements a save can add.

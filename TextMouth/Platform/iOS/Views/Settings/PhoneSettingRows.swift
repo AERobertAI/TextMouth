@@ -3,7 +3,7 @@ import SwiftUI
 // PhoneSettingRows.swift: the rows a setting is drawn as on the iPhone, a
 // slider, a stepper, a switch, and a number with an off value, each one
 // element for VoiceOver, and the heading of a group of them. Settings draws
-// its sections from them, and Feed Info a feed's own settings (FR53, phase
+// its sections from them, and Feed Settings a feed's own settings (FR53, phase
 // F4), so both read the same way.
 
 /// The heading of one group of rows in a section that holds several, as
@@ -39,11 +39,21 @@ private extension View {
 
 /// A slider, with its value above it and its caption, if it has one, below it
 /// for the eye. VoiceOver hears each of those once, from the slider itself.
-struct PhoneSliderRow: View {
+struct PhoneSliderRow<Mark: ViewModifier>: View {
     /// The setting's words, range, and steps.
     let adjustment: PhoneSettingsAdjustment
     /// The setting's value.
     let value: Binding<Double>
+    /// What the slider itself carries, as the mark of the control that
+    /// VoiceOver lands on. The row around it is no element.
+    let mark: Mark
+
+    /// The row of `adjustment`, whose slider carries `mark`.
+    init(adjustment: PhoneSettingsAdjustment, value: Binding<Double>, mark: Mark = EmptyModifier()) {
+        self.adjustment = adjustment
+        self.value = value
+        self.mark = mark
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -53,6 +63,7 @@ struct PhoneSliderRow: View {
                 Text(adjustment.label)
             }
             .adjustableSetting(adjustment, value: value)
+            .modifier(mark)
             if !adjustment.hint.isEmpty {
                 PhoneReadableCaption(adjustment.hint).accessibilityHidden(true)
             }

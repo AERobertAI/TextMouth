@@ -202,7 +202,7 @@ TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz,
 - Since 0.6.14 it can recognize Chinese, Japanese, or Korean UTF-16 from 4 characters up, even without spaces.
   Punctuation such as “。” can help, as can spaces, digits, and line ends.
   Some short files still look like Shift JIS, GBK, or EUC text.
-- If you hear the wrong letters, choose "UTF-16 (little-endian)" or "UTF-16 (big-endian)" under [Text Encoding in Book Information](book-information.md#the-text-encoding-items).
+- If you hear the wrong letters, choose "UTF-16 (little-endian)" or "UTF-16 (big-endian)" under [Text Encoding in Book Settings](book-information.md#the-text-encoding-items).
   These choices also work for books you added before 0.6.14.
   For UTF-32, save the file as UTF-8 and add it again.
 - A book that recorded its encoding when you added it is read again in that encoding, and only UTF-16 in Latin letters can overrule it.
@@ -223,10 +223,10 @@ TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz,
 <!-- id: encodings-textmouth-guesses-among; keys: code pages, Shift JIS, KOI8-R, TextEncodingCatalog, Mac Roman, Speak Full Info; src: TextMouth/Parsers/TextEncodingCatalog.swift, TextMouth/Models/TextEncodingChoice.swift, TextMouth/Models/LibraryInfoWording.swift -->
 
 - TextMouth guesses among the encodings below.
-- Book Information and Speak Full Info name the one it chose as written here, then "guessed", and one you chose the same way, then "chosen" (see [Book Information](book-information.md)).
+- Book Settings and Speak Full Info name the one it chose as written here, then "guessed", and one you chose the same way, then "chosen" (see [Book Settings](book-information.md)).
 - Windows-1252 is not among them: a file is read as Windows-1252 when no guess can be trusted, though you can choose it.
 - The two DOS code pages and Mac Central European, added in version 0.4.7, are taken only when macOS's own guess names one of them.
-  TextMouth does not try them itself, so a book already in the library is not read differently; the Text Encoding pop-up in Book Information offers all three for you to choose.
+  TextMouth does not try them itself, so a book already in the library is not read differently; the Text Encoding pop-up in Book Settings offers all three for you to choose.
 - The encodings, by script:
   - Western European: "Mac Roman (Western European)", "ISO 8859-15 (Western European)", "CP437 (US DOS)", and "CP850 (Western European DOS)".
   - Central European: "Windows-1250 (Central European)", "ISO 8859-2 (Central European)", and "Mac Central European".
@@ -278,7 +278,7 @@ TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz,
 <!-- id: guess-can-be-wrong; keys: wrong letters, Book Information, Text Encoding pop-up, program code; src: TextMouth/Parsers/TextEncodingGuesser.swift, TextMouth/ViewModels/TextEncodingChoiceModel.swift -->
 
 - A guess can still be wrong, most often for a text of only a few lines, and, rarely, for a Windows-1252 file of program code with several accented capitals inside its names, which can be read as Mac Roman.
-- Book Information names the encoding a book was read in, so a book whose letters read oddly can be checked there, and set right there with its Text Encoding pop-up (see Choosing the encoding, below).
+- Book Settings names the encoding a book was read in, so a book whose letters read oddly can be checked there, and set right there with its Text Encoding pop-up (see Choosing the encoding, below).
 
 ### Books already in your library
 <!-- id: books-already-your-library; keys: TextEncodingRecord, record, re-read, Redo Text Extraction, no record; src: TextMouth/Models/TextEncodingRecord.swift, TextMouth/Services/MarkdownCacheService.swift -->
@@ -290,9 +290,9 @@ TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz,
 ### Choosing the encoding
 <!-- id: choosing-text-encoding; keys: Text Encoding pop-up, Automatic, strict decoding, JIS X 0212, Big5-HKSCS, GB 18030, refusal; src: TextMouth/Models/TextEncodingChoice.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift, TextMouth/Models/LibraryInfoWording.swift -->
 
-- The Text Encoding pop-up in Book Information reads a book's file again in the encoding you choose, or, with Automatic, as TextMouth reads a file you add.
+- The Text Encoding pop-up in Book Settings reads a book's file again in the encoding you choose, or, with Automatic, as TextMouth reads a file you add.
 - Use it for a book whose letters read oddly, whether the guess was wrong or missed.
-- Its items, and every sentence it says, are under Text Encoding in [Book Information](book-information.md).
+- Its items, and every sentence it says, are under Text Encoding in [Book Settings](book-information.md).
 - A book you added from a file has it.
   Text you typed in with New from Text, a feed's article, and a book of another format do not.
 - A chosen encoding is read whatever the file's bytes say of themselves: a byte-order mark, bytes that are valid UTF-8, and an HTML file's own declaration do not overrule it, since you choose it for a file that read wrong.
@@ -300,7 +300,7 @@ TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz,
   UTF-8 refuses a file that is not valid UTF-8, and an encoding of one byte to a character refuses a byte it leaves undefined, such as 0x98 in Windows-1251.
   Windows-1252 gives every byte a character, so it refuses nothing.
 - A file that is not valid in the encoding chosen is refused, and nothing changes: not the book's text, its saved places, nor its record.
-  The sentence names the book and the encoding (see Text Encoding in [Book Information](book-information.md)).
+  The sentence names the book and the encoding (see Text Encoding in [Book Settings](book-information.md)).
 - Limits, since macOS's own readers decide which characters an encoding defines:
   - Characters of JIS X 0212 in EUC-JP, which it writes with the byte 0x8F before two bytes, are refused, because macOS reads them as other characters.
   - The euro sign in Big5 and in EUC-KR is refused.
@@ -309,7 +309,7 @@ TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz,
   - In Big5 as Windows writes it, the two bytes 0xA2 0xCC are read as 十 followed by a character from a private-use area, which a braille display shows.
 - A book recorded as read in an encoding this TextMouth does not know, as a choice made on a Mac that knows more encodings, or in a later TextMouth, can be, is refused when its text is read.
   "The file “Moby-Dick.txt” is set to be read as “x-cp1999”, a text encoding this version of TextMouth can't read.
-  Choose another in Book Information."
+  Choose another in Book Settings."
 
 ## Caption files as books
 <!-- id: caption-files-as-books; keys: WebVTT, SubRip, LRC, TTML, lyrics, subtitles, caption book, rolling captions; src: TextMouth/Parsers/TimedTextReader.swift, TextMouth/Parsers/BookFormat.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/TranscriptPairing.swift, TextMouth/Phone/PhoneImportCopy.swift, TextMouth/Parsers/LRCReader.swift, TextMouth/Parsers/TTMLReader.swift -->
@@ -325,7 +325,7 @@ TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz,
   A title of up to 256 characters replaces the title taken from the file name.
   For example, talk.fr.vtt gives a book called talk in French unless the header supplies a different title or language.
 - An LRC file's title and artist tags, and a TTML file's title and language, describe the book in the same way.
-- The Text Encoding pop-up in Book Information works as for other text files.
+- The Text Encoding pop-up in Book Settings works as for other text files.
   A TTML book has none, since the file names its own encoding.
 - A file without a single time is refused, as in "The LRC file holds no timed text TextMouth can use."
   A damaged TTML file is refused with "The file isn't a TTML transcript TextMouth can read."

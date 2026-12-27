@@ -25,7 +25,7 @@ extension LibraryViewModel: FeedLibraryHost {
     /// books (FR11): the rows of its feed's items whose files are here,
     /// found by feed ID, since a feed item's row names no folder; none for a
     /// folder that holds no feed. So a folder's rename or move, and Feed
-    /// Info's change of folder, take a feed's items along without changing
+    /// Settings' change of folder, take a feed's items along without changing
     /// any row.
     func feedItems(listedIn path: String) -> [Book] {
         guard let feedID = feedID(listedIn: path) else { return [] }

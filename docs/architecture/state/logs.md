@@ -189,7 +189,7 @@ The diagnostic logs.
   - and TEXT_ENCODING_FALLBACK, for a file read as Windows-1252 because nothing named its encoding, on every such read.
 
   Neither quotes the file's text (Text files in other encodings, in [Imports](imports-text-encodings.md)).
-  A book read again in another encoding from Book Information (encodingchoice) writes TEXT_ENCODING_CHANGED, with:
+  A book read again in another encoding from Book Settings (encodingchoice) writes TEXT_ENCODING_CHANGED, with:
   - the book's title,
   - how it was read ("read again as koi8-r, chosen", "read again automatically, as windows-1251, guessed", or "read again automatically, with no encoding to record"),
   - and the copy of its earlier text that was kept, if any.

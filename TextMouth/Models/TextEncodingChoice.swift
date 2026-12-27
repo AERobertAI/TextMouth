@@ -4,7 +4,7 @@ import TextMouthParsers
 
 // MARK: - The Text Encoding Pop-up's Options (encodingchoice)
 
-/// One of the options of Book Information's Text Encoding pop-up: read the
+/// One of the options of Book Settings' Text Encoding pop-up: read the
 /// book's file again as an import does, or in one encoding.
 enum TextEncodingOption: Hashable, Sendable {
     /// TextMouth's own reading, as at an import: the encoding the file names
@@ -94,7 +94,7 @@ enum TextEncodingChoices {
 // MARK: - What a Book Is Read In Now
 
 /// The encoding a text book's file is read in now, and what decided it, as
-/// Book Information's Text Encoding row shows it: the choice or the guess
+/// Book Settings' Text Encoding row shows it: the choice or the guess
 /// the book records, or, for a book that records none, what its bytes say.
 struct TextEncodingReading: Equatable, Sendable {
     /// What decided the encoding.
@@ -161,7 +161,7 @@ struct TextEncodingReading: Equatable, Sendable {
     /// or else what the file's bytes say, read as the book's policy reads
     /// them, with dataless files left in the cloud, so nothing is downloaded
     /// to learn it. A large file is read whole, so this runs off the main
-    /// thread, and Book Information shows its row while it does.
+    /// thread, and Book Settings shows its row while it does.
     static func current(of book: Book, access: MaintenanceFileAccess = .live) -> TextEncodingRowState {
         let record = book.recordedTextEncodingRecord()
         if let reading = TextEncodingReading(record: record) {
@@ -182,7 +182,7 @@ struct TextEncodingReading: Equatable, Sendable {
     }
 }
 
-/// What Book Information's Text Encoding row shows of a book's encoding.
+/// What Book Settings' Text Encoding row shows of a book's encoding.
 enum TextEncodingRowState: Equatable, Sendable {
     /// The book's file is being read to learn what it says
     /// (`TextEncodingReading.current(of:access:)`).
@@ -207,7 +207,7 @@ enum TextEncodingRowState: Equatable, Sendable {
 // MARK: - Which Books Offer a Choice
 
 extension Book {
-    /// Whether Book Information offers this book the Text Encoding pop-up: a
+    /// Whether Book Settings offers this book the Text Encoding pop-up: a
     /// plain-text, Markdown, or HTML book (`BookFormat.usesTextFileDecoder`)
     /// whose file the listener added, which an import notes by where it came
     /// from (`sourceFilePath`), or whose encoding a guess or a choice records
@@ -219,7 +219,7 @@ extension Book {
         format.usesTextFileDecoder && !isFeedItem && (sourceFilePath != nil || !textEncodingRecord.isEmpty)
     }
 
-    /// Whether Book Information offers this book the choice of the braille
+    /// Whether Book Settings offers this book the choice of the braille
     /// file characters its file is read with (braillecodes): a braille book
     /// whose file is a BRF or a BRL (`BrailleBookReader.kind(of:)`), which
     /// may write its cells in any braille file code (`BrailleFileCode`), and
@@ -230,7 +230,7 @@ extension Book {
         format == .braille && !isFeedItem && BrailleBookReader.usesFileCode(bookFileURL)
     }
 
-    /// Whether Book Information offers this book the choice of the braille
+    /// Whether Book Settings offers this book the choice of the braille
     /// code its text is read in (`brailleTable`, FMT21): any braille book,
     /// whatever its file (a PEF's cells are translated to print by a table
     /// too), but never a feed's item.

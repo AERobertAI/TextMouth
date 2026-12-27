@@ -2,7 +2,7 @@ import Foundation
 import TextMouthBase
 import TextMouthParsers
 
-/// What Feed Info… on the iPhone says of the parts the feed's listener can
+/// What Feed Settings… on the iPhone says of the parts the feed's listener can
 /// change (FR53, phase F4): the folder its downloads go to, and its two
 /// exceptions to the feed settings, "List and download" with its number and
 /// the days before a played download is deleted.
@@ -16,7 +16,7 @@ import TextMouthParsers
 enum PhoneFeedInfo {
     // MARK: - Which Row a List of Choices Returns To
 
-    /// A row of Feed Info that opens a list of choices, which VoiceOver's
+    /// A row of Feed Settings that opens a list of choices, which VoiceOver's
     /// focus returns to as the list closes.
     enum ChoiceRow: String, Identifiable, Hashable, Sendable {
         /// The folder the feed's downloads go to.
@@ -70,7 +70,7 @@ enum PhoneFeedInfo {
     /// control is a checkbox, "When checked, … uncheck it …", which a switch,
     /// read by VoiceOver as on or off, is not.
     static var followsGlobalHint: String {
-        // Translators: VoiceOver hint of a switch in an iPhone feed's Feed Info that makes the feed follow the setting of the same name in TextMouth's Settings. %@ is the name of the Feeds section of Settings. It is the iPhone's wording of the Mac's hint "When checked, this feed follows the setting in Settings, Feeds; uncheck it to give the feed its own": a switch is on or off, not checked.
+        // Translators: VoiceOver hint of a switch in an iPhone feed's Feed Settings that makes the feed follow the setting of the same name in TextMouth's Settings. %@ is the name of the Feeds section of Settings. It is the iPhone's wording of the Mac's hint "When checked, this feed follows the setting in Settings, Feeds; uncheck it to give the feed its own": a switch is on or off, not checked.
         InterfaceText.line("phoneFeedInfo.followsGlobalHint", "When on, this feed follows the setting in Settings, \(FeedSettingsWording.tabTitle); turn it off to give the feed its own")
     }
 }

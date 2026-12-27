@@ -50,7 +50,7 @@ An eBraille book is a `.braille` book.
   The iPhone refuses either file and names Import Folder… (see [Imports: a book's index file](imports-index-files.md)).
 - Title, author, language, and the rest of the metadata come from the package document, as for a BARD book.
 - The import chooses the table from the package (`FileImportService.brailleReading(ofImportedBook:fileDigest:beforeHash:run:)`, `EBrailleReader.importTable`).
-  A guess is recorded as `.guessed`, and Book Information's Braille Code says "guessed" with a note to choose another grade (`LibraryInfoWording`, `BrailleCodeChoiceModel`).
+  A guess is recorded as `.guessed`, and Book Settings' Braille Code says "guessed" with a note to choose another grade (`LibraryInfoWording`, `BrailleCodeChoiceModel`).
   The note for a BRF differs, since a BRF's guess is of the code, not the grade.
 - `BrailleBookReader.usesFileCode` is false for a PEF and an eBraille book: they have no braille file characters, so no file-characters choice is offered or recorded for them.
 - The checksum: a publication folder is never a loose DAISY package (`daisyPackage(of:format:)` answers nil), since an eBraille folder's `package.opf` looks like DAISY 3 and its duplicate checksum would not match the book's own.

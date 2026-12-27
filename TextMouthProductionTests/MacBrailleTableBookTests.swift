@@ -205,7 +205,7 @@ final class MacBrailleTableBookTests: XCTestCase {
 
     /// A book whose Mac table is gone keeps its text: a rebuild that needs
     /// the table fails by its stored value and leaves the old content.md,
-    /// and Book Info names the table by that value.
+    /// and Book Settings names the table by that value.
     func testABookWhoseMacTableIsGoneKeepsItsText() throws {
         let copy = try copyOfFormatSample("brf/grade2-short.brf")
         var book = try BraillePreferences.$tableForImports.withValue("en-ueb-g2.ctb") { try importedForTest(copy).book }

@@ -15,16 +15,16 @@ import XCTest
 /// The audit's finding is therefore accepted (`Accepted.swiftUITextField` in
 /// `TextMouthUITestCase`), and these tests keep the acceptance honest:
 ///
-/// - each of the real Go To, Search, Sleep Timer, and Book Information sheets,
+/// - each of the real Go To, Search, Sleep Timer, and Edit Details sheets,
 ///   and the Search Library screen, is hosted in a window, and the font of
 ///   each of its text inputs must have a text style and grow at the largest
 ///   text size (a fixed font would not);
 /// - a canary says SwiftUI's switch is still off. If a later iOS turns it on,
 ///   the canary fails, and the accepted findings can go.
 ///
-/// The same hosting shows what an episode's or article's Book Information
-/// leaves out (FU62): the read-only sheet draws no text input and no switch,
-/// where the editor of a book of the listener's own draws both.
+/// The same hosting shows what an episode's or article's Book Settings leaves
+/// out (FU62): it has no Edit Details…, which a book of the listener's own has,
+/// and draws no text input and no switch.
 ///
 /// Nothing here plays, types, or speaks. The sheets are the real ones, over a
 /// reader of a text book held in memory.
@@ -264,19 +264,19 @@ final class PhoneTextFieldScalingTests: XCTestCase {
         }
     }
 
-    /// Book Information's title, author, series, and number in the series,
+    /// Edit Details' title, author, series, and number in the series,
     /// fields that grow to several lines (a UITextView, where a one-line field
     /// is a UITextField).
-    func testTheBookInformationSheetsFieldsGrowWithTheTextSize() throws {
+    func testEditDetailsFieldsGrowWithTheTextSize() throws {
         let book = makeBook()
         let library = LibraryViewModel(initializeServices: false)
         library.library = Library(books: [book])
-        try assertEveryInputGrows("The Book Information sheet", expected: 4) {
-            NavigationStack { PhoneBookInfoSheet(book: book, library: library, info: .simple) }
+        try assertEveryInputGrows("Edit Details", expected: 4) {
+            PhoneBookDetailsEditor(book: book, library: library, info: .simple)
         }
     }
 
-    /// An audiobook's Book Information has the narrator's line too (FR114),
+    /// An audiobook's Edit Details has the narrator's line too (FR114),
     /// beside its title, artist, series, number, album, genre, and year, and
     /// an EPUB's only when its file names a narrator.
     func testOnlyAnAudiobookOrANarratedBookHasANarratorsLine() throws {
@@ -284,22 +284,46 @@ final class PhoneTextFieldScalingTests: XCTestCase {
         audiobook.format = .audio
         let library = LibraryViewModel(initializeServices: false)
         library.library = Library(books: [audiobook])
-        let recording = try host(PhoneBookInfoSheet(book: audiobook, library: library, info: .audio(AudioMetadata(title: "Night trams"), isCloudOnly: false)))
+        let recording = try host(PhoneBookDetailsEditor(book: audiobook, library: library, info: .audio(AudioMetadata(title: "Night trams"), isCloudOnly: false)))
         XCTAssertEqual(textInputs(in: recording.view).count, 8, "The audiobook's fields")
 
         let books = ownBookAndFeedArticle()
         guard case .epub(var metadata, let isCloudOnly) = books.info else { return XCTFail("The fixture is an EPUB") }
-        let text = try host(PhoneBookInfoSheet(book: books.own, library: books.library, info: books.info))
+        let text = try host(PhoneBookDetailsEditor(book: books.own, library: books.library, info: books.info))
         XCTAssertEqual(textInputs(in: text.view).count, 6, "The fields of an EPUB that names no narrator")
         metadata.details.narrator = "Ute Halvorsen"
-        let narrated = try host(PhoneBookInfoSheet(book: books.own, library: books.library, info: .epub(metadata, isCloudOnly: isCloudOnly)))
+        let narrated = try host(PhoneBookDetailsEditor(book: books.own, library: books.library, info: .epub(metadata, isCloudOnly: isCloudOnly)))
         XCTAssertEqual(textInputs(in: narrated.view).count, 7, "The fields of an EPUB that names one")
+    }
+
+    /// A reader can read an EPUB's own details after Edit Details… has opened
+    /// over it, which Book Settings then draws again: the editor keeps the four
+    /// fields it opened with, and so what was typed in them.
+    func testDetailsReadMeanwhileDoNotReplaceTheFields() throws {
+        /// What is known of the book's file.
+        @MainActor final class Known: ObservableObject {
+            @Published var info = LibraryBookInfo.simple
+        }
+        /// The editor, as Book Settings draws it for what is known now.
+        struct Redrawn: View {
+            @ObservedObject var known: Known
+            let book: Book
+            let library: LibraryViewModel
+            var body: some View { PhoneBookDetailsEditor(book: book, library: library, info: known.info) }
+        }
+        let books = ownBookAndFeedArticle()
+        let known = Known()
+        let editor = try host(Redrawn(known: known, book: books.own, library: books.library))
+        XCTAssertEqual(textInputs(in: editor.view).count, 4, "The fields while the file isn't read")
+
+        known.info = books.info
+        settle(editor.view, passes: 4, of: 0.15)
+        XCTAssertEqual(textInputs(in: editor.view).count, 4, "Other fields took the place of those typed in")
     }
 
     /// What the FU62 tests host: an EPUB of the listener's own, the same EPUB
     /// as an article in its feed, a library holding the first, and the EPUB's
-    /// metadata as Book Information reads it. `PhoneBookInfoSheet` opens the
-    /// editor for the one and the read-only details for the other.
+    /// metadata as the Library reads it.
     private func ownBookAndFeedArticle() -> (own: Book, article: Book, library: LibraryViewModel, info: LibraryBookInfo) {
         let metadata = EPUBMetadata(
             title: "Night trams", author: "Wren Oduya", publisher: "", publicationDate: "",
@@ -313,43 +337,38 @@ final class PhoneTextFieldScalingTests: XCTestCase {
         return (own: own, article: article, library: library, info: LibraryBookInfo.epub(metadata, isCloudOnly: false))
     }
 
-    /// An episode's Book Information on the iPhone only shows (FU62): hosted
-    /// over an EPUB's metadata, as the editor would be, it draws no text input
-    /// at all, while the same metadata of a book of the listener's own does,
-    /// so the count of zero is the read-only sheet's and not the helper's blindness.
-    func testAFeedEpisodesBookInformationHasNoTextInput() throws {
-        let books = ownBookAndFeedArticle()
-
-        let editor = try host(NavigationStack { PhoneBookInfoSheet(book: books.own, library: books.library, info: books.info) }) {
-            !textInputs(in: $0).isEmpty
-        }
-        XCTAssertGreaterThan(textInputs(in: editor.view).count, 0, "The editor of a book of the listener's own has no text input to count")
-
-        let readOnly = try host(NavigationStack { PhoneBookInfoSheet(book: books.article, library: books.library, info: books.info) })
-        XCTAssertEqual(textInputs(in: readOnly.view).count, 0, "An episode's Book Information offers a text input")
+    /// Book Settings of `book`, as the Library opens it.
+    private func settingsSheet(of book: Book, in library: LibraryViewModel, info: LibraryBookInfo) -> BookSettingsSheet {
+        BookSettingsSheet(BookSettingsModel(
+            book: book, library: library, settings: SettingsViewModel(initializeServices: false), info: info
+        ))
     }
 
-    /// An article saved from a feed as an EPUB offers no switch that writes
-    /// into its file (FU62, as the Mac's read-only sheet has none): its Book
-    /// Information draws no switch at all, while the editor of the same EPUB
-    /// of the listener's own draws "Also write to the library's copy of the
-    /// EPUB file", near its end, so the count of zero is the read-only sheet's
-    /// and not the helper's blindness. Both are hosted in a window more than
-    /// twice a phone's height, so that the editor's rows are all drawn.
-    func testAFeedArticlesBookInformationHasNoSwitchThatWritesItsFile() throws {
+    /// The details of an article saved from a feed as an EPUB are only to read
+    /// (FU62): its Book Settings draws no text input and no switch, and has no
+    /// Edit Details…, whose editor of the same EPUB of the listener's own draws
+    /// both, the switch being "Also write to the library's copy of the EPUB
+    /// file" near its end; so the counts of zero are the sheet's and not the
+    /// helpers' blindness. All are hosted in a window more than twice a phone's
+    /// height, so that their rows are all drawn.
+    func testAFeedArticlesDetailsAreOnlyToRead() throws {
         let books = ownBookAndFeedArticle()
         let tall: CGFloat = 2_000
 
-        let editor = try host(NavigationStack { PhoneBookInfoSheet(book: books.own, library: books.library, info: books.info) }, height: tall) {
+        let editor = try host(PhoneBookDetailsEditor(book: books.own, library: books.library, info: books.info), height: tall) {
             !switches(in: $0).isEmpty
         }
-        XCTAssertGreaterThan(
-            switches(in: editor.view).count, 0,
-            "The editor of a book of the listener's own draws no switch to count, not even Also write to the library's copy of the EPUB file"
-        )
+        XCTAssertGreaterThan(textInputs(in: editor.view).count, 0, "The editor has no text input to count")
+        XCTAssertGreaterThan(switches(in: editor.view).count, 0, "The editor draws no switch to count")
 
-        let readOnly = try host(NavigationStack { PhoneBookInfoSheet(book: books.article, library: books.library, info: books.info) }, height: tall)
-        XCTAssertEqual(switches(in: readOnly.view).count, 0, "An article's Book Information offers a switch")
+        for book in [books.own, books.article] {
+            let sheet = try host(settingsSheet(of: book, in: books.library, info: books.info), height: tall)
+            XCTAssertEqual(textInputs(in: sheet.view).count, 0, "Book Settings has a field to type in")
+            XCTAssertEqual(switches(in: sheet.view).count, 0, "Book Settings offers a switch")
+        }
+        let rows = { (book: Book) in BookSettingsLayout(of: book, info: books.info).sections.flatMap(\.rows) }
+        XCTAssertTrue(rows(books.own).contains(.editDetails))
+        XCTAssertFalse(rows(books.article).contains(.editDetails))
     }
 
     // MARK: - The Canary

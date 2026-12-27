@@ -124,7 +124,7 @@ Details: [DAISY and braille books](reads-daisy-and-braille.md).
   Its braille display shows VoiceOver's braille of the print, not the book's own cells, which is planned.
   On the Mac its folder's package.opf or index.html, chosen with Open Book…, imports the whole folder; the iPhone refuses either and says to use Import Folder….
 - BARD braille book (a .bopf package with its BRF volumes, its folder, or its ZIP): one braille book, a heading for each volume, its title, author, and braille code from the package; iPhone: yes for the ZIP or the folder, not for a lone .bopf; Tested with real files.
-- The iPhone reads braille books with the table chosen in the Braille section of its Settings, and its Book Information's Braille Code row reads one book again with another (see [The rows that read a book again](book-information.md#the-rows-that-read-a-book-again-on-the-iphone)).
+- The iPhone reads braille books with the table chosen in the Braille section of its Settings, and its Book Settings' Braille Code row reads one book again with another (see [The rows that read a book again](book-information.md#the-rows-that-read-a-book-again-on-the-iphone)).
   A book that needs one of a Mac's own tables the iPhone lacks is refused there (see [DAISY and braille books](reads-daisy-and-braille.md)).
 
 ## Audiobooks and other sound

@@ -24,7 +24,7 @@ import Foundation
 ///    "for", "of", and "with" as one cell each, so when more than
 ///    `contractedShareLine` of the book's words are made of such cells alone the book is
 ///    read as contracted, and as uncontracted otherwise. The table is then a
-///    guess, which Book Information says (`BrailleTableOrigin.guessed`).
+///    guess, which Book Settings says (`BrailleTableOrigin.guessed`).
 /// 3. A value whose code TextMouth has no table for, or whose specialization
 ///    it does not read (computer braille, mathematics, music, phonetics), is
 ///    passed over for one it can read. A book with none refuses by naming its

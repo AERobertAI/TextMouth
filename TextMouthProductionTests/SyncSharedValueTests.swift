@@ -308,7 +308,7 @@ final class SyncSharedValueTests: XCTestCase {
         XCTAssertNil(BookSharedValues.tableReading.reread(.string("aLaterReading")))
         XCTAssertFalse(BookSharedValues.tableReading.isUsableHere(.string("aLaterReading")))
         XCTAssertTrue(TextRereadChoice.tableReading(.commas).fits(plain))
-        XCTAssertFalse(TextRereadChoice.tableReading(.commas).isOffered(to: plain), "Book Information offers no such choice")
+        XCTAssertFalse(TextRereadChoice.tableReading(.commas).isOffered(to: plain), "Book Settings offers no such choice")
 
         let winners = Fixtures.registers(Fixtures.presence(of: plain, wall: 1) + [Fixtures.entry(.bookValue(plain.id, name: "tableReading"), .string("commas"), wall: 5)])
         let application = SyncMerge.apply(winners, to: Fixtures.library(books: [plain]), voices: nil, held: [plain.id: Fixtures.content(of: plain)])
@@ -333,7 +333,7 @@ final class SyncSharedValueTests: XCTestCase {
         XCTAssertFalse(BookSharedValues.marginReading.isUsableHere(.string("aLaterReading")))
         XCTAssertTrue(TextRereadChoice.marginReading(.both).fits(plain))
         XCTAssertFalse(TextRereadChoice.marginReading(.both).fits(Fixtures.book(format: .pdf)))
-        XCTAssertFalse(TextRereadChoice.marginReading(.both).isOffered(to: plain), "Book Information offers no such choice")
+        XCTAssertFalse(TextRereadChoice.marginReading(.both).isOffered(to: plain), "Book Settings offers no such choice")
 
         let winners = Fixtures.registers(Fixtures.presence(of: plain, wall: 1) + [Fixtures.entry(.bookValue(plain.id, name: "marginReading"), .string("both"), wall: 5)])
         let application = SyncMerge.apply(winners, to: Fixtures.library(books: [plain]), voices: nil, held: [plain.id: Fixtures.content(of: plain)])
@@ -470,7 +470,7 @@ final class SyncSharedValueTests: XCTestCase {
     }
 
     /// A book read here whose download was freed keeps its reading while its file is away: another
-    /// device's choice waits for the file, as Book Information's choice does, and is read in once the
+    /// device's choice waits for the file, as Book Settings' choice does, and is read in once the
     /// file is back; an import's guess leaves a book read here alone. A book never read here takes any
     /// value in its row, for its first reading.
     @MainActor
@@ -494,7 +494,7 @@ final class SyncSharedValueTests: XCTestCase {
         XCTAssertEqual(waits, .waits, "a choice was taken while the book's file was away")
         XCTAssertNil(world.library.bookByID(book.id)?.textEncodingSource, "the row took a choice its text was not read in")
 
-        // The file is back: the choice is read in, as Book Information's would be.
+        // The file is back: the choice is read in, as Book Settings' would be.
         try fileBytes.write(to: book.bookFileURL)
         let landed = await world.library.syncApplySharedValue(chosen)
         XCTAssertEqual(landed, .landed)

@@ -50,7 +50,7 @@ struct FormattedNotesArea: View {
         .border(.separator)
         .formattedTextLinkQuestion(of: coordinator)
         // Again whenever the notes shown change (a feed refreshed under an
-        // open Feed Info): the page is written from the new text.
+        // open Feed Settings): the page is written from the new text.
         .task(id: notes) {
             let read = await FormattedNotes.load(notes)
             guard !Task.isCancelled else { return }

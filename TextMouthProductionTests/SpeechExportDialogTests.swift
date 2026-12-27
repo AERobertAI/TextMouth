@@ -550,7 +550,7 @@ final class SpeechExportDialogTests: XCTestCase {
 
         let stem = BookExportService.fileNameStem(for: dialog.book.title)
         let words = "Couldn't export \(stem) - Audio.m4b: “Test Personal” is a Personal Voice, which macOS "
-            + "can't record to a file. Choose another voice with the Voice button in the reader, then export "
+            + "can't record to a file. Choose another voice with the Book Settings button in the reader, then export "
             + "again."
         XCTAssertEqual(outcome.exported, [])
         XCTAssertEqual(model.summary, words)

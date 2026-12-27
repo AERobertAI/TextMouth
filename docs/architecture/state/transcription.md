@@ -262,5 +262,5 @@ The library row follows what the new package holds.
 ### How others observe a file transcript
 <!-- id: how-others-observe-file-transcript; keys: Book Information, Transcript detail, content.md, existing line; src: TextMouth/Models/TranscriptionWording.swift, TextMouth/ViewModels/TranscriptBookInfoModel.swift, TextMouth/Services/TranscriptTextLoader.swift, TextMouth/ViewModels/TranscribedBooks.swift -->
 
-How others observe it: Book Information's Transcript detail (TranscriptionWording.bookInfoLine, bookInfoSpokenDetail) and the Transcribe Audio sheet's existing line (outsideTranscript).
+How others observe it: Book Settings' Transcript detail (TranscriptionWording.bookInfoLine) and the Transcribe Audio sheet's existing line (outsideTranscript).
 The book's text is written from the transcript the first time the book opens (TranscriptTextLoader), and TranscribedBooks lists it at once.

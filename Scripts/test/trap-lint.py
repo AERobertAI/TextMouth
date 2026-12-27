@@ -438,10 +438,10 @@ def sound_effects_silent(lines, index):
 # left these to FU38): the `StoppableSynthesizer` that Where Am I, Speak Info,
 # and the voice previews speak through, made with its default factory; Speak
 # Info's speaker (`LibraryInfoSpeaker`), and the iPhone's (`PhoneSpeakInfo`),
-# which makes one; and the iPhone's Preview Voice (`PhoneSettingsVoicePreview`).
+# which makes one; and Preview Voice (`VoicePreview`).
 # A recorder that plays nothing (`InfoSynthesizerRecorder(`) is not matched.
 REAL_SYNTHESIZER = (
-    r"(?<![\w.])(?:StoppableSynthesizer|LibraryInfoSpeaker|PhoneSpeakInfo|PhoneSettingsVoicePreview)\s*\("
+    r"(?<![\w.])(?:StoppableSynthesizer|LibraryInfoSpeaker|PhoneSpeakInfo|VoicePreview)\s*\("
 )
 
 # The arguments that hand such a maker what it speaks into in place of a real
@@ -868,8 +868,8 @@ SELFTEST_CASES = [
      "let speaker = LibraryInfoSpeaker(synthesizer: recorder)"),
     ("real-synthesizer", "let info = PhoneSpeakInfo(say: { _ in }, speaker: LibraryInfoSpeaker())",
      "let info = PhoneSpeakInfo(say: { _ in }, speaker: LibraryInfoSpeaker(synthesizer: recorder))"),
-    ("real-synthesizer", "let preview = PhoneSettingsVoicePreview(\n    pauseBook: { nil }\n)",
-     "let preview = PhoneSettingsVoicePreview(\n    pauseBook: { nil },\n"
+    ("real-synthesizer", "let preview = VoicePreview(\n    pauseBook: { nil }\n)",
+     "let preview = VoicePreview(\n    pauseBook: { nil },\n"
      "    makingSynthesizersWith: { recorders.make() }\n)"),
     # A factory of real synthesizers is no test's own; a speaker read for a
     # property and dropped speaks nothing.

@@ -5,7 +5,7 @@ import TextMouthBase
 // MARK: - Speak Info (October 7, 2026)
 
 /// What `LibraryInfoSpeaker` and the iPhone's Preview Voice
-/// (`PhoneSettingsVoicePreview`) speak through: the app's own
+/// (`VoicePreview`) speak through: the app's own
 /// `StoppableSynthesizer`, or a test's recorder, which plays nothing. A bare
 /// `AVSpeechSynthesizer` is not one: a stop it is sent before it has started
 /// speaking is lost (B53, FU38).

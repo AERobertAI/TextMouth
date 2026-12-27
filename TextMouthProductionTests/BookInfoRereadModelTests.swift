@@ -3,7 +3,7 @@ import XCTest
 @testable import TextMouthBase
 @testable import TextMouthParsers
 
-/// Book Information's re-read rows as both apps show them (FR33, FR89),
+/// Book Settings' re-read rows as both apps show them (FR33, FR89),
 /// through the one model the Mac's sheet and the iPhone's share
 /// (`BookInfoRereadModel`): which books have which rows, and in what order;
 /// each choice asked about first, Cancel leaving the book as it was, and
@@ -58,7 +58,7 @@ final class BookInfoRereadModelTests: XCTestCase {
     override func setUp() async throws {
         try await super.setUp()
         sandbox = try LibraryIndexSandbox.capture()
-        folderPath = "Book Info Reread \(UUID().uuidString.prefix(8))"
+        folderPath = "Book Settings Reread \(UUID().uuidString.prefix(8))"
         try TextMouthPaths.ensureLibrarySubfolder(folderPath)
         settleBefore = RereadSettle.afterConfirmation
         RereadSettle.afterConfirmation = .zero
@@ -1006,7 +1006,7 @@ final class BookInfoRereadModelTests: XCTestCase {
 
     // MARK: - A Choice Another Device Made
 
-    /// A choice made in Book Information travels as the book's shared value,
+    /// A choice made in Book Settings travels as the book's shared value,
     /// and a device that holds the book reads it again with the value,
     /// quietly, as the choice's own re-read does: the Mac's choice on the
     /// iPhone, and the iPhone's on the Mac, through the same code.
@@ -1030,7 +1030,7 @@ final class BookInfoRereadModelTests: XCTestCase {
         XCTAssertEqual(outcome, .landed)
         XCTAssertEqual(said, [], "nobody asked for it on this device, so nothing is said")
         XCTAssertEqual(library.bookByID(book.id)?.textEncodingRecord, TextEncodingRecord(identifier: "koi8-r", source: .chosen))
-        // Book Information then shows the other device's choice.
+        // Book Settings then shows the other device's choice.
         let reread = BookInfoRereadModel(book: try XCTUnwrap(library.bookByID(book.id)), library: library)
         await reread.load()
         XCTAssertEqual(reread.encoding.name(of: reread.encoding.selection), "KOI8-R (Russian), chosen")
@@ -1095,7 +1095,7 @@ final class BookInfoRereadModelTests: XCTestCase {
         XCTAssertEqual(TextRereads.holdName, "Reading a book again")
     }
 
-    /// A re-read from Book Information is held from before the book's file
+    /// A re-read from Book Settings is held from before the book's file
     /// is read until the row has the new reading.
     func testARereadFromBookInformationIsHeldUntilItEnds() async throws {
         let book = try makeRussianTextBook()

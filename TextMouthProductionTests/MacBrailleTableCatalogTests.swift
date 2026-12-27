@@ -7,7 +7,7 @@ import XCTest
 /// (October 20, 2026): their stored values, the metadata rules both sources
 /// share, the bundled tables' twins, the listings thinned when they would
 /// say the same words, the codes, the regions shown only when needed, the
-/// language list, and the words Book Info says.
+/// language list, and the words Book Settings says.
 ///
 /// The catalog's logic is tested on folders of small metadata-only files
 /// made in each test's sandbox. The tests of the Mac's own tables read its
@@ -340,7 +340,7 @@ final class MacBrailleTableCatalogTests: XCTestCase {
 
     // MARK: - Words
 
-    /// Book Info and Speak Info say a Mac table's code, its contraction, and
+    /// Book Settings and Speak Info say a Mac table's code, its contraction, and
     /// its language; a bundled table's words are as before.
     func testTheWordsOfATable() {
         let french = table("fr-bfu-g2.ctb", "French contracted braille", language: "fr", contraction: .full, grade: "2",
@@ -367,7 +367,7 @@ final class MacBrailleTableCatalogTests: XCTestCase {
 
     /// A table with no contraction line is offered: its grade gives the
     /// contraction (0 or 1 uncontracted, a whole 2 or more contracted,
-    /// between them partly), else "As the table defines", which Book Info
+    /// between them partly), else "As the table defines", which Book Settings
     /// leaves out; a stated contraction TextMouth does not know still
     /// leaves the table out.
     func testATableWithNoContractionLine() throws {

@@ -109,7 +109,7 @@ A ZIP, RAR, 7z, or tar archive of books or tracks (a collection) is made ready b
 ## Removing a password
 <!-- id: protected-books-removal; keys: Remove the password, ProtectionRemoval, unprotecting; src: TextMouth/Services/Protection/ProtectionRemoval.swift, TextMouth/ViewModels/LibraryViewModel+ProtectedImport.swift, TextMouth/ViewModels/ReaderViewModel+Unlock.swift, TextMouth/Views/Protection/UnlockBookPanel.swift -->
 
-- The panel's checkbox, the Mac's Book menu, and the iPhone's Book Information over the reader all call `LibraryViewModel.removePassword(of:then:)`.
+- The panel's checkbox, the Mac's Book menu, and the iPhone's Book Settings over the reader all call `LibraryViewModel.removePassword(of:then:)`.
   The last two ask first (`removePasswordQuestion(of:isAsked:)`); the checkbox is an answer of its own.
 - The book's own file is rewritten, never into a second copy: a hidden copy beside it, then one rename.
   A failed write deletes its copy, and the launch deletes one a crash left.

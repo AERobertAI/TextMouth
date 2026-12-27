@@ -9,7 +9,7 @@ The Mac and the iPhone offer the same, and [sync](syncing-your-library.md#what-s
 
 What switches them on is a checkbox on the Mac and a switch on the iPhone, with the same words:
 
-- For a feed, in [Feed Info](feed-commands.md#feed-info).
+- For a feed, in [Feed Settings](feed-commands.md#feed-settings).
   A feed of episodes has "This feed has its own audio speed and pitch", a feed of articles "This feed has its own voice, speed, and pitch", and a feed of both has both.
 - For a folder, in [Folder Settings](library-window.md#the-folder-settings-sheet): "This folder has its own voice, speed, and pitch" and "This folder has its own audio speed and pitch".
 - For the Reading List, in Reading List Settings, a button of the Mac's Library toolbar while the window is at the list, or in Reading List Options on the iPhone.
@@ -56,14 +56,16 @@ A book that has a voice, speed, or pitch of its own keeps the change to itself.
 - On the iPhone, the value of the reader's Speed says whose it is, as in "Audio speed, 1.5 times speed, for this feed".
 
 ### Settings for one book there
-<!-- id: own-voice-speed-one-book; keys: Changes here are for, this book has its own, Voice & Speed, Audio Settings, Reset; src: TextMouth/Views/Reader/ReaderView.swift, TextMouth/Platform/iOS/Views/Reader/PhoneVoiceSheet.swift, TextMouth/ViewModels/ReaderViewModel+PlaybackScope.swift, TextMouth/Models/BookGlobalDefaults.swift -->
+<!-- id: own-voice-speed-one-book; keys: Changes here are for, this book has its own, Voice & Speed, Audio Settings, Reset; src: TextMouth/Views/Reader/ReaderView.swift, TextMouth/Views/Library/BookSettingsSheet.swift, TextMouth/ViewModels/ReaderViewModel+PlaybackScope.swift, TextMouth/Models/BookGlobalDefaults.swift -->
 
-In such a place, the reader's sheet for [a book's own settings](reader-windows.md#a-books-own-settings) begins with whose settings it changes, as in "Changes here are for the feed Planet Money".
+In such a place, [Book Settings](book-information.md) begins with whose settings it changes, as in "Changes here are for the feed Planet Money".
 Next is "This book has its own voice, speed, and pitch", or "This book has its own audio speed and pitch" for a recording:
 
 - Switched on, it gives the book what it plays at now, and your changes from then on are for that book alone.
 - Switched off, it takes all three from the book, which follows the place again.
   So the sheet has no Reset there.
+
+VoiceOver starts below the switch, on the voice or the audio speed, whose hint says whose settings they are too.
 
 Save to Global Settings saves what the book plays at, even where a feed, a folder, or the Reading List set it.
 

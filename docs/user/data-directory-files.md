@@ -34,7 +34,7 @@ TextMouth does not combine the two lists.
 At the next launch, **Conflicting Copies Found** lists new copies.
 Choose **Show in Finder** and copy any you want to keep to another folder.
 These files cover the whole library index.
-**Kept Copies** in Book Information lists files of one book.
+**Kept Copies** in Book Settings lists files of one book.
 
 ### Feeds are not in library.json
 <!-- id: feeds-are-not-library-json; keys: feed episodes, articles, feed index; src: TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/Feeds/FeedIndex.swift -->
@@ -49,7 +49,7 @@ While a book plays, its reading position reaches the index within five minutes, 
 ### The metadata reader and the Unknown author refresh
 <!-- id: metadata-reader-unknown-author-refresh; keys: metadata refresh, author, title, edited by hand, metadata reader version; src: TextMouth/ViewModels/LibraryViewModel+MetadataRefresh.swift, TextMouth/Models/Book.swift -->
 
-Each book's row also records which version of TextMouth's metadata reader last read its file for its title and author, and which of its details you edited by hand (see [Book Information](book-information.md)).
+Each book's row also records which version of TextMouth's metadata reader last read its file for its title and author, and which of its details you edited by hand (see [Editing a book's details](editing-book-details.md#details-you-edited-by-hand)).
 The first launch after an update that reads a format's metadata better reads every older row's file again, in the background before the text caches, and takes the author the file names where the row still says Unknown; an author you typed stays, and a file that still names no one leaves Unknown.
 It never replaces a field edited by hand.
 For a book imported from its own file by Open Book, from Finder, in a ZIP of books, or with Import Folder…, whose record of hand edits begins at its import, it also brings up to date the title, author, publisher, and publication date the file names.
@@ -99,7 +99,7 @@ The [books that a newer TextMouth added](#rows-this-textmouth-cannot-read) are k
 With sync on, TextMouth can also match folders by name and path to the ones this device last synced.
 If it needs to restore the Reading List from sync, it gets the books back without the episodes and articles.
 The Rebuild choice and the result tell you when this happens, or when the list or sort settings could not be read.
-If a feed says "Folder missing", choose its folder again in Feed Info so downloads can resume.
+If a feed says "Folder missing", choose its folder again in Feed Settings so downloads can resume.
 
 ### Older TextMouths find the index unreadable
 <!-- id: older-textmouths-find-index-unreadable; keys: older version, downgrade, compatibility, new format names; src: TextMouth/Models/Library.swift, TextMouth/Services/LibraryPersistenceService.swift -->

@@ -3,7 +3,7 @@ import XCTest
 @testable import TextMouthBase
 @testable import TextMouthFeeds
 
-/// What Feed Info… on the iPhone says with no engine behind it (FR53, phase
+/// What Feed Settings… on the iPhone says with no engine behind it (FR53, phase
 /// F4): the switches that name the global setting a feed follows, the feed's
 /// own choices worded for its items, the folder row's value, and the rows a
 /// list of choices returns focus to. The hints name the phone and its

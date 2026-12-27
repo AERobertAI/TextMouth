@@ -61,6 +61,7 @@ Each entry names a kind of state, then its owner, who may write it, how others o
 - [Windows](docs/architecture/state/windows.md)
   - [Keys: what a press does, and what menus name](docs/architecture/state/key-presses.md)
   - [Windows: sheets and Speak Info](docs/architecture/state/windows-sheets.md)
+  - [Book Settings](docs/architecture/state/book-settings.md): the sheet, and reading a book again from it.
   - [Windows, screens and sheets: where VoiceOver lands](docs/architecture/state/voiceover-landing.md)
   - [Search Library: the window and its search texts](docs/architecture/state/search-library.md)
 - [Interface text and language](docs/architecture/state/interface-text.md): the engine, the pack, and the switch.

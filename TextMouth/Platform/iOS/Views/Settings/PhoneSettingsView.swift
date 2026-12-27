@@ -28,9 +28,9 @@ struct PhoneSettingsView: View {
     @AppStorage(BookRetention.key, store: TextMouthRuntime.current.preferences)
     private var retention = BookRetention.month
     /// Pauses the open book for a preview, given by `PhoneSession`.
-    private let pauseBookForPreview: PhoneSettingsVoicePreview.PauseBook?
+    private let pauseBookForPreview: VoicePreview.PauseBook?
     /// Asks whether the audio session may be active, before a preview speaks.
-    private let audioMayStart: PhoneSettingsVoicePreview.AudioMayStart?
+    private let audioMayStart: VoicePreview.AudioMayStart?
     /// The library whose feeds the Feeds section's commands work on (FR53, phase F4): Refresh All Feeds Now, Import
     /// OPML…, and Export OPML…. Nil where Settings is shown with no library, which leaves the commands out.
     private let library: LibraryViewModel?
@@ -59,7 +59,7 @@ struct PhoneSettingsView: View {
     @State private var changeCount = 0
     /// Speaks the preview, made on the first one and kept so that it isn't
     /// released while speaking, as the Mac's synthesizer is.
-    @State private var preview: PhoneSettingsVoicePreview?
+    @State private var preview: VoicePreview?
     /// The file to share, once gathered.
     @State private var logsFile: URL?
     /// Whether the logs are being gathered, so a second press does nothing.
@@ -99,8 +99,8 @@ struct PhoneSettingsView: View {
     init(
         settings: SettingsViewModel,
         removal: RemovalPreferencesModel = .shared,
-        pauseBookForPreview: PhoneSettingsVoicePreview.PauseBook? = nil,
-        audioMayStart: PhoneSettingsVoicePreview.AudioMayStart? = nil,
+        pauseBookForPreview: VoicePreview.PauseBook? = nil,
+        audioMayStart: VoicePreview.AudioMayStart? = nil,
         library: LibraryViewModel? = nil
     ) {
         _settings = ObservedObject(wrappedValue: settings)
@@ -392,7 +392,7 @@ struct PhoneSettingsView: View {
 
     /// A stepper, showing its label and value, with its caption below for the
     /// eye. VoiceOver hears each of those once, from the stepper itself
-    /// (`PhoneStepperRow`, which Feed Info draws its numbers with too).
+    /// (`PhoneStepperRow`, which Feed Settings draws its numbers with too).
     private func stepperRow(
         _ adjustment: PhoneSettingsAdjustment,
         value: Binding<Double>,
@@ -501,8 +501,8 @@ struct PhoneSettingsView: View {
             rule: SettingsPolicy.feedDeleteDownloadsDaysAfterPlayed,
             value: noted(deletionDays.editing(settings.feedSetting(\.deleteDownloadsDaysAfterPlayed)))
         )
-        // The Mac's note under these settings, which names the two a feed may have of its own, in its Feed Info: true on
-        // the iPhone since phase F4 gave its Feed Info the feed's settings.
+        // The Mac's note under these settings, which names the two a feed may have of its own, in its Feed Settings: true on
+        // the iPhone since phase F4 gave its Feed Settings the feed's settings.
         readableCaption(FeedSettingsWording.perFeedNote)
         switchRow(.downloadFeedsOnCellular, isOn: downloadsFeedsOnCellular)
         switchRow(.feedAlert, isOn: noted(settings.feedSetting(\.refreshAlert)))
@@ -547,7 +547,7 @@ struct PhoneSettingsView: View {
 
     /// A feed number setting with an off value, as the phone draws the Mac's (`FeedThresholdControl`): the stepper for
     /// the number, dimmed while the setting is off, then the switch for its off value, which remembers the number it
-    /// turned off, and restores it (`PhoneThresholdRows`, which Feed Info draws a feed's own number with too).
+    /// turned off, and restores it (`PhoneThresholdRows`, which Feed Settings draws a feed's own number with too).
     private func thresholdRows(
         _ adjustment: PhoneSettingsAdjustment,
         off offSwitch: PhoneSettingsSwitch,
@@ -759,7 +759,7 @@ struct PhoneSettingsView: View {
     /// Speaks the preview in the voice, speed, and pitch chosen, cutting off
     /// the last one, as the Mac's does, with the book paused while it speaks.
     private func previewVoice() {
-        let speaker = preview ?? PhoneSettingsVoicePreview(pauseBook: pauseBookForPreview, audioMayStart: audioMayStart)
+        let speaker = preview ?? VoicePreview(pauseBook: pauseBookForPreview, audioMayStart: audioMayStart)
         preview = speaker
         speaker.speak(
             PhoneSettingsModel.previewUtterance(
@@ -821,9 +821,9 @@ struct PhoneSettingsView: View {
     /// What the Voice row offers and says, from the model's voices.
     private var voiceOffer: PhoneSettingsVoiceOffer {
         PhoneSettingsVoiceOffer(
-            current: settings.selectedVoice.map { PhoneVoiceOption($0) },
-            forLanguage: settings.availableVoices.map { PhoneVoiceOption($0) },
-            installed: settings.voiceCatalog.voices.map { PhoneVoiceOption($0) },
+            current: settings.selectedVoice.map { VoiceOption($0) },
+            forLanguage: settings.availableVoices.map { VoiceOption($0) },
+            installed: settings.voiceCatalog.voices.map { VoiceOption($0) },
             hasListed: settings.voiceCatalog.isLoaded
         )
     }

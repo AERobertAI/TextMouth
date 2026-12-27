@@ -5,7 +5,7 @@ import ZIPFoundation
 @testable import TextMouthExport
 @testable import TextMouthParsers
 
-/// Writing Book Info's details into an EPUB file with the writer that keeps
+/// Writing Book Settings' details into an EPUB file with the writer that keeps
 /// the package's bytes (FR90, `EPUBPackageWriter.keepingBytes`), on a whole
 /// file: `mimetype` stays first and stored, every entry but the package
 /// document keeps its bytes and its place, the package document changes only

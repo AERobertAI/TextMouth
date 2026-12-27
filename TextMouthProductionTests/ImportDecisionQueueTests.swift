@@ -484,7 +484,7 @@ final class ImportDecisionQueueTests: XCTestCase {
     private static let textKeptWords =
         "Replacing keeps the existing copy's reading position and bookmarks, moved to their words in the new text "
         + "where found, and its settings, folder, and place on the reading list. "
-        + "TextMouth saves the edited text in Book Information under Kept Copies. It won’t apply those edits to the new text."
+        + "TextMouth saves the edited text in Book Settings under Kept Copies. It won’t apply those edits to the new text."
 
     /// What Replace Existing keeps of an audiobook, and what it does not.
     private static let audioKeptWords =

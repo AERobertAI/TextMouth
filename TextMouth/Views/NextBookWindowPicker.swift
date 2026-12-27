@@ -41,7 +41,7 @@ struct SpokenCheckbox: View {
     }
 }
 
-/// The pop-up button "Open the next book in" of a feed's Feed Info and of a
+/// The pop-up button "Open the next book in" of a feed's Feed Settings and of a
 /// folder's settings sheet (0.2.5): where the next item opens when listening
 /// goes on from one of its items to another. One view for both sheets, so
 /// they say and speak the same, built as the sheets build their "When an

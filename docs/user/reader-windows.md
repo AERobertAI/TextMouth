@@ -147,7 +147,7 @@ A link changes nothing about the speech or the highlight, and the book's words a
   A web address's user name and password, if it has any, are never named.
 - Ask before opening web links, in the Playback tab's Formatted Text group, is last there and on by default (see [Settings](settings.md#formatted-text-following-the-speech)).
   Off, a link opens at once, and a double click on it opens it once.
-  The setting covers the feed sheets too (see [Feed Info and Show Description as formatted text](feed-commands.md#feed-info-and-show-description-as-formatted-text)).
+  The setting covers the feed sheets too (see [Feed Settings and Show Description as formatted text](feed-commands.md#feed-settings-and-show-description-as-formatted-text)).
 - A link has no right-click menu, so it has no Open Link, no Download Linked File, and no Copy Link: pressing it, which asks, is its one way out of the page.
 
 Limits today (FU46):
@@ -248,7 +248,7 @@ The Navigate menu holds:
 - Next in Folder and Previous in Folder (see [Next in Folder and Previous in Folder](reader-book-end.md#next-in-folder-and-previous-in-folder)),
 - Show Headings,
 - Show Sleep Timer,
-- and Book Info.
+- and Book Settings.
 
 ## Headings that begin at one place
 <!-- id: reader-headings-that-begin-at-one; keys: nested headings, subheading, heading chain, outermost heading, Next Heading; src: TextMouth/ViewModels/ReaderViewModel+Navigation.swift -->
@@ -329,17 +329,14 @@ Copy Reading Position adds the place's time, as in "at 2:13:05 of 9:41:07 in the
 ### A book's own settings
 <!-- id: reader-book-own-settings; keys: per-book voice, per-book speed, Voice button, Audio Settings button, Audio pitch, Reset, default audio speed, FR81; src: TextMouth/Views/Reader/ReaderView.swift, TextMouth/ViewModels/ReaderViewModel+VoiceAndSpeed.swift, TextMouth/Models/BookGlobalDefaults.swift -->
 
-A book's own settings open from the reader's toolbar.
-For a text book the button is Voice, which VoiceOver calls Change voice for this book, and its sheet, Voice & Speed for This Book, holds the book's voice, speed, and pitch and what happens when the book ends.
-There Save to Global Settings, which the playback bar offers too, makes the book's voice, speed, and pitch the defaults, and Reset to Global Settings removes all three from the book, saying "Using global voice, speed, and pitch settings".
+A book's voice, speed, and pitch, and what happens when it ends, stand first in [Book Settings](book-information.md), which the reader's toolbar opens.
+Save to Global Settings, which the playback bar offers too, makes a text book's voice, speed, and pitch the defaults, and Reset to Global Settings removes all three from the book, saying "Using global voice, speed, and pitch settings".
 Where the book's feed, its folder, or the Reading List has a voice and speed of its own, [the sheet differs](own-voice-and-speed.md#settings-for-one-book-there).
-For an audiobook the button is Audio Settings, named the same on screen and by VoiceOver.
-Its sheet, Audio Settings for This Book, holds two sliders, then what happens when the book ends, Save to Global Settings, and Reset while the book has settings of its own.
+For an audiobook there are two sliders, then what happens when the book ends, Save to Global Settings, and Reset, dimmed while the book has no settings of its own.
 - Audio speed is one slider VoiceOver reads as "Audio speed, 1.25 times speed", which moves by 0.05 times.
 - Audio pitch, under it, reads as "Audio pitch, 1.25 times pitch", from 0.5 to 2 times in steps of 0.05.
   Its hint is "Changes the pitch in steps of 0.05 times".
   It raises or lowers the recording without changing its speed, and 1 times plays the recording as it is.
-  Its heading on screen is Audio Pitch.
 - A pitch other than 1 has costs of its own, which [Speed and pitch](reads-audiobooks.md#speed-and-pitch) lists.
 - An audiobook's pitch never reaches the voice: Where Am I? and the other words TextMouth speaks keep the voice's own pitch.
 

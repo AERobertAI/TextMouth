@@ -1,36 +1,48 @@
-# Book Information
-<!-- id: book-information; keys: Book Info sheet, book details, metadata, Info; src: TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/Models/LibraryInfoWording.swift -->
+# Book Settings
+<!-- id: book-information; keys: Book Info sheet, Book Information, Voice & Speed, Audio Settings, metadata; src: TextMouth/Views/Library/BookSettingsSheet.swift, TextMouth/Models/BookSettingsLayout.swift, TextMouth/Models/BookSettingsWording.swift -->
 
 Part of [TextMouth's documentation](../../README.md).
 
-## On the iPhone
-<!-- id: book-information-iphone; keys: iPhone, iOS, Book Info, Kept on all devices, EPUB file, parity; src: TextMouth/Platform/iOS/Views/Library/PhoneBookInfoSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneBookRereadRows.swift, TextMouth/Phone/PhoneEPUBDetailsSave.swift, TextMouth/Parsers/EPUBPackageEditor.swift -->
+Book Settings holds everything about one book: how it sounds, its details, and its file.
+It is the same sheet on the Mac and the iPhone, whether the book is open or not.
 
-- A feed's episode or article has [read-only Book Information on the iPhone](feeds-on-iphone.md#book-information-for-a-feeds-episode-or-article).
-- For your own books, Book Info has the title, author, series and narrator fields, an EPUB's and an audiobook's own fields, then Format, Added, Last Opened, and Word Count.
-- After those come the rows only some books have, in this order: Braille Code, Braille File Characters, Text Encoding, the web address rows, and, while sync is on, the Kept on all devices switch.
-  For an open book you unlocked, [Remove Password…](import-progress-and-errors.md#documents-protected-by-a-password) is the last.
-- An EPUB's Book Info ends with the Mac's switch, Also write to the library's copy of the EPUB file, off each time the sheet opens.
-  While it is on, the Mac's warning shows under it.
-  Save then writes the title, author, publisher, date, and series into the library's copy, closes the sheet, and VoiceOver says "Metadata saved to the library's copy of “alice.epub”."
-  A write that fails changes nothing: the sheet stays open with what you typed, VoiceOver says why once, in the Mac's words, and stays on Save.
-  The reason then stands under the switch, read as "Error: " and the sentence, until you change a field or the switch.
-- The two apps write the file differently.
-  The iPhone changes only those values inside the book's package document and keeps every other byte of it, its comments, spacing, and entities included; a save that changes none of them leaves the file untouched.
-  The Mac writes the whole package document out again, laid out afresh.
-  Both leave every other file of the EPUB as it was, and both store the package document compressed if the book's maker compressed it.
-- The two apps read each other's files alike: the same title, author, publisher, date, and series go into the same places.
-  One case differs in what is written, never in what is read: a book that names its author only outside its creator elements, or names none.
-  There the Mac writes the author into a creator on every save, and the iPhone only when you change the author.
-- A book whose file is only in the cloud shows the details the library keeps, under "Some details appear once the book is downloaded.", as on the Mac.
-  The file isn't written then: the sheet stays open and VoiceOver says "The book's EPUB file is only in the cloud, so it can't be written until the book is downloaded.
-  Turn off writing to the file, or download the book first."
-- With sync on, the changed file travels to your other devices as any changed book file does (see [Syncing your library](syncing-your-library.md)).
-  The details in the library travel apart from the file, each by its own latest change.
-  So after two devices each save different details into the same book's file, both libraries agree on each detail, and the file may hold the other device's: save once more with the switch on to write the library's details into it.
-  If both saved before either had the other's file, the one not in use [stays as a copy](syncing-your-library.md#when-a-book-changes-later).
+## Opening and closing Book Settings
+<!-- id: book-settings-open-close; keys: Command-I, Get Info, toolbar button, context menu, focus, Escape; src: TextMouth/Views/Library/BookSettingsSheet.swift, TextMouth/Views/Library/LibraryView.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Phone/PhoneReaderControls.swift -->
 
-### The rows that read a book again, on the iPhone
+- Press Command-I in the Library or a reader, or choose Book Settings from the book's row menu, the Mac reader's toolbar, or the iPhone reader's Book Actions.
+- VoiceOver starts on the voice, or on an audiobook's speed.
+- Every change counts at once, so the sheet has Done and no Cancel.
+  On the Mac, Return and Escape press Done; on the iPhone, a two-finger scrub closes the sheet too.
+- As the sheet closes, VoiceOver returns to where you opened it.
+
+## What Book Settings holds
+<!-- id: book-settings-parts; keys: headings, sections, format, date added, word count, duration; src: TextMouth/Models/BookSettingsLayout.swift, TextMouth/Views/Library/BookSettingsRows.swift, TextMouth/Models/BookSettingsWording.swift -->
+
+There are up to four headings, in this order, and one with nothing under it isn't there:
+- Voice and Speed, or Audio for an audiobook ([below](#voice-and-speed-or-audio)).
+- Details: the title, author, series, and what else TextMouth knows of the book, each read as one line, then [Edit Details…](editing-book-details.md).
+- The kind of file, by its name, as Braille or Web Page, for a kind with choices of its own:
+  - [Braille Code](#braille-code) and [Braille File Characters](#braille-file-characters),
+  - [Text Encoding](#text-encoding),
+  - [a web page's address, Reading, and Reload](#web-address-and-reading),
+  - or an audiobook's [Narrator or Text](reads-transcripts-and-feeds.md#narrator-or-text).
+- File: its format, when you added and last opened it, its word count, its [pictures](#pictures), Kept on all devices while [sync](syncing-your-library.md) is on, and [Kept Copies](kept-copies.md) if it has any.
+  On the iPhone, [Remove Password…](import-progress-and-errors.md#documents-protected-by-a-password) comes last, for an open book you unlocked.
+
+A feed's episode or article has the same headings, with nothing to edit, read again, or keep on all devices ([more](feed-commands.md#book-settings-of-an-episode)).
+
+## Voice and Speed, or Audio
+<!-- id: book-settings-voice-and-speed; keys: per-book voice, preview, end of book, Save to Global Settings, Reset, closed book; src: TextMouth/ViewModels/BookSettingsModel.swift, TextMouth/ViewModels/BookPlayback.swift -->
+
+A book read aloud has Voice language filter, Voice, Preview Voice, Speed, and Pitch; an audiobook has Audio speed and Audio pitch.
+Both then have When this book ends, Save to Global Settings, and a Reset button, dimmed while there is nothing to reset.
+[A book's own settings](reader-windows.md#a-books-own-settings) says what each does.
+If the book's feed, a folder around it, or the Reading List has a voice and speed of its own, [a switch comes first](own-voice-and-speed.md#settings-for-one-book-there) and takes Reset's place.
+
+An open book changes as you listen.
+A closed one keeps your choice, and plays that way when you open it.
+
+## The rows that read a book again, on the iPhone
 <!-- id: book-information-iphone-reread-rows; keys: iPhone, Text Encoding, Braille Code, Braille File Characters, list of choices, Read Again, a Mac's own braille table; src: TextMouth/Platform/iOS/Views/Library/PhoneBookRereadRows.swift, TextMouth/Phone/PhoneBookRereadChoices.swift, TextMouth/ViewModels/BookInfoRereadModel.swift, TextMouth/ViewModels/BookRereadChoosing.swift, TextMouth/ViewModels/BrailleCodeChoiceModel.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/Models/LibraryInfoWording.swift -->
 
 Text Encoding, Braille Code, and Braille File Characters are on the iPhone for the same books as on the Mac, with the same choices, questions, refusals, and sentences, which the sections below describe.
@@ -41,7 +53,7 @@ What differs:
   Cancel closes the list and changes nothing.
   Braille Code's list has a heading for each language, English first, as the list in [the iPhone's Braille section](settings-braille.md#the-iphones-braille-section) has.
 - Choosing another closes the list, puts VoiceOver back on the row, and then asks in the Mac's alert, with Read Again and Cancel.
-- While the book is read again, "Reading the book again..." stands under the rows, Cancel and Save are dimmed, and a swipe down does not close the sheet.
+- While the book is read again, "Reading the book again..." stands under the rows, Done is dimmed, and a swipe down does not close the sheet.
   VoiceOver then says what the book is read in now, once, and stays where it was.
 - A refusal stands under the rows, read as "Error: " and the sentence, and is said once.
 - Keep This Code goes once it is pressed, so VoiceOver is put on the Braille Code row first, and then says what was kept.
@@ -55,52 +67,22 @@ What differs:
   A code chosen there reads the book again with one of the iPhone's tables.
 - A choice made in these rows goes to your other devices when sync is on, and each reads the book again with it; a braille code a device has no table for is left there, and the book keeps its own (see [Syncing your library](syncing-your-library.md)).
 
-## Kept Copies
-<!-- id: book-information-kept-copies; keys: Kept Copies, earlier text, earlier file, Mac, iPhone; src: TextMouth/Views/Library/KeptCopiesRow.swift, TextMouth/Platform/macOS/Views/KeptCopiesSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneKeptCopies.swift -->
-
-When a book has earlier copies of its text or files, Book Information ends with a Kept Copies row on both the Mac and the iPhone (see [Kept Copies](kept-copies.md)).
-
 ## Pictures
 <!-- id: book-information-pictures; keys: Pictures row, without a description, image count, Mac, iPhone; src: TextMouth/Views/Library/BookPictureCountRow.swift, TextMouth/Services/Pictures/BookPictureCount.swift, TextMouth/Models/PictureWording.swift -->
 
-For books with pictures, Book Information shows a Pictures row on both the Mac and the iPhone, as in "Pictures: 12, 3 without a description" or "12, none without a description" (see [Where a description shows](describing-pictures.md#where-a-description-shows)).
-
-## Details you edited by hand
-<!-- id: details-you-edited-hand; keys: manual edit, metadata editor, library.json, trimmed spaces, EPUB metadata, empty title; src: TextMouth/Models/BookInfo.swift, TextMouth/Models/EPUBMetadataSave.swift, TextMouth/Views/Reader/MetadataEditorView.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift -->
-
-TextMouth records which of a book's details you typed yourself.
-When you save Book Info, or the metadata editor of an EPUB or an audiobook, each field whose value you changed is marked as edited by hand, in library.json and in the book's record.
-The fields are Title, Author (an audiobook's artist), Series, Number in Series, Narrator, an EPUB's publisher and publication date, and an audiobook's album, genre, and year.
-Series, Number in Series, and Narrator stand right after Author on both apps; Narrator appears for audiobooks, and for text books whose file names or kept one.
-The next time you open Book Info, from the Library window or from a reader, VoiceOver says "edited by hand" after the label of each such field, as in "Book title, edited by hand"; in a reader, that includes a field you saved there a moment before.
-Saving changes, and marks, only the fields you changed in that editor since it opened.
-A field you leave as the editor showed it is neither saved nor marked, even where the editor showed what the book's file says, and even if another window, or the metadata refresh after an update, changed it while the editor was open: that change stays.
-Every editor trims the spaces and line breaks around each value as it saves: "Press " is saved as "Press", a value that differs from what the editor showed only in those spaces counts as unchanged, and spaces typed over an empty field change nothing and mark nothing.
-A value the book already holds with spaces around it, which you leave alone, is not rewritten.
-A title of only spaces is never saved, by any editor, and the metadata editor of an EPUB or an audiobook refuses a title you emptied: it stays open with your edits, and VoiceOver says, and the editor shows, "Could not save: the book's title is empty.
-Type a title, then save again."
-A book that opened with no title can still be saved without one, so a change to another detail is never held back.
-While a book's file is only in the cloud, its editor shows empty each detail TextMouth doesn't know, such as an EPUB's publisher and date or an audiobook's album, genre, and year; a detail you leave empty there stays unknown, so the file's own values show once the book is downloaded.
-When you also check Also write to the library's copy of the EPUB file, the file takes the book's title, author, publisher, date, and series (with its number) as the library has them at that moment, your changes included.
-The file is saved even when the EPUB's container file spells the package document's path in another case than the archive does (as "Content.opf" over "content.opf"): the archive's own spelling is kept.
-If that file is missing from the library, nothing is saved, and VoiceOver says "Could not save metadata to the library's copy of “alice.epub”, because that file is missing from the library.
-Turn off “Also write to the library's copy of the EPUB file” to save the metadata to the library only.
-Nothing was changed."
-A field once marked stays marked, even if you later type back what the file says.
-The metadata refresh after an update never replaces a field edited by hand (see [library.json](data-directory-files.md#the-metadata-reader-and-the-unknown-author-refresh)).
+A book with pictures has a Pictures row under File, as in "Pictures: 12, 3 without a description" or "12, none without a description" (see [Where a description shows](describing-pictures.md#where-a-description-shows)).
 
 ## Reading an audiobook's tags
 <!-- id: reading-audiobook-tags; keys: audio tags, ID3, hung file, album, artist, cloud only; src: TextMouth/Views/Library/LibraryBookInfoLoader.swift, TextMouth/Base/AsyncBridge.swift, TextMouth/Views/Library/LibrarySheetViews.swift -->
 
-Book Information for an audiobook reads the tags of its audio file when it opens.
+Book Settings for an audiobook reads the tags of its audio file when it opens.
 If that read has not finished after 30 seconds, as with a file that hangs the system's audio reader, the sheet stops waiting and shows the details TextMouth keeps for the book, and does not read that file's tags again until TextMouth is closed and opened again, or the file changes.
 It says nothing about a download then, since the file is on this Mac.
 
 ## Text Encoding
 <!-- id: text-encoding; keys: character set, charset, garbled text, mojibake, Read Again; src: TextMouth/Models/LibraryInfoWording.swift, TextMouth/Models/TextEncodingChoice.swift, TextMouth/ViewModels/TextEncodingChoiceModel.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift -->
 
-Text Encoding in Book Information names the encoding of a plain text, Markdown, HTML, CSV, TSV, WebVTT, SubRip, or LRC file and lets you read it again in another encoding.
-Book Info opens it, from the Library window or from a reader.
+Text Encoding in Book Settings names the encoding of a plain text, Markdown, HTML, CSV, TSV, WebVTT, SubRip, or LRC file and lets you read it again in another encoding.
 On the Mac, VoiceOver reads the pop-up button's value first, then its label, as in "Windows-1251 (Cyrillic), guessed, Text Encoding".
 On the iPhone, VoiceOver reads the row's label first, then its value (see The rows that read a book again, on the iPhone, above).
 On both, the hint is "Choose another encoding to read the book's file again in it."
@@ -156,7 +138,7 @@ Choosing another item asks first, in an alert.
   - "Its text is replaced by the new reading."
   - "Your place and bookmarks move with their words.
     Where none of their words are left, as when garbled letters become Cyrillic, each goes to about the same point in its chapter, or to the nearest passage the two readings share."
-  - Only when the book's text holds text TextMouth did not write, an edit made with Edit Text or a save that no edit took: "TextMouth saves the edited text in Book Information under Kept Copies.
+  - Only when the book's text holds text TextMouth did not write, an edit made with Edit Text or a save that no edit took: "TextMouth saves the edited text in Book Settings under Kept Copies.
     It won’t apply those edits to the new text."
   - Only while Edit Text is open on the book: "Edit Text stops for this book; choose Edit Text again to edit the new reading."
 - Its buttons are Read Again, which Return presses, and Cancel, which Escape presses.
@@ -169,7 +151,7 @@ Read Again reads the file again, in the encoding chosen or as Automatic reads it
 - The book's text is replaced.
   Your reading position, bookmarks, and skipped sections [move to their words](reader-book-end.md#places-follow-their-words), and a reader that has the book open shows the new text, its cursor on the same words as near as TextMouth can find them (see [Editing a book's text](editing-book-text.md)).
 - A choice is recorded with the book, and every later reading of its text uses it, whatever its bytes say of themselves (see [What TextMouth reads](reads-text-files.md) and [A book's package](book-packages.md)).
-- While it works, the sheet shows "Reading the book again..." with a spinner, and the pop-up, Cancel, and Save are dimmed.
+- While it works, the sheet shows "Reading the book again..." with a spinner, and the pop-up and Done are dimmed.
   The sheet stays open until the book has been read again.
 
 ### When Read Again is done
@@ -177,7 +159,7 @@ Read Again reads the file again, in the encoding chosen or as Automatic reads it
 
 When it is done, the pop-up shows the new encoding, and VoiceOver says what the book is read in now, as in "“Moby-Dick” is now read as KOI8-R (Russian), chosen." or "“Moby-Dick” is now read as UTF-8."
 When TextMouth can't work out what that is, because the book's file went to the cloud as it was read, it says "“Moby-Dick” was read again." instead.
-When text TextMouth did not write was kept, VoiceOver adds "A copy of the text was saved in Book Information under Kept Copies."
+When text TextMouth did not write was kept, VoiceOver adds "A copy of the text was saved in Book Settings under Kept Copies."
 And when Edit Text was open on the book it adds, after that, "Edit Text has stopped for Moby-Dick, since its file was read again.
 Choose Edit Text again to edit the new text."
 
@@ -185,7 +167,7 @@ Choose Edit Text again to edit the new text."
 <!-- id: when-text-book-cant-be; keys: refusal, error message, invalid bytes, not downloaded, busy, export in progress; src: TextMouth/Models/LibraryInfoWording.swift, TextMouth/Models/LibraryCloudWording.swift, TextMouth/ViewModels/TextEncodingChoiceModel.swift -->
 
 A book that can't be read again changes nothing: not its text, its places, nor its record.
-The sheet shows why below the form, which VoiceOver reads as "Error: " and the sentence and also announces once, and the pop-up keeps showing what the book is read in.
+The sheet shows why below the pop-ups, which VoiceOver reads as "Error: " and the sentence and also announces once, and the pop-up keeps showing what the book is read in.
 - Before the alert, choosing an item says one of these:
   - "TextMouth is reading the library's text again.
     Try again when that finishes." while TextMouth reads the library's text again, at launch or for Redo Text Extraction.
@@ -229,14 +211,14 @@ The sheet shows why below the form, which VoiceOver reads as "Error: " and the s
   Its hint is "How often TextMouth reloads the book from the web while it runs".
 - Automatic reloads are silent and ask no questions.
   They wait while a book is open, being edited, exported or transcribed, while offline, on a network with data limits or in Low Power Mode.
-  A copy that looks wrong is kept, and Book Information says why.
+  A copy that looks wrong is kept, and Book Settings says why.
   After a failure it waits a whole interval, even over a restart.
   After three failures in a row the book's row says "Couldn't be reloaded".
   Cancel Import puts the reload off until the next check without counting a failure.
 - When a book that reloads by itself has lost its files here, opening it fetches the page again, and your place and bookmarks go to their words in it.
   If the page looks wrong, the reader says so, and Reload from Web asks you.
 - Reload from Web is also in the Book menu, in a Library row's menu and VoiceOver actions on the Mac, and in Book Actions on the iPhone.
-  It asks nothing: a copy that looks wrong is kept, and you hear "To replace it anyway, use Reload from Web in Book Information."
+  It asks nothing: a copy that looks wrong is kept, and you hear "To replace it anyway, use Reload from Web in Book Settings."
 - With sync on, the address and the Reload choice travel to your other devices.
   A device without a book that reloads by itself makes it from the address, and its row says "Not loaded on this Mac yet" or "Not loaded on this iPhone yet" until the page comes.
 - A page and every HTML book have a Reading pop-up with two items: Article only and Whole page.
@@ -251,7 +233,7 @@ The sheet shows why below the form, which VoiceOver reads as "Error: " and the s
 ## Braille Code
 <!-- id: braille-code; keys: braille table, liblouis, UEB, BRF, BRL, PEF, Grade 2; src: TextMouth/Models/LibraryInfoWording.swift, TextMouth/ViewModels/BrailleCodeChoiceModel.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/ViewModels/BookRereadChoosing.swift -->
 
-Braille Code, in Book Information, is a pop-up button that names the braille code a braille book's text is translated to print with, and reads the book's file again with another when you choose one.
+Braille Code, in Book Settings, is a pop-up button that names the braille code a braille book's text is translated to print with, and reads the book's file again with another when you choose one.
 VoiceOver says its value first, then its label, as in "Unified English Braille, contracted (Grade 2), Braille Code, pop-up button", and its hint is "Choose another braille code to read the book's file again with it."
 It works as the Text Encoding pop-up does, which this page describes above, except as follows.
 On the iPhone it is a row that opens a list of the tables TextMouth carries (see The rows that read a book again, on the iPhone, above).
@@ -294,7 +276,7 @@ When TextMouth guessed a BRF or BRL book's code as it was added (see [What TextM
 <!-- id: suggestion-choose-another-code; keys: English Braille American Edition, EBAE, UEB, ation, ally; src: TextMouth/Parsers/BrailleCodeDetector.swift, TextMouth/Models/LibraryInfoWording.swift -->
 
 A suggestion sometimes stands under the pop-up, as plain text that VoiceOver and a braille display read as the next item after it: "This braille looks like English Braille, American Edition.
-Choose its Braille Code in Book Information."
+Choose its Braille Code in Book Settings."
 - It appears when the book is read with a Unified English Braille table and its braille is written in English Braille, American Edition, the code before UEB.
   TextMouth looks for that code's own signs: the signs for "to" and "by" joined to the next word, and the signs for "ation" and "ally" inside a word.
   It says so only when there are at least ten such words and at least one in a hundred of the book's words.
@@ -302,7 +284,7 @@ Choose its Braille Code in Book Information."
   Choosing English Braille, American Edition in the pop-up reads the book again, asking first.
 - The suggestion never changes the code by itself.
   It is looser than the guess made as a book is added, so a book the import left alone can still show it.
-  It is announced once, as it appears, each time Book Information opens: VoiceOver says it without your moving to it, and you can read it again by moving down from the pop-up.
+  It is announced once, as it appears, each time Book Settings opens: VoiceOver says it without your moving to it, and you can read it again by moving down from the pop-up.
   It is not shown for a book whose file is not on this Mac, or one read with another code.
 
 ### Choosing another braille code
@@ -333,7 +315,7 @@ Try again when that finishes."
 ## Braille File Characters
 <!-- id: book-info-braille-file-characters; keys: BRF characters, NABCC, ASCII braille, Eurobraille, seven-bit, six-dot; src: TextMouth/Models/BrailleFileCodeRecord.swift, TextMouth/ViewModels/BrailleFileCodeChoiceModel.swift, TextMouth/Parsers/BrailleFileCode.swift, TextMouth/Models/LibraryInfoWording.swift -->
 
-Braille File Characters, in Book Information, is a pop-up button that names the braille file characters a BRF or BRL book's file is read with, and reads the file again with others when you choose them.
+Braille File Characters, in Book Settings, is a pop-up button that names the braille file characters a BRF or BRL book's file is read with, and reads the file again with others when you choose them.
 It stands after the sheet's Braille Code pop-up, and VoiceOver says its value first, then its label, as in "North American Braille ASCII, Braille File Characters, pop-up button"; its hint is "Choose other characters to read the book's file again with them."
 It works as the Text Encoding pop-up does, which this page describes above, except as follows.
 

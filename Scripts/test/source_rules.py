@@ -29,7 +29,7 @@ MAKERS = (
 LITERALS = (
     ("PhoneRecordingInputsTests.swift", "testTheRecordScreenIsReachedFromTheAddToLibrarySheet", "sheet"),
     ("PhoneLaunchRequestTests.swift", "testTheRequestIsReadOnlyInTheIPhonesDebugBuild", "sheet"),
-    ("PhoneLibraryVocabularyTests.swift", "testBookInfosWordsAreTheMacs", "reader"),
+    ("PhoneLibraryVocabularyTests.swift", "testEditDetailsWordsAreTheMacs", "reader"),
     ("PhoneReaderVocabularyTests.swift", "testThePlaybackBarsWordsAreTheMacs", "macView"),
 )
 INDEX = "PublicationIndexFileImportTests.swift"

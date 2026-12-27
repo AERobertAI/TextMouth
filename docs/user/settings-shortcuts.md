@@ -46,7 +46,7 @@ It says the keys it has then, as in "Next Bookmark reset to default: Option + Sh
 Every shortcut you haven't changed follows TextMouth's defaults, so a default that a later version adds or changes reaches it.
 Recording a key that another action working in any of the same windows had takes the key from that action and says so, as in "Command + B, recorded for Show Bookmarks.
 Taken from Toggle Bookmark."
-A menu command's key counts as pressed once and twice, so recording it as a double press takes it too, as in "Command + O twice, recorded for Book Info.
+A menu command's key counts as pressed once and twice, so recording it as a double press takes it too, as in "Command + O twice, recorded for Book Settings.
 Taken from Open Book…" An action you changed keeps its other keys.
 One you haven't isn't marked Edited for the loss, says on its row, on screen and to VoiceOver, which action has the key, as in "New from Text… has its default, Shift + Command + T.", and has the key again once the action that took it lets it go.
 
@@ -230,7 +230,7 @@ And they are Control with A, B, D, E, F, H, K, L, N, O, P, T, V, or Y.
 So in the search field Command-Delete deletes to the start of the line rather than removing the selected books.
 Command-A selects the field's text rather than every book.
 Command-Left Arrow and Command-Right Arrow move to the ends of the line rather than skipping.
-Every other shortcut with Command or Control works from a field, such as Command-I for Book Info, and a key with neither types in the field, as it always has.
+Every other shortcut with Command or Control works from a field, such as Command-I for Book Settings, and a key with neither types in the field, as it always has.
 Leave the field, with Tab, to use those keys as shortcuts.
 
 ## On the iPhone
@@ -238,13 +238,13 @@ Leave the field, with Tab, to use those keys as shortcuts.
 
 - With a hardware keyboard, the shortcuts of the Mac work on the iPhone's screens that have the command: the reader, the Library, a recording, and the audio editor.
   A key that does what a button on the screen does works only while that button is there and not dimmed.
-  A sheet over the reader or the Library takes the keys a Mac sheet takes (never playback or navigation keys, and no key while typing in a field); a sheet's own key closes it, and another sheet's replaces it, except while Book Info or Export is open.
+  A sheet over the reader or the Library takes the keys a Mac sheet takes (never playback or navigation keys, and no key while typing in a field); a sheet's own key closes it, and another sheet's replaces it, except while Book Settings or Export is open.
   In Headings, Control-C is Current Heading.
   Go Back, Command-Left Bracket, does what "Return to previous reading position" does in the reader, and leaves a folder in the Library.
   A command pressed twice, for the double-press shortcuts, uses the same wait as the Mac.
 - Some buttons have a key that can't be changed:
   - Command-Comma opens Settings from the Library;
-  - Command-Return presses Save in Book Information;
+  - Command-Return presses Save in Edit Details;
   - Command-Period presses Stop while Search Library searches, and Cancel while the Library imports books or converts audio, or a reader downloads or converts its book;
   - Return presses Download or Try Again in a reader that says why its book isn't ready.
 

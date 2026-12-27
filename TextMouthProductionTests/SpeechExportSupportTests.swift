@@ -276,7 +276,7 @@ final class SpeechExportSupportTests: XCTestCase {
         XCTAssertEqual(
             SpeechExportError.personalVoice(name: "Ottilie").errorDescription,
             "“Ottilie” is a Personal Voice, which macOS can't record to a file. Choose another voice with the "
-                + "Voice button in the reader, then export again."
+                + "Book Settings button in the reader, then export again."
         )
         XCTAssertEqual(
             SpeechExportError.noVoice.errorDescription,
@@ -303,7 +303,7 @@ final class SpeechExportSupportTests: XCTestCase {
         XCTAssertEqual(
             SpeechExportError.personalVoice(name: "Ottilie").description(onPhone: true),
             "“Ottilie” is a Personal Voice, which the iPhone can't record to a file. Choose another voice with the "
-                + "Voice button in the reader, then export again."
+                + "Book Settings button in the reader, then export again."
         )
         XCTAssertEqual(
             SpeechExportError.noVoice.description(onPhone: true),

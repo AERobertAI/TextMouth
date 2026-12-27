@@ -2,7 +2,7 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
 
-/// Book Information and Speak Info name a braille book's code (FMT21): the
+/// Book Settings and Speak Info name a braille book's code (FMT21): the
 /// description of the table the book was imported with, such as "Unified
 /// English Braille, contracted (Grade 2)". Both say it from the one
 /// expression, `Book.brailleCodeDescription`; a book that is not braille
@@ -67,9 +67,9 @@ final class BrailleBookInfoTests: XCTestCase {
         XCTAssertNil(stray.brailleCodeDescription)
     }
 
-    // MARK: - Book Information's Row
+    // MARK: - Book Settings' Row
 
-    /// The words of Book Information's "Braille Code" row, which the sheet
+    /// The words of Book Settings' "Braille Code" row, which the sheet
     /// draws from `bookInfoBrailleCodeRow`: its label and the code for a
     /// braille book (the default table's when it has none of its own), and no
     /// row for an EPUB. This needs no hosted sheet, whose texts SwiftUI does
@@ -118,7 +118,7 @@ final class BrailleBookInfoTests: XCTestCase {
 
     /// A book of one of this Mac's tables is named by its code, how far it
     /// contracts, and its language (October 20, 2026, decision 8), in Book
-    /// Information's row and in Speak Info, from the one expression both use.
+    /// Settings' row and in Speak Info, from the one expression both use.
     func testAMacTableIsNamedWithItsLanguage() throws {
         try XCTSkipIf(BrailleTableCatalog.table(withID: "mac:fr-bfu-g2.ctb") == nil,
                       "This Mac does not offer its French contracted table (\(BrailleTableCatalog.macTablesFolder.path))")
@@ -148,12 +148,12 @@ final class BrailleBookInfoTests: XCTestCase {
         XCTAssertEqual(parts[bookmarks + 3], "In Cloud")
     }
 
-    // MARK: - Book Information
+    // MARK: - Book Settings
 
     /// Every text the hosted sheet exposes to an accessibility client, labels
     /// and values together.
     private func texts(of book: Book) throws -> [String] {
-        let sheet = LibraryBookInfoSheet(book: book, libraryViewModel: LibraryViewModel(initializeServices: false))
+        let sheet = try bookSettingsSheet(of: book)
         var found: [String] = []
         try withHostedControls(sheet) { controls in
             found = controls.flatMap { [$0.label, $0.valueDescription, $0.element.accessibilityValue() as? String ?? ""] }

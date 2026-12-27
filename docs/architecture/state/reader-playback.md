@@ -217,7 +217,7 @@ The report of a speech refusal (B05): what a reader keeps of the speech engine's
 - How others observe it: SpeechRefusalReportPresenter, attached in ReaderView, presents SpeechRefusalReportSheet while showsReport(keepingOne:panels:transcriptionDialogShows:errorAlertShows:) holds.
   It holds while:
   - a report is kept;
-  - none of the reader's panels shows (ReaderPanels.isShowingAny: Headings, Bookmarks, Sleep Timer, Book Info, Voice, Search, and the Export dialog, ReaderPanels.export, which ReaderBookCommandsSupport opens through a binding);
+  - none of the reader's panels shows (ReaderPanels.isShowingAny: Headings, Bookmarks, Sleep Timer, Book Settings, Search, and the Export dialog, ReaderPanels.export, which ReaderBookCommandsSupport opens through a binding);
   - none of its transcription dialogs shows (TranscriptionPresenter.isShowingAny; ReaderView keeps the presenter); and
   - its error alert doesn't show.
   SwiftUI's putting the sheet away changes nothing, so a panel or dialog opened over it only sets it aside.

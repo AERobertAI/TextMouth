@@ -3,7 +3,7 @@ import XCTest
 /// What the screens besides the reader and the Library's top read, in the
 /// order the spec gives them, and Apple's accessibility audit of each: the
 /// Add to Library sheet, Settings, and the reader's sheets (Bookmarks,
-/// Headings, Go To, Sleep Timer, Voice & Speed, Book Information, and the
+/// Headings, Go To, Sleep Timer, and the
 /// Navigation unit's choice).
 ///
 /// A screen's order is the order of the accessibility tree read depth first
@@ -555,100 +555,6 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         // (`Accepted.firstHeader`).
         try audit(app, screen: "Sleep Timer sheet", informing: .dynamicType, accepting: [.navigationTitle("Sleep Timer"), .barItem("Close"), .firstHeader("New Timer"), .sleepTimerField])
         closeSheet(titled: "Sleep Timer", with: "Close", in: app)
-        handBack(app, on: .reader)
-    }
-
-    /// Voice & Speed for a text book: the title, Close, Language, Voice,
-    /// Preview Voice, Speed, Pitch, When this book ends, then Save to Global
-    /// Settings and Reset to Global Settings (the spec, under "The Voice &
-    /// Speed sheet"). Where the simulator has no voices, the three voice rows
-    /// give way to the sentence that says so. Preview Voice is never pressed.
-    func testTheVoiceSheetHasTheSpecsOrder() throws {
-        let app = try appToRead(on: .reader)
-        let elements = try openReaderSheet("Voice", titled: "Voice & Speed for This Book", waitingFor: "Close", in: app)
-        // Voices load a moment after the sheet opens: Speed is always there.
-        if !app.sliders["Speed"].waitForExistence(timeout: Self.patience) {
-            // What the sheet showed in its place: every slider by label,
-            // identifier, and value, and the whole order with each type.
-            let sliders = app.sliders.allElementsBoundByIndex.map {
-                "label \"\($0.label)\" id \"\($0.identifier)\" value \"\(String(describing: $0.value))\""
-            }
-            let order = try elementsInOrder(of: app).map { "\($0.type.rawValue):\($0.label)" }
-            XCTFail("The sheet never showed Speed. Sliders: \(sliders). Order (type:label): \(order.joined(separator: " | "))")
-            return
-        }
-        let settled = try elementsOfSheet(titled: "Voice & Speed for This Book", in: app)
-        let hasVoices = !settled.contains { $0.label.hasPrefix("No voices are installed") }
-        let voiceRows = hasVoices ? ["Voice language filter", "Select voice for this book", "Preview selected voice"] : []
-        assertOrder(
-            ["Voice & Speed for This Book", "Close"] + voiceRows + [
-                "Speed", "Pitch", "End of book behavior for this book",
-                "Save this book's voice, speed, and pitch as the global defaults",
-                "Reset this book's voice, speed, and pitch to the global defaults",
-            ],
-            in: settled.isEmpty ? elements : settled
-        )
-        try audit(app, screen: "Voice & Speed sheet", accepting: [.navigationTitle("Voice & Speed for This Book"), .barItem("Close")])
-        closeSheet(titled: "Voice & Speed for This Book", with: "Close", in: app)
-        handBack(app, on: .reader)
-    }
-
-    /// An EPUB's Book Information ends with the Mac's choice to write the
-    /// details into the file too (FR90): one switch named "Also write to the
-    /// library's copy of the EPUB file", off when the sheet opens. Turned on,
-    /// it reads on and the Mac's warning shows under it; Save then closes the
-    /// sheet, which a refused write would keep open. Nothing is typed, so the
-    /// book keeps its details.
-    func testAnEPUBsBookInformationOffersToWriteTheFileToo() throws {
-        let app = try launchIntoTheReader()
-        _ = try openReaderSheet("Book Info", titled: "Book Information", waitingFor: "Cancel", in: app)
-        let choice = app.switches["Also write to the library's copy of the EPUB file"]
-        try scrollToTheRun(from: choice, through: choice, in: app)
-        XCTAssertEqual(choice.value as? String, "0", "The choice should be off when the sheet opens")
-        let warning = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Warning: This will rewrite the library's copy")).firstMatch
-        XCTAssertFalse(warning.exists, "The warning shows while the choice is off")
-
-        // The switch itself is inside the row; a tap on the row's middle
-        // lands on its words, which a switch's row does not answer to.
-        let knob = choice.switches.firstMatch
-        (knob.exists ? knob : choice).tap()
-        if choice.value as? String != "1" {
-            choice.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
-        }
-        XCTAssertEqual(choice.value as? String, "1", "The choice did not turn on:\n\(app.debugDescription)")
-        // The choice is the sheet's last row, so the warning comes in under
-        // the bottom of the screen, where a list has made no row yet (train
-        // 1213-0129): the list is moved up until both show.
-        try scrollToTheRun(from: choice, through: warning, in: app)
-        XCTAssertTrue(warning.appears(within: Self.patience), "No warning under the choice once it is on:\n\(app.debugDescription)")
-
-        app.buttons["Save"].tap()
-        XCTAssertTrue(
-            app.navigationBars["Book Information"].disappears(within: Self.patience),
-            "Save left the sheet open:\n\(app.debugDescription)"
-        )
-    }
-
-    /// Book Information, from the reader: the title, Cancel and Save in the
-    /// toolbar, "Book title", the author and the series, then the read-only
-    /// rows (the spec, under "The Book Info sheet"). The book is an EPUB, whose form
-    /// uses the Mac's metadata editor's words: its author field is "Author",
-    /// where a book with no more than a title and author has "Book author".
-    func testTheBookInformationSheetHasTheSpecsOrder() throws {
-        let app = try appToRead(on: .reader)
-        let elements = try openReaderSheet("Book Info", titled: "Book Information", waitingFor: "Cancel", in: app)
-        assertOrder(
-            ["Book Information", "Cancel", "Save", "Book title", "Author", "Series", "Number in Series", "Publisher", "Publication date",
-             "Format", "Added", "Last Opened", "Word Count"],
-            in: elements
-        )
-        // Dynamic Type is reported and not failed: the audit flags the
-        // read-only rows at the bottom, "Last Opened" and "Word Count" and
-        // their values (see Settings). The sheet is longer than the screen,
-        // whose end cuts a row of the ISBN's section.
-        let accepted: [Accepted] = [.navigationTitle("Book Information"), .barItem("Cancel"), .barItem("Save")] + Accepted.bookInformationFields
-        try audit(app, screen: "Book Information sheet", informing: .dynamicType, accepting: accepted, acceptingTextCutByTheScroll: true)
-        closeSheet(titled: "Book Information", with: "Cancel", in: app)
         handBack(app, on: .reader)
     }
 

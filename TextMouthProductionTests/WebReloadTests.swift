@@ -472,7 +472,7 @@ final class WebReloadTests: CloudMaintenanceTestCase {
         XCTAssertTrue(kept.contains("My own note: check the winter timetable."))
         XCTAssertEqual(outcome, .updated(
             "“The Morning Ferry - Harbour Gazette” was updated from the web. "
-                + "A copy of the text was saved in Book Information under Kept Copies."
+                + "A copy of the text was saved in Book Settings under Kept Copies."
         ))
     }
 
@@ -502,7 +502,7 @@ final class WebReloadTests: CloudMaintenanceTestCase {
     }
 
     /// An error never replaces the copy: the book stays, and Book
-    /// Information can say why.
+    /// Settings can say why.
     func testAnErrorNeverReplacesTheCopy() async throws {
         server.serve("/harbour/ferry", page(WebTestPages.article()), StubResponse(status: 404, headers: ["Content-Type": "text/html"], body: Data("<html><body>Not here.</body></html>".utf8)), StubResponse(status: 503))
         let model = makeLibrary()

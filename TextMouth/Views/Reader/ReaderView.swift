@@ -1,5 +1,4 @@
 import SwiftUI
-import AVFoundation
 import TextMouthBase
 
 /// A reader window's content: the book, its toolbar, and its panels, each a
@@ -122,8 +121,7 @@ struct ReaderView: View {
     /// The reader's toolbar, in order: Return, while there is a reading
     /// position to return to; Where Am I?; the buttons that open the
     /// Headings, Bookmarks, Sleep Timer, Search (a text book's, or a transcribed
-    /// audiobook's), Voice
-    /// or Audio Settings, and Book Info panels; and the speed in force.
+    /// audiobook's), and Book Settings panels; and the speed in force.
     @ToolbarContentBuilder
     private var toolbarItems: some ToolbarContent {
         ToolbarItemGroup {
@@ -162,24 +160,12 @@ struct ReaderView: View {
                 }
             }
 
-            // The book's own settings: a text book's voice, or an
-            // audiobook's audio settings (TODO A11).
+            // Everything about the book: its voice, speed, and pitch, its
+            // details, and its file (FR112).
             toolbarButton(
-                BookSettingsWording.buttonTitle(isAudioBook: viewModel.isAudioBook),
-                systemImage: Self.bookSettingsSymbol(isAudioBook: viewModel.isAudioBook),
-                spokenLabel: BookSettingsWording.buttonLabel(isAudioBook: viewModel.isAudioBook)
+                BookSettingsWording.name, systemImage: LibraryFolderSettingsWording.systemImage, spokenLabel: BookSettingsWording.name
             ) {
-                panels.voice.toggle()
-            }
-
-            // An episode's or article's Book Info edits nothing (FR11), and
-            // the button says so.
-            toolbarButton(
-                ReaderViewWording.bookInfoTitle,
-                systemImage: "info.circle",
-                spokenLabel: FeedItemBookInfoWording.readerButtonLabel(readOnly: viewModel.book.hasReadOnlyBookInfo)
-            ) {
-                panels.bookInfo.toggle()
+                panels.bookSettings = true
             }
 
             speedCaption
@@ -222,13 +208,6 @@ struct ReaderView: View {
         return reader.speedPlace.map { PlaybackScopeWording.value(speed, setBy: $0) } ?? speed
     }
 
-    /// SF Symbol for the toolbar button that opens per-book settings. An
-    /// audiobook's Audio Settings show a speed gauge, for the speed they
-    /// set first, rather than the voice icon a sighted user would read as
-    /// "voice settings".
-    static func bookSettingsSymbol(isAudioBook: Bool) -> String {
-        isAudioBook ? "gauge.with.needle" : "person.wave.2"
-    }
 }
 
 // MARK: - The Reader's Parts
@@ -244,11 +223,8 @@ struct ReaderPanels {
     var bookmarks = false
     /// The sleep timer (`SleepTimerView`).
     var sleepTimer = false
-    /// The book's info (`ReaderBookInfoSheet`).
-    var bookInfo = false
-    /// The book's voice and speed, or an audiobook's audio settings
-    /// (`BookVoicePickerView`).
-    var voice = false
+    /// Book Settings (`ReaderBookSettingsSheet`).
+    var bookSettings = false
     /// Search in the book (`BookSearchView`), for a text book only.
     var search = false
     /// The Export dialog (`BookExportSheet`) for the book as a whole
@@ -760,12 +736,8 @@ struct ReaderPanelSheets: ViewModifier {
             .sheet(isPresented: $panels.sleepTimer) {
                 sleepTimerSheet
             }
-            .sheet(isPresented: $panels.bookInfo) {
-                ReaderBookInfoSheet(viewModel: viewModel)
-                    .offeringKeptCopies(of: viewModel.book, in: viewModel.libraryViewModel)
-            }
-            .sheet(isPresented: $panels.voice) {
-                BookVoicePickerView(viewModel: viewModel)
+            .sheet(isPresented: $panels.bookSettings) {
+                ReaderBookSettingsSheet(viewModel: viewModel)
             }
             // A result of a transcript moves the audio while the sheet closes;
             // where it moved to is said once the sheet has gone and VoiceOver
@@ -813,67 +785,8 @@ struct ReaderPanelSheets: ViewModifier {
     }
 }
 
-/// The reader's Book Info sheet: an EPUB's metadata or an audiobook's, in
-/// the metadata editor, or for any other book (plain text, Markdown, HTML)
-/// the simple info editor the library uses. Each says after a field's label
-/// that the user edited it by hand, from the book's record (`Book.handEdits`),
-/// as the Library window's Book Info does. The reader's copy of the book
-/// takes the record from every save of its row, the reader's own saves
-/// included, and the reader is observed, so the sheet, opened again, says
-/// "edited by hand" for a field just saved.
-///
-/// While the sheet is open the reader takes every change the library makes
-/// to the book (another window's save, the launch metadata refresh), and
-/// the sheet is made again with it. Each editor keeps what it opened with
-/// and its save hands that on, so the save changes, and marks, only what
-/// the user changed in it (`Book.MetadataEdit`): the library's change is
-/// neither put back nor counted as the user's.
-///
-/// An episode or article in its feed has no editor here (FR11,
-/// `Book.hasReadOnlyBookInfo`): its Book Info is read-only, as in the
-/// Library.
-struct ReaderBookInfoSheet: View {
-    @ObservedObject var viewModel: ReaderViewModel
-
-    var body: some View {
-        if viewModel.book.hasReadOnlyBookInfo {
-            FeedItemBookInfoSheet(
-                book: viewModel.book,
-                info: viewModel.audioMetadata.map { .audio($0, isCloudOnly: false) } ?? .simple,
-                feedTitle: viewModel.libraryViewModel.feedTitle(of: viewModel.book)
-            )
-        } else if let metadata = viewModel.epubMetadata {
-            EPUBMetadataEditor(
-                metadata: metadata,
-                canWriteToFile: viewModel.book.format == .epub,
-                editedByHand: viewModel.book.fieldsEditedByHand,
-                onSave: { edited, opened, writeToFile in
-                    viewModel.saveEPUBMetadata(edited, openedAs: opened, writeToFile: writeToFile)
-                }
-            )
-            .countingPictures(of: viewModel.book)
-        } else if let audioMeta = viewModel.audioMetadata {
-            AudioMetadataEditor(
-                audioMetadata: audioMeta,
-                editedByHand: viewModel.book.fieldsEditedByHand,
-                book: viewModel.book,
-                onSave: { edited, opened in
-                    viewModel.saveAudioMetadata(edited, openedAs: opened)
-                }
-            )
-        } else {
-            // Plain text, Markdown, HTML: the simple info editor, which
-            // reads the book's record of hand edits itself.
-            LibraryBookInfoSheet(
-                book: viewModel.book,
-                libraryViewModel: viewModel.libraryViewModel
-            )
-        }
-    }
-}
-
 /// The menu commands that open and close the reader's panels: Headings,
-/// Bookmarks, Sleep Timer, and Search toggle theirs, and Book Info opens
+/// Bookmarks, Sleep Timer, and Search toggle theirs, and Book Settings opens
 /// its own. The reader is read only when a command arrives, so it is not
 /// observed.
 struct ReaderPanelCommands: ViewModifier {
@@ -902,8 +815,8 @@ struct ReaderPanelCommands: ViewModifier {
                 }
             }
             .onWindowCommand(.goBack, hostWindow: viewModel.hostWindow) { viewModel.goBack() }
-            // Opening Book Info again must never close an editor with unsaved changes.
-            .onWindowCommand(.showBookInfo, hostWindow: viewModel.hostWindow) { panels.bookInfo = true }
+            // Asking for Book Settings again must never close an editor with unsaved changes.
+            .onWindowCommand(.showBookInfo, hostWindow: viewModel.hostWindow) { panels.bookSettings = true }
     }
 }
 
@@ -1065,594 +978,7 @@ struct ReaderCloudMessageView: View {
     }
 }
 
-// MARK: - Per-Book Voice Picker
-
-struct BookVoicePickerView: View {
-    /// What the sheet shows of its reader: the voice, speed, pitch, or audio
-    /// speed in force, the end-of-book choice, and whether the book has
-    /// settings of its own (PERF30). The sheet draws again when this
-    /// changes, and only then, rather than with each of the reader's
-    /// publishes, about one a second while it plays. Its body reads the reader
-    /// itself, whose values these are by the time it draws.
-    struct ReaderState: Equatable {
-        let title: String
-        let isAudioBook: Bool
-        let voiceIdentifier: String?
-        let wordsPerMinute: Double
-        let pitchMultiplier: Double
-        let audioSpeed: Double
-        let audioPitch: Double
-        /// The speed of an audiobook with none of its own, which its Reset
-        /// button names (FR71).
-        let defaultAudioSpeed: Double
-        /// The pitch of an audiobook with none of its own, which its Reset
-        /// button names too (FR81).
-        let defaultAudioPitch: Double
-        let endOfBookBehavior: EndOfBookBehavior
-        let hasLocalEndOfBookBehavior: Bool
-        let hasLocalSettings: Bool
-        /// The places around the book with settings of their own (FR23).
-        let playbackLayers: [PlaybackLayer]
-
-        /// What `reader` shows the sheet now.
-        @MainActor
-        init(of reader: ReaderViewModel) {
-            title = reader.book.title
-            isAudioBook = reader.isAudioBook
-            voiceIdentifier = reader.speechService.currentVoice?.identifier
-            wordsPerMinute = reader.speechService.wordsPerMinute
-            pitchMultiplier = reader.speechService.pitchMultiplier
-            audioSpeed = reader.audioSpeed
-            audioPitch = reader.audioPitch
-            defaultAudioSpeed = reader.settingsViewModel.defaultAudioSpeed
-            defaultAudioPitch = reader.settingsViewModel.defaultAudioPitch
-            endOfBookBehavior = reader.effectiveEndOfBookBehavior
-            hasLocalEndOfBookBehavior = reader.book.localEndOfBookBehavior != nil
-            hasLocalSettings = reader.hasLocalSettings
-            playbackLayers = reader.playbackLayers
-        }
-    }
-
-    /// The reader whose voice, speed, and pitch the sheet sets. Not
-    /// observed: the sheet follows `shown` instead (PERF30).
-    let viewModel: ReaderViewModel
-    /// What the sheet shows of the reader, republished only when it changes.
-    @StateObject private var shown: ReaderSnapshot<ReaderState>
-    /// The installed voices, listed once and shared (TODO PERF07), observed
-    /// so the pickers fill as soon as the list arrives.
-    @ObservedObject private var voiceCatalog = VoiceCatalog.shared
-    @Environment(\.dismiss) private var dismiss
-    @State private var selectedLanguage: String = ""
-    /// The synthesizer that previews a voice, made at the first preview: a
-    /// default value would make one each time the sheet is made, that is
-    /// each time the reader view presenting it draws (PERF30). A
-    /// `StoppableSynthesizer` (FU38), as Settings' preview is.
-    @State private var previewSynthesizer: StoppableSynthesizer?
-
-    /// A sheet that sets `viewModel`'s voice, speed, and pitch, or an
-    /// audiobook's speed, and what happens when the book ends.
-    init(viewModel: ReaderViewModel) {
-        self.viewModel = viewModel
-        _shown = StateObject(wrappedValue: ReaderSnapshot(of: viewModel, ReaderState.init(of:)))
-    }
-
-    var body: some View {
-        let _ = ViewBodyCounter.record("BookVoicePickerView")
-        VStack(spacing: 16) {
-            Text(BookSettingsWording.heading(
-                isAudioBook: viewModel.isAudioBook, isForThisBook: viewModel.playbackOwner == nil
-            ))
-            .sectionHeading()
-
-            Form {
-                if !viewModel.playbackLayers.isEmpty {
-                    ownSettingsSection
-                }
-                if viewModel.isAudioBook {
-                    // Audio settings use multipliers throughout; the TTS
-                    // voice, WPM, and pitch controls would otherwise write
-                    // incompatible local state, so none of them appear here.
-                    Section(ReaderViewWording.audioSpeedHeading) {
-                        audioSpeedSlider
-                    }
-                    // The audio's own pitch, under its speed (FR81).
-                    Section(ReaderViewWording.audioPitchHeading) {
-                        audioPitchSlider
-                    }
-                } else {
-                    Section {
-                        Picker(ReaderViewWording.languageTitle, selection: $selectedLanguage) {
-                            Text(ReaderViewWording.allLanguages).tag("")
-                            ForEach(availableLanguages, id: \.self) { lang in
-                                Text(InterfaceLanguage.current.locale.localizedString(forLanguageCode: lang) ?? lang)
-                                    .tag(lang)
-                            }
-                        }
-                        .accessibilityLabel(ReaderViewWording.languageFilterLabel)
-
-                        Picker(ReaderViewWording.voiceTitle, selection: Binding(
-                            get: { viewModel.speechService.currentVoice?.identifier ?? "" },
-                            set: { id in
-                                if let voice = viewModel.speechService.voiceLookup.answeredVoice(.identifier(id)) {
-                                    viewModel.setLocalVoice(voice)
-                                }
-                            }
-                        )) {
-                            ForEach(filteredVoices, id: \.identifier) { voice in
-                                HStack {
-                                    Text(voice.name)
-                                    Text(ReaderViewWording.qualityShown(voiceQualityLabel(voice)))
-                                        .foregroundColor(.secondary)
-                                }
-                                .tag(voice.identifier)
-                                .accessibilityLabel(ReaderViewWording.voiceSpoken(name: voice.name, quality: voiceQualityLabel(voice)))
-                            }
-                        }
-                        .accessibilityLabel(ReaderViewWording.selectVoiceLabel)
-
-                        Button(ReaderViewWording.previewTitle) {
-                            previewVoice()
-                        }
-                        .accessibilityLabel(ReaderViewWording.previewLabel)
-                    } header: {
-                        Text(ReaderViewWording.voiceTitle)
-                }
-
-                Section {
-                    VStack(alignment: .leading, spacing: 8) {
-                        // The speed for the eye; VoiceOver hears it once, as
-                        // the slider's value (TODO A10).
-                        Text(ReaderViewWording.speedWPM(Int(viewModel.speechService.wordsPerMinute)))
-                            .accessibilityHidden(true)
-
-                        Slider(
-                            value: Binding(
-                                get: { viewModel.speechService.wordsPerMinute },
-                                set: { newWPM in
-                                    let speedRange = SettingsPolicy.wordsPerMinute.range
-                                    let clamped = max(speedRange.lowerBound, min(newWPM, speedRange.upperBound))
-                                    let delta = clamped - viewModel.speechService.wordsPerMinute
-                                    if abs(delta) >= 1 {
-                                        viewModel.adjustSpeed(delta: delta)
-                                    }
-                                }
-                            ),
-                            in: SettingsPolicy.wordsPerMinute.range,
-                            step: 25
-                        ) {
-                            Text(ReaderViewWording.wordsPerMinuteLabel)
-                        }
-                        // VoiceOver says the control's kind itself, so the
-                        // label names the setting alone (TODO A10).
-                        .accessibilityLabel(ReaderViewWording.speedTitle)
-                        .accessibilityValue(PlaybackControlsWording.wordsPerMinute(Int(viewModel.speechService.wordsPerMinute)))
-                    }
-                } header: {
-                    Text(ReaderViewWording.speedTitle)
-                }
-
-                Section {
-                    VStack(alignment: .leading, spacing: 8) {
-                        // The pitch for the eye; VoiceOver hears it once, as
-                        // the slider's value (TODO A10).
-                        Text(ReaderViewWording.pitchShown(SpeechService.pitchLabel(viewModel.speechService.pitchMultiplier)))
-                            .accessibilityHidden(true)
-
-                        Slider(
-                            value: Binding(
-                                get: { viewModel.speechService.pitchMultiplier },
-                                set: { newPitch in
-                                    let clamped = SpeechService.clampedPitch(newPitch)
-                                    if abs(clamped - viewModel.speechService.pitchMultiplier) >= 0.05 {
-                                        viewModel.adjustPitch(to: clamped)
-                                    }
-                                }
-                            ),
-                            in: SettingsPolicy.pitchMultiplier.range,
-                            step: SettingsPolicy.pitchStep
-                        ) {
-                            Text(ReaderViewWording.pitchTitle)
-                        }
-                        .accessibilityLabel(ReaderViewWording.pitchTitle)
-                        .accessibilityValue(SpeechService.pitchLabel(viewModel.speechService.pitchMultiplier))
-                    }
-                } header: {
-                    Text(ReaderViewWording.pitchTitle)
-                }
-                }
-
-                Section {
-                    Picker(ReaderViewWording.endOfBookTitle, selection: Binding(
-                        get: { viewModel.effectiveEndOfBookBehavior },
-                        set: { viewModel.setLocalEndOfBookBehavior($0) }
-                    )) {
-                        ForEach(EndOfBookBehavior.allCases, id: \.self) { behavior in
-                            Text(behavior.title).tag(behavior)
-                        }
-                    }
-                    .accessibilityLabel(ReaderViewWording.endOfBookLabel)
-
-                    if viewModel.book.localEndOfBookBehavior != nil {
-                        Button(ReaderViewWording.useGlobalDefaultTitle) {
-                            viewModel.setLocalEndOfBookBehavior(nil)
-                        }
-                        .accessibilityLabel(ReaderViewWording.useGlobalDefaultLabel)
-                    }
-                } header: {
-                    Text(ReaderViewWording.endOfBookHeading)
-                }
-
-                Section {
-                    // For a text book and an audiobook alike (FR71). The playback
-                    // bar's button says the same: both copy what the kind of
-                    // book keeps of its own (`BookGlobalDefaults`, TODO A10).
-                    Button(BookSettingsWording.saveButtonTitle) {
-                        viewModel.saveSettingsToGlobal()
-                    }
-                    .accessibilityLabel(BookSettingsWording.saveLabel(isAudioBook: viewModel.isAudioBook))
-                    .accessibilityHint(BookSettingsWording.saveHint(isAudioBook: viewModel.isAudioBook))
-
-                    // Where a place around the book has settings of its
-                    // own, turning the switch above off is the reset (FR23).
-                    if viewModel.hasLocalSettings, viewModel.playbackLayers.isEmpty {
-                        // An audiobook's reset names the global audio speed
-                        // and pitch it goes to.
-                        let audioDefault = shown.value.defaultAudioSpeed
-                        let pitchDefault = shown.value.defaultAudioPitch
-                        let isAudioBook = viewModel.isAudioBook
-                        Button(BookSettingsWording.resetButtonTitle(
-                            isAudioBook: isAudioBook, audioDefault: audioDefault, pitchDefault: pitchDefault
-                        )) {
-                            viewModel.resetToGlobalSettings()
-                        }
-                        .accessibilityLabel(BookSettingsWording.resetLabel(
-                            isAudioBook: isAudioBook, audioDefault: audioDefault, pitchDefault: pitchDefault
-                        ))
-                        .accessibilityHint(BookSettingsWording.resetHint(
-                            isAudioBook: isAudioBook, audioDefault: audioDefault, pitchDefault: pitchDefault
-                        ))
-                    }
-                }
-            }
-
-            Button(CommonWording.close) { dismiss() }
-                .keyboardShortcut(.escape, modifiers: [])
-        }
-        .padding()
-        // Its form does not scroll, so the section about whose settings
-        // these are comes with the room it takes (FR23).
-        .frame(width: 450, height: viewModel.playbackLayers.isEmpty ? 600 : 660)
-        .navigationTitle(BookSettingsWording.title(isAudioBook: viewModel.isAudioBook, bookTitle: viewModel.book.title))
-        .onAppear {
-            // Default to the current voice's language
-            if let voice = viewModel.speechService.currentVoice {
-                selectedLanguage = String(voice.language.prefix(2))
-            }
-            // Should the sheet come before the first Library window.
-            voiceCatalog.loadIfNeeded()
-        }
-    }
-
-    /// Whose settings the controls below change, and the switch that lets
-    /// this book keep its own (FR23): the first things in the sheet, so a
-    /// listener hears them before changing anything. Shown while the book's
-    /// feed, its folder, or the Reading List has settings of its own.
-    private var ownSettingsSection: some View {
-        let label = PlaybackScopeWording.ownSwitch(nil, PlaybackKind(of: viewModel.book))
-        let hint = PlaybackScopeWording.ownHint(nil)
-        return Section {
-            Text(PlaybackScopeWording.changesAreFor(viewModel.playbackOwner))
-            Toggle(label, isOn: Binding(
-                get: { viewModel.keepsOwnPlayback },
-                set: { viewModel.keepsOwnPlayback = $0 }
-            ))
-            .checkboxToggleStyle()
-            .help(hint)
-            .accessibilityLabel(label)
-            .accessibilityHint(hint)
-        }
-    }
-
-    /// An audiobook's speed, set with one slider as a text book's is
-    /// (TODO A11). A stepper beside it did the same thing, and a line of
-    /// text read the speed to VoiceOver a third time. The slider moves by
-    /// `AudioSpeed.fineStep`, and VoiceOver reads it once: "Audio speed,
-    /// 1.25 times speed", then the step as its hint. The speed shown above
-    /// it is for the eye alone, as on a text book's sheet.
-    ///
-    /// The slider is a `HintedSlider`, so VoiceOver says "slider" and then
-    /// the step as its hint on macOS 27 too, where SwiftUI's own slider spoke
-    /// the hint in place of "slider".
-    private var audioSpeedSlider: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            // The speed for the eye; VoiceOver hears it once, as the
-            // slider's value.
-            Text(ReaderViewWording.speedShown(AudioSpeed.visibleLabel(for: viewModel.audioSpeed)))
-                .accessibilityHidden(true)
-
-            HintedSlider(
-                value: audioSpeedBinding,
-                range: AudioSpeed.range,
-                step: AudioSpeed.fineStep,
-                label: BookSettingsWording.audioSpeedLabel,
-                spokenValue: AudioSpeed.spokenLabel(for: viewModel.audioSpeed),
-                hint: AudioSpeed.stepHint(AudioSpeed.fineStep)
-            )
-        }
-    }
-
-    /// The binding behind the audio speed slider. Writes go through
-    /// `setAudioSpeed(_:)`, which snaps, clamps, applies, saves, and announces
-    /// the speed, so the playback bar and toolbar caption update at once.
-    /// Internal (not private) so hosted tests can drive exactly what the
-    /// slider does.
-    var audioSpeedBinding: Binding<Double> {
-        Binding(
-            get: { viewModel.audioSpeed },
-            set: { viewModel.setAudioSpeed($0) }
-        )
-    }
-
-    /// An audiobook's pitch (FR81), set with one slider under its speed's
-    /// and on the same steps, which VoiceOver reads as it reads that one:
-    /// "Audio pitch, 1.25 times pitch", then the step as its hint. The pitch
-    /// shown above it is for the eye alone.
-    private var audioPitchSlider: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            // The pitch for the eye; VoiceOver hears it once, as the
-            // slider's value.
-            Text(ReaderViewWording.pitchShown(AudioPitch.visibleLabel(for: viewModel.audioPitch)))
-                .accessibilityHidden(true)
-
-            HintedSlider(
-                value: audioPitchBinding,
-                range: AudioPitch.range,
-                step: AudioPitch.step,
-                label: BookSettingsWording.audioPitchLabel,
-                spokenValue: AudioPitch.spokenLabel(for: viewModel.audioPitch),
-                hint: AudioPitch.stepHint(AudioPitch.step)
-            )
-        }
-    }
-
-    /// The binding behind the audio pitch slider: writes go through
-    /// `setAudioPitch(_:)`, which snaps, clamps, applies, saves, and
-    /// announces the pitch. Internal so hosted tests can drive it.
-    var audioPitchBinding: Binding<Double> {
-        Binding(
-            get: { viewModel.audioPitch },
-            set: { viewModel.setAudioPitch($0) }
-        )
-    }
-
-    /// The languages the Language picker offers: the shared catalog's, read
-    /// rather than listed each time the sheet draws (TODO PERF07).
-    private var availableLanguages: [String] {
-        voiceCatalog.languages
-    }
-
-    /// The voices the Voice picker offers for the language chosen, every
-    /// voice when none is, from the shared catalog (TODO PERF07).
-    private var filteredVoices: [AVSpeechSynthesisVoice] {
-        voiceCatalog.voices(forLanguage: selectedLanguage)
-    }
-
-    private func voiceQualityLabel(_ voice: AVSpeechSynthesisVoice) -> String {
-        voice.qualityLabel
-    }
-
-    /// Speaks a sample in the voice, speed, and pitch chosen, with the
-    /// sheet's own synthesizer, made the first time.
-    private func previewVoice() {
-        let synthesizer = previewSynthesizer ?? StoppableSynthesizer()
-        previewSynthesizer = synthesizer
-        synthesizer.stopSpeaking(at: .immediate)
-        let utterance = AVSpeechUtterance(string: "Hello! This is how I'll read for you.")
-        utterance.voice = viewModel.speechService.currentVoice
-        utterance.rate = SpeechService.rateForWPM(viewModel.speechService.wordsPerMinute)
-        utterance.pitchMultiplier = Float(SpeechService.clampedPitch(viewModel.speechService.pitchMultiplier))
-        synthesizer.speak(utterance)
-    }
-}
-
-/// The voice sheet's only input is its reader (PERF30).
-extension BookVoicePickerView: SheetOverOneReader {}
-
-/// Every word a book's own settings say: the reader's settings sheet
-/// (`BookVoicePickerView`), the toolbar button that opens it, the Save and
-/// Reset buttons, and the playback bar's save button.
-///
-/// - The sheet is a text book's voice, speed, and pitch, or an audiobook's
-///   audio settings. The user asked on October 10 (TODO A11) that the
-///   audiobook's be named "audio settings", since the sheet holds more than
-///   the speed it was named for. Its button says the same words on screen
-///   and to VoiceOver.
-/// - The playback bar's save button and the sheet's Save to Global Settings
-///   both run `ReaderViewModel.saveSettingsToGlobal()`, which copies the
-///   book's voice, speed, and pitch, so both name all three (TODO A10; the
-///   bar's said "speed" and the sheet's "voice and speed"). The sheet's
-///   Reset to Global Settings, which clears all three, says so too.
-enum BookSettingsWording {
-    /// An audiobook's sheet: the button's title, its VoiceOver label, and
-    /// the sheet's name.
-    private static var audioSettings: String {
-        // Translators: Name of the reader's sheet and toolbar button for an audiobook's own settings (its speed), and what VoiceOver calls that button.
-        InterfaceText.line("bookSettings.audioSettings", "Audio Settings")
-    }
-
-    /// The sheet's name, which begins its heading and its title: "Audio
-    /// Settings", or a text book's "Voice & Speed".
-    private static func sheetName(isAudioBook: Bool) -> String {
-        isAudioBook
-            ? audioSettings
-            // Translators: Name of the reader's sheet for a text book's own voice, speed and pitch.
-            : InterfaceText.line("bookSettings.sheetName", "Voice & Speed")
-    }
-
-    /// The toolbar button's title: "Audio Settings", or a text book's
-    /// "Voice".
-    static func buttonTitle(isAudioBook: Bool) -> String {
-        isAudioBook
-            ? audioSettings
-            // Translators: Title of the reader toolbar's button that opens a text book's own voice settings.
-            : InterfaceText.line("common.voice", "Voice")
-    }
-
-    /// What VoiceOver calls the toolbar button: an audiobook's is its title.
-    static func buttonLabel(isAudioBook: Bool) -> String {
-        isAudioBook
-            ? audioSettings
-            // Translators: What VoiceOver calls the reader toolbar's button that opens a text book's own voice settings.
-            : InterfaceText.line("bookSettings.buttonLabel", "Change voice for this book")
-    }
-
-    /// The heading at the top of the sheet: "Audio Settings for This Book",
-    /// or "Audio Settings" alone while what is changed there is not this
-    /// book's but that of its feed, its folder, or the Reading List (FR23).
-    static func heading(isAudioBook: Bool, isForThisBook: Bool = true) -> String {
-        guard isForThisBook else { return sheetName(isAudioBook: isAudioBook) }
-        // Translators: Heading at the top of the reader's sheet for a book's own settings. %@ is the sheet's name, "Audio Settings" or "Voice & Speed".
-        return InterfaceText.line("bookSettings.heading", "\(sheetName(isAudioBook: isAudioBook)) for This Book")
-    }
-
-    /// The sheet's title, naming the book: "Audio Settings: " and the title.
-    static func title(isAudioBook: Bool, bookTitle: String) -> String {
-        // Translators: Title of the reader's sheet for a book's own settings. %1$@ is the sheet's name, "Audio Settings" or "Voice & Speed"; %2$@ is the book's title.
-        InterfaceText.line("common.valueColonValue", "\(sheetName(isAudioBook: isAudioBook)): \(bookTitle)")
-    }
-
-    /// The audiobook speed slider's label, which VoiceOver reads before the
-    /// speed: "Audio speed, 1.25 times speed".
-    static var audioSpeedLabel: String {
-        // Translators: Label of an audiobook's speed slider; VoiceOver reads it before the speed.
-        InterfaceText.line("bookSettings.audioSpeedLabel", "Audio speed")
-    }
-
-    /// The audiobook pitch slider's label, which VoiceOver reads before the
-    /// pitch: "Audio pitch, 1.25 times pitch" (FR81).
-    static var audioPitchLabel: String {
-        // Translators: Label of an audiobook's pitch slider, under its speed slider; VoiceOver reads it before the pitch. The pitch is the recording's own, raised or lowered.
-        InterfaceText.line("bookSettings.audioPitchLabel", "Audio pitch")
-    }
-
-    // MARK: Saving and resetting
-
-    /// The sheet's Save to Global Settings button's title, for a text book
-    /// and an audiobook alike (FR71).
-    static var saveButtonTitle: String {
-        // Translators: Button of a text book's own settings sheet that saves its voice, speed and pitch as the settings for every book.
-        InterfaceText.line("bookSettings.saveButtonTitle", "Save to Global Settings")
-    }
-
-    /// The save buttons' VoiceOver label.
-    static var saveAsDefaultsLabel: String {
-        // Translators: What VoiceOver calls the buttons that save a text book's voice, speed and pitch as the settings for every book.
-        InterfaceText.line("bookSettings.saveAsDefaultsLabel", "Save this book's voice, speed, and pitch as the global defaults")
-    }
-
-    /// The save buttons' hint, and the bar's tooltip: what saving does.
-    static var saveAsDefaultsHint: String {
-        // Translators: Hint and tooltip of the buttons that save a text book's voice, speed and pitch as the settings for every book.
-        InterfaceText.line("bookSettings.saveAsDefaultsHint", "Updates the default voice, speed, and pitch for every book without settings of its own.")
-    }
-
-    /// What VoiceOver calls the save buttons: an audiobook's names the two
-    /// settings it copies (FR81), a text book's is `saveAsDefaultsLabel`
-    /// (FR71).
-    static func saveLabel(isAudioBook: Bool) -> String {
-        isAudioBook
-            // Translators: What VoiceOver calls the buttons that save an audiobook's speed and pitch as the ones for every audiobook.
-            ? InterfaceText.line("bookSettings.saveAsDefaultsLabel.speedAndPitch", "Save this book's audio speed and pitch as the global defaults")
-            : saveAsDefaultsLabel
-    }
-
-    /// The save buttons' hint, and the bar's tooltip: an audiobook's says
-    /// what saving does to its speed and pitch, a text book's is
-    /// `saveAsDefaultsHint`.
-    static func saveHint(isAudioBook: Bool) -> String {
-        isAudioBook
-            // Translators: Hint and tooltip of the buttons that save an audiobook's speed and pitch as the ones for every audiobook without its own.
-            ? InterfaceText.line("bookSettings.saveAsDefaultsHint.speedAndPitch", "Updates the default audio speed and pitch for every audiobook without settings of its own.")
-            : saveAsDefaultsHint
-    }
-
-    /// The sheet's Reset button's title: an audiobook's "Reset to Normal
-    /// Speed and Pitch", or a text book's "Reset to Global Settings".
-    ///
-    /// An audiobook's says "Normal Speed and Pitch" while the global audio
-    /// speed (`audioDefault`) and pitch (`pitchDefault`) are the normal ones,
-    /// and "Global Settings" once either is another (FR71, FR81), since it
-    /// then sets the book to that.
-    static func resetButtonTitle(
-        isAudioBook: Bool,
-        audioDefault: Double = AudioSpeed.normal,
-        pitchDefault: Double = AudioPitch.normal
-    ) -> String {
-        resetsToNormal(isAudioBook: isAudioBook, audioDefault: audioDefault, pitchDefault: pitchDefault)
-            // Translators: Button of an audiobook's own settings sheet that sets its speed and pitch back to normal.
-            ? InterfaceText.line("bookSettings.resetTitle.normalSpeedAndPitch", "Reset to Normal Speed and Pitch")
-            // Translators: Button of a book's own settings sheet that removes its own voice, speed and pitch, or an audiobook's own speed and pitch, once the speed or pitch for every audiobook is not the normal one.
-            : InterfaceText.line("bookSettings.resetButtonTitle.global", "Reset to Global Settings")
-    }
-
-    /// Whether an audiobook's reset goes to the normal speed and pitch: it
-    /// is an audiobook, and the global audio speed (`audioDefault`) and pitch
-    /// (`pitchDefault`) are the normal ones.
-    private static func resetsToNormal(isAudioBook: Bool, audioDefault: Double, pitchDefault: Double) -> Bool {
-        isAudioBook && AudioSpeed.normalized(audioDefault) == AudioSpeed.normal && !AudioPitch.isShifted(pitchDefault)
-    }
-
-    /// The VoiceOver label of a text book's Reset to Global Settings.
-    static var resetToDefaultsLabel: String {
-        // Translators: What VoiceOver calls the button that removes a text book's own voice, speed and pitch.
-        InterfaceText.line("bookSettings.resetToDefaultsLabel", "Reset this book's voice, speed, and pitch to the global defaults")
-    }
-
-    /// A text book's Reset hint: what resetting does.
-    static var resetToDefaultsHint: String {
-        // Translators: Hint of the button that removes a text book's own voice, speed and pitch.
-        InterfaceText.line("bookSettings.resetToDefaultsHint", "Removes this book's own voice, speed, and pitch, so it uses the global defaults.")
-    }
-
-    /// What VoiceOver calls the sheet's Reset button: an audiobook's "Reset
-    /// to normal audio speed and pitch", or a text book's
-    /// `resetToDefaultsLabel`.
-    static func resetLabel(
-        isAudioBook: Bool,
-        audioDefault: Double = AudioSpeed.normal,
-        pitchDefault: Double = AudioPitch.normal
-    ) -> String {
-        guard isAudioBook else { return resetToDefaultsLabel }
-        return resetsToNormal(isAudioBook: true, audioDefault: audioDefault, pitchDefault: pitchDefault)
-            // Translators: What VoiceOver calls the button that sets an audiobook's speed and pitch back to normal.
-            ? InterfaceText.line("bookSettings.resetLabel.normalSpeedAndPitch", "Reset to normal audio speed and pitch")
-            // Translators: What VoiceOver calls the button that removes an audiobook's own speed and pitch, so it plays at the ones for every audiobook, which are not both the normal ones.
-            : InterfaceText.line("bookSettings.resetLabel.globalSpeedAndPitch", "Reset this book's audio speed and pitch to the global defaults")
-    }
-
-    /// The sheet's Reset button's hint: an audiobook's names the speed and
-    /// pitch it resets to, a text book's is `resetToDefaultsHint`.
-    static func resetHint(
-        isAudioBook: Bool,
-        audioDefault: Double = AudioSpeed.normal,
-        pitchDefault: Double = AudioPitch.normal
-    ) -> String {
-        guard isAudioBook else { return resetToDefaultsHint }
-        let speed = AudioSpeed.spokenLabel(for: audioDefault)
-        let pitch = AudioPitch.spokenLabel(for: pitchDefault)
-        // Translators: Hint of the button that sets an audiobook's speed and pitch back to the ones for every audiobook. %1$@ names that speed, such as "1.0 times speed"; %2$@ names that pitch, such as "1.0 times pitch".
-        return InterfaceText.line("bookSettings.resetHint.speedAndPitch", "Resets this book to \(speed), \(pitch)")
-    }
-
-    /// What VoiceOver is told once a text book's reset has run; it names
-    /// all three settings the reset clears, as the button does.
-    static var resetDone: String {
-        // Translators: Announcement after a text book's own voice, speed and pitch were removed, so it uses the settings for every book.
-        InterfaceText.line("bookSettings.resetDone", "Using global voice, speed, and pitch settings")
-    }
-}
-
-// MARK: - Book Info Bar
+// MARK: - Book Settings Bar
 
 /// The strip above the reader text showing progress, the page (PG03, for a
 /// book with pages, while the setting that shows it is on), time-remaining,
@@ -1931,7 +1257,7 @@ struct BookInfoBar: View {
 
 /// The words of the reader's own screen that no other wording type holds: the
 /// toolbar's buttons, the loading and failure views, the cloud views' buttons,
-/// the voice sheet's controls, and the status row.
+/// the voice's controls in Book Settings, and the status row.
 enum ReaderViewWording {
     // MARK: Loading and failing
 
@@ -2046,11 +1372,6 @@ enum ReaderViewWording {
         // Translators: What VoiceOver calls the reader toolbar's button that opens the search in the book.
         InterfaceText.line("readerView.searchSpoken", "Search in book")
     }
-    /// The Book Info button's title.
-    static var bookInfoTitle: String {
-        // Translators: Title of the reader toolbar's button that opens the book's information sheet.
-        InterfaceText.line("common.bookInfo", "Book Info")
-    }
     /// The speed caption of a text book: "500 WPM".
     static func wpmCaption(_ wordsPerMinute: Int) -> String {
         // Translators: The reader toolbar's caption for a text book's speed. WPM is the abbreviation of words per minute; %lld is the number of words.
@@ -2064,97 +1385,57 @@ enum ReaderViewWording {
             : PlaybackControlsWording.wordsPerMinute(wordsPerMinute)
     }
 
-    // MARK: Voice sheet
+    // MARK: Voice and speed
 
-    /// The heading of the audio speed group.
-    static var audioSpeedHeading: String {
-        // Translators: Heading of the group in an audiobook's own settings sheet that holds its speed.
-        InterfaceText.line("readerView.audioSpeedHeading", "Audio Speed")
-    }
-    /// The heading of the audio pitch group, under the speed's (FR81).
-    static var audioPitchHeading: String {
-        // Translators: Heading of the group in an audiobook's own settings sheet that holds its pitch, under the group of its speed.
-        InterfaceText.line("readerView.audioPitchHeading", "Audio Pitch")
-    }
-    /// The language filter's title.
-    static var languageTitle: String {
-        // Translators: Title of the voice sheet's menu that limits the voices listed to one language.
-        InterfaceText.line("common.language", "Language")
-    }
-    /// The language filter's choice that shows every language.
+    /// The choice of the languages that shows every one.
     static var allLanguages: String {
-        // Translators: Choice of the voice sheet's language menu that lists the voices of every language.
+        // Translators: Choice of the list of languages that lists the voices of every language.
         InterfaceText.line("common.all", "All")
     }
     /// What VoiceOver calls the language filter.
     static var languageFilterLabel: String {
-        // Translators: What VoiceOver calls the voice sheet's menu that limits the voices listed to one language.
+        // Translators: What VoiceOver calls Book Settings' menu that limits the voices listed to one language.
         InterfaceText.line("readerView.languageFilterLabel", "Voice language filter")
     }
     /// The voice menu's title, and the heading of its group.
     static var voiceTitle: String {
-        // Translators: Title of the voice sheet's menu of voices, and the heading of its group.
+        // Translators: Title of a menu of voices, and the heading of its group.
         InterfaceText.line("common.voice", "Voice")
-    }
-    /// A voice's quality in parentheses, beside its name.
-    static func qualityShown(_ quality: String) -> String {
-        // Translators: A voice's quality shown in parentheses beside its name in the voice sheet. %@ is the quality, such as Enhanced.
-        InterfaceText.line("common.openValueClose", "(\(quality))")
-    }
-    /// What VoiceOver says for a voice in the menu.
-    static func voiceSpoken(name: String, quality: String) -> String {
-        // Translators: What VoiceOver says for a voice in the voice sheet's menu. %1$@ is the voice's name; %2$@ is its quality, such as Enhanced.
-        InterfaceText.line("common.valueValueQuality", "\(name), \(quality) quality")
     }
     /// What VoiceOver calls the voice menu.
     static var selectVoiceLabel: String {
-        // Translators: What VoiceOver calls the voice sheet's menu of voices.
+        // Translators: What VoiceOver calls Book Settings' menu of voices.
         InterfaceText.line("readerView.selectVoiceLabel", "Select voice for this book")
     }
     /// The preview button's title.
     static var previewTitle: String {
-        // Translators: Button of the voice sheet that speaks a sample in the chosen voice.
+        // Translators: Button of Book Settings that speaks a sample in the chosen voice.
         InterfaceText.line("common.previewVoice", "Preview Voice")
     }
     /// What VoiceOver calls the preview button.
     static var previewLabel: String {
-        // Translators: What VoiceOver calls the voice sheet's button that speaks a sample in the chosen voice.
+        // Translators: What VoiceOver calls Book Settings' button that speaks a sample in the chosen voice.
         InterfaceText.line("common.previewSelectedVoice", "Preview selected voice")
-    }
-    /// The speed slider's caption for a text book: "Speed: 175 WPM".
-    static func speedWPM(_ wordsPerMinute: Int) -> String {
-        // Translators: Caption above the voice sheet's speed slider for a text book. WPM is the abbreviation of words per minute; %lld is the number of words.
-        InterfaceText.line("readerView.speedWPM", "Speed: \(number: wordsPerMinute) WPM")
     }
     /// The speed caption for an audiobook: "Speed: 1.25x".
     static func speedShown(_ speed: String) -> String {
-        // Translators: Caption above an audiobook's speed slider in its own settings sheet. %@ is the speed, such as 1.25x.
+        // Translators: Caption above an audiobook's speed slider. %@ is the speed, such as 1.25x.
         InterfaceText.line("readerView.speedShown", "Speed: \(speed)")
-    }
-    /// The slider's own text label.
-    static var wordsPerMinuteLabel: String {
-        // Translators: Label of the voice sheet's speed slider, shown beside it.
-        InterfaceText.line("common.wordsPerMinute", "Words per minute")
     }
     /// The speed group's heading and the slider's VoiceOver label.
     static var speedTitle: String {
-        // Translators: Heading of the voice sheet's speed group, and what VoiceOver calls its speed slider.
+        // Translators: What VoiceOver calls the slider of a voice's speed, and the heading of its group.
         InterfaceText.line("common.speed", "Speed")
     }
     /// The pitch caption: "Pitch: 1.0".
     static func pitchShown(_ pitch: String) -> String {
-        // Translators: Caption above the pitch slider of a book's own settings sheet: the voice's pitch, or an audiobook's own. %@ is the pitch, such as 1.0x.
+        // Translators: Caption above a pitch slider: the voice's pitch, or an audiobook's own. %@ is the pitch, such as 1.0x.
         InterfaceText.line("readerView.pitchShown", "Pitch: \(pitch)")
     }
     /// The pitch group's heading, the slider's label, and what VoiceOver calls it.
     static var pitchTitle: String {
-        // Translators: Heading of the voice sheet's pitch group, and the label of its pitch slider.
+        // Translators: The label of the slider of a voice's pitch, and the heading of its group.
         InterfaceText.line("common.pitch", "Pitch")
-    }
-    /// The end of book menu's title.
-    static var endOfBookTitle: String {
-        // Translators: Title of the book's own settings menu that chooses what happens when this book ends.
-        InterfaceText.line("readerView.endOfBookTitle", "When this book ends")
     }
     /// What VoiceOver calls the end of book menu.
     static var endOfBookLabel: String {
@@ -2163,18 +1444,13 @@ enum ReaderViewWording {
     }
     /// The button that removes the book's own end of book choice.
     static var useGlobalDefaultTitle: String {
-        // Translators: Button of the book's own settings sheet that removes its own end of book choice, so the setting for every book applies.
+        // Translators: Button of Book Settings that removes its own end of book choice, so the setting for every book applies.
         InterfaceText.line("readerView.useGlobalDefaultTitle", "Use Global Default")
     }
     /// What VoiceOver calls that button.
     static var useGlobalDefaultLabel: String {
         // Translators: What VoiceOver calls the button that removes the book's own end of book choice.
         InterfaceText.line("readerView.useGlobalDefaultLabel", "Reset to global end-of-book setting")
-    }
-    /// The heading of the end of book group.
-    static var endOfBookHeading: String {
-        // Translators: Heading of the group in a book's own settings sheet that holds what happens when the book ends.
-        InterfaceText.line("common.endOfBook", "End of Book")
     }
 
     // MARK: Status row

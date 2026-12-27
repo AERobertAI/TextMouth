@@ -25,7 +25,7 @@ import Foundation
 /// A key with neither Command nor Control types, and is left to a field as
 /// it always was (`KeyboardShortcutManager.shouldHandle`). Every other key
 /// with Command or Control is an app shortcut and still acts from a field: a
-/// field has no use for Command-I's Book Info, and the sleep timer's
+/// field has no use for Command-I's Book Settings, and the sleep timer's
 /// minutes field needs Shift-Command-T to close the panel it opened.
 /// Return, Tab, Escape, and Space are none of these: they end editing, move
 /// the keyboard to another control, or type, and a panel's own buttons

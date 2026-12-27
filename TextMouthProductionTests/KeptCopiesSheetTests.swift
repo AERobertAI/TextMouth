@@ -5,11 +5,11 @@ import XCTest
 @testable import TextMouthExport
 @testable import TextMouthParsers
 
-/// Kept Copies on the Mac (FU104): each Book Information offers them only when the book has some, and the list opened
-/// from there reads each copy whole, asks before one goes, and closes back to Book Information.
+/// Kept Copies on the Mac (FU104): Book Settings offers them only when the book has some, and the list opened from
+/// there reads each copy whole, asks before one goes, and closes back to Book Settings.
 @MainActor
 final class KeptCopiesSheetTests: XCTestCase {
-    /// The row as Book Information shows it for one kept file of five bytes.
+    /// The row as Book Settings shows it for one kept file of five bytes.
     private static var row: String { "Kept Copies, 1, " + ImportProgressWording.size(5) }
 
     /// The names of what VoiceOver was asked to go to, in order.
@@ -30,40 +30,23 @@ final class KeptCopiesSheetTests: XCTestCase {
         accessibilityElements(labelled: name, in: view).contains { $0.accessibilityRole() == .button }
     }
 
-    /// Book Information says how many copies there are and how large. A book without any has no such row.
-    func testBookInformationOffersTheCopiesOnlyWhereThereAreSome() throws {
+    /// Book Settings says how many copies there are and how large. A book without any has no such row.
+    func testBookSettingsOffersTheCopiesOnlyWhereThereAreSome() throws {
         let (world, book, copy) = try makeBook("Kept Copies Row")
-        let sheet = LibraryBookInfoSheet(book: book, libraryViewModel: world.library).offeringKeptCopies(of: book, in: world.library)
+        let sheet = try bookSettingsSheet(of: book, in: world.library, settings: world.settings)
         withHostedView(sheet, until: { self.hasButton(Self.row, in: $0) }) { hosting in
             XCTAssertTrue(hasButton(Self.row, in: hosting), "\(clientElements(in: hosting).compactMap { $0.accessibilityLabel() })")
         }
 
         try FileManager.default.removeItem(at: copy)
-        let without = LibraryBookInfoSheet(book: book, libraryViewModel: world.library).offeringKeptCopies(of: book, in: world.library)
-        withHostedView(without, until: { self.hasButton("Save", in: $0) }) { hosting in
+        let without = try bookSettingsSheet(of: book, in: world.library, settings: world.settings)
+        withHostedView(without, until: { self.hasButton("Done", in: $0) }) { hosting in
             // Time for the count that would draw the row.
             settleHostedView(hosting)
             settleHostedView(hosting)
             let labels = clientElements(in: hosting).compactMap { $0.accessibilityLabel() }
             XCTAssertFalse(labels.contains { $0.hasPrefix("Kept Copies") }, "\(labels)")
         }
-    }
-
-    /// The editor of an EPUB's metadata has the same row, and an audiobook's.
-    func testTheMetadataEditorsHaveTheRow() {
-        let offer = KeptCopiesOffer(summary: "2, 1 MB")
-        let epub = EPUBMetadata(title: "Harbour Pilots", author: "Port Authority", publisher: "", publicationDate: "",
-                                isbn: "", language: "", identifier: "", epubVersion: "3.0")
-        // Look for the same row in each editor's own form.
-        func checkRow(in editor: some View) {
-            withHostedView(editor.environment(\.keptCopies, offer), size: NSSize(width: 450, height: 700),
-                           until: { self.hasButton("Kept Copies, 2, 1 MB", in: $0) }) { hosting in
-                let labels = clientElements(in: hosting).compactMap { $0.accessibilityLabel() }
-                XCTAssertTrue(hasButton("Kept Copies, 2, 1 MB", in: hosting), "\(labels)")
-            }
-        }
-        checkRow(in: EPUBMetadataEditor(metadata: epub, canWriteToFile: true, onSave: { _, _, _ in .success(nil) }))
-        checkRow(in: AudioMetadataEditor(audioMetadata: AudioMetadata(), onSave: { _, _ in }))
     }
 
     /// During a slow export the name stays readable, but the menu and the VoiceOver rotor must both stop offering
@@ -122,15 +105,15 @@ final class KeptCopiesSheetTests: XCTestCase {
         }
     }
 
-    /// The list opens from Book Information, with its heading and each copy whole in one control, whose actions are the
+    /// The list opens from Book Settings, with its heading and each copy whole in one control, whose actions are the
     /// menu's. Delete asks, and only its answer deletes. The list stays open without a copy, and Done closes it back to
-    /// Book Information, which then offers none.
-    func testTheListOpensDeletesOnlyWhenAnsweredAndClosesToBookInformation() throws {
+    /// Book Settings, which then offers none.
+    func testTheListOpensDeletesOnlyWhenAnsweredAndClosesToBookSettings() throws {
         try TestMachine.skipUnlessGitHubRunner("The list opens on screen")
         let (world, book, copy) = try makeBook("Kept Copies List")
         let label = try XCTUnwrap(PhoneKeptCopy.list(in: book.tmbDirectory).first?.label)
         XCTAssertTrue(label.hasPrefix("Earlier file “Harbour Pilots.txt”, "), label)
-        let sheet = LibraryBookInfoSheet(book: book, libraryViewModel: world.library).offeringKeptCopies(of: book, in: world.library)
+        let sheet = try bookSettingsSheet(of: book, in: world.library, settings: world.settings)
         try withHostedView(sheet, until: { self.hasButton(Self.row, in: $0) }) { hosting in
             let window = try XCTUnwrap(hosting.window)
             window.orderFrontRegardless()
@@ -154,13 +137,13 @@ final class KeptCopiesSheetTests: XCTestCase {
             try pressButton(named: "Done", in: list)
             XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet == nil }, "Done left the list open")
             XCTAssertTrue(waitUntil(timeout: 10) { !self.hasButton(Self.row, in: hosting) }, "The row stayed without a copy")
-            XCTAssertTrue(hasButton("Save", in: hosting), "Book Information closed with the list")
+            XCTAssertTrue(hasButton(BookSettingsWording.editDetailsButton, in: hosting), "Book Settings closed with the list")
         }
     }
 
     /// As the list closes, VoiceOver is asked back to the button it was opened from, if it comes back elsewhere, and nothing is
-    /// asked as the list opens. Where the last copy went meanwhile, and the button with it, nothing is asked either: Book
-    /// Information marks no control, so macOS places VoiceOver. A recorder stands in for what moves VoiceOver.
+    /// asked as the list opens. Where the last copy went meanwhile, and the button with it, VoiceOver is asked to the voice, where
+    /// it lands as Book Settings opens. A recorder stands in for what moves VoiceOver.
     func testVoiceOverGoesBackToTheButtonAsTheListCloses() throws {
         try TestMachine.skipUnlessGitHubRunner("The list opens on screen")
         let saved = (VoiceOverLanding.mover, VoiceOverLanding.keyboardMover, VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront)
@@ -181,10 +164,13 @@ final class KeptCopiesSheetTests: XCTestCase {
             let element = appElement(under: view) { $0.accessibilityLabel?() == name }
             VoiceOverLanding.shared.voiceOverLanded(on: try XCTUnwrap(element, name))
         }
-        let sheet = LibraryBookInfoSheet(book: book, libraryViewModel: world.library).offeringKeptCopies(of: book, in: world.library)
+        let sheet = try bookSettingsSheet(of: book, in: world.library, settings: world.settings)
         try withHostedView(sheet, until: { self.hasButton(Self.row, in: $0) }) { hosting in
             let window = try XCTUnwrap(hosting.window)
             window.orderFrontRegardless()
+            // VoiceOver has landed where Book Settings brings it as it opens.
+            XCTAssertTrue(waitUntil(timeout: 10) { VoiceOverLanding.markedElement(in: window) != nil }, "The voice has no mark")
+            VoiceOverLanding.shared.voiceOverLanded(on: try XCTUnwrap(VoiceOverLanding.markedElement(in: window) as? NSObject))
             for lastCopyGoes in [false, true] {
                 asked = []
                 try land(on: Self.row, in: hosting)
@@ -199,8 +185,8 @@ final class KeptCopiesSheetTests: XCTestCase {
                 try pressButton(named: "Done", in: list)
                 XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet == nil }, "Done left the list open")
                 XCTAssertTrue(waitUntil(timeout: 10) { self.hasButton(Self.row, in: hosting) != lastCopyGoes }, "The button is wrong")
-                try land(on: "Save", in: hosting)
-                XCTAssertEqual(asked, lastCopyGoes ? [] : [Self.row])
+                try land(on: BookSettingsWording.editDetailsButton, in: hosting)
+                XCTAssertEqual(asked, [lastCopyGoes ? ReaderViewWording.selectVoiceLabel : Self.row])
             }
         }
     }

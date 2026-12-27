@@ -305,7 +305,7 @@ final class ShortcutsSettingsTabTests: XCTestCase {
         )
         XCTAssertEqual(
             ShortcutsSettingsWording.nowWaits(KeyBinding(key: "j", command: true), before: .showBookInfo),
-            "Command + J now waits before Book Info, in case it is pressed twice."
+            "Command + J now waits before Book Settings, in case it is pressed twice."
         )
     }
 
@@ -344,7 +344,7 @@ final class ShortcutsSettingsTabTests: XCTestCase {
         XCTAssertEqual(
             ShortcutKeyOwners.actions(holding: commandI, in: manager.bindings, sharingAWindowWith: .showBookInfo, scopes: manager.scope(of:)),
             [],
-            "an action holds the single press where Show Book Info acts"
+            "an action holds the single press where Show Book Settings acts"
         )
         XCTAssertEqual(manager.allDisplayStrings(for: .showBookInfo), "Command + I twice")
     }

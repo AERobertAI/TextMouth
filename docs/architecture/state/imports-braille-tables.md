@@ -158,7 +158,7 @@ At an import, a BRF or BRL book whose braille is clearly EBAE is read with the b
   Nil is every other book: every book added before the field, every book whose table the listener chose, and a value this TextMouth cannot read.
   It is kept in the row, in BookMetadata.brailleTableOrigin (@LenientOptional, so an unreadable value decodes as none without failing the record), and in RemovedFromLibraryMarker.brailleTableOrigin (@LenientOptional).
   It travels with brailleTable everywhere the table does:
-  - Book.bookInfo(replacing:) takes the row's origin when the row holds a table and the stored record's only when it holds none, so a choice in Book Information, which clears it, replaces a guess the record holds;
+  - Book.bookInfo(replacing:) takes the row's origin when the row holds a table and the stored record's only when it holds none, so a choice in Book Settings, which clears it, replaces a guess the record holds;
   - Book.LibraryFields,
   - ContentAnalysisSummary (taken with the table and applied with it, an own record's only), and
   - LibraryPersistenceService's re-read result (its BrailleTableDecision.origin, nil, since a re-read with a table is the listener's choice).
@@ -171,8 +171,8 @@ At an import, a BRF or BRL book whose braille is clearly EBAE is read with the b
   - reads a braille book's title page with the marker's table and file characters (the setting's table when the marker kept none),
   - runs no fresh guess, and
   - gives the book the marker's origin, for a braille book only.
-- The listener's side: BrailleCodeWording.describe(_:origin:) adds ", guessed" (TextEncodingWording.guessNote) to the code's name, which Book.brailleCodeDescription (so Book Info's row and Speak Info) and BrailleCodeChoiceModel.name(of:) (the selected item's, through storedOrigin) both use.
-  BrailleCodeChoiceModel.guessNote, BrailleCodeWording.guessedRecovery, is the plain Text the Book Information sheet draws after the pop-up, with a Button, keepGuessLabel, "Keep This Code" (hint keepGuessHint), for the one choice a menu pop-up cannot offer, the item already selected.
+- The listener's side: BrailleCodeWording.describe(_:origin:) adds ", guessed" (TextEncodingWording.guessNote) to the code's name, which Book.brailleCodeDescription (so Book Settings' row and Speak Info) and BrailleCodeChoiceModel.name(of:) (the selected item's, through storedOrigin) both use.
+  BrailleCodeChoiceModel.guessNote, BrailleCodeWording.guessedRecovery, is the plain Text the Book Settings sheet draws after the pop-up, with a Button, keepGuessLabel, "Keep This Code" (hint keepGuessHint), for the one choice a menu pop-up cannot offer, the item already selected.
   BrailleCodeChoiceModel.choose(_:) of the selected item calls keepGuessedTable() when the origin is .guessed.
   It clears the origin on the row (LibraryViewModel.updateBook), reloads storedOrigin, announces keptGuess(bookTitle:codeName:), and re-reads nothing.
   A choice of another table goes through the flow as before, and LibraryViewModel.settingBrailleTable clears the origin for any table chosen.

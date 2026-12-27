@@ -1,7 +1,7 @@
 import Foundation
 import TextMouthParsers
 
-/// The lists of choices the iPhone's Book Info opens from its re-read rows
+/// The lists of choices the iPhone's Book Settings opens from its re-read rows
 /// (FR33, FR89): Text Encoding, Braille Code, and Braille File Characters.
 ///
 /// The Mac shows each row's items in a pop-up button's menu. The iPhone shows

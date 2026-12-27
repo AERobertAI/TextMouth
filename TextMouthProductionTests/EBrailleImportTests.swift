@@ -121,7 +121,7 @@ final class EBrailleImportTests: XCTestCase {
     }
 
     /// A package that names no grade is guessed from its braille, and Book
-    /// Information says so as it says it for a BRF: the code, then "guessed".
+    /// Settings says so as it says it for a BRF: the code, then "guessed".
     /// Contracted braille is read as contracted and uncontracted as not; a
     /// package that states its grade is never said to be guessed.
     func testAGradelessPackageIsGuessedAndSaysSo() throws {
@@ -200,7 +200,7 @@ final class EBrailleImportTests: XCTestCase {
         XCTAssertEqual(try libraryEntries(), [])
     }
 
-    /// The note under Book Information's Braille Code pop-up of an eBraille
+    /// The note under Book Settings' Braille Code pop-up of an eBraille
     /// book whose grade was guessed says the grade was guessed and to choose
     /// another grade, never a BRF's advice to choose Unified English Braille,
     /// which the book is read in already. A BRF's guess keeps its own note.
@@ -443,7 +443,7 @@ final class EBrailleImportTests: XCTestCase {
     // MARK: - Reading Again
 
     /// Both reading paths read the imported book alike: the direct parse and
-    /// the Markdown cache, which Redo Text Extraction and Book Information's
+    /// the Markdown cache, which Redo Text Extraction and Book Settings'
     /// Braille Code pop-up use, give the same words, and a table chosen later
     /// reads the same braille as the other words it makes of it.
     func testTheBookIsReadAgainWithAnotherTable() throws {

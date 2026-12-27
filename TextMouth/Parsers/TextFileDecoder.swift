@@ -9,7 +9,7 @@ package struct DecodedText: Equatable, Sendable {
     /// What decided the encoding. `TextFileDecoder` looks for each in this
     /// order and takes the first it finds.
     package enum Basis: Equatable, Sendable {
-        /// The listener chose the encoding in Book Information, and every
+        /// The listener chose the encoding in Book Settings, and every
         /// byte was read in it, whatever the bytes say of themselves
         /// (`EncodingPolicy.chosen(_:)`, encodingchoice).
         case chosen
@@ -166,7 +166,7 @@ extension TextEncodingError: LogDescribing {
 /// the direct parsers (`BookParser`) and the Markdown cache
 /// (`MarkdownCacheService`), so the two can never start from different text.
 ///
-/// A book whose encoding the listener chose in Book Information
+/// A book whose encoding the listener chose in Book Settings
 /// (`EncodingPolicy.chosen(_:)`, encodingchoice) is read in that encoding
 /// alone, whatever its bytes say of themselves: every byte must be valid in
 /// it (`strictlyDecodedText(_:in:)`), or the file is refused by name
@@ -251,7 +251,7 @@ package enum TextFileDecoder {
         /// the bytes are not valid in, leaves them to the fallback.
         case recorded(String)
         /// Read every byte in the encoding the listener chose for the book in
-        /// Book Information (encodingchoice), by its identifier in
+        /// Book Settings (encodingchoice), by its identifier in
         /// `unicodeChoices` or the catalog. Unlike every other
         /// policy, this one overrules what the bytes say of themselves (a
         /// byte-order mark, valid UTF-8, an HTML declaration), since the
@@ -494,13 +494,13 @@ package enum TextFileDecoder {
     // MARK: The Listener's Choice
 
     /// The identifier a book records when the listener chooses UTF-8 for it
-    /// in Book Information (encodingchoice): its IANA name in lowercase, as
+    /// in Book Settings (encodingchoice): its IANA name in lowercase, as
     /// the catalog spells the others. UTF-8 is not in the catalog, which
     /// holds the encodings a guess can name; a guess never names UTF-8,
     /// which the decoder finds by its bytes.
     package static let utf8Identifier = "utf-8"
 
-    /// Unicode encodings a listener can choose in Book Information, in menu
+    /// Unicode encodings a listener can choose in Book Settings, in menu
     /// order. The lowercase IANA names also identify the choices in sync.
     package static let unicodeChoices: [(identifier: String, encoding: String.Encoding)] = [
         (utf8Identifier, .utf8),

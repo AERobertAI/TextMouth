@@ -42,7 +42,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   - Any other XML is refused by name.
 
 ## Braille files
-<!-- id: braille-files-read; keys: BRF, BRL, PEF, liblouis, Braille tab, table changed, Book Information; src: TextMouth/Parsers/BrailleBookReader.swift, TextMouth/Parsers/BrailleFileReader.swift, TextMouth/Services/BrailleTranslator.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift, TextMouth/Services/BrailleTranslator.swift; status: incomplete; issues: FMT40 -->
+<!-- id: braille-files-read; keys: BRF, BRL, PEF, liblouis, Braille tab, table changed, Book Information; src: TextMouth/Parsers/BrailleBookReader.swift, TextMouth/Parsers/BrailleFileReader.swift, TextMouth/Services/BrailleTranslator.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift; status: incomplete; issues: FMT40 -->
 
 - TextMouth reads BRF files (.brf), BRL files (.brl), and PEF files (.pef), and BARD braille books of several BRF volumes (see BARD braille books, below).
 - It translates them to print with liblouis, using the braille code chosen in the Braille tab of Settings (see [Settings: the Braille tab](settings-braille.md)), and the print becomes a text book like any other, so it reopens, searches, and keeps its place, bookmarks, and skipped headings.
@@ -57,10 +57,10 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   When the iPhone reads such a book again and its recorded version is another, as one a Mac read with VoiceOver's 3.34.0 is, it keeps the book's text as it was.
   It says "The braille table “mac:fr-bfu-g2.ctb” on this iPhone is liblouis 3.39.0, not liblouis 3.34.0 as when the book was read, so TextMouth keeps the book's text as it was."
 - A table's stored value goes between a Mac and an iPhone as it is, and each device reads it with its own table of that name (see Braille settings in [Editing settings in config.json](config-json.md)).
-- Book Info and Speak Info name the code, and Book Information's Braille Code pop-up reads one book again with another braille code (see [Book Information](book-information.md)).
+- Book Settings and Speak Info name the code, and Book Settings' Braille Code pop-up reads one book again with another braille code (see [Book Settings](book-information.md)).
 - The iPhone reads BRF, BRL, and PEF books too, with liblouis inside the app, since an iPhone app can start no helper program.
   It reads with the table chosen in the Braille section of its Settings (see [The iPhone's Braille section](settings-braille.md#the-iphones-braille-section)), which offers the tables the app carries for many languages.
-  Its Book Information has the Braille Code and Braille File Characters rows, which read one book again with another choice (see [Book Information](book-information.md#on-the-iphone)).
+  Its Book Settings has the Braille Code and Braille File Characters rows, which read one book again with another choice (see [Book Settings](book-information.md#the-rows-that-read-a-book-again-on-the-iphone)).
   A book from a Mac, sent in a TextMouth package or in a shared library, whose stored table is one of the Mac's own, is read with the iPhone's table of the same file name when the iPhone has one.
   When it has none, the iPhone refuses the book with "“NAME” needs “ru.tbl”, one of a Mac's own braille tables, which TextMouth on iPhone doesn't have.
   Add it on your Mac, then send the book here."
@@ -78,18 +78,18 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   If the book clearly shows them, it is read with TextMouth's own contracted table for that code, English Braille, American Edition, contracted (Grade 2), in place of the Braille tab's code.
   - TextMouth counts only signs that Unified English Braille dropped: "to" or "by" joined to the next word, and "ation" or "ally" inside a word.
   - Clearly means at least 40 words with those signs, at least one in 50 of all the book's words, and, of those, at least 5 words joined with "to" and at least 5 joined with "by".
-  - Contracted British braille has the same signs, so a British book may be guessed as this code too: its words read, and the numbers that the two codes write differently don't, until you choose its own code in Book Information.
-  - When TextMouth is unsure, nothing changes: the book is read with the Braille tab's code, and Book Information may still suggest English Braille, American Edition (see [Book Information](book-information.md)).
+  - Contracted British braille has the same signs, so a British book may be guessed as this code too: its words read, and the numbers that the two codes write differently don't, until you choose its own code in Book Settings.
+  - When TextMouth is unsure, nothing changes: the book is read with the Braille tab's code, and Book Settings may still suggest English Braille, American Edition (see [Book Settings](book-information.md)).
 - The switch "Guess the braille code of new books" in the Braille tab turns the guess off (see [Settings: the Braille tab](settings-braille.md)).
   It is on by default.
 - Only a book being added is guessed.
   A book already in the library keeps its code, and the launch's reading again of braille books never guesses.
 - A PEF file is never guessed, and neither is a book read with a code other than contracted Unified English Braille.
 - A guessed book's title and author, read from its title page, are read with the guessed code too.
-- Book Info, Speak Info, and Book Information say the code was guessed: "English Braille, American Edition, contracted (Grade 2), guessed".
-  Book Information can keep the guess or correct it (see [Book Information](book-information.md)).
+- Book Settings and Speak Info say the code was guessed: "English Braille, American Edition, contracted (Grade 2), guessed".
+  Book Settings can keep the guess or correct it (see [Book Settings](book-information.md)).
 - A guessed book that you remove with Remove from Library Only and add back keeps its code and the word "guessed", without a new guess.
-  A book you chose a code for, in Book Information, is never said to be guessed.
+  A book you chose a code for, in Book Settings, is never said to be guessed.
 
 ### Braille file characters
 <!-- id: braille-file-characters; keys: Braille ASCII, Eurobraille, Unicode braille patterns, U+2800, seven-bit, ascii-na; src: TextMouth/Parsers/BrailleFileCode.swift, TextMouth/Models/BrailleFileCodeRecord.swift, TextMouth/ViewModels/BrailleFileCodeChoiceModel.swift -->
@@ -100,7 +100,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   - Unicode braille patterns write each cell as a character from U+2800 to U+28FF, in UTF-8.
 - TextMouth recognizes Unicode braille patterns by the file's bytes, from the first character after any blank lines in the first 64 KB, and reads such a file as them whatever the Braille tab says.
 - It guesses nothing else, since every printable ASCII character is a cell in every seven-bit code: a file read in the wrong seven-bit code gives wrong numbers and punctuation, with no error.
-- The Braille tab chooses the seven-bit code for the books you add from then on (see [Settings: the Braille tab](settings-braille.md)), and Book Information's Braille File Characters pop-up reads one book again with another code (see [Book Information](book-information.md)).
+- The Braille tab chooses the seven-bit code for the books you add from then on (see [Settings: the Braille tab](settings-braille.md)), and Book Settings' Braille File Characters pop-up reads one book again with another code (see [Book Settings](book-information.md)).
 - A PEF always holds Unicode braille and needs no choice.
 
 ### Books that record no braille code
@@ -325,7 +325,7 @@ Uncontracted British braille is read the same way, with the uncontracted America
 - The braille code comes from the book, whatever the Braille tab says.
   A book that names no code, though eBraille requires one, is read with the table the Braille tab names.
   When the book names its code and grade, that table is used and the book is never said to be guessed.
-  When it names a code but no grade, TextMouth guesses the grade from the braille, and Book Information's Braille Code says "guessed" (see [Book Information](book-information.md)).
+  When it names a code but no grade, TextMouth guesses the grade from the braille, and Book Settings' Braille Code says "guessed" (see [Book Settings](book-information.md)).
 - Its title, author, publisher, date, language, and identifier come from the book, and its pages are the print pages when the book marks them, or else its braille pages.
 - An eBraille book has no braille file characters to choose.
 - A book that does not read is refused in its own words (see eBraille books that can't be read, below).

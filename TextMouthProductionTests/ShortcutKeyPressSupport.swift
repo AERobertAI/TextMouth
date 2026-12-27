@@ -257,7 +257,7 @@ enum ShownMenuKeys {
     }
 
     /// The items of the context menu `hosting` shows, without its dividers,
-    /// each as its name and the keys it shows: "Book Info [⌘I]", "Open
+    /// each as its name and the keys it shows: "Book Settings [⌘I]", "Open
     /// (Return)", or "Select"; none while there is no menu.
     static func contextMenuItems(in hosting: NSView) -> [String] {
         (contextMenu(in: hosting)?.items ?? []).filter { !$0.isSeparatorItem }.map { item in

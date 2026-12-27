@@ -192,7 +192,7 @@ extension Book {
             localPitch = nil
             if readingPosition?.anchor == nil { readingPosition = nil }
         }
-        // Book Info fills only missing fields. Leave the editable publisher
+        // Book Settings fills only missing fields. Leave the editable publisher
         // and date to sync, but never pass off another edition's details as
         // this file's, including its ISBN in Find Duplicate Books.
         if format != content.format || content.md5Hash.isEmpty || md5Hash != content.md5Hash {

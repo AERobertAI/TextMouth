@@ -36,9 +36,7 @@ enum PhoneControlKind: Hashable, Sendable, CaseIterable {
     case bookActions
     /// The Sleep Timer sheet.
     case sleepTimer
-    /// The Voice & Speed sheet, or Audio Settings for an audiobook.
-    case voice
-    /// Book Info.
+    /// Book Settings.
     case bookInfo
     /// The Export sheet.
     case export

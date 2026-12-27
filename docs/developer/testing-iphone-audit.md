@@ -38,7 +38,7 @@ Part of [TextMouth's documentation](../../README.md).
       Only the top bar of a sheet counts (Cancel, Close, Done, Save, Back to Book, and Headings' Current Heading), and each sheet's test names its own buttons.
       The Library's bottom bar has none to accept: its four buttons are `Label`s with an icon each, drawn by UIKit, which the audit does not flag, where words were SwiftUI text that failed Dynamic Type and, on iOS 27, contrast (B41).
     - `navigationTitle(title)`: the clipped-text finding on a screen's title, because iOS truncates a long title at large sizes, and VoiceOver and braille read it whole.
-      It is accepted for the reader (the book's title) and the sheets: Add to Library, Settings, Bookmarks, Headings, Go To, Sleep Timer, "Voice & Speed for This Book", Book Information, and "Navigation unit".
+      It is accepted for the reader (the book's title) and the sheets: Add to Library, Settings, Bookmarks, Headings, Go To, Sleep Timer, Book Settings, Edit Details, and "Navigation unit".
   - **A false positive, proven:** `firstHeader(title)` is the contrast finding on the first section header under a bar, "Voice" on Settings and "New Timer" on Sleep Timer.
     The screenshots kept with the results showed black text, (0, 0, 0), on (235 to 242, 235 to 242, 240 to 247), in a frame 370 by 40 points at (16, 116) or (16, 132): about 17 to 1.
     Nothing switched off cleared it.
@@ -84,7 +84,7 @@ Part of [TextMouth's documentation](../../README.md).
 <!-- id: text-field-accepted-finding; keys: swiftUITextField, partially unsupported, adjustsFontForContentSizeCategory, A11Y-GOTO, canary, fixed font; src: TextMouthiOSUITests/TextMouthUITestCase.swift, TextMouthiOSUITests/ScreenOrderUITests.swift, TextMouthiOSTests/PhoneTextFieldScalingTests.swift, TextMouthProductionTests/PhoneFontPolicyTests.swift -->
 
 - `Accepted.swiftUITextField(label)` is the Dynamic Type finding "partially unsupported" on a phone `TextField`.
-  It is used for Go To's Page, Percent, and Time, Sleep Timer's custom minutes, Book Information's four fields, and Search's field.
+  It is used for Go To's Page, Percent, and Time, Sleep Timer's custom minutes, Edit Details' fields, and Search's field.
 - **Why it is accepted.**
   The text grows, and the audit reads a flag SwiftUI does not set.
   - `PhoneTextFieldScalingTests` hosts each of those sheets and checks that every input's font has a text style and is at least twice as big at the largest size.
@@ -93,11 +93,11 @@ Part of [TextMouth's documentation](../../README.md).
     A GitHub run logged it off, in the body text style, for a bare field, one with `selection:`, a number-pad field, and a vertical one.
   - An Apple DTS engineer says SwiftUI "does not always pass along that specific UIKit-level flag", and that with system fonts "you are doing everything right" (developer.apple.com/forums/thread/828525).
 - **What still fails.**
-  The value matches the kind, the exact label (a start, for Time and for Book Information's hand-edited labels), and the words "partially unsupported".
+  The value matches the kind, the exact label (a start, for Time and for Edit Details' hand-edited labels), and the words "partially unsupported".
   A fixed font, which the audit words "unsupported", fails the audit, and `PhoneFontPolicyTests` refuses `.system(size:` and `.custom(_:fixedSize:` in the phone's source.
 - **When to remove it.**
   `PhoneTextFieldScalingTests.testSwiftUIStillLeavesTheDynamicTypeSwitchOff` fails once SwiftUI turns the switch on.
-  Then delete the `Accepted` values, their uses in `ScreenOrderUITests` and `SearchUITests`, and the canary.
+  Then delete the `Accepted` values, their uses in `ScreenOrderUITests`, `BookSettingsUITests` and `SearchUITests`, and the canary.
 - The finding came and went from one launch to the next (A11Y-GOTO), so `testTheGoToSheetHasTheSpecsOrder` audits Go To once, and the old test that audited it on five launches in a row is gone.
 
 ## Audits that report without failing
@@ -110,7 +110,7 @@ Part of [TextMouth's documentation](../../README.md).
   - the Library with a book (`testTheLibraryWithABookPassesTheAudit`), for its summary row;
   - Settings (`testSettingsPassesTheAudit`), for the lower rows: a slider's value and caption, and the switch;
   - Sleep Timer, for its stepper's label, a system control's;
-  - Book Information, for the read-only rows at the bottom;
+  - Book Settings, for its read-only rows;
   - the Search in Book sheet with results (`testTheSearchSheetPassesTheAudit`), for the status line, the "Search results" heading, the regular-expression switch, and the field; `LargeTextUITests` measures that these grow (see SearchUITests, below).
 - `LargeTextUITests` does not use it: it fails on what it finds, except the accepted findings above.
 - A test that reports is not proof that the screen passes.
@@ -245,12 +245,10 @@ Part of [TextMouth's documentation](../../README.md).
 - The audit passed once on the iPhone 17, in a run that passed all 26 tests; whether it is stable across launches is untested.
 - Not verified: anything that needs VoiceOver or sound, the Return place after a jump, and the sheet's focus into its field.
 
-## Book Information's test expects "Author"
-<!-- id: book-information-test-expects-author; keys: field label, PhoneLibraryVocabulary, authorFieldLabel; src: TextMouthiOSUITests/ScreenOrderUITests.swift, TextMouth/Phone/PhoneLibraryVocabulary.swift, TextMouth/Platform/iOS/Views/Library/PhoneBookInfoSheet.swift -->
+## Edit Details names an EPUB's author "Author"
+<!-- id: book-information-test-expects-author; keys: field label, PhoneLibraryVocabulary, authorFieldLabel; src: TextMouthiOSUITests/ScreenOrderUITests.swift, TextMouth/Phone/PhoneLibraryVocabulary.swift, TextMouth/Platform/iOS/Views/Library/PhoneBookDetailsEditor.swift -->
 
-- `testTheBookInformationSheetHasTheSpecsOrder` expects the order "Book Information", "Cancel", "Save", "Book title", "Author", "Publisher", "Publication date", "Format", "Added", "Last Opened", "Word Count".
-- The book is an EPUB.
-  Its form uses the Mac's metadata editor's words, so its author field is "Author".
+- `testAnEPUBsEditDetailsOffersToWriteTheFileToo` expects "Author" among the fields of an EPUB, whose form uses the words of the Mac's editor.
   A book with no more than a title and author has "Book author".
 
 ## What is still open
@@ -259,11 +257,11 @@ Part of [TextMouth's documentation](../../README.md).
 These are findings with no known cause, and things not verified.
 The last passes fail on none of them.
 
-- **Dynamic Type at the normal size** on Settings, Sleep Timer, Book Information, and the Library's summary is reported and not failed (see Audits that report without failing, above).
+- **Dynamic Type at the normal size** on Settings, Sleep Timer, Book Settings, and the Library's summary is reported and not failed (see Audits that report without failing, above).
   Plain text nodes are named:
   - Settings: "Auto-play after navigation", its caption, and the pitch caption;
   - Sleep Timer: "Adjust minutes";
-  - Book Information: "Last Opened", "Word Count", and their values.
+  - Book Settings: "Last Opened", "Word Count", and their values.
   - The cause is not found.
     Identical rows differ: the speed caption is never flagged, and the pitch caption only sometimes.
     A result repeats within a launch (3 of 3) and differs between launches.
@@ -276,7 +274,7 @@ The last passes fail on none of them.
 - **Not verified:**
   - the disabled controls' text contrast (`PhoneTextColor.disabled` keeps the system gray);
   - `PhoneValueRowTests` against a row that is not stacked;
-  - the Return key in Book Information's multi-line fields (a Return is dropped, so the value stays on one line);
+  - the Return key in Edit Details' multi-line fields (a Return is dropped, so the value stays on one line);
   - anything that needs VoiceOver.
 - **Contrast:** Apple's audit says iOS's secondary gray only nearly passes contrast, so the phone draws all its text at full contrast (see PhoneTextStyle in [The two apps and the platform folders](../architecture/platforms-phone-interface.md)).
   That follows the recommended answer to question 2 of section 6 in `humanQuestions/2026-11-08.md`, which the user has not answered.

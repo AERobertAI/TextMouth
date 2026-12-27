@@ -6,7 +6,7 @@ import SwiftUI
 /// which also move its insertion point, and shown on a braille display as
 /// they are, with selection and copying, but no typing. AppKit's text view
 /// gives all of that, where a SwiftUI text gives a single static element.
-/// Used by Feed Info's description, Show Description…, and the reader's
+/// Used by Feed Settings' description, Show Description…, and the reader's
 /// speech refusal report.
 struct ReadOnlyTextArea: NSViewRepresentable {
     /// The text.

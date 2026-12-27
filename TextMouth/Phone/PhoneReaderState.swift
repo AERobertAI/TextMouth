@@ -31,16 +31,15 @@ enum PhoneReaderControl: CaseIterable, Hashable, Sendable {
     case goTo
     /// Goes back to where the last jump began.
     case returnToPlace
-    /// A menu of the book's less frequent actions (FR51): the five below.
+    /// A menu of the book's less frequent actions (FR51): the four below.
     case bookActions
     /// Opens the Search in Book sheet, or says why the book has no text to
     /// search: under Book Actions (FR54).
     case searchInBook
     /// Opens the Sleep Timer sheet.
     case sleepTimer
-    /// Opens the Voice & Speed sheet, or an audiobook's Audio Settings.
-    case voice
-    /// Opens the Book Info sheet.
+    /// Opens Book Settings (FR112): the book's voice and speed, its details,
+    /// and its file.
     case bookInfo
     /// Opens the Export sheet.
     case export
@@ -81,7 +80,7 @@ enum PhoneReaderControl: CaseIterable, Hashable, Sendable {
     /// Bookmarks, and Headings together in the second. Previous Heading and
     /// Next Heading are gone for everyone, since Play adjusted by the heading
     /// unit makes their moves (FR54). Book Actions ends the last row, in place
-    /// of Search in Book, Sleep Timer, Voice, Book Info, and Export this book,
+    /// of Search in Book, Sleep Timer, Book Settings, and Export this book,
     /// which it gathers (FR51, FR54).
     ///
     /// The moves to another book come next (FR88), Previous before Next as
@@ -168,7 +167,7 @@ enum PhoneReaderControl: CaseIterable, Hashable, Sendable {
     /// toolbar, the user's answer of November 27). The menu's commands that
     /// open no sheet of the reader's follow these, each only for a book it
     /// applies to (`PhoneBookActionCommand`).
-    static let bookActionItems: [PhoneReaderControl] = [.searchInBook, .sleepTimer, .voice, .bookInfo, .export]
+    static let bookActionItems: [PhoneReaderControl] = [.searchInBook, .sleepTimer, .bookInfo, .export]
 
     /// Where VoiceOver's focus goes back to, for a sheet that `control`
     /// opened as it closes, or for the control VoiceOver was on as it leaves
@@ -213,7 +212,6 @@ enum PhoneReaderControl: CaseIterable, Hashable, Sendable {
         case .returnToPlace: return .returnToPlace
         case .bookActions: return .bookActions
         case .sleepTimer: return .sleepTimer
-        case .voice: return .voice
         case .bookInfo: return .bookInfo
         case .export: return .export
         case .skipBackward: return .skipBackward
@@ -249,7 +247,6 @@ enum PhoneReaderControl: CaseIterable, Hashable, Sendable {
         case .searchInBook: return .search
         case .goTo: return .goTo
         case .sleepTimer: return .sleepTimer
-        case .voice: return .voice
         case .bookInfo: return .bookInfo
         case .export: return .export
         default: return nil
@@ -477,10 +474,6 @@ struct PhoneReaderState: Equatable {
     /// (FR88), which Previous in Reading List and Next in Reading List say
     /// as their value; nil for a book not read from the list.
     var readingListPlace: ReadingListPlace?
-    /// Whether the book's Book Info only shows (FU62): the book is an
-    /// episode or article in its feed (`Book.hasReadOnlyBookInfo`), which
-    /// Book Info's hint says, as the Mac's reader button's label does.
-    var hasReadOnlyBookInfo: Bool = false
     /// Whether a feed, a folder, or the Reading List around the book has
     /// settings of its own, so that Speed's value says whose speed a step
     /// changes (FR23).

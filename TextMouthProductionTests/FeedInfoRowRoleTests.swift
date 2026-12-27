@@ -55,7 +55,7 @@ final class FeedInfoRowRoleTests: XCTestCase {
 
     /// A measured duration is spoken in words. The clock shown beside
     /// Duration must not be heard too.
-    func testAnEpisodesBookInfoRowsHaveARole() {
+    func testAnEpisodesDetailsHaveARole() throws {
         var episode = Book(
             title: "Ep. 368", format: .audio, filePath: "/Ep. 368.m4a", md5Hash: "", tmbDirectoryName: "Ep. 368.tmb",
             feedLink: FeedBookLink(feedID: UUID(), itemID: "guid:368")
@@ -68,11 +68,11 @@ final class FeedInfoRowRoleTests: XCTestCase {
                           duration: "1:04:00", fileFormat: "M4A"),
             isCloudOnly: false
         )
-        let details = FeedItemBookInfoWording.details(of: episode, info: info, feedTitle: "Finish It!")
-        XCTAssertEqual(details.count, 10, "the details of the episode: \(details.map(\.label))")
+        let model = try bookSettings(of: episode, info: info)
+        let details = model.shown.layout.facts
+        XCTAssertEqual(details.count, 9, "the details of the episode: \(details.map(\.label))")
         XCTAssertTrue(details.contains { $0.spokenValue == "1 hour, 4 minutes" })
-        let sheet = FeedItemBookInfoSheet(book: episode, info: info, feedTitle: "Finish It!")
-        checkRows(details.map { ($0.label, $0.spokenValue ?? $0.value) }, in: sheet, size: NSSize(width: 500, height: 500))
+        checkRows(details.map { ($0.label, $0.spokenValue ?? $0.value) }, in: BookSettingsSheet(model), size: NSSize(width: 480, height: 600))
     }
 
     /// An unsubscribed feed with no previous check makes Last check

@@ -2,31 +2,6 @@ import AppKit
 import SwiftUI
 import TextMouthExport
 
-/// Counts a book's kept copies for the row of its Book Information, and opens their list from there
-/// (`View.offeringKeptCopies(of:in:)`).
-struct KeptCopiesOffering: ViewModifier {
-    let book: Book
-    let library: LibraryViewModel
-    @State private var summary: String?
-    @State private var isShown = false
-
-    func body(content: Content) -> some View {
-        content
-            .environment(\.keptCopies, KeptCopiesOffer(summary: summary, open: { isShown = true }, refresh: refresh))
-            .sheet(isPresented: $isShown, onDismiss: refresh) { KeptCopiesSheet(book: book, library: library) }
-            .task(id: book.id) { await count() }
-    }
-
-    /// Counts them again.
-    private func refresh() { Task { await count() } }
-
-    /// Counts the copies, off the main thread.
-    private func count() async {
-        let summary = await KeptCopiesModel.summary(of: book)
-        if !Task.isCancelled { self.summary = summary }
-    }
-}
-
 /// Kept Copies on the Mac (FU104): the iPhone's list (`PhoneKeptCopies`), with the same model, words and questions. Each
 /// row is one pop-up menu, so VoiceOver reads it whole, and its commands are the row's VoiceOver actions too. Where the
 /// iPhone shares a copy, the Mac exports it to a folder.
@@ -71,7 +46,7 @@ struct KeptCopiesSheet: View {
             await model.reload()
             // The last copy went since the row was drawn. After a deletion here, the list stays open.
             if model.copies.isEmpty, !Task.isCancelled {
-                // Said once the list has closed: VoiceOver's return to Book Information would cut it off.
+                // Said once the list has closed: VoiceOver's return to Book Settings would cut it off.
                 VoiceOverAnnouncer.announceAfterSheetCloses(Words.unavailable, from: nil)
                 dismiss()
             }

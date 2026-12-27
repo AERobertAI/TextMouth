@@ -1,55 +1,8 @@
 import SwiftUI
 import TextMouthBase
 
-/// Append Kept Copies to the existing facts section of either kind of Book
-/// Information. The section stays mounted even when there's no row yet.
-struct PhoneInfoDetails<Details: View>: View {
-    let book: Book
-    let library: LibraryViewModel
-    var readingAgain = false
-    @ViewBuilder let details: () -> Details
-    @State private var summary: String?
-    @State private var showing = false
-    @AccessibilityFocusState private var focused: Bool
-
-    var body: some View {
-        Section {
-            details()
-            if let summary {
-                Button { showing = true } label: {
-                    PhoneValueRow(name: KeptCopyWording.title, value: summary)
-                }
-                .accessibilityLabel(KeptCopyWording.title)
-                .accessibilityValue(summary)
-                .accessibilityFocused($focused)
-                .disabled(readingAgain)
-                // On the row and never on the section, whose modifiers SwiftUI gives to each of its rows: five sheets
-                // for one state closed this one as it opened, and Book Information with it.
-                .sheet(isPresented: $showing, onDismiss: {
-                    Task {
-                        await refresh()
-                        // The state as it is now, not the words this row was made with.
-                        if self.summary != nil { PhoneListFocus.focus($focused) }
-                    }
-                }) {
-                    PhoneKeptCopies(book: book, library: library)
-                }
-            }
-        }
-        // This one does run once for each row, and finds the same count each time. The row itself may not be there yet.
-        .task(id: readingAgain) { if !readingAgain { await refresh() } }
-    }
-
-    /// A re-read or a deletion can change the count while this form is up. While the copies show, the row stays as it
-    /// is: their sheet would close with it, and the row goes with the last copy.
-    private func refresh() async {
-        let summary = await KeptCopiesModel.summary(of: book)
-        if !Task.isCancelled && !showing { self.summary = summary }
-    }
-}
-
 /// A fresh listing, never the snapshots used for the row's count.
-private struct PhoneKeptCopies: View {
+struct PhoneKeptCopies: View {
     typealias Words = KeptCopyWording
     /// What the list shows and does, as on the Mac.
     @StateObject private var model: KeptCopiesModel

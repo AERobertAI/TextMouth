@@ -8,9 +8,9 @@ import SwiftUI
 import TextMouthBase
 import TextMouthParsers
 
-// MARK: - Feed Info (FR03)
+// MARK: - Feed Settings (FR03)
 
-/// What Feed Info… shows and changes for one feed (FR03): what the feed says
+/// What Feed Settings… shows and changes for one feed (FR03): what the feed says
 /// of itself, where its downloads go, its items and last check, and its two
 /// exceptions to the feed settings, each following the global setting until
 /// the listener gives the feed its own.
@@ -29,7 +29,7 @@ final class FeedInfoModel: ObservableObject, Identifiable {
     /// synchronously, including before the main queue receives the change.
     @Published private var lastPublishedEnd: EndOfBookBehavior = .stop
 
-    /// Feed Info for the feed `feedID` of `center`, in `library`; `defaults`
+    /// Feed Settings for the feed `feedID` of `center`, in `library`; `defaults`
     /// is where the global "When book ends" setting is read from (FR19).
     init(feedID: UUID, center: FeedCenter, library: LibraryViewModel, defaults: UserDefaults = .standard) {
         self.feedID = feedID
@@ -90,7 +90,7 @@ final class FeedInfoModel: ObservableObject, Identifiable {
         set { center.setDeleteDownloadsDaysAfterPlayed(newValue, of: feedID) }
     }
 
-    /// Closing Feed Info must never give a feed its own days again after
+    /// Closing Feed Settings must never give a feed its own days again after
     /// the listener or sync put it back on the global setting.
     var ownDays: Binding<Int> {
         Binding(get: { self.deleteDaysAfterPlaying }, set: { days in
@@ -179,7 +179,7 @@ final class FeedInfoModel: ObservableObject, Identifiable {
     }
 }
 
-/// The Feed Info sheet (FR03): the feed's title as its heading; its
+/// The Feed Settings sheet (FR03): the feed's title as its heading; its
 /// address, web site, author, items, last check, and subscription date,
 /// each a labelled value VoiceOver reads as one; the folder its downloads
 /// go to, which can be changed; its description, under a Description
@@ -329,7 +329,7 @@ struct FeedInfoSheet: View {
     }
 
     /// Does what the question `confirmation` asked about, once confirmed:
-    /// Unsubscribe, or Delete Feed… (FR14). Feed Info asks about no item.
+    /// Unsubscribe, or Delete Feed… (FR14). Feed Settings asks about no item.
     private func confirmed(_ confirmation: FeedConfirmation) {
         switch confirmation.kind {
         case .unsubscribe:
@@ -473,7 +473,7 @@ struct FeedInfoSheet: View {
     }
 }
 
-/// Feed Info's one subscription button, as the feed's state makes it
+/// Feed Settings' one subscription button, as the feed's state makes it
 /// (FR11, branch D; REV13 item 2): Unsubscribe for a feed the listener is
 /// subscribed to, "Unsubscribe…", destructive and asking first, when it
 /// would delete the places kept for removed downloads (FR14), or
@@ -504,8 +504,8 @@ struct FeedSubscriptionToggle: Equatable {
     }
 }
 
-/// One labelled value of Feed Info, and of a feed item's read-only Book
-/// Info (FR11), which VoiceOver reads as one element, "Address, https://…",
+/// One labelled value of Feed Settings, and of a feed item's read-only Book
+/// Settings (FR11), which VoiceOver reads as one element, "Address, https://…",
 /// and whose value can be selected and copied.
 struct FeedInfoValue: View {
     /// What the value is.
@@ -585,7 +585,7 @@ struct FeedItemDescription: Identifiable, Equatable {
 }
 
 extension Feed {
-    /// The feed's description as Feed Info shows it on both apps, as
+    /// The feed's description as Feed Settings shows it on both apps, as
     /// formatted text (FR78's phase 4), named for VoiceOver with the feed's
     /// title; nil for a feed that describes itself with nothing.
     var descriptionNotes: FormattedNotes.Source? {
@@ -640,109 +640,109 @@ struct FeedItemDescriptionSheet: View {
 // MARK: - Words
 
 extension FeedWording {
-    /// Feed Info's line for a feed whose record went while it was open:
+    /// Feed Settings' line for a feed whose record went while it was open:
     /// unsubscribing keeps a feed (FR11, branch D), and Delete Feed… closes
-    /// its own Feed Info (FR14), so only Delete Feed… in another window, or
+    /// its own Feed Settings (FR14), so only Delete Feed… in another window, or
     /// a record lost outside TextMouth, does.
     static var feedGone: String {
-        // Translators: Feed Info's line for a feed whose record went while the sheet was open.
+        // Translators: Feed Settings' line for a feed whose record went while the sheet was open.
         InterfaceText.line("feed.feedGone", "This feed is no longer in your library.")
     }
-    /// The unsubscription date's label in Feed Info (FR11, branch D).
+    /// The unsubscription date's label in Feed Settings (FR11, branch D).
     static var unsubscribedLabel: String { unsubscribedNote }
 
-    /// Unsubscribe's spoken hint in Feed Info (FR11, branch D): it asks
+    /// Unsubscribe's spoken hint in Feed Settings (FR11, branch D): it asks
     /// first only when it would delete the places kept for removed
     /// downloads (FR14).
     static func unsubscribeHint(asksFirst: Bool) -> String {
         asksFirst
-            // Translators: VoiceOver hint of the Unsubscribe button in Feed Info when it asks a question first.
+            // Translators: VoiceOver hint of the Unsubscribe button in Feed Settings when it asks a question first.
             ? InterfaceText.line("feed.unsubscribeHint.first", "Asks first, then stops checking; the feed and its downloads stay")
-            // Translators: VoiceOver hint of the Unsubscribe button in Feed Info when it acts at once.
+            // Translators: VoiceOver hint of the Unsubscribe button in Feed Settings when it acts at once.
             : InterfaceText.line("feed.unsubscribeHint.downloads", "Stops checking; the feed and its downloads stay")
     }
-    /// Resubscribe's spoken hint in Feed Info (FR11, branch D).
+    /// Resubscribe's spoken hint in Feed Settings (FR11, branch D).
     static var resubscribeHint: String {
-        // Translators: VoiceOver hint of the Resubscribe button in Feed Info.
+        // Translators: VoiceOver hint of the Resubscribe button in Feed Settings.
         InterfaceText.line("feed.resubscribeHint", "Checks this feed again from now on, and at once")
     }
-    /// The address's label in Feed Info.
+    /// The address's label in Feed Settings.
     static var addressLabelInInfo: String {
-        // Translators: Label of the feed's address in Feed Info. Title case.
+        // Translators: Label of the feed's address in Feed Settings. Title case.
         InterfaceText.line("feed.addressLabelInInfo", "Address")
     }
     /// The web site's label.
     static var siteLabel: String {
-        // Translators: Label of the feed's web site in Feed Info.
+        // Translators: Label of the feed's web site in Feed Settings.
         InterfaceText.line("feed.siteLabel", "Web site")
     }
     /// The author's label.
     static var authorLabel: String {
-        // Translators: Label of the feed's publisher in Feed Info.
+        // Translators: Label of the feed's publisher in Feed Settings.
         InterfaceText.line("feed.authorLabel", "Published by")
     }
     /// The items' label: "Episodes".
     static func itemsLabel(_ noun: ItemNoun) -> String {
         noun.choose(
-            // Translators: Label of the count of a feed's episodes in Feed Info. Title case.
+            // Translators: Label of the count of a feed's episodes in Feed Settings. Title case.
             episode: InterfaceText.line("common.episodes", "Episodes"),
-            // Translators: Label of the count of a feed's articles in Feed Info. Title case.
+            // Translators: Label of the count of a feed's articles in Feed Settings. Title case.
             article: InterfaceText.line("common.articles", "Articles"),
-            // Translators: Label of the count of a feed's items, episodes and articles, in Feed Info. Title case.
+            // Translators: Label of the count of a feed's items, episodes and articles, in Feed Settings. Title case.
             item: InterfaceText.line("feed.itemsLabel", "Items"))
     }
     /// The last check's label.
     static var lastCheckLabel: String {
-        // Translators: Label of when the feed was last checked, in Feed Info.
+        // Translators: Label of when the feed was last checked, in Feed Settings.
         InterfaceText.line("feed.lastCheckLabel", "Last check")
     }
     /// The subscription date's label.
     static var subscribedLabel: String {
-        // Translators: Label of when the listener subscribed to the feed, in Feed Info.
+        // Translators: Label of when the listener subscribed to the feed, in Feed Settings.
         InterfaceText.line("feed.subscribedLabel", "Subscribed")
     }
     /// The plain-http note's label.
     static var securityLabel: String {
-        // Translators: Label of the note about a feed that uses plain http, in Feed Info.
+        // Translators: Label of the note about a feed that uses plain http, in Feed Settings.
         InterfaceText.line("feed.securityLabel", "Security")
     }
-    /// The plain-http note in Feed Info.
+    /// The plain-http note in Feed Settings.
     static var insecureNote: String {
-        // Translators: The note in Feed Info about a feed whose address uses plain http, which is not encrypted. Plain http is a term; keep it.
+        // Translators: The note in Feed Settings about a feed whose address uses plain http, which is not encrypted. Plain http is a term; keep it.
         InterfaceText.line("feed.insecureNote", "Plain http: others can read or change what this feed sends.")
     }
-    /// The folder picker's caption in Feed Info.
+    /// The folder picker's caption in Feed Settings.
     static var folderInfoCaption: String {
-        // Translators: Caption of the folder picker in Feed Info: the library folder the feed's downloads are listed in.
+        // Translators: Caption of the folder picker in Feed Settings: the library folder the feed's downloads are listed in.
         InterfaceText.line("feed.folderInfoCaption", "Downloads go to")
     }
-    /// The folder picker's spoken label in Feed Info.
+    /// The folder picker's spoken label in Feed Settings.
     static var folderInfoLabel: String {
-        // Translators: VoiceOver label of the folder picker in Feed Info.
+        // Translators: VoiceOver label of the folder picker in Feed Settings.
         InterfaceText.line("feed.folderInfoLabel", "Folder the feed's downloads go to")
     }
-    /// The line under Feed Info's folder picker. A feed's downloads stay in
+    /// The line under Feed Settings' folder picker. A feed's downloads stay in
     /// the feed's own folder in the data directory, and the library folder
     /// only lists them (FR11), so all of them follow the choice.
     static var folderInfoHelp: String {
-        // Translators: The line under the folder picker in Feed Info.
+        // Translators: The line under the folder picker in Feed Settings.
         InterfaceText.line("feed.folderInfoHelp", "Choosing another folder lists the feed's episodes and articles there instead, those already downloaded too.")
     }
-    /// The stand-in Feed Info's folder picker shows while the feed's folder is gone.
+    /// The stand-in Feed Settings' folder picker shows while the feed's folder is gone.
     static var chooseFolderOption: String {
-        // Translators: What Feed Info's folder picker shows while the feed's folder was removed from the library.
+        // Translators: What Feed Settings' folder picker shows while the feed's folder was removed from the library.
         InterfaceText.line("feed.chooseFolderOption", "Choose a folder")
     }
-    /// The Description heading in Feed Info; the text area under it is
+    /// The Description heading in Feed Settings; the text area under it is
     /// labelled `descriptionTextLabel(title:)`, so VoiceOver does not say
     /// Description twice.
     static var descriptionLabel: String {
-        // Translators: Heading of the feed's or the item's description, in Feed Info and Show Description.
+        // Translators: Heading of the feed's or the item's description, in Feed Settings and Show Description.
         InterfaceText.line("feed.descriptionLabel", "Description")
     }
     /// The heading of the feed's own settings.
     static var ownSettingsHeading: String {
-        // Translators: Heading of the group of settings a feed can have of its own, in Feed Info. Title case.
+        // Translators: Heading of the group of settings a feed can have of its own, in Feed Settings. Title case.
         InterfaceText.line("feed.ownSettingsHeading", "This Feed's Settings")
     }
     /// A "Use the global setting" checkbox's title, naming the global value:
@@ -762,7 +762,7 @@ extension FeedWording {
         InterfaceText.line("feed.webPageLabel", "Web page")
     }
     /// The spoken label of a description's text area, naming whose it is:
-    /// Feed Info's, with the feed's title, and Show Description's, with the
+    /// Feed Settings', with the feed's title, and Show Description's, with the
     /// item's.
     static func descriptionTextLabel(title: String) -> String {
         // Translators: VoiceOver label of the text area that shows a description. %@ is the feed's or the item's title.

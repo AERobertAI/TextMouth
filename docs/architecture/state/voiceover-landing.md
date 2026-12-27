@@ -43,7 +43,7 @@ A new arrival replaces the preceding one in that place.
   A gesture that VoiceOver handles itself may leave only a landing for the app to see.
 
 ## What VoiceOver says after a sheet closes
-<!-- id: voiceover-sheet-confirmations; keys: SheetConfirmations, afterSheetCloses, delayed confirmation, B320; src: TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/Phone/PhoneLibraryRows.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Phone/PhoneBookInfoKind.swift, TextMouth/Platform/iOS/Views/Library/PhoneBookInfoSheet.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Platform/macOS/Views/KeptCopiesSheet.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift -->
+<!-- id: voiceover-sheet-confirmations; keys: SheetConfirmations, afterSheetCloses, delayed confirmation, B320; src: TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/Phone/PhoneLibraryRows.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Phone/PhoneBookInfoSave.swift, TextMouth/Platform/iOS/Views/Library/PhoneBookDetailsEditor.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Platform/macOS/Views/KeptCopiesSheet.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift -->
 
 While [the announcer](../shared-helpers.md#voiceoverannouncer) waits for VoiceOver to land, the listener may close the window or leave the screen that asked.
 `SheetConfirmations` checks for that change before speaking and on each iPhone retry.
@@ -52,7 +52,7 @@ Failures, omissions and removals still speak.
 
 - On the iPhone, New Folder confirms in the Library or Move sheet that asked.
   Sort confirms while the same Library screen still shows that order.
-  Book Information confirms a save while the Library or reader that opened it is still on screen.
+  Edit Details confirms a save while the Book Settings that opened it is still on screen.
 - Kept Copies on the Mac and Export Interface Text on the iPhone remember the visit before asking where to save.
 - Subscriptions, items left by Move, Move to Library… and Delete Download all use the delay.
   Unsubscribe, Delete Episode, Delete Feed and the downloads section's Cancel use `afterSheetCloses` too.
@@ -84,9 +84,9 @@ Another shortcut, such as Space to play, leaves VoiceOver on its way to Play.
 Until B241 the request went through SwiftUI's focus state, which gives Play the keyboard too, but had VoiceOver say "Play button 1 updated item" in 77 of 79 openings.
 Nothing gives Play the keyboard without VoiceOver, or as a key is pressed while the book opens: that key is the reader's shortcut.
 Space plays or pauses once wherever the keyboard is, since `KeyboardShortcutManager` takes the key before any button.
-When Headings, the Sleep Timer, Bookmarks or Search in Book closes, the reader tries to return VoiceOver to the control it left, or to Play if that control has gone.
-`KeptCopiesSheet` asks to return VoiceOver to the Kept Copies button in Book Information on close (`VoiceOverFocus(returnsVoiceOverOnClose: true)`), and asks nothing as it opens.
-After the last copy is deleted the button is gone, and TextMouth sends VoiceOver nowhere (not measured with VoiceOver yet).
+When Headings, the Sleep Timer, Bookmarks, Search in Book or [Book Settings](book-settings.md) closes, the reader tries to return VoiceOver to the control it left, or to Play if that control has gone.
+`KeptCopiesSheet` asks to return VoiceOver to the Kept Copies button in Book Settings on close (`VoiceOverFocus(returnsVoiceOverOnClose: true)`), and asks nothing as it opens.
+After the last copy is deleted the button is gone, and VoiceOver is asked to go to the sheet's marked control, the voice or the audio speed (not measured with VoiceOver yet).
 In Formatted Text, which has VoiceOver back by itself, nothing is asked ([how it is known](#voiceover-in-a-web-page)).
 On the iPhone, `systemFocusOnArrival` leaves a sheet's opening to iOS, and only Edit Mode's Move and Export set it.
 A list of choices (`PhoneChoiceSheet`) starts on the current one, scrolled into view first, and on iOS's own place when there is none.

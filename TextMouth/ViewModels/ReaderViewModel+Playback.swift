@@ -3275,24 +3275,6 @@ extension ReaderViewModel {
             && !carriesSleepTimerOnAMove && !sleepTimerIsFadingOutHere
     }
 
-    /// The rule in force at this book's end: its own end behavior, else the
-    /// options of its feed or plain folder, else the global setting
-    /// (`EndOfBookRule.resolve`). The reading list, for a book opened from
-    /// it, is asked before this.
-    var endOfBookRule: EndOfBookRule {
-        EndOfBookRule.resolve(
-            localRawValue: book.localEndOfBookBehavior,
-            options: libraryViewModel.listeningOptions(of: book),
-            global: settingsViewModel.endOfBookBehavior
-        )
-    }
-
-    /// The effective end-of-book behavior for this book (per-book override,
-    /// else its feed's or folder's choice, else the global default).
-    var effectiveEndOfBookBehavior: EndOfBookBehavior {
-        endOfBookRule.behavior
-    }
-
     /// Set or clear the per-book end-of-book behavior override
     func setLocalEndOfBookBehavior(_ behavior: EndOfBookBehavior?) {
         book.localEndOfBookBehavior = behavior?.rawValue

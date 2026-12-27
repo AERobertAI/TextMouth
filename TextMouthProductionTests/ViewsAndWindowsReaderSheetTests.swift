@@ -95,8 +95,8 @@ final class ViewsAndWindowsReaderSheetTests: XCTestCase {
         let sheets: [(name: String, ownDelay: TimeInterval, view: AnyView)] = [
             ("HeadingNavigatorView", Self.headingsSheetOwnDelay,
              AnyView(ReaderSheetHost(reader: reader) { HeadingNavigatorView(viewModel: $0) })),
-            ("BookVoicePickerView", 0,
-             AnyView(ReaderSheetHost(reader: reader) { BookVoicePickerView(viewModel: $0) })),
+            ("BookSettingsSheet", 0,
+             AnyView(ReaderSheetHost(reader: reader) { ReaderBookSettingsSheet(viewModel: $0) })),
             ("BookmarkPanelView", 1.2,
              AnyView(ReaderSheetHost(reader: reader) { BookmarkPanelView(viewModel: $0) })),
             ("SleepTimerView", Self.sleepTimerSheetOwnDelay, AnyView(ReaderSheetHost(reader: reader) {
@@ -235,17 +235,17 @@ final class ViewsAndWindowsReaderSheetTests: XCTestCase {
         XCTAssertEqual(rowRedraws { settings.showSpeedInPlaybackControls.toggle() }, 0, "An unrelated setting rebuilt the rows")
     }
 
-    /// The voice sheet draws again when a setting it shows changes, so its
+    /// Book Settings draws again when a setting it shows changes, so its
     /// labels and controls follow it.
-    func testVoiceSheetDrawsAgainWhenItsSpeedChanges() throws {
+    func testBookSettingsDrawsAgainWhenItsSpeedChanges() throws {
         let reader = makeReader()
         defer { reader.close() }
         XCTAssertTrue(waitUntil(timeout: 30) { !reader.isLoading }, "The reader did not finish opening")
         waitForVoices()
-        let sheet = "BookVoicePickerView"
+        let sheet = "BookSettingsSheet"
         let before = ViewBodyCounter.count(of: sheet)
         let hosted = hostOffscreen(
-            ReaderSheetHost(reader: reader) { BookVoicePickerView(viewModel: $0) },
+            ReaderSheetHost(reader: reader) { ReaderBookSettingsSheet(viewModel: $0) },
             size: NSSize(width: 600, height: 700)
         )
         defer { takeDown(hosted.window) }

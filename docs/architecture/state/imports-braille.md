@@ -85,11 +85,11 @@ The table: Book.brailleTable, a stored value (BrailleTableSource) such as "en-ue
 FileImportService.importFileWithReport stamps the table that FileImportService.brailleReading(ofImported:) decides: BraillePreferences.importTable(), the Braille setting at that import.
 When the guess applies ([The guess of English Braille, American Edition](imports-braille-tables.md)), it stamps the bundled contracted EBAE table instead.
 Every later reading uses the stamped table, the cache's rebuild included, so a change of the setting never moves a book's text under its places.
-Only the listener's own choice changes it later: Book Information's Braille Code pop-up reads the book again with another table (TextRereadChoice.brailleTable, in [Text caches](text-caches-rereads-edits.md)), which Replace Existing then carries to a new copy of the same bytes.
+Only the listener's own choice changes it later: Book Settings' Braille Code pop-up reads the book again with another table (TextRereadChoice.brailleTable, in [Text caches](text-caches-rereads-edits.md)), which Replace Existing then carries to a new copy of the same bytes.
 Nil reads as BrailleTableCatalog.defaultTableID.
 On the iPhone the same reading runs inside the app (see [The translator on the iPhone](imports-braille-tables.md#the-translator-on-the-iphone)): BrailleBookReader.markdown first refuses a stored "mac:" table whose file name the iPhone's pack lacks (PhoneImportRefusal.refuseMacBrailleTable).
 It reads any other with the pack's table of that name.
-The iPhone's setting is chosen in its Settings, and its Book Info has the Braille Code row, which lists only the pack's tables (BrailleTableCatalog.offeredTables has no Mac table there).
+The iPhone's setting is chosen in its Settings, and its Book Settings has the Braille Code row, which lists only the pack's tables (BrailleTableCatalog.offeredTables has no Mac table there).
 A stored "mac:" table the pack lacks is the row's last item, selected, worded by BrailleTableCatalog.description(ofUnreadStored:hasMacTables:), with BrailleCodeChoiceModel.macOwnTableNote under it; a table chosen there is stored by its bare name, which a Mac reads too.
 A platform never rewrites a stored value it reads (see [Stored values on each platform](braille-table-pack.md#stored-values-on-each-platform)).
 The record keeps it (see [Package records](package-records.md)), and so does the removal marker (Retirement markers, in [The library index](library-index.md)).
@@ -104,7 +104,7 @@ A PEF records none.
 A value of nil is a book that records no code.
 The record decides apart from the row.
 The standing rule is the record's code when it names one, else the row's (BrailleFileCodeRecord.standing(row:recorded:)), and a re-read with other characters is the one save that decides anew (decidingBrailleFileCode, beside decidingTextEncoding; see [Package records](package-records.md)).
-Book Information changes it through BookRereadPopUp and BrailleFileCodeChoiceModel, which share the Text Encoding pop-up's re-read, LibraryViewModel.readTextAgain(bookID:choosing:access:) for a TextRereadChoice (see [Windows](windows-sheets.md)).
+Book Settings changes it through BookRereadPopUp and BrailleFileCodeChoiceModel, which share the Text Encoding pop-up's re-read, LibraryViewModel.readTextAgain(bookID:choosing:access:) for a TextRereadChoice (see [the re-read rows](book-settings.md#the-re-read-rows-on-both-apps)).
 Replace Existing keeps it, unless the copy's bytes are certainly Unicode (DuplicateReplacement.brailleFileCodeToReadAgain(replacing:with:), in [Reading the new copy again](imports-duplicates.md)).
 BraillePageAnalyzer.printLabel(of:) reads a page number's cells through SevenBitBrailleTable.northAmerican by name, whatever the book's code, since the cells are what count, so a Eurobraille book's pages get the same labels.
 
@@ -179,8 +179,8 @@ It counts the words (runs of cells between blanks) that show EBAE's signs:
 
 Count.looksLikeEBAE is true at minimumWords (10) of them and one in wordsPerHit (100) words.
 BrailleCodeChoiceModel.load() asks it off the main actor (looksLikeEBAE(_:), through OffMainWork, for a book read with a UEB table, whose file is on this Mac, never downloading it), and keeps showsEBAESigns.
-The suggestion is LibraryInfoWording's BrailleCodeWording.suggestsEnglishBrailleAmericanEdition, shown only while the book's table is UEB (system "ueb"), and the Book Information sheet (LibrarySheetViews.swift) draws it as a secondary Text under the Braille Code pop-up.
-Its words are two sentences: "This braille looks like English Braille, American Edition." and "Choose its Braille Code in Book Information."
+The suggestion is LibraryInfoWording's BrailleCodeWording.suggestsEnglishBrailleAmericanEdition, shown only while the book's table is UEB (system "ueb"), and Book Settings (BookRereadRow) draws it as a secondary Text under the Braille Code pop-up.
+Its words are two sentences: "This braille looks like English Braille, American Edition." and "Choose its Braille Code in Book Settings."
 The suggestion changes nothing by itself, and load() announces the sentence once as it appears (announceSuggestionOnce(), through VoiceOverAnnouncer, guarded by hasAnnouncedSuggestion so a second load() says nothing), since the sheet shows it late.
 VoiceOver also reads it as the item after the pop-up.
 The detector also runs at import, by a stricter rule ([The guess of English Braille, American Edition](imports-braille-tables.md)).

@@ -99,7 +99,7 @@ final class TextEncodingReplaceTests: CloudMaintenanceTestCase {
     }
 
     /// A library model listing `existing`, whose encoding the listener has
-    /// chosen as `option` in Book Information (a re-read), and the book the
+    /// chosen as `option` in Book Settings (a re-read), and the book the
     /// model lists now.
     private func modelWithChoice(
         for existing: Book, option: TextEncodingOption
@@ -114,7 +114,7 @@ final class TextEncodingReplaceTests: CloudMaintenanceTestCase {
 
     /// A Windows-1251 file imported with no encoding to go by reads as
     /// Windows-1252 until the listener reads it again as Windows-1251 in Book
-    /// Information. The same file added again is read as Windows-1252 too;
+    /// Settings. The same file added again is read as Windows-1252 too;
     /// answered Replace Existing, the copy taking the book's place is read in
     /// Windows-1251: its row and record hold the choice, its content.md is
     /// the Russian text, and the debug log says the copy was read again.
@@ -255,7 +255,7 @@ final class TextEncodingReplaceTests: CloudMaintenanceTestCase {
     /// A copy is read again only when both are text books of one format that
     /// offer the choice, the old copy's encoding was chosen by the listener,
     /// and the choice is about the new file: the same bytes, or bytes that
-    /// name no encoding. The option is the one Book Information offers for
+    /// name no encoding. The option is the one Book Settings offers for
     /// the choice, and an identifier no option names is carried as it is.
     /// The books have no packages, and their files are not there, so no new
     /// file's bytes can be read, and only the same bytes count.

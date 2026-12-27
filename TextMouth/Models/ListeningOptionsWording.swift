@@ -2,7 +2,7 @@ import Foundation
 import TextMouthBase
 
 /// Every word the listening options' controls say and speak (FR19): the
-/// three controls of a feed's Feed Info and of a folder's settings sheet,
+/// three controls of a feed's Feed Settings and of a folder's settings sheet,
 /// their choices, and their hints. One place, so the two sheets say the
 /// same thing and a test pins each string, since the listener hears them
 /// through VoiceOver and reads them in braille.
@@ -40,13 +40,13 @@ enum ListeningOptionsWording {
     static func continuationLabel(_ noun: Noun) -> String {
         switch noun {
         case .episode:
-            // Translators: Label of the pop-up button in a podcast feed's Feed Info choosing what happens when one of its episodes ends.
+            // Translators: Label of the pop-up button in a podcast feed's Feed Settings choosing what happens when one of its episodes ends.
             return InterfaceText.line("listeningOptions.continuationLabel.episode", "When an episode ends")
         case .article:
-            // Translators: Label of the pop-up button in a news feed's Feed Info choosing what happens when one of its articles ends.
+            // Translators: Label of the pop-up button in a news feed's Feed Settings choosing what happens when one of its articles ends.
             return InterfaceText.line("listeningOptions.continuationLabel.article", "When an article ends")
         case .item:
-            // Translators: Label of the pop-up button in a feed's Feed Info choosing what happens when one of its items ends.
+            // Translators: Label of the pop-up button in a feed's Feed Settings choosing what happens when one of its items ends.
             return InterfaceText.line("listeningOptions.continuationLabel.item", "When an item ends")
         case .book:
             // Translators: Label of the pop-up button in a folder's settings choosing what happens when one of its books ends.
@@ -65,7 +65,7 @@ enum ListeningOptionsWording {
     ) -> String {
         switch choice {
         case nil:
-            // Translators: A choice of the pop-up button that sets what happens when an item ends, in Feed Info and Folder Settings: do as Settings says. %@ is the name of the choice Settings has now, such as Continue to Next Book.
+            // Translators: A choice of the pop-up button that sets what happens when an item ends, in Feed Settings and Folder Settings: do as Settings says. %@ is the name of the choice Settings has now, such as Continue to Next Book.
             return InterfaceText.line("common.useTheGlobalSettingValue", "Use the global setting (\(global.title))")
         case .playBookBelow: return playBelow(noun)
         case .playBookAbove: return playAbove(noun)
@@ -114,13 +114,13 @@ enum ListeningOptionsWording {
     static func continuationHint(_ noun: Noun) -> String {
         switch noun {
         case .episode:
-            // Translators: VoiceOver hint of the pop-up button in a podcast feed's Feed Info that sets what happens when one of its episodes ends.
+            // Translators: VoiceOver hint of the pop-up button in a podcast feed's Feed Settings that sets what happens when one of its episodes ends.
             return InterfaceText.line("listeningOptions.continuationHint.episode", "Chooses what happens when one of this feed's episodes ends")
         case .article:
-            // Translators: VoiceOver hint of the pop-up button in a news feed's Feed Info that sets what happens when one of its articles ends.
+            // Translators: VoiceOver hint of the pop-up button in a news feed's Feed Settings that sets what happens when one of its articles ends.
             return InterfaceText.line("listeningOptions.continuationHint.article", "Chooses what happens when one of this feed's articles ends")
         case .item:
-            // Translators: VoiceOver hint of the pop-up button in a feed's Feed Info that sets what happens when one of its items ends.
+            // Translators: VoiceOver hint of the pop-up button in a feed's Feed Settings that sets what happens when one of its items ends.
             return InterfaceText.line("listeningOptions.continuationHint.item", "Chooses what happens when one of this feed's items ends")
         case .book:
             // Translators: VoiceOver hint of the pop-up button in a folder's settings that sets what happens when one of its books ends.
@@ -135,13 +135,13 @@ enum ListeningOptionsWording {
     static func skipFinishedLabel(_ noun: Noun) -> String {
         switch noun {
         case .episode:
-            // Translators: Label of the switch in a podcast feed's Feed Info that passes over episodes already finished.
+            // Translators: Label of the switch in a podcast feed's Feed Settings that passes over episodes already finished.
             return InterfaceText.line("listeningOptions.skipFinishedLabel.episode", "Skip finished episodes")
         case .article:
-            // Translators: Label of the switch in a news feed's Feed Info that passes over articles already finished.
+            // Translators: Label of the switch in a news feed's Feed Settings that passes over articles already finished.
             return InterfaceText.line("listeningOptions.skipFinishedLabel.article", "Skip finished articles")
         case .item:
-            // Translators: Label of the switch in a feed's Feed Info that passes over items already finished.
+            // Translators: Label of the switch in a feed's Feed Settings that passes over items already finished.
             return InterfaceText.line("listeningOptions.skipFinishedLabel.item", "Skip finished items")
         case .book:
             // Translators: Label of the switch in a folder's settings that passes over books already finished.
@@ -153,13 +153,13 @@ enum ListeningOptionsWording {
     static func skipFinishedHint(_ noun: Noun) -> String {
         switch noun {
         case .episode:
-            // Translators: VoiceOver hint of the Skip finished episodes switch in a podcast feed's Feed Info.
+            // Translators: VoiceOver hint of the Skip finished episodes switch in a podcast feed's Feed Settings.
             return InterfaceText.line("listeningOptions.skipFinishedHint.episode", "Applies when listening goes on to another episode")
         case .article:
-            // Translators: VoiceOver hint of the Skip finished articles switch in a news feed's Feed Info.
+            // Translators: VoiceOver hint of the Skip finished articles switch in a news feed's Feed Settings.
             return InterfaceText.line("listeningOptions.skipFinishedHint.article", "Applies when listening goes on to another article")
         case .item:
-            // Translators: VoiceOver hint of the Skip finished items switch in a feed's Feed Info.
+            // Translators: VoiceOver hint of the Skip finished items switch in a feed's Feed Settings.
             return InterfaceText.line("listeningOptions.skipFinishedHint.item", "Applies when listening goes on to another item")
         case .book:
             // Translators: VoiceOver hint of the Skip finished books switch in a folder's settings.
@@ -174,13 +174,13 @@ enum ListeningOptionsWording {
     static func predownloadLabel(_ noun: Noun) -> String {
         switch noun {
         case .episode:
-            // Translators: Label of the switch in a podcast feed's Feed Info that downloads the next episode before the playing one ends.
+            // Translators: Label of the switch in a podcast feed's Feed Settings that downloads the next episode before the playing one ends.
             return InterfaceText.line("listeningOptions.predownloadLabel.episode", "Download the next episode before this one ends")
         case .article:
-            // Translators: Label of the switch in a news feed's Feed Info that downloads the next article before the playing one ends.
+            // Translators: Label of the switch in a news feed's Feed Settings that downloads the next article before the playing one ends.
             return InterfaceText.line("listeningOptions.predownloadLabel.article", "Download the next article before this one ends")
         case .item:
-            // Translators: Label of the switch in a feed's Feed Info that downloads the next item before the playing one ends.
+            // Translators: Label of the switch in a feed's Feed Settings that downloads the next item before the playing one ends.
             return InterfaceText.line("listeningOptions.predownloadLabel.item", "Download the next item before this one ends")
         case .book:
             // Translators: Label of a switch that downloads the next book before the playing one ends (a folder's settings do not show it today).
@@ -202,24 +202,24 @@ enum ListeningOptionsWording {
         switch noun {
         case .episode:
             if isPhone {
-                // Translators: VoiceOver hint of the Download the next episode switch in Feed Info on iPhone. %lld is the number of minutes left that start the download.
+                // Translators: VoiceOver hint of the Download the next episode switch in Feed Settings on iPhone. %lld is the number of minutes left that start the download.
                 return InterfaceText.line("listeningOptions.predownloadHint.episodePhone", "When \(number: lead) minutes or less are left, downloads the next episode if it is not on this iPhone yet")
             }
-            // Translators: VoiceOver hint of the Download the next episode switch in a podcast feed's Feed Info. %lld is the number of minutes left that start the download.
+            // Translators: VoiceOver hint of the Download the next episode switch in a podcast feed's Feed Settings. %lld is the number of minutes left that start the download.
             return InterfaceText.line("listeningOptions.predownloadHint.episode", "When \(number: lead) minutes or less are left, downloads the next episode if it is not on this Mac yet")
         case .article:
             if isPhone {
-                // Translators: VoiceOver hint of the Download the next article switch in Feed Info on iPhone. %lld is the number of minutes left that start the download.
+                // Translators: VoiceOver hint of the Download the next article switch in Feed Settings on iPhone. %lld is the number of minutes left that start the download.
                 return InterfaceText.line("listeningOptions.predownloadHint.articlePhone", "When \(number: lead) minutes or less are left, downloads the next article if it is not on this iPhone yet")
             }
-            // Translators: VoiceOver hint of the Download the next article switch in a news feed's Feed Info. %lld is the number of minutes left that start the download.
+            // Translators: VoiceOver hint of the Download the next article switch in a news feed's Feed Settings. %lld is the number of minutes left that start the download.
             return InterfaceText.line("listeningOptions.predownloadHint.article", "When \(number: lead) minutes or less are left, downloads the next article if it is not on this Mac yet")
         case .item:
             if isPhone {
-                // Translators: VoiceOver hint of the Download the next item switch in Feed Info on iPhone. %lld is the number of minutes left that start the download.
+                // Translators: VoiceOver hint of the Download the next item switch in Feed Settings on iPhone. %lld is the number of minutes left that start the download.
                 return InterfaceText.line("listeningOptions.predownloadHint.itemPhone", "When \(number: lead) minutes or less are left, downloads the next item if it is not on this iPhone yet")
             }
-            // Translators: VoiceOver hint of the Download the next item switch in a feed's Feed Info. %lld is the number of minutes left that start the download.
+            // Translators: VoiceOver hint of the Download the next item switch in a feed's Feed Settings. %lld is the number of minutes left that start the download.
             return InterfaceText.line("listeningOptions.predownloadHint.item", "When \(number: lead) minutes or less are left, downloads the next item if it is not on this Mac yet")
         case .book:
             // Translators: VoiceOver hint of a switch that downloads the next book (a folder's settings do not show it today). %lld is the number of minutes left that start the download.

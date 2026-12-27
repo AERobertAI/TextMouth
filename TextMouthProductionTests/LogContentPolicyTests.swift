@@ -295,10 +295,10 @@ final class LogContentPolicyTests: XCTestCase {
         "CONTENT_INDEX_REJECTED", "EPUB_INCOMPLETE_CONTENT", "FOLDER_REPAIR", "IMPORT_FAILED",
         "LEGACY_MIGRATION", "READING_STATS_DAY_KEYS", "STORED_VALUE_REPAIRED", "TEXT_ENCODING_FALLBACK",
         // A text file's encoding guessed at its import (FMT16), and a book read again in the encoding the
-        // listener chose in Book Information, or automatically (encodingchoice).
+        // listener chose in Book Settings, or automatically (encodingchoice).
         "TEXT_ENCODING_GUESS", "TEXT_ENCODING_CHANGED",
         // A braille book read again with the braille file characters the listener chose in Book
-        // Information (braillecodes), and with the braille table (its braille code) the listener chose
+        // Settings (braillecodes), and with the braille table (its braille code) the listener chose
         // there.
         "BRAILLE_FILE_CODE_CHANGED", "BRAILLE_TABLE_CHANGED",
         // An HTML book read again in another reading, reader mode's article or the whole page; a

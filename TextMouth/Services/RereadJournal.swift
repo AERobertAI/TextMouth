@@ -5,7 +5,7 @@ import TextMouthParsers
 
 // MARK: - A Re-read Is Whole or Not at All (FR33's review)
 
-/// What a re-read from Book Information keeps of a book just before it
+/// What a re-read from Book Settings keeps of a book just before it
 /// replaces the book's text: content.md and contentIndex.json as they were,
 /// their bytes and their times, in a folder of this device's own
 /// (`MachineLocalPaths.rereadJournals`), until the book's record holds the

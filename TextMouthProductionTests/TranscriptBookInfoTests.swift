@@ -4,7 +4,7 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
 
-/// Book Information says where an audiobook's transcript came from (FMT23,
+/// Book Settings says where an audiobook's transcript came from (FMT23,
 /// FMT25): one read-only "Transcript" detail, in the library's and reader's
 /// editor for an audiobook and in the read-only sheet of an episode, worded
 /// as the Transcribe Audio sheet words the same facts, and left out for a
@@ -94,7 +94,7 @@ final class TranscriptBookInfoTests: XCTestCase {
             line,
             "Attached from “lecture.vtt” on \(Self.day). You edited it on \(editDay). You cleaned it up on \(cleanDay)."
         )
-        XCTAssertFalse(line.contains("Transcribing again"), "the sheet's warning leaked into Book Information")
+        XCTAssertFalse(line.contains("Transcribing again"), "the sheet's warning leaked into Book Settings")
     }
 
     /// What a read of the transcript found decides the line: none for a book
@@ -118,7 +118,7 @@ final class TranscriptBookInfoTests: XCTestCase {
         XCTAssertEqual(TranscriptionWording.bookInfoLabel, "Transcript")
     }
 
-    /// The sentences the sheet and Book Information share are said once: the
+    /// The sentences the sheet and Book Settings share are said once: the
     /// sheet's lines still read exactly as they did.
     func testTheSheetsLinesAreUnchanged() {
         XCTAssertEqual(
@@ -133,10 +133,10 @@ final class TranscriptBookInfoTests: XCTestCase {
 
     // MARK: - The Details of an Episode
 
-    /// An episode's "Transcript" detail follows its format, is left out
+    /// An episode's "Transcript" detail follows its duration, is left out
     /// without a line, and an article, which has no transcript, never shows
     /// one even if a line is passed.
-    func testAnEpisodesTranscriptDetailFollowsItsFormat() {
+    func testAnEpisodesTranscriptDetailFollowsItsDuration() {
         let metadata = AudioMetadata(
             title: "Ep. 368", artist: "Small Hours Audio", album: "Finish It!", genre: "Podcast", year: "2026",
             duration: "1:04:00", fileFormat: "MP3"
@@ -144,18 +144,16 @@ final class TranscriptBookInfoTests: XCTestCase {
         let line = "The podcast's own transcript, downloaded with the episode on \(Self.day)."
         let episode = Book(title: "Ep. 368", format: .audio, filePath: "/Ep. 368.m4a", md5Hash: "")
 
-        let with = FeedItemBookInfoWording.details(
-            of: episode, info: .audio(metadata, isCloudOnly: false), feedTitle: nil, transcriptLine: line
-        )
+        let with = BookSettingsLayout(of: episode, info: .audio(metadata, isCloudOnly: false), transcriptLine: line).facts
         let labels = with.map(\.label)
         XCTAssertEqual(with.first { $0.label == "Transcript" }, BookInfoDetail(label: "Transcript", value: line))
-        XCTAssertEqual(labels.firstIndex(of: "Transcript"), labels.firstIndex(of: "Format").map { $0 + 1 })
+        XCTAssertEqual(labels.firstIndex(of: "Transcript"), labels.firstIndex(of: "Duration").map { $0 + 1 })
 
-        let without = FeedItemBookInfoWording.details(of: episode, info: .audio(metadata, isCloudOnly: false), feedTitle: nil)
+        let without = BookSettingsLayout(of: episode, info: .audio(metadata, isCloudOnly: false)).facts
         XCTAssertFalse(without.contains { $0.label == "Transcript" })
 
         let article = Book(title: "Night trams", format: .html, filePath: "/Night trams.html", md5Hash: "")
-        let articleDetails = FeedItemBookInfoWording.details(of: article, info: .simple, feedTitle: nil, transcriptLine: line)
+        let articleDetails = BookSettingsLayout(of: article, info: .simple, transcriptLine: line).facts
         XCTAssertFalse(articleDetails.contains { $0.label == "Transcript" }, "an article was given a transcript detail")
     }
 
@@ -165,7 +163,7 @@ final class TranscriptBookInfoTests: XCTestCase {
     /// book, a book without a package, and an audiobook without a transcript;
     /// and for each origin, the line the words give.
     func testTheLineIsReadFromTheBooksPackage() async throws {
-        let world = try makeIntegrationWorld("Transcript Book Info")
+        let world = try makeIntegrationWorld("Transcript Book Settings")
         let book = try world.makeSilentAudioBook(title: "Harbour Captions", trackDurations: [1])
 
         let none = await TranscriptStore.bookInfoLine(for: book)
@@ -246,7 +244,7 @@ final class TranscriptBookInfoTests: XCTestCase {
     /// package's transcript, as the sheets show it, and the spoken detail
     /// reads "Transcript: " and then the line.
     func testTheModelReadsARealPackage() async throws {
-        let world = try makeIntegrationWorld("Transcript Book Info Model")
+        let world = try makeIntegrationWorld("Transcript Book Settings Model")
         let book = try world.makeSilentAudioBook(title: "Harbour Captions", trackDurations: [1])
         var transcript = TranscriptFixtures.twoFiles
         transcript.source = TranscriptSource(origin: .podcast, format: .podcastJSON)
@@ -257,57 +255,23 @@ final class TranscriptBookInfoTests: XCTestCase {
 
         let line = "The podcast's own transcript, downloaded with the episode on \(Self.day)."
         XCTAssertEqual(model.line, line)
-        XCTAssertEqual(TranscriptionWording.bookInfoSpokenDetail(line), "Transcript: \(line)")
     }
 
     // MARK: - The Sheets
 
-    /// The editor of an audiobook in the library and the reader holds the
-    /// detail, shown and spoken as "Transcript: <line>", for a book with a
-    /// transcript of each origin, and none for a book without one or when it
-    /// is not given the book.
+    /// Book Settings of an audiobook holds the detail, as "Transcript, <line>",
+    /// for a transcript of each origin, and none without one.
     ///
-    /// Synchronous, as `testTheEpisodeSheetHoldsTheDetailOfAnEpisodeWithATranscript`
-    /// is: the sheet's `task` starts at once, but reads the transcript off the
-    /// main thread and comes back to the main actor through the main queue,
-    /// which an async test's body never lets run while it waits, so the row
-    /// never came (TL33).
-    func testTheEditorHoldsTheDetailOfAnAudiobookWithATranscript() throws {
-        let world = try makeIntegrationWorld("Transcript Book Info Editor")
-        let book = try world.makeSilentAudioBook(title: "Harbour Captions", trackDurations: [1])
-        let metadata = Self.audioMetadata
-
-        // No transcript yet: the other details are drawn, this one is not.
-        try hostEditor(metadata, book: book) { hosting in
-            XCTAssertFalse(self.hasLabel(startingWith: "Transcript", in: hosting), "a book without a transcript shows the detail")
-        }
-
-        for (source, expected) in Self.origins {
-            var transcript = TranscriptFixtures.twoFiles
-            transcript.source = source
-            try TranscriptStore.write(transcript, into: book.tmbDirectory)
-            let line = expected
-            try hostEditor(metadata, book: book, expecting: "Transcript: \(line)") { hosting in
-                XCTAssertFalse(self.accessibilityElements(labelled: "Transcript: \(line)", in: hosting).isEmpty)
-            }
-        }
-
-        // Given no book, the editor has nothing to read and shows nothing.
-        try hostEditor(metadata, book: nil) { hosting in
-            XCTAssertFalse(self.hasLabel(startingWith: "Transcript", in: hosting), "an editor without a book shows the detail")
-        }
-    }
-
-    /// The read-only sheet of an episode holds the detail, as "Transcript,
-    /// <line>", for a transcript of each origin, and none without one.
-    /// Synchronous, so the sheet's `task` can come back from reading the
-    /// transcript while the test waits for its row (TL33).
-    func testTheEpisodeSheetHoldsTheDetailOfAnEpisodeWithATranscript() throws {
-        let world = try makeIntegrationWorld("Transcript Book Info Sheet")
+    /// Synchronous: the sheet's `task` starts at once, but reads the transcript
+    /// off the main thread and comes back to the main actor through the main
+    /// queue, which an async test's body never lets run while it waits, so the
+    /// row never came (TL33).
+    func testBookSettingsHoldsTheDetailOfAnAudiobookWithATranscript() throws {
+        let world = try makeIntegrationWorld("Transcript Book Settings")
         let book = try world.makeSilentAudioBook(title: "Harbour Captions", trackDurations: [1])
         let info = LibraryBookInfo.audio(Self.audioMetadata, isCloudOnly: false)
 
-        try hostSheet(book, info: info, expecting: "Title, Harbour Captions") { hosting in
+        try hostSheet(book, in: world, info: info, expecting: "Title, Harbour Captions") { hosting in
             XCTAssertFalse(self.hasLabel(startingWith: "Transcript", in: hosting), "a book without a transcript shows the detail")
         }
 
@@ -316,7 +280,7 @@ final class TranscriptBookInfoTests: XCTestCase {
             transcript.source = source
             try TranscriptStore.write(transcript, into: book.tmbDirectory)
             let line = expected
-            try hostSheet(book, info: info, expecting: "Transcript, \(line)") { hosting in
+            try hostSheet(book, in: world, info: info, expecting: "Transcript, \(line)") { hosting in
                 XCTAssertFalse(self.accessibilityElements(labelled: "Transcript, \(line)", in: hosting).isEmpty)
             }
         }
@@ -324,7 +288,8 @@ final class TranscriptBookInfoTests: XCTestCase {
         // A text book has no transcript, whatever its package holds.
         var text = book
         text.format = .txt
-        try hostSheet(text, info: .simple, expecting: "Title, Harbour Captions") { hosting in
+        world.library.library = Library(books: [text])
+        try hostSheet(text, in: world, info: .simple, expecting: "Title, Harbour Captions") { hosting in
             XCTAssertFalse(self.hasLabel(startingWith: "Transcript", in: hosting), "a text book shows the detail")
         }
     }
@@ -386,41 +351,17 @@ final class TranscriptBookInfoTests: XCTestCase {
         clientElements(in: root).contains { $0.accessibilityLabel()?.hasPrefix(prefix) == true }
     }
 
-    /// Hosts the editor of an audiobook with `metadata`, given `book`, until
-    /// it has drawn the label `expecting` (its Duration when none is given,
-    /// so a test that expects nothing still waits for the sheet), and passes
-    /// the hosting view to `body`. The read is given the same time as the
-    /// drawing, so a detail that never comes is missed only if it never
-    /// would have.
-    private func hostEditor(
-        _ metadata: AudioMetadata,
-        book: Book?,
-        expecting label: String? = nil,
-        _ body: (NSView) throws -> Void
-    ) throws {
-        let editor = AudioMetadataEditor(audioMetadata: metadata, book: book) { _, _ in }
-        let wanted = label ?? "Duration: \(metadata.duration)"
-        try withHostedView(editor, size: NSSize(width: 450, height: 640), until: {
-            !self.accessibilityElements(labelled: wanted, in: $0).isEmpty
-        }) { hosting in
-            // The Duration is drawn at once; give the transcript's read time
-            // to come back before a test says it never did.
-            if label == nil { _ = waitUntil(timeout: 1) { false } }
-            XCTAssertFalse(accessibilityElements(labelled: wanted, in: hosting).isEmpty, "\(wanted) was not drawn in \(clientDump(in: hosting))")
-            try body(hosting)
-        }
-    }
-
-    /// Hosts the read-only sheet of `book` until it has drawn the label
-    /// `expecting`, and passes the hosting view to `body`.
+    /// Hosts Book Settings of `book` until it has drawn the label `expecting`,
+    /// and passes the hosting view to `body`.
     private func hostSheet(
         _ book: Book,
+        in world: IntegrationWorld,
         info: LibraryBookInfo,
         expecting label: String,
         _ body: (NSView) throws -> Void
     ) throws {
-        let sheet = FeedItemBookInfoSheet(book: book, info: info, feedTitle: nil)
-        try withHostedView(sheet, size: NSSize(width: 450, height: 440), until: {
+        let sheet = try bookSettingsSheet(of: book, in: world.library, settings: world.settings, info: info)
+        try withHostedView(sheet, size: NSSize(width: 480, height: 600), until: {
             !self.accessibilityElements(labelled: label, in: $0).isEmpty
         }) { hosting in
             // For a book with no transcript the label waited for is a

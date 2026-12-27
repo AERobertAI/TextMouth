@@ -342,7 +342,7 @@ enum FeedSubscribeError: Error, Equatable, Sendable {
             // Translators: Why Subscribe refused: the feed is already in the library. %@ is the feed's title.
             return InterfaceText.line("feedSubscribeError.message.alreadySubscribed", "You're already subscribed to \(title).")
         case .unsubscribedAlready(let title):
-            // Translators: Why Subscribe refused: the feed is in the library but unsubscribed. The first %@ is the feed's title; the second is the name of the Resubscribe command; the third is the name of the Feed Info sheet.
+            // Translators: Why Subscribe refused: the feed is in the library but unsubscribed. The first %@ is the feed's title; the second is the name of the Resubscribe command; the third is the name of the Feed Settings sheet.
             return InterfaceText.line("feedSubscribeError.message.unsubscribedAlready", "\(title) is in your library, unsubscribed. Choose \(FeedWording.resubscribeTitle) on its row, or in its \(FeedWording.feedInfoName), to check it again.")
         case .pageNamesNoFeed:
             // Translators: Why Subscribe refused: the web page names no feed.

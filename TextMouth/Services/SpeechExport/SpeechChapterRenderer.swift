@@ -54,16 +54,9 @@ enum SpeechRenderFailure: LocalizedError, Equatable {
             // Translators: Why a chapter of a spoken audio export could not be spoken: the voice changed its audio format. %@ is the chapter's title.
             return InterfaceText.line("speechRenderFailure.formatChanged", "The voice changed its kind of audio partway through “\(title)”.")
         case .unusableVoice:
-            // Translators: Why a spoken audio export was refused: the book's voice can't be recorded. %@ is the name of the Voice button in the book's reader.
-            return InterfaceText.line("speechRenderFailure.unusableVoice", "The book's voice can't be recorded to a file. Choose another voice with the \(Self.voiceButtonName) button in the reader, then export again.")
+            // Translators: Why a spoken audio export was refused: the book's voice can't be recorded. %@ is the name of the reader's Book Settings button, where the voice is chosen.
+            return InterfaceText.line("speechRenderFailure.unusableVoice", "The book's voice can't be recorded to a file. Choose another voice with the \(BookSettingsWording.name) button in the reader, then export again.")
         }
-    }
-
-    /// The name of the Voice button in a book's reader, which the sentence
-    /// that sends the listener there names, as `SpeechExportError` names it.
-    private static var voiceButtonName: String {
-        // Translators: The name of the Voice button in a book's reader, which opens the book's voice choices.
-        InterfaceText.line("common.voice", "Voice")
     }
 }
 

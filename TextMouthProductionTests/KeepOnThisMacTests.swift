@@ -1268,7 +1268,7 @@ final class KeepOnThisMacTests: XCTestCase {
     }
 
     /// A list book's row says "Kept on this Mac", as any kept book's does,
-    /// and the summary counts it, in a cloud library only; Book Information
+    /// and the summary counts it, in a cloud library only; Book Settings
     /// adds the reason when the list alone keeps the book.
     func testAListBooksRowAndInformationSayItIsKept() {
         let book = cloudTestBook()

@@ -371,7 +371,7 @@ final class OnDiskContractTests: XCTestCase {
             // a book imported with a guess, so every other row is exactly as it was.
             "textEncoding",
             // encodingchoice: who decided that encoding, "chosen" or "automatic", when the listener chose
-            // in Book Information. An optional key, read leniently, written only for such a book; an older
+            // in Book Settings. An optional key, read leniently, written only for such a book; an older
             // TextMouth drops it, and the chosen encoding then reads as a guess of the same encoding.
             "textEncodingSource",
             // FR67: how an HTML book's page is read ("article" or "wholePage"), and the web address a book

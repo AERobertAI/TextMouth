@@ -53,7 +53,7 @@ enum ScheduleLoop {
 // MARK: - Scheduled Reloads of Books From Web Addresses (FR69)
 
 /// Reloads, by itself, the books whose web record asks for it (Book
-/// Information's Reload pop-up, `WebReloadChoice`, stored as
+/// Settings' Reload pop-up, `WebReloadChoice`, stored as
 /// `WebSource.reloadHours`), and fetches the books another device schedules
 /// that this one has yet to fetch (`Book.awaitsFirstWebLoad`).
 ///

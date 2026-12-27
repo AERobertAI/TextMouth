@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Remove Download in Book Information, for a book of a synced library (FR46): a button, shown while sync is on, that
+/// Remove Download in Book Settings, for a book of a synced library (FR46): a button, shown while sync is on, that
 /// frees the book's space on this device while the book stays in iCloud Drive. It runs the command a row's menu runs
 /// (`LibraryCloudCommands.removeDownloads`), which proves the copy first and says what came of it.
 ///

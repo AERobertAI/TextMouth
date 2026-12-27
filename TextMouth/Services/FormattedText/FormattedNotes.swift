@@ -5,7 +5,7 @@ import TextMouthParsers
 // MARK: - A Feed's Notes as Formatted Text (FR78's phase 4)
 
 /// A text that is no book's, shown as formatted text: a feed's description
-/// in Feed Info, and an episode's or article's notes in Show Description….
+/// in Feed Settings, and an episode's or article's notes in Show Description….
 ///
 /// A feed gives its notes as HTML, which TextMouth keeps as plain text and
 /// as Markdown (`FeedText`). The notes are shown from the Markdown, read by

@@ -142,9 +142,9 @@ final class PhoneFolderSettingsVoiceOverUITests: TextMouthUITestCase {
         try assertDoneReturnsVoiceOver(to: "\(Self.folder), 0 books", in: app, service: service, record: record)
     }
 
-    /// A feed's settings are Feed Info's, whose sheet the root shows: Done returns VoiceOver to the Feed Settings button
-    /// of the feed's folder, and, opened by Feed Info… on the feed's row, to the row.
-    func testFeedInfosDoneReturnsToWhatOpenedIt() throws {
+    /// A feed's settings, whose sheet the root shows: Done returns VoiceOver to the Feed Settings button of the feed's
+    /// folder, and, opened by Feed Settings… on the feed's row, to the row.
+    func testFeedSettingsDoneReturnsToWhatOpenedIt() throws {
         try requireVoiceOver()
         guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
         let service = try voiceOverService()
@@ -165,7 +165,7 @@ final class PhoneFolderSettingsVoiceOverUITests: TextMouthUITestCase {
         record.action("disable for the row's menu") { try service.disable() }
         tap(app.navigationBars.buttons.element(boundBy: 0), until: row, in: app, what: "Back")
         row.press(forDuration: 1.5)
-        tap(app.buttons["Feed Info…"], until: done, in: app, what: "Feed Info…")
+        tap(app.buttons["Feed Settings…"], until: done, in: app, what: "Feed Settings…")
         try turnOn(service, record: record)
         try assertDoneReturnsVoiceOver(to: "\(StandInFeed.title), Feed", in: app, service: service, record: record)
     }

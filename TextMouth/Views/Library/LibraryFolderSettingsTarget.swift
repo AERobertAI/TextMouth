@@ -10,7 +10,7 @@ enum LibraryFolderSettingsWording {
 
     /// The button's title in a feed's folder.
     static var feedButtonTitle: String {
-        // Translators: Title of the Library toolbar button, in the folder of a feed, that opens the feed's settings.
+        // Translators: Name of the sheet with a feed's information and its own settings, of the commands that open it, and of the Library toolbar button in the feed's folder; a sentence names the sheet by it too. Title case.
         InterfaceText.line("libraryFolderSettings.feedButtonTitle", "Feed Settings")
     }
 
@@ -76,7 +76,7 @@ enum LibraryFolderSettingsWording {
 }
 
 /// What the Library toolbar's settings button opens (FR19): the settings of
-/// the folder the window shows. A feed's folder opens the feed's Feed Info
+/// the folder the window shows. A feed's folder opens the feed's Feed Settings
 /// sheet, as Command-I on its row does; a plain folder opens the Folder
 /// Settings sheet, and the Reading List its own settings (FR23). Nothing opens
 /// at the library's top level, nor in the other categories, which show no one

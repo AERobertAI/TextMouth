@@ -17,7 +17,7 @@ LibraryWindowRouter (Services/LibraryWindowRouter.swift): decides which window t
 Library windows ask through `LibraryView.takesCommand(_:)`.
 The reader's `onWindowCommand` checks the window when the command arrives, since it can attach after the view subscribes.
 Readers and audio editors count their own sheets as their window and accept commands while waiting to attach.
-Book Info in a reader requires the reader window itself when a shortcut names its source, and a menu command requires the reader to be key once attached.
+Book Settings in a reader requires the reader window itself when a shortcut names its source, and a menu command requires the reader to be key once attached.
 
 ## LibraryBookUpdates
 <!-- id: librarybookupdates; keys: observer, book changed, files moving, reader refresh, notification; src: TextMouth/ViewModels/LibraryBookUpdates.swift -->
@@ -225,7 +225,7 @@ The checksum of a BARD braille ZIP is still made from the former names (`formerP
   `ZipDecryptor.writePlainArchive` checks protected collections and `FileImportService` checks a single book before Import Locked.
 - `ZipCentralDirectory` looks for the end record in the last 65,557 bytes, and then back to the file's start a megabyte at a time.
   `hasEndRecord(inFileAt:)`, which a rewrite of the file asks, looks only in the last 65,557.
-  So a book with more bytes after its end record than a comment can hold is read, but a save of its Book Information is refused (B77).
+  So a book with more bytes after its end record than a comment can hold is read, but a save of its Book Settings is refused (B77).
   A rewrite keeps nothing after the record, and nothing tells whether those bytes are padding or, say, a second archive that was joined on and cut short.
   Fewer bytes than that may be a comment's, so the save goes ahead without them.
   A short listing throws `ArchiveBudgetError.tooManyEntries` when a 16-bit count wraps, `EncryptedArchiveError` when the first left-out entry is encrypted, `FileImportError.unreadableArchive` for a broken directory, or the reader's damage error.

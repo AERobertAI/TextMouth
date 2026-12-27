@@ -23,7 +23,7 @@ Speak Info and Speak Full Info do not use the letter I alone, or I pressed twice
 Leading articles.
 The Library tab of Settings has a Titles section whose Leading articles pop-up chooses what the words The, A, and An, and a book's own language's articles, at the start of a title do in the Library's lists.
 [Settings: the Library tab](settings-library.md) has the choices, the languages, and config.json.
-It changes nothing in a title: Book Information, a reader window, Now Playing, Speak Info, and Export keep each title as written.
+It changes nothing in a title: Book Settings, a reader window, Now Playing, Speak Info, and Export keep each title as written.
 
 - Part of the Title, the default, leaves everything as described above: the list's own letter navigation finds titles as they are written, and The Hobbit is among the T's.
 - In Ignored When Typing and in Ignored When Typing and Sorting, TextMouth handles the letters typed into the list itself, so a title is reached from its first letters past its article.
