@@ -663,16 +663,20 @@ final class ShortcutLocalizationTests: XCTestCase {
     /// In English an action's `title` is its raw value without the name of
     /// the group the audio editor's and the Record window's actions begin
     /// with, and its `fullTitle` is the raw value: the words every screen,
-    /// menu, and announcement said before the titles were localized.
+    /// menu, and announcement said before the titles were localized. An
+    /// action renamed since is shown by its new name and stored under its old.
     func testEnglishTitlesAreTheRawValuesAsTheyWere() {
+        let renamed: [ShortcutAction: String] = [.showBookInfo: "Book Settings"]
         for action in ShortcutAction.allCases {
-            var expected = action.rawValue
+            let name = renamed[action] ?? action.rawValue
+            var expected = name
             for group in ["Audio Editor: ", "New Recording: "] where expected.hasPrefix(group) {
                 expected = String(expected.dropFirst(group.count))
             }
             XCTAssertEqual(action.title, expected, action.rawValue)
-            XCTAssertEqual(action.fullTitle, action.rawValue, action.rawValue)
+            XCTAssertEqual(action.fullTitle, name, action.rawValue)
         }
+        XCTAssertEqual(ShortcutAction.showBookInfo.rawValue, "Book Info", "config.json keeps the name it was stored under")
         XCTAssertEqual(ShortcutAction.editorStop.title, "Stop")
         XCTAssertEqual(ShortcutAction.editorStop.fullTitle, "Audio Editor: Stop")
         XCTAssertEqual(ShortcutAction.recordingStop.fullTitle, "New Recording: Stop")
