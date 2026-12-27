@@ -26,7 +26,8 @@ The installed voices.
   If the saved voice is missing, the lookup asks for US English on the answering thread.
   Speech takes a late US English answer only if it still has no voice and no saved choice is pending.
   A late reply stays pending until speech can take it on the main queue.
-  A list that arrives in between preserves the pending language choice if it still lists that voice (`LateVoiceTests`).
+  If the catalog answers first, it tells speech before Play can queue words in the temporary voice.
+  A list that arrives while a language reply is pending preserves that choice if the voice is still listed (`LateVoiceTests`).
   Until then the system's default voice speaks; each utterance takes its voice when it is made.
 - How others observe it: SettingsViewModel offers the list for the chosen language each time the catalog lists (observeVoiceCatalog, through didList), and the reader's voice sheet observes the catalog; neither lists voices itself.
   A late answer for the chosen voice also refreshes Settings without writing a preference.

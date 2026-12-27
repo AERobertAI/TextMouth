@@ -421,7 +421,7 @@ final class VoiceLookup: Sendable {
     /// the lookup knows: a voice no longer installed is forgotten, and so is
     /// each language's voice, except an installed answer still on its
     /// way to a reader.
-    func remember(_ voices: [AVSpeechSynthesisVoice]) {
+    @MainActor func remember(_ voices: [AVSpeechSynthesisVoice]) {
         var byIdentifier: [Question: AVSpeechSynthesisVoice] = [:]
         for voice in voices where byIdentifier[.identifier(voice.identifier)] == nil {
             byIdentifier[.identifier(voice.identifier)] = voice
@@ -443,6 +443,8 @@ final class VoiceLookup: Sendable {
             knowledge.voices = listed
             return firstAnswer
         }
+        // Already on the main actor. Deliver before the next Play can
+        // see the service's wait end without having taken the listed voice.
         if answered { tellOfLateAnswer() }
     }
 
@@ -464,7 +466,10 @@ final class VoiceLookup: Sendable {
             return knowledge.voices[fallback] == nil ? (nil, fallback) : (fallback, nil)
         }
         if let announce {
-            tellOfLateAnswer(completing: announce)
+            DispatchQueue.main.async { [self] in
+                knowledge.withLock { _ = $0.pending.remove(announce) }
+                tellOfLateAnswer()
+            }
         } else if let fallback {
             // Already on the dedicated thread past the deadline. Nothing
             // waits on it, so even a prompt fallback is a late answer.
@@ -473,13 +478,8 @@ final class VoiceLookup: Sendable {
     }
 
     /// Publish only after leaving the lock. Observers look voices up again.
-    private func tellOfLateAnswer(completing question: Question? = nil) {
-        DispatchQueue.main.async { [self] in
-            if let question {
-                knowledge.withLock { _ = $0.pending.remove(question) }
-            }
-            NotificationCenter.default.post(name: Self.answeredLateNotification, object: self)
-        }
+    @MainActor private func tellOfLateAnswer() {
+        NotificationCenter.default.post(name: Self.answeredLateNotification, object: self)
     }
 }
 

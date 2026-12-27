@@ -164,9 +164,10 @@ final class LateVoiceTests: XCTestCase {
             .sink { _ in notices += 1 }
         defer { observer.cancel() }
 
+        // The worker can finish as the list arrives and clear the wait.
+        // A Play already queued must then find the catalog's voice in use.
         catalog.listNow()
-        let tookVoice = await eventually(timeout: 5) { speech.currentVoice === voice }
-        XCTAssertTrue(tookVoice, "Speech missed the catalog's answer for \(identifier)")
+        XCTAssertTrue(speech.currentVoice === voice, "Speech missed the catalog's answer for \(identifier)")
         XCTAssertEqual(speech.openingChunkSize, 1_000)
         catalog.listNow()
         service.answer()
