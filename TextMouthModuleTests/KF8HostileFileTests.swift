@@ -331,7 +331,7 @@ final class KF8HostileFileTests: XCTestCase {
         // which 150 places of the entry table all name: three million numbers from a record of 20 KB.
         let numbers = 20_000
         let tags: [[UInt8]] = [[1, 2, 3, 0], [6, 4, 12, 0], [0, 0, 0, 1]]
-        let tagx = Array("TAGX".utf8) + MOBIFixture.be32(12 + tags.count * 4) + MOBIFixture.be32(1) + tags.flatMap { $0 }
+        let tagx = joinedBytes(Array("TAGX".utf8), MOBIFixture.be32(12 + tags.count * 4), MOBIFixture.be32(1), tags.flatMap { $0 })
         var header = [UInt8](repeating: 0, count: 192)
         header.replaceSubrange(0..<4, with: Array("INDX".utf8))
         MOBIFixture.put32(&header, 4, 192)

@@ -179,7 +179,7 @@ struct KFXContainerBuilder {
         var table: [UInt8] = []
         var offset = 0
         for (entity, bytes) in zip(entities, encoded) {
-            table += le32(entity.id) + le32(entity.type) + le64(offset) + le64(bytes.count)
+            table += joinedBytes(le32(entity.id), le32(entity.type), le64(offset), le64(bytes.count))
             offset += bytes.count
         }
         let symbolTable = IonWriter.document(.annotated([3], .structure([

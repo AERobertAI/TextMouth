@@ -113,10 +113,10 @@ final class KFXIonTests: XCTestCase {
     func testPadsAreSkippedAtTheTopAndInsideListsAndStructs() throws {
         for padding in [1, 2, 5, 14, 15, 40, 300] {
             let pad = IonOut.pad(padding)
-            let document = IonWriter.marker + IonWriter.encode(pad)
-                + IonWriter.encode(.list([pad, .int(1), pad, .int(2), pad]))
-                + IonWriter.encode(.structure([(5, pad), (6, .int(9)), (7, pad)]))
-                + IonWriter.encode(pad)
+            let document = joinedBytes(
+                IonWriter.marker, IonWriter.encode(pad), IonWriter.encode(.list([pad, .int(1), pad, .int(2), pad])),
+                IonWriter.encode(.structure([(5, pad), (6, .int(9)), (7, pad)])), IonWriter.encode(pad)
+            )
             XCTAssertEqual(
                 try read(document),
                 [.list([.int(1), .int(2)]), .structure(IonStruct(fields: [IonField(id: 6, value: .int(9))]))],
