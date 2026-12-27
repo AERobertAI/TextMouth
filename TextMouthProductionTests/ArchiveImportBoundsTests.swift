@@ -746,9 +746,8 @@ final class ArchiveImportBoundsTests: XCTestCase {
         assertImportFails(
             book,
             at: .readingSource,
-            because: "The file “ncc.html” in this book is damaged or incomplete: it holds more than "
-                + "\(ArchiveFigures.size(limit)), the most TextMouth reads from one file. "
-                + "Get a fresh copy of the book, then import it again."
+            because: "“ncc.html” is too large. TextMouth reads up to \(ArchiveFigures.size(limit)) per file.",
+            logProblem: "“ncc.html” is too large. TextMouth reads up to \(limit) bytes per file."
         ) {
             _ = try ArchiveEntryLimits.$current.withValue(ArchiveEntryLimits(audio: limit, text: limit)) {
                 try FileImportService.importFileWithReport(from: book, toFolder: folderPath)
@@ -885,19 +884,21 @@ final class ArchiveImportBoundsTests: XCTestCase {
     /// Runs `attempt`, an import of `source`, and asserts that it fails at
     /// `step` because of `problem`: the failure names the source and the
     /// step, the debug log records it once, nothing is left in the folder or
-    /// extracted, and the source keeps its bytes.
+    /// extracted, and the source keeps its bytes. A size in the log can
+    /// use an exact byte count where the listener hears a formatted size.
     @discardableResult
     private func assertImportFails(
         _ source: URL,
         at step: ImportStep,
         because problem: String,
+        logProblem: String? = nil,
         file: StaticString = #filePath,
         line: UInt = #line,
         attempt: () throws -> Void
     ) -> ImportFailure? {
         let bytes = try? Data(contentsOf: source)
         let reason = "\(step.activity) failed: \(problem)"
-        let logLine = "IMPORT_FAILED: \(source.lastPathComponent): \(reason)"
+        let logLine = "IMPORT_FAILED: \(source.lastPathComponent): \(step.activity) failed: \(logProblem ?? problem)"
         let logged = debugLogLines(containing: logLine).count
         var failure: ImportFailure?
 

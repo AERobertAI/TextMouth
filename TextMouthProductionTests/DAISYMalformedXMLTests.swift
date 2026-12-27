@@ -631,7 +631,7 @@ final class DAISYMalformedXMLTests: XCTestCase {
     /// is read or copied: a failed write (a full disk) is the error it was and
     /// never called damage in the book; an error of ZIPFoundation's is the
     /// damage sentence, with the raw error logged as DAISY_ZIP_ERROR; and a
-    /// file past its limit is damage too.
+    /// file past its limit keeps its own size refusal.
     func testAFailedWriteIsNotCalledDamageButAnArchiveErrorIs() throws {
         try TextMouthPaths.ensureDirectoryStructure()
         let zip = try makeTemporaryZip(
