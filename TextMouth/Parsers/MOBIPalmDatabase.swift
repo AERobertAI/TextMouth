@@ -1,80 +1,12 @@
 import Foundation
 
-/// A window onto a book's bytes, every read of which is checked against the
-/// window. A MOBI book's file is untrusted input: each offset, length, and
-/// count in it is read through here, so a field that points outside the data
-/// throws `MOBIError.damaged` instead of trapping on an index.
-///
-/// The window shares the file's storage (arrays copy on write), so a record
-/// is a range, never a copy.
-package struct MOBIView: Sendable {
-    /// The whole file, shared by every window onto it. A file that is read
-    /// from disk is memory-mapped (`Data(contentsOf:options:)` with
-    /// `.alwaysMapped`), so a book of a hundred megabytes with its pictures
-    /// costs no allocation of that size: only the records read are paged in.
-    /// Its first index is 0.
-    package let bytes: Data
-    /// The part of `bytes` this window shows.
-    package let range: Range<Int>
+/// A window into a memory-mapped Palm database or one of its records.
+package typealias MOBIView = ByteWindow<Data>
 
-    /// A window onto all of `data`.
-    package init(_ data: Data) {
-        // A slice of a larger Data keeps its indexes; a window counts from 0.
-        let whole = data.startIndex == 0 ? data : Data(data)
-        self.bytes = whole
-        self.range = 0..<whole.count
-    }
-
-    /// A window onto all of `bytes`.
+extension ByteWindow where Storage == Data {
+    /// A whole MOBI book supplied as an array.
     package init(_ bytes: [UInt8]) {
         self.init(Data(bytes))
-    }
-
-    /// A window onto `range` of `bytes`, which the caller has checked.
-    fileprivate init(bytes: Data, range: Range<Int>) {
-        self.bytes = bytes
-        self.range = range
-    }
-
-    /// How many bytes the window shows.
-    package var count: Int { range.count }
-
-    /// Throws unless the `length` bytes from `offset` lie inside the window.
-    /// - Parameter what: Names the field read, for the error's detail.
-    package func require(_ offset: Int, _ length: Int, _ what: String) throws {
-        // Written without adding, so no value from the file can overflow.
-        guard offset >= 0, length >= 0, offset <= count, length <= count - offset else {
-            throw MOBIError.damaged("\(what) lies outside the book's data")
-        }
-    }
-
-    /// The byte at `offset`.
-    package func uint8(_ offset: Int, _ what: String) throws -> Int {
-        try require(offset, 1, what)
-        return Int(bytes[range.lowerBound + offset])
-    }
-
-    /// The big-endian 16-bit number at `offset`.
-    package func uint16(_ offset: Int, _ what: String) throws -> Int {
-        try require(offset, 2, what)
-        let start = range.lowerBound + offset
-        return Int(bytes[start]) << 8 | Int(bytes[start + 1])
-    }
-
-    /// The big-endian 32-bit number at `offset`.
-    package func uint32(_ offset: Int, _ what: String) throws -> Int {
-        try require(offset, 4, what)
-        let start = range.lowerBound + offset
-        var value = 0
-        for index in 0..<4 { value = value << 8 | Int(bytes[start + index]) }
-        return value
-    }
-
-    /// The `length` bytes at `offset`, as a window.
-    package func window(_ offset: Int, _ length: Int, _ what: String) throws -> MOBIView {
-        try require(offset, length, what)
-        let start = range.lowerBound + offset
-        return MOBIView(bytes: bytes, range: start..<(start + length))
     }
 
     /// The window from `offset` to its end.
@@ -87,8 +19,7 @@ package struct MOBIView: Sendable {
 
     /// The bytes at `offset`, `length` of them, as an array.
     package func slice(_ offset: Int, _ length: Int, _ what: String) throws -> [UInt8] {
-        let part = try window(offset, length, what)
-        return Array(bytes[part.range])
+        try window(offset, length, what).array
     }
 
     /// The window's bytes as an array.
@@ -97,10 +28,7 @@ package struct MOBIView: Sendable {
     /// Whether the four bytes at `offset` are the ASCII `tag`, false when
     /// they are not there.
     package func hasTag(_ tag: String, at offset: Int) -> Bool {
-        let expected = Array(tag.utf8)
-        guard (try? require(offset, expected.count, tag)) != nil else { return false }
-        let start = range.lowerBound + offset
-        return Array(bytes[start..<(start + expected.count)]) == expected
+        hasPrefix(tag.utf8, at: offset)
     }
 }
 

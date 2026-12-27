@@ -115,11 +115,11 @@ package enum LRCReader {
         var times: [Reading] = []
         var rest = line
         while true {
-            let tag = rest.drop(while: Byte.isSpaceOrTab)
+            let tag = rest.drop(while: Ascii.isSpaceOrTab)
             guard tag.first == Byte.leftBracket, let end = tag.firstIndex(of: Byte.rightBracket) else { break }
             let time = tag[(tag.startIndex + 1)..<end]
             guard time.contains(Byte.colon),
-                  time.allSatisfy({ Byte.isDigit($0) || timeMarks.contains($0) }) else { break }
+                  time.allSatisfy({ Ascii.isDigit($0) || timeMarks.contains($0) }) else { break }
             times.append(read(time))
             rest = tag[(end + 1)...]
         }
@@ -135,7 +135,7 @@ package enum LRCReader {
         guard tag.first == Byte.leftBracket, tag.last == Byte.rightBracket,
               let colon = tag.firstIndex(of: Byte.colon) else { return nil }
         let type = tag[(tag.startIndex + 1)..<colon]
-        guard !type.isEmpty, type.allSatisfy({ Byte.isLetter($0) || $0 == Byte.numberSign }) else { return nil }
+        guard !type.isEmpty, type.allSatisfy({ Ascii.isLetter($0) || $0 == Byte.numberSign }) else { return nil }
         return (type, TimedTextMarkup.trimmingSpacesAndTabs(tag[(colon + 1)..<(tag.endIndex - 1)]))
     }
 
@@ -223,7 +223,7 @@ package enum LRCReader {
                 let isSquare = rest[open] == Byte.leftBracket
                 let tag = rest[open...].prefix(Self.longestTag)
                 if let close = tag.firstIndex(of: isSquare ? Byte.rightBracket : Byte.greaterThan),
-                   !isSquare || tag[..<close].split(whereSeparator: { !Byte.isDigit($0) }).count > 2,
+                   !isSquare || tag[..<close].split(whereSeparator: { !Ascii.isDigit($0) }).count > 2,
                    let time = clock.milliseconds(tag[(open + 1)..<close]) {
                     bare += rest[..<open]
                     times.append((time, bare.count))

@@ -82,6 +82,6 @@ package struct NamedDetails: Codable, Equatable, Sendable {
     /// `text` with every run of blanks and line breaks made one space, and
     /// none at its ends: a value in an XML file may be broken over lines.
     static func oneLine(_ text: String) -> String {
-        text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        text.whitespaceCollapsed
     }
 }

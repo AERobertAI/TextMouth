@@ -91,7 +91,7 @@ enum OwnAudioConverter {
         guard !DatalessFiles.isDataless(url), let bytes = OwnAudioBytes(path: url.path) else { return nil }
         guard let format = OwnAudioFormat.of(bytes) else {
             if OwnAudioFormat.wavPack.fileExtensions.contains(url.pathExtension.lowercased()),
-               OwnAudioLittleEndian.holds(bytes.readUpTo(at: 0, count: 4), "RIFF", at: 0) {
+               bytes.readUpTo(at: 0, count: 4).holds("RIFF") {
                 throw ImportAudioConverter.Failure.notRead(
                     fileName: url.lastPathComponent, problem: .unsupported(reason: OwnAudioWording.wavPackOld))
             }

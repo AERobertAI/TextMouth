@@ -446,9 +446,9 @@ extension EPUBParser {
         }
         markdown += converted
 
-        let documentTitle = normalizedLabel(document.title)
+        let documentTitle = document.title.whitespaceCollapsed
         let fallbackTitle = targets.first(where: { $0.fragment.isEmpty })?.heading.text
-            ?? (!documentTitle.isEmpty && documentTitle != normalizedLabel(bookTitle)
+            ?? (!documentTitle.isEmpty && documentTitle != bookTitle.whitespaceCollapsed
                 ? documentTitle : "Chapter \(document.number)") // l10n: no (stored id: a chapter title the book keeps as written, question 9)
         var chapter = try MarkdownDocParser.parseChapter(
             markdown: markdown, title: fallbackTitle, includeNavigationHeadings: true
@@ -873,7 +873,7 @@ extension EPUBParser {
     /// Resolve one local URL while excluding web/mail links and keeping encoded
     /// filename delimiters distinct from the URL's query and fragment syntax.
     private static func navigationTarget(href: String, label: String, level: Int, relativeTo path: String) -> NavigationTarget? {
-        let label = normalizedLabel(label)
+        let label = label.whitespaceCollapsed
         guard !label.isEmpty, let destination = resolvedDestination(href: href, relativeTo: path) else { return nil }
         return NavigationTarget(
             path: destination.path,
@@ -929,10 +929,5 @@ extension EPUBParser {
             pending.append(contentsOf: current.getChildNodes().reversed())
         }
         return result
-    }
-
-    /// Navigation labels are single lines even when their source is formatted.
-    private static func normalizedLabel(_ label: String) -> String {
-        label.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 }

@@ -92,7 +92,7 @@ package struct WavPackHeader: Equatable {
     /// 24 bytes to under a megabyte, a version from 0x402 to 0x410, and
     /// fewer than 196,608 frames.
     package init?(_ bytes: [UInt8], at offset: Int = 0) {
-        guard OwnAudioLittleEndian.holds(bytes, Self.signature, at: offset),
+        guard bytes.holds(Self.signature, at: offset),
               let size = OwnAudioLittleEndian.uint32(bytes, offset + 4),
               let version = OwnAudioLittleEndian.uint16(bytes, offset + 8),
               let total = OwnAudioLittleEndian.uint32(bytes, offset + 12),

@@ -124,35 +124,24 @@ package final class SevenZipPackStream: SevenZipStream {
 /// the size of the coder after it.
 package final class SevenZipAESStream: SevenZipStream {
     private let source: any SevenZipStream
-    private let key: [UInt8]
-    /// The IV of the next bytes: the last encrypted block read.
-    private var iv: [UInt8]
-    /// Encrypted bytes short of a whole block.
-    private var carried: [UInt8] = []
+    private var cipher: ArchiveCBC
 
     /// `source` decrypted with `key` and `iv`.
     package init(source: any SevenZipStream, key: [UInt8], iv: [UInt8]) {
         self.source = source
-        self.key = key
-        self.iv = iv
+        cipher = ArchiveCBC(key: key, iv: iv)
     }
 
     package func read() throws -> [UInt8] {
         while true {
             let piece = try source.read()
             guard !piece.isEmpty else { return [] }
-            carried += piece
-            let whole = carried.count - carried.count % RARCrypto.blockSize
-            guard whole > 0 else { continue }
-            let plain: [UInt8]
             do {
-                plain = try RARCrypto.decryptCBC(carried[..<whole], key: key, iv: iv)
+                let plain = try cipher.decrypt(piece)
+                if !plain.isEmpty { return plain }
             } catch {
                 throw SevenZipError.damaged(.coderProperties)
             }
-            iv = Array(carried[(whole - RARCrypto.blockSize)..<whole])
-            carried.removeFirst(whole)
-            return plain
         }
     }
 }

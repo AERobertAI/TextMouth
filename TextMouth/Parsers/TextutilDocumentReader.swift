@@ -411,6 +411,6 @@ package enum TextutilDocumentReader {
         let spaced = String(String.UnicodeScalarView(text.unicodeScalars.map {
             $0.properties.generalCategory == .control || $0 == "\u{FFFD}" ? " " : $0
         }))
-        return spaced.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return spaced.whitespaceCollapsed
     }
 }

@@ -15,9 +15,9 @@ final class RARPPMdModelTests: XCTestCase {
         on reader: inout RARBitReader,
         order: Int = 6,
         megabytes: Int = 1,
-        limit: Int = PPMdModel.memoryLimitMegabytes
-    ) throws -> PPMdModel {
-        var model = PPMdModel(memoryLimitMegabytes: limit)
+        limit: Int = PPMd.memoryLimitMegabytes
+    ) throws -> PPMdModel<RARRangeDecoder> {
+        var model = PPMdModel<RARRangeDecoder>(memoryLimitMegabytes: limit)
         try model.start(from: &reader, reset: true, maxOrder: order, megabytes: megabytes)
         return model
     }
@@ -103,7 +103,7 @@ final class RARPPMdModelTests: XCTestCase {
 
     func testAMemoryDeclarationOverTheLimitIsRefusedBeforeAnyIsAllocated() throws {
         var reader = RARBitReader([UInt8](repeating: 0x55, count: 64))
-        var model = PPMdModel(memoryLimitMegabytes: 8)
+        var model = PPMdModel<RARRangeDecoder>(memoryLimitMegabytes: 8)
         XCTAssertThrowsError(try model.start(from: &reader, reset: true, maxOrder: 6, megabytes: 9)) {
             XCTAssertEqual($0 as? RARError, .tooLarge(.dictionary))
         }
@@ -136,10 +136,10 @@ final class RARPPMdModelTests: XCTestCase {
 
     func testABlockThatDoesNotResetAModelNoBlockHasSizedUsesTheDefault() throws {
         var reader = RARBitReader(RARScript.noise(64, seed: 3))
-        var model = PPMdModel()
+        var model = PPMdModel<RARRangeDecoder>()
         try model.start(from: &reader, reset: false, maxOrder: 0, megabytes: 0)
         _ = try model.decodeByte(from: &reader)
-        XCTAssertEqual(model.megabytes, PPMdModel.defaultMegabytes)
+        XCTAssertEqual(model.megabytes, PPMd.defaultMegabytes)
     }
 
     // MARK: - Streams

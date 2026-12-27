@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthBase
+import TextMouthParsers
 
 // MARK: - A Rule
 
@@ -51,7 +52,7 @@ extension TranscriptCleanupRule: Codable {
     /// `text` with each run of white space made one space, and none at
     /// either end.
     static func singleSpaced(_ text: String) -> String {
-        text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        text.whitespaceCollapsed
     }
 }
 

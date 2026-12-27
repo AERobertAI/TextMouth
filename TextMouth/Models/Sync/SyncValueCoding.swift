@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthBase
+import TextMouthParsers
 
 /// How a value of the library becomes a `JSONValue` in a sync entry, and
 /// back (FR43). One place holds it, so the projection, the applier, and the
@@ -191,7 +192,7 @@ struct SyncSkippedHeadingsValue: Codable, Equatable, Sendable {
     /// The words of the headings skipped, in an order of their own and each once, by which a recording's heading is found
     /// for a text's (`NarratedPlaces`).
     var labels: [String] {
-        Set(choices.map { $0.label.split(whereSeparator: \.isWhitespace).joined(separator: " ") }).sorted()
+        Set(choices.map { $0.label.whitespaceCollapsed }).sorted()
     }
 
     /// Every heading the listener chose to skip: those the text has, by the headings or the IDs alone, and those that wait.
