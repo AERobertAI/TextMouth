@@ -142,6 +142,8 @@ enum FFmpegAudioConverter {
         /// - its container is `FFmpegContainer.ofAppleConverted(fileAt:)`'s;
         /// - AAC is written at the rate afconvert is given: the file's bytes
         ///   over its length (`ImportAudioConverter.target(for:bytes:)`);
+        /// - a mono HE-AAC recording stays mono, though FFmpeg decodes it to
+        ///   two channels (`decode`, FU58);
         /// - both apps add the source tags to the checked file and keep the
         ///   chapters read by `ImportAudioConverter.convertedMetadata(of:as:)`.
         case afconvert
@@ -906,6 +908,10 @@ enum FFmpegAudioConverter {
     /// no packets at all. The import keeps the original in all three cases.
     private typealias Losses = (packets: UInt32, frames: UInt32, gaps: UInt32)
 
+    /// Thrown by the reader of a decode that takes two channels for one, at
+    /// the first block in which they differ (`decode`).
+    private struct ChannelsDiffer: Error {}
+
     /// Runs the session's decode of `source`, read as `container`, where
     /// `located` says, under `limits`, writing its samples into `staged` as
     /// the decode's own report plans (`plan(for:fileName:)`: the samples
@@ -918,6 +924,15 @@ enum FFmpegAudioConverter {
     /// reads `copy`, when there is one, in `source`'s place
     /// (`readableCopy(of:as:)`), and afconvert's recipe plans AAC from the
     /// size's average and adds tags only after the check (`Recipe.afconvert`).
+    ///
+    /// Afconvert's recipe writes the two channels of a file that states one
+    /// (`FFmpegReport.mayGiveOneChannelTwice`) as that one, as afconvert
+    /// writes a mono HE-AAC recording, for as long as every sample of the two
+    /// is the same. Where one differs the recording is stereo (HE-AAC's
+    /// version 2 states one channel too), and it is decoded once more, from
+    /// its start, as the two channels it has: no sound is ever lost by the
+    /// first try. The FFmpeg import's recipe writes what the decoder gives,
+    /// on the Mac and the iPhone alike.
     /// - Throws: as `convert` does; a writer's failure as
     ///   `ImportAudioConverter.Failure.notWritten`.
     private static func decode(
@@ -934,34 +949,49 @@ enum FFmpegAudioConverter {
         sizeAverage: Double?
     ) async throws -> (target: ImportAudioConverter.Target, lasts: TimeInterval, losses: Losses, isShort: Bool) {
         let name = source.lastPathComponent
-        let (ending, read) = try await runSession(
-            .decode, of: copy ?? source, as: container, kind: kind, at: located, watching: staged, limits: limits, using: tool
-        ) { nextPiece -> (target: ImportAudioConverter.Target, losses: Losses, length: TimeInterval?) in
-            var stream = FFmpegHelperStream(reading: nextPiece)
-            let report = try await stream.readReport()
-            let target = try plan(for: report, fileName: name, sizeAverage: sizeAverage).target
-            // This recipe adds tags to a clone after the audio check. A tag error cannot fail the writer.
-            let tags = recipe == .afconvert ? OwnAudioTags() : report.bookTags(in: container)
-            do {
-                try await OwnAudioConverter.writeBlocks(
-                    of: samplesStream(of: report), tags: tags, to: staged, target: target
-                ) {
-                    // Before each block, so a decode that writes fast is stopped at the cap, not a second later.
+        typealias Written = (target: ImportAudioConverter.Target, losses: Losses, length: TimeInterval?)
+        /// One run of the session's decode, written into `staged`; `foldingChannels` writes two channels that may be one as one.
+        func run(foldingChannels: Bool) async throws -> (ending: WatchedProcess.Ending, read: Result<Written, any Error>) {
+            try await runSession(
+                .decode, of: copy ?? source, as: container, kind: kind, at: located, watching: staged, limits: limits, using: tool
+            ) { nextPiece -> Written in
+                var stream = FFmpegHelperStream(reading: nextPiece)
+                let decoded = try await stream.readReport()
+                let folds = foldingChannels && decoded.mayGiveOneChannelTwice
+                let report = folds ? decoded.takenAsMono : decoded
+                let target = try plan(for: report, fileName: name, sizeAverage: sizeAverage).target
+                // This recipe adds tags to a clone after the audio check. A tag error cannot fail the writer.
+                let tags = recipe == .afconvert ? OwnAudioTags() : report.bookTags(in: container)
+                do {
+                    try await OwnAudioConverter.writeBlocks(
+                        of: samplesStream(of: report), tags: tags, to: staged, target: target
+                    ) {
+                        // Before each block, so a decode that writes fast is stopped at the cap, not a second later.
+                        try checkOutputCap(of: staged, against: limits)
+                        guard let block = try await stream.nextBlock() else { return nil }
+                        guard folds else { return block }
+                        guard let channel = OwnAudioSamples.sharedChannel(of: block) else { throw ChannelsDiffer() }
+                        return channel
+                    }
+                    // And once more for what the last blocks and the closing of the file added.
                     try checkOutputCap(of: staged, against: limits)
-                    return try await stream.nextBlock()
+                } catch let AudioEditError.renderFailed(reason) {
+                    // The reason is an error's domain and code, which never quote a path.
+                    throw ImportAudioConverter.Failure.notWritten(fileName: name, reason: reason)
                 }
-                // And once more for what the last blocks and the closing of the file added.
-                try checkOutputCap(of: staged, against: limits)
-            } catch let AudioEditError.renderFailed(reason) {
-                // The reason is an error's domain and code, which never quote a path.
-                throw ImportAudioConverter.Failure.notWritten(fileName: name, reason: reason)
+                if stream.refusedPackets > 0 || stream.refusedFrames > 0 {
+                    DiagnosticLog.event(
+                        .storage, "\(refusedLogTag): \(name): \(stream.refusedPackets) packets, \(stream.refusedFrames) frames")
+                }
+                // Only END can tell whether the picture continued beyond the sound.
+                let length = report.lengthToCheck(stated, in: container, soundEnd: stream.soundEnd, pictureEnd: stream.pictureEnd)
+                return (target, (stream.refusedPackets, stream.refusedFrames, stream.filledGaps), length)
             }
-            if stream.refusedPackets > 0 || stream.refusedFrames > 0 {
-                DiagnosticLog.event(.storage, "\(refusedLogTag): \(name): \(stream.refusedPackets) packets, \(stream.refusedFrames) frames")
-            }
-            // Only END can tell whether the picture continued beyond the sound.
-            let length = report.lengthToCheck(stated, in: container, soundEnd: stream.soundEnd, pictureEnd: stream.pictureEnd)
-            return (target, (stream.refusedPackets, stream.refusedFrames, stream.filledGaps), length)
+        }
+        var (ending, read) = try await run(foldingChannels: recipe == .afconvert)
+        if case let .failure(error) = read, error is ChannelsDiffer {
+            try? FileManager.default.removeItem(at: staged)
+            (ending, read) = try await run(foldingChannels: false)
         }
         if let failure = failure(of: ending, read: read, fileName: name, kind: kind, limits: limits, logTag: "AUDIO_CONVERSION_KILLED") {
             throw failure

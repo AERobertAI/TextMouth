@@ -80,6 +80,18 @@ package enum OwnAudioSamples {
         return mixed
     }
 
+    /// The one channel that both channels of `block`, frames of two, hold;
+    /// nil when they differ in any sample.
+    package static func sharedChannel(of block: [Int32]) -> [Int32]? {
+        var channel = [Int32]()
+        channel.reserveCapacity(block.count / 2)
+        for left in stride(from: 0, to: block.count - 1, by: 2) {
+            guard block[left] == block[left + 1] else { return nil }
+            channel.append(block[left])
+        }
+        return channel
+    }
+
     /// `block`, samples of `bits` bits, as the little-endian bytes of
     /// whole numbers `container` bits wide (16 or 32), each sample moved up
     /// to the container's top bits, so a 20-bit sample in 32 bits keeps its

@@ -25,8 +25,8 @@ enum FFmpegTestStream {
         (0..<8).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) }
     }
 
-    /// HEAD of protocol `version` (3, the one the app reads).
-    static func head(version: UInt32 = 3) -> [UInt8] {
+    /// HEAD of protocol `version` (4, the one the app reads).
+    static func head(version: UInt32 = 4) -> [UInt8] {
         record("HEAD", littleEndian(version) + Array("9.0.2".utf8))
     }
 
@@ -69,8 +69,8 @@ enum FFmpegTestStream {
     /// one WMA 1 stream of four seconds, mono at 22,050 Hz, 32 kbit/s.
     static let wmaInfo: [(String, String)] = [
         ("format", "asf"), ("codec", "wmav1"), ("stream", "0"), ("streams", "1"), ("audio_streams", "1"),
-        ("more_than_sound", "0"), ("default", "0"), ("sample_rate", "22050"), ("channels", "1"), ("channel_mask", "4"),
-        ("sample_format", "f32"), ("bits", "32"), ("duration", "3.999000"), ("format_duration", "3.999000"),
+        ("more_than_sound", "0"), ("default", "0"), ("sample_rate", "22050"), ("channels", "1"),
+        ("stated_channels", "1"), ("channel_mask", "4"), ("sample_format", "f32"), ("bits", "32"), ("duration", "3.999000"), ("format_duration", "3.999000"),
         ("bit_rate", "32000"), ("format_bit_rate", "40258"),
     ]
 

@@ -62,8 +62,9 @@ final class AppleConvertedImportTests: XCTestCase {
     /// Enhanced AC-3; MP2; AMR alone and in 3GPP; AAC in 3GPP; AU; AIFF-C
     /// with IMA ADPCM and with mu-law; CAF with PCM, Apple Lossless, Opus,
     /// IMA ADPCM, and iLBC (the last two with afconvert's packet table, which
-    /// FFmpeg reads through a copy); and Wave64. Each is mono. The lengths
-    /// are afinfo's, read on December 12, 2026 (macOS 27.2).
+    /// FFmpeg reads through a copy); HE-AAC in 3GPP and in CAF, which FFmpeg
+    /// decodes to two channels; and Wave64. Each is mono. The lengths are
+    /// afinfo's, read in December 2026 (macOS 27.2).
     private var expectations: [Expected] {
         [
             Expected(sample: "audio/ogg-vorbis-tone.ogg", codec: "aac", sampleRate: 22_050, seconds: 2),
@@ -77,6 +78,7 @@ final class AppleConvertedImportTests: XCTestCase {
             Expected(sample: "format-samples/amr/tones.amr", codec: "aac", sampleRate: 8_000, seconds: 3.02),
             Expected(sample: "format-samples/3gp/tones-amr.3gp", codec: "aac", sampleRate: 8_000, seconds: 3),
             Expected(sample: "format-samples/3gp/tones-aac.3gp", codec: "aac", sampleRate: 22_050, seconds: 3),
+            Expected(sample: "format-samples/3gp/tones-he-aac.3gp", codec: "aac", sampleRate: 44_100, seconds: 3),
             Expected(sample: "format-samples/au/tones.au", codec: "alac", sampleRate: 22_050, seconds: 3, bits: 16),
             Expected(sample: "format-samples/aifc/tones-ima4.aifc", codec: "aac", sampleRate: 22_050, seconds: 3.001179),
             Expected(sample: "format-samples/aifc/tones-ulaw.aifc", codec: "aac", sampleRate: 8_000, seconds: 3),
@@ -85,6 +87,7 @@ final class AppleConvertedImportTests: XCTestCase {
             Expected(sample: "format-samples/caf/tones-opus.caf", codec: "aac", sampleRate: opusInCAFRate, seconds: 3),
             Expected(sample: "format-samples/caf/tones-ima4.caf", codec: "aac", sampleRate: 22_050, seconds: 3),
             Expected(sample: "format-samples/caf/tones-ilbc.caf", codec: "aac", sampleRate: 8_000, seconds: 3),
+            Expected(sample: "format-samples/caf/tones-he-aac.caf", codec: "aac", sampleRate: 44_100, seconds: 3),
             Expected(sample: "format-samples/w64/tones.w64", codec: "alac", sampleRate: 22_050, seconds: 3.000091, bits: 16),
         ]
     }
@@ -260,6 +263,57 @@ final class AppleConvertedImportTests: XCTestCase {
         XCTAssertTrue(wrotePart)
         XCTAssertEqual(namesOfFiles(in: folder), [file.lastPathComponent])
         XCTAssertEqual(try Data(contentsOf: file), original)
+    }
+
+    // MARK: - One Channel or Two
+
+    /// A decode's stream of three seconds at 22,050 Hz in two channels, from
+    /// a file whose header states `stated`: the channels are the same but,
+    /// when `differing`, for their very last sample, in the second of the two
+    /// records.
+    private func twoChannelStream(stated: Int, differing: Bool) -> (info: [(String, String)], decode: [UInt8]) {
+        let values = ["codec": "aac", "channels": "2", "stated_channels": String(stated), "channel_mask": "3",
+                      "sample_format": "s16", "bits": "16", "duration": "3.000000", "format_duration": "3.000000"]
+        let info = FFmpegTestStream.wmaInfo.map { ($0.0, values[$0.0] ?? $0.1) }
+        // 25 frames up, 25 down: 441 Hz, each sample in both channels.
+        var samples = (0..<66_150).flatMap { frame in [Int16](repeating: frame / 25 % 2 == 0 ? 4_096 : -4_096, count: 2) }
+        if differing { samples[samples.count - 1] += 1 }
+        let half = samples.count / 2
+        return (info, joinedBytes(
+            FFmpegTestStream.head(), FFmpegTestStream.info(info), FFmpegTestStream.pcm16(Array(samples[..<half])),
+            FFmpegTestStream.pcm16(Array(samples[half...])), FFmpegTestStream.end(frames: 66_150)))
+    }
+
+    /// Two channels of the same, from a file that states one, stay the one
+    /// they are, as FFmpeg gives a mono HE-AAC recording. One sample that
+    /// differs, even the last, shows that the recording is stereo, as
+    /// parametric stereo is, which states one channel too: it is decoded
+    /// again, from its start, as two. A file that states two channels keeps
+    /// them, and so does one only FFmpeg reads, on both apps alike (FU58).
+    func testOneStatedChannelStaysOneOnlyWhileBothAreTheSame() async throws {
+        typealias Recipe = FFmpegAudioConverter.Recipe
+        let cases: [(name: String, recipe: Recipe, stated: Int, differing: Bool, channels: Int, decodes: Int)] = [
+            ("one channel, given twice", .afconvert, 1, false, 1, 1),
+            ("parametric stereo", .afconvert, 1, true, 2, 2),
+            ("two channels of the same", .afconvert, 2, false, 2, 1),
+            ("a file only FFmpeg reads", .ffmpegImport, 1, false, 2, 1),
+        ]
+        for entry in cases {
+            let source = entry.recipe == .afconvert
+                ? try AppleConvertedSamples.heAACShapedCAF(in: try makeSandboxDirectory("apple-converted-channels"))
+                : try copy(of: "format-samples/wma/tones-wma1.wma")
+            let stream = twoChannelStream(stated: entry.stated, differing: entry.differing)
+            let (helper, log) = try ffmpegHelperStandIn(
+                probe: .write(FFmpegTestStream.probe(info: stream.info), status: 0), decode: .write(stream.decode, status: 0))
+            let conversion = try await FFmpegAudioConverter.convert(source, using: ffmpegTool(helper: helper), following: entry.recipe)
+            XCTAssertEqual(try M4ASampleEntry.read(conversion.converted)?.channels, entry.channels, entry.name)
+            XCTAssertEqual(try standInCalls(log).filter { $0.hasPrefix("decode") }.count, entry.decodes, entry.name)
+            let length = await AudioMediaProbe.duration(of: conversion.converted)
+            XCTAssertEqual(try length.get(), 3, accuracy: 0.1, entry.name)
+            XCTAssertEqual(
+                namesOfFiles(in: source.deletingLastPathComponent()),
+                [source.lastPathComponent, conversion.converted.lastPathComponent].sorted(), entry.name)
+        }
     }
 
     // MARK: - Importing

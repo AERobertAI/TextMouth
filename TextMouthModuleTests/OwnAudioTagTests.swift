@@ -379,6 +379,16 @@ final class OwnAudioTagTests: XCTestCase {
         XCTAssertGreaterThan(unnamed.last?.left ?? 0, 0)
     }
 
+    /// Two channels are one only when every sample of the two is the same,
+    /// whatever the samples are, a float's bit pattern among them.
+    func testTwoChannelsAreOneOnlyWhileTheyAreTheSame() {
+        let tone = Int32(bitPattern: Float(-0.25).bitPattern)
+        XCTAssertEqual(OwnAudioSamples.sharedChannel(of: [3, 3, tone, tone, Int32.min, Int32.min]), [3, tone, Int32.min])
+        XCTAssertNil(OwnAudioSamples.sharedChannel(of: [3, 3, tone, tone, 7, 8]))
+        XCTAssertNil(OwnAudioSamples.sharedChannel(of: [1, 2, 3, 3]))
+        XCTAssertEqual(OwnAudioSamples.sharedChannel(of: []), [])
+    }
+
     /// Samples are packed little-endian at the top of their container.
     func testSamplesArePackedAtTheTopOfTheirContainer() {
         XCTAssertEqual(OwnAudioSamples.packed([1, -1], bits: 16, container: 16), [0x01, 0x00, 0xFF, 0xFF])

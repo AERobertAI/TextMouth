@@ -39,7 +39,7 @@ The rest of the audio import is in [Imports: audio](imports-audio.md).
 - The helper: FFmpeg 9.0.2 is built into TextMouthFFmpeg, a program in the app's Contents/MacOS (FFmpegAudioConverter.locateBundled finds it; none on iOS), and an ffmpeg installed on the Mac is never used for the import (the editor's filters still use one: FFmpeg.locate).
   One run is one file: "probe" says what the file holds, "decode" adds its sound as plain samples, each as a stream of records on the helper's standard output that TextMouthFFmpegProtocol.h defines (HEAD, INFO, TAG, STAG, CHAP, PCM, END).
   FFmpegHelperStream reads them against the protocol's limits, so a helper that writes nonsense costs a failed import: a record over its kind's size, out of order, an empty PCM record, samples that are not whole frames, or an END that counts other frames.
-  In protocol 3, `INFO` gives the start of the chosen sound and the declared picture length.
+  In protocol 4, `INFO` gives the start of the chosen sound, the declared picture length, and the channels the file's header states (`stated_channels`).
   `END` gives the furthest packet times for sound and moving pictures and counts gaps filled between good frames.
   For a late Matroska track, `FFmpegReport` subtracts its start from the segment end, Lavf's end tag and chapter times.
   A track length that already measures the sound stays as given.
@@ -125,6 +125,9 @@ The iPhone starts no afinfo and no afconvert, so its import converts their forma
     If the tags outgrow the space before the audio, only the movie header moves to the end.
   - The chapters the Mac keeps, read by hand: an Ogg file's CHAPTER comments, a CAF's markers (`CAFMarkerReader`), and an AIFF-C's (`AIFFMarkerReader`).
   - A raw stream (`statesItsLength` false: AC-3, E-AC-3, MPEG audio, ADTS, AMR) is measured after the decode, not held to FFmpeg's estimate.
+  - A mono HE-AAC recording stays mono.
+    FFmpeg decodes every HE-AAC stream of one channel to two, since it may hold parametric stereo (HE-AAC's version 2), and no header says for certain that it does.
+    So two channels from a header that states one are written as one while every sample of the two agrees, and at the first that differs the file is decoded once more, in stereo.
 - **What differs from afconvert's file:**
   - The encoder is AVAssetWriter's, not afconvert's, given the same codec, rate, channels, and bit rate.
   - More than two channels are mixed by `OwnAudioSamples.stereoGains`, and a layout the file does not state is taken as FFmpeg's default, where the Mac refuses.

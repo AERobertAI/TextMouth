@@ -20,11 +20,13 @@ final class AppleConvertedContainerTests: XCTestCase {
         ("format-samples/ac3/tones.ac3", .ac3), ("format-samples/eac3/tones.ec3", .eac3),
         ("format-samples/mp2/tones.mp2", .mpegAudio), ("format-samples/amr/tones.amr", .amr),
         ("format-samples/3gp/tones-amr.3gp", .threeGPP), ("format-samples/3gp/tones-aac.3gp", .threeGPP),
+        ("format-samples/3gp/tones-he-aac.3gp", .threeGPP),
         ("format-samples/au/tones.au", .au),
         ("format-samples/aifc/tones-ima4.aifc", .aiff), ("format-samples/aifc/tones-ulaw.aifc", .aiff),
         ("format-samples/caf/tones-pcm.caf", .caf), ("format-samples/caf/tones-alac.caf", .caf),
         ("format-samples/caf/tones-opus.caf", .caf), ("format-samples/caf/tones-ima4.caf", .caf),
-        ("format-samples/caf/tones-ilbc.caf", .caf), ("format-samples/w64/tones.w64", .wave64),
+        ("format-samples/caf/tones-ilbc.caf", .caf), ("format-samples/caf/tones-he-aac.caf", .caf),
+        ("format-samples/w64/tones.w64", .wave64),
     ]
 
     /// The containers of this group, in the order the type declares them.

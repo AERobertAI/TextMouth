@@ -177,6 +177,8 @@ struct tmff_session {
     AVPacket *packet;
     AVFrame *frame;
     int stream_index;
+    int *stated_channels;           /* the channels each stream's header states (note_stated_channels), */
+    unsigned int stated_streams;    /*   and for how many streams that is known */
 
     stage stage;
     const AVDictionaryEntry *tag;   /* the last tag given, of the dictionary being walked */
@@ -493,6 +495,27 @@ static int choose_stream(const AVFormatContext *format) {
     return usable ? -TMFF_EXIT_NO_DECODER : -TMFF_EXIT_NO_SOUND;
 }
 
+/* Keeps how many channels the header of each stream found so far states. It is asked between
+   avformat_open_input, which reads the header, and avformat_find_stream_info, which may decode
+   some of the sound and then puts the decoder's channels in the same field: FFmpeg's AAC decoder
+   gives two for an HE-AAC stream of one, since the stream may hold parametric stereo (FU58).
+   Returns 0, or TMFF_EXIT_MEMORY. */
+static int note_stated_channels(tmff_session *session) {
+    const AVFormatContext *format = session->format;
+    if (format->nb_streams == 0) {
+        return 0;
+    }
+    session->stated_channels = calloc(format->nb_streams, sizeof *session->stated_channels);
+    if (!session->stated_channels) {
+        return TMFF_EXIT_MEMORY;
+    }
+    session->stated_streams = format->nb_streams;
+    for (unsigned int index = 0; index < format->nb_streams; index++) {
+        session->stated_channels[index] = format->streams[index]->codecpar->ch_layout.nb_channels;
+    }
+    return 0;
+}
+
 /* The TMFF_EXIT_ number for an FFmpeg error from opening or reading: memory, a stop, or a file
    the demuxer refuses. */
 static int open_failure(const tmff_session *session, int error) {
@@ -654,6 +677,10 @@ tmff_session *tmff_session_open_checked(int descriptor, const char *demuxer_name
         failure = open_failure(session, error);
         goto failed;
     }
+    failure = note_stated_channels(session);
+    if (failure != 0) {
+        goto failed;
+    }
     error = avformat_find_stream_info(session->format, NULL);
     if (error < 0) {
         failure = open_failure(session, error);
@@ -727,6 +754,7 @@ void tmff_session_close(tmff_session *session) {
         av_freep(&session->io->buffer);
         avio_context_free(&session->io);
     }
+    free(session->stated_channels);
     free(session->record);
     free(session);
 }
@@ -1427,6 +1455,9 @@ static int make_info(tmff_session *session) {
     const AVFormatContext *format = session->format;
     const AVStream *stream = format->streams[session->stream_index];
     const AVCodecParameters *parameters = stream->codecpar;
+    /* A stream the demuxer found only while reading on, as FLV's are, has no header to state them. */
+    const int stated = (unsigned int)session->stream_index < session->stated_streams
+        ? session->stated_channels[session->stream_index] : 0;
     unsigned int audio = 0;
     int more_than_sound = 0;
     double picture_duration = 0;
@@ -1455,6 +1486,7 @@ static int make_info(tmff_session *session) {
     failed |= append_line(session, "default", "%d", (stream->disposition & AV_DISPOSITION_DEFAULT) ? 1 : 0);
     failed |= append_line(session, "sample_rate", "%d", session->sample_rate);
     failed |= append_line(session, "channels", "%d", session->channels);
+    failed |= append_line(session, "stated_channels", "%d", stated);
     failed |= append_line(session, "channel_mask", "%llu", (unsigned long long)session->channel_mask);
     failed |= append_line(session, "sample_format", "%s", sample_formats[session->out]);
     failed |= append_line(session, "bits", "%d", session->bits);
