@@ -17,7 +17,7 @@ This page covers the common push queue, standalone runs and the limits of a runn
   Only the first live sender tries the lock.
   `github_run.py` holds the lock while it waits for earlier runs to end (390-minute limit), pushes and waits for GitHub to list that commit's run (90-second limit, checked after each poll).
   Registration usually takes seconds, but if the lookup fails or times out, the lock is released and a push can cancel the unseen run.
-  A sender watching a run keeps its place through any re-run of lost jobs, then lets the next push go before downloading.
+  A sender watching a run keeps its place through any [re-run of lost jobs](#when-no-runner-took-a-job), then lets the next push go before downloading.
 - **On GitHub** the jobs generate projects, build and test.
   Only GitHub runs the iPhone simulator.
 - **Local checks** include the quick compile, lints and the orchestrator's `make check`.
@@ -134,6 +134,25 @@ This page covers the common push queue, standalone runs and the limits of a runn
   A failed push or a run that left no usable verdict returns 4.
   If the suite cannot write `LOG`, it returns 4 and names the downloaded log.
   An overlapping push can cancel a run, in which case the sender names the possible cause if it can.
+
+### When no runner took a job
+<!-- id: github-lost-jobs; keys: rerun_lost_jobs, runner shortage, TL39, overwrite, attempt; src: Scripts/agents/github_run.py, Scripts/agents/run_suite.py, .github/workflows/tests.yml, Scripts/agents/tests/test_github_run.py, Scripts/agents/tests/test_workflow.py -->
+
+A [shared list](testing-github-list.md#how-to-use-a-list) asks for missing parts in a new run.
+For a standalone suite, `github_run.rerun_lost_jobs` can ask GitHub once to try the lost jobs again in the same run.
+Look for `job(s) never had a runner` and `re-running them once` in the sender's progress.
+Older summaries called this “Jobs lost to GitHub's runner shortage and re-run once”.
+
+GitHub either says no runner took the job or shows it cancelled before its first step.
+A cancelled run stays cancelled.
+If any job except the join started and failed, the sender names both sets of jobs and keeps the first verdict.
+GitHub would repeat every failed job, so a second pass could hide a failure.
+The join runs again because missing results alone can make it fail.
+
+Jobs that passed keep their artifacts.
+The sender checks that the join can replace `test-build-results` (`overwrite: true`) and that its place in line lasts long enough for a whole attempt.
+To check the result, compare each repeated job's upload ID with the ID in the second join's download log.
+The join also gives the combined result a new ID.
 
 ## What differs from this Mac
 <!-- id: what-differs-from-this-mac; keys: coreaudiod, virtual machine, spindump, thread pool starvation, skip list, test timeout, no_skips; src: TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Services/VoiceCatalog.swift, TextMouthProductionTests/EpisodeDownloadContinuationTests.swift, TextMouthProductionTests/PreRenderedSpeechInvalidationTests.swift, TextMouthProductionTests/EndBehaviorMatrixTests.swift, TextMouth/Parsers/ParserUtilities.swift, TextMouthProductionTests/VoiceCatalogTests.swift, TextMouthProductionTests/ReadingListReaderTests.swift, TextMouthProductionTests/ImportProgressTests.swift, TextMouthProductionTests/RetainedPackageImportTests.swift, TextMouthProductionTests/PodcastChaptersHeadingsTests.swift, TextMouthProductionTests/PublishedFileProgressTests.swift, TextMouthProductionTests/ReaderAudioFailureTests.swift, Scripts/agents/run-on-runner.py, Scripts/agents/runner_settings.py, Scripts/agents/runner_diagnose.py, Scripts/agents/runner_audio_probe.py, Scripts/agents/runner_ax_probe.py, Scripts/agents/runner_goldens.py, .github/workflows/tests.yml -->
