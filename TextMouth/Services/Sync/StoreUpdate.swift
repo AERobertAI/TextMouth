@@ -454,7 +454,6 @@ extension StoreFetch {
             + carried.files.filter { !isReplaced($0) && $0.travels && isSafePackagePath($0.path) }.map(\.manifestEntry)
         carried.unheld = waiting.isEmpty ? nil : waiting
         if carried.files.isEmpty || !waiting.isEmpty { carried.formatVersion = StorePointer.replacementVersion }
-        let partial = carried.files.contains { !$0.onThisDevice }
         carried.files = carried.files.compactMap { file in
             // A replacement can have a different name. Claiming the old
             // source was still here let a racing update reinstall it and
@@ -463,20 +462,15 @@ extension StoreFetch {
                !Self.isSafePackagePath(file.path) || !FileManager.default.fileExists(atPath: new.appendingPathComponent(file.path).path) {
                 return nil
             }
-            var entry = file
             guard isReplaced(file) else { return nil }
-            if partial, file.role == "content" {
-                // A source with a reserved name goes (B135): once a version
-                // left it out, its entry would be kept as a kept copy's.
-                guard file.reservedContent != true else { return nil }
-                // After Remove Download, or a stopped fetch, the new copy
-                // stands in for the book's own files, and each keeps its
-                // entry, here now. Without it, another device's version taken
-                // before the first backup would mark the old file away again,
-                // and the library row would name it as the book's file once
-                // more (FU76).
-                entry.onThisDevice = true
-            }
+            var entry = file
+            // After Remove Download, or a stopped fetch, the new copy stands
+            // in for the book's own files, and each keeps its entry, here
+            // now. Without it, another device's version taken before the
+            // first backup would bring the old file back: marked away, as the
+            // book's file once more (FU76), or as a copy kept beside the new
+            // one, as though both devices had changed the book (FU80).
+            entry.onThisDevice = true
             entry.modified = 0
             return entry
         }

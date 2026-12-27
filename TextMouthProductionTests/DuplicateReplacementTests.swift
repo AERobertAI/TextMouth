@@ -641,7 +641,9 @@ final class DuplicateReplacementTests: XCTestCase {
 
     /// A legacy book can really be named like a kept copy. The manifest's
     /// content marker survives Remove Download and allows the replacement
-    /// even when the pointer lists nothing else (B135, FU76).
+    /// even when the pointer lists nothing else (B135, FU76). The new
+    /// copy's pointer names the replaced file, as with any other name, and
+    /// as deleted, so another device's version can't bring it back (FU80).
     func testReplacementAcceptsAReservedSourceMarkedAsContent() throws {
         let scene = try makeScene()
         var existing = try scene.importText(Self.oldWords, named: "Earlier Atlas", into: scene.shelf)
@@ -663,7 +665,9 @@ final class DuplicateReplacementTests: XCTestCase {
         let prepared = try DuplicateReplacement.prepare(replacing: existing, with: copy)
         let carried = try XCTUnwrap(StoreFetch.pointer(in: prepared.movedTo))
         XCTAssertEqual(carried.manifest, pointer.manifest)
-        XCTAssertEqual(carried.files.map(\.path), [TextMouthPaths.bookInfoFileName])
+        XCTAssertEqual(carried.files.map(\.path), [name, TextMouthPaths.bookInfoFileName])
+        XCTAssertEqual(carried.files.first?.reservedContent, true)
+        XCTAssertEqual(carried.deleted, [name: ""])
         XCTAssertFalse(StoreFetch.isMissingFiles(prepared.movedTo))
         prepared.undo()
         XCTAssertNil(StoreFetch.pointer(in: copy.tmbDirectory))
