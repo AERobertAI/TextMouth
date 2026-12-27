@@ -1,3 +1,4 @@
+import os
 import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
@@ -659,14 +660,21 @@ final class BookContentIndexTests: XCTestCase {
         XCTAssertNotEqual(version(index: "1.1.0", pages: "none"), updated)
     }
 
+    /// A launch-sized library of rows alone. No package or real file is
+    /// needed to tell an ordinary import from an archive at this point.
+    private func oldRecordingRows(fromZIP: Bool) -> [Book] {
+        (0..<1_000).map { n in
+            Book(title: "Part \(n)", format: .audio, filePath: "/books/\(n).tmb/audio", md5Hash: "recording",
+                 totalWordCount: 0, totalCharacterCount: 720_000, tmbDirectoryName: "\(n).tmb",
+                 sourceFilePath: "/recordings/\(n)" + (fromZIP ? ".zip" : ""),
+                 audioDuration: 72_000, contentIndexVersion: "1.0.0")
+        }
+    }
+
     /// The launch filter runs on the main thread. Give it rows alone,
     /// with no packages, as it would see them before a download.
     func testPageCheckSelectsArchivesWithoutWalkingOrdinaryTrackFolders() {
-        let rows = (0..<1_000).map { n in
-            Book(title: "Part \(n)", format: .audio, filePath: "/books/\(n).tmb/audio", md5Hash: "recording",
-                 totalWordCount: 0, totalCharacterCount: 720_000, tmbDirectoryName: "\(n).tmb",
-                 sourceFilePath: "/recordings/\(n)", audioDuration: 72_000, contentIndexVersion: "1.0.0")
-        }
+        let rows = oldRecordingRows(fromZIP: false)
         let start = ContinuousClock.now
         let selected = rows.filter(LibraryViewModel.needsContentAnalysis)
         print("PG14 launch filter for 1,000 recordings \(start.duration(to: .now))")
@@ -679,6 +687,39 @@ final class BookContentIndexTests: XCTestCase {
         book.sourceFilePath = "/recordings/1"
         book.audioDuration = nil
         XCTAssertTrue(LibraryViewModel.needsContentAnalysis(book), "The ordinary statistics repair still runs")
+    }
+
+    /// Even if every book needs checking, the main actor hands off the
+    /// work before looking for a package. Time both stages separately.
+    @MainActor
+    func testLaunchWithAThousandArchivedBooksChecksFilesOffMain() async throws {
+        let sandbox = try LibraryIndexSandbox.capture()
+        defer { sandbox.restore() }
+        let storage = CloudServices.bookStorage
+        CloudServices.bookStorage = FakeBookCloudStorage()
+        defer { CloudServices.bookStorage = storage }
+        let rows = oldRecordingRows(fromZIP: true)
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: rows)
+        let seen = OSAllocatedUnfairLock(initialState: (total: 0, main: 0))
+        let access = MaintenanceFileAccess(isDataless: { _ in
+            seen.withLock { calls in
+                calls.total += 1
+                if Thread.isMainThread { calls.main += 1 }
+            }
+            return true
+        })
+        let finished = expectation(description: "The cloud-only books were left alone")
+        finished.assertForOverFulfill = false
+        let start = ContinuousClock.now
+        library.calculateMissingBookStats(access: access) { finished.fulfill() }
+        let handedOff = ContinuousClock.now
+        await fulfillment(of: [finished], timeout: 60)
+        print("PG14 1,000 ZIPs. Main actor \(start.duration(to: handedOff)), cloud skips \(handedOff.duration(to: .now))")
+        let calls = seen.withLock { $0 }
+        XCTAssertEqual(calls.total, rows.count)
+        XCTAssertEqual(calls.main, 0)
+        XCTAssertEqual(library.library.books, rows)
     }
 
     /// A missing original on this device says nothing about whether
@@ -714,8 +755,9 @@ final class BookContentIndexTests: XCTestCase {
 
         let start = ContinuousClock.now
         let result = try BookContentAnalysisService.load(book: book, audioPages: pageCheck)
+        let old = try XCTUnwrap(result.originalAudioIndex)
         let saved = try XCTUnwrap(LibraryPersistenceService.saveContentAnalysis(
-            for: book, index: result.index, cacheFormatVersion: nil
+            for: book, index: result.index, cacheFormatVersion: nil, replacingAudioIndex: old
         ))
         let written = ContinuousClock.now
         let reopened = try BookContentAnalysisService.load(book: saved)
