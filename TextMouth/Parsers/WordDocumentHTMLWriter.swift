@@ -98,9 +98,9 @@ package struct WordHTMLWriter {
     /// The paragraphs that could be headings by their size or weight, if the
     /// document has no real headings: the index of each one's block, its
     /// census, and its inline HTML.
-    private var candidates: [(block: Int, census: WordCharacterCensus, content: String)] = []
+    private var candidates: [(block: Int, census: SizeCensus<Int>, content: String)] = []
     /// The census of every character of the document.
-    private var documentCensus = WordCharacterCensus()
+    private var documentCensus = SizeCensus<Int>()
     /// Whether the document has a heading by style or outline level.
     private var hasRealHeading = false
 
@@ -111,7 +111,7 @@ package struct WordHTMLWriter {
     private var paragraphHasText = false
     /// Its census by size and weight, and the number of characters it holds
     /// (white space between words included) and its first.
-    private var paragraphCensus = WordCharacterCensus()
+    private var paragraphCensus = SizeCensus<Int>()
     private var paragraphLength = 0
     private var paragraphFirst: Unicode.Scalar = " "
     /// Whether the white space that came right after its first character
@@ -623,7 +623,7 @@ package struct WordHTMLWriter {
         paragraph = ""
         paragraphHasText = false
         askedPageBreakBefore = false
-        paragraphCensus = WordCharacterCensus()
+        paragraphCensus = SizeCensus<Int>()
         paragraphLength = 0
         pendingWhitespace = ""
         previousWasSpace = true
