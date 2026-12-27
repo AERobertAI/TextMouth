@@ -166,13 +166,7 @@ extension FileImportService {
         // library would pass it over while the index cannot be read, and the
         // next launch would discard it.
         try DuplicateQuestionMarker.remove(from: staging.directory)
-        // Publication renames this directory. If the volume cannot give
-        // us its identity, err on the side of keeping the copy.
-        let identity = FileIdentity(of: staging.directory)
-        var imported = try publishReadableBook(staged, from: staging, run: &run)
-        imported.packageIdentity = identity
-        imported.packageIsOwnCopy = true
-        return imported
+        return try publishReadableBook(staged, from: staging, run: &run)
     }
 
     // MARK: - Retained Packages

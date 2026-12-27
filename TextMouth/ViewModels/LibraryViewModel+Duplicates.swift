@@ -1249,6 +1249,39 @@ extension LibraryViewModel {
         }
     }
 
+    /// A late match leaves the archive intact. Undo publication only while
+    /// the archive and all its volumes still hold the files we read (FU75).
+    /// A reinstated package always stays, marked as removed again (B85).
+    func putBackRefusedPackages(_ refused: [ImportedBook], originals: [ImportedOriginal] = []) {
+        guard !refused.isEmpty else { return }
+        let canDiscard = originals.allSatisfy { original in
+            guard let before = original.stamp, let now = OriginalFileStamp(of: original.url) else { return false }
+            return now.matches(before)
+        }
+        // A repair may have listed one under another ID, or a sync may
+        // have listed a different revision of this ID. Check ownership
+        // once for the batch, with fresh IDs as in isPackageNamed(like:).
+        var snapshot = library
+        let probes = refused.map { $0.book.withID(UUID()) }
+        snapshot.books.append(contentsOf: probes)
+        let owners = RemovalPackages(snapshot)
+        for (imported, probe) in zip(refused, probes) {
+            let book = imported.book
+            guard FileImportService.namesManagedPackage(book), !book.isFeedItem, !owners.wasShared(probe),
+                  let identity = imported.packageIdentity, !FileImportService.isSymbolicLink(book.tmbDirectory),
+                  FileIdentity(of: book.tmbDirectory) == identity else { continue }
+            if imported.packageIsOwnCopy {
+                if canDiscard { discardCopy(book) }
+            } else {
+                do {
+                    try RemovedFromLibraryMarker(book: book).write(into: book.tmbDirectory)
+                } catch {
+                    RemovedFromLibraryMarker.log("could not be marked as removed again: \(error)", for: book)
+                }
+            }
+        }
+    }
+
     /// Deletes the package of `copy`, a book an import brought in and the
     /// library does not list, as the Trash setting says. One that cannot be
     /// deleted is reported through the library's alert.

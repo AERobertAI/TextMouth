@@ -201,6 +201,9 @@ Packages and originals: FileImportService.isBookPackage(_:) is the one test of t
 - importFiles sends a package to openTMBPackage(from:) as importAndOpenFiles does, handing it the window's folder and reading-list request, with only the first of several packages opening a reader (LibraryViewModel.importFiles(urls:toFolder:...)).
 - importCandidates lists a .tmb folder in a ZIP as one book and never walks into it.
   The batch identifies it once (identifyTMBPackage) and imports it as a package opened from Finder is, or takes back the package Remove from Library Only retained, and one whose book the library lists, by ID or checksum, is skipped, importZip taking existingBookIDs.
+  A duplicate that arrives before insertion keeps the archive.
+  The batch discards its own unlisted package only if the directory still belongs to the import and every archive volume is unchanged.
+  A package reinstated in place gets its removal marker back.
 - bookToReinstate(at:folderPath:for:isSource:), which takes a retained package back as a book, uses the check the source was identified with and does not make it a second time (`source.inspection`, made against the package's whole content).
   Any other copy of the book is checked with `inspectContent(of:describedBy:)`.
   Both go through inspectionUnlessCancelled, which rethrows an import's Cancel (ImportCancelled) and takes any other failure as a package that does not fit.

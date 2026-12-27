@@ -587,25 +587,7 @@ extension LibraryViewModel {
         importProgress.clear()
         let book = imported.book
         presentAlreadyInLibrary(book.title, listed: bookByID(book.id) ?? duplicateMatch(for: book))
-        // The published name may now belong to a different package, or
-        // a repair may have listed this directory under a different ID.
-        guard FileImportService.namesManagedPackage(book),
-              let identity = imported.packageIdentity,
-              !FileImportService.isSymbolicLink(book.tmbDirectory),
-              FileIdentity(of: book.tmbDirectory) == identity,
-              !library.books.contains(where: {
-                  $0.tmbDirectoryName == book.tmbDirectoryName &&
-                      FileImportService.isSameItem($0.tmbDirectory, book.tmbDirectory)
-              }) else { return }
-        if imported.packageIsOwnCopy {
-            discardCopy(book)
-        } else {
-            do {
-                try RemovedFromLibraryMarker(book: book).write(into: book.tmbDirectory)
-            } catch {
-                RemovedFromLibraryMarker.log("could not be marked as removed again: \(error)", for: book)
-            }
-        }
+        putBackRefusedPackages([imported])
     }
 
     /// Says in the library's alert that a package brought nothing in: the
@@ -1254,6 +1236,10 @@ extension LibraryViewModel {
         // files. Its transcript may be only in the package we couldn't
         // list (B284). Keep a sent archive just as we keep a chosen one.
         let lateDuplicates = result.books.count - acceptedBooks.count
+        if lateDuplicates > 0 {
+            let refused = result.publications.filter { !acceptedIDs.contains($0.book.id) }
+            putBackRefusedPackages(refused, originals: [(originalURL, request.originalStamp)] + request.laterOriginals)
+        }
         // A skipped book may have gone since verification. The same row
         // must still be there at insertion and at the iPhone's Inbox check.
         var missing = result.skippedLibraryHashes

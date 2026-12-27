@@ -116,9 +116,8 @@ struct ImportedBook {
     /// the import tried it (FMT63); nil for every other import. Said once as
     /// the import ends (`ImportProgress.endHoldingAnnouncement`).
     var chapterNaming: ChapterNamingReport?
-    /// Whether the book's package is a copy this import made of a TextMouth
-    /// package, so it may be removed again should the library refuse the
-    /// book (B85). False for every other import, and above all for a package
+    /// Whether the book's package is a new copy this import made, so it may
+    /// be removed again should the library refuse the book. False for a package
     /// Remove from Library Only kept, which its import takes back where it
     /// lies: that one is the listener's.
     var packageIsOwnCopy = false
@@ -828,6 +827,9 @@ struct ZipImportResult {
     var tookOnlyPartOfABook = false
     /// The books that came in locked, to be asked about (FU10).
     var lockedBookIDs: Set<UUID> = []
+    /// The packages as published, including their identities before the
+    /// move. Only the handoff to the library needs them, for late refusals.
+    var publications: [ImportedBook] = []
 
     /// How many files failed to import, as the batch's end counts them. A
     /// cover or a transcript that stayed in the archive didn't fail.
@@ -2598,12 +2600,13 @@ enum FileImportService {
         try writeVerifiedRecord(of: book, contentIndex: content.index, into: staging.directory, feedLink: feedLink, replacing: replaced)
 
         try run.begin(.publishing, in: staging.directory)
+        let identity = FileIdentity(of: staging.directory)
         try publish(staging)
         // The tracks left out of a book of several (review9 finding 2), then
         // the transcripts not attached, as one message.
         return ImportedBook(
             book: book, report: content.report, notice: joinedNotices(run.audioNotice, transcriptNotice), lacksSound: run.lacksSound,
-            leftOutCompanion: transcriptNotice != nil
+            leftOutCompanion: transcriptNotice != nil, packageIsOwnCopy: true, packageIdentity: identity
         )
     }
 
@@ -3003,7 +3006,8 @@ enum FileImportService {
                 skippedUnproven: imported.skippedUnproven,
                 nonBookFiles: candidates.nonBookFiles,
                 tookOnlyPartOfABook: imported.tookOnlyPartOfABook,
-                lockedBookIDs: imported.lockedBookIDs
+                lockedBookIDs: imported.lockedBookIDs,
+                publications: imported.publications
             )
         }
         if let cancellation = result.cancellation {
@@ -3221,7 +3225,7 @@ enum FileImportService {
         }
     ) -> ZipImportResult {
         let total = supportedFiles.count
-        var books: [Book] = []
+        var publications: [ImportedBook] = []
         var failures: [ZipImportFailure] = []
         var incompleteBooks: [ZipImportFailure] = []
         var notices: [ImportedBookNotice] = []
@@ -3261,7 +3265,7 @@ enum FileImportService {
         /// even when cancellation stopped the batch at a later book.
         func result(cancellation: ZipImportCancellation? = nil) -> ZipImportResult {
             ZipImportResult(
-                books: books,
+                books: publications.map(\.book),
                 failures: failures + companions.leftOut,
                 notices: notices,
                 lacksSound: lacksSound,
@@ -3272,7 +3276,8 @@ enum FileImportService {
                 skippedBookIDs: skippedBookIDs,
                 skippedUnproven: skippedUnproven,
                 tookOnlyPartOfABook: tookOnlyPartOfABook,
-                lockedBookIDs: lockedBookIDs
+                lockedBookIDs: lockedBookIDs,
+                publications: publications
             )
         }
 
@@ -3366,7 +3371,7 @@ enum FileImportService {
                 }
                 seenHashes.insert(imported.book.md5Hash)
                 seenBookIDs.insert(imported.book.id)
-                books.append(imported.book)
+                publications.append(imported)
                 if imported.isLocked { lockedBookIDs.insert(imported.book.id) }
                 companions.note(beside: fileURL, cameIn: true)
                 // A second folder can hold the same recording and captions.
