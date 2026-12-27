@@ -86,16 +86,16 @@ final class FFmpegHelperProtocolTests: XCTestCase {
         XCTAssertLessThan(setting.lowerBound, opening.lowerBound, "the thread count must be set before the decoder opens")
     }
 
-    /// The probe of a WMA file is the protocol's stream: HEAD of version 1,
+    /// The probe of a WMA file is the protocol's stream: HEAD of version 3,
     /// INFO of the file's one WMA 1 stream, its tags and three chapters, and
     /// an END of no frames; the helper exits 0.
     func testTheProbeWritesTheProtocolsStream() async throws {
         let wma = try formatSampleURL("wma/tones-wma1.wma")
         let run = try await runHelper(["probe", "asf", wma.path])
         XCTAssertEqual(run.ending, WatchedProcess.Ending(outcome: .exited(status: 0)))
-        // HEAD, as its four letters, then its length, then the version 1, is the first record.
+        // HEAD, as its four letters, then its length, then the version 3, is the first record.
         XCTAssertEqual(Array(run.bytes.prefix(4)), Array("HEAD".utf8))
-        XCTAssertEqual(Array(run.bytes.dropFirst(8).prefix(4)), [1, 0, 0, 0])
+        XCTAssertEqual(Array(run.bytes.dropFirst(8).prefix(4)), [3, 0, 0, 0])
         var stream = FFmpegHelperStream(data: Data(run.bytes))
         let report = try await stream.readReport()
         XCTAssertEqual(report.formatName, "asf")
@@ -127,12 +127,14 @@ final class FFmpegHelperProtocolTests: XCTestCase {
 
     /// The mono floating-point samples the helper writes for `sample`, and the stream that was
     /// read (its END has been checked against the frames that came), with the helper's ending.
-    private func decodedMonoFloat(_ sample: String) async throws -> (samples: [Float], stream: FFmpegHelperStream) {
-        let run = try await runHelper(["decode", "matroska", try formatSampleURL(sample).path])
+    private func decodedMonoFloat(_ sample: String, demuxer: String = "matroska", rate: Double = 22_050) async throws
+        -> (samples: [Float], stream: FFmpegHelperStream)
+    {
+        let run = try await runHelper(["decode", demuxer, try formatSampleURL(sample).path])
         XCTAssertEqual(run.ending, WatchedProcess.Ending(outcome: .exited(status: 0)), sample)
         var stream = FFmpegHelperStream(data: Data(run.bytes))
         let report = try await stream.readReport()
-        XCTAssertEqual([report.sampleRate, report.channels.map(Double.init)], [22_050, 1], sample)
+        XCTAssertEqual([report.sampleRate, report.channels.map(Double.init)], [rate, 1], sample)
         XCTAssertEqual(report.sampleFormat, .f32, sample)
         var samples: [Float] = []
         while let block = try await stream.nextBlock() {
@@ -170,6 +172,32 @@ final class FFmpegHelperProtocolTests: XCTestCase {
         found.count == expected.count && zip(found, expected).allSatisfy {
             abs($0.lowerBound - $1.lowerBound) <= tolerance && abs($0.upperBound - $1.upperBound) <= tolerance
         }
+    }
+
+    /// The Windows Media clock advances two seconds between tones without
+    /// a single refused packet. The pause belongs between them (FU124).
+    func testWindowsMediaKeepsATimedPauseBetweenTones() async throws {
+        let (samples, stream) = try await decodedMonoFloat("ffmpeg-edge/pause.wma", demuxer: "asf", rate: 44_100)
+        XCTAssertEqual(stream.filledGaps, 1)
+        XCTAssertEqual(Double(samples.count) / 44_100, 4, accuracy: 0.05)
+        let first = try XCTUnwrap(samples[checked: 8_820..<35_280])
+        let pause = try XCTUnwrap(samples[checked: 48_510..<123_480])
+        let second = try XCTUnwrap(samples[checked: 141_120..<167_580])
+        XCTAssertEqual(ToneMeasurement.toneFrequency(first, sampleRate: 44_100), 440, accuracy: 4)
+        XCTAssertEqual(ToneMeasurement.peak(pause), 0)
+        XCTAssertEqual(ToneMeasurement.toneFrequency(second, sampleRate: 44_100), 880, accuracy: 8)
+    }
+
+    /// FFmpeg 7.1.1 added 320 silent samples to every 320 samples of
+    /// wideband Speex (FU120). The bundled session must give four seconds
+    /// and the two pauses in the original, with no gaps within a tone.
+    func testWidebandSpeexKeepsThreeWholeTones() async throws {
+        let (samples, _) = try await decodedMonoFloat("spx/wide.spx", demuxer: "ogg", rate: 16_000)
+        XCTAssertEqual(samples.count, 64_000)
+        let heard = loudRuns(samples)
+        let tones = [0...15_999, 24_000...39_999, 48_000...63_999]
+        // One Speex frame allows for encoder delay at the starts and ends.
+        XCTAssertTrue(runs(heard, match: tones, within: 320), "\(samples.count) samples, runs \(heard)")
     }
 
     /// Sound that changes its form partway is converted to the first form,
@@ -258,7 +286,7 @@ final class FFmpegHelperProtocolTests: XCTestCase {
         }
         XCTAssertEqual(Set(checks.keys), ["ratio-up-16", "ratio-up-17", "ratio-down-16", "ratio-down-17", "cap", "held-back", "layout-same", "layout-other", "changes-1000", "changes-1001",
                                           "silence-timed", "silence-untimed", "silence-ends", "silence-none", "silence-absurd", "silence-at-bound", "silence-claimed", "silence-sums",
-                                          "silence-backward", "silence-size"])
+                                          "silence-backward", "silence-size", "asf-clock", "asf-pauses"])
         for (name, status) in [("ratio-up-16", 0), ("ratio-up-17", 7), ("ratio-down-16", 0), ("ratio-down-17", 7)] {
             XCTAssertEqual(checks[name]?.status, status, name)
         }
@@ -293,7 +321,8 @@ final class FFmpegHelperProtocolTests: XCTestCase {
     ///   silence are the 22,400 of the 2.8 s file;
     /// - with no timestamps, by the refused packets' own lengths (8 ms, 64 frames);
     /// - at the start and the end of the sound as well (14 ms, 112 frames);
-    /// - a file with no refused packet is given none, whatever its timestamps say;
+    /// - without refused packets only a timed Windows Media file can gain
+    ///   silence, and only for a gap its clock and samples both show;
     /// - a stretch past the bound (10 s here) is given no silence and the
     ///   decode goes on, as before FU03, the gap closing but for the refused
     ///   packets' own lengths (16 frames): the import is not refused for it; a
@@ -318,6 +347,7 @@ final class FFmpegHelperProtocolTests: XCTestCase {
             ("silence-timed", 8_000, 14_400), ("silence-untimed", 96, 64), ("silence-ends", 48, 112), ("silence-none", 32, 0),
             ("silence-at-bound", 32, 80_000), ("silence-absurd", 32, 16), ("silence-claimed", 32, 0), ("silence-sums", 48, 48_000),
             ("silence-backward", 32, 48), ("silence-size", 32, 16),
+            ("asf-clock", 8_000, 0), ("asf-pauses", 6_400, 7_200),
         ] {
             XCTAssertEqual(checks[name]?.status, 0, "\(name): the decode goes on")
             XCTAssertEqual(checks[name]?.frames, frames, "\(name): the frames of sound")

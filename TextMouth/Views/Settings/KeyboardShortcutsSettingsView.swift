@@ -12,6 +12,7 @@ import TextMouthParsers
 struct KeyboardShortcutsSettingsView: View {
     @EnvironmentObject var shortcutManager: KeyboardShortcutManager
     @State private var showResetConfirmation = false
+    @State private var confirmations = SheetConfirmations()
 
     var body: some View {
         Form {
@@ -53,9 +54,10 @@ struct KeyboardShortcutsSettingsView: View {
             }
         }
         .padding()
+        .background(confirmations.windowObserver)
         .alert(ShortcutsSettingsWording.resetAllAlertTitle, isPresented: $showResetConfirmation) {
             Button(ShortcutsSettingsWording.resetAllConfirm, role: .destructive) {
-                Self.resetEveryShortcut(shortcutManager)
+                Self.resetEveryShortcut(shortcutManager, announce: confirmations.say)
             }
             Button(CommonWording.cancel, role: .cancel) {}
         } message: {
@@ -71,7 +73,7 @@ struct KeyboardShortcutsSettingsView: View {
     /// without waiting out the delay.
     static func resetEveryShortcut(
         _ manager: KeyboardShortcutManager,
-        announce: (String) -> Void = { VoiceOverAnnouncer.announceAfterSheetCloses($0, from: nil) }
+        announce: (String) -> Void
     ) {
         manager.resetToDefaults()
         announce(ShortcutsSettingsWording.resetDone)

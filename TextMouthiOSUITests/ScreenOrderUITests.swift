@@ -105,7 +105,11 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         // to it by itself, but touched while the reader still moved: the touch
         // meant for Book Actions fell on Audio speed (December 27, 2026).
         if textSize != nil { try swipe(to: actions, towardTheEnd: true, in: app) }
-        tap(actions, until: command, in: app, what: "Book Actions")
+        tap(actions, until: app.buttons["Search in Book"], in: app, what: "Book Actions")
+        // At that size the menu is three screens long, and makes a row only as it scrolls to it. Waiting for this one, seven rows
+        // down, looked like a button that opened nothing.
+        if textSize != nil { try swipe(to: command, towardTheEnd: true, in: app) }
+        XCTAssertTrue(command.appears(within: Self.patience), "Book Actions has no Transcribe Audio…:\n\(app.debugDescription)")
         return app
     }
 

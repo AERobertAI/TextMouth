@@ -524,6 +524,9 @@ final class SettingsViewModel: ObservableObject {
     let voiceCatalog: VoiceCatalog
     /// Offers the catalog's list again whenever it lists the voices.
     private var voiceListSubscription: AnyCancellable?
+    /// A single voice can arrive without the catalog listing again.
+    private var voiceAnswerSubscription: AnyCancellable?
+    private var voiceLookup: VoiceLookup { voiceCatalog.lookup ?? .standard }
     /// Changes whenever an option affecting the open playback bar changes.
     /// `PlaybackControlsView` observes this model directly, so incrementing the
     /// revision invalidates existing book windows without reopening them.
@@ -874,6 +877,14 @@ final class SettingsViewModel: ObservableObject {
         voiceListSubscription = voiceCatalog.didList.sink { [weak self] in
             self?.refreshVoices()
         }
+        // The Mac's Quality and Language and the phone's Voice read
+        // selectedVoice as they draw. A late answer changes no preference.
+        voiceAnswerSubscription = NotificationCenter.default
+            .publisher(for: VoiceLookup.answeredLateNotification, object: voiceLookup)
+            .sink { [weak self] _ in
+                guard let self, voiceLookup.knownVoice(.identifier(selectedVoiceID)) != nil else { return }
+                objectWillChange.send()
+            }
     }
 
     /// The voice chosen, as the app's voice lookup finds it: nil when none is
@@ -882,7 +893,7 @@ final class SettingsViewModel: ObservableObject {
     /// which the lookup never holds for long (`VoiceLookup`).
     var selectedVoice: AVSpeechSynthesisVoice? {
         guard !selectedVoiceID.isEmpty else { return nil }
-        return VoiceLookup.standard.answeredVoice(.identifier(selectedVoiceID))
+        return voiceLookup.answeredVoice(.identifier(selectedVoiceID))
     }
 
     func voiceQualityLabel(_ voice: AVSpeechSynthesisVoice) -> String {

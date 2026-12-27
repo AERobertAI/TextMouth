@@ -5,7 +5,7 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 The rest of the audio import is in [Imports: audio](imports-audio.md).
 
 ## Which files go to FFmpeg
-<!-- id: audio-only-ffmpeg-reads; keys: FFmpegAudioConverter, FFmpegContainer, ASF, copy protection, FMT31, FMT50, extensions; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Parsers/FFmpegContainer.swift, TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/Models/FFmpegImportWording.swift; status: incomplete; issues: Q13, B19, FU05 -->
+<!-- id: audio-only-ffmpeg-reads; keys: FFmpegAudioConverter, FFmpegContainer, ASF, copy protection, FMT31, FMT50, extensions; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Parsers/FFmpegContainer.swift, TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/Models/FFmpegImportWording.swift; status: incomplete; issues: FU05 -->
 
 - Which files: FFmpegAudioConverter.converts(_:) is true for a file in either of two cases, whatever its name.
   - Its extension is in FFmpegAudioConverter.extensions (15 of them, joined to ImportAudioConverter.convertedExtensions so the reader guards keep them from Apple's decoders; "mpp" is not one, since Microsoft Project uses it).
@@ -17,9 +17,15 @@ The rest of the audio import is in [Imports: audio](imports-audio.md).
   ASFHeader.isCopyProtected walks the ASF header for the four protection objects, PlayReady's among them: every object at least 24 bytes and inside its parent, at most 10,000 objects, at most 16 MB (maximumHeaderBytes), one nested level.
   A protected file is refused before the helper is started, or on the iPhone before any file is converted (`PhoneImportRefusal.refuseConversion`).
   ASF is checked by its header, and Matroska and WebM by their Tracks (`FFmpegContainer`, RFC 9559): a file whose every sound track has a ContentEncryption under ContentEncodingType 1 is told as protected too, on both platforms.
-  Still open (B19): RealMedia with DRM, and a file whose Tracks follow its Clusters, end as damaged.
+  When the track list follows the sound, `MatroskaHeader` looks it up in the [segment index](https://www.rfc-editor.org/rfc/rfc9559.html#section-6.1) or steps over clusters of known size.
+  `RealMediaHeader` checks the MIME field of each [Media Properties header](https://multimedia.cx/rmff.htm) for [the encrypted RealAudio type](https://github.com/MediaArea/MediaInfoLib/blob/master/Source/MediaInfo/Multiple/File_Rm.cpp).
+  A plain audio stream in the same file still goes to the converter.
   An encrypted default sound track beside a plain one is decoded (FU05).
-  Musepack is in the build and the sniff on both platforms, but no sample has ever been decoded on either (Q13).
+- For Musepack 8, the [stream header](https://mutagen-specs.readthedocs.io/en/latest/mpc/sv8.html#stream-header-packet) counts the samples in the final packet even when it is only partly filled.
+  FFmpeg counted just the two full packets of a 4.5-second recording, giving 3.344 seconds.
+  For conversion and cue sheets, TextMouth checks the header's CRC and takes the sample count less any samples to skip at the start.
+  It skips optional packets by size to find the header, reading at most 36 bytes from each of up to 1,000 packets.
+  The shared import test uses a tagged recording made with mpcenc.
 - Tracks left out: FFmpegAudioConverter.tracksToLeaveOut(of:located:) names, among a book's several tracks, the files called like one only FFmpeg reads whose bytes are of no container it reads.
   It names every file only FFmpeg reads when the Mac app's helper is missing; the iPhone's session, in the app, never is.
   FileImportService.leavingOutWhatOnlyFFmpegReads removes their staged copies and returns the notice (FFmpegImportWording.tracksLeftOutNotice), and the book is refused only when no track is left.
@@ -33,6 +39,17 @@ The rest of the audio import is in [Imports: audio](imports-audio.md).
 - The helper: FFmpeg 9.0.2 is built into TextMouthFFmpeg, a program in the app's Contents/MacOS (FFmpegAudioConverter.locateBundled finds it; none on iOS), and an ffmpeg installed on the Mac is never used for the import (the editor's filters still use one: FFmpeg.locate).
   One run is one file: "probe" says what the file holds, "decode" adds its sound as plain samples, each as a stream of records on the helper's standard output that TextMouthFFmpegProtocol.h defines (HEAD, INFO, TAG, STAG, CHAP, PCM, END).
   FFmpegHelperStream reads them against the protocol's limits, so a helper that writes nonsense costs a failed import: a record over its kind's size, out of order, an empty PCM record, samples that are not whole frames, or an END that counts other frames.
+  In protocol 3, `INFO` gives the start of the chosen sound and the declared picture length.
+  `END` gives the furthest packet times for sound and moving pictures and counts gaps filled between good frames.
+  For a late Matroska track, `FFmpegReport` subtracts its start from the segment end, Lavf's end tag and chapter times.
+  A track length that already measures the sound stays as given.
+  The session asks for picture packets only when decoding ASF, FLV or a Matroska file with no sound track length.
+  It uses only their timestamps.
+  When the final picture has no packet duration, the interval from the preceding picture counts if it agrees with the frame rate.
+  In MPEG-4, 3GP and AVI the demuxer can skip the picture data.
+  When only the picture reaches the stated end of a film with no separate sound length, `FFmpegReport.lengthToCheck` holds the conversion to the span of the sound packets.
+  Even a small difference between the declared sound and picture lengths means the sound has its own length to check.
+  If both tracks stop early, the [usual length check](imports-audio.md#what-watches-a-conversion) still applies.
   The file is opened by the session itself (`tmff_open_regular_file`), a regular file only, and FFmpeg reads it through the session's own callbacks, with no FFmpeg protocol built and the demuxer named from FFmpegContainer.demuxer.
   A FIFO is never waited on, and a symbolic link is refused (`O_NOFOLLOW`); `runSession` resolves the path first, on both platforms, so a link to a good file still converts.
 
@@ -153,7 +170,11 @@ The iPhone starts no afinfo and no afconvert, so its import converts their forma
   The silence is bounded by the file's stated length (an hour when it states none, 12 hours at most) and by the file's size at 1 kbit/s (`silence_limit`); past the bound none is owed and the decode goes on.
   A file with no good packet ends with exit 6 and the damaged sentence.
   END carries no silence length, so the import tells only that part was kept: `Conversion.partlyDecoded` and `FFmpegImportWording.partlyDecodedNotice` join the import's notices, for a single file, a folder, or several tracks.
-  `Conversion.keepsSilence` is true where packets were refused: refused frames leave no silence, so for a file with those alone the notice promises none (`partlyDecodedNotice(_:keptAsSilence:)`).
+  A recording made with Windows Media Encoder can have gaps even when the decoder refuses nothing.
+  Within the stated ASF duration, `note_asf_gap` compares each forward jump with the time missing since the first frame, counting all samples and silence already written.
+  When both exceed 0.2 seconds it fills the shorter interval within the same bounds, keeping the remaining sound at its time.
+  Either a filled gap or a refused packet gives the silence notice unless the result is short.
+  Refused frames alone leave no silence, so the notice promises none (`partlyDecodedNotice(_:keptAsSilence:)`).
   `ImportRun.audioNotice` keeps the notice when a cue sheet that didn't fit makes the book be published a second time.
 - The edge samples are in TestData/format-samples/ffmpeg-edge (see [Formats only ffmpeg reads](../../developer/testing-formats.md#formats-only-ffmpeg-reads)).
 - Limits on a source with no length: assumedDuration at 6 kbit/s, and an output cap of max(64 MB, 50 times the file) (unknownLengthOutputCap), refused before running when the volume lacks that and downmixReserveBytes.

@@ -47,7 +47,7 @@ final class FFmpegHelperStreamTests: XCTestCase {
             FFmpegTestStream.chapter(start: 0, end: 1.5, title: "Tone 440 Hz"),
             FFmpegTestStream.chapter(start: 1.5, title: "Tone 880 Hz (café)"),
             FFmpegTestStream.pcm16([1, -2, 3]), FFmpegTestStream.pcm16([-32_768, 32_767]),
-            FFmpegTestStream.end(frames: 5, refusedPackets: 2, refusedFrames: 1)
+            FFmpegTestStream.end(frames: 5, refusedPackets: 2, refusedFrames: 1, soundEnd: 1_125_000, pictureEnd: 3_500_000, filledGaps: 3)
         )
     }
 
@@ -75,6 +75,8 @@ final class FFmpegHelperStreamTests: XCTestCase {
         XCTAssertTrue(stream.isFinished)
         XCTAssertEqual(stream.framesRead, 5)
         XCTAssertEqual([stream.refusedPackets, stream.refusedFrames], [2, 1])
+        XCTAssertEqual([stream.soundEnd, stream.pictureEnd], [1.125, 3.5])
+        XCTAssertEqual(stream.filledGaps, 3)
     }
 
     /// The records are the same whatever pieces the bytes come in: one byte
@@ -164,8 +166,10 @@ final class FFmpegHelperStreamTests: XCTestCase {
     /// sources fails by name, never by misreading.
     func testAStreamOfAnotherVersionIsRefused() async {
         let rest = FFmpegTestStream.info(FFmpegTestStream.wmaInfo) + FFmpegTestStream.end(frames: 0)
-        let wrongVersion = await failure(of: FFmpegTestStream.head(version: 2) + rest)
-        XCTAssertEqual(wrongVersion, .otherProtocol)
+        for version in [UInt32(1), 2] {
+            let wrongVersion = await failure(of: FFmpegTestStream.head(version: version) + rest)
+            XCTAssertEqual(wrongVersion, .otherProtocol)
+        }
         let noHead = await failure(of: rest)
         XCTAssertEqual(noHead, .otherProtocol)
     }
@@ -194,6 +198,8 @@ final class FFmpegHelperStreamTests: XCTestCase {
                 FFmpegTestStream.pcm32([8]), FFmpegTestStream.end(frames: 2)
             )),
             ("an END that counts wrong", joinedBytes(head, info, FFmpegTestStream.pcm32([0, 0]), FFmpegTestStream.end(frames: 3))),
+            ("an END without packet times", joinedBytes(head, info, FFmpegTestStream.record("END ", [UInt8](repeating: 0, count: 16)))),
+            ("an END without the gap count", joinedBytes(head, info, FFmpegTestStream.record("END ", [UInt8](repeating: 0, count: 32)))),
             ("a tag with no end to its key", joinedBytes(
                 head, info, FFmpegTestStream.record("TAG ", Array("title".utf8)), FFmpegTestStream.end(frames: 0)
             )),
@@ -229,6 +235,85 @@ final class FFmpegHelperStreamTests: XCTestCase {
     }
 
     // MARK: - What the Report Believes
+
+    /// If a six-second film promises four seconds of sound but its
+    /// packets stop at three, the missing second must still be noticed.
+    /// Only a length that follows the picture can be the film's alone.
+    func testASeparateSoundLengthStillCountsWhenThePictureContinues() throws {
+        for container in [FFmpegContainer.asf, .flv] {
+            var info = ["format": container.demuxer, "codec": "mp3", "channels": "1", "sample_rate": "44100",
+                        "more_than_sound": "1", "duration": "4", "format_duration": "6"]
+            let separate = try XCTUnwrap(FFmpegReport(info: info, fileTags: [], streamTags: [], chapters: []))
+            XCTAssertEqual(separate.lengthToCheck(separate.duration, in: container, soundEnd: 3, pictureEnd: 6), 4)
+            // Even a tenth of a second distinguishes two header fields.
+            // The tolerance for decoded samples cannot erase that distinction.
+            info["duration"] = "5.9"
+            let close = try XCTUnwrap(FFmpegReport(info: info, fileTags: [], streamTags: [], chapters: []))
+            XCTAssertEqual(close.lengthToCheck(close.duration, in: container, soundEnd: 3, pictureEnd: 6), 5.9)
+            info["duration"] = "6"
+            let shared = try XCTUnwrap(FFmpegReport(info: info, fileTags: [], streamTags: [], chapters: []))
+            XCTAssertEqual(shared.lengthToCheck(shared.duration, in: container, soundEnd: 3, pictureEnd: 6), 3)
+            info["picture_duration"] = "5.95"
+            let shorter = try XCTUnwrap(FFmpegReport(info: info, fileTags: [], streamTags: [], chapters: []))
+            XCTAssertEqual(shorter.lengthToCheck(shorter.duration, in: container, soundEnd: 3, pictureEnd: 6), 6)
+            // ASF can include preroll in the container length. Compare the
+            // declared track lengths even if the last frame rounds down.
+            info["format_duration"] = "6.046"
+            info["picture_duration"] = "6"
+            let preroll = try XCTUnwrap(FFmpegReport(info: info, fileTags: [], streamTags: [], chapters: []))
+            XCTAssertEqual(preroll.lengthToCheck(preroll.duration, in: container, soundEnd: 3, pictureEnd: 5.999), 3)
+        }
+    }
+
+    /// A late Matroska track can give either its end or its elapsed time.
+    /// Count the starting offset once, and keep chapters on the sound.
+    func testMatroskaDistinguishesAnEndTimeFromATrackLength() throws {
+        let fields = ["codec": "flac", "sample_rate": "22050", "channels": "1", "format": "matroska,webm",
+                      "start_time": "2", "format_duration": "6"]
+        let chapters = [FFmpegReport.Chapter(start: 0, end: 3, title: "First"),
+                        FFmpegReport.Chapter(start: 3, end: 6, title: "Second")]
+        /// Ask for a report with this producer's timing fields.
+        func report(_ tags: [(String, String)], changing changes: [String: String] = [:]) throws -> FFmpegReport {
+            try XCTUnwrap(FFmpegReport(info: fields.merging(changes) { _, new in new }, fileTags: [("ENCODER", "Lavf61")],
+                                        streamTags: tags, chapters: chapters))
+        }
+        let tagged = try report([("DURATION", "00:00:06.000000000")])
+        XCTAssertEqual(tagged.duration, 4)
+        XCTAssertEqual(tagged.chapterMarks.map(\.start), [0, 1])
+        XCTAssertEqual(try report([]).duration, 4)
+        XCTAssertEqual(try report([("DURATION-eng", "00:00:04.000000000")]).duration, 4)
+        XCTAssertEqual(try report([("DURATION", "00:00:06")], changing: ["format_duration": "9"]).duration, 4)
+        XCTAssertEqual(try report([("DURATION", "00:00:06")], changing: ["duration": "4"]).duration, 4)
+        XCTAssertEqual(try report([("DURATION", "00:00:04"), ("_STATISTICS_WRITING_APP", "mkvmerge")]).duration, 4)
+        XCTAssertEqual(try report([], changing: ["duration": "4"]).duration, 4)
+        XCTAssertEqual(try report([], changing: ["start_time": "-0.007"]).duration, 6)
+        XCTAssertEqual(try report([], changing: ["format": "avi"]).duration, 6)
+    }
+
+    /// The chapter writer keeps the first mark at a repeated time.
+    /// Titles from before the sound must not displace the one in progress.
+    func testLateMatroskaSoundKeepsTheFirstAudibleChapterTitle() throws {
+        let info = ["codec": "flac", "sample_rate": "22050", "channels": "1", "format": "matroska,webm",
+                    "start_time": "2", "format_duration": "6"]
+        for first in [1.5, 2.0] {
+            let chapters = [
+                FFmpegReport.Chapter(start: 0, end: 1, title: "Film title"),
+                FFmpegReport.Chapter(start: 1, end: nil, title: "Credits"),
+                FFmpegReport.Chapter(start: 4, end: 6, title: "Second part"),
+                FFmpegReport.Chapter(start: first, end: 4, title: "First words"),
+            ]
+            let report = try XCTUnwrap(FFmpegReport(info: info, fileTags: [], streamTags: [], chapters: chapters))
+            let placed = FileChapterReaders.placedChapters(report.chapterMarks, lasting: 4, leadingTitle: "Book")
+            XCTAssertEqual(placed.map(\.title), ["First words", "Second part"], "First at \(first)")
+            XCTAssertEqual(placed.map(\.startTime), [0, 2], "First at \(first)")
+        }
+        // A title that ends before the sound leaves the opening untitled.
+        let ended = [FFmpegReport.Chapter(start: 0, end: 2, title: "Film title"),
+                     FFmpegReport.Chapter(start: 4, end: 6, title: "Second part")]
+        let report = try XCTUnwrap(FFmpegReport(info: info, fileTags: [], streamTags: [], chapters: ended))
+        let placed = FileChapterReaders.placedChapters(report.chapterMarks, lasting: 4, leadingTitle: "Book")
+        XCTAssertEqual(placed.map(\.title), ["Book", "Second part"])
+    }
 
     /// Numbers a header can lie about are believed only when plausible: no
     /// rate above 768 kHz or of nothing, no channels past 64 or none, no

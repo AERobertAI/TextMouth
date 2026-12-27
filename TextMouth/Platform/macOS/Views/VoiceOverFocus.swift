@@ -695,14 +695,18 @@ final class VoiceOverLanding: NSObject {
         return .other(element.hash)
     }
 
-    /// VoiceOver landed on `element`: its window's arrival hears of it.
-    func voiceOverLanded(on element: NSObject) {
-        let element = pageOfThisLanding() ?? Self.landed(as: element)
+    /// VoiceOver landed on what AppKit names, `named`: its window's arrival hears of it.
+    func voiceOverLanded(on named: NSObject) {
+        let element = pageOfThisLanding() ?? Self.landed(as: named)
         let window = Self.window(of: element)
         lastLanding = (WeakElement(element: element), WeakElement(element: window))
         (element as? LongListElement)?.voiceOverLanded()
         guard let window else { return }
         landedInside[ObjectIdentifier(window)] = Set(Self.climb(from: element).compactMap { ($0 as? NSObject).flatMap(Self.identifier(of:)) })
+        // SwiftUI puts a text field's identifier on the field's cell alone, which is what AppKit names.
+        if let cell = named as? NSCell, cell.controlView === element, let name = Self.identifier(of: cell) {
+            landedInside[ObjectIdentifier(window)]?.insert(name)
+        }
         if let sheet = window.attachedSheet {
             enteredFromBeneath.add(sheet)
             comingIn.add(sheet)
@@ -965,20 +969,32 @@ final class VoiceOverLanding: NSObject {
         move(to: target, in: window)
     }
 
-    /// A panel in `window` that VoiceOver was in is closing, and the listener had come to it from the element whose accessibility
-    /// identifier is `identifier`, such as the book's plain text: VoiceOver is brought back there (B291).
+    /// The `panel` in `window`, named by its accessibility identifier, is closing, and the listener had come to it from the element whose identifier is
+    /// `identifier`, such as the book's plain text: VoiceOver is brought back there (B291). One that the listener has taken elsewhere meanwhile stays
+    /// there; one still in the text is on its way to the panel's field.
     ///
-    /// As the panel's field goes, VoiceOver takes itself to the window's toolbar: 35 of 35, 0.1 to 0.8 seconds after the key that
-    /// closed Go to Page (`final-panels`). Asked before that, at once, it came back in 34 of 34, and began nothing else on the way.
-    /// Asked once it had landed there, it came back in 33 of 33, later, and had begun the window's title in 22 (`final-plain`).
+    /// As the panel's field goes, VoiceOver takes itself to the window's toolbar: 101 of 101, 0.1 to 0.8 seconds after the key that
+    /// closed the panel (`final-panels`, `final-buttons`). Asked before that, at once, it came back into the text in 34 of 34, and
+    /// began nothing else on the way. Asked once it had landed there, it came back in 33 of 33, later, and had begun the window's title
+    /// in 22 (`final-plain`).
     ///
     /// Never put this off to a later turn. The call can come from the middle of VoiceOver's own press of the panel's Jump or Cancel, and SwiftUI
     /// takes the panel away before that press ends: asked then, VoiceOver came back in 12 of 12; asked a turn later, when the button it was on had
     /// gone, it went to the window's title in 24 of 24 (`final-pressed`). SwiftUI answers a press with no when it is asked for its elements in the
     /// middle of it, though the button has worked (macOS 27). VoiceOver makes nothing of that: no second press, no click, no word.
-    func comeBack(into identifier: String, in window: NSWindow) {
+    func comeBack(from panel: String, into identifier: String, in window: NSWindow) {
+        guard isInside(panel, in: window) || isInside(identifier, in: window) else { return }
         begin(in: window, immediately: true, inside: identifier) { window in
             window.contentView.flatMap { Self.element(marked: identifier, under: $0, depth: 0) }
+        }
+    }
+
+    /// The same for `element`, which VoiceOver was on as the panel was asked for (`element(in:)`), such as the button that opens it. One that has
+    /// left the window since is not asked for.
+    func comeBack(from panel: String, to element: AnyObject, in window: NSWindow) {
+        guard isInside(panel, in: window) || self.element(in: window) === element else { return }
+        begin(in: window, immediately: true) { [weak element] window in
+            element.flatMap { Self.window(of: $0) === window ? $0 : nil }
         }
     }
 

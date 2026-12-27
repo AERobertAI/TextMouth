@@ -702,6 +702,20 @@ package enum TextFileDecoder {
         return String(data: data, encoding: encoding)
     }
 
+    /// The text of a document inside a book, an EPUB's or a DAISY 2.02
+    /// book's (B353): UTF-8 if it is valid, as most are, and otherwise in the
+    /// encoding its byte-order mark or its declaration names, as an HTML
+    /// book's file is. A document that names none, or one that its bytes
+    /// are not valid in, is read as Windows-1252, which has a character for
+    /// every byte: a book of many files is not refused for one of them. Line
+    /// endings stay, so that a book's places do.
+    package static func markupText(_ data: Data) -> String {
+        if let declared = declaredSevenBitText(data) { return declared.text }
+        if let text = String(data: data, encoding: .utf8) { return text }
+        let read = try? decodeBytes(data, fileName: "", readsDeclarations: true, policy: .fallback, evidence: .full)
+        return read?.text ?? windows1252Text(data)
+    }
+
     /// The encoding a declaration's label names, by the IANA names and
     /// aliases Core Foundation knows ("latin1", "cp1252", "Shift_JIS"), in
     /// any letter case. Nil for a label it does not know. Internal because

@@ -60,11 +60,16 @@ struct FFmpegReport: Equatable, Sendable {
     let sampleFormat: SampleFormat?
     /// The bits of each sample in the PCM records.
     let bits: Int
+    /// Where the chosen sound begins on the file's clock, excluding any
+    /// negative preroll. Zero when the stream supplies no timestamp.
+    let streamStart: TimeInterval
     /// How long the stream lasts, in seconds: its own, else Matroska's
     /// `DURATION` tag; nil when unknown or implausible.
     let streamDuration: TimeInterval?
     /// How long the file lasts, in seconds; nil when unknown or implausible.
     let formatDuration: TimeInterval?
+    /// The longest moving picture track's declared length, excluding covers.
+    private let pictureDuration: TimeInterval?
     /// The stream's bit rate in bits a second: its own, else the `BPS` tag
     /// mkvmerge writes; nil when unknown or implausible.
     let streamBitRate: Int?
@@ -123,12 +128,14 @@ struct FFmpegReport: Equatable, Sendable {
         channelMask = Self.whole(info["channel_mask"]).flatMap { $0 > 0 && $0 <= Int(UInt32.max) ? UInt32($0) : nil }
         sampleFormat = info["sample_format"].flatMap(SampleFormat.init(rawValue:))
         bits = Self.whole(info["bits"]).flatMap { $0 >= 1 && $0 <= 32 ? $0 : nil } ?? 32
+        streamStart = Self.plausibleDuration(Self.number(info["start_time"])) ?? 0
         // mkvmerge names its statistics "BPS" and "DURATION", or, in its
         // older versions, with "-eng" after them.
         let taggedDuration = Self.matroskaDuration(lowercasedStreamTags["duration"] ?? lowercasedStreamTags["duration-eng"])
         let taggedBitRate = Self.number(lowercasedStreamTags["bps"] ?? lowercasedStreamTags["bps-eng"])
         streamDuration = Self.plausibleDuration(Self.number(info["duration"])) ?? Self.plausibleDuration(taggedDuration)
         formatDuration = Self.plausibleDuration(Self.number(info["format_duration"]))
+        pictureDuration = Self.plausibleDuration(Self.number(info["picture_duration"]))
         streamBitRate = Self.plausibleBitRate(Self.number(info["bit_rate"])) ?? Self.plausibleBitRate(taggedBitRate)
         formatBitRate = Self.plausibleBitRate(Self.number(info["format_bit_rate"]))
         tags = Self.tags(from: fileTags)
@@ -202,10 +209,40 @@ struct FFmpegReport: Equatable, Sendable {
         sampleRate != nil && channels != nil && sampleFormat != nil
     }
 
-    /// How long the sound lasts: the stream's own length, else the file's;
-    /// nil when neither is known.
+    /// The Matroska segment clock can start before the first sound packet.
+    /// Conversion writes the sound from its first sample, with no delay.
+    private var matroskaDelay: TimeInterval {
+        formatName.split(separator: ",").contains("matroska") ? streamStart : 0
+    }
+
+    /// A segment's length and the DURATION tag written by Lavf give end
+    /// times on that clock. A separate stream length (including mkvmerge's
+    /// statistics) already measures just the sound.
     var duration: TimeInterval? {
-        streamDuration ?? formatDuration
+        guard let length = streamDuration ?? formatDuration else { return nil }
+        let delay = matroskaDelay
+        guard delay > 0, delay < length else { return length }
+        let taggedEnd = Self.matroskaDuration(streamTags["duration"]) == length && tags["encoder"]?.hasPrefix("Lavf") == true
+            && streamTags["_statistics_writing_app"] == nil
+        return length == formatDuration || taggedEnd ? length - delay : length
+    }
+
+    /// Some films state only the length of the whole film. Use the span
+    /// of the sound packets when the picture alone reaches that end.
+    /// A cut file, a cover, or a subtitle track cannot establish this.
+    /// The converted file must still account for the entire sound span.
+    func lengthToCheck(_ stated: TimeInterval?, in container: FFmpegContainer,
+                       soundEnd: TimeInterval, pictureEnd: TimeInterval) -> TimeInterval? {
+        let tolerance = ImportAudioConverter.soundLengthError
+        guard let stated, holdsMoreThanSound,
+              container == .asf || container == .flv || (container == .matroska && streamDuration == nil),
+              soundEnd > streamStart, pictureEnd > soundEnd,
+              abs(pictureEnd - (formatDuration ?? stated)) <= tolerance else { return stated }
+        // Only identical header values can be the same film length.
+        // Allow timing error when comparing packets, never between headers.
+        if let streamDuration, streamDuration != (pictureDuration ?? formatDuration)
+            || abs(pictureEnd - streamDuration) > tolerance { return stated }
+        return min(stated, soundEnd - streamStart)
     }
 
     /// The bit rate of the sound: its own, else, for a file of sound alone,
@@ -253,12 +290,16 @@ struct FFmpegReport: Equatable, Sendable {
     }
 
     /// The chapters as a conversion keeps them (`ImportAudioConverter.keepChapters`):
-    /// each start that is a finite number from zero on, in order, titled by
-    /// its own title.
+    /// each audible chapter in time order, titled by its own title.
     var chapterMarks: [NeroChapterReader.Chapter] {
-        chapters
-            .filter { $0.start.isFinite && $0.start >= 0 }
+        let delay = matroskaDelay
+        let ordered = chapters
+            .filter { $0.start.isFinite && $0.start >= 0 && (delay == 0 || ($0.end ?? .infinity) > delay) }
             .sorted { $0.start < $1.start }
-            .map { NeroChapterReader.Chapter(title: $0.title, start: $0.start) }
+        // Several marks can precede the first sample, even without end
+        // times. Only the chapter in progress there should move to zero.
+        let firstSoundChapter = ordered.last { $0.start <= delay }?.start ?? 0
+        return ordered.drop(while: { $0.start < firstSoundChapter })
+            .map { NeroChapterReader.Chapter(title: $0.title, start: max(0, $0.start - delay)) }
     }
 }

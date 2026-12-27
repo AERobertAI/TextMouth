@@ -69,7 +69,7 @@ enum PhoneInterfaceTextEditing {
             if !outcome.ignored.isEmpty {
                 sentences.append(InterfaceTextOverridesWording.ignored(outcome.ignored.count))
             }
-            return .saved(announcement: SentenceWording.joined(sentences))
+            return .saved(announcement: SentenceWording.joined(sentences), includesNotice: !outcome.ignored.isEmpty)
         case .refused(let problem):
             return .refused(InterfaceTextOverridesWording.fileProblemLine(reason: InterfaceTextOverridesWording.reason(problem)))
         case .failed(let reason):

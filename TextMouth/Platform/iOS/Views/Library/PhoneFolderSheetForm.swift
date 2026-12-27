@@ -66,6 +66,8 @@ struct PhoneFolderSheetForm: View {
     @State private var isChoosingFolder = false
     /// Whether Move to Folder's New Folder... sheet is showing.
     @State private var isMakingFolder = false
+    /// New Folder can close just before the Move sheet that opened it.
+    @State private var confirmations = SheetConfirmations()
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -121,6 +123,7 @@ struct PhoneFolderSheetForm: View {
                 }
             }
             .onAppear { if let openingFocus { proxy.scrollTo(openingFocus) } }
+            .onDisappear(perform: confirmations.close)
             .voiceOverLands(on: openingFocus, $focus, row: openingRow) {
                 if let openingFocus { proxy.scrollTo(openingFocus) }
             }
@@ -175,7 +178,7 @@ struct PhoneFolderSheetForm: View {
         .sheet(isPresented: $isMakingFolder, onDismiss: {
             PhoneListFocus.focus(PhoneFolderFormElement.newFolderRow, proxy: proxy, state: $focus)
         }) {
-            PhoneFolderSheet(model: model.newFolderModel()) { result in
+            PhoneFolderSheet(model: model.newFolderModel(confirmingIn: confirmations)) { result in
                 if case .createdFolder(let path) = result {
                     model.destination = path
                 }

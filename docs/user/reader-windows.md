@@ -77,6 +77,7 @@ The words are the same as in Plain Text, and so are the speech and the highlight
   Web pages, EPUBs and PowerPoint slides keep letters and Roman numerals too.
 - A table shows its cells without the commas that [new books](reads-pages-and-limits.md#tables) speak between them.
   Its first row is the headers of its columns, which each cell below belongs to.
+  A part of a long chapter that begins inside a table shows them again.
   A cell that takes more than one column or row covers them, and a cell with no words is empty.
   The speech and the highlight go from cell to cell, one at a time, and the highlight stops at a cell's edge.
 - Emphasis is italic, strong emphasis is bold, struck-through text is struck through, and code inside a line, and code on lines of its own, are in a fixed-width font.
@@ -95,10 +96,8 @@ The words are the same as in Plain Text, and so are the speech and the highlight
   The words VoiceOver said on the iPhone's simulator are in [The reader on the iPhone](reader-on-iphone.md#the-formatted-texts-structure).
 
 Limits today (FU45):
-- A part of a long chapter that begins inside a table has no header row, since the part holds only the words from its start.
 - On the iPhone, VoiceOver says "Row header Column header" as well as its name on a table's first cell, the one in the first row and column, which is how the system's web engine reads that cell.
   No other cell has extra words, and it is not known what a Mac's VoiceOver says.
-- A checklist item's box is on a line of its own, above the item's words, and the item keeps its bullet.
 
 ## Formatted text: following the speech
 <!-- id: reader-formatted-text-following; keys: Move VoiceOver to the spoken paragraph, Play from VoiceOver's place, Highlight each word, Previous part, Next part, long chapter, Return, VO-Space; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Services/FormattedText/FormattedChapterWriter.swift, TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/ViewModels/ReaderViewModel+Commands.swift -->
@@ -303,6 +302,7 @@ With no bookmarks, the panel names the key that adds one, in words, as in "Comma
 <!-- id: reader-go-percent-go-time; keys: jump to percent, jump to time, ReaderTimeWording, time left, clock, Time In, Duration; src: TextMouth/Models/ReaderTimeWording.swift, TextMouth/Views/Reader/ReaderJumpPanels.swift, TextMouth/Views/Reader/HeadingNavigatorView.swift, TextMouth/Models/TimeEntry.swift, TextMouth/Base/InterfaceText/InterfaceFormatting.swift -->
 
 The status row's percent and time left are buttons, each opening a panel below it with one labelled field, Return to jump, and Escape to close it.
+Both take VoiceOver back to the button.
 The percent opens Go to Percent, whose field, "Percent through the book", starts at the place's percent.
 The time left opens Go to Time, whose field takes a time typed or pasted as 1:02:03, 62:03, 3723, or 12:04.3, and starts at the place's time, in whole seconds.
 Both fields take your region's decimal mark, the one you chose under Number format in System Settings, the Arabic one, or a point, so in Germany you can type 47,5 or 47.5.

@@ -7,8 +7,9 @@ import TextMouthBase
 /// What a save of the editor's text came to.
 enum PhoneFileEditorSaveOutcome: Equatable, Sendable {
     /// The text was taken. `announcement` is what VoiceOver hears once the
-    /// editor has closed; nil for nothing.
-    case saved(announcement: String?)
+    /// editor has closed. A notice, such as a count of ignored lines,
+    /// must be heard even if the listener has left the original screen.
+    case saved(announcement: String?, includesNotice: Bool = false)
     /// The text was not taken, with why, a sentence. The editor stays open
     /// with its text as the person left it.
     case refused(String)
@@ -189,6 +190,8 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
     /// that, and the text view takes no more keys while the document ends
     /// what it began (`PhoneEditableTextArea.ChangeListener`).
     private(set) var isClosed = false
+    /// Only a plain confirmation may expire on leaving the screen.
+    private(set) var saveIncludesNotice = false
     /// Whether a save has been handed to the document, so that the same
     /// text as the editor opened with is still a text to save.
     private var hasSaved = false
@@ -335,7 +338,7 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
             return
         }
         switch outcome {
-        case .saved(let announcement):
+        case .saved(let announcement, let includesNotice):
             // A large book takes seconds to check. A later keystroke,
             // paste or Undo belongs to the next save, not to this one.
             if let latest = currentText(), !latest.utf8.elementsEqual(text.utf8) {
@@ -345,6 +348,7 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
                 showRefusal(OperationOutcomeWording.unsavedChanges)
                 return
             }
+            saveIncludesNotice = includesNotice
             await close(saying: announcement)
         case .refused(let why):
             showRefusal(why)
@@ -458,7 +462,10 @@ final class PhoneFileEditorHub: ObservableObject {
     /// focus back: sheets and covers don't return it by themselves.
     let closed = PassthroughSubject<PhoneFileEditorClosing, Never>()
     /// A nil model begins dismissal. The editor still covers the destination until onDismiss.
-    private var pendingClose: (closing: PhoneFileEditorClosing, words: String?)?
+    private var pendingClose: (closing: PhoneFileEditorClosing, say: @MainActor () -> Void)?
+    /// The root's current screen. Tests without a navigation stack use
+    /// their own announcer for every result.
+    var confirmations: SheetConfirmations?
 
     /// Pauses the book that plays, and leaves it paused: nobody types while
     /// a book speaks, and an edit taken would start its speech again. Set
@@ -585,7 +592,12 @@ final class PhoneFileEditorHub: ObservableObject {
     /// hears of it, and `announcement` is said once the screen has gone.
     private func finished(_ model: PhoneFileEditorModel, origin: PhoneFileEditorOrigin, saying announcement: String?) {
         guard screen === model else { return }
-        pendingClose = (PhoneFileEditorClosing(kind: model.document.kind, origin: origin), announcement)
+        // Capture the visit before the cover goes and the opener can
+        // navigate again. Never classify a notice by its translated words.
+        let say = model.saveIncludesNotice ? announceAfterClosing : confirmations?.say ?? announceAfterClosing
+        pendingClose = (PhoneFileEditorClosing(kind: model.document.kind, origin: origin), {
+            if let announcement { say(announcement) }
+        })
         screen = nil
     }
 
@@ -594,7 +606,7 @@ final class PhoneFileEditorHub: ObservableObject {
         guard let pendingClose else { return }
         self.pendingClose = nil
         if screen == nil { closed.send(pendingClose.closing) }
-        if let words = pendingClose.words { announceAfterClosing(words) }
+        pendingClose.say()
     }
 }
 

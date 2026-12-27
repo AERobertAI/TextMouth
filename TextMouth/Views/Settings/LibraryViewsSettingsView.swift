@@ -25,6 +25,7 @@ struct LibraryViewsSettingsView: View {
     @State private var pendingDelete: LibraryViewDefinition?
     /// The built-in view Restore Default… is asking about, or nil.
     @State private var pendingRestore: LibraryViewDefinition?
+    @State private var confirmations = SheetConfirmations()
     /// The editor's draft while its sheet shows, or nil.
     @State private var editor: LibraryViewEditorModel?
     /// Whether the list holds the keyboard's and VoiceOver's focus, set
@@ -56,6 +57,7 @@ struct LibraryViewsSettingsView: View {
                 .padding(.horizontal)
                 .padding(.vertical, 10)
         }
+        .background(confirmations.windowObserver)
         .onAppear {
             if selection == nil {
                 selection = store.list.views.first?.id
@@ -311,7 +313,7 @@ struct LibraryViewsSettingsView: View {
         case .saved(let id, let announcement):
             editor = nil
             selection = id
-            VoiceOverAnnouncer.announceAfterSheetCloses(announcement, from: nil)
+            confirmations.say(announcement)
         }
     }
 
@@ -372,7 +374,8 @@ struct LibraryViewsSettingsView: View {
     /// question has gone.
     private func restore(_ view: LibraryViewDefinition) {
         pendingRestore = nil
-        guard let announcement = actions.restoreDefault(view) else { return }
-        VoiceOverAnnouncer.announceAfterSheetCloses(announcement, from: nil)
+        guard let outcome = actions.restoreDefault(view), let words = outcome.message else { return }
+        if outcome.succeeded { confirmations.say(words) }
+        else { VoiceOverAnnouncer.announceAfterSheetCloses(words, from: nil) }
     }
 }

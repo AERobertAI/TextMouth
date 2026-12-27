@@ -654,20 +654,22 @@ final class RichDocumentMarkupTests: XCTestCase {
     /// do at a shape that is read after the paragraph or not at all. A picture
     /// drawn beside a word parts nothing and follows the paragraph.
     func testWordsOnBothSidesOfAPictureInALineStayApart() throws {
-        /// The Markdown of a paragraph with `shape`, anchored as `anchor` says, between `before` and `after`.
+        /// The Markdown of a paragraph with `shape`, anchored as `anchor` says,
+        /// between `before` and `after`, without the mark of its page.
         func read(_ before: String, _ after: String, _ shape: String = "<svg:desc>A reef knot</svg:desc>", anchor: String = "as-char") throws -> String {
             let frame = "<draw:frame text:anchor-type=\"\(anchor)\">\(shape)</draw:frame>"
-            return try markdown(of: makeODT(body: openParagraph(before + frame + after)))
+            let read = try markdown(of: makeODT(body: openParagraph(before + frame + after)))
+            return String(read.trimmingPrefix("<!-- page: 1 -->\n\n"))
         }
         for (before, after) in [("Tie", "twice"), ("Tie ", "twice"), ("Tie", " twice"), ("Tie<text:s/>", "twice"), ("Tie", "<text:span>twice</text:span>")] {
             let place = before + "|" + after
-            XCTAssertTrue(try read(before, after).contains("Tie ![A reef knot](<>) twice\n"), place)
-            XCTAssertTrue(try read(before, after, "").contains("Tie twice\n"), place)
-            XCTAssertTrue(try read(before, after, "<draw:text-box><text:p>A box</text:p></draw:text-box>").contains("Tie twice\n\nA box\n"), place)
+            XCTAssertEqual(try read(before, after), "Tie ![A reef knot](<>) twice", place)
+            XCTAssertEqual(try read(before, after, ""), "Tie twice", place)
+            XCTAssertEqual(try read(before, after, "<draw:text-box><text:p>A box</text:p></draw:text-box>"), "Tie twice\n\nA box", place)
         }
-        XCTAssertTrue(try read("Tie", ", then").contains("Tie ![A reef knot](<>)\\, then\n"))
-        XCTAssertTrue(try read("Tie", "<text:line-break/>twice").contains("Tie ![A reef knot](<>)  \ntwice\n"))
-        XCTAssertTrue(try read("Bow", "line", anchor: "char").contains("Bowline\n\n![A reef knot](<>)\n"))
+        XCTAssertEqual(try read("Tie", ", then"), "Tie ![A reef knot](<>)\\, then")
+        XCTAssertEqual(try read("Tie", "<text:line-break/>twice"), "Tie ![A reef knot](<>)  \ntwice")
+        XCTAssertEqual(try read("Bow", "line", anchor: "char"), "Bowline\n\n![A reef knot](<>)")
     }
 
     /// The pictures of an OpenDocument group are read where the group stands.

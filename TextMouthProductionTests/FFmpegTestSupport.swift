@@ -25,8 +25,8 @@ enum FFmpegTestStream {
         (0..<8).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) }
     }
 
-    /// HEAD of protocol `version` (1, the one the app reads).
-    static func head(version: UInt32 = 1) -> [UInt8] {
+    /// HEAD of protocol `version` (3, the one the app reads).
+    static func head(version: UInt32 = 3) -> [UInt8] {
         record("HEAD", littleEndian(version) + Array("9.0.2".utf8))
     }
 
@@ -57,9 +57,12 @@ enum FFmpegTestStream {
         record("PCM ", samples.flatMap(littleEndian))
     }
 
-    /// END, counting `frames`, and the packets and frames the decoder refused.
-    static func end(frames: UInt64, refusedPackets: UInt32 = 0, refusedFrames: UInt32 = 0) -> [UInt8] {
-        record("END ", littleEndian(frames) + littleEndian(refusedPackets) + littleEndian(refusedFrames))
+    /// END, counting frames and refusals, packet ends in microseconds and timed gaps.
+    static func end(frames: UInt64, refusedPackets: UInt32 = 0, refusedFrames: UInt32 = 0,
+                    soundEnd: UInt64 = 0, pictureEnd: UInt64 = 0, filledGaps: UInt32 = 0) -> [UInt8] {
+        let counts = littleEndian(frames) + littleEndian(refusedPackets) + littleEndian(refusedFrames)
+        let times = littleEndian(soundEnd) + littleEndian(pictureEnd)
+        return record("END ", counts + times + littleEndian(filledGaps))
     }
 
     /// The INFO of wma/tones-wma1.wma as the helper writes it in a probe:
@@ -244,21 +247,27 @@ extension XCTestCase {
     /// decoder took, which leave no silence. Without `statingLength` nothing
     /// says how long the sample lasts before it is decoded. `missing` seconds
     /// of the sound never come, and no count says so. With `inFilm` the file
-    /// holds a picture too.
+    /// holds a picture too. The sound's declared length and the last
+    /// packet of each track can differ from the amount actually decoded.
     func standInOfTwoSeconds(
-        refusedPackets: UInt32, refusedFrames: UInt32 = 0, statingLength: Bool = true, missing: TimeInterval = 0, inFilm: Bool = false
+        refusedPackets: UInt32, refusedFrames: UInt32 = 0, statingLength: Bool = true, missing: TimeInterval = 0, inFilm: Bool = false,
+        soundLength: TimeInterval = 2, soundEnd: TimeInterval? = nil, pictureEnd: TimeInterval = 2
     ) throws -> FFmpegTestHelper {
         let frames = 44_100 - Int(missing * 22_050)
         let length = statingLength ? "2.000000" : nil
         let info = FFmpegTestStream.replacing("sample_format", with: "s16", in:
             FFmpegTestStream.replacing("bits", with: "16", in:
-                FFmpegTestStream.replacing("duration", with: length, in:
+                FFmpegTestStream.replacing("duration", with: statingLength ? String(soundLength) : nil, in:
                     FFmpegTestStream.replacing("format_duration", with: length, in:
                         FFmpegTestStream.replacing("more_than_sound", with: inFilm ? "1" : "0", in: FFmpegTestStream.wmaInfo)))))
+        let end = FFmpegTestStream.end(
+            frames: UInt64(frames), refusedPackets: refusedPackets, refusedFrames: refusedFrames,
+            soundEnd: UInt64((soundEnd ?? (2 - missing)) * 1_000_000), pictureEnd: inFilm ? UInt64(pictureEnd * 1_000_000) : 0
+        )
         let decode = joinedBytes(
             FFmpegTestStream.head(), FFmpegTestStream.info(info),
             FFmpegTestStream.pcm16([Int16](repeating: 0, count: frames)),
-            FFmpegTestStream.end(frames: UInt64(frames), refusedPackets: refusedPackets, refusedFrames: refusedFrames)
+            end
         )
         return try ffmpegHelperStandIn(probe: .write(FFmpegTestStream.probe(info: info), status: 0), decode: .write(decode, status: 0)).helper
     }

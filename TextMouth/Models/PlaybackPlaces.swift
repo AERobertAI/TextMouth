@@ -27,6 +27,16 @@ struct PlaybackLayer: Equatable, Sendable {
 }
 
 extension [PlaybackLayer] {
+    /// The reader and spoken export try the same voices in the same
+    /// order. A repeated missing identifier would cost another lookup.
+    func voiceIDs(for book: Book, global: String? = nil) -> [String] {
+        var seen = Set<String>()
+        return ([book.localVoiceID] + map(\.choices.voiceID) + [global]).compactMap { id in
+            guard let id, !id.isEmpty, seen.insert(id).inserted else { return nil }
+            return id
+        }
+    }
+
     /// The value of `choice` nearest to the book, and the place it is from;
     /// nil when no place sets it, so the global setting counts.
     func nearest<Value>(_ choice: KeyPath<PlaybackChoices, Value?>) -> (value: Value, layer: PlaybackLayer)? {

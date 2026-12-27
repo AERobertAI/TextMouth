@@ -230,6 +230,7 @@ On the iPhone, Original audio, the two switches and Filter Presets… are in the
 There, double-tapping a preset edits it, and its actions, also in a menu that a long press opens, are Reset, Move Up, Move Down, and Delete.
 In the Chain field the iPhone keyboard keeps straight quotes as you type them.
 Reset All to Defaults asks first, on the Mac and the iPhone.
+If you close Filter Presets right after the reset, VoiceOver skips the confirmation so you can hear where you landed.
 The presets don't sync: each device has its own.
 
 ## Tracks and the manifest

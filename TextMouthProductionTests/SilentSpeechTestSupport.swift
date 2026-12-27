@@ -1,6 +1,35 @@
 import XCTest
 @testable import TextMouth
 
+/// Capture announcements across a wait in either hosted suite. Nothing
+/// reaches VoiceOver, even when the test follows a sheet's dismissal.
+@MainActor
+final class AnnouncementCapture {
+    /// The words announced, oldest first.
+    private(set) var messages: [String] = []
+    private let previous: VoiceOverAnnouncer.Poster
+    private let previousResults: AnnouncementResults?
+
+    /// For delayed results, use an idle queue that needs no system report.
+    /// Other tests keep the queue they set up.
+    init(includingResults: Bool = false) {
+        previous = VoiceOverAnnouncer.poster
+        previousResults = includingResults ? VoiceOverAnnouncer.results : nil
+        if includingResults {
+            VoiceOverAnnouncer.results = AnnouncementResults(reports: { false }, playing: { false })
+        }
+        VoiceOverAnnouncer.poster = { [weak self] announcement, _ in
+            self?.messages.append(announcement.message)
+        }
+    }
+
+    /// Restore both hooks, even when the test throws.
+    func stop() {
+        VoiceOverAnnouncer.poster = previous
+        if let previousResults { VoiceOverAnnouncer.results = previousResults }
+    }
+}
+
 /// Speech in a hosted test that no stop is trusted to keep silent (B53).
 ///
 /// Many hosted tests start a real speech service speaking, check what speech or its reader did, and stop it before
@@ -20,6 +49,17 @@ extension SpeechService {
     func silenceDirectSpeechForTesting() {
         guard _directUtteranceRecorderForTesting == nil else { return }
         _directUtteranceRecorderForTesting = { _ in }
+    }
+}
+
+extension XCTestCase {
+    /// Let both test hosts follow the voice chosen as a reader opens,
+    /// with every utterance going to the silent recorder.
+    @MainActor
+    func makeSilentSpeech(defaults: UserDefaults, lookup: VoiceLookup) -> SpeechService {
+        let speech = SpeechService(userDefaults: defaults, voiceLookup: lookup)
+        speech.silenceDirectSpeechForTesting()
+        return speech
     }
 }
 

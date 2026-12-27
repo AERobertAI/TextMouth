@@ -50,7 +50,9 @@ enum FormattedTextScript {
     ///   white space as every block does; a quotation is set in from a
     ///   rule, a table's cells are ruled, and code is in the system's
     ///   fixed-width font. A paragraph inside a list's item or a quotation
-    ///   stands closer to its neighbors than one of the body.
+    ///   stands closer to its neighbors than one of the body. A task's box
+    ///   stands beside its words, and its list keeps the bullets: without
+    ///   any, WebKit doesn't tell VoiceOver that it is a list.
     /// - A web link (phase 4) has no touch-and-hold menu on the iPhone
     ///   (`-webkit-touch-callout`), as the script gives it no right-click
     ///   menu on the Mac: pressing it, which asks first, is its one way out.
@@ -61,6 +63,7 @@ enum FormattedTextScript {
     figcaption{margin:0}\
     ul,ol{margin:0 0 1em;padding-inline-start:1.75em}\
     li>p,li>pre,li>ul,li>ol{margin-bottom:.35em}\
+    li>input{float:inline-start;margin:.35em 0 0;margin-inline-end:.5em}\
     blockquote{margin:0 0 1em 0;margin-inline-start:.75em;padding-inline-start:.75em;border-inline-start:2px solid GrayText}\
     blockquote>:last-child{margin-bottom:0}\
     code,pre{font-family:ui-monospace,monospace;font-size:.9em}\

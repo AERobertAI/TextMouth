@@ -38,6 +38,10 @@ import TextMouthParsers
 ///   shown at all, as the reading text leaves it out.
 /// - A window that cuts a list writes the items it holds, numbered as in
 ///   the whole list; an element with nothing in the window is left out.
+/// - A window that cuts a table begins it with the table's header row all
+///   the same, so that VoiceOver still knows the columns' names (FU45). The
+///   cells that lie outside the window are no blocks and have no place in
+///   the map: their words are shown again, and never spoken by TextMouth.
 /// - A page break between two blocks stands before the second one where
 ///   that block is at the top of the document, and at the start of the
 ///   block's own element where it is inside a list, a quotation, or a
@@ -108,6 +112,8 @@ enum FormattedMarkdownWriter {
             var lastEnd = 0
             // Whether the row open is a table's header row.
             var inHeaderRow = false
+            // The header row of the table open, by its event, once it has words.
+            var headerRow: Int?
 
             for (index, event) in events.enumerated() {
                 switch event {
@@ -118,6 +124,7 @@ enum FormattedMarkdownWriter {
                         textBlock = index
                         textRange = nil
                     }
+                    if case .table = element { headerRow = nil }
                     if case .tableRow(let isHeader) = element { inHeaderRow = isHeader }
                     open.append(index)
                 case .text(let range):
@@ -127,6 +134,9 @@ enum FormattedMarkdownWriter {
                     lastEnd = range.upperBound
                     textRange = (textRange?.lowerBound ?? range.lowerBound)..<range.upperBound
                     if range.overlaps(frame.window) { isWritten[innermost] = true }
+                    if inHeaderRow, headerRow == nil {
+                        headerRow = open.last { events[$0] == .open(.tableRow(isHeader: true)) }
+                    }
                 case .close:
                     guard let opened = open.popLast(), case .open(let element) = events[opened] else { return nil }
                     closeOf[opened] = index
@@ -148,8 +158,10 @@ enum FormattedMarkdownWriter {
                             isWritten[opened] = false
                         }
                     }
-                    // What holds something written is written.
+                    // What holds something written is written, and a table
+                    // with a row in the window has its header row too.
                     if isWritten[opened], let parent = open.last { isWritten[parent] = true }
+                    if isWritten[opened], case .table = element, let headerRow { isWritten[headerRow] = true }
                 }
             }
             // Every element closed.
@@ -287,7 +299,7 @@ enum FormattedMarkdownWriter {
                         // Nothing of it is in the window: pass over all it
                         // holds. A list still counts the item, and a row
                         // still has the cell.
-                        skip(element)
+                        skip(element, holding: events[index..<plan.closeOf[index]])
                         index = plan.closeOf[index]
                         break
                     }
@@ -328,14 +340,21 @@ enum FormattedMarkdownWriter {
         /// item of a list is still counted, so the items after it keep
         /// their numbers, and a cell of a row that is written is written
         /// empty, so the cells after it keep their columns, unless another
-        /// cell's span covers it.
-        private mutating func skip(_ element: MarkdownWalkElement) {
+        /// cell's span covers it. A header cell has its words, found in the
+        /// `events` the element holds.
+        private mutating func skip(_ element: MarkdownWalkElement, holding events: ArraySlice<MarkdownStructure.Event>) {
             switch element {
             case .listItem:
                 if !lists.isEmpty { lists[lists.count - 1].nextNumber += 1 }
             case .tableCell(let columns, let rows) where columns > 0 && rows > 0:
                 let name = inHeaderRow ? "th" : "td" // l10n: no (markup)
-                html += "<\(name)\(cellAttributes(columns: columns, rows: rows))></\(name)>" // l10n: no (markup)
+                let runs = events.compactMap { if case .text(let range) = $0 { range } else { nil } }
+                var words = ""
+                if inHeaderRow, let first = runs.first, let last = runs.last {
+                    words = frame.escapedAnywhere(first.lowerBound..<last.upperBound)
+                }
+                let own = words.isEmpty ? "" : "\(frame.bookLang) dir=\"auto\"" // l10n: no (markup)
+                html += "<\(name)\(own)\(cellAttributes(columns: columns, rows: rows))>\(words)</\(name)>" // l10n: no (markup)
             default:
                 break
             }

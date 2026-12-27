@@ -16,7 +16,7 @@ import XCTest
 final class FFmpegImportRealTests: XCTestCase {
     /// The folders of `TestData/format-samples` that hold the formats only
     /// FFmpeg reads.
-    private let sampleFolders = ["avi", "flv", "mka", "mkv", "rm", "spx", "webm", "wma", "wmv"]
+    private let sampleFolders = ["avi", "flv", "mka", "mkv", "mpc", "rm", "spx", "webm", "wma", "wmv"]
 
     /// What one sample must import as.
     private struct Expected {
@@ -49,20 +49,23 @@ final class FFmpegImportRealTests: XCTestCase {
     /// as AAC), a Matroska video with FLAC (Apple Lossless), Matroska with 5.1
     /// AC-3 (mixed to stereo) and with AAC (encoded again as AAC), two Opus
     /// tracks (the default taken), WebM with Opus and
-    /// with Vorbis, Speex in Ogg under its own name and under .ogg, and
-    /// RealAudio, whose file says no length.
+    /// with Vorbis, Speex in Ogg under its own name and under .ogg, tagged
+    /// Musepack SV8, and RealAudio with and without a stated length.
     private var expectations: [Expected] {
         [
             Expected(sample: "wma/tones.wma", codec: "aac", chapters: ["Tones"], title: "Tones", author: "TextMouth tests"),
             Expected(sample: "wma/tones-wma1.wma", codec: "aac", chapters: threeTones, title: "Three Tones", author: "TextMouth Test"),
             Expected(sample: "wma/three-tones-chapters.wma", codec: "aac", chapters: threeTones, title: "Three Tones", author: "TextMouth Test"),
             Expected(sample: "wmv/tones.wmv", codec: "aac", chapters: threeTones, title: "Three Tones", author: "TextMouth Test"),
+            Expected(sample: "wmv/early.wmv", codec: "aac", chapters: ["early"], title: "early", author: Book.unknownAuthor),
             Expected(sample: "avi/tones-mp3.avi", codec: "aac", chapters: ["Three Tones"], title: "Three Tones", author: "TextMouth Test"),
             Expected(sample: "flv/tones-aac.flv", codec: "aac", chapters: ["Three Tones"], title: "Three Tones", author: "TextMouth Test"),
+            Expected(sample: "flv/early.flv", codec: "aac", chapters: ["early"], title: "early", author: Book.unknownAuthor),
             Expected(sample: "mkv/three-tones-flac.mkv", codec: "alac", chapters: threeTones, title: "Three Tones", author: "TextMouth Test"),
             Expected(sample: "mka/tones-5.1-ac3.mka", codec: "aac", channels: 2, chapters: threeTones, title: "Three Tones", author: "TextMouth Test"),
             // AAC in Matroska (FMT54): decoded and written again as AAC, as every lossy source is.
             Expected(sample: "mka/tones-aac.mka", codec: "aac", chapters: threeTones, title: "Three Tones", author: "TextMouth Test"),
+            Expected(sample: "mka/delayed.mka", codec: "alac", chapters: ["delayed"], title: "delayed", author: Book.unknownAuthor),
             Expected(sample: "mka/tones-2tracks.mka", codec: "aac", chapters: ["First chapter", "Second chapter"],
                      title: "Tones in Matroska", author: "TextMouth tests"),
             // A title of 6,004 bytes, cut at 4 KB, between two characters (the TODO's FU-FFMPEG item).
@@ -73,8 +76,11 @@ final class FFmpegImportRealTests: XCTestCase {
             Expected(sample: "webm/tones-opus.webm", codec: "aac", chapters: ["tones-opus"], title: "tones-opus", author: Book.unknownAuthor),
             Expected(sample: "webm/tones-vorbis.weba", codec: "aac", chapters: ["tones-vorbis"], title: "tones-vorbis", author: Book.unknownAuthor),
             Expected(sample: "spx/tones.spx", codec: "aac", chapters: ["tones"], title: "tones", author: Book.unknownAuthor),
+            Expected(sample: "spx/wide.spx", codec: "aac", chapters: ["wide"], title: "wide", author: Book.unknownAuthor),
             Expected(sample: "spx/tones.spx", name: "Speech.ogg", codec: "aac", chapters: ["Speech"], title: "Speech", author: Book.unknownAuthor),
             Expected(sample: "rm/tones.ra", codec: "aac", chapters: ["Three Tones"], title: "Three Tones", author: Book.unknownAuthor),
+            Expected(sample: "rm/timed.rm", codec: "aac", chapters: ["Three Tones"], title: "Three Tones", author: Book.unknownAuthor),
+            Expected(sample: "mpc/tone.mpc", codec: "aac", channels: 2, chapters: ["One Tone"], title: "One Tone", author: "TextMouth Test"),
         ]
     }
 
@@ -134,25 +140,78 @@ final class FFmpegImportRealTests: XCTestCase {
         XCTAssertEqual(mismatches, [])
     }
 
-    /// The converted file lasts as long as its sound: within the import's
-    /// own tolerance of four seconds for every sample made from three-tones,
-    /// the RealAudio file among them, whose file says no length.
+    /// Each whole four-second sample must keep its sound to within the
+    /// threshold at which the app would tell a listener of missing sound.
     func testTheConvertedFilesLastAsLongAsTheirSound() async throws {
-        let tool = try bundledFFmpegTool()
-        var mismatches: [String] = []
-        for sample in ["wma/tones-wma1.wma", "wmv/tones.wmv", "avi/tones-mp3.avi", "flv/tones-aac.flv",
-                       "mkv/three-tones-flac.mkv", "mka/tones-5.1-ac3.mka", "mka/tones-aac.mka", "rm/tones.ra"] {
-            let copy = try copyOfFormatSample(sample)
-            let conversion = try await FFmpegAudioConverter.convert(copy, using: tool)
-            XCTAssertFalse(conversion.partlyDecoded, "\(sample): a whole file is not told of as lacking sound")
-            switch await AudioMediaProbe.duration(of: conversion.converted) {
-            case let .success(seconds) where abs(seconds - 4) <= ImportAudioConverter.allowedLengthError(for: 4):
-                break
-            case let outcome:
-                mismatches.append("\(sample): \(outcome)")
-            }
+        for sample in ["wma/tones-wma1.wma", "wma/three-tones-chapters.wma", "wmv/tones.wmv", "avi/tones-mp3.avi",
+                       "mkv/three-tones-flac.mkv", "mka/tones-5.1-ac3.mka"] {
+            try await checkSound(sample, seconds: 4)
         }
-        XCTAssertEqual(mismatches, [])
+        // The AAC tracks include priming and padding in the decoded samples.
+        for sample in ["flv/tones-aac.flv", "mka/tones-aac.mka"] {
+            try await checkSound(sample, seconds: 90 * 1_024.0 / 22_050)
+        }
+        // RealAudio has 201 packets of 160 samples. Only the second file
+        // states their times and length. Both must keep all of the sound.
+        for sample in ["rm/tones.ra", "rm/timed.rm"] {
+            try await checkSound(sample, seconds: 201 * 160.0 / 8_000)
+        }
+    }
+
+    /// Compare the book's reported and actual length with the sound put
+    /// into the source. A whole input must not give a missing-sound notice.
+    private func checkSound(_ sample: String, seconds: Double, accuracy: Double = ImportAudioConverter.soundLengthError) async throws {
+        let copy = try copyOfFormatSample(sample)
+        let conversion = try await FFmpegAudioConverter.convert(copy, using: bundledFFmpegTool())
+        XCTAssertFalse(conversion.partlyDecoded, sample)
+        XCTAssertEqual(conversion.duration, seconds, accuracy: accuracy, sample)
+        guard case let .success(measured) = await AudioMediaProbe.duration(of: conversion.converted) else {
+            return XCTFail("\(sample) did not produce a readable recording")
+        }
+        XCTAssertEqual(measured, seconds, accuracy: accuracy, sample)
+        print("Converted \(sample): expected \(seconds) s, reported \(conversion.duration) s, measured \(measured) s")
+    }
+
+    /// The WMV says its sound runs for 6.046 s. Only the picture
+    /// continues that long. Holding the book to it refused all three seconds.
+    func testAFilmWithThreeSecondsOfPictureAfterTheSound() async throws {
+        try await checkSound("wmv/early.wmv", seconds: 3)
+    }
+
+    /// The sixth picture starts at 5.046 s and lasts a second, though
+    /// its packet has no duration. Without it the film really is short.
+    func testASlowFilmsLastPictureMustReachTheEnd() async throws {
+        let sample = "flv/early.flv"
+        try await checkSound(sample, seconds: 3)
+        let cut = try copyOfFormatSample(sample)
+        let original = try Data(contentsOf: cut)
+        // The final FLV tag holds one picture and its four-byte size.
+        let shorter = Data(original.dropLast(24))
+        try shorter.write(to: cut)
+        do {
+            _ = try await FFmpegAudioConverter.convert(cut, using: bundledFFmpegTool())
+            XCTFail("A film missing its last picture passed as having a silent ending")
+        } catch ImportAudioConverter.Failure.checkFailed {
+            XCTAssertEqual(try Data(contentsOf: cut), shorter)
+        }
+    }
+
+    /// The first timestamp is two seconds, the end six seconds. The file
+    /// has four seconds of FLAC, with no leading samples to decode.
+    func testALateMatroskaStartIsNotMissingSound() async throws {
+        try await checkSound("mka/delayed.mka", seconds: 4, accuracy: 0.01)
+    }
+
+    /// Two whole packets account for only 3.344 of the 4.5 seconds.
+    /// Omitting the partial third from the check refused the file (FU124).
+    func testMusepackCountsItsFinalPartialPacket() async throws {
+        try await checkSound("mpc/tone.mpc", seconds: 4.5, accuracy: 0.05)
+    }
+
+    /// An older decoder emitted eight seconds and the length check would
+    /// refuse the import. Measure only the converted AAC with Apple APIs.
+    func testWidebandSpeexImportsAtItsStatedLength() async throws {
+        try await checkSound("spx/wide.spx", seconds: 4)
     }
 
     /// A file only FFmpeg reads is measured by the FFmpeg session the app
@@ -164,7 +223,8 @@ final class FFmpegImportRealTests: XCTestCase {
     /// the iPhone measures such a file in the app itself (FMT54).
     func testAFileOnlyFFmpegReadsIsMeasuredForACueSheet() throws {
         let folder = try makeSandboxDirectory("cue-measure-ffmpeg")
-        let samples = ["wma/tones-wma1.wma": "tones-wma1.wma", "mkv/three-tones-flac.mkv": "three-tones-flac.mkv", "rm/tones.ra": "tones.ra"]
+        let samples = ["wma/tones-wma1.wma": "tones-wma1.wma", "mkv/three-tones-flac.mkv": "three-tones-flac.mkv",
+                       "rm/tones.ra": "tones.ra", "mpc/tone.mpc": "tone.mpc"]
         for (sample, name) in samples {
             try FileManager.default.copyItem(at: try formatSampleURL(sample), to: folder.appendingPathComponent(name))
         }
@@ -175,9 +235,10 @@ final class FFmpegImportRealTests: XCTestCase {
             })
         }
 
-        XCTAssertEqual(Set(lengths.keys), ["tones-wma1.wma", "three-tones-flac.mkv"])
+        XCTAssertEqual(Set(lengths.keys), ["tones-wma1.wma", "three-tones-flac.mkv", "tone.mpc"])
         XCTAssertEqual(lengths["tones-wma1.wma"] ?? 0, 3.999, accuracy: 0.01)
         XCTAssertEqual(lengths["three-tones-flac.mkv"] ?? 0, 4, accuracy: 0.1)
+        XCTAssertEqual(lengths["tone.mpc"] ?? 0, 4.5, accuracy: 0.001)
     }
 
     /// Sound that changes its rate and channels partway is imported whole,
@@ -232,6 +293,8 @@ final class FFmpegImportRealTests: XCTestCase {
         XCTAssertEqual(surround.channelMask, 0x60F)
         let realAudio = try await report("rm/tones.ra")
         XCTAssertNil(realAudio.duration)
+        let timed = try await report("rm/timed.rm")
+        XCTAssertEqual(timed.duration ?? 0, 4.020, accuracy: 0.001)
         // Matroska holding AAC, FLAC, or AC-3 (FMT54), each as the Mac plans it, on both platforms: AAC is
         // written again as AAC, mono as it came; FLAC becomes Apple Lossless at its 16 bits; 5.1 AC-3 becomes AAC,
         // mixed to stereo.

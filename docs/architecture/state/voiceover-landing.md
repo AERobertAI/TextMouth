@@ -42,6 +42,22 @@ A new arrival replaces the preceding one in that place.
   It checks that the same window and presentation are still in front before moving.
   A gesture that VoiceOver handles itself may leave only a landing for the app to see.
 
+## What VoiceOver says after a sheet closes
+<!-- id: voiceover-sheet-confirmations; keys: SheetConfirmations, afterSheetCloses, delayed confirmation, B320; src: TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/Phone/PhoneLibraryRows.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Phone/PhoneBookInfoKind.swift, TextMouth/Platform/iOS/Views/Library/PhoneBookInfoSheet.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Platform/macOS/Views/KeptCopiesSheet.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift -->
+
+While [the announcer](../shared-helpers.md#voiceoverannouncer) waits for VoiceOver to land, the listener may close the window or leave the screen that asked.
+`SheetConfirmations` checks for that change before speaking and on each iPhone retry.
+Returning to the screen cannot revive an old confirmation.
+Failures, omissions and removals still speak.
+
+- On the iPhone, New Folder confirms in the Library or Move sheet that asked.
+  Sort confirms while the same Library screen still shows that order.
+  Book Information confirms a save while the Library or reader that opened it is still on screen.
+- Kept Copies on the Mac and Export Interface Text on the iPhone remember the visit before asking where to save.
+- Subscriptions, items left by Move, Move to Library… and Delete Download all use the delay.
+  Unsubscribe, Delete Episode, Delete Feed and the downloads section's Cancel use `afterSheetCloses` too.
+  Cancel first returns focus to the list (REV13 items 1 and 3).
+
 ## What each app adds as VoiceOver lands
 <!-- id: voiceover-arrival-by-app; keys: VoiceOverLanding, text field, keyboard, FR109, systemFocusOnArrival, KeptCopiesSheet; src: TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Platform/iOS/Views/VoiceOverFocus+iOS.swift, TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Platform/iOS/Views/PhoneChoiceSheet.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/Platform/macOS/Views/KeptCopiesSheet.swift -->
 
@@ -127,6 +143,21 @@ A second request that VoiceOver hasn't followed yet doesn't bring it back: it wa
 It is back at once with a click, Control-Tab into it again, a sheet, another window or another book, and after 1.5 seconds at the latest, by a timer that nothing cancels (`HiddenText`).
 Each window hides its own text.
 Where the keyboard was on another control, VoiceOver follows it to Play, 12 of 12, and nothing is hidden.
+
+## Back from the percent, page and time panels
+<!-- id: voiceover-back-from-panels; keys: B291, comeBack, WayBack, closePanel, jump-panel, isInside, NSCell, window toolbar; src: TextMouth/Views/Reader/ReaderView.swift, TextMouth/Views/Reader/ReaderJumpPanels.swift, TextMouth/Platform/macOS/Views/VoiceOverFocus.swift -->
+
+The three panels (`JumpFieldPanel`) are drawn in the reader's own window, so no sheet's rule gives VoiceOver back.
+As the panel's field goes, VoiceOver takes itself to the window's toolbar: 101 of 101 on GitHub's Mac.
+
+- `BookInfoBar` keeps a way back (`WayBack`) from the moment a panel is asked for: into the book's text if VoiceOver is in it, or else to the element it is on, such as the panel's button, or Play as Go to Page's key is pressed.
+- `closePanel(hasJumped:)` goes that way as the panel closes: in Formatted Text to a paragraph (`returnIntoText()`, or `focusLastOrSpokenBlock()` without a jump), elsewhere by `comeBack(from:into:in:)` or `comeBack(from:to:in:)`.
+  They ask at once, before VoiceOver leaves by itself: into Plain Text it followed in 34 of 34 after a key, and in 12 of 12 after its own press of Jump or Cancel.
+  A turn after such a press SwiftUI has taken the panel away, and VoiceOver had gone to the window's title in 24 of 24.
+  Asked after its landing on the toolbar it followed too, but had begun the window's title in 22 of 33.
+  SwiftUI answers a press with no when it is asked for its elements in the middle of it, though the button has worked: a test expects that (`pressButton(named:in:saysYes:)`).
+- VoiceOver is asked only while it is in the panel, or hasn't come to it yet: a listener who has gone on elsewhere stays there.
+- VoiceOver lands on a text field's cell, and there alone SwiftUI puts the field's identifier, so `voiceOverLanded(on:)` notes that one too.
 
 ## VoiceOver in a web page
 <!-- id: voiceover-in-web-page; keys: B287, VoiceOverPageLandings, pageTookFocus, leftInPage, wrong element, holdsListener, focusin, Skip Forward; src: TextMouth/Services/VoiceOverArrival.swift, TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouthProductionTests/VoiceOverLandingTests.swift -->

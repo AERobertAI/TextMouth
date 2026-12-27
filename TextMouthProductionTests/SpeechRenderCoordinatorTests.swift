@@ -37,6 +37,39 @@ final class SpeechRenderCoordinatorTests: XCTestCase {
         XCTAssertFalse(renders.withLock { $0.overlapDetected })
     }
 
+    /// The synthesizer reports on a thread of its own, at a lower priority
+    /// than the listener's work (FU133). A second report of the same render
+    /// ends nothing more: the next one still has its whole turn.
+    func testAReportFromAnyThreadEndsARenderOnce() {
+        let coordinator = SpeechRenderCoordinator()
+        let allEnded = expectation(description: "each render ended once")
+        allEnded.expectedFulfillmentCount = 3
+        let events = OSAllocatedUnfairLock<[String]>(initialState: [])
+
+        for name in ["first", "second", "third"] {
+            coordinator.enqueue(
+                textLength: 10,
+                shouldStart: { true },
+                start: { finish in
+                    events.withLock { $0.append("\(name) starts") }
+                    DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 0.01) {
+                        finish(true)
+                        finish(false)
+                    }
+                },
+                completion: { success in
+                    events.withLock { $0.append("\(name) ends: \(success)") }
+                    allEnded.fulfill()
+                }
+            )
+        }
+
+        wait(for: [allEnded], timeout: 5)
+        XCTAssertEqual(events.withLock { $0 }, [
+            "first starts", "first ends: true", "second starts", "second ends: true", "third starts", "third ends: true",
+        ])
+    }
+
     func testOversizedRenderIsRejectedWithoutStarting() {
         let coordinator = SpeechRenderCoordinator()
         let rejected = expectation(description: "oversized render rejected")

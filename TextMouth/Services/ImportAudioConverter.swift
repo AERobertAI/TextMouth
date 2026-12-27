@@ -138,14 +138,14 @@ enum ImportAudioConverter {
         /// The AAC bit rate written, in bits a second, or nil when the
         /// encoder chose its own.
         let bitRate: Int?
-        /// Whether the decoder refused part of the source's sound, or the .m4a
-        /// came out shorter than the source (B266), so that it lacks some of
-        /// it: the import tells the listener
+        /// Whether the decoder refused sound, the .m4a came out short
+        /// (B266), or Windows Media had a gap between frames (FU124).
+        /// The import tells the listener
         /// (`FileImportService.partlyDecodedNotice(of:)`), and the source is
         /// the only copy of that sound (B165).
         var partlyDecoded = false
-        /// Whether the .m4a keeps the place of what was refused as silence
-        /// (FU03), as it does for a whole packet. A frame that failed inside
+        /// Whether the .m4a keeps a refused packet or a timed gap in
+        /// its place as silence (FU03, FU124). A frame that failed inside
         /// a packet the decoder took is left out instead.
         var keepsSilence = false
         #if os(iOS)

@@ -31,7 +31,13 @@ package enum ErrorLogDescription {
     /// (`LogDescribing`) by its `logDescription`, anything else by its own
     /// description.
     package static func logDescription(of error: any Error) -> String {
+        englishDescription(of: error) ?? error.localizedDescription
+    }
+
+    /// The English words TextMouth knows. A caller that must keep system
+    /// messages out of the log can use the domain and code for the rest.
+    package static func englishDescription(of error: any Error) -> String? {
         if isOutOfSpace(error) { return "There isn’t enough free space on the disk." } // l10n: no (debug log)
-        return (error as? any LogDescribing)?.logDescription ?? error.localizedDescription
+        return (error as? any LogDescribing)?.logDescription
     }
 }

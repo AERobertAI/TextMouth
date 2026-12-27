@@ -1,5 +1,19 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
+
+extension AudioPitchTap {
+    /// Only the kinds of recording the tests make. Require the expected
+    /// bytes as well as the name, and refuse disguised Ogg before opening
+    /// an asset. Keep all file identification outside the asset reader.
+    static func isTestRecording(_ url: URL) -> Bool {
+        let kinds: [String: AudioContentSniffer.Kind] = [
+            "wav": .wave, "m4a": .mpeg4, "m4b": .mpeg4, "mp3": .mpegLayerIII,
+        ]
+        guard let kind = kinds[url.pathExtension.lowercased()] else { return false }
+        return AudioContentSniffer.kind(of: url) == kind && !ImportAudioConverter.isNeverDecodedInApp(url)
+    }
+}
 
 /// The pitch tap (FR81), measured without a sound: a generated tone is read
 /// through the tap's own audio mix by `AVAssetReaderAudioMixOutput`, as the
@@ -9,8 +23,8 @@ import XCTest
 /// The iPhone's unit bundle shares this file (FU49), so it names no audio
 /// framework: the tones are WAVE files written by hand (`ToneWriting`), the
 /// compressed audio is the AAC the app's own recorder writes
-/// (`RecordingEncoder`), and the read is the tests' own
-/// (`AudioPitchTap.samples(readingFileAt:sampleRate:ranges:framesRead:)`, in
+/// (`RecordingEncoder`) and the generated MP3 and M4B samples. The read
+/// is the tests' own (`AudioPitchTap.samples(readingFileAt:sampleRate:ranges:shifting:framesRead:)`, in
 /// AudioPitchTapReading.swift, the one file the iPhone's no-sound check lets
 /// name the reading names).
 @MainActor
@@ -63,6 +77,55 @@ final class AudioPitchTapTests: XCTestCase {
             XCTAssertEqual(tap.report.counts.channelCount, channels, url.lastPathComponent)
         }
     }
+
+    /// Three seconds without a break, 440 Hz for the first quarter
+    /// second, 660 in the middle and 880 in the final quarter second.
+    /// Measure the codec's own padding separately from the pitch unit's
+    /// delay at a join. The Mac queue test uses these same files (FU50).
+    func testTheEndsOfMP3AndM4BAtAPitch() async throws {
+        for sample in Self.markedRecordings {
+            let url = try copyOfFormatSample(sample)
+            let tap = try XCTUnwrap(AudioPitchTap(pitch: 1.5))
+            let raw = try await tap.samples(readingFileAt: url, sampleRate: Self.sampleRate, shifting: false)
+            let input = try XCTUnwrap(raw.first)
+            let output = try await Self.readWhole(url, through: tap)
+            let counts = await countsOnceRenderingEnds(of: tap)
+            XCTAssertEqual(counts.sampleRate, Self.sampleRate)
+            XCTAssertEqual(counts.resets, 0, "\(counts)")
+            XCTAssertFalse(counts.hasFaults, "\(counts)")
+            // With a mix set, iOS 27.2 gives an MP3 file its decoder's own delay too, 529 samples more than without.
+            XCTAssertLessThanOrEqual(abs(output.count - input.count), 529, sample)
+            XCTAssertEqual(Double(input.count) / Self.sampleRate, 3, accuracy: 0.05)
+
+            // Check each marker clear of its edges. The shifted tone at
+            // the end is deliberately measured inside the final 50 ms.
+            for (span, hertz) in [(6_615..<9_261, 440.0), (44_100..<88_200, 660.0), (130_095..<132_000, 880.0)] {
+                let original = try XCTUnwrap(input[checked: span], sample)
+                let shifted = try XCTUnwrap(output[checked: span], sample)
+                XCTAssertEqual(ToneMeasurement.toneFrequency(original, sampleRate: Self.sampleRate), hertz, accuracy: 20, sample)
+                XCTAssertEqual(ToneMeasurement.toneFrequency(shifted, sampleRate: Self.sampleRate), hertz * 1.5, accuracy: 20, sample)
+            }
+
+            // Two identical items abut at the last non-quiet sample of
+            // the first and the first non-quiet sample of the second.
+            let plain = try quietFramesAtJoin(input)
+            let pitched = try quietFramesAtJoin(output)
+            let ms = 1_000 / Self.sampleRate
+            print("FU50 offline \(sample) frames=\(input.count) plainJoinMs=\(Double(plain) * ms) pitchedJoinMs=\(Double(pitched) * ms) latencyFrames=\(counts.latencyFrames)")
+            XCTAssertLessThanOrEqual(pitched - plain, counts.latencyFrames + 441, sample)
+        }
+    }
+
+    /// A sample over one percent of full scale marks the edge of a tone.
+    /// A silent recording is an error, not a zero-length gap.
+    private func quietFramesAtJoin(_ samples: [Float]) throws -> Int {
+        let first = try XCTUnwrap(samples.firstIndex { abs($0) > 0.01 })
+        let last = try XCTUnwrap(samples.lastIndex { abs($0) > 0.01 })
+        return first + samples.count - 1 - last
+    }
+
+    /// The same mono recording in the two compressed audiobook formats.
+    static let markedRecordings = ["pitch/markers.mp3", "pitch/markers.m4b"]
 
     /// The unit shifts by the cents speech's engine shifts the same pitch by,
     /// the one mapping both share, clamped to half and twice: 1,200 cents to
@@ -251,14 +314,17 @@ final class AudioPitchTapTests: XCTestCase {
 
     /// The tests' reader opens only the kinds of file the tests write, so an
     /// Ogg file never reaches Apple's reader, whose Vorbis decoder once hung
-    /// a player (B06): each name below is refused by its extension before
-    /// anything is opened. None of the files exists, so a reader that let
-    /// one through would fail the test on the missing file, still reading
-    /// nothing.
+    /// a player (B06). An allowed extension with no matching audio bytes
+    /// also fails here, before the asset reader is created.
     func testTheReaderOpensOnlyTheKindsOfFileTheTestsWrite() async throws {
+        // Exercise the byte check alone, so even a regression cannot
+        // take a mislabeled Ogg file to Apple's reader.
+        let disguised = try makeSandboxDirectory("PitchKinds").appendingPathComponent("book.mp3")
+        try Data("OggS".utf8).write(to: disguised)
+        XCTAssertFalse(AudioPitchTap.isTestRecording(disguised))
         let tap = try XCTUnwrap(AudioPitchTap(pitch: 1))
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("AudioPitchTapTests-none")
-        for name in ["book.ogg", "book.OGA", "book.opus", "book.mp3", "book"] {
+        for name in ["book.ogg", "book.OGA", "book.opus", "book.mp3", "book.m4b", "book"] {
             do {
                 _ = try await Self.read(folder.appendingPathComponent(name), through: tap)
                 XCTFail("\(name) was read")

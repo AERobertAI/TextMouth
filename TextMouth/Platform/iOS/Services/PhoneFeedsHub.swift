@@ -55,7 +55,7 @@ final class PhoneFeedsHub {
         // The phone has one window, so the Mac's "from the window it was chosen in" is nothing: what a command says is
         // queued after VoiceOver's own speech about the change, as the Library's other announcements are.
         presenter.announce = { message, _ in PhoneAnnouncer.say(message) }
-        presenter.resultAfterClosing = { PhoneAnnouncer.sayResult($0) }
+        presenter.resultAfterClosing = { PhoneAnnouncer.sayResult($0, isCurrent: $1) }
     }
 
     // MARK: - Automatic refreshes and downloads
