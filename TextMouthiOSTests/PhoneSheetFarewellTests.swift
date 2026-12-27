@@ -17,9 +17,13 @@ final class PhoneSheetFarewellTests: XCTestCase {
         XCTAssertEqual(VoiceOverAnnouncer.speechPriority(for: .high), .default)
     }
 
+    /// A private coordinator lets the test send commands directly. No
+    /// reader in this fixture registers with the system's media controls.
+    private lazy var media = NowPlayingService(installsSystemIntegrations: false, diagnosticSink: { _ in })
+
     /// The phone bundle's stopped reader fixture (Q11). There is no
     /// file to load. The timer belongs to this reader alone.
-    private func makeReader(nowPlaying: NowPlayingService? = nil) -> ReaderViewModel {
+    private func makeReader() -> ReaderViewModel {
         let defaults = makeSandboxedPreferences("ReaderReplies")
         let timer = SleepTimerService(userDefaults: defaults, registry: SleepTimerRegistry())
         let book = Book(title: "Notices", format: .txt, filePath: "/Users/reader/Notices.txt", md5Hash: UUID().uuidString)
@@ -27,8 +31,9 @@ final class PhoneSheetFarewellTests: XCTestCase {
         library.library = Library(books: [book])
         let settings = SettingsViewModel(initializeServices: false)
         let reader = ReaderViewModel(
-            book: book, libraryViewModel: library, settingsViewModel: settings, nowPlaying: nowPlaying, sleepTimer: timer
+            book: book, libraryViewModel: library, settingsViewModel: settings, nowPlaying: media, sleepTimer: timer
         )
+        reader.silenceSpeechForTesting()
         reader.content = nil
         reader.isLoading = false
         return reader
@@ -37,8 +42,7 @@ final class PhoneSheetFarewellTests: XCTestCase {
     /// A remote Play pauses the reader behind. Let its pause end the
     /// shared fade, just as a real pause does, with no sound or system keys.
     func testRemotePlayTellsTheListenerWhenTheOtherReadersFadeEnds() {
-        let media = NowPlayingService(installsSystemIntegrations: false, diagnosticSink: { _ in })
-        let reader = makeReader(nowPlaying: media)
+        let reader = makeReader()
         let timer = reader.sleepTimerService
         defer {
             timer.stop()
@@ -56,7 +60,7 @@ final class PhoneSheetFarewellTests: XCTestCase {
         media.updateNowPlayingInfo(ownerID: first, title: "Guide", author: "", isPlaying: true)
         reader.nowPlayingService.focus()
         let posts = VoiceOverAnnouncer.collectingAnnouncements {
-            XCTAssertEqual(media.dispatchNow(.play, isSuppressed: false), .success)
+            XCTAssertEqual(self.media.dispatchNow(.play, isSuppressed: false), .success)
         }
         XCTAssertFalse(timer.isActive)
         XCTAssertEqual(posts.map(\.message), [SleepTimerHandOverWording.fadeEndedByTheMove])
