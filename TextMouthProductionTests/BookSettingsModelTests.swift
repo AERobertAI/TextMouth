@@ -256,6 +256,23 @@ final class BookSettingsModelTests: XCTestCase {
 
     // MARK: - The Details
 
+    /// A book opened for the first time has the row Last Opened over its own
+    /// reader too, whose copy of the book never hears of the opening.
+    func testTheReadersSheetHasTheLastOpening() throws {
+        let shelf = try makeShelf()
+        let reader = try openReader(on: shelf)
+        let sheet = BookSettingsModel(book: reader.book, library: shelf.library, settings: shelf.settings, reader: reader)
+        /// What the row says, or nil without the row.
+        func lastOpened() -> String? {
+            sheet.shown.layout.facts.first { $0.label == LibrarySheetWording.lastOpenedRow }?.value
+        }
+        XCTAssertNil(lastOpened(), "The book was never opened")
+        shelf.library.markBookOpened(shelf.book.id)
+        XCTAssertNil(reader.book.lastOpened, "The reader's copy hears of it now, and the sheet needn't ask the library")
+        let opened = try XCTUnwrap(shelf.row?.lastOpened)
+        XCTAssertTrue(eventually { lastOpened() == FeedWording.itemDate(opened) }, "\(sheet.shown.layout.facts)")
+    }
+
     /// What Edit Details… saved stands in the sheet's rows.
     func testTheRowsFollowAnEdit() throws {
         let shelf = try makeShelf()

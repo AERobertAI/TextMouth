@@ -158,7 +158,10 @@ final class BookSettingsModel: ObservableObject {
     private static func shown(
         _ playback: any BookPlayback, info: LibraryBookInfo, transcript: TranscriptBookInfoModel, reread: BookInfoRereadModel
     ) -> Shown {
-        let book = playback.book
+        var book = playback.book
+        // Only the library is told that a book was opened: the copy an open
+        // reader keeps still has the time before, or none.
+        book.lastOpened = playback.libraryViewModel.bookByID(book.id)?.lastOpened ?? book.lastOpened
         let liesInAPlace = !playback.playbackLayers.isEmpty
         let layout = BookSettingsLayout(
             of: book, info: info, feedTitle: playback.libraryViewModel.feedTitle(of: book),
