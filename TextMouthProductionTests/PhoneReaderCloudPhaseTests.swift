@@ -8,6 +8,30 @@ import XCTest
 final class PhoneReaderCloudPhaseTests: XCTestCase {
     private let started = Date(timeIntervalSince1970: 0)
 
+    /// Finder or Files restored the original while the reader held the saved
+    /// text. No cloud state will change when sync is off (FU90).
+    @MainActor
+    func testReturningToTheReaderNoticesAFilePutBackByHand() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".txt")
+        let book = Book(title: "Timetable", format: .txt, filePath: file.path, md5Hash: "ferry")
+        let center = NotificationCenter()
+        let reader = ReaderViewModel(
+            book: book, libraryViewModel: LibraryViewModel(initializeServices: false),
+            settingsViewModel: SettingsViewModel(initializeServices: false), notificationCenter: center
+        )
+        defer { reader.close() }
+        reader.currentCharacterOffset = 4
+        reader.missingFiles = .file
+        center.post(name: PlatformApplication.didBecomeActiveNotification, object: nil)
+        XCTAssertEqual(reader.missingFiles, .file)
+
+        try Data("The ferry leaves at noon.".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        center.post(name: PlatformApplication.didBecomeActiveNotification, object: nil)
+        XCTAssertNil(reader.savedTextNote)
+        XCTAssertEqual(reader.currentCharacterOffset, 4)
+    }
+
     private func content(_ phase: ReaderCloudPhase, provider: CloudProvider? = .iCloudDrive) -> PhoneReaderCloudPhaseContent {
         PhoneReaderCloudPhaseContent.of(phase: phase, title: "Dune", provider: provider, isPhone: true)
     }

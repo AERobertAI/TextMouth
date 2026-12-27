@@ -1440,13 +1440,21 @@ final class ReaderViewModel: ObservableObject {
         return true
     }
 
+    /// Listen for commands and for changes made while another app was active.
     private func setupNotifications() {
         let nc = notificationCenter
 
-        // TextMouth becoming active looks for an edit of an open
-        // audiobook's manifest made meanwhile outside Edit Manifest (FR18).
+        // A file restored in Finder or Files sends no cloud event with sync
+        // off. Check just that file, without downloading it or reloading the text.
         nc.publisher(for: PlatformApplication.didBecomeActiveNotification)
-            .sink { [weak self] _ in self?.lookForOutsideManifestEdit() }
+            .sink { [weak self] _ in
+                guard let self, !hasClosed else { return }
+                lookForOutsideManifestEdit()
+                if missingFiles == .file,
+                   LocalBookFiles.availability(of: book.bookFileURL, isDataless: cloudServices.isDataless) == .onThisMac {
+                    noteMissingFiles(Self.missingFiles(of: book))
+                }
+            }
             .store(in: &cancellables)
 
         // The window commands, each taken only by the reader it is for
