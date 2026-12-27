@@ -114,12 +114,13 @@ final class SyncBothFilesKeptTests: XCTestCase {
 
     /// Start Over puts the sound aside on one device. An unsent edit on
     /// the second still needs the take at its old path. A third device
-    /// with no local change takes the new empty history normally (FU108).
+    /// with no local change takes the new empty history normally. The
+    /// fourth has unsent edits from a newer TextMouth (FU108).
     func testStartingOverElsewhereKeepsTheTakeOfAnUnsentEdit() async throws {
         let file = "minutes.wav"
-        let devices = try await makeDevices(3, texts: [file: "the book"], source: file)
+        let devices = try await makeDevices(4, texts: [file: "the book"], source: file)
         let mac = try XCTUnwrap(devices.first), phone = try XCTUnwrap(devices.dropFirst().first)
-        let other = try XCTUnwrap(devices.last)
+        let other = try XCTUnwrap(devices.dropFirst(2).first), newer = try XCTUnwrap(devices.last)
         let name = UUID().uuidString + ".caf"
         let path = AudioEditPackage.takesFolder + "/" + name
         let sound = "one spoken correction"
@@ -131,9 +132,12 @@ final class SyncBothFilesKeptTests: XCTestCase {
             history.setList(list)
         }
         let first = try send(from: mac, source: file)
-        for device in [phone, other] {
+        for device in devices.dropFirst() {
             _ = try await device.fetch.update(package: device.package, to: first, takesDerivedText: true, source: file)
         }
+        // A version this app cannot decode can still refer to the take.
+        let future = #"{"version":99,"correction":"\#(path)"}"#
+        try write(future, as: AudioEditPackage.historyPath, on: newer)
         try AudioEditHistoryStore.update(package: phone.package, bookFile: file) { history in
             var list = try XCTUnwrap(history.list(for: file))
             list.record(.trimEnd(at: 3), at: Date())
@@ -144,13 +148,16 @@ final class SyncBothFilesKeptTests: XCTestCase {
             history.removeList(for: file)
         }
         let reset = try send(from: mac, source: file)
-        for device in [phone, other] {
+        for device in devices.dropFirst() {
             _ = try await device.fetch.update(package: device.package, to: reset, takesDerivedText: true, source: file)
             let kept = device.package.appendingPathComponent("audioEdits/takes-set-aside/" + name)
             XCTAssertEqual(try Data(contentsOf: kept), Data(sound.utf8))
         }
         XCTAssertFalse(FileManager.default.fileExists(atPath: other.package.appendingPathComponent(path).path))
         XCTAssertFalse(hasChange(other, since: reset))
+        XCTAssertEqual(try Data(contentsOf: newer.package.appendingPathComponent(AudioEditPackage.historyPath)), Data(future.utf8))
+        XCTAssertEqual(try Data(contentsOf: newer.package.appendingPathComponent(path)), Data(sound.utf8))
+        XCTAssertTrue(hasChange(newer, since: reset))
         XCTAssertEqual(try Data(contentsOf: phone.package.appendingPathComponent(path)), Data(sound.utf8))
         XCTAssertTrue(hasChange(phone, since: reset))
         let next = try send(from: phone, source: file)

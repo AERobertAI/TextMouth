@@ -24,6 +24,7 @@ The edit history (FR04): an edited audiobook's audioEdits/edits.json, and a reco
   Then it deletes the takes that one of its edits named and none can use any more; a take that no edit names stays.
   When it could not read the history that knew the takes in use, it first copies those takes to takes-set-aside, which nothing deletes.
   After Start Over elsewhere, sync leaves the takes of unsent edits in place (FU108).
+  If this device keeps an edit list it cannot read, it keeps every take the list might use.
   A recording's take stays recorded in its origin record, origin.json, as the Record window saved it, until the history holds more than it.
   The write that adds an edit, a marker, or a policy of the book's own, writes edits.json and strikes the take from origin.json, so exactly one record describes it.
   A history that can't be used is preserved beside itself (SavedFile.preserveUnusable, AUDIO_EDITS_FILE), and one of a later layout is left alone; neither is written over, and an editing session starts over only when asked to (startingOver).
