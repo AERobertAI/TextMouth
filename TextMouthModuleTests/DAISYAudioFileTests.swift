@@ -121,10 +121,20 @@ final class DAISYAudioFileTests: XCTestCase {
         }
     }
 
+    /// The printed page, heading and ZIP may all spell one SMIL name
+    /// differently. The same file lookup must lead them to one clock.
+    func testAPlayAndAPageCanUseDifferentSpellingsOfOneSMILName() throws {
+        for version in Self.versions {
+            let zip = try pagedArchive(version, varyingCase: true)
+            let section = try XCTUnwrap(DAISYAudioConverter.pageSections(in: zip).first)
+            XCTAssertTrue(section.pages.contains { $0.label == "84" && $0.startTime == 5.5 })
+        }
+    }
+
     /// A DAISY book as the publisher sends it, with stand-in tracks.
-    private func pagedArchive(_ version: DAISYVersion) throws -> URL {
+    private func pagedArchive(_ version: DAISYVersion, varyingCase: Bool = false) throws -> URL {
         let targets = [
-            ("normal", "Page 84", "one%20part.smil#t84"),
+            ("normal", "Page 84", varyingCase ? "ONE%20PART.smil#t84" : "one%20part.smil#t84"),
             ("normal", "86", "one%20part.smil#missing"),
             ("front", "iv", "one%20part.smil#opening"),
             ("special", "Plate A", "one%20part.smil#silent"),
@@ -178,6 +188,7 @@ final class DAISYAudioFileTests: XCTestCase {
             </navMap><pageList>\(entries.joined())</pageList></ncx>
             """
         }
+        if varyingCase { files["One Part.SMIL"] = files.removeValue(forKey: "one part.smil") }
         let zip = try makeTemporaryZip(prefix: "DAISYPages", entries: files.mapValues { Data($0.utf8) })
         addTeardownBlock { try? FileManager.default.removeItem(at: zip) }
         return zip

@@ -349,16 +349,35 @@ package struct DAISYPlaybackSequence {
     /// Printed labels by the first phrase heard on each page. A page must
     /// name a real SMIL element, with no heading's fallback to clip zero.
     /// Do not open files just for a page. Only clips the book plays count.
-    mutating func markPages(_ pages: [NCCPage], in navigationFile: String) -> [Int: [String]] {
+    mutating func markPages(
+        _ pages: [NCCPage], in navigationFile: String, archive: ArchiveFileProvider?
+    ) -> [Int: [String]] {
         guard !pages.isEmpty else { return [:] }
+        // The archive reader accepts a different case or an older filename
+        // spelling. Map each ZIP member to its first use in playback once.
+        var playedNames: [String: String] = [:]
+        if let archive {
+            for (path, first) in firstClipOfFile {
+                guard let member = archive.memberPath(for: path) else { continue }
+                if let earlier = playedNames[member], firstClipOfFile[earlier, default: .max] <= first { continue }
+                playedNames[member] = path
+            }
+        }
+        /// An exact match takes precedence, even in a ZIP containing
+        /// two distinct SMIL files whose names differ only in case.
+        func playedPath(_ requested: String) -> String? {
+            if firstClipOfFile[requested] != nil { return requested }
+            guard let member = archive?.memberPath(for: requested) else { return nil }
+            return playedNames[member]
+        }
         // Only a page pointing to an explicit zero-to-zero marker can
         // turn it into silence. A zero end elsewhere still plays to the
         // end of its track, as in a book with no page list.
         var targets: [(start: Int, label: String)] = []
         for (index, page) in pages.prefix(MarkdownPageMarker.maximumPagesPerBook).enumerated() {
             let href = page.href.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard let path = try? DAISYPackageInventory.packagePath(of: href, in: navigationFile),
-                  let first = firstClipOfFile[path], let parsed = parsedFiles[path],
+            guard let requested = try? DAISYPackageInventory.packagePath(of: href, in: navigationFile),
+                  let path = playedPath(requested), let first = firstClipOfFile[path], let parsed = parsedFiles[path],
                   let position = parsed.clipPosition(forFragment: ParserUtilities.splitFragment(href).fragment)
             else { continue }
             let start = first + position
@@ -666,7 +685,7 @@ package enum DAISYAudioConverter {
         }
 
         var sequence = DAISYPlaybackSequence(playing: playbackOrder, parsedFiles: parsedFiles)
-        let labels = sequence.markPages(pages, in: navigationFile)
+        let labels = sequence.markPages(pages, in: navigationFile, archive: provider as? ArchiveFileProvider)
         // A new paged import can omit an explicit 0-to-0 marker. An
         // earlier import played it to the file's end. Keep that recording
         // intact on a rereading, with the label on the next real phrase.
