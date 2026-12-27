@@ -22,6 +22,22 @@ final class TextCacheFingerprintTests: XCTestCase {
         XCTAssertEqual(stamp.modificationTimeNanoseconds, 1_790_000_000_123_456_789)
     }
 
+    /// Two equal stamps on whole seconds hide a save of the same length.
+    /// Both editors must read the bytes even on an otherwise precise disk.
+    func testAWrittenSecondDoesNotRuleOutAnEdit() throws {
+        let file = try scratchFile("save.txt", contents: "first")
+        let second: Int64 = 1_790_000_000_000_000_000
+        try setModificationTime(of: file, nanoseconds: second)
+        let saved = try XCTUnwrap(FileFingerprint(of: file, hasher: .md5))
+        try Data("other".utf8).write(to: file, options: .atomic)
+        try setModificationTime(of: file, nanoseconds: second)
+        let current = try XCTUnwrap(FileStamp(of: file))
+
+        XCTAssertEqual(saved.comparison(with: current), .same)
+        XCTAssertFalse(saved.rulesOutEdit(with: current, at: file))
+        XCTAssertTrue(BookTextEditSessions.hasChanged(saved, at: file, access: .live))
+    }
+
     /// Nothing at the path, or a folder, has no stamp: only a regular file
     /// holds bytes to fingerprint.
     func testMissingFileAndFolderHaveNoStamp() throws {

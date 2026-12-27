@@ -822,7 +822,7 @@ final class BookManifestEditSessions: Sendable {
         // The manifest is stamped before it is read, so a save while it is
         // read differs from this stamp next time.
         guard let stamp = FileStamp(of: location.url) else { return (.missing, nil) }
-        if baseline.comparison(with: stamp) == .same {
+        if baseline.rulesOutEdit(with: stamp, at: location.url) {
             return (.unchanged, nil)
         }
         guard let bytes = try? Data(contentsOf: location.url) else { return (.missing, nil) }

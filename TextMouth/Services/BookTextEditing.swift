@@ -5,6 +5,18 @@ import TextMouthParsers
 
 // MARK: - What an Edit Is Checked Against (FR05)
 
+extension FileFingerprint {
+    /// Edit Text and Edit Manifest can skip the bytes only on an exact
+    /// match with a precise clock (FU06). APFS keeps nanoseconds, but an
+    /// editor can still set a whole-second date. For that, coarser volumes
+    /// and unknown file systems, two saves may have the very same stamp.
+    func rulesOutEdit(with current: FileStamp, at url: URL) -> Bool {
+        guard current == stamp, !current.modificationTimeNanoseconds.isMultiple(of: 1_000_000_000) else { return false }
+        let volume = try? url.resourceValues(forKeys: [.volumeTypeNameKey])
+        return volume?.volumeTypeName?.lowercased() == "apfs"
+    }
+}
+
 /// What a book's files held when TextMouth last took its text as current:
 /// when Edit Text began, or when it last took an edit. A later content.md
 /// with other bytes, beside a source still holding these, is an edit the
@@ -995,8 +1007,8 @@ final class BookTextEditSessions: Sendable {
     /// the book's text when content.md changed while its source did not.
     ///
     /// - content.md, or its package, only in the cloud is left alone, and so
-    ///   is a content.md whose size and date are unchanged, or that was
-    ///   rewritten with the same bytes (which gives a new baseline).
+    ///   is a content.md whose precise stamp rules out an edit, or that
+    ///   holds the same bytes (which gives a new baseline).
     /// - An edit is refused beside a changed source, when content.md is not
     ///   UTF-8 or no longer holds a chapter with anything in it, and when it
     ///   cannot be read or committed; the book keeps its earlier index. A
@@ -1048,7 +1060,7 @@ final class BookTextEditSessions: Sendable {
         // content.md is stamped before it is read, so a save while it is
         // read differs from this stamp next time.
         guard let cacheStamp = FileStamp(of: cacheURL) else { return (.missing, nil) }
-        if baseline.cache.comparison(with: cacheStamp) == .same {
+        if baseline.cache.rulesOutEdit(with: cacheStamp, at: cacheURL) {
             return (.unchanged, nil)
         }
         let bytes: Data
@@ -1327,15 +1339,11 @@ final class BookTextEditSessions: Sendable {
         guard let recorded else {
             return .unchanged(isInCloud ? nil : FileFingerprint(of: url, hasher: access.hasher))
         }
-        switch recorded.comparison(with: FileStamp(of: url), isDataless: isInCloud) {
-        case .same, .dataless, .unexamined:
-            return .unchanged(recorded)
-        case .resized:
-            return .changed
-        case .redated(let stamp):
-            guard let digest = try? access.hasher.digestOfFile(url) else { return .unchanged(recorded) }
-            return digest == recorded.digest ? .unchanged(FileFingerprint(stamp: stamp, digest: digest)) : .changed
-        }
+        guard !isInCloud, let stamp = FileStamp(of: url) else { return .unchanged(recorded) }
+        guard stamp.byteCount == recorded.byteCount else { return .changed }
+        guard !recorded.rulesOutEdit(with: stamp, at: url),
+              let digest = try? access.hasher.digestOfFile(url) else { return .unchanged(recorded) }
+        return digest == recorded.digest ? .unchanged(FileFingerprint(stamp: stamp, digest: digest)) : .changed
     }
 
     /// Whether the source at `url` holds other bytes than `recorded` says it

@@ -56,6 +56,7 @@ Changing the label renames the page, and a line of the same form on a line of it
 <!-- id: book-text-when-you-save; keys: Text updated, reader refresh, cursor kept, episode transcript, word counts; src: TextMouth/Services/BookTextEditing.swift, TextMouth/ViewModels/ReaderViewModel+EditedText.swift, TextMouth/Models/BookTextEditWording.swift -->
 
 When you save, TextMouth takes the change within a moment, or when you switch back to it.
+It can tell two saves apart even if your disk gives them the same second and you changed just one letter.
 The book's chapters, headings, and word counts follow it, and an open reader shows the new text with its cursor at the same words, as near as it can find them, speaking on from there if it was speaking.
 VoiceOver says "Text updated" once TextMouth is in front.
 For an episode in its feed, the first edit of a session also says where the transcript stays (see [Transcribing an audiobook](transcribing.md)).
