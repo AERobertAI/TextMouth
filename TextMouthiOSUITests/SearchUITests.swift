@@ -78,6 +78,7 @@ final class SearchUITests: TextMouthUITestCase {
         // One form feed gives this text two pages and just one match.
         let words = "Departure times are posted here.\u{000C}The Cheshire service calls at noon."
         let path = try writeFileToSend(named: "Departures.txt", data: Data(words.utf8))
+        holdFirstBookMenu = true
         let app = try launchIntoTheReader(sendingBookAt: path, environment: Self.withAnimations)
         _ = try openReaderSheet("Search in Book", titled: "Search in Book", waitingFor: "Back to Book", in: app)
         try type(Self.word, intoFieldLabeled: Self.searchFieldLabel, in: app)
@@ -181,6 +182,7 @@ final class SearchUITests: TextMouthUITestCase {
     /// text now holds the word, the sheet is gone, the control that opened
     /// the sheet is back, and nothing plays.
     func testAResultTakesTheReaderToItsPlace() throws {
+        holdFirstBookMenu = true
         let app = try openSearchSheet(typing: Self.word, environment: Self.withAnimations)
         let elements = try waitForResults(in: app)
         let results = elements.drop { $0.label != "Search results" }.dropFirst()

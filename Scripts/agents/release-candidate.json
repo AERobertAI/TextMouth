@@ -1,0 +1,9 @@
+{"list_jobs": 5,
+ "list": [
+    {"name": "candidate-mac", "kind": "mac-tests", "minutes": 240, "request": {"candidate": "mac"}},
+    {"name": "candidate-units", "kind": "iphone-tests", "minutes": 240, "request": {"candidate": "unit"}},
+    {"name": "candidate-ui-1", "kind": "iphone-tests", "minutes": 75, "request": {"candidate": "interface"}, "slice": [1, 4]},
+    {"name": "candidate-ui-2", "kind": "iphone-tests", "minutes": 75, "request": {"candidate": "interface"}, "slice": [2, 4]},
+    {"name": "candidate-ui-3", "kind": "iphone-tests", "minutes": 75, "request": {"candidate": "interface"}, "slice": [3, 4]},
+    {"name": "candidate-ui-4", "kind": "iphone-tests", "minutes": 75, "request": {"candidate": "interface"}, "slice": [4, 4]}
+ ]}

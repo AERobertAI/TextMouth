@@ -16,7 +16,7 @@ way, for a Mac or an iPhone app, and adds what only the iPhone app has:
 
 Usage (Python 3 standard library only; run from anywhere):
     python3 -I -B Scripts/ios/app-size.py measure APP [--ipa] [--ipa-out FILE] [--link-map FILE] [--top N] [--json]
-    python3 -I -B Scripts/ios/app-size.py build [--derived-data DIR] [--limit-minutes N] [--json]
+    python3 -I -B Scripts/ios/app-size.py build [--profile auto|light|full] [--derived-data DIR] [--limit-minutes N] [--json]
     python3 -I -B Scripts/ios/app-size.py --selftest
 
 `build` runs an unsigned Release build of the target TextMouthiOS for the iphoneos SDK (the arm64 device) into
@@ -577,10 +577,10 @@ def build_command(derived_data, profile=size_settings.AUTO):
             "CODE_SIGNING_ALLOWED=NO", "LD_GENERATE_MAP_FILE=YES"]
 
 
-def run_build(derived_data, limit_minutes):
+def run_build(derived_data, limit_minutes, profile):
     """Runs the device build from the repository's root, with xcodebuild's output on this one's, and returns its exit
     status (124 when it outlived `limit_minutes` and was stopped)."""
-    process = subprocess.Popen(build_command(derived_data), cwd=ROOT)
+    process = subprocess.Popen(build_command(derived_data, profile), cwd=ROOT)
     try:
         return process.wait(timeout=limit_minutes * 60)
     except subprocess.TimeoutExpired:
@@ -619,6 +619,8 @@ def main(argv=None):
     measure.add_argument("--summary", action="store_true", help="print the lines a run's ios-summary.txt carries")
     measure.add_argument("--check", action="store_true", help="exit 3 when the app is over the strict limit")
     build = sub.add_parser("build", help="build the iPhone app for a device, then measure it")
+    build.add_argument("--profile", choices=size_settings.PROFILES, default=size_settings.AUTO,
+                       help="size settings to build with (default: full on GitHub Actions, light elsewhere)")
     build.add_argument("--derived-data", default=str(DEFAULT_DERIVED_DATA),
                        help="the build's derived data folder (default: build/ios-size-DerivedData of the repository)")
     build.add_argument("--limit-minutes", type=int, default=DEFAULT_BUILD_LIMIT_MINUTES)
@@ -630,10 +632,10 @@ def main(argv=None):
     if args.selftest:
         return selftest()
     if args.command == "build":
-        profile = size_settings.resolved()
+        profile = size_settings.resolved(args.profile)
         started = time.monotonic()
         args.derived_data = absolute_derived_data(args.derived_data)
-        status = run_build(args.derived_data, args.limit_minutes)
+        status = run_build(args.derived_data, args.limit_minutes, profile)
         if status != 0:
             print(f"iPhone app size: the device build failed (exit status {status}).", file=sys.stderr)
             return 1
@@ -911,7 +913,7 @@ def selftest():
     # main() hands the build that absolute folder: a build that fails at once stands in for the real one, and records it.
     given = []
     real_run_build = globals()["run_build"]
-    globals()["run_build"] = lambda derived_data, limit_minutes: (given.append(derived_data), 1)[1]
+    globals()["run_build"] = lambda derived_data, limit_minutes, profile: (given.append(derived_data), 1)[1]
     try:
         with contextlib.redirect_stderr(io.StringIO()):
             main(["build", "--derived-data", "build/x"])

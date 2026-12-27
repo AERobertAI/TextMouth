@@ -81,7 +81,7 @@ final class FFmpegHelperHostileFileTests: XCTestCase {
         copies.append(("a kilobyte zeroed", zeroed))
         let start = bytes.count / 3
         let stretch = Array(bytes.dropFirst(start).prefix(4_096))
-        copies.append(("4 KB repeated", Array(bytes.prefix(start)) + stretch + stretch + Array(bytes.dropFirst(start))))
+        copies.append(("4 KB repeated", joinedBytes(Array(bytes.prefix(start)), stretch, stretch, Array(bytes.dropFirst(start)))))
         return copies
     }
 
@@ -248,10 +248,10 @@ final class FFmpegHelperHostileFileTests: XCTestCase {
     /// The helper's signal guard (FU-FFMPEG2): a write through a null pointer,
     /// an abort, a stack overflow, and a double free each end the helper with
     /// 70 as the guard's own `_exit`, not by the signal (which would leave a
-    /// crash report on the Mac), and with nothing written. The Debug helper's
+    /// crash report on the Mac), and with nothing written. The test helper's
     /// `signalcheck` mode crashes on purpose, so this runs on GitHub only (the
     /// class skips elsewhere), fenced to the Mac, where the helper is a
-    /// program; a Release helper has no such mode and answers 1.
+    /// program; the shipped helper has no such mode and answers 1.
     #if os(macOS)
     func testEachFatalSignalEndsTheHelperWithItsOwnStatus() async throws {
         let helper = try bundledFFmpegHelper()

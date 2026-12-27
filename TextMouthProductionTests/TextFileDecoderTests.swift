@@ -24,8 +24,10 @@ final class TextFileDecoderTests: XCTestCase {
 
     /// "Café “quoted” – 1€" in Windows-1252: é is 0xE9, the curly quotation
     /// marks 0x93 and 0x94, the en dash 0x96, and the euro sign 0x80.
-    private static let windows1252Bytes: [UInt8] = Array("Caf".utf8) + [0xE9, 0x20, 0x93]
-        + Array("quoted".utf8) + [0x94, 0x20, 0x96, 0x20, 0x31, 0x80]
+    private static let windows1252Bytes: [UInt8] = joinedBytes(
+        Array("Caf".utf8), [0xE9, 0x20, 0x93],
+        Array("quoted".utf8), [0x94, 0x20, 0x96, 0x20, 0x31, 0x80]
+    )
     private static let windows1252Text = "Café “quoted” – 1€"
 
     /// UTF-8 text holding one stray byte, 0xE9 ("é" in Windows-1252, which

@@ -32,7 +32,7 @@
  * held descriptor through its own callbacks); a random seed (av_get_random_seed) is still
  * given, measured; and the processor's features, which FFmpeg reads from sysctl, the sandbox
  * refuses, so they are asked first (tmff_session_prepare), as measured: asked after, FFmpeg
- * found fewer. A Debug build also has a third mode, TMFF_MODE_CONFINEMENT, that proves what is
+ * found fewer. The test helper has a third mode, TMFF_MODE_CONFINEMENT, that proves what is
  * refused and what is kept (confinement_report below).
  *
  * It must never end in a crash report, which on the Mac puts a dialog on the user's screen: every
@@ -51,15 +51,16 @@
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
-#ifdef DEBUG
+
+#include "include/TextMouthFFmpegProtocol.h"
+#include "include/TextMouthFFmpegSession.h"
+
+#ifdef TMFF_TEST_MODES
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <stdlib.h>
 #include <sys/socket.h>
 #endif
-
-#include "include/TextMouthFFmpegProtocol.h"
-#include "include/TextMouthFFmpegSession.h"
 
 /* The stack the signal handler runs on, so that even a stack overflow ends in _exit. */
 static char alternate_stack[64 * 1024];
@@ -145,7 +146,7 @@ static int confine_process(void) {
     return result == 0 ? 0 : -1;
 }
 
-#ifdef DEBUG
+#ifdef TMFF_TEST_MODES
 /* Writes "<name>=<answer>\n" to standard output; 0, or -1 when the write fails. */
 static int write_answer(const char *name, const char *answer) {
     char line[64];
@@ -153,7 +154,7 @@ static int write_answer(const char *name, const char *answer) {
     return length > 0 ? write_all((const unsigned char *)line, (size_t)length) : -1;
 }
 
-/* The Debug-only proof of the confinement, run after confine_process (TMFF_MODE_CONFINEMENT):
+/* The test of the confinement, run after confine_process (TMFF_MODE_CONFINEMENT):
    writes whether the descriptor opened before it still reads, whether the hosts file is refused
    (EPERM, which only the sandbox gives: a missing file or a closed door would not), and whether
    a network connection is refused (a socket can still be made, but connecting to the loopback
@@ -195,7 +196,7 @@ static int confinement_report(int descriptor, int prepared_features) {
 }
 #endif
 
-#ifdef DEBUG
+#ifdef TMFF_TEST_MODES
 /* Recurses without end, each call holding a kilobyte the compiler must keep, until the stack is
    gone. Its result is used by the caller so the recursion is never taken out. The compiler's
    warning that it never ends is the point of the function, and is silenced for it alone, as the
@@ -209,7 +210,7 @@ static unsigned recurse_until_the_stack_ends(unsigned depth) {
 }
 #pragma clang diagnostic pop
 
-/* The Debug-only proof of the signal guard (TMFF_MODE_SIGNALCHECK): crashes the way `kind` names.
+/* The test of the signal guard (TMFF_MODE_SIGNALCHECK): crashes the way `kind` names.
    With the guard installed it never returns, since the process ends with TMFF_EXIT_CRASHED; it
    returns TMFF_EXIT_USAGE for a kind it does not know, and TMFF_EXIT_DONE when the crash did not
    end the process, which is a guard (or a test) that does not work. The pointers are volatile so
@@ -241,7 +242,7 @@ int main(int argc, char **argv) {
     }
     tmff_session_mode mode;
     int prepared_features;
-#ifdef DEBUG
+#ifdef TMFF_TEST_MODES
     int only_confinement = 0;
     int only_formcheck = 0;
     int only_signalcheck = 0;
@@ -250,7 +251,7 @@ int main(int argc, char **argv) {
         mode = TMFF_SESSION_PROBE;
     } else if (strcmp(argv[1], TMFF_MODE_DECODE) == 0) {
         mode = TMFF_SESSION_DECODE;
-#ifdef DEBUG
+#ifdef TMFF_TEST_MODES
     } else if (strcmp(argv[1], TMFF_MODE_CONFINEMENT) == 0) {
         mode = TMFF_SESSION_PROBE;
         only_confinement = 1;
@@ -264,7 +265,7 @@ int main(int argc, char **argv) {
     } else {
         return TMFF_EXIT_USAGE;
     }
-#ifdef DEBUG
+#ifdef TMFF_TEST_MODES
     if (only_signalcheck) {
         /* No file: the helper only crashes as it is told to, under the guard installed above. */
         return signal_check(argv[2]);
@@ -290,7 +291,7 @@ int main(int argc, char **argv) {
         close(descriptor);
         return TMFF_EXIT_NOT_CONFINED;
     }
-#ifdef DEBUG
+#ifdef TMFF_TEST_MODES
     if (only_confinement) {
         const int answer = confinement_report(descriptor, prepared_features);
         close(descriptor);

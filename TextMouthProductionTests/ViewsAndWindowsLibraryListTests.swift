@@ -99,12 +99,6 @@ final class ViewsAndWindowsLibraryListTests: XCTestCase {
 
     // MARK: - Drawing Again
 
-    /// How long the Library list's own opening work is given. It was the 1.2 seconds after which the list asked
-    /// VoiceOver to move to its first element; since B104 that element's arrival begins a turn after it appears
-    /// (`InitialVoiceOverFocusModifier` on the element `LibraryFocusTarget.preferred` picks: here the time summary,
-    /// as no book is the one last opened), so the wait is longer than it needs to be.
-    private static let listOwnDelay: TimeInterval = 1.2
-
     /// A change to one book in a 134-book folder in manual order draws the
     /// list once, redraws the changed book's row alone, and leaves every
     /// other row as it was; a publish that changes nothing redraws no row.
@@ -131,7 +125,7 @@ final class ViewsAndWindowsLibraryListTests: XCTestCase {
         defer { takeDown(hosted.window) }
         let watched = ["LibraryView.list", "LibraryBookListRow"]
         // The list's own opening work can draw it again whatever else happens: let it end first.
-        settleUntilQuiet(hosted.hostingView, watching: watched, longerThan: Self.listOwnDelay)
+        settleUntilQuiet(hosted.hostingView, watching: watched, longerThan: ViewsAndWindowsFixtures.listOwnDelay)
 
         var offset = 1_000
         func changeTheBook() {
@@ -147,7 +141,7 @@ final class ViewsAndWindowsLibraryListTests: XCTestCase {
         let publishes = 10
         // Counted one change at a time, the same publishes and flushes, so a failure says which change drew more.
         let eachChange = (0..<publishes).map { _ in
-            bodyRuns(of: watched, in: hosted.hostingView, publishing: 1, warmUps: 0) { _ in changeTheBook() }
+            bodyRuns(of: watched, in: hosted.hostingView, publishing: 1) { _ in changeTheBook() }
         }
         let listDraws = eachChange.map { $0["LibraryView.list", default: 0] }
         let rowDraws = eachChange.map { $0["LibraryBookListRow", default: 0] }
@@ -160,7 +154,7 @@ final class ViewsAndWindowsLibraryListTests: XCTestCase {
 
         // A publish that changes nothing draws the list, and no row once the rows compare by ==.
         publishUntilNoneDraws(of: ["LibraryBookListRow"], in: hosted.hostingView) { model.objectWillChange.send() }
-        let republish = bodyRuns(of: watched, in: hosted.hostingView, publishing: publishes, warmUps: 0) { _ in
+        let republish = bodyRuns(of: watched, in: hosted.hostingView, publishing: publishes) { _ in
             model.objectWillChange.send()
         }
         XCTAssertEqual(republish["LibraryBookListRow"], 0, "A publish that changed nothing redrew rows")
@@ -200,7 +194,7 @@ final class ViewsAndWindowsLibraryListTests: XCTestCase {
         )
         defer { takeDown(hosted.window) }
         let drawn = ["LibraryView.list", "LibraryBookListRow", "BookRow", "MenuItemKeys"]
-        settleUntilQuiet(hosted.hostingView, watching: drawn, longerThan: Self.listOwnDelay)
+        settleUntilQuiet(hosted.hostingView, watching: drawn, longerThan: ViewsAndWindowsFixtures.listOwnDelay)
         XCTAssertGreaterThan(ViewBodyCounter.count(of: "BookRow"), rowsBefore, "No row was drawn, so none could be drawn again")
 
         var changes = 0
@@ -215,7 +209,7 @@ final class ViewsAndWindowsLibraryListTests: XCTestCase {
         }
         publishUntilNoneDraws(of: drawn, in: hosted.hostingView) { changeTheShortcut() }
         let namedBefore = ViewBodyCounter.count(of: "OfferedVoiceOverActions")
-        let runs = bodyRuns(of: drawn, in: hosted.hostingView, publishing: 10, warmUps: 0) { _ in changeTheShortcut() }
+        let runs = bodyRuns(of: drawn, in: hosted.hostingView, publishing: 10) { _ in changeTheShortcut() }
         XCTAssertEqual(runs, Dictionary(uniqueKeysWithValues: drawn.map { ($0, 0) }), "A changed shortcut drew the list again")
         // Counted before anything reads the list: macOS 27.2 makes every row for a client that goes through them all, as the
         // looks below do, and each row made then names its actions anew.

@@ -91,6 +91,8 @@ class SizeSettingsTests(unittest.TestCase):
             with on_github(github):
                 printed = subprocess.run([str(script), "--dry-run", "--no-slot"], capture_output=True, text=True,
                                          check=True).stdout
+                status, testable, error = run(["--testable"])
+                self.assertEqual((status, error), (0, ""))
                 expected = size_settings.settings(without=size_settings.LEFT_OUT_FOR_TESTS)
                 whole = size_settings.settings()
             command = shlex.split(printed)
@@ -99,8 +101,16 @@ class SizeSettingsTests(unittest.TestCase):
                 self.assertIn(setting, command, github)
             self.assertNotIn("internalize", printed, github)
             self.assertIn("internalize", " ".join(whole), "or this test says nothing")
+            # A candidate and the golden tests must use the same testable Release settings.
+            flags = testable.splitlines()
+            self.assertEqual(flags[:2], ["-configuration", "Release"])
+            self.assertEqual(command[command.index("-configuration"):][:len(flags)], flags)
+            for flag in [*expected, "SWIFT_OPTIMIZATION_LEVEL=-Osize", "ENABLE_TESTABILITY=YES", "LD_EXPORT_SYMBOLS=YES",
+                         "DEAD_CODE_STRIPPING=NO", "DEPLOYMENT_POSTPROCESSING=NO", "STRIP_INSTALLED_PRODUCT=NO",
+                         "CLANG_COVERAGE_MAPPING=NO"]:
+                self.assertIn(flag, flags)
 
-    def test_every_other_build_with_the_settings_builds_an_app_and_no_test(self):
+    def test_the_packaging_commands_build_the_app_without_a_test_bundle(self):
         # The iPhone's two builds and the Makefile's rule pass every setting of the profile, -internalize-at-link too.
         app_size = load("app_size", SCRIPTS / "ios" / "app-size.py")
         install = load("install_on_device", SCRIPTS / "ios" / "install-on-device.py")
@@ -238,7 +248,7 @@ class SizeSettingsTests(unittest.TestCase):
                 self.assertEqual("SWIFT_LTO=YES" in command, github)
 
     def test_app_size_build_names_the_profile_on_every_size_line(self):
-        # TL90: `app-size.py build` names the profile the build actually used (light on a Mac, full on GitHub).
+        """TL90. The three headlines must describe the flags Xcode got, even with the default overridden."""
         app_size = load("app_size", SCRIPTS / "ios" / "app-size.py")
         import tempfile
         from pathlib import Path
@@ -247,12 +257,22 @@ class SizeSettingsTests(unittest.TestCase):
             products = derived / "Build" / "Products" / app_size.PRODUCTS_FOLDER
             products.mkdir(parents=True)
             app_size.make_sample_bundle(products)
-            for github, expected_profile in ((False, LIGHT), (True, FULL)):
-                with on_github(github), mock.patch.object(app_size, "run_build", return_value=0):
+            for github, arguments, expected_profile in (
+                (False, [], LIGHT), (True, [], FULL),
+                (False, ["--profile", FULL], FULL), (True, ["--profile", LIGHT], LIGHT),
+            ):
+                with on_github(github), mock.patch.object(app_size.subprocess, "Popen") as build:
+                    build.return_value.wait.return_value = 0
                     out = io.StringIO()
                     with contextlib.redirect_stdout(out):
-                        status = app_size.main(["build", "--derived-data", str(derived), "--summary"])
+                        status = app_size.main(["build", "--derived-data", str(derived), "--summary", *arguments])
                     self.assertEqual(status, 0, expected_profile)
+                    build.assert_called_once()
+                    # Compare the real launch arguments with the profile's settings independently of build_command.
+                    command, = build.call_args.args
+                    for setting in size_settings.settings(profile=expected_profile):
+                        self.assertIn(setting, command)
+                    self.assertEqual("SWIFT_LTO=YES" in command, expected_profile == FULL)
                     headlines = [line for line in out.getvalue().splitlines() if line.startswith(app_size.SUMMARY_PREFIX)]
                     self.assertEqual(len(headlines), 3, headlines)
                     self.assertTrue(headlines[0].startswith(f"Size: iPhone app ({expected_profile} build): "), headlines[0])

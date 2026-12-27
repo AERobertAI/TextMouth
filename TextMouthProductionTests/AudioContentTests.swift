@@ -32,7 +32,7 @@ final class AudioContentTests: XCTestCase {
     /// synchsafe bytes (seven bits each).
     private func id3Tag(size: Int) -> [UInt8] {
         let synchsafe = (0..<4).map { UInt8((size >> (7 * (3 - $0))) & 0x7F) }
-        return Array("ID3".utf8) + [3, 0, 0] + synchsafe + [UInt8](repeating: 0, count: size)
+        return joinedBytes(Array("ID3".utf8), [3, 0, 0], synchsafe, [UInt8](repeating: 0, count: size))
     }
 
     /// An MPEG 1 audio frame of `layerBits` (3 is layer I, 2 is II, 1 is

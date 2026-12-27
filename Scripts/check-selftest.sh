@@ -97,7 +97,10 @@ readonly SWIFT_RECORDER="$WORK/swift-recorder" # a swift that records, for the M
 readonly SIGNING_STUBS="$WORK/signing-stubs"   # security and codesign, for the signing cases
 readonly IOS_SIZE_STUB="$WORK/app-size-stub.py" # stands in for Scripts/ios/app-size.py in each sandbox
 readonly IOS_SIZE_RUN="python3 -I -B Scripts/ios/app-size.py build --summary --check" # how the gate runs it
-readonly IOS_SIZE_RECORD="app-size build --summary --check"                           # what the stub records
+readonly MAC_BUILD="make build SIGN_APP=: SIZE_PROFILE="
+readonly MAC_BUILD_RECORD="${MAC_BUILD}light"
+readonly IOS_BUILD="app-size build --summary --check --profile "
+readonly IOS_SIZE_RECORD="${IOS_BUILD}light"
 # The size of the app the make stub packages unless a case says otherwise:
 # within any limit, and a number whose report shows its rounding and digit
 # groups.
@@ -251,6 +254,10 @@ case $target in
     sleep "${STUB_RESOLVE_SECONDS:-0}"
     if [ -n "${STUB_RESOLVE_WRITES:-}" ]; then cp "$STUB_RESOLVE_WRITES" "$STUB_RESOLVED"; fi ;;
   build)
+    # In a comparison the two profiles can have different sizes.
+    case "$*" in
+      *SIZE_PROFILE=full*) STUB_APP_BYTES=${STUB_FULL_APP_BYTES:-${STUB_APP_BYTES:-}} ;;
+    esac
     if [ -n "${STUB_BUILD_LOG:-}" ]; then
       mkdir -p build
       with_root "$STUB_BUILD_LOG" > build/xcodebuild-Release.log
@@ -404,9 +411,13 @@ if form != "none":
     if apple:
         with open(folder + "/" + apple, "wb") as out:
             out.write(b"bplist0012345678")
-if os.environ.get("STUB_IOS_SIZE_OUTPUT"):
-    with open(os.environ["STUB_IOS_SIZE_OUTPUT"]) as output:
-        sys.stdout.write(output.read())
+profile = sys.argv[sys.argv.index("--profile") + 1] if "--profile" in sys.argv else "light"
+fixture = os.environ.get("STUB_IOS_SIZE_OUTPUT")
+if profile == "full":
+    fixture = os.environ.get("STUB_FULL_IOS_SIZE_OUTPUT", fixture)
+if fixture:
+    with open(fixture) as output:
+        sys.stdout.write(output.read().replace("(light build)", f"({profile} build)"))
 sys.exit(int(os.environ.get("STUB_IOS_SIZE_STATUS", "0")))
 STUB
 
@@ -621,7 +632,7 @@ run_gate() {
     shift
   fi
   output=$(cd "$sandbox" && env \
-      -u TEXTMOUTH_CHECK_SIMULATE_FAILURE -u TEXTMOUTH_CHECK_SIMULATE_RESOLVED -u GITHUB_ACTIONS \
+      -u TEXTMOUTH_CHECK_SIMULATE_FAILURE -u TEXTMOUTH_CHECK_SIMULATE_RESOLVED -u GITHUB_ACTIONS -u SIZE_PROFILE \
       PATH="$STUBS:$PATH" STUB_LOG="$stub_log" STUB_RESOLVED="$RESOLVED" \
       STUB_BUILD_LOG="$FIXTURES/build-clean.log" STUB_TEST_OUTPUT="$FIXTURES/tests-pass.log" \
       STUB_APP_BYTES="$DEFAULT_APP_BYTES" STUB_IOS_SIZE_OUTPUT="$FIXTURES/ios-size-ok.txt" \
@@ -931,7 +942,7 @@ refusal_cases() {
   begin_case "--help prints the usage text and runs nothing"
   run_gate -- --help
   expect_status 0
-  expect_report "Usage: Scripts/check.sh [--dry-run] [--help]"
+  expect_report "Usage: Scripts/check.sh [--dry-run] [--without-tests] [--compare-sizes] [--help]"
   expect_commands
   end_case
 
@@ -959,6 +970,77 @@ refusal_cases() {
   end_case
 }
 
+# profile_cases: the sizes must be of the builds named in the report (TL90).
+profile_cases() {
+  begin_case "a help flag in place of a profile never starts the full comparison build"
+  run_gate SIZE_PROFILE=--help -- --compare-sizes --dry-run
+  expect_status 2
+  expect_report "could not resolve SIZE_PROFILE"
+  refute_report "would run: make build"
+  end_case
+
+  begin_case "an explicit profile reaches both Release builds and both size lines"
+  copy_makefile
+  run_gate --via-make -- SIZE_PROFILE=full CHECK_ARGS=--without-tests
+  expect_status 0
+  expect_commands "make generate" "make resolve-packages" "${MAC_BUILD}full" "${IOS_BUILD}full"
+  expect_report "build/TextMouth.app (full build) is $DEFAULT_APP_TEXT"
+  expect_report "iPhone app (full build): $DEFAULT_APP_TEXT"
+  refute_report "(light build)"
+  end_case
+
+  begin_case "the iPhone size of a different profile is refused"
+  printf 'Size: iPhone app (full build): %s in 41 files.\n' "$DEFAULT_APP_TEXT" > "$sandbox/wrong-profile.txt"
+  run_gate STUB_IOS_SIZE_OUTPUT="$sandbox/wrong-profile.txt" -- --without-tests
+  expect_status 1
+  expect_report "no size lines for the iPhone app (light build)"
+  end_case
+
+  begin_case "a dry comparison names both profiles and reports no measurements"
+  run_gate -- --dry-run --compare-sizes
+  expect_status 0
+  expect_report "would run: ${MAC_BUILD}full"
+  expect_report "would run: $MAC_BUILD_RECORD"
+  expect_report "would run: $IOS_SIZE_RUN --profile full"
+  expect_report "would run: $IOS_SIZE_RUN --profile light"
+  refute_report "app sizes:"
+  expect_commands
+  end_case
+
+  begin_case "the two sizes are compared on the same sources with one suite and the requested build left in place"
+  run_gate STUB_FULL_APP_BYTES=11000000 STUB_FULL_IOS_SIZE_OUTPUT="$FIXTURES/ios-size-warn.txt" -- --compare-sizes
+  expect_status 0
+  expect_commands "make generate" "make resolve-packages" "${MAC_BUILD}full" "${IOS_BUILD}full" \
+    "$MAC_BUILD_RECORD" "$IOS_SIZE_RECORD" "make test TEST_DERIVED_DATA=build/DerivedData PERFORMANCE_STRICT=1 BUNDLES_BESIDE=1"
+  expect_report "WARNING: the iPhone app (full build) is more than the $APP_SIZE_WARNING_MB MB limit"
+  expect_report "Mac app sizes: light $DEFAULT_APP_TEXT, full 11.0 MB (11,000,000 bytes)"
+  expect_report "iPhone app sizes: light $DEFAULT_APP_TEXT, full 35.0 MB (35,000,000 bytes)"
+  end_case
+
+  begin_case "the other profile has the same strict size limit"
+  run_gate STUB_FULL_APP_BYTES=$(( APP_SIZE_LIMIT_BYTES + 1 )) -- --compare-sizes
+  expect_status 1
+  expect_commands "make generate" "make resolve-packages" "${MAC_BUILD}full"
+  expect_report "(full build) is $APP_SIZE_LIMIT_MB.0 MB ($APP_SIZE_LIMIT_MB,000,001 bytes), more than the $APP_SIZE_LIMIT_MB MB strict limit"
+  end_case
+
+  begin_case "on GitHub the comparison leaves the full Mac build and the iPhone still has its own job"
+  run_gate GITHUB_ACTIONS=true -- --compare-sizes --without-tests
+  expect_status 0
+  expect_commands "make generate" "make resolve-packages" "$MAC_BUILD_RECORD" "${MAC_BUILD}full"
+  expect_report "Mac app sizes: full $DEFAULT_APP_TEXT, light $DEFAULT_APP_TEXT"
+  refute_report "iPhone app sizes:"
+  end_case
+
+  begin_case "make ios-size takes the selected profile into the device build"
+  copy_makefile
+  output=$(cd "$sandbox" && "$REAL_MAKE" -n ios-size SIZE_PROFILE=full 2>&1)
+  status=$?
+  expect_status 0
+  expect_report 'app-size.py build --profile "full"'
+  end_case
+}
+
 # real_run_cases: the gate's own command handling, against the stubs.
 real_run_cases() {
   # The gate takes no build slot (TL62). This run names every wrapper it could
@@ -971,7 +1053,7 @@ real_run_cases() {
   run_gate --via-make TEXTMOUTH_BUILD_SLOT="$SLOT_STUB" \
     CLAUDE_CODE_SESSION_ID="$SESSION" TEXTMOUTH_CLAUDE_TMP_ROOT="$CLAUDE_TMP"
   expect_status 0
-  expect_commands "make generate" "make l10n-check" "make resolve-packages" "make build SIGN_APP=:" \
+  expect_commands "make generate" "make l10n-check" "make resolve-packages" "$MAC_BUILD_RECORD" \
     "$IOS_SIZE_RECORD" "make test TEST_DERIVED_DATA=build/DerivedData PERFORMANCE_STRICT=1 BUNDLES_BESIDE=1"
   expect_report "build slot: none, so builds run directly"
   expect_report "running: make build SIGN_APP=:"
@@ -990,7 +1072,7 @@ real_run_cases() {
   begin_case "a run with --without-tests resolves and builds, checks both sizes, and never runs the suite"
   run_gate -- --without-tests
   expect_status 0
-  expect_commands "make generate" "make l10n-check" "make resolve-packages" "make build SIGN_APP=:" "$IOS_SIZE_RECORD"
+  expect_commands "make generate" "make l10n-check" "make resolve-packages" "$MAC_BUILD_RECORD" "$IOS_SIZE_RECORD"
   expect_report "iPhone app (light build): 12.3 MB (12,345,678 bytes) in 41 files, within the $APP_SIZE_WARNING_MB MB limit."
   expect_report "step 3 of 3: build the Release app"
   expect_report "no Swift warnings in build/xcodebuild-Release.log"
@@ -1004,14 +1086,14 @@ real_run_cases() {
   begin_case "the release gate (--without-tests) fails an iPhone app over the strict limit"
   run_gate STUB_IOS_SIZE_OUTPUT="$FIXTURES/ios-size-over.txt" STUB_IOS_SIZE_STATUS=3 -- --without-tests
   expect_status 1
-  expect_commands "make generate" "make l10n-check" "make resolve-packages" "make build SIGN_APP=:" "$IOS_SIZE_RECORD"
+  expect_commands "make generate" "make l10n-check" "make resolve-packages" "$MAC_BUILD_RECORD" "$IOS_SIZE_RECORD"
   expect_verdict "check: FAILED: step 3 of 3 (build the Release app): the iPhone app (light build) is more than the $APP_SIZE_LIMIT_MB MB strict limit"
   end_case
 
   begin_case "on a GitHub runner the iPhone app is neither built nor measured, and the Mac app is labeled full build"
   run_gate GITHUB_ACTIONS=true -- --without-tests
   expect_status 0
-  expect_commands "make generate" "make l10n-check" "make resolve-packages" "make build SIGN_APP=:"
+  expect_commands "make generate" "make l10n-check" "make resolve-packages" "${MAC_BUILD}full"
   expect_report "build/TextMouth.app (full build) is $DEFAULT_APP_TEXT, within the $APP_SIZE_WARNING_MB MB limit"
   expect_report "the iPhone app is not built or measured on a GitHub runner (GITHUB_ACTIONS=true)"
   refute_report "iPhone app ("
@@ -1022,7 +1104,7 @@ real_run_cases() {
   begin_case "GITHUB_ACTIONS set to anything but true does not skip the iPhone app"
   run_gate GITHUB_ACTIONS=false -- --without-tests
   expect_status 0
-  expect_commands "make generate" "make l10n-check" "make resolve-packages" "make build SIGN_APP=:" "$IOS_SIZE_RECORD"
+  expect_commands "make generate" "make l10n-check" "make resolve-packages" "$MAC_BUILD_RECORD" "$IOS_SIZE_RECORD"
   end_case
 
   begin_case "a Release app that names no folder of this Mac passes, and says so"
@@ -1035,7 +1117,7 @@ real_run_cases() {
   begin_case "a Release app that holds the checkout's folder fails the gate before the tests, naming the file"
   run_gate STUB_APP_TEXT="built in @ROOT@/TextMouth"
   expect_status 1
-  expect_commands "make generate" "make l10n-check" "make resolve-packages" "make build SIGN_APP=:"
+  expect_commands "make generate" "make l10n-check" "make resolve-packages" "$MAC_BUILD_RECORD"
   expect_report "| Contents/Resources/planted.txt"
   refute_report "holds no folder of this Mac"
   expect_verdict "check: FAILED: step 3 of 4 (build the Release app): build/TextMouth.app holds a folder of this Mac (its home folder, the checkout, or \$TMPDIR)"
@@ -1052,13 +1134,13 @@ real_run_cases() {
   run_gate
   expect_status 0
   expect_report "the iPhone app holds 1 .lproj folders, each with an InfoPlist.strings, and no table of Apple's"
-  expect_commands "make generate" "make l10n-check" "make resolve-packages" "make build SIGN_APP=:" "$IOS_SIZE_RECORD" "make test TEST_DERIVED_DATA=build/DerivedData PERFORMANCE_STRICT=1 BUNDLES_BESIDE=1"
+  expect_commands "make generate" "make l10n-check" "make resolve-packages" "$MAC_BUILD_RECORD" "$IOS_SIZE_RECORD" "make test TEST_DERIVED_DATA=build/DerivedData PERFORMANCE_STRICT=1 BUNDLES_BESIDE=1"
   end_case
 
   begin_case "a Mac app that still ships a Localizable.strings fails the gate before the iPhone app is built, naming the file"
   run_gate STUB_LPROJ=apple-strings
   expect_status 1
-  expect_commands "make generate" "make l10n-check" "make resolve-packages" "make build SIGN_APP=:"
+  expect_commands "make generate" "make l10n-check" "make resolve-packages" "$MAC_BUILD_RECORD"
   expect_report "APPLE TABLE: Contents/Resources/es.lproj/Localizable.strings"
   expect_verdict "check: FAILED: step 3 of 4 (build the Release app): build/TextMouth.app ships a table of Apple's (the apps read Strings.pack; the build must not compile the String Catalog)"
   end_case
@@ -1307,7 +1389,7 @@ real_run_cases() {
   begin_case "a Release app one byte over the strict limit fails the gate before the tests"
   run_gate STUB_APP_BYTES=$(( APP_SIZE_LIMIT_BYTES + 1 ))
   expect_status 1
-  expect_commands "make generate" "make l10n-check" "make resolve-packages" "make build SIGN_APP=:"
+  expect_commands "make generate" "make l10n-check" "make resolve-packages" "$MAC_BUILD_RECORD"
   expect_report "no Swift warnings in build/xcodebuild-Release.log"
   expect_report "the limits are APP_SIZE_WARNING_MB and APP_SIZE_LIMIT_MB in Scripts/check.sh; find what grew before raising them"
   refute_report "build/TextMouth.app (light build) is $APP_SIZE_LIMIT_MB.0 MB ($APP_SIZE_LIMIT_MB,000,001 bytes), within the"
@@ -1326,7 +1408,7 @@ real_run_cases() {
   begin_case "an iPhone app over the strict limit fails the gate before the tests"
   run_gate STUB_IOS_SIZE_OUTPUT="$FIXTURES/ios-size-over.txt" STUB_IOS_SIZE_STATUS=3
   expect_status 1
-  expect_commands "make generate" "make l10n-check" "make resolve-packages" "make build SIGN_APP=:" "$IOS_SIZE_RECORD"
+  expect_commands "make generate" "make l10n-check" "make resolve-packages" "$MAC_BUILD_RECORD" "$IOS_SIZE_RECORD"
   expect_report "iPhone app (light build): 41.0 MB (41,000,000 bytes) in 41 files, over the strict $APP_SIZE_LIMIT_MB MB limit."
   expect_report "the biggest files and libraries are in build/check/ios-size.log"
   refute_report "Executed"
@@ -1336,7 +1418,7 @@ real_run_cases() {
   begin_case "a failed iPhone device build fails the gate before the tests, naming the log"
   run_gate STUB_IOS_SIZE_OUTPUT= STUB_IOS_SIZE_STATUS=1
   expect_status 1
-  expect_commands "make generate" "make l10n-check" "make resolve-packages" "make build SIGN_APP=:" "$IOS_SIZE_RECORD"
+  expect_commands "make generate" "make l10n-check" "make resolve-packages" "$MAC_BUILD_RECORD" "$IOS_SIZE_RECORD"
   expect_report "failed with exit status 1"
   expect_report "full log: build/check/ios-size.log"
   expect_report "The iPhone device build (Scripts/ios/app-size.py) failed, not the Mac's build."
@@ -1360,14 +1442,14 @@ real_run_cases() {
   run_gate STUB_IOS_SIZE_OUTPUT=
   expect_status 1
   expect_report "build/check/ios-size.log has no size lines"
-  expect_verdict "check: FAILED: step 3 of 4 (build the Release app): build/check/ios-size.log has no size lines, so the iPhone app's size is unknown"
+  expect_verdict "check: FAILED: step 3 of 4 (build the Release app): build/check/ios-size.log has no size lines for the iPhone app (light build), so the iPhone app's size is unknown"
   end_case
 
   begin_case "a Release build that packages no app fails the gate, never measuring an earlier build's"
   plant_earlier_builds
   run_gate STUB_APP_BYTES=
   expect_status 1
-  expect_commands "make generate" "make l10n-check" "make resolve-packages" "make build SIGN_APP=:"
+  expect_commands "make generate" "make l10n-check" "make resolve-packages" "$MAC_BUILD_RECORD"
   refute_report " MB ("
   expect_verdict "check: FAILED: step 3 of 4 (build the Release app): build/TextMouth.app is missing, so the app's size is unknown"
   end_case
@@ -1375,7 +1457,7 @@ real_run_cases() {
   begin_case "a Swift warning in the Release build fails the gate before the tests, naming the first five"
   run_gate STUB_BUILD_LOG="$FIXTURES/build-warnings.log"
   expect_status 1
-  expect_commands "make generate" "make l10n-check" "make resolve-packages" "make build SIGN_APP=:"
+  expect_commands "make generate" "make l10n-check" "make resolve-packages" "$MAC_BUILD_RECORD"
   # Six, not seven: the warning reported again for x86_64 counts once.
   expect_report "6 Swift warnings in build/xcodebuild-Release.log; the first 5:"
   expect_report "| TextMouth/Services/Ledger.swift:12:9: warning: capture of 'entry' with non-Sendable type"
@@ -1418,7 +1500,7 @@ real_run_cases() {
   printf '%s/TextMouth/Old.swift:1:1: warning: left by an earlier build\n' "$sandbox" > "$sandbox/build/xcodebuild-Release.log"
   run_gate STUB_BUILD_LOG=
   expect_status 1
-  expect_commands "make generate" "make l10n-check" "make resolve-packages" "make build SIGN_APP=:"
+  expect_commands "make generate" "make l10n-check" "make resolve-packages" "$MAC_BUILD_RECORD"
   refute_report "left by an earlier build"
   expect_verdict "check: FAILED: step 3 of 4 (build the Release app): build/xcodebuild-Release.log is missing, so the build's Swift warnings are unknown"
   end_case
@@ -1428,7 +1510,7 @@ real_run_cases() {
   printf 'import sys\nsys.exit(1)\n' > "$sandbox/Scripts/agents/swift_warnings.py"
   run_gate
   expect_status 1
-  expect_commands "make generate" "make l10n-check" "make resolve-packages" "make build SIGN_APP=:"
+  expect_commands "make generate" "make l10n-check" "make resolve-packages" "$MAC_BUILD_RECORD"
   refute_report "no Swift warnings in build/xcodebuild-Release.log"
   expect_verdict "check: FAILED: step 3 of 4 (build the Release app): Scripts/agents/swift_warnings.py could not read build/xcodebuild-Release.log, so the build's Swift warnings are unknown"
   end_case
@@ -1460,7 +1542,7 @@ real_run_cases() {
   run_gate
   expect_status 0
   # The make stub would have recorded finding an earlier build.
-  expect_commands "make generate" "make l10n-check" "make resolve-packages" "make build SIGN_APP=:" "$IOS_SIZE_RECORD" \
+  expect_commands "make generate" "make l10n-check" "make resolve-packages" "$MAC_BUILD_RECORD" "$IOS_SIZE_RECORD" \
     "make test TEST_DERIVED_DATA=build/DerivedData PERFORMANCE_STRICT=1 BUNDLES_BESIDE=1"
   expect_report "removed the compiled code of earlier builds, so every source compiles: build/DerivedData/Build and TextMouthTests/.build"
   expect_absent build/DerivedData/Build
@@ -1503,7 +1585,7 @@ real_run_cases() {
   begin_case "a compile error fails the gate before the tests run"
   run_gate STUB_FAIL_TARGET=build
   expect_status 1
-  expect_commands "make generate" "make l10n-check" "make resolve-packages" "make build SIGN_APP=:"
+  expect_commands "make generate" "make l10n-check" "make resolve-packages" "$MAC_BUILD_RECORD"
   expect_report "error: simulated failure of make build"
   expect_report "make: *** [build] Error 65"
   expect_verdict "check: FAILED: step 3 of 4 (build the Release app)"
@@ -1529,7 +1611,7 @@ real_run_cases() {
   begin_case "a pin changed during the build fails the final check"
   run_gate STUB_BUILD_WRITES="$FIXTURES/revision-drift.resolved"
   expect_status 1
-  expect_commands "make generate" "make l10n-check" "make resolve-packages" "make build SIGN_APP=:" "$IOS_SIZE_RECORD" \
+  expect_commands "make generate" "make l10n-check" "make resolve-packages" "$MAC_BUILD_RECORD" "$IOS_SIZE_RECORD" \
     "make test TEST_DERIVED_DATA=build/DerivedData PERFORMANCE_STRICT=1 BUNDLES_BESIDE=1"
   expect_report "revision 000000000000"
   expect_verdict "check: FAILED: Package.resolved changed during the build or tests"
@@ -1566,7 +1648,7 @@ real_run_cases() {
 # (TL93), and still fails the gate, once and before the hosted suite.
 catalog_check_cases() {
   begin_case "the String Catalog's check runs beside the Release build, and the gate waits for it before the iPhone build"
-  run_gate STUB_CATALOG_UNTIL="make build SIGN_APP=:"
+  run_gate STUB_CATALOG_UNTIL="$MAC_BUILD_RECORD"
   expect_status 0
   grep -q -x -F "make l10n-check" "$stub_log" || problem "the String Catalog's check never ran"
   # It ended only after it saw the build begin: a gate that ran it first would have waited all 100 times.
@@ -1581,9 +1663,9 @@ catalog_check_cases() {
   end_case
 
   begin_case "a String Catalog check that fails during the Release build fails the gate before the iPhone build, naming its own step"
-  run_gate STUB_CATALOG_UNTIL="make build SIGN_APP=:" STUB_CATALOG_STATUS=2
+  run_gate STUB_CATALOG_UNTIL="$MAC_BUILD_RECORD" STUB_CATALOG_STATUS=2
   expect_status 1
-  expect_commands "make generate" "make resolve-packages" "make build SIGN_APP=:"
+  expect_commands "make generate" "make resolve-packages" "$MAC_BUILD_RECORD"
   expect_report "failed with exit status 2"
   expect_report "full log: build/check/l10n.log"
   refute_report "the String Catalog's check passed"
@@ -2068,7 +2150,7 @@ signing_identity_cases() {
 main() {
   local group
   if (( $# == 0 )); then
-    set -- dry_run_cases refusal_cases real_run_cases catalog_check_cases makefile_cases install_cases signing_identity_cases
+    set -- dry_run_cases refusal_cases profile_cases real_run_cases catalog_check_cases makefile_cases install_cases signing_identity_cases
   fi
   for group in "$@"; do
     if [[ $group != *_cases ]] || ! declare -F "$group" > /dev/null; then

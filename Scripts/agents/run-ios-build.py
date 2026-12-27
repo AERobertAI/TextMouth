@@ -44,6 +44,7 @@ the same time limit: on a runner from an empty derived-data folder, elsewhere wi
 summary's "Retried:" line says so and why.
 
 Usage: python3 -I -B Scripts/agents/run-ios-build.py [--out DIR] [--derived-data DIR] [--limit-minutes N]
+The shared list passes --release-units for the full testable Release configuration on GitHub only.
 Run it from the repository root. Python 3 standard library only.
 """
 import argparse
@@ -65,6 +66,9 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import merge_ios_shards  # noqa: E402  (the path above must be set first)
 import runner_module_cache  # noqa: E402
+import runner_settings  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import size_settings  # noqa: E402
 
 # The repository's root, where the build runs.
 ROOT = Path(__file__).resolve().parents[2]
@@ -151,14 +155,16 @@ def host_architecture(machine=None):
     return {"arm64": "arm64", "aarch64": "arm64", "x86_64": "x86_64", "amd64": "x86_64"}.get(machine.lower())
 
 
-def build_command(derived_data, architecture=None):
+def build_command(derived_data, architecture=None, *, release=False):
     """The argv of the build: build-for-testing of the TextMouthiOS scheme into `derived_data`, unsigned, for one
     architecture (this machine's, see host_architecture, unless `architecture` is given)."""
     architecture = architecture or host_architecture()
     only = [f"ARCHS={architecture}"] if architecture else []
+    # The candidate's unit tests exercise the full profile. Interface tests need the Debug launch hooks.
+    settings = size_settings.testable(size_settings.FULL) if release else []
     return ["xcodebuild", "build-for-testing", "-project", "TextMouth.xcodeproj", "-scheme", SCHEME,
             "-destination", DESTINATION, "-derivedDataPath", str(derived_data),
-            "CODE_SIGNING_ALLOWED=NO", "COMPILER_INDEX_STORE_ENABLE=NO", *only]
+            "CODE_SIGNING_ALLOWED=NO", "COMPILER_INDEX_STORE_ENABLE=NO", *only, *settings]
 
 
 def relative(path, root):
@@ -483,8 +489,12 @@ def main(argv):
     # The workflow splits the two builds over jobs: the iPhone jobs pass --no-size, the size job --size-only.
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--no-size", action="store_true", help="build for the Simulator only, even when the request asks for the size")
+    modes.add_argument("--release-units", action="store_true", help="build for the candidate's unit tests in Release on GitHub")
     modes.add_argument("--size-only", action="store_true", help="build for a device only, and write ios-size-summary.txt")
     args = parser.parse_args(argv)
+    if args.release_units and not runner_settings.on_github_runner(os.environ):
+        print("run-ios-build: a Release candidate runs only on GitHub Actions", file=sys.stderr)
+        return 2
     out = (ROOT / args.out).resolve()
     # Only the device subfolder can be cleared by a size-only job.
     folder = Path(args.derived_data) / DEVICE_FOLDER if args.size_only else args.derived_data
@@ -499,7 +509,7 @@ def main(argv):
         return run_size_only(out, args, derived)
     # Empties the restored module caches when they were made on another toolchain, and stamps this one.
     runner_module_cache.prepare(derived, ROOT)
-    command = build_command(derived)
+    command = build_command(derived, release=args.release_units)
     print("command:", " ".join(command), flush=True)
     started = time.monotonic()
     log = out / "ios.log"
@@ -525,7 +535,7 @@ def main(argv):
                 retried = retry_note(first_seconds / 60, failure, started_over)
     simulator_seconds = time.monotonic() - started
     write_results(out, parse_errors(log_text), log_text, status, timed_out, simulator_seconds, args.limit_minutes, retried)
-    if size_requested(ROOT / args.request) and not args.no_size:
+    if not args.no_size and not args.release_units and size_requested(ROOT / args.request):
         # The request asked for the app's size: a second build, for a device. Its lines go at the end of the summary.
         limit = args.size_limit_minutes
         if limit is None:

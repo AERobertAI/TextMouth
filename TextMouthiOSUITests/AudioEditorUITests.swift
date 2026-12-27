@@ -113,6 +113,7 @@ final class AudioEditorUITests: TextMouthUITestCase {
     /// Library, where the reader's screen is gone and nothing plays. Nothing here plays: Play is never pressed.
     func testEditAudioInTheReadersBookActionsOpensTheEditor() throws {
         let book = try writeSilentWAV(named: "\(Self.audiobookTitle).wav", seconds: 6)
+        holdFirstBookMenu = true
         let app = try launchIntoTheReader(sendingBookAt: book)
 
         let command = app.buttons["Edit Audio…"]

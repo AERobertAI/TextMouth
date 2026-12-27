@@ -22,7 +22,7 @@ final class AIFFMarkerReaderTests: XCTestCase {
         /// A chunk: its four letters, its size (`size` when a test says a
         /// wrong one), `body`, and the byte of padding an odd body takes.
         static func chunk(_ type: String, _ body: [UInt8], size: UInt32? = nil) -> [UInt8] {
-            Array(type.utf8) + big(size ?? UInt32(body.count)) + body + (body.count % 2 == 0 ? [] : [0])
+            joinedBytes(Array(type.utf8), big(size ?? UInt32(body.count)), body, (body.count % 2 == 0 ? [] : [0]))
         }
 
         /// The ten bytes of an 80-bit extended number holding the whole
@@ -37,7 +37,7 @@ final class AIFFMarkerReaderTests: XCTestCase {
         /// compression type AIFF-C adds when `compressed`.
         static func common(rate: UInt64 = 8_000, frames: UInt32 = 16_000, compressed: Bool = false) -> [UInt8] {
             // The channels, the sample frames, the sample size, and the rate; then AIFF-C's type and its name.
-            let body = big(UInt16(1)) + big(frames) + big(UInt16(16)) + extended(rate)
+            let body = joinedBytes(big(UInt16(1)), big(frames), big(UInt16(16)), extended(rate))
             return chunk("COMM", body + (compressed ? Array("NONE".utf8) + [0, 0] : []))
         }
 
@@ -50,7 +50,7 @@ final class AIFFMarkerReaderTests: XCTestCase {
         /// One marker's bytes: its ID, its place, and its name as a Pascal
         /// string padded to an even count of bytes.
         static func marker(id: UInt16, frame: UInt32, name: [UInt8]) -> [UInt8] {
-            big(id) + big(frame) + [UInt8(name.count)] + name + (name.count % 2 == 0 ? [0] : [])
+            joinedBytes(big(id), big(frame), [UInt8(name.count)], name, (name.count % 2 == 0 ? [0] : []))
         }
 
         /// A `MARK` chunk of `markers` (a name and a place), the first with
@@ -99,7 +99,7 @@ final class AIFFMarkerReaderTests: XCTestCase {
         let size = OwnAudioTagReader.maximumTagBytes
         // ID3v2.3 counts the body in four seven-bit bytes. TIT2 holds Latin-1.
         var tag = Array("ID3".utf8) + [3, 0, 0] + [21, 14, 7, 0].map { UInt8((size >> $0) & 127) }
-        let frame = Array("TIT2".utf8) + AIFF.big(UInt32(6)) + [0, 0, 0] + Array("Title".utf8)
+        let frame = joinedBytes(Array("TIT2".utf8), AIFF.big(UInt32(6)), [0, 0, 0], Array("Title".utf8))
         tag += frame + [UInt8](repeating: 0, count: max(0, size - frame.count))
         let file = AIFF.file(type: "AIFC", AIFF.common(compressed: true), AIFF.chunk("NAME", Array("Old".utf8)),
                              AIFF.chunk("ID3 ", tag), AIFF.marks(three))
@@ -163,7 +163,7 @@ final class AIFFMarkerReaderTests: XCTestCase {
 
         /// A file whose COMM chunk holds these ten bytes as its rate.
         func file(rate: [UInt8]) -> [UInt8] {
-            AIFF.file(AIFF.chunk("COMM", AIFF.big(UInt16(1)) + AIFF.big(UInt32(100)) + AIFF.big(UInt16(16)) + rate), AIFF.marks(three))
+            AIFF.file(AIFF.chunk("COMM", joinedBytes(AIFF.big(UInt16(1)), AIFF.big(UInt32(100)), AIFF.big(UInt16(16)), rate)), AIFF.marks(three))
         }
         let refused: [String: [UInt8]] = [
             "zero": [UInt8](repeating: 0, count: 10), "infinity": [0x7F, 0xFF, 0x80, 0, 0, 0, 0, 0, 0, 0],
@@ -208,7 +208,7 @@ final class AIFFMarkerReaderTests: XCTestCase {
             ("a count of three, and one marker", AIFF.big(UInt16(3)) + one),
             ("a count past what the chunk could hold", AIFF.big(UInt16(60_000)) + one),
             ("a marker cut inside its place", AIFF.big(UInt16(1)) + Array(one.prefix(4))),
-            ("a name longer than the chunk", AIFF.big(UInt16(1)) + AIFF.big(UInt16(1)) + AIFF.big(UInt32(5)) + [200, 0x41, 0x42]),
+            ("a name longer than the chunk", joinedBytes(AIFF.big(UInt16(1)), AIFF.big(UInt16(1)), AIFF.big(UInt32(5)), [200, 0x41, 0x42])),
         ]
         for (name, body) in cases {
             XCTAssertNil(AIFFMarkerReader.read(at: try write(AIFF.file(AIFF.common(), AIFF.chunk("MARK", body)))), name)

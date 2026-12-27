@@ -85,6 +85,7 @@ A hosted view's own work while a test waits.
 Redraw counts.
 
 - Owner: ViewBodyCounter, which each view the hosted tests measure calls on the first line of its body, SearchResultRow among them, so a test tells that the search list draws every row.
-  Debug builds, which the tests run, count each view's body evaluations by name; Release builds compile the calls to nothing.
+  Debug builds and the Mac candidate count each view's body evaluations by name.
+  The shipping build compiles the calls to nothing.
 - SwiftUI learns how to compare a view's type from the first comparison in the process, and until then draws every child of a parent that draws again.
   So a test publishes, uncounted, until three publishes in a row draw what they should (`publishUntilSteady`, `publishUntilNoneDraws`), and counts after that.

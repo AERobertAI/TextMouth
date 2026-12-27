@@ -250,8 +250,10 @@ final class IWorkBytesTests: XCTestCase {
             .message(2, [.int(1, 2001), .int(3, UInt64(first.count))]),
             .message(2, [.int(1, 2001), .int(3, UInt64(second.count))]),
         ])
-        let bytes = IWorkFixture.varint(UInt64(info.count)) + info + first + second
-            + IWorkFixture.archives([IWorkFixture.storage(8, "the next")])
+        let bytes = joinedBytes(
+            IWorkFixture.varint(UInt64(info.count)), info, first, second,
+            IWorkFixture.archives([IWorkFixture.storage(8, "the next")])
+        )
         var store = IWorkObjectStore()
         try store.add(iwa: IWorkFixture.chunk(IWorkFixture.snappyLiterals(bytes)))
         XCTAssertEqual(store.object(7)?.message.string(3), "the object")

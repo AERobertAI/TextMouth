@@ -142,6 +142,8 @@ Recording and editing audio on the iPhone (FR53, see [Recording and the audio ed
 
 `LanguagePickerUITests` starts Settings at Interface Language in an opted-in Debug sandbox.
 It reads each language change in one accessibility snapshot and checks Arabic direction at Back and Times.
+The five seconds for a switch start at the choice tap, after any scrolling, and cover the sheet closing and the new title, row and value appearing together.
+The test prints the elapsed time even when its first look finds the new words.
 `scrollToTheRun(from:through:in:)` scrolls a list until the rows from `first` through `last` are on the screen together, so that one snapshot (`elementsInOrder`) holds each row between them.
 A list makes its rows lazily, and one swipe that stops as soon as `first` can be touched can leave the rows under it unmade, since where a swipe's momentum ends moves with anything above that changes height.
 - It swipes up (`swipeThroughTheList`) until `first` exists and is hittable or the list ends, then drags a quarter of the screen at a time, at most ten times, from 70% of the height to 45% with a short press before it, so the list isn't flung on, until `last` can be touched too.

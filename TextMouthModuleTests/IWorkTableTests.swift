@@ -46,7 +46,7 @@ final class IWorkTableTests: XCTestCase {
     private func oldCell(version: UInt8, type: UInt8, flags: UInt32, _ fields: [UInt8]) -> [UInt8] {
         let head: [UInt8] = version >= 4 ? [version, type, 0, 0] : [version, 0, type, 0]
         // Version 1 has an 8-byte header; later ones four more bytes.
-        return head + IWorkFixture.littleEndian(UInt64(flags), count: 4) + (version > 1 ? [0, 0, 0, 0] : []) + fields
+        return joinedBytes(head, IWorkFixture.littleEndian(UInt64(flags), count: 4), (version > 1 ? [0, 0, 0, 0] : []), fields)
     }
 
     /// `value` as the four bytes of a key, and as the eight of a double.

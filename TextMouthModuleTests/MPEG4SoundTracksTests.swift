@@ -263,7 +263,7 @@ final class MPEG4SoundTracksTests: XCTestCase {
         for type in ["pnot", "uuid", "junk", "udta", "free", "skip", "wide", "mdat", "PICT", "\0\0\0\0"] {
             XCTAssertEqual(names(File.box(type, [1, 2, 3, 4]) + movie), [["opus"]], type)
         }
-        let long = File.words(1) + Array("mdat".utf8) + File.words(0, 24) + [UInt8](repeating: 7, count: 8)
+        let long = joinedBytes(File.words(1), Array("mdat".utf8), File.words(0, 24), [UInt8](repeating: 7, count: 8))
         XCTAssertEqual(names(File.fileType() + long + movie), [["opus"]])
         XCTAssertEqual(names(movie), [["opus"]], "a file may start with its header")
         let content = Array(movie.dropFirst(8))
@@ -293,11 +293,11 @@ final class MPEG4SoundTracksTests: XCTestCase {
         let movie = File.movie([aac])
         let files: [(String, [UInt8])] = [
             ("nothing", []), ("three bytes", [0, 0, 0]), ("text", Array("The harbour wall, chapter one.".utf8)),
-            ("WAVE", Array("RIFF".utf8) + [36, 0, 0, 0] + Array("WAVEfmt ".utf8) + [UInt8](repeating: 0, count: 64)),
+            ("WAVE", ToneWriting.waveSignature),
             ("a type box", File.fileType()), ("zeros", [UInt8](repeating: 0, count: 64)),
             ("a size of 4", File.fileType() + File.box("free", size: 4) + movie),
             ("a size of 7", File.fileType() + File.box("free", size: 7) + movie),
-            ("a 64-bit size of 8", File.fileType() + File.words(1) + Array("free".utf8) + File.words(0, 8) + movie),
+            ("a 64-bit size of 8", joinedBytes(File.fileType(), File.words(1), Array("free".utf8), File.words(0, 8), movie)),
             ("a box past the end", File.fileType() + File.box("mdat", size: 0x7FFF_FFFF) + movie),
         ]
         for (name, bytes) in files {
