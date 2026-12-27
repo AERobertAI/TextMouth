@@ -628,6 +628,12 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         case "tc" where !readingFlatTable:
             // Table cell
             startTableCell()
+        case "gridBefore":
+            // The columns before the row's first cell
+            passColumns(attributes["w:val"], besides: 0)
+        case "gridSpan":
+            // The columns the cell is wide, one of which it has already
+            passColumns(attributes["w:val"], besides: 1)
         case "drawing", "pict", "object":
             // A picture, chart, or shape, described in its own attributes. One
             // in a run nobody reads is not read, and describes nothing.
@@ -1490,6 +1496,10 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         var table = DocumentTable()
         var row: DocumentTable.Row?
         var cell: DocumentTable.Cell?
+        /// The columns of the table's grid that the row's cells begin in, and
+        /// the one that the next cell begins in.
+        var starts: [Int] = []
+        var nextColumn = 0
         /// The table's style (`w:tblStyle`), empty when it names none.
         var style = ""
         /// How many tables past `maximumNestedTables` are open inside this one.
@@ -1514,6 +1524,15 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         guard !tables.isEmpty else { return }
         endTableRow()
         tables[tables.count - 1].row = []
+        tables[tables.count - 1].starts = []
+        tables[tables.count - 1].nextColumn = 0
+    }
+
+    /// Passes over `count` columns of the innermost table's grid, less those
+    /// counted already. The text of before pages knows of no columns.
+    private func passColumns(_ count: String?, besides counted: Int) {
+        guard keepsLineBreaks, !readingFlatTable, !tables.isEmpty, let count = count.flatMap({ Int($0) }), count > counted else { return }
+        tables[tables.count - 1].nextColumn += min(count, Int(UInt16.max)) - counted
     }
 
     /// Start a cell in the innermost table's row in progress, finishing any
@@ -1523,6 +1542,8 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         guard let innermost = tables.indices.last, tables[innermost].row != nil else { return }
         endTableCell()
         tables[innermost].cell = []
+        tables[innermost].starts.append(tables[innermost].nextColumn)
+        tables[innermost].nextColumn += 1
     }
 
     /// Finish the innermost table's cell in progress, adding it to its row.
@@ -1538,6 +1559,11 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         guard let innermost = tables.indices.last else { return }
         endTableCell()
         if let row = tables[innermost].row {
+            // Content outside the cells of a malformed row begins in no column
+            let starts = tables[innermost].starts
+            if starts.count == row.count, let last = starts.last, last >= row.count {
+                tables[innermost].table.starts[tables[innermost].table.rows.count] = starts
+            }
             tables[innermost].table.rows.append(row)
             tables[innermost].row = nil
         }

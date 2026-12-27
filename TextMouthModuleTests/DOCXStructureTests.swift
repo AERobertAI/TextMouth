@@ -629,6 +629,33 @@ final class DOCXStructureTests: XCTestCase {
         XCTAssertEqual(read.split(separator: "\n"), ["# One", "1. a", "2. b", "# Two", "1. c", "# Aside", "2. d"])
     }
 
+    /// The cells after one that is several columns wide stand under their own
+    /// headings, as do those of a row that begins some columns in (B345). A
+    /// table whose rows have their borders at different places gets no column
+    /// that no row needs. The text of before pages stays as it was.
+    func testTheCellsAfterAWideCellStandUnderTheirHeadings() throws {
+        /// A cell reading `text` that is `columns` wide.
+        func wide(_ text: String, _ columns: String) -> String {
+            Self.cell("<w:tcPr><w:gridSpan w:val=\"\(columns)\"/></w:tcPr>", Self.paragraph(text))
+        }
+        let head = Self.row(Self.textCell("Day"), Self.textCell("From"), Self.textCell("To"))
+        let late = Self.row("<w:trPr><w:gridBefore w:val=\"1\"/></w:trPr>", Self.textCell("8"), Self.textCell("5"))
+        let line = "\n| --- | --- | --- |\n"
+        for (rows, markdown) in [
+            ([head, Self.row(wide("Closed", "2"), Self.textCell("5"))], "| Day | From | To |\(line)| Closed |  | 5 |"),
+            ([Self.row(wide("Hours", "2"), Self.textCell("To")), head], "| Hours |  | To |\(line)| Day | From | To |"),
+            ([head, late], "| Day | From | To |\(line)|  | 8 | 5 |"),
+            ([head, Self.row(Self.textCell("Closed"), wide("5", "2"))], "| Day | From | To |\(line)| Closed | 5 |  |"),
+            ([Self.row(wide("a", "2"), Self.textCell("b")), Self.row(Self.textCell("c"), wide("d", "2"))], "| a | b |\n| --- | --- |\n| c | d |"),
+            ([head, Self.row(wide("Closed", "99999999999"), wide("5", "-3"))], "| Day | From | To |\(line)| Closed |  | 5 |"),
+        ] {
+            XCTAssertEqual(try read(body: [Self.table(rows.joined())]).markdown, markdown)
+        }
+        let table = Self.table(head, Self.row(wide("Closed", "2"), Self.textCell("5")))
+        XCTAssertEqual(try read(body: [table]).spoken, "Day From To\n\nClosed 5")
+        XCTAssertTrue(try docxMarkdown(body: table).contains("| Closed | 5 |  |"))
+    }
+
     /// Under an item whose number is three digits wide, a nested item is
     /// indented to the parent's text (five spaces) rather than four, which
     /// would leave it outside the parent, a line of the parent's paragraph.

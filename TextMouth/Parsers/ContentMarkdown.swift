@@ -80,6 +80,9 @@ struct DocumentTable {
     typealias Row = [Cell]
 
     var rows: [Row] = []
+    /// The columns of the document's grid that a row's cells begin in, by the
+    /// row's index, for each row where a wide cell moves the cells after it.
+    var starts: [Int: [Int]] = [:]
 
     /// The table's Markdown, a Markdown table where one can hold it, and
     /// otherwise a paragraph for each row (`rowParagraphs`). A table with no
@@ -104,7 +107,7 @@ struct DocumentTable {
     /// header. Every row, including the first, has the width of the widest,
     /// or Markdown would drop its extra cells.
     private var barredRows: String? {
-        let lines = rows.map { $0.map(Self.line(of:)) }
+        let lines = alignedRows.map { $0.map(Self.line(of:)) }
         guard lines.contains(where: { $0.contains { !$0.isEmpty } }) else { return nil }
         let width = width
         var written = "\n"
@@ -120,6 +123,25 @@ struct DocumentTable {
 
     /// The cells of the widest row.
     private var width: Int { rows.lazy.map(\.count).max() ?? 0 }
+
+    /// The rows with empty cells where a wide cell covers columns, so that the
+    /// cells after it stand under their own headings (B345). The columns are
+    /// those of the widest row: borders that differ from row to row make more
+    /// of them in the document's grid, which would be empty in most rows.
+    private var alignedRows: [Row] {
+        guard !starts.isEmpty, let widest = rows.firstIndex(where: { $0.count == width }) else { return rows }
+        let columns = starts[widest] ?? Array(rows[widest].indices)
+        return rows.enumerated().map { index, row in
+            guard let begins = starts[index] else { return row }
+            var aligned: Row = []
+            for (number, cell) in row.enumerated() {
+                // Each cell from this one on needs a column
+                while aligned.count < columns.count - (row.count - number), columns[aligned.count + 1] <= begins[number] { aligned.append([]) }
+                aligned.append(cell)
+            }
+            return aligned
+        }
+    }
 
     /// Whether a Markdown table can hold it: a cell of one cannot hold a
     /// table, nor a row more cells than Markdown counts. Nor may one very
