@@ -247,6 +247,29 @@ final class DAISYAudioFileTests: XCTestCase {
         }
     }
 
+    /// A page's number is no word of a DAISY 3 book's text, which has a marker
+    /// in its place and keeps the words on either side apart. So it is no timed
+    /// word either, with a clip of its own or in the middle of a sentence, and
+    /// that clip plays all the same.
+    func testThePagesNumbersAreNoTimedWords() throws {
+        let ferry = """
+            <sent id="s1">The ferry<pagenum id="n1">11</pagenum>was late.</sent>
+            <pagenum id="n2">12</pagenum>
+            <sent id="s2">Nobody minded.</sent>
+            """
+        let dawn = """
+            <sent id="s1">春は<pagenum id="n1"/>曙。</sent><pagenum id="n2">Page 12</pagenum>
+            <sent id="s2">雲の
+            細く</sent>
+            """
+        for (paragraph, phrases) in [(ferry, ["The ferry was late.", " Nobody minded."]), (dawn, ["春は 曙。", " 雲の細く"])] {
+            let book = try timedBook(.daisy3, paragraph, reading: ["s1", "n1", "n2", "s2"])
+            XCTAssertEqual(book.phrases, ["枕草子"] + phrases)
+            XCTAssertEqual(book.text, "枕草子\n\n" + phrases.joined())
+            XCTAssertEqual(book.seconds, 10)
+        }
+    }
+
     /// Converts a book of one heading and one `paragraph` (its sentences are
     /// DTBook's `sent`), whose recording gives the heading and then each element
     /// of `ids` two seconds of its track.

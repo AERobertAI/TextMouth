@@ -132,7 +132,13 @@ struct EPUBNarratedDocument {
 
                 let boundary = HTMLReadingBoundary.of(element, tag: tag)
                 separate(at: boundary)
-                // A page's number is no words of the text.
+                // A page's number is no words of the text. All that a DTBook
+                // writes in its element for one names the page, and its text
+                // keeps the words on either side apart.
+                if tag == "pagenum" {
+                    separate(at: .word)
+                    continue
+                }
                 if readingFlow.mayHoldPageBreaks, readingFlow.isPageBreak(element),
                    MarkdownPageMarker.isNoMoreThanLabel(
                        HTMLReadingText.inlineText(of: element),
