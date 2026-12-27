@@ -514,7 +514,7 @@ struct PhoneSettingsView: View {
         // The commands on every feed, last (FR53, phase F4): Refresh All Feeds Now, Import OPML…, and Export OPML…, which
         // the Mac has in its Library menu. Their file pickers, the Import sheet, and the focus they return are their own.
         if let library {
-            PhoneFeedCommandRows(library: library)
+            PhoneFeedCommandRows(library: library, confirmingIn: confirmations)
         }
     }
 

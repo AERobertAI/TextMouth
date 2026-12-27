@@ -409,22 +409,34 @@ final class PhoneFeedsHubTests: XCTestCase {
         XCTAssertNil(hub.presenter.notice, "a cancelled exporter was shown as a failure")
         XCTAssertEqual(VoiceOverAnnouncer.recordedAnnouncements.count, before, "a cancelled exporter said something")
 
-        hub.presenter.opmlExportEnded(.success(URL(fileURLWithPath: "/Files/My feeds.opml")), export, in: context)
-        let said = Array(VoiceOverAnnouncer.recordedAnnouncements.dropFirst(before))
+        let screen = SheetConfirmations()
+        let canConfirm = screen.stillOpen
+        let destination = URL(fileURLWithPath: "/Files/My feeds.opml")
+        let complete = OPMLExport(data: export.data, count: 2, unsubscribedCount: 0)
+        hub.presenter.opmlExportEnded(.success(destination), complete, in: context, canConfirm: canConfirm)
+        XCTAssertEqual(VoiceOverAnnouncer.recordedAnnouncements.count, before + 1)
+        screen.close()
+        finish?(false)
+        XCTAssertEqual(VoiceOverAnnouncer.recordedAnnouncements.count, before + 1, "A stale export retried")
+
+        // An export with omissions still needs the full report, even
+        // if the picker returns after the listener has left Settings.
+        hub.presenter.opmlExportEnded(.success(destination), export, in: context, canConfirm: canConfirm)
+        let said = Array(VoiceOverAnnouncer.recordedAnnouncements.dropFirst(before + 1))
         XCTAssertEqual(said.count, 1)
         XCTAssertEqual(said.first?.priority, .low, "the export's words interrupted VoiceOver")
         XCTAssertNil(hub.presenter.notice)
 
         let failure = CocoaError(.fileWriteOutOfSpace)
-        hub.presenter.opmlExportEnded(.failure(failure), export, in: context)
+        hub.presenter.opmlExportEnded(.failure(failure), export, in: context, canConfirm: canConfirm)
         XCTAssertEqual(hub.presenter.notice?.title, FeedWording.exportFailedTitle)
         XCTAssertEqual(hub.presenter.notice?.message, FeedWording.exportFailed(failure.localizedDescription))
-        XCTAssertEqual(VoiceOverAnnouncer.recordedAnnouncements.count, before + 1, "the alert's words were announced too")
+        XCTAssertEqual(VoiceOverAnnouncer.recordedAnnouncements.count, before + 2, "the alert's words were announced too")
         finish?(false)
-        XCTAssertEqual(VoiceOverAnnouncer.recordedAnnouncements.count, before + 2, "the export never retried")
+        XCTAssertEqual(VoiceOverAnnouncer.recordedAnnouncements.count, before + 3, "the export never retried")
         XCTAssertEqual(VoiceOverAnnouncer.recordedAnnouncements.last, said.first)
         finish?(true)
-        let heard = VoiceOverAnnouncer.recordedAnnouncements.dropFirst(before + 1)
+        let heard = VoiceOverAnnouncer.recordedAnnouncements.dropFirst(before + 2)
         XCTAssertEqual(heard.map(\.message).joined(separator: " "), FeedWording.exported(
             count: 2, fileName: "My feeds.opml", unsubscribedCount: 1
         ))

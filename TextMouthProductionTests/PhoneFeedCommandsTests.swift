@@ -185,7 +185,9 @@ final class PhoneFeedCommandsTests: XCTestCase {
         XCTAssertEqual(export.unsubscribedCount, 1)
         XCTAssertEqual(try FeedOPML.subscriptions(in: export.data).map(\.title), ["The Tactile Atlas"])
 
-        presenter.opmlExportEnded(.success(URL(fileURLWithPath: "/Users/reader/Files/My feeds.opml")), export, in: context)
+        // A closed screen still owes the listener the omitted feed count.
+        let destination = URL(fileURLWithPath: "/Users/reader/Files/My feeds.opml")
+        presenter.opmlExportEnded(.success(destination), export, in: context, canConfirm: { false })
 
         XCTAssertEqual(heard.words, ["Exported 1 subscription to My feeds.opml. 1 feed you unsubscribed from was left out."])
         XCTAssertNil(presenter.notice)
@@ -200,11 +202,15 @@ final class PhoneFeedCommandsTests: XCTestCase {
         let (presenter, context) = makePresenter(in: world, heard: heard)
         let export = OPMLExport.of(world.center)
 
+        // A plain confirmation expires, unlike a refusal.
+        let destination = URL(fileURLWithPath: "/Users/reader/Files/My feeds.opml")
+        presenter.opmlExportEnded(.success(destination), export, in: context, canConfirm: { false })
+        XCTAssertTrue(heard.words.isEmpty)
         presenter.opmlExportEnded(.failure(Self.cancelled), export, in: context)
         XCTAssertNil(presenter.notice, "a cancel was shown as a failure")
 
         let failure = CocoaError(.fileWriteOutOfSpace)
-        presenter.opmlExportEnded(.failure(failure), export, in: context)
+        presenter.opmlExportEnded(.failure(failure), export, in: context, canConfirm: { false })
         XCTAssertEqual(presenter.notice?.title, "Couldn't Export Subscriptions")
         XCTAssertEqual(presenter.notice?.message, FeedWording.exportFailed(failure.localizedDescription))
         XCTAssertEqual(heard.words, [], "the alert's words were announced too")

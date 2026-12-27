@@ -41,6 +41,8 @@ The Mac gives each Library window a `LibraryFeedsPresenter`; the phone has one w
   The Mac's half opens an `NSOpenPanel` or `NSSavePanel`; the iPhone's keeps what it asks for in the presenter (`opmlFileRequest`, `opmlExportRequest`), since a file importer or exporter must be shown by a view.
   What follows is shared: `opmlFileChosen` and `readOPMLFile` (inside the file's security scope, which a file from another app's folder needs), `canExportOPML`, `OPMLExport.of(_:)`, and `opmlExportEnded`.
   A picker closed with nothing chosen (`Error.isUserCancellation`) says nothing.
+  Leaving Settings ends the iPhone's OPML export confirmation, including any retry.
+  A failure or a report of feeds left out still reaches the listener.
 - `PhoneFeedCommandRows` ends Settings' Feeds section with Refresh All Feeds Now, Import OPML…, and Export OPML….
   Each picker, and the Import sheet (`PhoneOPMLImportSheet`, over `OPMLImportModel`), hangs on a row of its own, since two file pickers on one view are reported not to work.
   What a picker's file leads to waits `VoiceOverAnnouncer.afterSheetCloses`, since a sheet or an alert asked for while the picker is still closing is refused.
