@@ -123,7 +123,7 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
   Only a compound-file Word document older than Word 6, the one thing textutil still reads since 0.4.1, has such a run, or a scanned PDF or a book of pictures (B56, B225); an own reading makes no second run, so its book is never noted this way.
   The launch's batch also stamps a book whose content.md it keeps, through BookTextEditSessions.settleKeptText.
   A book whose file is refused, or gone from its folder, is stamped (`PageReaderVersions.refusalStamp(for:)`, or `Book.refusedReadingNote(stampedBefore:)` when it has no `content.md` here).
-  With text, the stamp keeps the failed source's fingerprint.
+  With text, the stamp keeps the failed source's fingerprint, including after a ZIP checksum failure in DAISY, DOCX or iWork text.
   Without it, the note depends on the cache and page reader versions, source size and modification time or absence, and reading choices.
   `RereadFailure` leaves temporary errors, empty files and refusals of a loose DAISY or braille package's entry file unstamped for the next launch.
   Scanned PDFs, pictures and comics are taken page by page (B56, B225): a page on which text recognition fails, or which it reads with more than a twentieth fewer letters than content.md has of it, keeps its text there, and the others take the new reading.

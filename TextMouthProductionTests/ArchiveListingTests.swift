@@ -302,7 +302,10 @@ final class ArchiveListingTests: XCTestCase {
             let expected = try read(file)
             XCTAssertFalse(expected.isEmpty, member)
             try setRecordedChecksum(of: member, in: file, to: 1)
-            XCTAssertThrowsError(try read(file), member)
+            XCTAssertThrowsError(try read(file), member) { error in
+                // A launch must not retry the same damaged file every time.
+                XCTAssertTrue(ReaderRefusal.isLasting(error), "\(member) was treated as a temporary failure: \(error)")
+            }
             let recovered = try ArchiveListing.$isEnforced.withValue(false) { try read(file) }
             XCTAssertEqual(recovered, expected, member)
             // A zero means the writer supplied no checksum.
