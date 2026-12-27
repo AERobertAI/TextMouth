@@ -131,16 +131,34 @@ final class AudioPitchPlaybackTests: XCTestCase {
     // MARK: - Measuring a Change of File and Speed (FU50)
 
     /// Only the quiet samples between tones count towards an internal
-    /// break, even when they cross a callback boundary.
+    /// break, even when they cross a callback boundary. A longer break
+    /// before the speed change must not hide the one at the change.
     func testTheToneCounterSeparatesPaddingFromABreakBetweenBuffers() throws {
-        var tones = AudioPitchTapCounts.Tones()
-        for chunk: [Float] in [[0, 0.4, 0.001, 0], [0, -0.3, 0, 0]] {
+        var counts = AudioPitchTapCounts()
+        counts.sampleRate = 1_000
+        counts.inputTones = .init()
+        counts.outputTones = .init()
+        /// Each frame takes a millisecond of listening, at either speed.
+        func feed(_ chunk: [Float], duration: Double?) throws {
             try chunk.withUnsafeBufferPointer { buffer in
-                tones.note(try XCTUnwrap(buffer.baseAddress), count: buffer.count)
+                let samples = try XCTUnwrap(buffer.baseAddress)
+                counts.noteTones(input: samples, output: samples, count: buffer.count, duration: duration)
             }
         }
+        try feed([0, 0.4, 0.001, 0], duration: 0.004)
+        try feed([0, -0.3, 0, 0], duration: 0.004)
+        let tones = try XCTUnwrap(counts.inputTones)
         XCTAssertEqual([tones.first, tones.last], [1, 5])
         XCTAssertEqual([tones.frames, tones.gapStart, tones.longest], [8, 2, 3])
+        XCTAssertEqual([counts.normalFrames, counts.doubledFrames], [8, 0])
+        XCTAssertNil(tones.longestAtDoubleSpeed)
+
+        try feed([0.4, 0, 0], duration: 0.006)
+        try feed([0.4], duration: nil)
+        XCTAssertEqual([counts.normalFrames, counts.doubledFrames], [8, 3])
+        XCTAssertEqual(counts.inputTones, counts.outputTones)
+        XCTAssertEqual(counts.outputTones?.longest, 3)
+        XCTAssertEqual(counts.outputTones?.longestAtDoubleSpeed, 2)
     }
 
     /// Compare a plain queue with the same two items at pitch 1.5. In a
@@ -251,6 +269,11 @@ final class AudioPitchPlaybackTests: XCTestCase {
         reportTones(firstCounts, label: "\(label) first")
         reportTones(nextCounts, label: "\(label) next")
         XCTAssertGreaterThan(nextCounts.furthestTime, change.position + 0.5, "\(label) tap stopped at the change")
+        // A clock at 2 is no evidence of a change if the tap had already
+        // rendered everything at 1. Require actual audio at both rates.
+        XCTAssertGreaterThan(nextCounts.normalFrames, 0, "\(label) no audio before the change")
+        XCTAssertGreaterThan(nextCounts.doubledFrames, 0, "\(label) no audio at double speed")
+        XCTAssertNotNil(nextCounts.outputTones?.longestAtDoubleSpeed, "\(label) no tone at double speed")
     }
 
     /// Milliseconds in the test log, preserving the sign of overlaps.
@@ -263,7 +286,7 @@ final class AudioPitchPlaybackTests: XCTestCase {
     private func reportTones(_ counts: AudioPitchTapCounts, label: String) {
         assertNothingFailed(counts)
         let start = counts.firstFetchTime.map(milliseconds) ?? "unknown"
-        print("\(label) firstFetchMs=\(start) \(counts)")
+        print("\(label) firstFetchMs=\(start) normalFrames=\(counts.normalFrames) doubledFrames=\(counts.doubledFrames) \(counts)")
         guard counts.sampleRate > 0 else { return XCTFail("\(label) no sample rate") }
         for (side, tones) in [("input", counts.inputTones), ("output", counts.outputTones)] {
             guard let tones, let first = tones.first, let last = tones.last else {
@@ -272,7 +295,8 @@ final class AudioPitchPlaybackTests: XCTestCase {
             }
             /// Measured in the time the listener hears, even at another speed.
             func ms(_ frames: Int) -> String { milliseconds(Double(frames) / counts.sampleRate) }
-            print("\(label) \(side) leadingMs=\(ms(first)) trailingMs=\(ms(tones.frames - last - 1)) longestBreakMs=\(ms(tones.longest)) breakAtMs=\(ms(tones.gapStart))")
+            let speedBreak = tones.longestAtDoubleSpeed.map(ms) ?? "none"
+            print("\(label) \(side) leadingMs=\(ms(first)) trailingMs=\(ms(tones.frames - last - 1)) longestBreakMs=\(ms(tones.longest)) breakAtMs=\(ms(tones.gapStart)) speedBreakMs=\(speedBreak)")
         }
     }
     #endif

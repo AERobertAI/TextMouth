@@ -171,6 +171,22 @@ struct AudioPitchTapCounts: Equatable, Sendable {
     var firstFetchTime: Double?
     var inputTones: Tones?
     var outputTones: Tones?
+    var normalFrames = 0
+    var doubledFrames = 0
+
+    /// After the player's effects a second of frames covers one second
+    /// of the item at speed 1 and two at speed 2. Split at the midpoint
+    /// to allow for rounding. An untimed call proves neither speed.
+    mutating func noteTones(input: UnsafePointer<Float>, output: UnsafePointer<Float>, count: Int, duration: Double?) {
+        let doubled = (duration ?? 0) * sampleRate > 1.5 * Double(count)
+        if doubled {
+            doubledFrames += count
+        } else if duration != nil {
+            normalFrames += count
+        }
+        inputTones?.note(input, count: count, doubled: doubled)
+        outputTones?.note(output, count: count, doubled: doubled)
+    }
 
     /// Counts quiet frames across callback boundaries. A tone crosses
     /// zero briefly, so count only the longest break between loud samples.
@@ -180,13 +196,19 @@ struct AudioPitchTapCounts: Equatable, Sendable {
         var last: Int?
         var longest = 0
         var gapStart = 0
+        // A break spanning the change belongs to the speed at which
+        // the tone returns. Nil until a tone actually reaches speed 2.
+        var longestAtDoubleSpeed: Int?
 
-        /// The first channel of one timed call, at one percent of full scale.
-        mutating func note(_ samples: UnsafePointer<Float>, count: Int) {
+        /// The first channel of one call, at one percent of full scale.
+        mutating func note(_ samples: UnsafePointer<Float>, count: Int, doubled: Bool) {
             for offset in 0..<count where abs(samples[offset]) > 0.01 {
                 let frame = frames + offset
                 if let last {
                     let quiet = frame - last - 1
+                    if doubled {
+                        longestAtDoubleSpeed = max(longestAtDoubleSpeed ?? 0, quiet)
+                    }
                     if quiet > longest {
                         longest = quiet
                         gapStart = last + 1
@@ -545,12 +567,12 @@ private func processPitchTap(
     if state.pointee.counts.inputTones != nil {
         // Zero-duration calls made at a pause or a stop cover no sound.
         // Only measure samples the player took from the recording.
-        if renderStatus == noErr, fetchedFrames > 0, !timeRange.duration.isNumeric || timeRange.duration.seconds > 0 {
+        let duration = timeRange.duration.seconds
+        if renderStatus == noErr, fetchedFrames > 0, !duration.isFinite || duration > 0 {
             if state.pointee.counts.firstFetchTime == nil, timeRange.start.isNumeric {
                 state.pointee.counts.firstFetchTime = timeRange.start.seconds
             }
-            state.pointee.counts.inputTones?.note(input, count: fetchedFrames)
-            state.pointee.counts.outputTones?.note(output, count: fetchedFrames)
+            state.pointee.counts.noteTones(input: input, output: output, count: fetchedFrames, duration: duration.isFinite ? duration : nil)
         }
         // The player is already muted. Return silence as well.
         for channel in 0..<channels {
