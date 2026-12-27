@@ -11,8 +11,18 @@ Both hold six-dot cells only.
 A BRF writes each cell as a character, North American Braille ASCII unless you choose other braille file characters below, with a form feed between its pages, for braille displays and embossers.
 In American (EBAE) and British braille, TextMouth mends what liblouis writes against their rules.
 Letters after a number have their letter sign, so that "5a" isn't read as "51".
+A double dash in American braille keeps all four cells, as in "d——d".
+Each letter of a range such as "A–Z." has a sign of its own in American braille.
+Older exports can read "A—As." there, so export the book again from print to tell them apart.
+After a dash, American braille now tells the two letters "ch" from the word "child".
+Before a dash it spells out "his" and "was", whose shorter signs there would read as quotation marks.
+In capitals, "AS'LL" and "MORE'S" keep their words as they do in lowercase.
+In British braille three typed hyphens make one dash, so "them---eh" comes back without an extra "com".
+The dash in "his --there" keeps its two cells even with a space on only one side.
+The letters i and o beside a dash stay lowercase, as does the s in "CD's—it".
 In American braille the pound sign, § and ¶, and the marks inside a word such as "a.m.", have their own cells.
 Contracted British braille keeps its short forms inside longer words, as in "greatest", where its rules let it.
+It spells out "as" in "as'll", which older exports wrote the same way as "z'll".
 Web addresses and file names are in each code's own computer braille, and "æ" and "œ" are two letters each.
 Raised and lowered figures, as in "m²" and "H₂O", have their signs in Unified English Braille and British braille, and are in parentheses in American braille: "H(2)O".
 A note's number stands after an asterisk in American and British braille, as their rules say.
@@ -89,13 +99,15 @@ While the check runs, the Export button's hint is "Exports the checked items onc
 The export then writes with the table the pop-ups show once the check has passed, or the one they went back to.
 
 ## Eight-dot braille characters
-<!-- id: export-eight-dot-braille; keys: eight-dot cell, six-dot, @ sign, email address; src: TextMouth/Services/Export/BrailleExportWriters.swift -->
+<!-- id: export-eight-dot-braille; keys: eight-dot cell, six-dot, @ sign, email address; src: TextMouth/Services/Export/BrailleExportWriters.swift, TextMouthBraille/TextMouthBrailleLibrary.c -->
 
 Braille characters already in a book's text are written as themselves with nearly every table, and eight-dot ones as their six-dot part.
-A table that writes an ordinary character as an eight-dot cell fails that book's export, naming the character, as in "Couldn't export Moby-Dick - Text.brf: The braille table writes “@” as an eight-dot cell, but TextMouth's BRF and PEF files are six-dot only."
+If a table still writes an ordinary character as an eight-dot cell, the export stops and names the character.
 When no one character is to blame, the sentence names the cell's dots.
-Some tables, among them the Welsh ones, Korean without contractions, and most of India's, write an address with @ or a capital in it, "info@example.org", in eight-dot computer braille, so a book holding one fails to export with them; the other books export.
-Outside such an address, letters, brackets, quotation marks, and dashes fail no book: TextMouth writes them in six dots with every table.
+
+An address with @ or a capital, such as "Reader@example.org", no longer stops a book's export in Welsh, uncontracted Korean, most of India's languages and several other codes.
+TextMouth uses the six-dot signs of the computer code the table chose for the address.
+If you add the file back to TextMouth, some tables read the address in the book's own alphabet.
 
 ## The braille layout
 <!-- id: export-braille-layout; keys: heading cells, paragraph indent, list indent, page number, blank lines; src: TextMouth/Services/Export/BrailleExportWriters.swift -->
@@ -149,10 +161,9 @@ English Braille, American Edition (EBAE), contracted or not, carries them too, b
 - A sign stands before each emphasized word.
   Four words or more have a double sign before the first and a single one before the last, over several short paragraphs too.
 - TextMouth reads each paragraph back before it keeps the signs.
-  If any word would come back changed, the whole paragraph is written plain: the italic sign before "cat" would read as a period, as in ".cat".
-  That happens with an italic word that starts with a small a to k, and in uncontracted braille with m.
-  In a run of four italic words or more it happens only when the last word starts with k, with the contraction "in", or in uncontracted braille with m.
-  Bold words have no such letters.
+  If any word would come back changed, the whole paragraph is written plain.
+  For example, "cat" keeps its italics, but an italic "doc" on its own would read as the file ending ".doc".
+- TextMouth writes ".cat", ".git_config" and "=it" in computer braille so they keep their punctuation.
 - Emphasis on a part of a word is not written, nor on a single letter that has a letter sign.
 - Neither is emphasis that sets nothing apart: a centered heading, a list of single words, or a whole quotation, all in one style.
 

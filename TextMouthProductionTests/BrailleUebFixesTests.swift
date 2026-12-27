@@ -298,6 +298,24 @@ final class BrailleUebFixesTests: BrailleReadingTestCase {
         try assertUnchanged([(",A,^6ETNA", "Ætna")])
     }
 
+    /// Rules of UEB (2024), §§3.4, 4.2.5 and 4.3.4. The macron spans both o's
+    /// in "spoon" and sits above the joined ae in "Hwǣr". The grouping signs
+    /// themselves used to add "gh" and "ar".
+    func testOneMarkCanBelongToTwoLetters() throws {
+        let both = [
+            ("SP@-<OO>N", "spo͞on"), (",HW@-<A^6E>R", "Hwǣr"),
+            (",,SP@-<OO>N", "SPO͞ON"), (",,HW@-<A^6E>R", "HWǢR"),
+            (",@-<A,^6E>", "Ǣ"), ("#A@-<A^6E>", "1ǣ"),
+            // Breve, tilde and circumflex also have a form that spans
+            // two letters. On three letters each takes the mark.
+            ("@+<EI>", "e͝i"), ("^]<AM>", "a͠m"), ("^%<EA>", "e᷍a"), ("@-<AEI>", "āēī"),
+        ]
+        try assertFixed(both + [("@-<OO> Z 9 TOOL", "o͞o as in tool")])
+        try assertReads(both + [("@-<OO> AS IN TOOL", "o͞o as in tool")], "en-ueb-g1.ctb")
+        let spoon = try read(".1SP@-<OO>N", curedTable)
+        XCTAssertEqual(BrailleBookReader.markdownLine(of: spoon), "*spo͞on*")
+    }
+
     /// The two-cell quotation marks, ⠘⠦ and ⠘⠴, stand where ⠦ and ⠴ would be a question mark or a
     /// word (7.6.7 and 7.6.8), and the typed one that stands alone has ⠰ (7.6.10); it read as "Were".
     func testQuotationMarksOfTwoCellsAreRead() throws {

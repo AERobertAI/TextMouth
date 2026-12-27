@@ -420,8 +420,8 @@ final class BrailleEmphasisRoundTripTests: XCTestCase {
     }
 
     /// Read the BRF itself, including a three-word span, a passage before
-    /// punctuation, and a paragraph with a literal-looking period or equals
-    /// sign where even the other, clear emphasis must be dropped.
+    /// punctuation, and single words whose signs once cost the paragraph
+    /// all its emphasis. The file ending still requires a plain paragraph.
     func testEBAEExportChecksEachParagraphIndependently() throws {
         let book = """
         # The Sea Chapter
@@ -433,11 +433,13 @@ final class BrailleEmphasisRoundTripTests: XCTestCase {
         ***One two three four*** next
 
         *March cat* and *kite*
+
+        *March doc*
         """
         for table in ["en-us-g1.ctb", "en_US.tbl"] {
             let back = try roundTrip(book, table).readBack
             XCTAssertEqual(back, book.replacingOccurrences(of: ",", with: "\\,")
-                .replacingOccurrences(of: "*March cat* and *kite*", with: "March cat and kite"), table)
+                .replacingOccurrences(of: "*March doc*", with: "March doc"), table)
         }
     }
 
@@ -537,7 +539,7 @@ final class BrailleEmphasisRoundTripTests: XCTestCase {
     /// leave half a paragraph styled. The result must be the plain export.
     func testAmericanFallbackCoversAllPiecesOfALongParagraph() throws {
         let work = try makeSandboxDirectory("BraillePieces")
-        let source = String(repeating: "zoo ", count: BrailleTranslator.maximumPieceScalars / 4) + "cat"
+        let source = String(repeating: "zoo ", count: BrailleTranslator.maximumPieceScalars / 4) + "doc"
         var marked = EmphasizedText()
         marked.append(contentsOf: source, .italic)
         for table in ["en-us-g1.ctb", "en_US.tbl"] {

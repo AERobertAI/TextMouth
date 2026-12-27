@@ -53,6 +53,70 @@ final class BritishBrailleTests: XCTestCase {
 
     // MARK: - Words
 
+    /// Suppressed letters take an unspaced dash (British 4.3.6).
+    /// A shortened double dash before a letter is no "com" (8.4.20).
+    func testALetterAfterALongDash() throws {
+        try assertReads([(";D----;D", "d --  -- d"), (";D---;D", "d --  -- d"), (";D--;D", "d -- d")])
+    }
+
+    /// A dash parts the joined words from their neighbours (British 8.2.7).
+    func testJoinedWordsBesideADash() throws {
+        try assertReads([("U--)A FR", "us -- with a friend"), ("U--&! DOOR", "us -- and the door"), ("U--,!A", "us -- Thea")])
+    }
+
+    /// "His" cannot touch the dash (British 8.4.14).
+    func testASingleQuotationMarkCanOpenBeforeADash() throws {
+        try assertReads([(",8--,I", "' -- I"), (",HIS--,I", "His -- I")])
+    }
+
+    /// A letter sign tells "m's" from "more's" before 's (British 4.1.2,
+    /// 5.6.1 and 8.2.3). Older exports gave "as'll" and "z'll" the same
+    /// cells. Keep that reading and distinguish them in new exports.
+    func testWordsAndLettersBeforeAnApostrophe() throws {
+        try assertReads([
+            ("M'S", "more's"), (";M'S", "m's"), (",M'S", "More's"), (";,M'S", "M's"),
+            ("L'S", "like's"), (";L'S", "l's"), ("@L'S", "£'s"), ("Z'LL", "z'll"),
+            (",MR_/M'S", "Mr/m's"), (",,X'S--B", "IT'S -- but"),
+            ("'E'S", "'e's"), (":AT'S-X'S-\"N'S", "what's-it's-name's"),
+        ])
+        try assertComeBack(["as'll", "z'll", "more's", "m's", "More's the pity.", "as'd", "us'll", "but'll", "you's", "it's"])
+        // The gap before the ending must not turn "IT'S" into "IT's".
+        try assertComeBack(["AS'LL", "MORE'S", "M'S", "IT'S", "THAT'S", "PEOPLE'S", "YOU'S", "YOU's"])
+    }
+
+    /// A letter sign for X before a hyphen leaves "but" a word after
+    /// the dash (British 5.6.7).
+    func testALetterSignDoesNotReachPastACompoundAndADash() throws {
+        try assertReads([
+            (";,X-,RAY--B", "X-Ray -- but"), (",BA';AL-,ZEBUB--T", "Ba'al-Zebub -- that"),
+            (";,X-,RAY--;B", "X-Ray -- b"), (";,X-,RAY--I", "X-Ray -- i"),
+        ])
+    }
+
+    /// At a final stop a letter needs a sign (5.6.3). Before a name
+    /// the same unsigned cell can still be an initial (5.6.2).
+    func testAWordSignAfterADashAtTheEndOfASentence() throws {
+        try assertReads([
+            (";I--,Z4", "i -- As."), (";I--;,Z4", "i -- Z."),
+            (";O--,J4", "o -- Just."), (";I--,J4 ,SMI?", "i -- J. Smith"),
+            ("M'S--B4", "more's -- but."), ("M'S--;B4", "more's -- b."),
+            ("M'S--*4", "more's -- child."), (";I--,,/4", "i -- STILL."),
+            (";I--,ST4", "i -- St."), ("--,/4", " -- Still."),
+        ])
+    }
+
+    /// The dash before "his" and "was" has two cells even when the word
+    /// is spelled out (British 8.4.14).
+    func testADashBeforeSpelledOutHisAndWasKeepsBothCells() throws {
+        try assertReads([("HE--HIS", "he -- his"), ("X--WAS S", "it -- was so"), ("HE--.HIS", "he -- his")])
+    }
+
+    /// A letter sign may follow an ampersand (British 7.2.1).
+    /// It left "it" as "x" after a dash.
+    func testALetterSignAfterAnAmpersandEndsAtADash() throws {
+        try assertReads([("@&;C4--X", "&c. -- it"), ("@&;C4--;X", "&c. -- x"), (",A@&;,B--T", "A&B -- that")])
+    }
+
     /// Plain sentences, which liblouis's own British table read as "it1",
     /// "//every", "Miß", and "£14y". TextMouth's own exports are such braille.
     func testWordsAndMarksComeBack() throws {
@@ -254,10 +318,16 @@ final class BritishBrailleTests: XCTestCase {
         for cells in [",+A/B", ",+ AB,+", ",+AB ,+", ",+A\"AB,+"].map({ Array(brailleCells($0).unicodeScalars) }) {
             XCTAssertEqual(BritishBraille.inEBAE(cells), cells)
         }
-        let addresses = ["ATLAS@trade123.co.uk", "http://www.w3.org/pub/WWW/TR/WD-xml-lang-970331.html", "See www.a.org/x_y?z=1&b={c}|~#[d]\\!, or (www.b.org)."]
+        let addresses = [
+            "ATLAS@trade123.co.uk", "http://www.w3.org/pub/WWW/TR/WD-xml-lang-970331.html",
+            "See www.a.org/x_y?z=1&b={c}|~#[d]\\!, or (www.b.org).",
+            // The caret had eight dots and the grave accent read as a quotation mark (B349).
+            "a^b@c.org", "a`b@c.org",
+        ]
         let braille = [
             ",+,ATLAS!;TRADE*<%4CO4UK,+", ",+HTTP3//WWW4W%4ORG/PUB/,WWW/TR/WD-;XML-LANG-[]=%%*4HTML,+",
             ",SEE ,+WWW4A4ORG/X+Y5Z7*&B7\"(C\")\"L\"-\";(D)\"/#1,+ OR ,+^WWW4B4ORG>4,+",
+            ",+A\"?B!C4ORG,+", ",+A\"EB!C4ORG,+",
         ]
         let written = try BrailleTranslator.translate(addresses, table: british, direction: .printToBraille, workingIn: work)
         XCTAssertEqual(written, braille.map { brailleCells($0) })
@@ -271,6 +341,10 @@ final class BritishBrailleTests: XCTestCase {
     func testOtherCellsAreKept() throws {
         let eightDots: [Unicode.Scalar] = ["\u{2873}", "\u{2800}", "\u{283C}", "\u{2801}", "\u{2804}", "\u{2801}"]
         XCTAssertEqual(BritishBraille.inEBAE(eightDots), ["\u{2873}", "\u{2800}", "\u{283C}", "\u{2801}", "\u{2802}", "\u{2801}"])
+        // A temporary gap here would be spoken as "\\78/".
+        let prefix = "\u{28C2}\u{28C7}" + brailleCells(" M'S C'S 9_/")
+        let mixed = Array((prefix + brailleCells("\\")).unicodeScalars)
+        XCTAssertEqual(BritishBraille.inEBAE(mixed), Array((prefix + brailleCells(" \\")).unicodeScalars))
         XCTAssertEqual(BritishBraille.inEBAE(Array("no cells".unicodeScalars)), Array("no cells".unicodeScalars))
         XCTAssertEqual(BritishBraille.inEBAE([]), [])
     }
