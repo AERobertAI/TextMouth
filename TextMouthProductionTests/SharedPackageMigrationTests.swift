@@ -121,6 +121,15 @@ final class SharedPackageMigrationTests: XCTestCase {
         XCTAssertEqual(library.books, [other, owner])
         try FileManager.default.removeItem(at: EditedTextTravel.url(in: package))
 
+        // A row can own the destination before its files arrive. It
+        // counts even when this version could only read the package name.
+        let shelf = package.deletingLastPathComponent()
+        let intended = TextMouthPaths.ownTMBName(of: other, in: shelf, besides: packageName)
+        let waiting = UnreadableLibraryRow(json: .object(["tmbDirectoryName": .string(intended.uppercased())]))
+        var reserved = Library(books: [other, owner], unreadableRows: [waiting])
+        XCTAssertEqual(FileImportService.separateSharedTMBPackages(library: &reserved, libraryDirectory: libraryDirectory), 0)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: shelf.appendingPathComponent(intended).path))
+
         let separated = FileImportService.separateSharedTMBPackages(
             library: &library,
             libraryDirectory: libraryDirectory
@@ -157,10 +166,14 @@ final class SharedPackageMigrationTests: XCTestCase {
         // The app stopped before the index was saved: the row takes the
         // package made for it, also under an older version's name (B84),
         // but none whose record names another book.
-        let shelf = package.deletingLastPathComponent()
         let ending = "-\(other.id.uuidString.lowercased()).tmb"
         let earlier = shelf.appendingPathComponent("A Name Cut Elsewhere" + ending, isDirectory: true)
         try FileManager.default.moveItem(at: repairedPackage, to: earlier)
+        var neighbor = owner.withID(UUID())
+        neighbor.tmbDirectoryName = earlier.lastPathComponent
+        var claimed = Library(books: [other, owner, neighbor])
+        XCTAssertEqual(FileImportService.separateSharedTMBPackages(library: &claimed, libraryDirectory: libraryDirectory), 0)
+        XCTAssertEqual(claimed.books, [other, owner, neighbor])
         var stopped = Library(books: [other, owner])
         XCTAssertEqual(FileImportService.separateSharedTMBPackages(library: &stopped, libraryDirectory: libraryDirectory), 1)
         let found = try XCTUnwrap(stopped.books.first { $0.id == other.id })

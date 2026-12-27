@@ -4684,6 +4684,10 @@ enum FileImportService {
                 let destination = parent.appendingPathComponent(packageName, isDirectory: true)
                 var repaired = book
                 repaired.tmbDirectoryName = packageName
+                // A row that already claims this destination may still be
+                // waiting for its files. Never give it another book's.
+                guard packageReferences[LibraryPackageKey(repaired)] == nil,
+                      !kept.owns(folderPath: key.folder, tmbDirectoryName: packageName) else { continue }
                 forgetDerivedContent(of: &repaired)
                 switch access.presence(of: destination) {
                 case .absent:

@@ -20,7 +20,7 @@ For two volumes with distinct source files, the edited volume can keep the packa
 A traveling edit, even a note dropping one, keeps them together.
 So does a sync pointer that can't be read, names another book, records a change in progress or still has files away.
 The original stays intact, including its pointer.
-The new package gets its own record before the move into place.
+The new package gets its own record before the move into place, and only if no other row claims that destination.
 After a stop, launch checks the whole record and every copied file, including companions and the sync pointer, before using the copy.
 The next sync can [hand it over](#with-sync-on).
 
