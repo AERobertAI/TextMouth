@@ -45,18 +45,9 @@ extension DAISYParser {
     /// directory or holds no book at its top level: a folder whose book lies
     /// in a folder inside it is not itself a book.
     package static func packageEntryPoints(in directory: URL) -> [URL] {
-        let fileManager = FileManager.default
-        guard let names = try? fileManager.contentsOfDirectory(atPath: directory.path) else { return [] }
-
-        /// Whether `name` in `directory` is a file, not a folder named like one.
-        func isFile(_ name: String) -> Bool {
-            var isDirectory: ObjCBool = false
-            return fileManager.fileExists(atPath: directory.appendingPathComponent(name).path, isDirectory: &isDirectory)
-                && !isDirectory.boolValue
-        }
-
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else { return [] }
         let entryNames = names
-            .filter { !$0.hasPrefix(".") && isPackageEntryName($0) && isFile($0) }
+            .filter { !$0.hasPrefix(".") && isPackageEntryName($0) && directory.appendingPathComponent($0).isExistingFile }
             .sortedStably { $0.localizedStandardCompare($1) == .orderedAscending }
         let books = entryNames.first(where: isNCCFileName).map { [$0] } ?? entryNames
         return books.map { directory.appendingPathComponent($0) }

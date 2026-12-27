@@ -1,11 +1,18 @@
 import Foundation
 
 extension URL {
-    /// Whether this path leads to a folder, following symbolic links. When
-    /// walking an import, use `FolderContents.isFolder(_:)` to skip links.
-    package nonisolated var isFolder: Bool {
+    /// Whether the path leads to a folder, following symbolic links. To
+    /// test a directory entry itself, use `FolderContents.isFolder(_:)`.
+    package nonisolated var isFolder: Bool { exists(asFolder: true) }
+
+    /// Whether the path leads to an existing item other than a folder.
+    /// This follows links and does not require a regular file.
+    package nonisolated var isExistingFile: Bool { exists(asFolder: false) }
+
+    /// A missing item or dangling link answers false to both questions.
+    private nonisolated func exists(asFolder expected: Bool) -> Bool {
         var directory: ObjCBool = false
-        return FileManager.default.fileExists(atPath: path, isDirectory: &directory) && directory.boolValue
+        return FileManager.default.fileExists(atPath: path, isDirectory: &directory) && directory.boolValue == expected
     }
 }
 

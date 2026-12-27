@@ -231,10 +231,7 @@ enum WatchedProcess {
 
     /// Whether `url` is a file this process may execute (a directory is not).
     private static func canExecute(_ url: URL) -> Bool {
-        var isDirectory: ObjCBool = false
-        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory)
-            && !isDirectory.boolValue
-            && FileManager.default.isExecutableFile(atPath: url.path)
+        url.isExistingFile && FileManager.default.isExecutableFile(atPath: url.path)
     }
 
     /// The whole seconds `ulimit -t` is given for `seconds` of processor

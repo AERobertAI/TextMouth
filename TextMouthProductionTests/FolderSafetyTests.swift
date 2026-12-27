@@ -621,11 +621,28 @@ final class FolderSafetyTests: XCTestCase {
         let link = library.appendingPathComponent("Étage")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: shelf)
         XCTAssertTrue(link.isFolder)
+        XCTAssertFalse(link.isExistingFile)
         XCTAssertFalse(FolderContents.isFolder(link))
         XCTAssertTrue(FolderContents.isFolder(shelf))
         try FileManager.default.removeItem(at: shelf)
         XCTAssertFalse(link.isFolder)
+        XCTAssertFalse(link.isExistingFile)
         XCTAssertFalse(shelf.isFolder)
+        XCTAssertFalse(shelf.isExistingFile)
+        XCTAssertFalse(FolderContents.isFolder(library.appendingPathComponent("Missing")))
+    }
+
+    /// A link to a file counts as a file when looking up a manifest or
+    /// companion. Only the link's destination determines its kind.
+    func testAnExistingFileCanBeReachedThroughALink() throws {
+        let folder = try makeSandboxDirectory("files")
+        let file = folder.appendingPathComponent("Mémo")
+        let link = folder.appendingPathComponent("Reference")
+        try Data().write(to: file)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
+        XCTAssertTrue(file.isExistingFile)
+        XCTAssertTrue(link.isExistingFile)
+        XCTAssertFalse(link.isFolder)
     }
 
     /// A folder that can't be listed is not an empty one: it stays, with the book in it (B253).

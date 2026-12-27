@@ -471,8 +471,7 @@ package class DirectoryFileProvider: DAISYFileProvider {
     ///   (`readFileIfPresent(at:)`, B71).
     private func fileURL(at path: String) throws -> URL {
         let url = baseURL.appendingPathComponent(path)
-        var isFolder: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder), !isFolder.boolValue else {
+        guard url.isExistingFile else {
             throw DAISYParserError.missingContent("File not found: \(path)")
         }
         return url
