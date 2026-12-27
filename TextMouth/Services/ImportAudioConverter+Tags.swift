@@ -38,13 +38,17 @@ extension ImportAudioConverter {
     /// Adds the book's tags only to an already converted .m4a (FU121). Work on a sibling clone on APFS,
     /// a copy on other volumes. A full disk or an unfamiliar header costs no audio. Only the last rename
     /// replaces the file, so the converted audio remains usable even when writing the tags fails.
-    static func keepTags(_ tags: OwnAudioTags, in file: URL) {
+    static func keepTags(
+        _ tags: OwnAudioTags, in file: URL,
+        copyingBy copyItem: (URL, URL) throws -> Void = { try FileManager.default.copyItem(at: $0, to: $1) }
+    ) {
         let items = iTunesItems(for: tags)
         guard !items.isEmpty else { return }
         let copy = temporaryURL(beside: file)
         do {
-            try FileManager.default.copyItem(at: file, to: copy)
+            // A copy can fail after creating its destination.
             defer { try? FileManager.default.removeItem(at: copy) }
+            try copyItem(file, copy)
             guard try copy.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
                 throw CocoaError(.fileReadCorruptFile)
             }

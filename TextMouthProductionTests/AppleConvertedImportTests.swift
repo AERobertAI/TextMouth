@@ -244,6 +244,24 @@ final class AppleConvertedImportTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(logged.last).hasSuffix(tag + CocoaError(.fileReadCorruptFile).logSummary))
     }
 
+    /// On a volume that cannot clone, a full disk can leave just the start
+    /// of a second recording. The original must be the only file left.
+    func testInterruptedTagCopyRemovesThePartialFile() throws {
+        let folder = try makeSandboxDirectory("interrupted-tag-copy")
+        let file = folder.appendingPathComponent("Talk.m4a")
+        let original = Data(MPEG4TestFile.fileType())
+        try original.write(to: file)
+        var wrotePart = false
+        ImportAudioConverter.keepTags(OwnAudioTags(title: "Talk"), in: file) { source, copy in
+            try Data(contentsOf: source).prefix(2).write(to: copy)
+            wrotePart = true
+            throw CocoaError(.fileWriteOutOfSpace)
+        }
+        XCTAssertTrue(wrotePart)
+        XCTAssertEqual(namesOfFiles(in: folder), [file.lastPathComponent])
+        XCTAssertEqual(try Data(contentsOf: file), original)
+    }
+
     // MARK: - Importing
 
     /// Each sample imports as an .m4a with the expected codec, book
