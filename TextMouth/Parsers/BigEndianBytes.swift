@@ -37,10 +37,11 @@ extension Array where Element == UInt8 {
         offset >= 0 && offset <= count && self[offset...].starts(with: text.utf8)
     }
 
-    /// An unsigned field, most significant byte first. Check by subtraction
-    /// so even an offset of Int.max is rejected without overflowing.
+    /// An unsigned field, most significant byte first. Subtract the fixed
+    /// width so the last possible start is computed once in a loop and an
+    /// offset of Int.max is rejected without overflowing.
     func bigEndian<T: FixedWidthInteger & UnsignedInteger>(_ type: T.Type, at offset: Int) -> T? {
-        guard offset >= 0, count - offset >= MemoryLayout<T>.size else { return nil }
+        guard offset >= 0, offset <= count - MemoryLayout<T>.size else { return nil }
         return BigEndianBytes.value(self, at: offset)
     }
 
