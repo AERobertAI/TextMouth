@@ -301,6 +301,22 @@ final class SyncApplyTests: XCTestCase {
 
     // MARK: A text and its recording (B250)
 
+    /// A bookmark made while listening has never named a word in a text.
+    /// Its recording mark alone is no reason to move or answer it (B272).
+    func testNewAudioBookmarkHasNoFormerTextPlace() throws {
+        let book = Fixtures.book()
+        let bookmark = Bookmark(number: 1, chapterIndex: 0, characterOffset: 230, label: "new")
+        let key = SyncKey.bookmark(book: book.id, id: bookmark.id)
+        let mark = AudioEditPlaces.Mark(file: .init(book: "audio"), at: bookmark.place)
+        let entries = Fixtures.presence(of: book, wall: 3) + [
+            Fixtures.entry(key, SyncValueCoding.json(SyncBookmarkValue(bookmark)), wall: 2),
+            Fixtures.entry(try XCTUnwrap(key.audioPlaceKey), SyncValueCoding.json(mark), wall: 2)
+        ]
+        let result = apply(entries, to: Fixtures.library(books: [book]))
+        XCTAssertEqual(result.library.books.first?.bookmarks.first?.place, bookmark.place)
+        XCTAssertNil(result.entriesToRecord[key])
+    }
+
     /// What another device saved in a book's text says nothing of the recording here, and the other way round. While the
     /// winning files are of the other kind than the row's, each such key waits. In a recording a place with words is given
     /// to the host to find, and a speed counts only as one that a book of its kind can have.

@@ -2604,7 +2604,9 @@ struct ReadingPosition: Codable, Hashable, KeepsUnknownKeys {
 
     /// What a stored position holds, for the scan that says whether a file
     /// can hold unknown keys (`StoredKeyScan`).
-    static let keySchema = StoredKeySchema(names: knownKeyNames, objects: ["anchor": TextAnchor.keySchema])
+    static let keySchema = StoredKeySchema(
+        names: knownKeyNames, objects: ["anchor": TextAnchor.keySchema, "audioPlace": AudioEditPlaces.Mark.keySchema]
+    )
 
     init(chapterIndex: Int = 0, headingIndex: Int? = nil, characterOffset: Int = 0, globalCharacterOffset: Int? = nil, anchor: TextAnchor? = nil) {
         self.chapterIndex = chapterIndex
@@ -2709,7 +2711,9 @@ struct Bookmark: Identifiable, Codable, Hashable, KeepsUnknownKeys {
 
     /// What a stored bookmark holds, for the scan that says whether a file
     /// can hold unknown keys (`StoredKeyScan`).
-    static let keySchema = StoredKeySchema(names: knownKeyNames, objects: ["anchor": TextAnchor.keySchema])
+    static let keySchema = StoredKeySchema(
+        names: knownKeyNames, objects: ["anchor": TextAnchor.keySchema, "audioPlace": AudioEditPlaces.Mark.keySchema]
+    )
 
     init(
         id: UUID = UUID(),

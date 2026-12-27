@@ -131,6 +131,85 @@ final class NarratedPlacesTests: XCTestCase {
         XCTAssertFalse(replaced.restsAtEnd)
     }
 
+    /// One device reads and adds a bookmark, then replaces the text with
+    /// its recording. A later text wins elsewhere. Seconds in the recording
+    /// are neither offsets in that text nor the note nobody narrated (B272).
+    func testTextWinningOverANarrationGetsItsPlacesBack() throws {
+        let (book, recording) = try copies()
+        let read = try reading(book, at: "follow the wake", marks: ["brass bell", "The far shore"])
+        let audio = try DuplicateReplacement.prepare(replacing: read, with: recording).book
+        XCTAssertNotEqual(audio.readingPosition?.place, read.readingPosition?.place)
+        let projection = SyncProjection.of(SyncTestFixtures.library(books: [audio]), contents: [:])
+        let text = SyncTestFixtures.content(of: book, manifest: "text")
+        var entries = [SyncTestFixtures.entry(.book(book.id, .content), SyncValueCoding.json(text), wall: 3)]
+        for (key, value) in projection.values where key.isSavedPlace {
+            entries.append(SyncTestFixtures.entry(key, key.wireValue(value), wall: 2))
+            if let companion = key.audioPlaceKey, let mark = value["audioPlace"] {
+                entries.append(SyncTestFixtures.entry(companion, mark, wall: 2))
+            }
+        }
+        let winners = SyncTestFixtures.registers(entries)
+        let merged = SyncMerge.apply(winners, to: SyncTestFixtures.library(books: [book]), voices: nil)
+        let restored = try XCTUnwrap(merged.library.books.first)
+        let position = try XCTUnwrap(restored.readingPosition)
+        XCTAssertEqual(position.place, read.readingPosition?.place)
+        XCTAssertEqual(position.anchor, read.readingPosition?.anchor)
+        XCTAssertEqual(position.globalCharacterOffset, read.readingPosition?.globalCharacterOffset)
+        XCTAssertNil(position.audioPlace)
+        for old in read.bookmarks {
+            let now = try XCTUnwrap(restored.bookmarks.first { $0.id == old.id })
+            XCTAssertEqual(now.place, old.place)
+            XCTAssertEqual(now.anchor, old.anchor)
+            XCTAssertEqual(now.label, old.label)
+            XCTAssertNil(now.audioPlace)
+        }
+        XCTAssertEqual(merged.entriesToRecord.count, 3)
+        // Once answered these are plain text entries, even to older devices.
+        let replies = merged.entriesToRecord.map { SyncTestFixtures.entry($0.key, $0.value, wall: 4) }
+        let again = SyncMerge.apply(SyncTestFixtures.registers(entries + replies), to: merged.library, voices: nil)
+        XCTAssertEqual(again.library, merged.library)
+        XCTAssertTrue(again.entriesToRecord.isEmpty)
+        // The device that still has the recording must wait for that text.
+        let waiting = SyncMerge.apply(winners, to: SyncTestFixtures.library(books: [audio]), voices: nil)
+        XCTAssertEqual(waiting.library.books.first?.readingPosition, audio.readingPosition)
+        XCTAssertTrue(waiting.entriesToRecord.isEmpty)
+    }
+
+    /// An opening save must keep the way back to the text. Going to the
+    /// start deliberately must lose it, even when the book is closed there.
+    func testOnlyTheUnmovedTimeKeepsItsTextPlace() throws {
+        let sandbox = try LibraryIndexSandbox.capture()
+        defer { sandbox.restore() }
+        let (book, copy) = try copies()
+        let read = try reading(book, at: "follow the wake")
+        let audio = try DuplicateReplacement.prepare(replacing: read, with: copy).book
+        let position = try XCTUnwrap(audio.readingPosition)
+        let model = LibraryViewModel(initializeServices: false)
+        model.library.books = [audio]
+        let reader = ReaderViewModel(
+            book: audio, libraryViewModel: model, settingsViewModel: SettingsViewModel(initializeServices: false)
+        )
+        defer { reader.close() }
+        let index = try XCTUnwrap(BookInfo.load(from: audio.tmbDirectory).contentIndex)
+        reader.content = try XCTUnwrap(index.makeAudioDocumentContent(title: audio.title, author: audio.author))
+        reader.currentChapterIndex = position.chapterIndex
+        reader.currentCharacterOffset = position.characterOffset
+        reader.noteOpenedPlace()
+        reader.savePosition()
+        let saved = try XCTUnwrap(model.bookByID(book.id)?.readingPosition)
+        XCTAssertEqual(saved.audioPlace?.text?.at, read.readingPosition?.place)
+        reader.currentChapterIndex = 0
+        reader.currentCharacterOffset = 0
+        reader.savePosition()
+        let start = try XCTUnwrap(model.bookByID(book.id)?.readingPosition)
+        XCTAssertNil(start.audioPlace?.text)
+        let key = SyncKey.book(book.id, .position)
+        let entries = SyncTestFixtures.presence(of: book, wall: 4) + [SyncTestFixtures.entry(key, SyncValueCoding.json(start), wall: 3)]
+        let app = SyncMerge.apply(SyncTestFixtures.registers(entries), to: SyncTestFixtures.library(books: [read]), voices: nil)
+        XCTAssertEqual(app.library.books.first?.readingPosition?.place, .init(chapter: 0, offset: 0))
+        XCTAssertNil(app.entriesToRecord[key])
+    }
+
     /// A place whose words the recording doesn't read stands at others, here in the next chapter, and nothing there says so:
     /// VoiceOver names each such place once the recording is in the library, and is silent about the rest.
     func testTheListenerHearsWhichPlacesTheRecordingDoesNotRead() throws {
@@ -234,6 +313,8 @@ final class NarratedPlacesTests: XCTestCase {
 
         XCTAssertEqual(try timeOfPosition(in: replaced), 6)
         XCTAssertEqual(try times(ofBookmarksIn: replaced), [3])
+        XCTAssertNotNil(replaced.readingPosition?.audioPlace?.text?.anchor)
+        XCTAssertNotNil(replaced.bookmarks.first?.audioPlace?.text?.anchor)
     }
 
     /// Without the old text, words lead a place to its second, and a place without any goes as far into the recording as it
@@ -253,6 +334,8 @@ final class NarratedPlacesTests: XCTestCase {
         let found = try times(ofBookmarksIn: moved)
         XCTAssertEqual(found.first, 3)
         XCTAssertEqual(try XCTUnwrap(found.last), share * PlaceClock.recording(of: narration.recording).length, accuracy: 0.11)
+        XCTAssertEqual(moved.bookmarks.last?.audioPlace?.text?.at, mark.place)
+        XCTAssertNil(moved.bookmarks.last?.audioPlace?.text?.anchor)
         // With nothing to say how far a place without words is into the book, no place is guessed.
         XCTAssertThrowsError(try NarratedPlaces.moved(placesOf: existing, to: { narration }, oldText: nil, oldIndex: nil)) {
             XCTAssertEqual($0 as? NarratedPlaces.NotMoved, NarratedPlaces.NotMoved())

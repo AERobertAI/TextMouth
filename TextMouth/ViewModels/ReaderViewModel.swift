@@ -2594,6 +2594,12 @@ final class ReaderViewModel: ObservableObject {
         position.audioPlace = audioEdition?.mark(at: position.place)
         if restsAtSavedPlace, let savedDate = lastSavedPlaceDate {
             position.lastUpdated = savedDate
+            // Opening a narration and closing it again is still the same
+            // reading. Once the listener plays or moves, the old words go.
+            if let saved = book.readingPosition, saved.lastUpdated == savedDate,
+               let mark = saved.audioPlace, mark.at == position.place, mark.text != nil {
+                position.audioPlace = mark
+            }
         } else {
             // A moved place is dated by the clock, but never earlier than a
             // second after the place it moves on from: the files keep dates

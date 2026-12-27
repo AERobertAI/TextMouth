@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 import TextMouthParsers
 
 /// A book's places in its audio, its bookmarks and its saved reading
@@ -55,6 +56,14 @@ enum AudioEditPlaces {
         var render: String?
     }
 
+    /// Only a time that came from a text has a way back into it (B272).
+    /// Its original numbers also cover older places saved without words.
+    struct TextSource: Codable, Hashable, Sendable {
+        let at: Place
+        let anchor: TextAnchor?
+        var global: Int?
+    }
+
     /// A place carries its own coordinates too. An older app may keep this
     /// field when editing the numbers, in which case it no longer describes them.
     /// In a file with chapters, start + offset is time on the whole file.
@@ -62,6 +71,13 @@ enum AudioEditPlaces {
         let file: File
         var at: Place
         var start: Int?
+        var text: TextSource?
+
+        /// A text anchor nested in a time may have keys of a newer app.
+        static let keySchema = StoredKeySchema(
+            names: ["file", "at", "start", "text"],
+            objects: ["text": StoredKeySchema(names: ["at", "anchor", "global"], objects: ["anchor": TextAnchor.keySchema])]
+        )
     }
 
     /// One successful save. The edit list alone cannot reconstruct a route
@@ -92,15 +108,18 @@ enum AudioEditPlaces {
 
         /// Identify the file playing at the given place. A manifest of
         /// sections can play one clip repeatedly, so a track name won't do.
-        func mark(at place: Place) -> Mark? {
+        func mark(at place: Place, from text: TextSource? = nil) -> Mark? {
             guard !book.isEmpty, index.chapters.indices.contains(place.chapter), place.offset >= 0 else { return nil }
             switch index.audioLayout {
             case .singleFile:
                 let start = index.chapterStartOffset(place.chapter)
-                return Mark(file: File(book: book), at: place, start: start == 0 ? nil : start)
+                return Mark(file: File(book: book), at: place, start: start == 0 ? nil : start, text: text)
             case .multiFile:
                 guard let track = index.chapters[place.chapter].audioFilePath, chapters[track] == place.chapter else { return nil }
-                return Mark(file: File(book: book, track: track, render: renders[track]), at: place)
+                return Mark(file: File(book: book, track: track, render: renders[track]), at: place, text: text)
+            case .segmented where text != nil:
+                // Each section can name several clips. Only the return to the text needs this mark.
+                return Mark(file: File(book: book), at: place, text: text)
             default:
                 return nil
             }
@@ -172,7 +191,7 @@ enum AudioEditPlaces {
                 let location = index.location(forGlobalOffset: characters(time))
                 at = Place(chapter: location.chapterIndex, offset: location.localOffset)
             }
-            return self.mark(at: at)
+            return self.mark(at: at, from: mark.text)
         }
 
         /// Match the actual audio, including an unchanged track of an edited book.
@@ -232,8 +251,9 @@ enum AudioEditPlaces {
     ) -> (bookmarks: [Bookmark], position: ReadingPosition?) {
         // A place before the cut keeps its date but belongs to the new file
         // too. Other tracks keep the render they had before this save.
-        func updated(_ old: Mark?, at moved: Place) -> Mark? {
-            guard let mark = edition?.mark(at: moved) else { return nil }
+        func updated(_ saved: Mark?, from place: Place, to moved: Place) -> Mark? {
+            let old = saved?.at == place ? saved : nil
+            guard let mark = edition?.mark(at: moved, from: old?.text) else { return nil }
             if let track, mark.file.track != track.after {
                 guard var old, old.file.track == mark.file.track else { return nil }
                 old.at = moved
@@ -250,7 +270,7 @@ enum AudioEditPlaces {
             var copy = bookmark
             copy.chapterIndex = moved.chapter
             copy.characterOffset = moved.offset
-            copy.audioPlace = updated(bookmark.audioPlace, at: moved)
+            copy.audioPlace = updated(bookmark.audioPlace, from: place, to: moved)
             return copy
         }
         let movedPosition = position.map { position -> ReadingPosition in
@@ -259,7 +279,7 @@ enum AudioEditPlaces {
                   let moved = move(place, along: route, track: track, from: previous, to: current) else {
                 return position
             }
-            return position.followingSound(to: moved, in: current, mark: updated(position.audioPlace, at: moved))
+            return position.followingSound(to: moved, in: current, mark: updated(position.audioPlace, from: place, to: moved))
         }
         return (movedBookmarks, movedPosition)
     }

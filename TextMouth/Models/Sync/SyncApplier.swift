@@ -288,7 +288,7 @@ private struct SyncApplier {
             if field == .voice, let voice = entry.value.stringValue, let voices, !voices.contains(voice) { continue }
             let local = SyncBookValues.value(of: field, in: book)
             guard let value = field == .position ? placeHere(entry, over: local, in: book) : entry.value else { continue }
-            if let local, !SyncValueCoding.isSame(local, value, for: entry.key) {
+            if let local, shouldTake(value, over: local, for: entry.key) {
                 guard SyncBookValues.set(field, to: value, in: &book) else { continue }
             }
             if entry.byHand, let edited = SyncBookValues.metadataField(of: field), book.handEdits?.contains(edited) != true {
@@ -338,7 +338,23 @@ private struct SyncApplier {
         guard let raw = fields["audioPlace"], let mark = SyncValueCoding.decode(AudioEditPlaces.Mark.self, from: raw),
               fields["chapterIndex"] == .integer(Int64(mark.at.chapter)),
               fields["characterOffset"] == .integer(Int64(mark.at.offset)) else { return entry.value }
-        guard book.format.isAudio else { return entry.value }
+        if !book.format.isAudio {
+            // A text won after another device had already converted these
+            // words to a time (B272). Restore only that conversion. A new
+            // listening place and a deliberate return to the start have none.
+            guard let text = mark.text, text.at.chapter >= 0, text.at.offset >= 0 else { return entry.value }
+            fields["chapterIndex"] = .integer(Int64(text.at.chapter))
+            fields["characterOffset"] = .integer(Int64(text.at.offset))
+            fields["globalCharacterOffset"] = text.global.map { .integer(Int64($0)) }
+            fields["anchor"] = text.anchor.map { SyncValueCoding.json($0) }
+            fields["audioPlace"] = nil
+            let restored = JSONValue.object(fields)
+            // Without a file winner the recording might still be on its way.
+            if let content = entries[.book(book.id, .content)], SyncValueCoding.isAudio(content: content.value) == false {
+                entriesToRecord[entry.key] = restored
+            }
+            return restored
+        }
         let value = JSONValue.object(fields)
         // A new placeholder has nothing to play yet. Its first opening
         // checks the saved mark against the downloaded chapters.
@@ -380,6 +396,15 @@ private struct SyncApplier {
         // can coexist, so each device keeps its own chapter in its baseline.
         if moved.file != mark.file { entriesToRecord[entry.key] = here }
         return here
+    }
+
+    /// A time and a character can have the same number. Take the evidence
+    /// that belongs with that number too, without echoing it as a local edit.
+    private func shouldTake(_ value: JSONValue, over local: JSONValue, for key: SyncKey) -> Bool {
+        if !SyncValueCoding.isSame(local, value, for: key) { return true }
+        guard key.isSavedPlace else { return false }
+        if let mark = value["audioPlace"] { return local["audioPlace"] != mark }
+        return entriesToRecord[key] != nil && (local["audioPlace"] != nil || local["anchor"] == nil && value["anchor"] != nil)
     }
 
     /// Gives `book` the values the winners hold that its row alone holds: the series, its number there, and
@@ -447,7 +472,7 @@ private struct SyncApplier {
             }
             if let position {
                 // Only a bookmark that differs is replaced, keeping the keys it holds that this version does not know.
-                if let local, !SyncValueCoding.isSame(local, here, for: key) {
+                if let local, shouldTake(here, over: local, for: key) {
                     var bookmark = book.bookmarks[position]
                     bookmark.chapterIndex = value.chapterIndex
                     bookmark.characterOffset = value.characterOffset

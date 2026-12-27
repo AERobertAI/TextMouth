@@ -1168,6 +1168,58 @@ extension SyncMergePropertyTests {
         XCTAssertEqual(edition.moved(.init(file: cut, at: inside))?.at.offset, 66)
     }
 
+    /// The phone reads and adds a bookmark at letter 101, then takes a
+    /// narration. The Mac sends a different text before either syncs (B272).
+    func testALaterTextWinsOverTimesSentByAnotherDevice() async throws {
+        let root = try makeSandboxDirectory("sync-text-over-audio")
+        let book = Fixtures.book(md5: "first")
+        let original = Fixtures.library(books: [book])
+        var phone = try SyncHistory.Device(1, root: root, library: original, time: 1_000)
+        var mac = try SyncHistory.Device(2, root: root, library: original, time: 1_000)
+        try await phone.record()
+        try await mac.receive(phone.entries, time: 1_005)
+        let words = TextAnchor(before: "in", after: "line", fraction: 0.505)
+        var read = book
+        read.readingPosition = ReadingPosition(characterOffset: 101, anchor: words)
+        let date = Date(timeIntervalSince1970: 1_010)
+        read.readingPosition?.lastUpdated = date
+        read.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 101, label: "ticket", dateCreated: date, anchor: words)]
+        var recording = read
+        recording.md5Hash = "spoken"
+        recording.format = .audio
+        let chapter = Chapter(text: String(repeating: " ", count: 2_000))
+        let index = BookContentIndex.build(fromChapters: [chapter], format: .audio)
+        let converted = try NarratedPlaces.moved(
+            placesOf: read, to: { .init(bookHash: recording.md5Hash, recording: index, words: nil) }, oldText: nil, oldIndex: nil
+        )
+        recording.readingPosition = converted.places.position
+        recording.bookmarks = converted.places.bookmarks
+        XCTAssertEqual(recording.readingPosition?.characterOffset, 1_010)
+        phone.library.books = [recording]
+        try phone.reopen(1_020)
+        try await phone.engine.recordContent(Fixtures.content(of: recording, manifest: "audio"), for: book.id)
+        try await phone.record()
+        var revised = book
+        revised.md5Hash = "new"
+        mac.library.books = [revised]
+        try mac.reopen(1_030)
+        let text = Fixtures.content(of: revised, manifest: "revised")
+        try await mac.engine.recordContent(text, for: book.id)
+        try await mac.receive(phone.entries, time: 1_040)
+        let restored = try XCTUnwrap(mac.library.books.first)
+        XCTAssertEqual(restored.readingPosition?.characterOffset, 101)
+        XCTAssertEqual(restored.readingPosition?.anchor, words)
+        XCTAssertEqual(restored.bookmarks, read.bookmarks)
+        // The phone takes the winning text file, then its places, once.
+        phone.library.edit(book.id) { $0.takeFiles(of: text) }
+        try await phone.receive(mac.entries, time: 1_050)
+        XCTAssertEqual(phone.library.books.first?.readingPosition, restored.readingPosition)
+        XCTAssertEqual(phone.library.books.first?.bookmarks, read.bookmarks)
+        let steady = Fixtures.registers(mac.entries)
+        try await mac.receive(phone.entries, time: 1_060)
+        XCTAssertEqual(Fixtures.registers(mac.entries), steady)
+    }
+
     /// What the listener does with a bookmark on one device while the other's edit of the audio moves it.
     private enum MeanwhileElsewhere: CaseIterable { case nothing, deleted, renamed }
 

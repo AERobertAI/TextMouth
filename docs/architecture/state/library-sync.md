@@ -300,7 +300,8 @@ A place saved without a mark still travels by chapter and offset alone.
 ### Places of a book that became a recording
 <!-- id: library-sync-places-of-other-kind; keys: B250, FU83, booksOfOtherKind, isOfOtherFiles, placesInWords, syncPlacesInRecording, booksAwaitingUpload, text to audio; src: TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/Services/NarratedPlaces.swift -->
 
-A place in a text counts letters and holds the words around it; one in a recording counts tenths of a second and holds none (P08).
+A place in a text counts letters and holds the words around it.
+A place in a recording counts tenths of a second (P08).
 Replace Existing can put a recording in a text's place, or the reverse, and a place read as the other kind is a wrong one.
 So the reading position, bookmarks and skipped headings travel with the files they were saved in:
 - The device that replaced the book sends its places only once the new content is recorded (`SyncEngine.booksOfOtherKind`).
@@ -311,8 +312,11 @@ So the reading position, bookmarks and skipped headings travel with the files th
   A device that has the recording finds it there (`syncPlacesInRecording`, as Replace Existing does) and records it as an answer to that place (`recordPlaces`), so whatever a person did later still wins.
 - What the row lets go of as its files change, such as a voice, is no person's change (`didTurn`).
 
-A place saved in the recording has no words, so a device that has the text since can't look for it: a reading position or a bookmark that another device saved last stays at its number.
-So do a text's bookmarks that were moved to times for a recording, if another device's later text wins over that recording.
+When `NarratedPlaces` moves a position or bookmark into the recording, it keeps its original numbers and words inside `audioPlace` (B272).
+They stay there even if the narrator left out the passage and the time is approximate.
+If another device's text wins, `SyncApplier` answers with that text place, whose words a reader can find again.
+Saving at rest keeps the original place, and listening on or going to a new place lets it go.
+A place first saved in the recording has no words to look for in a text and keeps its number.
 TextMouth 0.6.12 and earlier apply every place at once.
 
 ## Reading other devices' files
