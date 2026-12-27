@@ -337,6 +337,44 @@ final class PhoneTextRulesModelTests: XCTestCase {
         XCTAssertEqual(posts.map(\.message), ["Failed", "Deleted", "Saved"])
     }
 
+    /// While an earlier result speaks, the listener leaves the sheet,
+    /// returns and makes the same change. The old visit's pending words
+    /// cannot stand in for the new one's, even after an interruption.
+    func testAnOldVisitCannotSilenceTheSameConfirmationOnReturn() {
+        for interrupted in [false, true] {
+            let screen = SheetConfirmations()
+            let posts = capturingResults { finish in
+                if !interrupted { PhoneTextRulesModel.sayOnceFocusIsBack(["First"]) { $0() } }
+                for _ in 0..<2 {
+                    PhoneTextRulesModel.sayOnceFocusIsBack(["Reset"], confirmingIn: screen) { $0() }
+                    screen.close()
+                }
+                PhoneTextRulesModel.sayOnceFocusIsBack(["Reset"], confirmingIn: screen) { $0() }
+                finish(!interrupted)
+                finish(true)
+            }
+            XCTAssertEqual(posts.map(\.message), [interrupted ? "Reset" : "First", "Reset"])
+        }
+    }
+
+    /// An import waits through a covered screen. Its result is still
+    /// pending even when its owner cannot post it at this instant.
+    func testAWaitingImportStillOwnsItsWords() {
+        var ready = false
+        var duplicateEnded = false
+        let posts = capturingResults { finish in
+            let results = VoiceOverAnnouncer.results
+            results.say("First")
+            results.say("Imported", isCurrent: { ready }, hold: { _ in XCTFail("Released before the import was ready") })
+            results.say("Imported", finished: { duplicateEnded = true })
+            XCTAssertTrue(duplicateEnded, "An import waiting for its screen accepted a duplicate")
+            ready = true
+            finish(true)
+            finish(true)
+        }
+        XCTAssertEqual(posts.map(\.message), ["First", "Imported"])
+    }
+
     /// A count belongs to the rules that are there. Recheck it before
     /// the first post and after an interruption, even on a braille display.
     func testAnEarlierCountCannotReturnAfterAnotherEdit() throws {

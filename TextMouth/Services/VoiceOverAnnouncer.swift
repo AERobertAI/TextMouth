@@ -355,7 +355,9 @@ final class AnnouncementResults {
     private let wait: Wait
     private let settle: @MainActor (@escaping Work) -> Void
     private var pending: ArraySlice<Result> = []
-    private var outstanding = Set<String>()
+    /// A closed screen can still have a result waiting its turn when
+    /// its next visit asks to say the same words.
+    private var outstanding: [String: Int] = [:]
     // A second result can include a sentence from a longer one. Only
     // suppress it during this run, never on the next independent command.
     private var heard = Set<String>()
@@ -421,10 +423,9 @@ final class AnnouncementResults {
         finished: @escaping Work = {},
         post: @escaping @MainActor (String) -> Void = { VoiceOverAnnouncer.announce($0, priority: .low) }
     ) {
-        guard !words.isEmpty, !outstanding.contains(words) else { return finished() }
-        guard !playing() else { return finished() }
+        guard !words.isEmpty, !playing() else { return finished() }
         guard reports() else {
-            if isCurrent() { post(words) }
+            if !alreadyQueued(words), isCurrent() { post(words) }
             return finished()
         }
         // A finish notice covers a whole utterance. Give each sentence
@@ -440,9 +441,21 @@ final class AnnouncementResults {
                        hold: hold, finished: finished, post: post))
     }
 
+    /// Only inspect the queue for a repeat. An import that waits for
+    /// the listener to return still owns its place in the queue.
+    private func alreadyQueued(_ words: String) -> Bool {
+        guard outstanding[words] != nil else { return false }
+        /// A result whose screen has closed can no longer say these words.
+        func covers(_ result: Result) -> Bool {
+            result.original == words && (result.hold != nil || result.isCurrent())
+        }
+        return active.map(covers) == true || pending.contains(where: covers)
+    }
+
     /// A resumed import joins behind whatever is already speaking.
     private func enqueue(_ result: Result) {
-        guard outstanding.insert(result.original).inserted else { return result.finished() }
+        guard !alreadyQueued(result.original) else { return result.finished() }
+        outstanding[result.original, default: 0] += 1
         pending.append(result)
         if active == nil { advance() }
     }
@@ -526,7 +539,10 @@ final class AnnouncementResults {
     /// Keep the active slot through the callback, which may enqueue more.
     private func finish(held: Bool = false) {
         guard let result = active else { return }
-        outstanding.remove(result.original)
+        // Releasing an old visit must keep the newer one registered.
+        if let count = outstanding[result.original] {
+            outstanding[result.original] = count == 1 ? nil : count - 1
+        }
         if !held { result.finished() }
         active = nil
         advance()
