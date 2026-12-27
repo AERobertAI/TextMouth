@@ -23,6 +23,17 @@ extension SpeechService {
     }
 }
 
+extension XCTestCase {
+    /// Let both test hosts follow the voice chosen as a reader opens,
+    /// with every utterance going to the silent recorder.
+    @MainActor
+    func makeSilentSpeech(defaults: UserDefaults, lookup: VoiceLookup) -> SpeechService {
+        let speech = SpeechService(userDefaults: defaults, voiceLookup: lookup)
+        speech.silenceDirectSpeechForTesting()
+        return speech
+    }
+}
+
 extension ReaderViewModel {
     /// Silence everything this reader would speak with the system synthesizer: its book's direct speech
     /// (`SpeechService.silenceDirectSpeechForTesting()`) and its Where Am I? announcements, which have a synthesizer

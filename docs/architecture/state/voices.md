@@ -21,7 +21,7 @@ The installed voices.
 - Finding one voice: speech, the reader's per-book voice, Settings' selectedVoice, the voice pickers, and the previews go through VoiceLookup, never AVSpeechSynthesisVoice(identifier:) or (language:), which wait on the calling thread for as long as the service takes.
   A lookup answers at once from the voices the catalog listed last and from the answers it kept; otherwise it asks the service on a thread of its own (ThreadOfItsOwn) and the asking thread waits at most 3 seconds (standardDeadline).
   A question already waiting on the service is not asked again, so a stuck service holds the main thread once.
-  When the service names a voice after the wait, the lookup keeps it and posts answeredLateNotification on the main queue, and speech and the reader look their voices up again.
+  When the service or a catalog listing names a voice after the wait, the lookup keeps it and posts `answeredLateNotification` on the main queue, and speech and the reader look their voices up again.
   A late answer of no voice ends the wait without the notice, so nothing asks again.
   Until then the system's default voice speaks; each utterance takes its voice when it is made.
 - How others observe it: SettingsViewModel offers the list for the chosen language each time the catalog lists (observeVoiceCatalog, through didList), and the reader's voice sheet observes the catalog; neither lists voices itself.

@@ -1764,6 +1764,7 @@ targets:
       - TextMouthProductionTests/KindlePictureTests.swift
       - TextMouthModuleTests/LRCReaderTests.swift
       - TextMouthProductionTests/LanguagePackTests.swift
+      - TextMouthProductionTests/LateVoiceTests.swift
       - TextMouthProductionTests/LaunchSeamsTests.swift
       - TextMouthProductionTests/LeadingArticlesSortTests.swift
       - TextMouthProductionTests/LeadingArticlesTests.swift

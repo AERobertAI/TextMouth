@@ -293,8 +293,8 @@ final class VoiceLookup: Sendable {
     /// of milliseconds, and 0.4 s on a loaded GitHub runner.
     static let standardDeadline: TimeInterval = 3
 
-    /// Posted on the main queue, with the lookup as its object, when the speech
-    /// service named a voice for a question the lookup had stopped waiting for:
+    /// Posted on the main queue, with the lookup as its object, when the service
+    /// or the catalog names a voice for a question still outstanding:
     /// a voice looked up since may be known now, so whatever needs one looks it
     /// up again.
     static let answeredLateNotification = Notification.Name("VoiceLookupAnsweredLate")
@@ -401,20 +401,33 @@ final class VoiceLookup: Sendable {
             byIdentifier[.identifier(voice.identifier)] = voice
         }
         let known = byIdentifier
-        knowledge.withLock { $0.voices = known }
+        let answered = knowledge.withLock { knowledge in
+            // Leave the question outstanding until its thread ends. Repeated
+            // lists and the thread's eventual reply must not announce it twice.
+            let firstAnswer = knowledge.unanswered.contains { known[$0] != nil && knowledge.voices[$0] == nil }
+            knowledge.voices = known
+            return firstAnswer
+        }
+        if answered { tellOfLateAnswer() }
     }
 
     /// Keeps the speech service's answer to `question`, if it named a voice, and
     /// stops waiting for it; a voice named after the lookup stopped waiting is
     /// told of on the main queue (`answeredLateNotification`).
     private func learn(_ voice: AVSpeechSynthesisVoice?, for question: Question, late: Bool) {
-        knowledge.withLock { (knowledge: inout Knowledge) in
+        let learned = knowledge.withLock { knowledge -> Bool in
             knowledge.unanswered.remove(question)
-            if let voice { knowledge.voices[question] = voice }
+            guard let voice, knowledge.voices[question] == nil else { return false }
+            knowledge.voices[question] = voice
+            return true
         }
         // A late answer of no voice is not told of: it leaves nothing new to find, and whatever looked again asked the
         // service the same question, which a service slower than the deadline answered late again, round after round.
-        guard late, voice != nil else { return }
+        if late && learned { tellOfLateAnswer() }
+    }
+
+    /// Publish only after leaving the lock. Observers look voices up again.
+    private func tellOfLateAnswer() {
         DispatchQueue.main.async { [self] in
             NotificationCenter.default.post(name: Self.answeredLateNotification, object: self)
         }
