@@ -71,8 +71,8 @@ final class KeyboardChainTests: XCTestCase {
     }
 
     /// One list row is taller than the room above the keyboard. A landing
-    /// inside it should reveal that control, in either direction, without
-    /// moving the field's insertion point or asking for the real keyboard.
+    /// inside it should reveal that control, in either direction. A control
+    /// already visible, or in another panel, must leave this list still.
     func testThePanelScrollsToTheControlVoiceOverReached() throws {
         let top = PhoneButtonPlace(), bottom = PhoneButtonPlace()
         let panel = PhoneFieldScrollView {
@@ -91,6 +91,17 @@ final class KeyboardChainTests: XCTestCase {
         XCTAssertTrue(runMainLoop(for: 10) { bottom.view?.window != nil && top.view?.window != nil })
         let last = try XCTUnwrap(bottom.view)
         let list = try XCTUnwrap(sequence(first: last, next: { $0.superview }).first { $0 is UIScrollView } as? UIScrollView)
+        let window = try XCTUnwrap(list.window)
+
+        /// Send the same frame from inside this panel and from outside it.
+        @MainActor
+        func focus(_ control: UIView, in container: UIView) {
+            let element = UIAccessibilityElement(accessibilityContainer: container)
+            element.accessibilityFrame = UIAccessibility.convertToScreenCoordinates(control.bounds, in: control)
+            NotificationCenter.default.post(
+                name: UIAccessibility.elementFocusedNotification, object: nil, userInfo: [UIAccessibility.focusedElementUserInfoKey: element]
+            )
+        }
 
         for control in [last, try XCTUnwrap(top.view)] {
             /// Test the control's centre to ignore fractional edges at the inset.
@@ -100,12 +111,14 @@ final class KeyboardChainTests: XCTestCase {
                 return visible.contains(CGPoint(x: list.bounds.midX, y: control.convert(control.bounds, to: list).midY))
             }
             XCTAssertFalse(inSight(), "The test needs a hidden control")
-            let element = UIAccessibilityElement(accessibilityContainer: control)
-            element.accessibilityFrame = UIAccessibility.convertToScreenCoordinates(control.bounds, in: control)
-            NotificationCenter.default.post(
-                name: UIAccessibility.elementFocusedNotification, object: nil, userInfo: [UIAccessibility.focusedElementUserInfoKey: element]
-            )
+            let before = list.contentOffset
+            focus(control, in: window)
+            XCTAssertEqual(list.contentOffset, before, "Another panel moved the list")
+            focus(control, in: control)
             XCTAssertTrue(runMainLoop(for: 2) { inSight() })
+            let revealed = list.contentOffset
+            focus(control, in: control)
+            XCTAssertEqual(list.contentOffset, revealed, "A second landing moved a visible control")
         }
     }
 
