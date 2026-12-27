@@ -59,28 +59,6 @@ package struct RTFTokenizer {
         self.bytes = bytes
     }
 
-    // MARK: Byte classes
-
-    /// Whether `byte` is an ASCII letter (a control word's name).
-    private static func isLetter(_ byte: UInt8) -> Bool {
-        (0x41...0x5A).contains(byte) || (0x61...0x7A).contains(byte)
-    }
-
-    /// Whether `byte` is an ASCII digit.
-    private static func isDigit(_ byte: UInt8) -> Bool {
-        (0x30...0x39).contains(byte)
-    }
-
-    /// The value of the hexadecimal digit `byte`, or nil when it is not one.
-    private static func hexValue(_ byte: UInt8) -> UInt8? {
-        switch byte {
-        case 0x30...0x39: return byte - 0x30
-        case 0x41...0x46: return byte - 0x41 + 10
-        case 0x61...0x66: return byte - 0x61 + 10
-        default: return nil
-        }
-    }
-
     /// Whether `byte` ends a run of text: a backslash or a brace. Carriage
     /// returns and line feeds are skipped by the run itself.
     private static func endsText(_ byte: UInt8) -> Bool {
@@ -132,7 +110,7 @@ package struct RTFTokenizer {
         guard position < bytes.count else { return nil }
         let byte = bytes[position]
 
-        if Self.isLetter(byte) {
+        if Ascii.isLetter(byte) {
             return readControlWord()
         }
         position += 1
@@ -156,7 +134,7 @@ package struct RTFTokenizer {
     /// Consumes the next byte if it is a hexadecimal digit and returns its
     /// value; consumes nothing and returns nil otherwise.
     private mutating func hexDigit() -> UInt8? {
-        guard position < bytes.count, let value = Self.hexValue(bytes[position]) else { return nil }
+        guard position < bytes.count, let value = Ascii.hexValue(bytes[position]) else { return nil }
         position += 1
         return value
     }
@@ -165,7 +143,7 @@ package struct RTFTokenizer {
     /// space that ends it, which belongs to the word and is not text.
     private mutating func readControlWord() -> RTFToken {
         let start = position
-        while position < bytes.count, Self.isLetter(bytes[position]) {
+        while position < bytes.count, Ascii.isLetter(bytes[position]) {
             position += 1
         }
         // The name is made in one piece, of at most `longestName` letters.
@@ -191,10 +169,10 @@ package struct RTFTokenizer {
             isNegative = true
             index += 1
         }
-        guard index < bytes.count, Self.isDigit(bytes[index]) else { return nil }
+        guard index < bytes.count, Ascii.isDigit(bytes[index]) else { return nil }
         var value = 0
         var digits = 0
-        while index < bytes.count, Self.isDigit(bytes[index]) {
+        while index < bytes.count, Ascii.isDigit(bytes[index]) {
             digits += 1
             // Digits past the tenth cannot change a clamped value.
             if digits <= Self.mostParameterDigits {

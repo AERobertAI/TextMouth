@@ -348,7 +348,7 @@ package struct MarkdownPageMarker: Equatable, Sendable {
         while index < bytes.count {
             // `index + 2 < bytes.count` keeps both digit reads inside the array.
             if bytes[index] == UInt8(ascii: "%"), index + 2 < bytes.count,
-               let high = hexValue(bytes[index + 1]), let low = hexValue(bytes[index + 2]) {
+               let high = Ascii.hexValue(bytes[index + 1]), let low = Ascii.hexValue(bytes[index + 2]) {
                 output.append(high * 16 + low)
                 index += 3
             } else {
@@ -357,15 +357,5 @@ package struct MarkdownPageMarker: Equatable, Sendable {
             }
         }
         return String(bytes: output, encoding: .utf8)
-    }
-
-    /// The value of one hexadecimal digit, or nil for any other byte.
-    private static func hexValue(_ byte: UInt8) -> UInt8? {
-        switch byte {
-        case UInt8(ascii: "0")...UInt8(ascii: "9"): return byte - UInt8(ascii: "0")
-        case UInt8(ascii: "a")...UInt8(ascii: "f"): return byte - UInt8(ascii: "a") + 10
-        case UInt8(ascii: "A")...UInt8(ascii: "F"): return byte - UInt8(ascii: "A") + 10
-        default: return nil
-        }
     }
 }

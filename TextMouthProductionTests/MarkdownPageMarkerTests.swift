@@ -25,6 +25,14 @@ final class MarkdownPageMarkerTests: XCTestCase {
         return markdown
     }
 
+    /// Only ASCII hex bytes make up an escape, including both letter cases.
+    func testEscapeDigitsRejectEveryOtherByte() {
+        for byte in UInt8.min...UInt8.max {
+            let expected = UInt8(String(Unicode.Scalar(byte)), radix: 16)
+            XCTAssertEqual(Ascii.hexValue(byte), expected, "byte \(byte)")
+        }
+    }
+
     // MARK: - Writing
 
     func testOrdinaryLabelsAreWrittenAsTheyAre() {
