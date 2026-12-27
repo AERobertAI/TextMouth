@@ -598,13 +598,10 @@ package struct ExportRun: Equatable, Sendable {
             && link == other.link
     }
 
-    /// The schemes of the only addresses that become links: the web's and
-    /// mail's. A `javascript:`, `file:`, or relative address never does.
-    package static let allowedLinkSchemes = DocumentLink.allowedSchemes
-
     /// Whether `address` may be a link: it has a scheme, the letters before
-    /// its first colon, that is one of `allowedLinkSchemes`, compared without
-    /// case, white space at either end ignored.
+    /// its first colon, that is the web's or mail's
+    /// (`DocumentLink.allowedSchemes`), compared without case, white space at
+    /// either end ignored. A `javascript:`, `file:`, or relative address never is.
     package static func isAllowedLinkAddress(_ address: String) -> Bool {
         DocumentLink.hasAllowedScheme(address)
     }
