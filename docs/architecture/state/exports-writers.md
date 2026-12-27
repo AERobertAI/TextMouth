@@ -214,11 +214,12 @@ Liblouis misreads EBAE's italic and bold, so the helper writes them itself after
 
 liblouis breaks some rules of American (EBAE) and British braille, so the helper puts its cells right after it has written them (`mend_cells`, B169).
 `print_rules` tells the two codes' tables by what they write for a short text.
-UEB's have cures of their own for "ing" and the closing single quotation mark (`mend_ueb_cells`), and every other table stays as liblouis writes it.
+UEB's have cures of their own for "ing" and the closing single quotation mark (`mend_ueb_cells`), and other languages' tables have [rules and signs of our own](#braille-rules-of-our-own).
 
 - The letter sign, after which the word is spelled out: letters right after a number have it, since "5a" came out as "51".
   An ending such as "4th" has none (`is_ending`), nor in British braille the s of "1930s" or a capital.
   After a hyphen or a slash each code's own rules say which letters have it, as in "300-cab" but not in "40-acre"; the file's comments cite them.
+  Letters beside an apostrophe have it where they would read as a word, "ha'af" as "ha'after" (`letters_like_a_word`, B334).
 - Stammered words, "w-will", and words spelled aloud, "s-t-o-p" (`mend_stammers`, B219): liblouis gives their letters letter signs and their words whole-word signs, "w-w", and the rules have neither (EBAE's Rule II.13, British 8.13).
   A word drawn out, "so-o-o", is written in its letters too (B324).
 - The pound sign in American braille: liblouis writes the number sign for it.
@@ -232,8 +233,13 @@ UEB's have cures of their own for "ing" and the closing single quotation mark (`
     UEB has its own signs, British braille ⠬ and ⠡ with lowered digits, and American braille parentheses.
   - `put_note_number`: in American and British braille raised figures after a word or a mark are a note's number, ⠔⠔⠼⠁, and after one letter, a unit, or a number an index (`is_note_number`).
   - A number that is a year, the end of a range, or an amount of money is no base of a power (`is_year_or_amount`), so a note follows it.
+  - `parts_letters`: the apostrophe of "O'Dowd" and "O'Connor" in British braille, whose tables write "O'dOwd" and the sign of "con" (B346).
+
+### Braille rules of our own
+<!-- id: braille-added-rules; keys: add_rules, lou_compileString, computer_signs, settle_persian, settle_zhuyin, Hungarian, half-space, six dots; src: TextMouthBraille/TextMouthBrailleLibrary.c, TextMouth/Services/BrailleTranslator.swift, TextMouthProductionTests/BrailleExportSignsTests.swift -->
+
 - `add_rules` gives a table rules of our own as it loads for writing, so that the vendored tables and macOS's stay as they are.
-  A table that is read has none: liblouis would take each cell for a sign, and read Welsh "llyfr" as "£ly6r".
+  A table that is read has none of them: liblouis would take each cell for a sign, and read Welsh "llyfr" as "£ly6r".
   - Every table: a braille cell in the print is written as itself (B283).
   - Contracted British: the 33 shortforms keep their cells inside longer words, "greatest" and "afterwards", but where rule 8.7.3 or the rule book's own list of words (Appendix III, "acrosses") spells them (B282).
     The two platforms' tables differed there.
@@ -241,7 +247,13 @@ UEB's have cures of their own for "ing" and the closing single quotation mark (`
   - Contracted American: "hafnium", and "Ch 5" without a period (B277).
   - Contracted Korean: "com" of an English word after a dash or a nonbreaking hyphen, spelled out (B324).
   - Tables that write some marks of print with eight dots, or Bashkir's own capitals: the six-dot cells that the same table, or liblouis 3.39's, has for them elsewhere (B316).
+  - Persian, Cantonese, Taiwanese and Ethiopic: signs from the rule books of each, which the file's comments name (B317).
 - A table whose sign for an unknown character has eight dots, as the Swedish, Sami, and Lithuanian ones have, gets the character's code instead (`spell_unknown_characters`, B316).
+  So does each character that the tables of Persian, Ethiopic and Chinese write in eight dots (`computer_signs`, B317), but Latin letters have the six-dot alphabet (`put_latin_letter`).
+- Persian print is settled before liblouis has it (`settle_persian`): Latin words get the sign that sets them off, and a half-space (U+200C) becomes a blank or nothing.
+  `BrailleTranslator.prepared` takes out characters that nobody sees, but not a Persian text's half-space before a letter.
+- Taiwan's phonetic letters are joined into syllables, whose cells have no sign of their own in the tables (`settle_zhuyin`).
+- Contracted Hungarian alone has rules for reading: two short words in one cell each aren't read inside a word, and `mend_hungarian_endings` gives an ending the vowel that its word asks for (B317).
 
 ### Braille layout and options
 <!-- id: braille-layout-options; keys: BrailleLayout, BraillePageFormat, BraillePrintPageNumber, showsPrintPages, BrailleLineEnd, BrailleFileCode, replacedTable, BrailleTablePicker; src: TextMouth/Services/BrailleLayout.swift, TextMouth/Services/BraillePrintPageNumber.swift, TextMouth/Services/BrailleDocumentWriter.swift, TextMouth/Views/Export/BrailleExportOptionsView.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Views/Export/BookExportSheet.swift -->

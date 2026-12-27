@@ -258,10 +258,9 @@ enum MacBrailleTableCheck {
     /// eight-dot tables its first words found eight dots in 50 (digits
     /// alone, in 33). Review R1 added typographic punctuation (’ ‘ “ ” „ « »
     /// – — …), each standing alone and in the places it takes in a text,
-    /// such as the apostrophe in "it’s": the Mac's Chinese tables for Hong
-    /// Kong and Taiwan write eight-dot cells there, and its Hungarian ones
-    /// did until TextMouth's helper gave them six-dot cells (`add_rules` in
-    /// `TextMouthBrailleLibrary.c`).
+    /// such as the apostrophe in "it’s". The check sees the same corrections
+    /// as a book, including Hungarian quotation marks and Latin capitals
+    /// in Cantonese (`TextMouthBrailleLibrary.c`).
     ///
     /// The sample decides only whether a table is offered. Each book is
     /// decided at its export: an eight-dot cell a table makes from an
@@ -269,10 +268,9 @@ enum MacBrailleTableCheck {
     /// (`BrailleDocumentWriter`, review R1c), so nothing is ever written
     /// wrong silently. The sample therefore holds the letters, digits, and
     /// punctuation of ordinary text, and no rarer symbol such as @, [, ],
-    /// or ^: a table that writes one of those in
-    /// eight-dot computer braille stays offered, for reading braille files
-    /// too, where eight dots never arise, and a book holding one fails its
-    /// export by name (the coordinator's decision on review F5).
+    /// or ^. A table that writes one of those in eight-dot computer braille
+    /// stays offered. Where the helper has neither a six-dot sign nor a code
+    /// for it, a book holding one still fails its export by name (review F5).
     static let sample = "Braille 2026, ABC abc: it\u{2019}s \u{2018}one\u{2019}, \u{201C}two\u{201D}, " // l10n: no (the table check's sample text, never shown)
         + "\u{201E}three\u{201C} and \u{00AB}four\u{00BB} \u{2013} five \u{2014} six\u{2026} " // l10n: no (the table check's sample text, never shown)
         + "\u{2019} \u{2018} \u{201C} \u{201D} \u{201E} \u{00AB} \u{00BB} \u{2013} \u{2014} \u{2026} 0123456789."
