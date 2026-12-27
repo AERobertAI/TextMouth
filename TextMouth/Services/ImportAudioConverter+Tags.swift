@@ -2,13 +2,6 @@ import Foundation
 import TextMouthBase
 import TextMouthParsers
 
-extension OggHeaderReader.Tags {
-    /// Ogg comments already read beside the chapters. No decoder opens the source for its tags.
-    var bookTags: OwnAudioTags {
-        OwnAudioTags(title: title, artist: artist, album: album, genre: genre, date: date, details: details)
-    }
-}
-
 extension ImportAudioConverter {
     /// Read the same tags and chapter lists on both platforms, without opening the source with Apple
     /// frameworks. On the Mac, afinfo's markers take precedence, and inspect has already read Ogg.
@@ -17,7 +10,7 @@ extension ImportAudioConverter {
     ) -> (tags: OwnAudioTags, chapters: [NeroChapterReader.Chapter]) {
         switch container {
         case .ogg:
-            if let tags = OggHeaderReader.read(at: source)?.tags { return (tags.bookTags, tags.chapters) }
+            if let tags = OggHeaderReader.read(at: source)?.tags { return (tags.book, tags.chapters) }
         case .caf:
             if let file = CAFMarkerReader.read(at: source) {
                 return (file.tags, AudioMarkerList.chapters(of: file.markers, sampleRate: file.sampleRate))

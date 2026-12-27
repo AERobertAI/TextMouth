@@ -545,7 +545,7 @@ enum ImportAudioConverter {
                 formatID: formatID(of: header.codec), bitsPerSample: header.bitsPerSample,
                 // FLAC keeps every bit of its source, so it becomes Apple Lossless; Vorbis and Opus are lossy.
                 isLossless: header.codec == .flac,
-                chapters: header.tags.chapters, tags: header.tags.bookTags
+                chapters: header.tags.chapters, tags: header.tags.book
             )
         }
         guard let facts = try await AudioFileInfo.read(url, using: afinfo) else { return nil }

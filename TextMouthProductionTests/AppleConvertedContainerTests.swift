@@ -323,7 +323,7 @@ final class AppleConvertedContainerTests: XCTestCase {
     func testTheChaptersAreThoseTheMacsConversionKeeps() throws {
         let ogg = try requireFile("format-samples/ogg/tones-chapters.ogg")
         let metadata = ImportAudioConverter.convertedMetadata(of: ogg, as: .ogg)
-        XCTAssertEqual([metadata.tags.title, metadata.tags.artist], ["Three Tones", "TextMouth Test"])
+        XCTAssertEqual(metadata.tags, OwnAudioTags(title: "Three Tones", artist: "TextMouth Test"))
         let oggChapters = metadata.chapters
         XCTAssertEqual(oggChapters.map(\.title), ["Tone 440 Hz", "Tone 660 Hz - second", "Tone 880 Hz (café)"])
         XCTAssertEqual(oggChapters.map(\.start), [0, 1, 2])
