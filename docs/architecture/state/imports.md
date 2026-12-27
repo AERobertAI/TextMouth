@@ -175,6 +175,9 @@ Older records omit the field.
 Activation and the library becoming available retry a blocked read.
 The last run's report stays at the start of the record, ahead of new imports.
 An idle sweep leaves it there until the retry alert shows or the announcement finishes, even across another close.
+Adding a file again answers one interrupted import with the same full file name and origin (picked or sent).
+Before a pick has a scratch path, `pickedFile` holds just its name with the extension.
+Older entries with only the spoken title stay in the report.
 
 ## Files sent to the iPhone
 <!-- id: phone-sent-files; keys: Inbox, AirDrop, B274, importEnded, errorFiles, sentFile, wholeIn; src: TextMouth/Phone/PhoneSentFiles.swift, TextMouth/Phone/PhoneImportHolding.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->

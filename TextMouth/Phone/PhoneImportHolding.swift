@@ -158,6 +158,9 @@ struct PhoneImportRecord: Codable, Equatable {
         /// The names, in the Inbox, of an archive's later volumes that these
         /// books were read from too; absent for any other file (B281).
         var laterFiles: [String]?
+        /// A pick has no scratch path until the copy finishes. Retain its
+        /// file name, including the extension, without the listener's path.
+        var pickedFile: String?
     }
 
     /// The record's file name, in its folder.
@@ -264,12 +267,21 @@ struct PhoneImportRecord: Codable, Equatable {
         return taken
     }
 
-    /// Leaves out what a close stopped once the listener has added it again
-    /// themselves: "Add it again" would ask for what they just did. Known by
-    /// its name, since the copy is another. What an archive brought in is
-    /// still told.
-    mutating func leaveOut(addedAgain names: [String]) {
-        entries.removeAll { $0.finished == nil && names.contains($0.name) }
+    /// One retry answers one interrupted import with the same file name.
+    /// A pick and an Inbox file can share a name. Keep an older record
+    /// with only the spoken title when we cannot tell what it was.
+    mutating func leaveOut(addedAgain copies: [Entry]) {
+        var sent = Set(copies.compactMap(\.sentFile))
+        var picked: [String: Int] = [:]
+        for name in copies.compactMap(\.pickedFile) { picked[name, default: 0] += 1 }
+        entries.removeAll { entry in
+            guard entry.finished == nil else { return false }
+            if let name = entry.sentFile { return sent.remove(name) != nil }
+            guard let name = entry.pickedFile ?? entry.copyPath.map({ ($0 as NSString).lastPathComponent }),
+                  let count = picked[name], count > 0 else { return false }
+            picked[name] = count - 1
+            return true
+        }
     }
 
     /// Offer the files still in the Inbox and say what happened to the others.
@@ -287,7 +299,7 @@ struct PhoneImportRecord: Codable, Equatable {
         // goes, a later launch must never remove a new file of the same name.
         record.entries = record.entries.compactMap { entry in
             if entry.finished == nil, let path = entry.copyPath, imported.contains(path) { return nil }
-            return Entry(name: entry.name, copyPath: entry.copyPath, finished: entry.finished)
+            return Entry(name: entry.name, copyPath: entry.copyPath, finished: entry.finished, pickedFile: entry.pickedFile)
         }
         // Either the alert or the words can wait behind another question.
         // Keep just the part still owed, ahead of any new imports (B127).

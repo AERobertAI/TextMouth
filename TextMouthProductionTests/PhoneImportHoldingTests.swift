@@ -251,11 +251,33 @@ final class PhoneImportHoldingTests: XCTestCase {
             .init(name: "Shelf", copyPath: "/tmp/PhoneImport/B/Shelf.zip", finished: .init(imported: 2, skipped: 0, failed: 0)),
         ])
 
-        record.leaveOut(addedAgain: ["Dune", "Shelf"])
+        record.leaveOut(addedAgain: [
+            .init(name: "Dune", copyPath: nil, pickedFile: "Dune.pdf"),
+            .init(name: "Shelf", copyPath: nil, pickedFile: "Shelf.zip"),
+        ])
         XCTAssertEqual(record.entries.map(\.name), ["Emma", "Shelf"])
 
         // The copier asks as the copy starts, which no test on the Mac can have it do.
         let copier = AppSourceFile.folder.appendingPathComponent("Platform/iOS/Services/PhoneImportCopier.swift")
-        XCTAssertTrue(try String(contentsOf: copier, encoding: .utf8).contains("lastRun?.leaveOut(addedAgain: names)"))
+        XCTAssertTrue(try String(contentsOf: copier, encoding: .utf8).contains("lastRun.leaveOut(addedAgain: copies)"))
+    }
+
+    /// A displayed title loses the extension. A retry before the launch
+    /// report can answer only one stopped copy of that file from that source.
+    func testARetryLeavesOtherImportsOfTheSameTitleInTheReport() throws {
+        let file = PhoneImportRecord.file(in: try makeSandboxDirectory("import-names"))
+        let picked = PhoneImportRecord.Entry(name: "Été", copyPath: nil, pickedFile: "Été.epub")
+        let sent = PhoneImportRecord.Entry(name: "Été", copyPath: nil, sentFile: "Été.epub")
+        let pdf = PhoneImportRecord.Entry(name: "Été", copyPath: "/tmp/PhoneImport/Été.pdf")
+        let earlier = PhoneImportRecord.Entry(name: "Été", copyPath: "/tmp/PhoneImport/Été.epub")
+        let titleOnly = PhoneImportRecord.Entry(name: "Été", copyPath: nil)
+        try PhoneImportRecord(entries: [titleOnly, pdf, sent, earlier, picked]).save(to: file)
+        var record = try XCTUnwrap(PhoneImportRecord.load(from: file))
+        record.leaveOut(addedAgain: [picked])
+        XCTAssertEqual(record.entries, [titleOnly, pdf, sent, picked])
+        record.leaveOut(addedAgain: [sent])
+        XCTAssertEqual(record.entries, [titleOnly, pdf, picked])
+        record.leaveOut(addedAgain: [picked])
+        XCTAssertEqual(record.entries, [titleOnly, pdf])
     }
 }

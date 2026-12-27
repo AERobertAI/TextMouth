@@ -740,11 +740,15 @@ final class PhoneImportCopier: ObservableObject {
     /// last close stopped, sent again before its report was told, needs no
     /// report.
     private func record(starting urls: [URL]) -> Bool {
-        let names = urls.map(PhoneImportWording.displayName(of:))
-        var lastRun = holding.lastRun
-        if !isReportingLastRun { lastRun?.leaveOut(addedAgain: names) }
-        guard let lastRun else { return false }
-        let copies = zip(names, urls).map { PhoneImportRecord.Entry(name: $0, copyPath: nil, sentFile: sentName(of: $1)) }
+        guard var lastRun = holding.lastRun else { return false }
+        let copies = urls.map { url in
+            let sent = sentName(of: url)
+            return PhoneImportRecord.Entry(
+                name: PhoneImportWording.displayName(of: url), copyPath: nil,
+                sentFile: sent, pickedFile: sent == nil ? url.lastPathComponent : nil
+            )
+        }
+        if !isReportingLastRun { lastRun.leaveOut(addedAgain: copies) }
         return holding.updateLastRun(lastRun, starting: copies, at: Self.recordFile)
     }
 
