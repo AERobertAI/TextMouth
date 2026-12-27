@@ -146,6 +146,17 @@ static int is_picture_track(const AVStream *stream) {
     return stream->codecpar->codec_type == AVMEDIA_TYPE_VIDEO && !(stream->disposition & AV_DISPOSITION_ATTACHED_PIC);
 }
 
+/* Only these films can need a packet comparison (FFmpegReport.lengthToCheck).
+   Other demuxers, notably mov, can skip whole stretches of discarded pictures. */
+static int needs_picture_times(const char *demuxer, const AVStream *sound) {
+    if (strcmp(demuxer, "asf") == 0 || strcmp(demuxer, "flv") == 0) {
+        return 1;
+    }
+    return strcmp(demuxer, "matroska") == 0 && sound->duration <= 0
+        && !av_dict_get(sound->metadata, "DURATION", NULL, 0)
+        && !av_dict_get(sound->metadata, "DURATION-eng", NULL, 0);
+}
+
 struct tmff_session {
     tmff_session_mode mode;
     int descriptor;
@@ -654,10 +665,11 @@ tmff_session *tmff_session_open_checked(int descriptor, const char *demuxer_name
         goto failed;
     }
     session->stream_index = chosen;
-    /* Keep picture packets for their timestamps alone. No video decoder is opened. */
+    /* Keep picture packets only for their timestamps. No video decoder is opened. */
+    const int keep_pictures = mode == TMFF_SESSION_DECODE && needs_picture_times(demuxer_name, session->format->streams[chosen]);
     for (unsigned int index = 0; index < session->format->nb_streams; index++) {
         AVStream *other = session->format->streams[index];
-        if ((int)index != chosen && !is_picture_track(other)) {
+        if ((int)index != chosen && !(keep_pictures && is_picture_track(other))) {
             other->discard = AVDISCARD_ALL;
         }
     }
@@ -898,7 +910,7 @@ static void note_packet_end(tmff_session *session) {
     }
     const AVStream *stream = session->format->streams[packet->stream_index];
     int64_t *latest = packet->stream_index == session->stream_index ? &session->sound_end_us
-        : is_picture_track(stream) ? &session->picture_end_us : NULL;
+        : stream->discard != AVDISCARD_ALL && is_picture_track(stream) ? &session->picture_end_us : NULL;
     const int64_t start = packet->pts == AV_NOPTS_VALUE ? packet->dts : packet->pts;
     int64_t end;
     if (!latest || start == AV_NOPTS_VALUE

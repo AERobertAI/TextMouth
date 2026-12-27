@@ -17,8 +17,8 @@ import XCTest
 /// what is the iPhone's own. Every call goes through an engine of the test's
 /// own, so the app's `FFmpegAudioConverter.sessionEngine` is never refused
 /// for the tests after one; hung work waits on `makeGate()`, opened when the
-/// test ends, so no thread is left stuck. Every file is a real sample: they
-/// run on GitHub's simulator only, as every iPhone test does.
+/// test ends, so no thread is left stuck. The tests run on GitHub's
+/// simulator only, as every iPhone test does.
 final class FFmpegInAppTests: XCTestCase {
     /// The engine the direct calls of the session go through.
     private let engine = InProcessEngine(name: "test-FFmpeg", work: "the audio conversion")
@@ -139,6 +139,47 @@ final class FFmpegInAppTests: XCTestCase {
         let whole = try open(file, demuxer: "flv", stopAt: 0)
         XCTAssertEqual(whole.status, TMFF_EXIT_DONE)
         XCTAssertGreaterThan(whole.offset, 1_000_000, "the open did not read the packet: the file is too short to show the asks")
+    }
+
+    /// MPEG-4 states the sound's own length (FU124). Put the header and
+    /// 4,096 mono samples first, then 24 seconds of 128 by 128, 8-bit
+    /// pictures in one chunk. With the pictures kept for their times,
+    /// FFmpeg read all 2,385,420 bytes to obtain 8,192 bytes of sound.
+    func testTheSessionSkipsThePictureAfterAnMP4sSound() async throws {
+        typealias Movie = MPEG4TestFile
+        let audio = Movie.SoundTrack(entry: Movie.sound("sowt"), frames: 1, chunks: [Array(repeating: [0, 0], count: 4_096)])
+        let raw = Movie.box("raw ", Movie.words(0, 1, 0, 0, 0, 0, 0x0080_0080, 0x0048_0000, 0x0048_0000, 0),
+                            [0, 1], [UInt8](repeating: 0, count: 32), Movie.words(0x0028_FFFF))
+        let frame = [UInt8](repeating: 0, count: 128 * 128)
+        let video = Movie.SoundTrack(entry: raw, rate: 6, frames: 1, chunks: [Array(repeating: frame, count: 144)], kind: "vide")
+        let file = try makeSandboxDirectory("FFmpegMovie").appendingPathComponent("film.mp4")
+        try Data(Movie.file([audio, video], headerFirst: true)).write(to: file)
+        let path = file.path
+        let run = try engine.run(limit: 30) { call -> (bytes: Data, offset: off_t) in
+            let descriptor = tmff_open_regular_file(path)
+            guard descriptor >= 0 else { return (Data(), -1) }
+            defer { close(descriptor) }
+            var status = TMFF_EXIT_DONE
+            guard let session = tmff_session_open_checked(descriptor, "mov", TMFF_SESSION_DECODE,
+                                                          InProcessEngine.Call.stopCheck, call.context, &status) else { return (Data(), -1) }
+            defer { tmff_session_close(session) }
+            var data = Data()
+            var bytes: UnsafePointer<UInt8>?
+            var length = 0
+            while tmff_session_next(session, &bytes, &length) == TMFF_EXIT_DONE, let bytes, length > 0 {
+                data.append(bytes, count: length)
+            }
+            // The session reads and seeks on this descriptor. Allow for
+            // reading ahead while identifying both streams.
+            return (data, lseek(descriptor, 0, SEEK_CUR))
+        }
+        var stream = FFmpegHelperStream(data: run.bytes)
+        let report = try await stream.readReport()
+        XCTAssertTrue(report.holdsMoreThanSound)
+        while try await stream.nextBlock() != nil {}
+        XCTAssertEqual(stream.framesRead, 4_096)
+        XCTAssertGreaterThan(run.offset, 0)
+        XCTAssertLessThan(run.offset, off_t(Self.megabyte))
     }
 
     /// The session asks its check before each record of a decode, and a check

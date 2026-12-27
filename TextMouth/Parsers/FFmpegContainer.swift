@@ -135,17 +135,6 @@ package enum FFmpegContainer: String, CaseIterable, Equatable, Sendable {
         }
     }
 
-    /// Whether the length of a film's sound is the sound's own: AVI and MPEG-4
-    /// keep one for each track. Where a film may state only the picture's
-    /// length, the packet times can tell how far the sound actually ran
-    /// (`FFmpegReport.lengthToCheck`, FU124).
-    package var statesEachTracksLength: Bool {
-        switch self {
-        case .avi, .mpeg4, .threeGPP: return true
-        default: return false
-        }
-    }
-
     // MARK: - Telling Them Apart
 
     /// How many bytes are read to tell the container: enough for an Ogg

@@ -230,8 +230,8 @@ struct FFmpegReport: Equatable, Sendable {
     /// The converted file must still account for the entire sound span.
     func lengthToCheck(_ stated: TimeInterval?, in container: FFmpegContainer,
                        soundEnd: TimeInterval, pictureEnd: TimeInterval) -> TimeInterval? {
-        guard let stated, holdsMoreThanSound, !container.statesEachTracksLength,
-              container == .asf || container == .flv || streamDuration == nil,
+        guard let stated, holdsMoreThanSound,
+              container == .asf || container == .flv || (container == .matroska && streamDuration == nil),
               soundEnd > streamStart, pictureEnd > soundEnd,
               abs(pictureEnd - (formatDuration ?? stated)) <= ImportAudioConverter.soundLengthError else { return stated }
         return min(stated, soundEnd - streamStart)
