@@ -143846,7 +143846,7 @@
       }
     },
     "common.cancel" : {
-      "comment" : "Button that closes an alert or stops waiting, in the reader.\nButton that dismisses a question without proceeding, cancels an operation or leaves a sheet without saving.",
+      "comment" : "Button that dismisses a question without proceeding, cancels an operation or leaves a sheet without saving.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -144314,7 +144314,7 @@
       }
     },
     "common.close" : {
-      "comment" : "Button that closes a reader view or sheet.\nCommand that closes a window, sheet or panel.",
+      "comment" : "Command that closes a window, sheet or panel.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -159374,7 +159374,7 @@
       }
     },
     "common.ok" : {
-      "comment" : "Button that acknowledges an alert and closes it.\nButton that dismisses the reader's error alert.",
+      "comment" : "Button that acknowledges an alert and closes it.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {

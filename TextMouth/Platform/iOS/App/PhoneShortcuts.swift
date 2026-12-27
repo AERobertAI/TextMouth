@@ -272,7 +272,7 @@ final class PhoneShortcutHost: UIView {
         guard let shortcuts else { return nil }
         let action = shortcuts.entries(Self.manager).first { $0.1.stroke == PhoneShortcuts.stopProgress }?.0
         guard action != nil || shortcuts.cancelProgress?() != nil, !sheetKeepsItsKeys, acceptsKeys else { return nil }
-        guard let action else { return ReaderViewWording.cancelTitle }
+        guard let action else { return CommonWording.cancel }
         return shortcuts.handler(action) == nil ? nil : action.title
     }
 

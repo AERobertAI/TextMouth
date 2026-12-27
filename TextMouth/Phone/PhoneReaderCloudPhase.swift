@@ -41,7 +41,7 @@ struct PhoneReaderCloudPhaseContent: Equatable {
                 heading: ReaderCloudWording.heading(title: title),
                 source: ReaderCloudWording.source(provider: download.provider, chapterNumber: download.chapterNumber),
                 progressLabel: ReaderCloudWording.progressLabel,
-                cancel: Button(title: ReaderViewWording.cancelTitle, hint: ReaderViewWording.cancelDownloadHint)
+                cancel: Button(title: CommonWording.cancel, hint: ReaderViewWording.cancelDownloadHint)
             ))
         case .notDownloaded:
             return PhoneReaderCloudPhaseContent(body: .message(

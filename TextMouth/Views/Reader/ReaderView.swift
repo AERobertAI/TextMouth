@@ -706,9 +706,9 @@ struct ReaderErrorAlert: ViewModifier {
                     // the closing alert clear its message.
                     DispatchQueue.main.async { viewModel.retryAudioPlayback() }
                 }
-                Button(ReaderViewWording.cancelTitle, role: .cancel) {}
+                Button(CommonWording.cancel, role: .cancel) {}
             } else {
-                Button(ReaderViewWording.okTitle, role: .cancel) {}
+                Button(CommonWording.ok, role: .cancel) {}
             }
         } message: { alert in
             Text(alert.message)
@@ -1055,7 +1055,7 @@ struct ReaderDownloadProgressView: View {
                 }
             }
 
-            Button(ReaderViewWording.cancelTitle, action: onCancel)
+            Button(CommonWording.cancel, action: onCancel)
                 .keyboardShortcut(.cancelAction)
                 .accessibilityHint(ReaderViewWording.cancelDownloadHint)
         }
@@ -1091,7 +1091,7 @@ struct ReaderCloudMessageView: View {
                 .accessibilityAddTraits(.isHeader)
                 .modifier(InitialVoiceOverFocusModifier(isTarget: true))
             HStack(spacing: 12) {
-                Button(ReaderViewWording.closeTitle, action: onClose)
+                Button(CommonWording.close, action: onClose)
                     .keyboardShortcut(.cancelAction)
                     .accessibilityHint(ReaderViewWording.closeWindowHint)
                 Button(primaryTitle, action: onPrimary)
@@ -1355,7 +1355,7 @@ struct BookVoicePickerView: View {
                 }
             }
 
-            Button(ReaderViewWording.closeTitle) { dismiss() }
+            Button(CommonWording.close) { dismiss() }
                 .keyboardShortcut(.escape, modifiers: [])
         }
         .padding()
@@ -1956,21 +1956,6 @@ enum ReaderViewWording {
     static var failedToLoad: String {
         // Translators: Heading of the view shown in place of a book that could not be loaded; the reason follows it.
         InterfaceText.line("readerView.failedToLoad", "Failed to load book")
-    }
-    /// The Cancel button of the reader's alerts and views.
-    static var cancelTitle: String {
-        // Translators: Button that closes an alert or stops waiting, in the reader.
-        InterfaceText.line("common.cancel", "Cancel")
-    }
-    /// The OK button of the reader's alerts.
-    static var okTitle: String {
-        // Translators: Button that dismisses the reader's error alert.
-        InterfaceText.line("common.ok", "OK")
-    }
-    /// The Close button of the reader's views and sheets.
-    static var closeTitle: String {
-        // Translators: Button that closes a reader view or sheet.
-        InterfaceText.line("common.close", "Close")
     }
 
     // MARK: Cloud views

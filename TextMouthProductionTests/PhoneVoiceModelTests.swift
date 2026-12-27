@@ -163,7 +163,13 @@ final class PhoneVoiceVocabularyTests: XCTestCase {
             contentsOf: AppSourceFile.folder.appendingPathComponent("Views/Reader/ReaderView.swift"),
             encoding: .utf8
         )
-        // The sheet says each word through `ReaderViewWording`, which the phone's word equals.
+        // The Close buttons look up the same word. Check the actual controls on both platforms.
+        let phoneView = try String(
+            contentsOf: AppSourceFile.folder.appendingPathComponent("Platform/iOS/Views/Reader/PhoneVoiceSheet.swift"),
+            encoding: .utf8
+        )
+        XCTAssertTrue(phoneView.contains("PhoneSheetButton(title: CommonWording.close) { dismiss() }"))
+        XCTAssertTrue(macView.contains("Button(CommonWording.close) { dismiss() }"))
         let words: [(phone: String, mac: String, shown: String)] = [
             (PhoneVoiceVocabulary.languageFilterLabel, ReaderViewWording.languageFilterLabel,
              ".accessibilityLabel(ReaderViewWording.languageFilterLabel)"),
@@ -178,7 +184,6 @@ final class PhoneVoiceVocabularyTests: XCTestCase {
             (PhoneVoiceVocabulary.endOfBookTitle, ReaderViewWording.endOfBookTitle, "Picker(ReaderViewWording.endOfBookTitle"),
             (PhoneVoiceVocabulary.endOfBookLabel, ReaderViewWording.endOfBookLabel, ".accessibilityLabel(ReaderViewWording.endOfBookLabel)"),
             (PhoneVoiceVocabulary.useGlobalDefault, ReaderViewWording.useGlobalDefaultTitle, "Button(ReaderViewWording.useGlobalDefaultTitle)"),
-            (CommonWording.close, ReaderViewWording.closeTitle, "Button(ReaderViewWording.closeTitle)"),
             (PhoneVoiceVocabulary.voiceChoice(name: "Samantha", quality: "Enhanced"),
              ReaderViewWording.voiceSpoken(name: "Samantha", quality: "Enhanced"),
              ".accessibilityLabel(ReaderViewWording.voiceSpoken(name: voice.name, quality: voiceQualityLabel(voice)))"),
