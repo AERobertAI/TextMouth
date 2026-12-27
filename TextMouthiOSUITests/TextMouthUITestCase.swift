@@ -200,6 +200,12 @@ class TextMouthUITestCase: XCTestCase {
             sendingBookAt: path ?? Self.bookPath(), textSize: textSize, arguments: arguments, environment: environment,
             settingsAt: section
         )
+        waitForTheReader(in: app, playLabel: playLabel, loadingValue: loadingValue)
+        return app
+    }
+
+    /// Waits for the reader with its book loaded: Play is there, and its value no longer says "Loading".
+    func waitForTheReader(in app: XCUIApplication, playLabel: String = "Play", loadingValue: String = "Loading") {
         let play = app.buttons[playLabel]
         XCTAssertTrue(play.appears(within: Self.patience), "The reader never opened:\n\(app.debugDescription)")
         // Not the test case's own expectation, so nothing is left unwaited.
@@ -207,7 +213,6 @@ class TextMouthUITestCase: XCTestCase {
             predicate: NSPredicate(format: "value == nil OR value != %@", loadingValue), object: play
         )
         XCTAssertEqual(XCTWaiter().wait(for: [loaded], timeout: Self.patience), .completed, "The book never finished loading")
-        return app
     }
 
     // MARK: - One Launch for Tests That Only Read (TL93)
