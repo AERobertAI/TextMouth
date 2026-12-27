@@ -141,6 +141,25 @@ final class FictionBookImportTests: XCTestCase {
         XCTAssertEqual(XMLDocumentSniffer.rootKind(of: Data("<!-- FictionBook --><catalog><FictionBook/></catalog>".utf8)), .other)
     }
 
+    /// The other name for a zipped FictionBook used to miss both the
+    /// archive branch of Open Book and the list its pickers offer.
+    func testFBZOpensAsAZippedFictionBook() throws {
+        let file = try makeSandboxDirectory("FictionBook ZIP").appendingPathComponent("Harbour.FBZ")
+        try FileManager.default.copyItem(at: formatSampleURL("fb2/harbour-utf8.fb2.zip"), to: file)
+        XCTAssertTrue(LibraryViewModel.importsAsArchive(file))
+        let result = try importedBatch(file)
+        XCTAssertEqual(result.books.map(\.format), [.fictionBook])
+        XCTAssertEqual(result.books.map(\.title), ["Harbour Notes"])
+
+        let type = try XCTUnwrap(UTType("com.textmouth.fbz"))
+        XCTAssertTrue(type.isDeclared)
+        XCTAssertTrue(type.conforms(to: .zip))
+        XCTAssertEqual(type.tags[.filenameExtension], ["fbz"])
+        XCTAssertTrue(FileImportService.supportedTypes.contains(type))
+        let preferred = try XCTUnwrap(UTType(filenameExtension: "fbz"))
+        XCTAssertTrue(FileImportService.supportedTypes.contains(preferred))
+    }
+
     /// A zipped book (`.fb2.zip`), as most FictionBooks come, opens as an
     /// archive of one book, and those among an archive's other files are
     /// books of the batch, whatever the capitals of their extension and

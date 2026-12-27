@@ -4356,6 +4356,8 @@ enum FileImportService {
         // FictionBooks (FMT26): .fb2, an XML file for which macOS declares no
         // type; the app imports one in Info.plist.
         types += importedXMLTypes("com.textmouth.fb2", for: "fb2")
+        // A zipped FictionBook can also carry its own extension (FMT64).
+        types += importedFileTypes("com.textmouth.fbz", for: "fbz", conformingTo: .zip)
         // Braille files (FMT20): BRF and BRL, which macOS declares no type
         // for, and PEF, which macOS takes for a Pentax raw photo by its
         // extension; the import tells them apart by their contents.

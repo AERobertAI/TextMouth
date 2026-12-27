@@ -237,7 +237,7 @@ FileImportService adopts the title and author through MOBIParser.readMetadata, w
 
 - The format: `BookFormat.fictionBook` (FMT26), extension fb2, a type the app imports as `com.textmouth.fb2`.
   `XMLDocumentSniffer` also recognizes an .xml file with a FictionBook root element.
-  A `.fb2.zip` is an archive of one book, opened as every archive of books is.
+  A `.fb2.zip` or `.fbz` opens as a ZIP of books, with the same checks and limits (`ArchiveInspection`).
   TextMouth 0.2.1 to 0.6.10 opens a library that holds one without it.
 - `FictionBookContentReader`, written from the schema (FictionBook 2.21), reads the XML in one pass into HTML sections.
   `MOBIParser.preparedBook` makes chapters of them, as of a Kindle book's parts, so the direct reader and the text cache read one `PreparedBook` (its `content`).

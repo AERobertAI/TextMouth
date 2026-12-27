@@ -59,6 +59,7 @@ final class DocumentTypeDeclarationTests: XCTestCase {
         Declaration(name: "Email Message", extensions: ["eml"], contentTypes: ["com.textmouth.eml", "public.email-message"]),
         Declaration(name: "Mailbox", extensions: ["mbox"], contentTypes: ["com.textmouth.mbox"]),
         Declaration(name: "FictionBook", extensions: ["fb2"], contentTypes: ["com.textmouth.fb2"]),
+        Declaration(name: "FictionBook (ZIP)", extensions: ["fbz"], contentTypes: ["com.textmouth.fbz"]),
         // Pictures of pages read by text recognition, and comic book archives (FMT34): a Viewer at rank
         // Alternate puts TextMouth in Open With without ever making it the default app for a picture.
         Declaration(
