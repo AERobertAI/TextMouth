@@ -1872,7 +1872,7 @@
 		<dict>
 			<key>UTTypeConformsTo</key>
 			<array>
-				<string>com.pkware.zip-archive</string>
+				<string>public.zip-archive</string>
 			</array>
 			<key>UTTypeDescription</key>
 			<string>FictionBook (ZIP)</string>
