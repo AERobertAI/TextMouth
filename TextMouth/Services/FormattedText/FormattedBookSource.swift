@@ -352,9 +352,9 @@ actor FormattedBookFiles {
     /// Whether the file at `path` of a DAISY 2.02 book is a content
     /// document: HTML, and not the navigation file (ncc.html).
     static func isDAISYContentDocument(_ path: String) -> Bool {
-        let name = (path as NSString).lastPathComponent.lowercased()
-        return FormattedBookSource.documentExtensions.contains((name as NSString).pathExtension)
-            && !name.hasPrefix("ncc.") // l10n: no (a file name)
+        let name = (path as NSString).lastPathComponent
+        return FormattedBookSource.documentExtensions.contains((name as NSString).pathExtension.lowercased())
+            && !DAISYParser.isNCCFileName(name)
     }
 
     // MARK: The Files

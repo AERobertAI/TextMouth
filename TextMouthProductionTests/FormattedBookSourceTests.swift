@@ -320,7 +320,9 @@ final class FormattedBookSourceTests: XCTestCase {
         let folder = await refusal { try await files.resource(at: "images") }
         XCTAssertEqual(folder, .noSuchFile)
         XCTAssertTrue(FormattedBookFiles.isDAISYContentDocument("text/part1.HTML"))
+        XCTAssertTrue(FormattedBookFiles.isDAISYContentDocument("text/ncc.notes.html"))
         XCTAssertFalse(FormattedBookFiles.isDAISYContentDocument("NCC.html"))
+        XCTAssertFalse(FormattedBookFiles.isDAISYContentDocument("book/NcC.HtM"))
         XCTAssertFalse(FormattedBookFiles.isDAISYContentDocument("master.smil"))
     }
 
