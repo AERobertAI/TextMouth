@@ -263,6 +263,7 @@ Formatted text shows a chapter of an EPUB, an HTML book, a DAISY 2.02 book, or a
 The page has the book's pictures, tables, math, and footnote links, in the publisher's style.
 The words read aloud and the highlight are as in plain text.
 - A picture with no description is called "Picture"; one the book marks as decoration is passed over.
+- VoiceOver can read the words TextMouth speaks even if the book marked them as hidden from screen readers.
 - A footnote's link says "Footnote 3".
 - A link to another place in the book, such as a contents page's entry or a footnote, moves the text and VoiceOver there, and the speech stays where it was.
   Return, after Go To ("Return to previous reading position"), or Command-Left Bracket on a hardware keyboard, brings the text and VoiceOver back to the link.

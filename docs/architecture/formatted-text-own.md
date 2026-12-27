@@ -100,7 +100,8 @@ The book's style never hides a word that is read aloud.
 - An element the book's style hides (`display:none`, a `visibility` other than visible, or an opacity of 0) gets `data-tm-shown`, which TextMouth's style sheet, added after the book's, shows: `display:revert`, `visibility:visible`, and `opacity:1`, each important.
 - A book's important rule that is more specific, such as an id's, or one set on the element itself, outranks the attribute's rule; the element then gets the same three in its own style, made important, which no rule of the book's outranks.
 - The changes are made before the page's changes are counted (`state`'s `otherChanges`).
-- An element the book hides from assistive technology alone (`aria-hidden`) is left as it is: its words are painted, and VoiceOver does not read them.
+- Each part of a word that lines up with speech loses `aria-hidden` on the element and its ancestors.
+  Pictures hidden by a parent keep `aria-hidden` of their own.
 
 ## Documents several chapters share
 <!-- id: formatted-text-own-shared; keys: isShared, trims, data-tm-outside, align(chapter:of:page:), readings(of:shown:), hideOthers, shared document; src: TextMouth/Services/FormattedText/FormattedTextAlignment.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouthProductionTests/FormattedTextAlignmentTests.swift, TextMouthProductionTests/FormattedTextOwnMarkupTests.swift; status: incomplete; issues: FU55 -->

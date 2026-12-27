@@ -167,6 +167,7 @@ The words read aloud are the same as in plain text, and the highlight follows th
   Go Back brings the text and VoiceOver back to the link (see [Go Back](#go-back)).
 - A link to a web or mail address asks first, as in TextMouth's own page.
 - Words the book's style would hide are shown when they are read aloud.
+- VoiceOver can read the words TextMouth speaks even if the book marked them as hidden from screen readers.
 - Form fields, buttons, sound, video, and frames in a book's page are not shown, and nothing in the page runs or loads from outside the book.
 - Use the book's style, in the Playback tab's Formatted Text group and on by default, turns the publisher's fonts, colors, and layout off when you uncheck it: the page keeps its pictures and tables, in the system's font and colors.
   In Dark Mode the book's page keeps the book's colors, which are usually dark text on a light page.

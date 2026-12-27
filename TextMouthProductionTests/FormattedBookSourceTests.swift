@@ -168,6 +168,50 @@ final class FormattedBookSourceTests: XCTestCase {
         }
     }
 
+    // MARK: - A Document in WebKit
+
+    /// Serve one book through the app's handler and line up its actual DOM
+    /// with the spoken chapter, on both platforms (FU55).
+    @MainActor
+    private func load(_ html: String, reading text: String, in page: FormattedTextPage, styled: Bool = true) async throws {
+        let file = try makeSandboxDirectory("OwnHTML").appendingPathComponent("book.html")
+        try Data(html.utf8).write(to: file)
+        page.handler.files = FormattedBookFiles(source: FormattedBookSource(kind: .htmlFile, fileURL: file), maps: try mapCache())
+        page.handler.documentPath = file.lastPathComponent
+        page.handler.usesBookStyle = styled
+        let url = try XCTUnwrap(FormattedBookSource.url(forPath: file.lastPathComponent))
+        guard await page.load(at: url) else { return XCTFail("The book's page did not load") }
+
+        let prepared = await page.script("return textmouth.prepare(options)", ["options": [
+            "style": styled, "css": FormattedTextScript.ownStyleSheet(usesBookStyle: styled),
+            "name": "Reading", "picture": "Picture", "footnote": "Note %@"
+        ]]) as? [String: Any]
+        let texts = try XCTUnwrap(prepared?["texts"] as? [String])
+        let blocks = try XCTUnwrap(prepared?["blocks"] as? [Int])
+        let aligned = FormattedTextAlignment.align(chapter: text, page: .init(texts: texts, blocks: blocks))
+        XCTAssertTrue(aligned.isGood)
+        let result = await page.script("return textmouth.setupAligned(words, map, length, false, [-1,-1], {})", [
+            "words": aligned.words, "map": aligned.blockMap, "length": aligned.pageLength
+        ]) as? [String: Any]
+        XCTAssertEqual(result?["ok"] as? Bool, true)
+    }
+
+    /// Spoken words under aria-hidden must reach VoiceOver too, even the
+    /// end of a word in a second span. Unspoken decorations stay hidden.
+    @MainActor
+    func testASpokenWordIsExposedThroughEachOfItsElements() async throws {
+        let page = FormattedTextPage(rules: nil)
+        defer { page.takeDown() }
+        try await load("""
+            <html><body><p aria-hidden="true">We took the foot<span aria-hidden="true">bridge</span>
+            <img id="rule" alt="Rule"></p><p id="extra" aria-hidden="true">Decoration</p></body></html>
+            """, reading: "We took the footbridge", in: page)
+        let hidden = await page.script("""
+            return ['p', 'span', '#rule', '#extra'].map(s => !!document.querySelector(s).closest('[aria-hidden="true"]'));
+            """) as? [Bool]
+        XCTAssertEqual(hidden, [false, false, true, true])
+    }
+
     // MARK: - An EPUB
 
     /// Each chapter's document is the one the reader read it from: the

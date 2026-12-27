@@ -497,8 +497,15 @@ enum FormattedTextScript {
         // Every picture has a name: its own description, or "Picture",
         // never its file's name. One the book marks as decoration keeps
         // its silence.
-        const isDecoration = (element) => element.getAttribute('aria-hidden') === 'true'
-          || /^(presentation|none)$/.test(element.getAttribute('role') || '');
+        const isDecoration = (element) => {
+          // Keep a picture hidden even if its parent also holds spoken
+          // words that setupAligned must expose to VoiceOver.
+          if (element.closest('[aria-hidden="true" i]')) {
+            element.setAttribute('aria-hidden', 'true');
+            return true;
+          }
+          return /^(presentation|none)$/.test(element.getAttribute('role') || '');
+        };
         const nameOf = (element) => (element.getAttribute('aria-label') || '').trim()
           || (element.getAttribute('title') || '').trim();
         document.querySelectorAll('img').forEach((image) => {
@@ -608,7 +615,12 @@ enum FormattedTextScript {
         // Which kept nodes hold a word that lined up, and each block's nodes.
         const holdsWord = new Uint8Array(kept.length);
         for (let word = 0; word < wordCount; word++) {
-          holdsWord[lastAtOrBefore(starts, words[4 * word + 2])] = 1;
+          // A single word can cross a span or a change of emphasis.
+          const start = words[4 * word + 2];
+          const end = start + words[4 * word + 3];
+          for (let node = lastAtOrBefore(starts, start); node < kept.length && starts[node] < end; node++) {
+            holdsWord[node] = 1;
+          }
         }
         for (let index = 0; index < kept.length; index++) {
           const block = indexOfBlock.get(keptBlock[index]);
@@ -641,6 +653,8 @@ enum FormattedTextScript {
           }
           for (let step = chain.length - 1; step >= 0; step--) {
             const element = chain[step];
+            // CSS alone cannot expose a spoken word to VoiceOver.
+            if (element.matches('[aria-hidden="true" i]')) { element.removeAttribute('aria-hidden'); }
             if (!isHidden(element)) { continue; }
             element.setAttribute('data-tm-shown', '');
             shown += 1;
