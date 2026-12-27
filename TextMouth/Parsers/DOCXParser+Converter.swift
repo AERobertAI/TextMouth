@@ -985,6 +985,8 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     /// Emit the completed paragraph as Markdown
     private func writeParagraph() {
         var text = Self.removingLineIndentation(paragraph.line.markdown().trimmingCharacters(in: .whitespaces))
+        // A line break before the words would part a heading or an item from its mark
+        if keepsLineBreaks { text = String(text.drop(while: \.isWhitespace)) }
         let hasLine = keepsLineBreaks && (paragraph.hasLine ?? styles.lineStyles.contains(paragraph.style))
         let sharesLine = paragraph.followsLine
         paragraph.followsLine = hasLine && tables.isEmpty

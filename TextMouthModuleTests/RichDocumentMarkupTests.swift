@@ -372,6 +372,21 @@ final class RichDocumentMarkupTests: XCTestCase {
         }
     }
 
+    /// A line break before the words of a Word document's heading or item parts
+    /// neither from its mark, and no number is read as a word. The text of
+    /// before pages stays as it was.
+    func testABreakBeforeTheWordsLeavesAHeadingAndAnItemWhole() throws {
+        let numbering = "<w:numbering \(Self.docxNamespaces)><w:abstractNum w:abstractNumId=\"0\"><w:lvl w:ilvl=\"0\"><w:numFmt w:val=\"decimal\"/></w:lvl>"
+            + "</w:abstractNum><w:num w:numId=\"1\"><w:abstractNumId w:val=\"0\"/></w:num></w:numbering>"
+        let item = "<w:numPr><w:ilvl w:val=\"0\"/><w:numId w:val=\"1\"/></w:numPr>"
+        /// A paragraph of `words` with the properties `properties`, after a line break.
+        func broken(_ words: String, _ properties: String) -> String { "<w:p><w:pPr>\(properties)</w:pPr><w:r><w:br/></w:r>\(docxRun(words))</w:p>" }
+        let heading = broken("Moorings", "<w:outlineLvl w:val=\"0\"/>")
+        try check([("Word document", docx(heading + broken("First", item) + broken("", "") + broken("Second", item), numbering: numbering))],
+                  readAs: "# Moorings\n\n1. First\n\n2. Second")
+        XCTAssertEqual(try DOCXParser.extractMarkdown(from: docx(heading), includesPages: false), "#\nMoorings")
+    }
+
     /// A link that goes on past the end of a paragraph is a link in each.
     func testALinkOverTwoParagraphsIsOneInEach() throws {
         let rich = #"{\field{\*\fldinst HYPERLINK "https://example.org/two"}{\fldrslt Splice\par Whipping}} and more\par"#

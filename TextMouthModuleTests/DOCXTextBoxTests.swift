@@ -407,6 +407,7 @@ final class DOCXTextBoxTests: XCTestCase {
         for (content, label, text) in [
             (drawing("") + docxRun(" Moorings"), "Moorings", "Moorings\n\n\(note)\n\nWords."),
             (docxRun("Moor") + drawing("") + docxRun("ings") + drawing(""), "Moorings", "Moorings\n\n2 images\n\nWords."),
+            (drawing("") + "<w:r><w:br/></w:r>" + docxRun("Moorings"), "Moorings", "Moorings\n\n\(note)\n\nWords."),
             (drawing(""), "", "\(note)\n\nWords."),
             (drawing("descr=\"A pier\"") + docxRun(" Moorings"), "A pier Moorings", "A pier Moorings\n\nWords."),
         ] {
