@@ -849824,7 +849824,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Bleiben vorerst (%1$@), bis die neue Datei des Buchs in iCloud Drive ist: Leseposition, Lesezeichen und übersprungene Überschriften von %2$@."
+            "value" : "Für %2$@ speichert vorerst nur %1$@ die Leseposition, die Lesezeichen und die übersprungenen Überschriften. Die Synchronisierung wartet auf die neue Buchdatei in iCloud Drive."
           }
         },
         "en" : {
@@ -849890,13 +849890,13 @@
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Blijven voorlopig (%1$@), tot het nieuwe bestand van het boek in iCloud Drive staat: de leespositie, bladwijzers en overgeslagen koppen van %2$@."
+            "value" : "Voor %2$@ bewaart voorlopig alleen %1$@ de leespositie, bladwijzers en overgeslagen koppen. De synchronisatie wacht op het nieuwe boekbestand in iCloud Drive."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Na razie pozostają (%1$@), dopóki nowy plik książki nie znajdzie się w iCloud Drive: pozycja czytania, zakładki i pominięte nagłówki: %2$@."
+            "value" : "Dla %2$@ na razie tylko %1$@ przechowuje pozycję czytania, zakładki i pominięte nagłówki. Synchronizacja czeka na nowy plik książki w iCloud Drive."
           }
         },
         "pt-BR" : {
@@ -849908,13 +849908,13 @@
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Пока остаются (%1$@), пока новый файл книги не окажется в iCloud Drive: позиция чтения, закладки и пропущенные заголовки: %2$@."
+            "value" : "Для %2$@ позицию чтения, закладки и пропущенные заголовки пока хранит только %1$@. Синхронизация начнётся, когда новый файл книги появится в iCloud Drive."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Finns kvar tills vidare (%1$@), tills bokens nya fil är i iCloud Drive: läsposition, bokmärken och överhoppade rubriker i %2$@."
+            "value" : "För %2$@ är det än så länge bara %1$@ som sparar läsposition, bokmärken och överhoppade rubriker. Synkroniseringen väntar på den nya filen i iCloud Drive."
           }
         },
         "th" : {
