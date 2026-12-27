@@ -36,7 +36,7 @@ This page covers the common push queue, standalone runs and the limits of a runn
    The job's summary and its log say in one sentence how many of the iPhone's classes the request runs ("4 of the iPhone's 419 test classes").
    The jobs are in `.github/workflows/tests.yml`, which `test-build.yml` (a push to `TestBuild`) and `check.yml` (the gate on main) both call.
 3. **Test** (macOS, one job per shard).
-   - Each job restores the last run's build products from the cache,
+   - Each job restores the latest available Mac build for its Xcode version from the daily cache unless the request is cold,
    - restarts the audio service,
    - generates the project, and
    - runs its share of the classes through `Scripts/agents/run-on-runner.py`, which uses `Scripts/agents/test_command.py`, sets a 2-minute limit per test and applies the skip list.
@@ -54,6 +54,9 @@ This page covers the common push queue, standalone runs and the limits of a runn
 <!-- id: run-iphone-job; keys: build-for-testing, simulator, iPhone 17, iOS 27.2, xcodebuild, downloadPlatform, ios-ui-summary; src: Scripts/agents/run-ios-build.py, project.yml -->
 
 5. **The iPhone app** (macOS, beside the shards).
+   A standalone run can cache a finished Simulator build per commit so the next run starts with the most recent products.
+   The device build runs in the size job, outside that cache.
+   [Shared lists](testing-github-list.md#how-to-use-a-list) reuse products within a job.
    `Scripts/agents/run-ios-build.py` runs `xcodebuild build-for-testing` on the `TextMouthiOS` scheme for a generic iOS Simulator destination, naming the runner's own architecture (`ARCHS=arm64`).
    It compiles the app and its two test bundles, `TextMouthiOSTests` and `TextMouthiOSUITests`, without signing (the scheme's test action builds Debug, which is why the two unit tests inside `#if DEBUG` are there).
    The `xcode-27` image has the iOS 27.2 runtime, so the platform download (`xcodebuild -downloadPlatform iOS`) should fetch nothing; it stays as a safety net.
