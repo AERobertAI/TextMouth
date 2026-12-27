@@ -51,6 +51,8 @@ It stands on a line of its own between two blocks, or, where a page begins in th
 A marker that comes to start a line that holds words, as when you delete the text before it or join two lines, still begins its page, and the words after it on the line are still read; so are the words after a chapter line on its line, which are the chapter's first line.
 Deleting a page's line deletes that page: the Page navigation unit, Go to Page…, and the "Page 12 of 300" on the status row no longer know it.
 Changing the label renames the page, and a line of the same form on a line of its own between two blocks starts a page there.
+In a braille book, `<!-- print page: a7 -->` after a page marker gives the same page its print number.
+You can remove this second comment or leave the number empty to keep just the braille name.
 
 ## When you save
 <!-- id: book-text-when-you-save; keys: Text updated, reader refresh, cursor kept, episode transcript, word counts; src: TextMouth/Services/BookTextEditing.swift, TextMouth/ViewModels/ReaderViewModel+EditedText.swift, TextMouth/Models/BookTextEditWording.swift -->

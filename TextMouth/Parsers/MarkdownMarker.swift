@@ -65,7 +65,7 @@ package enum MarkdownMarker {
             indent += 1
         }
         var markers: [MarkdownMarker] = []
-        var hasPrintName = false
+        var hasPagePair = false
         // A deleted newline after a transcript time must not turn the
         // paragraph into silent HTML. Times have no navigation destination.
         var foundTime = false
@@ -74,8 +74,13 @@ package enum MarkdownMarker {
             if let found = decode(comment) {
                 // A line holding just the pair is a single HTML block.
                 // Return both even though there is no following Markdown.
-                if case .printPage = found, case .page? = markers.last { hasPrintName = true }
+                if case .printPage = found, case .page? = markers.last { hasPagePair = true }
                 markers.append(found)
+            } else if case .page? = markers.last, comment.hasPrefix(printPagePrefix) {
+                // A cleared or mistyped alternate name still ends here.
+                // Leaving it at the start of the rest would make that
+                // whole line raw HTML, hiding the words after it (FR68).
+                hasPagePair = true
             } else if MarkdownTranscriptTime.milliseconds(in: comment) != nil {
                 foundTime = true
             } else {
@@ -84,7 +89,7 @@ package enum MarkdownMarker {
             rest = rest[close.upperBound...].drop(while: { $0 == " " || $0 == "\t" })
         }
         guard foundTime || !markers.isEmpty else { return nil }
-        if !rest.contains(where: { !$0.isWhitespace }) { return hasPrintName ? (markers, "") : nil }
+        if !rest.contains(where: { !$0.isWhitespace }) { return hasPagePair ? (markers, "") : nil }
         return (markers, rest)
     }
 }

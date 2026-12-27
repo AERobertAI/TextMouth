@@ -11,7 +11,8 @@ Pictures and comic book archives write a marker for every picture and TIFF page 
 Page markers in content.md (PG01): `<!-- page: LABEL -->`, an inert HTML comment that names a page of the book and adds no reading text, so writing, moving, or deleting one moves no saved place.
 - Owner: content.md, in the one form of MarkdownPageMarker (Parsers/MarkdownPageMarker.swift).
   A braille page can have a second comment immediately after it, as in `<!-- page: 12 --><!-- print page: a7 -->` (FR68).
-  `MarkdownMarker.printPage` supplies the preceding page's alternate label at the same offset and adds no page to the text or the export.
+  `MarkdownMarker.printPage` adds a name at the same offset, never another page.
+  `MarkdownMarker.leading(of:)` skips an invalid second name so the page and the words after it survive in the reader and the export.
   Its label is the page's name as its source gives it, trimmed, with each inner run of white space made one space and cut to maximumLabelLength (32) Characters.
   A leading word "Page" is taken off when a name follows it (MarkdownPageMarker.withoutPagePrefix: "Page 12", "page xii", "PAGE: 3", and "Page12" are the pages 12, xii, 3, and 12, since the reader says "Page" itself; "Pages 4" and "Pageant" stay).
   It is taken off in decode as in the writer, so a content.md written with "Page 12" reads as page 12.

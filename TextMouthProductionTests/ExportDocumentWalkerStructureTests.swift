@@ -292,6 +292,20 @@ final class ExportDocumentWalkerStructureTests: XCTestCase {
         XCTAssertEqual(try walk(markdown, .plain).blocks, [paragraph("Words after."), paragraph("Next.")])
     }
 
+    /// Leaving the print name blank or invalid while editing must not
+    /// turn the words on its line into silent HTML (FR68).
+    func testAnEditedPrintNameCannotHideTheFollowingWords() throws {
+        for label in ["", "47 to 49", String(repeating: "4", count: MarkdownPageMarker.maximumLabelLength + 1)] {
+            let markers = "<!-- page: 2 --><!-- print page: \(label) -->"
+            let line = markers + "Café au lait."
+            let chapter = try MarkdownDocParser.parseChapter(markdown: line, includeNavigationHeadings: true)
+            XCTAssertEqual(chapter.text, "Café au lait.")
+            XCTAssertEqual(chapter.pages, [PageBreak(label: "2", characterOffset: 0)])
+            XCTAssertEqual(try walk(line).blocks, [.pageBreak(page("2", "page_1")), paragraph("Café au lait.")])
+            XCTAssertEqual(try walk(markers + "\n\nNext.").blocks, [.pageBreak(page("2", "page_1")), paragraph("Next.")])
+        }
+    }
+
     /// Several markers before the words, a heading annotation among them:
     /// the pages and the target are kept in order, the annotation's words are
     /// no text of the book, and the words are read.
