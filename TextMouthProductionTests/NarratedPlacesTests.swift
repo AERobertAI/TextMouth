@@ -588,6 +588,21 @@ final class NarratedPlacesTests: XCTestCase {
         XCTAssertEqual(second.characterOffset, try place(of: "The ferry waits", in: text).place.offset)
     }
 
+    /// Separating two marks in the same sentence must not move an
+    /// unrelated end marker back onto the chapter's last word.
+    func testSeparatingMarksLeavesTheEndOfTheBookAlone() throws {
+        let (copy, recording) = try copies()
+        let words = BookWords(content: try openedContent(of: copy))
+        var existing = try listening(recording, at: 0, marks: [6.1, 6.5, 7.9])
+        let last = try XCTUnwrap(existing.bookmarks.indices.last)
+        existing.bookmarks[last].anchor = try XCTUnwrap(TextAnchor(capturingAt: words.endPlace, in: words))
+        let prepared = try DuplicateReplacement.prepare(replacing: existing, with: copy)
+        XCTAssertEqual(prepared.book.bookmarks.last?.chapterIndex, words.endPlace.chapter)
+        XCTAssertEqual(prepared.book.bookmarks.last?.characterOffset, words.endPlace.offset)
+        XCTAssertEqual(prepared.book.bookmarks.last?.anchor?.marksEndOfBook, true)
+        XCTAssertEqual(prepared.putNear.bookmarkNumbers, [2])
+    }
+
     /// Without timed words, use the share of the whole recording, tell the listener which places
     /// were estimated, and leave a finished book finished.
     func testReplacingANarrationWithoutWordsReportsEstimatesInTheText() throws {

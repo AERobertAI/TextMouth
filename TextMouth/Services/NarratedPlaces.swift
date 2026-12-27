@@ -426,8 +426,11 @@ enum NarratedPlaces {
             let count = words.chapterFirstWords[chapter + 1] - first
             guard count > 0 else { continue }
             let inOrder = ordered(indices, of: marks) { places[$0].offset }
-            let offsets = inOrder.map { min(words.word(at: places[$0]) - first, count - 1) }
-            for (index, offset) in zip(inOrder, keptApart(offsets, chapterLength: count)) {
+            let offsets = inOrder.map { words.word(at: places[$0]) - first }
+            // A bookmark after the final word has its own stop. Leave
+            // room for it only if one already belongs there.
+            let stops = offsets.last == count ? count + 1 : count
+            for (index, offset) in zip(inOrder, keptApart(offsets, chapterLength: stops)) {
                 if words.word(at: places[index]) != first + offset { distinct[index] = words.start(ofWord: first + offset) }
             }
         }
