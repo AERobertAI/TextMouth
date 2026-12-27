@@ -72,7 +72,7 @@ enum NarratedPlaces {
     /// opens the book.
     /// - Throws: `NotMoved` when its chapters or its words can't be read.
     static func narration(of copy: Book) throws -> Narration {
-        guard let recording = (try? BookInfo.load(from: copy.tmbDirectory))?.contentIndex, !recording.chapters.isEmpty else {
+        guard let recording = BookContentAnalysisService.trustedSavedIndex(for: copy, audioBaseURL: nil) else {
             throw NotMoved()
         }
         // A track may already have edits of its own. Give the new time

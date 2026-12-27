@@ -966,6 +966,26 @@ extension SyncMergePropertyTests {
 // MARK: - An audiobook's bookmarks, moved with the sound
 
 extension SyncMergePropertyTests {
+    /// The merge must not send another device the end of the book because
+    /// a damaged index here said every time was past its end (B213).
+    func testAStoredClockMustBeValidBeforeItCanMoveListening() throws {
+        let book = Fixtures.book(format: .audio, md5: "shorter")
+        let package = book.tmbDirectory
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: package) }
+        let chapter = Chapter(text: String(repeating: " ", count: 900))
+        var layout = BookContentIndex.build(fromChapters: [chapter], format: .audio)
+        try book.saveBookInfoThrowing(contentIndex: layout)
+        XCTAssertNotNil(AudioEditHistoryStore.edition(of: book))
+
+        // Still decodable, but the total disagrees with the only chapter.
+        layout.totalCharacterCount = 0
+        try book.saveBookInfoThrowing(contentIndex: layout)
+        XCTAssertEqual(try BookInfo.load(from: package).contentIndex?.totalCharacterCount, 0)
+        XCTAssertNil(AudioEditHistoryStore.edition(of: book))
+        XCTAssertThrowsError(try NarratedPlaces.narration(of: book))
+    }
+
     /// A cover or transcript may have to wait while a book is open. A
     /// position and bookmark on the sound here land at once. Only a change
     /// of recording must wait, even if we could use an earlier cut (B213).

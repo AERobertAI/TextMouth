@@ -401,7 +401,9 @@ extension AudioEditHistoryStore {
     static func edition(of book: Book, index: BookContentIndex? = nil) -> AudioEditPlaces.Edition? {
         guard book.format.isAudio, !book.tmbDirectoryName.isEmpty else { return nil }
         return DatalessFiles.withoutDownloading {
-            guard let layout = index ?? book.storedBookInfo()?.contentIndex,
+            // A reader already checked its layout. Sync has only the stored
+            // index, whose totals must agree before they can move a place.
+            guard let layout = index ?? BookContentAnalysisService.trustedSavedIndex(for: book, audioBaseURL: nil),
                   layout.kind == .audio, layout.audioLayout != .segmented else { return nil }
             let package = book.tmbDirectory
             var renders: [String: String] = [:]

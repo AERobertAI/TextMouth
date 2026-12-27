@@ -284,6 +284,7 @@ Nothing syncs while `maySyncNow` is false: storage work held, the library unavai
 The reader saves `audioPlace` with a position or bookmark in a single file or a folder of tracks (B213).
 It names the book's checksum and the start of the chapter in a single file, or the track's relative name and its last render in a folder.
 The merge and the opening reader follow [the routes a save keeps](audio-edits.md#rendering-the-edited-audio) only as far as the recording here.
+Sync checks the saved chapter lengths and offsets as the reader does before using them to move a place.
 They cancel a cut and its undo before moving the time, so a bookmark inside the restored passage stays at the right word.
 A device still waiting for that recording keeps its place until the files arrive.
 A change to the transcript or cover can wait while a place in the recording here lands at once.
