@@ -49,7 +49,7 @@ An eBraille book is a `.braille` book.
   `PublicationIndexFile.role(ofFileAt:)` tells `index.html` by the link section 8.2 of eBraille 1.0 requires, `rel="publication"` with the package's media type, read with SwiftSoup.
   The iPhone refuses either file and names Import Folder… (see [Imports: a book's index file](imports-index-files.md)).
 - Title, author, language, and the rest of the metadata come from the package document, as for a BARD book.
-- The import chooses the table from the package (`FileImportService.brailleReading(ofImportedBook:fileDigest:run:)`, `EBrailleReader.importTable`).
+- The import chooses the table from the package (`FileImportService.brailleReading(ofImportedBook:fileDigest:beforeHash:run:)`, `EBrailleReader.importTable`).
   A guess is recorded as `.guessed`, and Book Information's Braille Code says "guessed" with a note to choose another grade (`LibraryInfoWording`, `BrailleCodeChoiceModel`).
   The note for a BRF differs, since a BRF's guess is of the code, not the grade.
 - `BrailleBookReader.usesFileCode` is false for a PEF and an eBraille book: they have no braille file characters, so no file-characters choice is offered or recorded for them.
@@ -63,8 +63,7 @@ An eBraille book is a `.braille` book.
   `EPUBParser.openArchive(at:)` and `PublicationFolder.contentHash(ofPackedFileAt:)` both call it.
 - Cancel: `open(at:)` checks between the archive's open and the package document's read and again after it, `EBrailleReader.structure(of:)` before each content document, and `pageListTitles()` before the navigation document is read.
   `namesEBraille(at:)` and `readMetadata(from:)` ignore it on purpose: if they honoured it, a cancelled import would read an eBraille `.epub` as an EPUB.
-- `readMetadata(from:)` reads only the package document.
-  A `.epub` saved from eBraille gets one metadata-only read to tell it is eBraille.
+- To recognize an eBraille book saved as an `.epub`, `readMetadata(from:)` reads just its package document once.
   A guess of the English grade walks the documents and passes the cells and pages through `ImportRun.cacheSource` (FU48).
   If a batch already checked the file for duplicates, the grade walk checks its digest again before handing the cells on.
   `MarkdownCacheService` translates them only if the staged file's fingerprint matches the source.
