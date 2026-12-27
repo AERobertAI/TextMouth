@@ -533,6 +533,17 @@ class StaleCacheTests(RunnerTestCase):
         self.assertIn(runner.runner_module_cache.MISSING_SCAN_MARKER, summary)
         self.assertIn("empty derived-data folder", summary)
 
+    def test_a_retry_cannot_erase_the_folder_of_results(self):
+        """Refuse an output folder inside the disposable build before the first command."""
+        self.out = self.derived / "reports"
+        errors = io.StringIO()
+        with mock.patch.object(runner, "execute", return_value=(SUMMARY_PASSED, False)) as execute, \
+                contextlib.redirect_stderr(errors):
+            status, _ = self.run_main()
+        self.assertEqual(status, 2)
+        self.assertIn("--out", errors.getvalue())
+        execute.assert_not_called()
+
     def test_a_scan_missing_on_the_second_try_is_named_instead_of_a_third_try(self):
         """Off a runner the database survives. Report the failed retry even when no Swift file was named."""
         with mock.patch.object(test_command, "area_command", self.stale_then(SCAN_LOG, self.build_summary(SCAN_LOG))):

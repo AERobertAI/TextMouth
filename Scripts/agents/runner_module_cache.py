@@ -204,6 +204,16 @@ def describe(derived, modulemap_time):
     return f"module cache: ModuleCache.noindex holds {total} .pcm files, {older} older than the toolchain's module.modulemap"
 
 
+def build_path(root, folder, out):
+    """Keep the resolved output path outside any folder a clean retry could remove."""
+    # Resolve only the checkout. Links below it must stay visible to checkout_folder.
+    derived = Path(root).resolve() / folder
+    if out.is_relative_to(derived):
+        print(f"--out must be outside the derived-data folder {derived}", file=sys.stderr)
+        return None
+    return derived
+
+
 def checkout_folder(derived, root):
     """Allow a build folder below the checkout, with no links or parent steps along the way."""
     # The checkout itself can be under /var. The callers resolve it before adding the build path.

@@ -457,7 +457,7 @@ def device_size_lines(derived_data, out, limit_minutes):
             f"{app_size.SUMMARY_DETAIL_PREFIX}the device build and the measuring took {minutes:.1f} minutes{note}."]
 
 
-def run_size_only(out, args):
+def run_size_only(out, args, derived):
     """The size job's whole work: the device build for the app's size, when the request asks for it, and its lines written to
     SIZE_SUMMARY_FILE in `out` (a request that does not ask writes an empty file, so that the join sees the job ran). The
     device build's log tail goes to `out`/ios.log, as device_size_lines does. Returns 0, as the main run does whenever the
@@ -465,7 +465,7 @@ def run_size_only(out, args):
     lines = []
     if size_requested(ROOT / args.request):
         limit = args.size_limit_minutes if args.size_limit_minutes is not None else SIZE_ONLY_LIMIT_MINUTES
-        lines = device_size_lines(ROOT.resolve() / args.derived_data / DEVICE_FOLDER, out, limit)
+        lines = device_size_lines(derived, out, limit)
     (out / SIZE_SUMMARY_FILE).write_text("".join(line + "\n" for line in lines), encoding="utf-8")
     print((out / SIZE_SUMMARY_FILE).read_text(), end="")
     return 0
@@ -486,15 +486,18 @@ def main(argv):
     modes.add_argument("--size-only", action="store_true", help="build for a device only, and write ios-size-summary.txt")
     args = parser.parse_args(argv)
     out = (ROOT / args.out).resolve()
+    # Only the device subfolder can be cleared by a size-only job.
+    folder = Path(args.derived_data) / DEVICE_FOLDER if args.size_only else args.derived_data
+    derived = runner_module_cache.build_path(ROOT, folder, out)
+    if derived is None:
+        return 2
     try:
         out.mkdir(parents=True, exist_ok=True)
     except OSError as error:
         print(f"run-ios-build: cannot make {out}: {error}", file=sys.stderr)
         return 2
     if args.size_only:
-        return run_size_only(out, args)
-    # Keep links below the checkout visible to the retry's folder guard.
-    derived = ROOT.resolve() / args.derived_data
+        return run_size_only(out, args, derived)
     # Empties the restored module caches when they were made on another toolchain, and stamps this one.
     runner_module_cache.prepare(derived, ROOT)
     command = build_command(derived)

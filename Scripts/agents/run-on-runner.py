@@ -376,13 +376,11 @@ def execute(derived, command, sink_log, request, log, limit_minutes):
     return (output or b"").decode("utf-8", "replace"), timed_out
 
 
-def run_tests(request, out, limit_minutes):
+def run_tests(request, out, limit_minutes, derived):
     """Runs the request's tests; returns (the printed result, whether the time
     limit stopped the run). The result is run-area.py's own output, or, for the
     full suite, run-area.py's reading of the log the suite wrote. A cache failure before the tests can retry once."""
     started = time.monotonic()
-    # Resolve only the checkout. A link below it must stay visible to the retry's folder guard.
-    derived = ROOT.resolve() / "build" / "remote-DerivedData"
     log = out / "run.log"
     if not request["full"] and not request["classes"] and (request.get("shard") or not request["areas"]):
         # A shard dealt no classes (more shards than classes) has nothing to run, nor has a request that names only
@@ -572,6 +570,9 @@ def main(argv):
     parser.add_argument("--of", type=int, default=1, help="how many shards the request is split into")
     args = parser.parse_args(argv)
     out = (ROOT / args.out).resolve()
+    derived = runner_module_cache.build_path(ROOT, "build/remote-DerivedData", out)
+    if derived is None:
+        return 2
     out.mkdir(parents=True, exist_ok=True)
     try:
         request = read_request(ROOT / args.request)
@@ -608,7 +609,7 @@ def main(argv):
     started = time.monotonic()
     # A request may ask for a shorter limit than the default (never a longer one), as a trial run does.
     limit = min(args.limit_minutes, float(request.get("limit_minutes", args.limit_minutes)))
-    output, timed_out = run_tests(request, out, limit)
+    output, timed_out = run_tests(request, out, limit, derived)
     output, passed = judge(output, out / "run.log", timed_out, limit)
     output, passed = enforce_no_warnings(request, output, passed, out / "run.log")
     output, passed = check_alert_sounds(output, passed, out / "run.log", started_wall, time.time())

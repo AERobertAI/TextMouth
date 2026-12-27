@@ -638,6 +638,20 @@ class KeepFilesTests(unittest.TestCase):
 class SizeTests(unittest.TestCase):
     """main() when the request asks for the app's size: the Simulator build, then a device build that is measured."""
 
+    def test_the_build_cannot_discard_its_output_with_derived_data(self):
+        """Check the combined and split builds before any command can empty the folder."""
+        with tempfile.TemporaryDirectory() as temporary, mock.patch.object(ios, "ROOT", Path(temporary)), \
+                mock.patch.object(ios, "build_command", return_value=[sys.executable, "-c", "pass"]), \
+                mock.patch.object(ios.runner_module_cache, "prepare") as prepare, contextlib.redirect_stdout(io.StringIO()):
+            for mode in ([], ["--size-only", "--out", "build/device/reports"], ["--no-size"]):
+                with self.subTest(mode=mode), contextlib.redirect_stderr(io.StringIO()) as errors:
+                    status = ios.main(["--derived-data", "build", *mode])
+                    self.assertEqual(status, 2)
+                    self.assertIn("--out", errors.getvalue())
+            # The size job alone clears only build/device, so its sibling is safe.
+            self.assertEqual(ios.main(["--derived-data", "build", "--size-only"]), 0)
+            prepare.assert_not_called()
+
     def run_main(self, request, device_script=FAKE_DEVICE_BUILD, *arguments):
         """Runs main in a temporary repository whose request file holds `request` (None: no file), with both builds
         replaced by stand-ins; returns (the summary text, the folder of output files, the device build's folder)."""
