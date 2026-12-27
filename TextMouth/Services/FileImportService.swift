@@ -3674,10 +3674,7 @@ enum FileImportService {
             let audioDirectory = try makeAudioDirectory(in: staging)
             try ArchiveBudget().admit(provider.inspection, extractingInto: audioDirectory)
             // DAISY 2.02 books are navigated by ncc.html, DAISY 3 by an OPF.
-            let isDAISY202 = provider.listFiles().contains { path in
-                let lowercased = path.lowercased()
-                return lowercased.hasSuffix("ncc.html") || lowercased.hasSuffix("ncc.htm")
-            }
+            let isDAISY202 = DAISYParser.nccPath(in: provider.listFiles()) != nil
             var conversion = try DAISYAudioConverter.convert(
                 from: provider,
                 version: isDAISY202 ? .daisy202 : .daisy3,
@@ -3765,7 +3762,7 @@ enum FileImportService {
     ) -> ArchiveLeftovers {
         let paths = provider.listFiles().filter { !DAISYParser.isHiddenPackagePath($0) }
         // The importer takes the first navigation file the archive lists, or its first package file without one.
-        let entry = paths.first { DAISYParser.isNCCFileName(($0 as NSString).lastPathComponent) }
+        let entry = DAISYParser.nccPath(in: paths)
             ?? paths.first { DAISYParser.isPackageEntryName(($0 as NSString).lastPathComponent) } ?? ""
         let homes = DAISYBookFolders(entry: entry, paths: paths)
         let named = namedFiles(

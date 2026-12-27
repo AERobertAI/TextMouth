@@ -46,6 +46,11 @@ package enum TextutilPageBreaks {
     /// break; the converter's page-break test (`PublicationSemantics.isPageBreak`).
     package static let pageBreakRole = "doc-pagebreak"
 
+    /// The opening of the empty HTML span that marks a page break.
+    package static let pageBreakSpanOpening = "<span role=\"\(pageBreakRole)\"" // l10n: no (generated markup, not interface text)
+    /// The empty HTML span that begins page `number`.
+    package static func pageBreakSpan(_ number: Int) -> String { pageBreakSpanOpening + " aria-label=\"\(number)\"></span>" } // l10n: no (generated markup, not interface text)
+
     // MARK: Letters and Digits
 
     /// Whether `scalar` is counted when the two texts are lined up: a letter

@@ -36,7 +36,7 @@ package enum RTFHTMLWriter {
         // The notes follow the body and begin no page of their own.
         let allBlocks = document.blocks + document.notes
         if writesPages, hasLetterOrDigit(allBlocks) {
-            output += pageBreakSpan(firstPageNumber)
+            output += TextutilPageBreaks.pageBreakSpan(firstPageNumber)
         }
         var writer = BlockWriter(writesPages: writesPages)
         for block in allBlocks {
@@ -48,11 +48,6 @@ package enum RTFHTMLWriter {
     }
 
     // MARK: Pages
-
-    /// The empty element that begins page `number`.
-    private static func pageBreakSpan(_ number: Int) -> String {
-        "<span role=\"\(TextutilPageBreaks.pageBreakRole)\" aria-label=\"\(number)\"></span>" // l10n: no (generated markup, not interface text)
-    }
 
     /// Whether any paragraph of `blocks` holds a letter or a digit, as
     /// `TextutilPageBreaks` counts them.
@@ -265,7 +260,7 @@ package enum RTFHTMLWriter {
                 case .pageBreak(let number):
                     if writesPages {
                         changeLink(to: nil)
-                        html += RTFHTMLWriter.pageBreakSpan(number)
+                        html += TextutilPageBreaks.pageBreakSpan(number)
                     }
                 }
             }
