@@ -416,32 +416,11 @@ extension ReaderViewModel {
             .map(\.element)
     }
 
-    // MARK: - Sentence Navigation
+    // MARK: - Sentence and Paragraph Navigation
 
-    /// Jump forward to the start of the next sentence after the current position
-    /// (`nextSentenceStart(in:after:)`).
-    /// Crosses chapter boundaries if no next sentence is found in the current chapter.
+    /// Move to the next sentence, crossing a chapter boundary if needed.
     func nextSentence() {
-        guard let content = content,
-              currentChapterIndex < content.chapters.count else { return }
-
-        let text = content.chapters[currentChapterIndex].text
-        if let newOffset = Self.nextSentenceStart(in: text, after: currentCharacterOffset) {
-            navigateTo(chapterIndex: currentChapterIndex, characterOffset: newOffset)
-            announceToVoiceOver(Self.nextSentenceAnnouncement)
-            return
-        }
-
-        // No next sentence in current chapter — advance to start of next non-empty chapter
-        var nextChapter = currentChapterIndex + 1
-        while nextChapter < content.chapters.count &&
-              content.chapters[nextChapter].text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            nextChapter += 1
-        }
-        if nextChapter < content.chapters.count {
-            navigateTo(chapterIndex: nextChapter, characterOffset: 0)
-            announceSectionCrossing(forward: true)
-        }
+        moveForward(by: Self.nextSentenceStart(in:after:), saying: Self.nextSentenceAnnouncement)
     }
 
     /// Jump backward to the start of the sentence being read, or from its
@@ -450,38 +429,35 @@ extension ReaderViewModel {
         moveBack(by: Self.sentenceStart(in:before:), saying: Self.previousSentenceAnnouncement)
     }
 
-    // MARK: - Paragraph Navigation
-
-    /// Jump forward to the start of the next paragraph after the current position.
-    /// Scans for double-newline paragraph breaks.
-    /// Crosses chapter boundaries if no next paragraph is found in the current chapter.
+    /// Move to the next paragraph, crossing a chapter boundary if needed.
     func nextParagraph() {
-        guard let content = content,
-              currentChapterIndex < content.chapters.count else { return }
-
-        let text = content.chapters[currentChapterIndex].text
-        if let newOffset = Self.nextParagraphStart(in: text, after: currentCharacterOffset) {
-            navigateTo(chapterIndex: currentChapterIndex, characterOffset: newOffset)
-            announceToVoiceOver(Self.nextParagraphAnnouncement)
-            return
-        }
-
-        // No next paragraph in current chapter — advance to next non-empty chapter
-        var nextChapter = currentChapterIndex + 1
-        while nextChapter < content.chapters.count &&
-              content.chapters[nextChapter].text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            nextChapter += 1
-        }
-        if nextChapter < content.chapters.count {
-            navigateTo(chapterIndex: nextChapter, characterOffset: 0)
-            announceSectionCrossing(forward: true)
-        }
+        moveForward(by: Self.nextParagraphStart(in:after:), saying: Self.nextParagraphAnnouncement)
     }
 
     /// Jump backward to the start of the paragraph being read, or from its
     /// start to the paragraph before (`moveBack(by:saying:)`).
     func previousParagraph() {
         moveBack(by: Self.paragraphStart(in:before:), saying: Self.previousParagraphAnnouncement)
+    }
+
+    /// Test the same scalars as trimming whitespace and newlines, without
+    /// making a trimmed copy. A picture note still counts as text here.
+    private nonisolated static func chapterHasText(_ chapter: Chapter) -> Bool {
+        !chapter.text.unicodeScalars.allSatisfy(CharacterSet.whitespacesAndNewlines.contains)
+    }
+
+    /// Say the unit only inside this chapter. Across a boundary say the
+    /// section instead, and at the end leave the cursor and speech alone.
+    private func moveForward(by startOf: (String, Int) -> Int?, saying announcement: @autoclosure () -> String) {
+        let chapter = currentChapterIndex
+        guard let chapters = content?.chapters, chapters.indices.contains(chapter) else { return }
+        if let start = startOf(chapters[chapter].text, currentCharacterOffset) {
+            navigateTo(chapterIndex: chapter, characterOffset: start)
+            announceToVoiceOver(announcement())
+        } else if let next = chapters[(chapter + 1)...].firstIndex(where: Self.chapterHasText) {
+            navigateTo(chapterIndex: next, characterOffset: 0)
+            announceSectionCrossing(forward: true)
+        }
     }
 
     // MARK: - Moving Back
@@ -557,7 +533,7 @@ extension ReaderViewModel {
         guard place.chapter > 0 else { return nil }
         let chapter = isAudioBook
             ? place.chapter - 1
-            : chapters[..<place.chapter].lastIndex { $0.text.nonBlank != nil } ?? 0
+            : chapters[..<place.chapter].lastIndex(where: Self.chapterHasText) ?? 0
         let text = chapters[chapter].text
         let last = Self.previousStart(in: text, before: text.utf16Length, by: startOf) ?? 0
         return TextPlace(chapter: chapter, offset: last)
