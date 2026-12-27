@@ -19,6 +19,9 @@ import Foundation
 /// ride on the window's value; it waits in `WindowSwitchRequests`, a
 /// `ReaderRequestStore`, as the autoplay and reading-list requests do.
 struct WindowSwitchRequest: ReaderRequest {
+    /// The app's store for this request alone.
+    @MainActor static let sharedStore = WindowSwitchRequests()
+
     /// The book whose reader claims the request: the one the window now shows.
     let bookID: UUID
     /// When the request was made.
@@ -29,16 +32,7 @@ struct WindowSwitchRequest: ReaderRequest {
 /// of the one shape every reader request takes (`ReaderRequestStore`).
 typealias WindowSwitchRequests = ReaderRequestStore<WindowSwitchRequest>
 
-/// The store readers use unless a test gives a reader its own, made on the
-/// main actor at its first use.
-@MainActor private let sharedWindowSwitchRequests = WindowSwitchRequests()
-
 extension ReaderRequestStore where Request == WindowSwitchRequest {
-    /// The store readers use unless a test gives a reader its own.
-    static var shared: WindowSwitchRequests {
-        sharedWindowSwitchRequests
-    }
-
     /// Ask that the reader of `bookID` place focus in its window once it has
     /// found it, replacing any request already waiting for that book.
     ///
