@@ -244,10 +244,21 @@ final class TextutilPageTests: XCTestCase {
         XCTAssertTrue(line.hasSuffix(TextutilConverter.Failure.didNotRun(.rtf).logDescription), line)
     }
 
+    /// A missing text file can have a localized description containing
+    /// paths or line breaks. Keep only the error's domain and code.
     func testTheFailureOfThePlainTextRunIsLoggedInOneLine() {
+        let missing = NSError(
+            domain: NSCocoaErrorDomain, code: NSFileReadNoSuchFileError,
+            userInfo: [NSLocalizedDescriptionKey: "Fichier introuvable.\nDossier de lecture."]
+        )
         XCTAssertEqual(
-            TextutilPageBreaks.failedLogLine(fileName: "a.doc", why: "textutil stopped"),
-            "TEXTUTIL_PAGES_FAILED: a.doc: textutil stopped"
+            TextutilPageBreaks.failedLogLine(fileName: "a.doc", error: missing),
+            "TEXTUTIL_PAGES_FAILED: a.doc: NSCocoaErrorDomain \(NSFileReadNoSuchFileError)"
+        )
+        let full = NSError(domain: NSCocoaErrorDomain, code: NSFileWriteOutOfSpaceError)
+        XCTAssertEqual(
+            TextutilPageBreaks.failedLogLine(fileName: "a.doc", error: full),
+            "TEXTUTIL_PAGES_FAILED: a.doc: There isn’t enough free space on the disk."
         )
         XCTAssertEqual(
             TextutilPageBreaks.unalignedLogLine(fileName: "a.doc", page: 4),

@@ -275,7 +275,7 @@ package enum TextutilDocumentReader {
         } catch {
             DiagnosticLog.event(
                 .import,
-                TextutilPageBreaks.failedLogLine(fileName: url.lastPathComponent, why: ErrorLogDescription.logDescription(of: error))
+                TextutilPageBreaks.failedLogLine(fileName: url.lastPathComponent, error: error)
             )
             return nil
         }
