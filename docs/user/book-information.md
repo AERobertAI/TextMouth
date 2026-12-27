@@ -221,11 +221,10 @@ The sheet shows why below the form, which VoiceOver reads as "Error: " and the s
 - After a refusal, lost connection or change of file type, you hear "“Title” stays as it was." and why.
   An eBraille .epub counts as braille.
 - For a much shorter page, a sign-in or an error page, TextMouth asks "Replace “Title” with the page as it is now?" with Replace and Keep My Copy.
-- As with Replace Existing, your places move to the new text and TextMouth keeps a copy of any text you changed with Edit Text.
-  It discards the earlier file.
-- An open text reader reads the new text.
-  Reload waits for transcription or export to finish and for an audiobook on the Mac to close.
-  The iPhone saves your place and closes the audiobook when the new copy arrives.
+- A changed copy replaces the book as Replace Existing does: your places move to the new text, a change you made with Edit Text is kept as a copy, and no earlier version is kept.
+- A text book open in a reader is reloaded there, and it reads the new text.
+  A book being transcribed or exported waits until it is free.
+  So does an audiobook open in a reader on the Mac; the iPhone closes it once there is a changed copy, and saves your place.
 - A Reload pop-up chooses how often TextMouth reloads the book by itself while it runs.
   Its choices are Only when I ask, Every hour, Every 6 hours, Every 12 hours, Every 24 hours, and Weekly; the first is the default.
   Its hint is "How often TextMouth reloads the book from the web while it runs".
