@@ -296,6 +296,13 @@ enum OwnAudioConverter {
     /// left out, and the file names no number rather than a wrong one. "stik" 2 says that the file is an audiobook,
     /// without which a movement is a piece of music's, and its name no series (`AudiobookTags`).
     static func detailItems(for details: NamedDetails) -> [AVMetadataItem] {
+        detailFields(for: details).compactMap { key, value in
+            AVMetadataItem.identifier(forKey: key, keySpace: .iTunes).map { AudioEditRenderer.tag($0, value) }
+        }
+    }
+
+    /// The same iTunes names, values and integer widths for the writer and the tags added after conversion.
+    static func detailFields(for details: NamedDetails) -> [(String, NSCopying & NSObjectProtocol)] {
         var fields: [(String, NSCopying & NSObjectProtocol)] = []
         if !details.narrator.isEmpty { fields.append(("©nrt", details.narrator as NSString)) }  // l10n: no (an MPEG-4 tag's name)
         if !details.series.isEmpty {
@@ -305,9 +312,7 @@ enum OwnAudioConverter {
             }
         }
         if !fields.isEmpty { fields.append(("stik", NSNumber(value: Int8(2)))) }  // l10n: no (an MPEG-4 tag's name)
-        return fields.compactMap { key, value in
-            AVMetadataItem.identifier(forKey: key, keySpace: .iTunes).map { AudioEditRenderer.tag($0, value) }
-        }
+        return fields
     }
 
     // MARK: - Sample Buffers

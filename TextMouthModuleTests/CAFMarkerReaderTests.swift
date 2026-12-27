@@ -90,6 +90,18 @@ final class CAFMarkerReaderTests: XCTestCase {
 
     // MARK: - Reading Markers
 
+    /// The last pair has no terminator, and the count claims far more pairs than fit. Complete fields
+    /// keep their names even after an empty one, and neither fault costs the audio or its markers.
+    func testBrokenInformationKeepsWholePairsAndMarkers() throws {
+        let fields = Array("artist\0\0TiTle\0A lecture\0narrator\0P. Hall\0series\0Unfinished".utf8)
+        let info = CAF.chunk("info", CAF.big(UInt32.max) + fields)
+        let bytes = CAF.file(CAF.description(), info, CAF.marks([1]), CAF.data(bytes: twoSeconds))
+        let read = try XCTUnwrap(CAFMarkerReader.read(at: write(bytes)))
+        XCTAssertEqual(read.tags, OwnAudioTags(title: "A lecture", details: NamedDetails(narrators: ["P. Hall"])))
+        XCTAssertEqual(read.markers.map(\.frame), [1])
+        XCTAssertEqual(read.duration, 2)
+    }
+
     /// The markers come back in their order with their names, at their
     /// frames, and the file's rate and length: the strings chunk may follow
     /// the markers or come first, the audio sitting between.

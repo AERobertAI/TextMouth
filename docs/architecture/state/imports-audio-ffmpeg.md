@@ -87,7 +87,7 @@ A decoder's crash would end the app, so the patches, the one decoding thread, an
   The [braille test](../../developer/testing.md#a-test-that-may-crash-the-host) also uses a stand-in for an abandoned call.
 
 ## The audio the Mac hands to afconvert
-<!-- id: iphone-afconvert-formats; keys: FMT55, Recipe, ofAppleConverted, IPHONE_DEMUXERS, AudioToolbox, undecodedSound, statesItsLength, AIFFMarkerReader; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/FFmpegContainer.swift, TextMouth/Parsers/AIFFMarkerReader.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift, Scripts/vendor/ffmpeg/build.py, Scripts/ios/sync-info-plist.py -->
+<!-- id: iphone-afconvert-formats; keys: FMT55, Recipe, ofAppleConverted, IPHONE_DEMUXERS, AudioToolbox, undecodedSound, statesItsLength, AIFFMarkerReader; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/ImportAudioConverter+Tags.swift, TextMouth/Parsers/FFmpegContainer.swift, TextMouth/Parsers/MPEG4Tags.swift, TextMouth/Parsers/AIFFMarkerReader.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift, Scripts/vendor/ffmpeg/build.py, Scripts/ios/sync-info-plist.py -->
 
 The iPhone starts no afinfo and no afconvert, so its import converts their formats with the in-app session; the Mac's path is unchanged.
 
@@ -101,7 +101,11 @@ The iPhone starts no afinfo and no afconvert, so its import converts their forma
   `FFmpegContainer.of(fileAt:)`, the Mac's sniff, never names one.
 - **The recipe** (`Recipe.afconvert`), where afconvert's result differs from the FFmpeg import's:
   - AAC at the rate `-b` is given on the Mac: the file's bytes over its length (`ImportAudioConverter.target(for:bytes:)`), not the stream's own rate.
-  - No tags in the .m4a: afconvert writes none.
+  - Both apps add the book's tags to the checked .m4a with `ImportAudioConverter.keepTags`, before its chapters.
+    `MPEG4Tags` also reads the native 3GP title, author, performer and genre ([3GPP TS 26.244, section 8](https://www.etsi.org/deliver/etsi_ts/126200_126299/126244/10.02.00_60/ts_126244v100200p.pdf#page=34)).
+    The iPhone fills missing fields from the FFmpeg report.
+    Extending the iTunes list on an APFS clone (a copy on other volumes) keeps the gapless timing and the audio offsets.
+    If the tags outgrow the space before the audio, only the movie header moves to the end.
   - The chapters the Mac keeps, read by hand: an Ogg file's CHAPTER comments, a CAF's markers (`CAFMarkerReader`), and an AIFF-C's (`AIFFMarkerReader`).
   - A raw stream (`statesItsLength` false: AC-3, E-AC-3, MPEG audio, ADTS, AMR) is measured after the decode, not held to FFmpeg's estimate.
 - **What differs from afconvert's file:**

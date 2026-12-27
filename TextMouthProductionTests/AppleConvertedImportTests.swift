@@ -11,7 +11,7 @@ import XCTest
 /// this file, with the FFmpeg in the app: the same assertions pass on both,
 /// so each file becomes on the iPhone the book the Mac makes of it, of the
 /// same codec, channels, sample rate, bit rate, length, chapters, title, and
-/// author, in an .m4a that carries no tags. The one sample whose .m4a
+/// author, including the tags in the .m4a. The one sample whose .m4a
 /// differs, Opus in a CAF, says how in the table. Nothing is played: the
 /// sources are decoded by a converter, and only the .m4a is opened here.
 final class AppleConvertedImportTests: XCTestCase {
@@ -139,7 +139,7 @@ final class AppleConvertedImportTests: XCTestCase {
     /// channel, and sample rate the Mac's rules give its source, at the bit
     /// rate those rules give the same file (`ImportAudioConverter.target(for:bytes:)`),
     /// lasting as long as the source to within the import's own tolerance,
-    /// and carrying no title and no artist; the source is untouched and
+    /// and carrying the source's title and artist; the source is untouched and
     /// nothing else is left in its folder. Every mismatch is reported,
     /// sample by sample.
     func testEverySampleBecomesTheM4ATheMacsRulesGive() async throws {
@@ -164,7 +164,8 @@ final class AppleConvertedImportTests: XCTestCase {
             ]
             let stem = (expected.name as NSString).deletingPathExtension
             let rules = [
-                "\(stem).m4a", expected.codec, "1", String(expected.sampleRate), String(describing: wanted.bitRate), "", "",
+                "\(stem).m4a", expected.codec, "1", String(expected.sampleRate), String(describing: wanted.bitRate),
+                expected.title ?? "", expected.author ?? "",
             ]
             if found != rules { mismatches.append("\(expected.name): \(found), not \(rules)") }
             if (wanted.appleLosslessBitDepth == nil) != (expected.codec == "aac") {
@@ -181,6 +182,60 @@ final class AppleConvertedImportTests: XCTestCase {
             if left != [expected.name, "\(stem).m4a"].sorted() { mismatches.append("\(expected.name): left \(left)") }
         }
         XCTAssertEqual(mismatches, [])
+    }
+
+    /// Both conversion recipes must carry the source's own tags into the final file, even when a chapter
+    /// track is written as well. Read the iTunes items independently of the library's book record.
+    func testConvertedCAFHasTheBooksTagsAndChapters() async throws {
+        let folder = try makeSandboxDirectory("converted-caf-tags")
+        let source = try AppleConvertedSamples.markedCAF(in: folder, tags: [
+            ("title", "Le café & la gare"), ("artist", "A. Dubois"), ("series", "Entretiens"),
+            ("series-part", "03"), ("narrator", "J. Colin"),
+        ])
+        let original = try Data(contentsOf: source)
+        let converted = try await ImportAudioConverter.convert(source, using: converter(), keepingChapters: true)
+        let tags = try XCTUnwrap(MPEG4Tags(at: converted.converted)?.tags)
+        XCTAssertEqual(tags.title, "Le café & la gare")
+        XCTAssertEqual(tags.artist, "A. Dubois")
+        XCTAssertEqual(tags.details, NamedDetails(series: "Entretiens", number: "3", narrators: ["J. Colin"]))
+        let chapters = await AudioPlaybackService.extractChapters(from: converted.converted)
+        XCTAssertEqual(chapters.map(\.title), AppleConvertedSamples.cafMarkers.map(\.name))
+        XCTAssertEqual(try Data(contentsOf: source), original)
+    }
+
+    /// A movie header at the end, before free space, and before audio with no room to grow. The audio
+    /// stays at the same offset, the original gapless information survives and a fraction stays out.
+    func testAddingTagsPreservesAudioAndTiming() throws {
+        typealias File = MPEG4TestFile
+        let timing = File.ownTag("iTunSMPB", " 00000000 00000840 00000160 000000000E31BA60")
+        let header = File.movie([File.mp4a()], rest: File.box("udta", File.iTunesList([timing])))
+        let free = File.box("free", [UInt8](repeating: 0, count: 512))
+        let audio = File.box("mdat", Array("samples go here".utf8))
+        let tags = OwnAudioTags(title: "One talk", details: NamedDetails(series: "Talks", number: "2.5"))
+        for body in [audio + header, header + free + audio, header + audio] {
+            let file = try makeSandboxDirectory("conversion-header").appendingPathComponent("Talk.m4a")
+            let original = Data(File.fileType() + body)
+            try original.write(to: file)
+            ImportAudioConverter.keepTags(tags, in: file)
+            let result = try Data(contentsOf: file)
+            XCTAssertEqual(result.range(of: Data(audio)), original.range(of: Data(audio)))
+            XCTAssertNotNil(result.range(of: Data(timing)))
+            let read = try XCTUnwrap(MPEG4Tags(at: file)?.tags)
+            XCTAssertEqual(read.title, tags.title)
+            XCTAssertEqual(read.details, NamedDetails(series: "Talks"))
+            XCTAssertNil(result.range(of: Data([0xA9, 0x6D, 0x76, 0x69])))
+        }
+    }
+
+    /// An unexpected movie layout cannot cost an import the audio it already checked, or leave a copy.
+    func testTagFailureLeavesTheConvertedFileAlone() throws {
+        let folder = try makeSandboxDirectory("conversion-tag-failure")
+        let file = folder.appendingPathComponent("Talk.m4a")
+        let original = Data(MPEG4TestFile.fileType() + MPEG4TestFile.box("mdat", [1, 2, 3]))
+        try original.write(to: file)
+        ImportAudioConverter.keepTags(OwnAudioTags(title: "A new title"), in: file)
+        XCTAssertEqual(try Data(contentsOf: file), original)
+        XCTAssertEqual(namesOfFiles(in: folder), [file.lastPathComponent])
     }
 
     // MARK: - Importing
@@ -244,7 +299,7 @@ final class AppleConvertedImportTests: XCTestCase {
             #if os(macOS)
             // afinfo, a program the iPhone has not, lists the same markers at the same places.
             let info = try AsyncBridge.waitForResult { try await AudioFileInfo.read(entry.file) }
-            XCTAssertEqual(info?.markerChapters, FFmpegAudioConverter.chaptersTheMacKeeps(of: entry.file, as: entry.container), name)
+            XCTAssertEqual(info?.markerChapters, ImportAudioConverter.convertedMetadata(of: entry.file, as: entry.container).chapters, name)
             #endif
             let imported = try FFmpegAudioConverter.$tool.withValue(tool) { try FileImportService.importFileWithReport(from: entry.file) }
             addTeardownBlock { try? FileManager.default.removeItem(at: imported.book.tmbDirectory) }

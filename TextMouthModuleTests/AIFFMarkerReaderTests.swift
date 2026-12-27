@@ -85,6 +85,14 @@ final class AIFFMarkerReaderTests: XCTestCase {
 
     // MARK: - Reading Markers
 
+    /// Name and author are available even without markers or a readable ID3 tag.
+    func testAIFCTextChunksSurviveATruncatedID3Tag() throws {
+        let bytes = AIFF.file(type: "AIFC", AIFF.common(compressed: true), AIFF.chunk("NAME", Array("Essai".utf8)),
+                              AIFF.chunk("AUTH", Array("P. Noël".utf8)), AIFF.chunk("ID3 ", Array("ID3".utf8)))
+        let read = try XCTUnwrap(AIFFMarkerReader.read(at: write(bytes)))
+        XCTAssertEqual(read.tags, OwnAudioTags(title: "Essai", artist: "P. Noël"))
+    }
+
     /// The markers come back in their order with their names, at their
     /// frames, with the file's rate, from an AIFF file and an AIFF-C file,
     /// whether the MARK chunk comes before the sound or after it.

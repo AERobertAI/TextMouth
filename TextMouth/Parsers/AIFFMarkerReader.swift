@@ -6,7 +6,7 @@ import Foundation
 /// markers, each with its name, and the sample rate from the `COMM` chunk.
 ///
 /// The iPhone's import reads them so: it converts an AIFF-C file in the app
-/// (`FFmpegAudioConverter.chaptersTheMacKeeps(of:as:)`), where the Mac has
+/// (`ImportAudioConverter.convertedMetadata(of:as:)`), where the Mac has
 /// the same markers from afinfo, a separate program
 /// (`AudioFileInfo.markers`), and keeps them as the converted file's
 /// chapters. An AIFF file TextMouth plays as it is has its markers read by
@@ -29,6 +29,8 @@ package enum AIFFMarkerReader {
         /// The markers, in the chunk's order, each with its name (empty
         /// without one); none without a `MARK` chunk.
         package let markers: [AudioMarkerList.Marker]
+        /// AIFF's name and author, with the rest from its optional ID3 tag.
+        package var tags = OwnAudioTags()
     }
 
     // MARK: - Limits
@@ -72,6 +74,7 @@ package enum AIFFMarkerReader {
         // The MARK chunk's first bytes (`maxMarkChunkLength` at most) and
         // its whole length, which says how many markers it may hold.
         var markChunk: (bytes: [UInt8], length: UInt64)?
+        var tags = OwnAudioTags(), id3: OwnAudioTags?
         var position = UInt64(formHeaderLength)
         for _ in 0..<maxChunks {
             // A header that doesn't fit in what remains ends the walk.
@@ -81,15 +84,21 @@ package enum AIFFMarkerReader {
             let body = position + chunkHeaderLength
             guard length <= fileEnd - body else { return nil }
 
-            switch Array(chunkHeader[0..<4]) {
-            case Array("COMM".utf8):
+            let type = String(decoding: chunkHeader.prefix(4), as: UTF8.self)
+            switch type {
+            case "COMM":
                 guard length >= UInt64(commonLength),
                       let chunk = handle.exactBytes(at: body, count: commonLength),
                       let rate = extended(chunk, at: sampleRateOffset), rate.isFinite, rate > 0 else { return nil }
                 sampleRate = rate
-            case Array("MARK".utf8):
+            case "MARK":
                 guard let chunk = handle.exactBytes(at: body, count: Int(min(length, UInt64(maxMarkChunkLength)))) else { return nil }
                 markChunk = (chunk, length)
+            case "NAME", "AUTH":
+                let text = handle.exactBytes(at: body, count: min(Int(length), OwnAudioTagReader.maximumFieldBytes)).map(name) ?? ""
+                if type == "NAME" { tags.title = text } else { tags.artist = text }
+            case "ID3 " where id3 == nil && length <= UInt64(OwnAudioTagReader.maximumTagBytes):
+                if let tag = handle.exactBytes(at: body, count: Int(length)) { id3 = OwnAudioTagReader.id3v2Tags(of: OwnAudioBytes(tag)) }
             default:
                 break
             }
@@ -98,9 +107,10 @@ package enum AIFFMarkerReader {
             guard position <= fileEnd else { break }
         }
         guard let sampleRate else { return nil }
-        guard let markChunk else { return Contents(sampleRate: sampleRate, markers: []) }
+        if let id3 { tags = id3.filling(from: tags) }
+        guard let markChunk else { return Contents(sampleRate: sampleRate, markers: [], tags: tags) }
         guard let read = markers(inMarkChunk: markChunk.bytes, length: markChunk.length) else { return nil }
-        return Contents(sampleRate: sampleRate, markers: read)
+        return Contents(sampleRate: sampleRate, markers: read, tags: tags)
     }
 
     // MARK: - Reading the chunks

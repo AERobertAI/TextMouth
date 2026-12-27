@@ -49,6 +49,16 @@ package struct OwnAudioTags: Equatable, Sendable {
         )
     }
 
+    /// Lowercase fields in a CAF information chunk or a report from FFmpeg.
+    package init(fields: [String: String]) {
+        title = fields["title"] ?? ""
+        artist = fields["artist"] ?? fields["author"] ?? fields["album_artist"] ?? ""
+        album = fields["album"] ?? ""
+        genre = fields["genre"] ?? ""
+        date = fields["date"] ?? fields["year"] ?? ""
+        details = AudiobookTags.details(of: fields, author: artist)
+    }
+
     /// Whether no tag gave anything.
     package var isEmpty: Bool { self == OwnAudioTags() }
 

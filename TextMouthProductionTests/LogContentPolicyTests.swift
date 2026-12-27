@@ -492,6 +492,8 @@ final class LogContentPolicyTests: XCTestCase {
         // markers or Ogg comments gave (FMT17), and an audio editor's WAVE, AIFF, or CAF file written without
         // its chapter markers (FMT11), each with why.
         "AUDIO_CHAPTERS_NOT_KEPT", "AUDIO_MARKERS_NOT_WRITTEN",
+        // A conversion kept its checked audio without the book's tags. Only the error domain and code.
+        "AUDIO_TAGS_NOT_KEPT",
         // The FFmpeg helper's decoder refused packets or frames of a damaged file it converted all the same
         // (FMT50), with how many of each.
         "AUDIO_DECODER_REFUSED",

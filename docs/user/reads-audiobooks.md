@@ -40,7 +40,7 @@ Not yet checked:
 - Pitch over AirPlay, and across a switch between AirPods and the Mac, which may skip up to 93 milliseconds and add 93 of silence.
 
 ## Audio that TextMouth converts as it is imported
-<!-- id: audio-that-textmouth-converts-as; keys: afconvert, afinfo, Ogg, AC-3, AMR, MP2, CAF, Wave64; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Models/ConvertedOriginalWording.swift -->
+<!-- id: audio-that-textmouth-converts-as; keys: afconvert, afinfo, Ogg, AC-3, AMR, MP2, CAF, Wave64; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/ImportAudioConverter+Tags.swift, TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Models/ConvertedOriginalWording.swift -->
 
 - TextMouth converts audio as it is imported, since macOS can decode it but TextMouth does not play it as it is, in these formats:
   - Ogg (.ogg, .oga, or .opus, holding Vorbis, Opus, or FLAC audio).
@@ -54,8 +54,9 @@ Not yet checked:
   - CAF (.caf).
   - Wave64 (.w64).
 - Each file becomes an .m4a file in the book's package, and only that file is played.
-  For the formats above, neither device copies the narrator, series or series number into the .m4a.
-  [Speex in an Ogg file](#formats-only-ffmpeg-reads) keeps those tags.
+  Both apps copy the title, author, narrator and series they can read from the source into the .m4a for other players.
+  With a series name, they copy a whole number from 1 to 32,767.
+  If the tags cannot be written, you still get the audio.
 - A file is converted wherever it comes from: a single file, a ZIP, a folder, a playlist, or a feed's episode.
 - The book's package keeps only the converted file, unless Keep originals of converted audio is on in the Storage tab of Settings (see [Settings: the Storage tab](settings-storage.md)).
 
