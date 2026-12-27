@@ -219,10 +219,13 @@ final class PhoneFolderSheetModelTests: XCTestCase {
 
     // MARK: - Move Folder
 
+    /// B has one child, B2 has none and the other tree reaches the depth limit.
+    private static let destinationPaths = ["A", "A/B", "A/B/C", "A/B2", "D", "D/E", "D/E/F", "D/E/F/G"]
+
     /// Move Folder offers the top level and every folder that can hold it,
     /// including room for its children. A/B2 is outside A/B.
     func testMoveFolderOffersNeitherItselfNorWhatIsInsideIt() {
-        let library = Self.library(folders: ["A", "A/B", "A/B/C", "A/B2", "D", "D/E", "D/E/F", "D/E/F/G"])
+        let library = Self.library(folders: Self.destinationPaths)
         let folder = Self.folder("A/B", in: library)
         let model = PhoneFolderSheetModel(task: .moveFolder(folder), library: library)
 
@@ -618,8 +621,8 @@ final class PhoneFolderSheetModelTests: XCTestCase {
 
     /// Move Contents needs room for C, while B itself goes away. With
     /// no subfolder, even the deepest destination can take the books.
-    func testMoveContentsOffersEveryFolderButItselfAndWhatIsInsideIt() {
-        let library = Self.library(folders: ["A", "A/B", "A/B/C", "A/B2", "D", "D/E", "D/E/F", "D/E/F/G"])
+    func testMoveContentsOffersOnlyDestinationsWithRoomForTheChildren() {
+        let library = Self.library(folders: Self.destinationPaths)
         let model = PhoneFolderSheetModel(task: .deleteFolder(Self.folder("A/B", in: library)), library: library)
 
         XCTAssertEqual(model.destinationOptions.map(\.path), ["", "A", "A/B2", "D", "D/E", "D/E/F"])
