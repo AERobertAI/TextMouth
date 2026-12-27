@@ -528,10 +528,11 @@ extension LibraryViewModel {
     /// model, the iPhone's by `lockedNotesChanged`, row by row.
     func lookForProtectedBooks(among books: [Book]? = nil) {
         let books = books ?? library.books
+        // What the rows say now, asked before another pass, such as a reader that opens, can look at a file first.
+        let shown = books.map(\.isProtectedForDisplay)
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let shown = books.map(\.isLockedForDisplay)
             for book in books { _ = book.protectionScheme }
-            let changed = Set(zip(books, shown).filter { book, wasLocked in book.isLockedForDisplay != wasLocked }.map(\.0.id))
+            let changed = Set(zip(books, shown).filter { book, wasProtected in book.isProtectedForDisplay != wasProtected }.map(\.0.id))
             guard !changed.isEmpty else { return }
             DispatchQueue.main.async {
                 self?.objectWillChange.send()

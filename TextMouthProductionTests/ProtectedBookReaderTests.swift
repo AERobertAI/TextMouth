@@ -347,7 +347,9 @@ final class ProtectedBookReaderTests: XCTestCase {
 
     /// A book whose password came off on another device arrives as a plain
     /// file, and its row in the Library stops saying "Locked". The iPhone's
-    /// row says it as soon as the look at the file has found the password.
+    /// row says it as soon as the look at the file has found the password, and
+    /// looks at no file itself: its Edit Text… did, so the look found nothing
+    /// new, and the row never said it.
     func testARowStopsSayingLockedWhenAnotherDeviceTookThePasswordOff() throws {
         try prepare(hasPackage: true)
         let file = book.tmbDirectory.appendingPathComponent("Sluice Notes.pdf")
@@ -358,9 +360,11 @@ final class ProtectedBookReaderTests: XCTestCase {
         /// Whether the iPhone's row of the book says "Locked".
         func phoneSaysLocked() -> Bool? { phone.row(.book(book.id))?.label.contains(ProtectionWording.lockedState) }
         XCTAssertEqual(phoneSaysLocked(), false)
+        XCTAssertNil(ProtectionDetector.keptScheme(ofFileAt: file), "building the rows looked at the book's file")
         library.lookForProtectedBooks()
         XCTAssertTrue(waitUntil(timeout: 10) { self.book.isLockedForDisplay })
         XCTAssertTrue(waitUntil(timeout: 10) { phoneSaysLocked() == true }, "the iPhone's row doesn't say Locked")
+        XCTAssertEqual(phone.row(.book(book.id))?.commands.map(\.title).contains(PhoneFileEditorWording.editText), false)
 
         let document = try XCTUnwrap(PDFDocument(url: file))
         XCTAssertTrue(document.unlock(withPassword: "secret"))

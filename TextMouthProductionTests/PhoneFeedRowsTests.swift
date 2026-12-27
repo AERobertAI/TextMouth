@@ -379,6 +379,7 @@ final class PhoneFeedRowsTests: XCTestCase {
                 enclosure: world.server.url("/audio/1.m4a").absoluteString, enclosureType: "audio/mp4"
             ),
         ])
+        world.center.download("guid:ep-1", of: feed.id)
         let book = try await downloadedBook(world, feed: feed, item: "guid:ep-1")
         let folderPath = try XCTUnwrap(world.library.feedFolderPath(forFolderID: feed.folderID))
         let transcribed = TranscribedBooks()

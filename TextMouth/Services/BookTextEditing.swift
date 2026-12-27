@@ -291,11 +291,13 @@ final class BookTextEditSessions: Sendable {
     /// episode's package when its download is deleted (`FeedItemPackage`),
     /// and goes only with Delete Episode, Delete Feed, or Delete Transcript.
     /// The Mac's Edit Text commands and the iPhone's Edit Text… are offered by
-    /// this one rule.
+    /// this one rule. Every row of a list asks it, so it looks at no file.
     static func canEditText(of book: Book, isTranscribed: Bool) -> Bool {
         // Edit Text writes the text out as a plain file beside the book, so it is
         // off for a book with a password (FR41) until the password is removed.
-        !book.tmbDirectoryName.isEmpty && !book.isPasswordProtected && (book.format.isAudio ? isTranscribed : !book.isFeedItem)
+        // Its text is on no disk until then, so an edit of a book whose file
+        // hasn't been looked at yet doesn't begin (`baseline(of:access:)`).
+        !book.tmbDirectoryName.isEmpty && !book.isProtectedForDisplay && (book.format.isAudio ? isTranscribed : !book.isFeedItem)
     }
 
     /// Whether `book` has text to edit now: a text book always, an
