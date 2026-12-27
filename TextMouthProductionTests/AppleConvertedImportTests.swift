@@ -227,26 +227,28 @@ final class AppleConvertedImportTests: XCTestCase {
         }
     }
 
-    /// An unexpected movie layout cannot cost an import the audio it already checked, or leave a copy.
+    /// An unexpected movie layout leaves the checked audio alone.
+    /// Only the error's domain and code go into the log.
     func testTagFailureLeavesTheConvertedFileAlone() throws {
         let folder = try makeSandboxDirectory("conversion-tag-failure")
         let file = folder.appendingPathComponent("Talk.m4a")
         let original = Data(MPEG4TestFile.fileType() + MPEG4TestFile.box("mdat", [1, 2, 3]))
         try original.write(to: file)
+        let tag = "AUDIO_TAGS_NOT_KEPT: "
+        let before = debugLogLines(containing: tag).count
         ImportAudioConverter.keepTags(OwnAudioTags(title: "A new title"), in: file)
         XCTAssertEqual(try Data(contentsOf: file), original)
         XCTAssertEqual(namesOfFiles(in: folder), [file.lastPathComponent])
+        let logged = debugLogLines(containing: tag)
+        XCTAssertEqual(logged.count, before + 1)
+        XCTAssertTrue(try XCTUnwrap(logged.last).hasSuffix(tag + CocoaError(.fileReadCorruptFile).logSummary))
     }
 
     // MARK: - Importing
 
-    /// Each sample imports as an .m4a book of its codec, with the title and
-    /// author its source gives (an Ogg file's tags; any other's name, and no
-    /// author, since afinfo's formats are named before they are converted
-    /// and no tag of theirs is read) and its chapters (the Ogg sample's
-    /// three; one, named as the book is, for a file with none); the file
-    /// imported from is untouched. Every mismatch is reported, sample by
-    /// sample.
+    /// Each sample imports as an .m4a with the expected codec, book
+    /// title, author and chapters. An untagged sample takes its file
+    /// name. The source stays untouched.
     func testEverySampleImportsAsTheSameBook() throws {
         let tool = try bundledFFmpegTool()
         var mismatches: [String] = []

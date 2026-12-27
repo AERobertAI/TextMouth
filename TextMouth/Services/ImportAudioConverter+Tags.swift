@@ -53,8 +53,7 @@ extension ImportAudioConverter {
             guard let movie = MPEG4Tags(at: copy), !movie.tags.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
             try SavedFile.renameReplacing(copy, file)
         } catch {
-            let failure = error as NSError
-            DiagnosticLog.event(.storage, "AUDIO_TAGS_NOT_KEPT: \(failure.domain) \(failure.code)")
+            DiagnosticLog.event(.storage, "AUDIO_TAGS_NOT_KEPT: \(error.logSummary)")
         }
     }
 
