@@ -536,6 +536,16 @@ final class NarratedPlacesTests: XCTestCase {
         XCTAssertEqual(moved.places.bookmarks.first?.chapterIndex, words.place.chapter)
         XCTAssertEqual(moved.places.bookmarks.first?.characterOffset, words.place.offset)
         XCTAssertNil(moved.putNear.sentence)
+
+        // The end of the old text is decisive too, even when the
+        // recording has different chapters and its clock is unavailable.
+        let end = PlaceClock.recording(of: index).end
+        existing.readingPosition?.chapterIndex = end.chapterIndex
+        existing.readingPosition?.characterOffset = end.characterOffset
+        existing.readingPosition?.anchor = TextAnchor(before: "The far shore.", after: "", fraction: 1)
+        let finished = try NarratedPlaces.movedToText(placesOf: existing, recording: nil, transcript: nil, text: text)
+        XCTAssertEqual(finished.places.position?.anchor?.marksEndOfBook, true)
+        XCTAssertNil(finished.putNear.sentence)
     }
 
     /// A skip that names one heading follows it. An absent heading cannot hide unrelated words.

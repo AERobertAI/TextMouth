@@ -302,7 +302,7 @@ enum NarratedPlaces {
         func find(_ at: TextPlace, anchor: TextAnchor?, isPosition: Bool = false) throws -> (place: TextPlace, estimated: Bool) {
             if let anchor {
                 let found = search.relocate(anchor, savedAt: at)
-                if found.finding.matchesWords { return (found.place, false) }
+                if found.finding.matchesWordsOrEnd { return (found.place, false) }
             }
             // A reading never begun stays at the start. A bookmark in the
             // first sentence can follow it past new introductory matter.
@@ -319,7 +319,7 @@ enum NarratedPlaces {
             if let timed, timed.sentences.indices.contains(at.chapter),
                let sentence = TranscriptText.sentence(atMilliseconds: milliseconds, among: timed.sentences[at.chapter]) {
                 let found = search.relocate(nil, savedAt: TextPlace(chapter: at.chapter, offset: sentence.characterOffset))
-                if found.finding.matchesWords { return (found.place, false) }
+                if found.finding.matchesWordsOrEnd { return (found.place, false) }
             }
             if atStart { return (at, false) }
             let share = clock.time(chapterIndex: at.chapter, characterOffset: at.offset) / clock.length
@@ -500,7 +500,7 @@ enum NarratedPlaces {
             case .unchanged where isLast:
                 return Spot(place: heard, fit: .endOfBook)
             default:
-                return Spot(place: heard, fit: finding.matchesWords ? .itsWords : .nearest)
+                return Spot(place: heard, fit: finding.matchesWordsOrEnd ? .itsWords : .nearest)
             }
         }
 
@@ -522,10 +522,12 @@ enum NarratedPlaces {
 }
 
 private extension PlaceRelocator.Finding {
-    /// Only the same words justify a move without an estimate warning.
-    var matchesWords: Bool {
+    /// An anchor can settle the end of the book even without a clock.
+    /// Otherwise only the same words justify a move without a warning.
+    var matchesWordsOrEnd: Bool {
         switch self {
-        case .unchanged, .foundBySavedWords, .movedByTheDiff(.linedUp), .movedByTheDiff(.followedMovedText):
+        case .unchanged, .foundBySavedWords, .movedByTheDiff(.linedUp),
+             .movedByTheDiff(.followedMovedText), .movedByTheDiff(.endOfBook):
             return true
         case .movedByTheDiff, .followedItsCell, .guessed:
             return false
