@@ -23,7 +23,8 @@ otherwise, since it costs about 72 seconds and its findings are settled), "speec
 for the probes of SpeechStopSameTurnProbeTests (48 seconds), "flac_block_size_probe": true, which lets the tiny-block
 FLAC test of FLACEncoderTests run (B331), "alert_sound_probe": true, which lets the intentional beep probe of
 HostedTestIsolationTests run (TL105), or "large_benchmarks": true, which lets the benchmarks run
-that no suite waits for (SpeechDirectChunkingTests' measure the synthesizer). One may also ask for the
+that no suite waits for (SpeechDirectChunkingTests' measure the synthesizer). A part of a shared list that names classes
+compiles only the test files they need, unless it says "every_test_file": true (compiles_only_needed). One may also ask for the
 VoiceOver probe (runner_voiceover_probe.py, which names its request key), which the first shard runs before its tests,
 whatever classes the request names: it asks whether VoiceOver starts, moves, and speaks on the runner, and it is no
 verdict on the tests.
@@ -335,6 +336,13 @@ def watch_for_a_hung_run(log, finished, derived):
                 print(f"notice: stopped the test host after {HUNG_RUN_MINUTES} silent minutes. See {log}", flush=True)
 
 
+def compiles_only_needed(request, environment):
+    """A shared list's class-only part uses run-area.py --needed-files unless it asks for every test file.
+    The list's workflow sets LIST_JOB. Areas and slices of the suite still compile the whole test bundle."""
+    return ("LIST_JOB" in environment and bool(request["classes"])
+            and not any(request.get(key) for key in ("areas", "full", "shard", "every_test_file")))
+
+
 def execute(derived, command, sink_log, request, log, limit_minutes):
     """Runs `command` once under the watchdog and the time limit; returns (the printed result, whether the time
     limit stopped it). `sink_log` is True for the full suite, whose whole output is its log and whose result is
@@ -389,6 +397,7 @@ def run_tests(request, out, limit_minutes):
     else:
         command = test_command.area_command(request["areas"], request["classes"], derived, log,
                                             jobs=RUNNER_JOBS, beside=True,
+                                            needed_files=compiles_only_needed(request, os.environ),
                                             extra=runner_arguments(request, read_skips())
                                             + ["-resultBundlePath", str(out / "result.xcresult")])
     if request.get("diagnose"):

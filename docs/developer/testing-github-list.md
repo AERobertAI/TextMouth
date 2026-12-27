@@ -31,9 +31,9 @@ The Macs build from nothing once and keep what they built.
 2. **Order it.**
    What decides something comes first.
    Long work that can wait comes last: it keeps the Macs busy until more parts are added, since a Mac with nothing to do ends.
-   Parts of 25 to 60 minutes bring results early; a Mac's first part also builds the app, about 10 minutes that its `minutes` must have room for.
+   Parts of 25 to 60 minutes bring results early.
+   Give a small one 25 too: building takes about 10, and the tests are stopped 5 before the end, to save their results.
    A VoiceOver part of 30 to 40 windows took 22 to 30 minutes with its build, 37 with three versions of the app, and an hour with five.
-   With versions that the Mac had already built, 10 minutes were enough.
    To learn whether a change made something worse, let one part try the published version and the new one by turns.
 3. **Check and send it.**
    Only the orchestrator sends the list with the second command and keeps it running while the jobs work.
@@ -88,7 +88,7 @@ A part of the kind `speed` measures the Mac it gets.
 - `kind` says what runs:
   - `speed` measures how fast the Mac is, in about two minutes;
   - `voiceover` is one place of the VoiceOver bench, asked for by `voiceover_focus`, and needs a commit that has the bench;
-  - `mac-tests` is what `run-on-runner.py` does with a request, and its first comment names the keys;
+  - `mac-tests` is what `run-on-runner.py` does with a request (its first comment names the keys); naming classes and no area, it compiles [only the test files they need](testing-tools.md#run-only-some-tests), unless it says `"every_test_file": true`;
   - `iphone-tests` builds the iPhone app and runs its tests, all with `{"ios_ui": true}`, or those that `ios_ui_classes` names;
   - `sound-restarts` measures whether repeated restarts of `coreaudiod` stop an iPhone simulator from booting (`runner_sound_restarts.py`, TL103);
   - `practice` only waits, and a list of nothing else runs on Linux, to try the list itself.
@@ -181,13 +181,16 @@ Only the message of a push's last commit counts, though GitHub's announcement sa
   Look at the merged tree before an agent hunts such a failure.
 - Compile the merged tree whole before its suite is sent, with `typecheck.py --tests` for both platforms.
   A quick check sees only files that a branch changed, and a test that no branch touched can call something that one of them renamed.
-  Parts that can't be built end after 5 minutes and can't be taken back, so put their corrected twins in front of them.
+  Let the quick check of a version end before you add its part: a part keeps its version, and can't be taken back.
+  One that can't be built ends after 5 minutes, so put its corrected twin in front of it.
 - A whole suite holds each branch's tests too, so a branch's part that still waits when the suite is sent is only worth its time for what the suite leaves out: VoiceOver, repeats, measurements.
 - A comparison goes in pairs, the new version and the known faulty one, next to each other.
   Without the second, a test that passes may be one that can't fail.
+- Read which test failed in a part that must fail, and why.
+  One such part had only run out of its minutes while it compiled, which proves nothing.
 
 ## Between two parts
-<!-- id: shared-list-between-parts; keys: VoiceOver, preferences, cfprefsd, simulator, make_ready, after, products; src: Scripts/agents/runner_list.py -->
+<!-- id: shared-list-between-parts; keys: VoiceOver, preferences, cfprefsd, simulator, make_ready, after, slowness; src: Scripts/agents/runner_list.py -->
 
 Parts run one after another on a Mac, and before each `make_ready` puts back what the last one may have changed:
 
@@ -198,6 +201,12 @@ Parts run one after another on a Mac, and before each `make_ready` puts back wha
 - simulators are shut down and erased.
 
 Builds stay, so parts that need the same version compile it once.
+
+A Mac can slow down for good after some hours, and why isn't known yet: in one list three did after more than four, and one hadn't read the names of the test classes after 20 minutes.
+So a fixed piece of work is timed before each part (`slowness`).
+A Mac that takes five times as long for it as before its first part, three times running, leaves the rest of the list to others.
+At half its speed or less, a result's line says so; a test of a time may have failed for that alone.
+`make-ready.log` has the Mac's state before each part: its storage, its memory, and the programs that take the most time.
 
 ## Sending a list
 <!-- id: shared-list-send; keys: run_list, missing parts, rounds, resume, part.json; src: Scripts/agents/github_run.py, Scripts/agents/tests/test_list_sender.py -->

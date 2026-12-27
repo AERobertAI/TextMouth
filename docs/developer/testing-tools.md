@@ -54,25 +54,25 @@ Run the golden tests against a Release build with `make release-goldens` (`Scrip
 It builds with the size settings of `Scripts/size_settings.py`'s profile, light on a Mac and full on GitHub Actions, but `-internalize-at-link`, which no test bundle can link against.
 
 ## Run only some tests
-<!-- id: run-only-some-tests; keys: test-area, AREAS, AREA_ARGS, areas.conf, run-area, --changed, --repeat, flaky test; src: Scripts/test/run-area.py, Scripts/test/areas.conf, Scripts/test/testkit.py, Makefile -->
+<!-- id: run-only-some-tests; keys: test-area, AREAS, areas.conf, run-area, --changed, --repeat, --needed-files, flaky test; src: Scripts/test/run-area.py, Scripts/test/needed_files.py, Scripts/test/areas.conf, Scripts/test/testkit.py, Makefile -->
 
 Run only some tests: `python3 Scripts/test/run-area.py feeds bookmarks`, or `make test-area AREAS="feeds bookmarks"`, where `AREA_ARGS` passes options, as in `make test-area AREAS=feeds AREA_ARGS=--dry-run`.
 
 - Each name is an area from `Scripts/test/areas.conf`, a test class, or one test method written `Class/testMethod`.
   The method must be a `func testX()` in the class's own file, and a typo is refused with the closest names.
   Classes and methods mix in one run, and a method whose class is also named runs once, with its class.
-  The file has 43 areas, such as `feeds`, `bookmarks`, `export`, `braille`, `readers`, `playback-end`, and `shortcuts`, which between them place every test class of both Mac bundles ([Testing the libraries](testing-libraries.md)).
+  The areas, such as `feeds`, `export` and `playback-end`, place every test class of both Mac bundles ([Testing the libraries](testing-libraries.md)).
   A merge that adds test classes should place them: `--unassigned` lists the classes no area names, and ends "0 unassigned classes" when every class is placed.
 - Name every area in one command.
   One `xcodebuild` runs them all, through the build-slot wrapper, so no registration on the agents' message board is needed (an agent sets `BBS_AGENT=<name>` to report to the board).
   Each launch of the test host leaves about 23 MB in a system cache only you can purge, so never run the areas one after another.
-- While it runs nothing is printed; afterwards it prints one fact per line, ending with PASSED or FAILED and the time taken.
+- It prints its result at the end, one fact per line, and last PASSED or FAILED and the time taken.
 - `--changed` picks the classes whose file mentions a type declared in a file changed since the merge-base with `--base REF` (default `main`), and runs them; it is a heuristic, so run the area or `all` before a merge.
 - `--repeat N` builds once, runs the classes and methods N times, and ends with a report of the tests that changed outcome, for a suspected flaky test.
+- `--needed-files` compiles only the test files that the chosen classes need (`needed_files.py`), about 110 of 1,300 for a few classes, and all of them if the compiler misses one.
+  So it doesn't show that every test file compiles.
 - `--clean` unregisters the build folder's app and deletes the folder.
-- `-h` lists the facts it prints, the exit statuses, and the other options.
-- A small area takes a few seconds of tests.
-  The whole suite, `all`, took about 16 minutes of test time when it was last measured.
+- `-h` lists what it prints, the exit statuses, and the other options.
 
 ## Check the lines a branch adds
 <!-- id: check-lines-branch-adds; keys: lint-tests, lint-a11y, lint-ogg, ui-loop-lint, LINT_BASE, linter, Vorbis, Apple reader; src: Scripts/test/source_rules.py, Scripts/test/trap-lint.py, Scripts/test/ui-loop-lint.py, Scripts/test/test-diff.py, Scripts/test/a11y-lint.py, Scripts/test/ogg-lint.py, Scripts/test/difflint.py, Makefile, TextMouth/Services/ImportAudioConverter.swift -->
