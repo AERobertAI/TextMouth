@@ -33,7 +33,7 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
   In both grades `ebae_signs_at` accepts ⠨ before a to j or before k with more letters or contractions ([EBAE](https://www.duxburysystems.org/codes/ebae_entire.pdf), II §10a).
   In contracted EBAE, `is_lower_word` recognizes the six lower signs for "be", "enough", "were", "his", "in" and "was" when only an italic or capital sign touches them (XIII §39).
   `is_italic_word` keeps the period of ".com" or ".exe" unless the sign closes a passage at its fourth word or later (II §10b).
-  A word beginning with m follows the rules for the micro sign below.
+  A word beginning with m follows the rules for [the micro sign](#the-micro-sign-and-an-italic-m).
   `counts_in_italic_passage` counts the words on either side of a dash or slash, even with no blank between them.
   A dash or an ellipsis alone adds no word, and a joined "to the" counts as two.
   Bold italic is ⠨⠸⠨, italic's sign before bold's (Braille Formats 2011, 5.1.4); liblouis's, bold's before italic's, is not read: more ⠨ after a word's sign than a passage's is left to liblouis.
@@ -41,6 +41,10 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
   It leaves to liblouis a ⠨ inside a number (the decimal point) or a contraction, and ⠨⠅ or ⠨⠂ standing alone (liblouis's "=" and ">").
   It leaves emphasis alone in computer braille between ⠸⠬ and ⠸⠱, where ⠨ is a period.
   It runs only for a table that reads ⠨ alone as punctuation (reads_cell_as_punctuation, in detect_codes): the Bharati tables, which also write italic as ⠨ before a word but read it as a letter, are read as before.
+
+## The safety net of the reading passes
+<!-- id: braille-safety-net; keys: keep_liblouis_words, certain signs, sure_signs, termination sign; src: TextMouthBraille/TextMouthBrailleLibrary.c, TextMouthProductionTests/BrailleEmphasisReadingTests.swift -->
+
 - The safety net (keep_liblouis_words): leaving a sign out can still change how liblouis reads the cells around it, as "(" ⠶ and "be" ⠆ read together as "}" once the sign between them was gone ("(before" came back "}from").
   A record the pass left a cell out of is therefore also read by liblouis alone, but for the certain signs.
   Wherever the two readings differ in any character, liblouis's is the record's, with only its own emphasis: the words are liblouis's by construction, and a paragraph where the net fires has no emphasis from the pass.
@@ -80,7 +84,7 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
   At a dash beside either indicator, `rewrite_words` reads the words on the literary side separately, so "with a" after an address keeps its space.
 
 ## The EBAE fix pass
-<!-- id: ebae-fix-pass; keys: en_US.tbl, word signs, parenthesis, still, before, micro sign, spacing fix; src: TextMouthProductionTests/BrailleEbaeFixesTests.swift, TextMouthProductionTests/BrailleEmphasisReadingTests.swift, TextMouthBraille/TextMouthBrailleLibrary.c -->
+<!-- id: ebae-fix-pass; keys: en_US.tbl, word signs, parenthesis, still, before, spacing fix; src: TextMouthProductionTests/BrailleEbaeFixesTests.swift, TextMouthProductionTests/BrailleEmphasisReadingTests.swift, TextMouthBraille/TextMouthBrailleLibrary.c -->
 
 - The EBAE fix pass (`fix_ebae_cells`): what contracted EBAE's table (liblouis's en-us-g2.ctb) misreads in a book set in it, as the user's Life of Pi BRF showed, is fixed in TextMouth's own pass over the cells before liblouis reads them.
   So the fix holds for any table that reads EBAE, the bundled or this Mac's, which TextMouth never edits.
@@ -113,17 +117,21 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
   - fix_word_between_marks: a word between two asterisks or underscores is read as if it stood alone; "*good*" was "*gd*" (B277).
   - spell_be_after_bracket: a "be" ⠆ after an opening parenthesis is spelled out, a shortform such as "because" whole.
     The table read the two cells as "}", so "(because it" came back "}can it".
-  - The micro sign (the emphasis pass, is_sign_before_m_word): liblouis reads EBAE's italic sign before ⠍ as "µ", which made an italic "mama" "µama".
-    In both grades the word is italic when the sign comes after any opening marks and ⠍ begins two cells or more before any mark that may end the word.
-    A dash can start a new word, so an italic "mom" after a dash reads as "mom".
-    An italic sign after a joined "to", "into" or "by" belongs to the next word (EBAE XIII §41c).
-    The sign stays "µ" for a word of one letter, a word that follows a number ("5 µm", "10 µmol"), a sign inside a word ("km/µs"), and a ⠍ followed by the letter sign ⠰ (µm, µg, µs), the capital sign (µL, µA, µHz, µV), ⠐ ("µmother"), or the letters "mol".
-    Where a micro unit with no number before it cannot be told from emphasis, it reads as emphasis.
-    `put_mark` writes literary punctuation after µ.
-    At the start of a paragraph, "µ." before another word has the same cells as the italic initial "m." and can read as that initial.
   - Tests: BrailleEbaeFixesTests tests each rewrite, and each also reads the cells with liblouis alone and requires a different answer.
     The seeded BANA test in `BrailleEmphasisReadingTests` compares the words after allowing for µ and m, liblouis's "±" for "ing" before a hyphen, and known readings of the italic sign.
     For each lower sign in the test, it accepts only the word that sign stands for.
+
+## The micro sign and an italic m
+<!-- id: ebae-micro-sign; keys: µ, micro sign, is_sign_before_m_word, italic m, unit, put_mark; src: TextMouthBraille/TextMouthBrailleLibrary.c, TextMouthProductionTests/BrailleEmphasisReadingTests.swift -->
+
+- The micro sign (the emphasis pass, is_sign_before_m_word): liblouis reads EBAE's italic sign before ⠍ as "µ", which made an italic "mama" "µama".
+  In both grades the word is italic when the sign comes after any opening marks and ⠍ begins two cells or more before any mark that may end the word.
+  A dash can start a new word, so an italic "mom" after a dash reads as "mom".
+  An italic sign after a joined "to", "into" or "by" belongs to the next word (EBAE XIII §41c).
+  The sign stays "µ" for a word of one letter, a word that follows a number ("5 µm", "10 µmol"), a sign inside a word ("km/µs"), and a ⠍ followed by the letter sign ⠰ (µm, µg, µs), the capital sign (µL, µA, µHz, µV), ⠐ ("µmother"), or the letters "mol".
+  Where a micro unit with no number before it cannot be told from emphasis, it reads as emphasis.
+  `put_mark` writes literary punctuation after µ.
+  At the start of a paragraph, "µ." before another word has the same cells as the italic initial "m." and can read as that initial.
 
 ## Dashes and apostrophes in American and British braille
 <!-- id: braille-dashes-apostrophes; keys: EBAE, British, B347, end_letter_signs, put_word_beside_apostrophe, ampersand, range; src: TextMouthBraille/TextMouthBrailleLibrary.c, TextMouth/Parsers/BritishBraille.swift, TextMouthProductionTests/BrailleEbaeFixesTests.swift, TextMouthProductionTests/BritishBrailleTests.swift, TextMouthProductionTests/BrailleExportSignsTests.swift -->
@@ -143,7 +151,7 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
   After a dash the letters "ch" are spelled out because ⠡ means "child" (XI §36), so the T of "DON'T—ch" can keep its capital sign.
   In British braille the letter sign keeps a lowercase i or o distinct from the words I and O beside a dash (5.6.2).
   At a final stop `writeBeginning` takes the unsigned cell in "i—As." as a word (5.6.3).
-  Before a name it can still be an initial, as in "i—Z. Smith".
+  Before a name such as Smith the letter of "i—Z." can still be an initial.
 - `put_word_beside_apostrophe` spells out rare forms such as "as'll" (EBAE XI §36b, British 8.2.3), also in capitals.
   Older British exports gave it the same cells as "z'll".
   A British export ends capitals with ⠠⠄ to keep the s lowercase in "YOU's" and "CD's—it" (5.2.2–3).
