@@ -654,36 +654,3 @@ enum StorageWording {
         }
     }
 }
-
-// MARK: - Work Off the Main Actor
-
-/// Runs blocking work, such as reading or copying a folder that can wait on
-/// a drive or the network, on a background queue, and hands its result back
-/// to the caller without holding the main actor (FR02). A dispatch queue,
-/// not a Swift task, runs it: the work blocks its thread for as long as it
-/// takes, which Swift's cooperative threads must never do.
-enum OffMainWork {
-    /// What `work` returns, once it has run on `queue`: a global queue,
-    /// unless the caller passes a queue of its own, such as a serial queue
-    /// that keeps its work in order.
-    static func run<Value: Sendable>(
-        on queue: DispatchQueue = .global(qos: .userInitiated),
-        _ work: @escaping @Sendable () -> Value
-    ) async -> Value {
-        await withCheckedContinuation { continuation in
-            queue.async {
-                continuation.resume(returning: work())
-            }
-        }
-    }
-
-    /// What `work` returns, or the error it throws, once it has run on a
-    /// background queue.
-    static func runThrowing<Value: Sendable>(_ work: @escaping @Sendable () throws -> Value) async throws -> Value {
-        try await withCheckedThrowingContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                continuation.resume(with: Result { try work() })
-            }
-        }
-    }
-}

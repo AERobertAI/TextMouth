@@ -9,6 +9,23 @@ import XCTest
 /// confirmation says what that means.
 final class StorageDestinationAssessmentTests: XCTestCase {
 
+    /// Use the main queue only for a thread check, to distinguish an
+    /// explicit queue from the default without depending on timing.
+    @MainActor
+    func testThrowingWorkUsesTheChosenQueueAndPreservesErrors() async throws {
+        struct Failure: Error { let onMain: Bool }
+        let onMain = try await OffMainWork.runThrowing(on: .main) { Thread.isMainThread }
+        XCTAssertTrue(onMain)
+        do {
+            try await OffMainWork.runThrowing { () throws -> Void in
+                throw Failure(onMain: Thread.isMainThread)
+            }
+            XCTFail("A thrown error was lost")
+        } catch let failure as Failure {
+            XCTAssertFalse(failure.onMain)
+        }
+    }
+
     // MARK: - The Matrix
 
     /// Each kind of folder gets its verdict in each kind of location: the
