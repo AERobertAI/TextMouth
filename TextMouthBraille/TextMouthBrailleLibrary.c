@@ -2877,14 +2877,12 @@ scan_word_signs(const widechar *cells, int i, int end, int *after, int *not_a) {
 }
 
 /*
- * Writes the word signs run in `cells[lead..end)` as words, each parted
- * from the next by a blank, with the word's leading marks and the marks
- * after the run (`fix_ebae_cells`), when the whole of it is two or more
- * word signs, one of them not "a", and the marks that may end a word, or a slash that joins the last to another word,
- * "a and/or" ⠁⠯⠸⠌⠕⠗. Returns 1 when it wrote the word, 0 when it did not.
+ * The end of two or more joined word signs at `cells[lead..end)`, at least
+ * one of them not "a", or 0 for a single word. Only closing marks or a
+ * slash may follow ("a and/or" ⠁⠯⠸⠌⠕⠗).
  */
 static int
-split_word_signs(const widechar *cells, int start, int lead, int end, cell_list *out) {
+word_signs_end(const widechar *cells, int lead, int end) {
 	int after;
 	int not_a;
 	int count = scan_word_signs(cells, lead, end, &after, &not_a);
@@ -2895,6 +2893,15 @@ split_word_signs(const widechar *cells, int start, int lead, int end, cell_list 
 	if (count == 2 && after == lead + 3 && cells[lead] == CELL_6 && cells[lead + 1] == CELL_THE &&
 			cells[lead + 2] == CELL_A)
 		return 0;
+	return after;
+}
+
+/* Part the joined words at `cells[lead..end)` by blanks, preserving their marks.
+   Return 0 if there are none (EBAE XI §37). */
+static int
+split_word_signs(const widechar *cells, int start, int lead, int end, cell_list *out) {
+	int after = word_signs_end(cells, lead, end);
+	if (!after) return 0;
 	put_cells(out, cells, start, lead);
 	for (int i = lead; i < after;) {
 		int sign = cells[i] == CELL_6 ? i + 2 : i + 1;
@@ -3863,12 +3870,14 @@ fix_ebae_part(const widechar *cells, int start, int end, int n, int has_letter_s
 	spell_inside_word(cells, start, lead, end, has_letter_sign, out);
 }
 
-/* Whether the part `cells[start..end)` of a word has a letter that only an apostrophe parts from others, or from none. */
+/* A letter beside an apostrophe or joined word signs ("us--with a friend")
+   must be read on their own side of a dash. */
 static int
-has_lone_letter(const widechar *cells, int start, int end, int n) {
+needs_own_part(const widechar *cells, int start, int end, int n) {
 	int lead = start;
 	while (lead < end && is_word_opener(cells, lead, end)) lead++;
-	return letter_beside_apostrophe(cells, start, lead, end, n) >= 0 || letter_after_apostrophe(cells, lead, end) >= 0;
+	return word_signs_end(cells, lead, end) || letter_beside_apostrophe(cells, start, lead, end, n) >= 0 ||
+			letter_after_apostrophe(cells, lead, end) >= 0;
 }
 
 /*
@@ -3897,7 +3906,7 @@ fix_word_between_marks(const widechar *cells, int start, int end, int n, int has
 
 /*
  * Rewrites the cells of one word, `cells[start..end)` of `cells[0..n)`, all that is between two blanks. A dash with such a
- * letter on either side, "gen'l'm'n--he" and "Sh!--d' you", divides it in two (`fix_ebae_part`), as the blanks of a book's
+ * part on either side, "gen'l'm'n--he" and "Sh!--d' you", divides it in two (`fix_ebae_part`), as the blanks of a book's
  * own dashes would.
  */
 static void
@@ -3911,11 +3920,11 @@ fix_ebae_word(const widechar *cells, int start, int end, int n, int has_letter_s
 		if (!has_cells(cells, at, end, dash, 2)) continue;
 		while (next < end && cells[next] == CELL_36) next++;
 		for (stop = next; stop < end && !has_cells(cells, stop, end, dash, 2); stop++) {}
-		if (has_lone_letter(cells, start, at, n)) {
+		if (needs_own_part(cells, start, at, n)) {
 			fix_ebae_part(cells, start, at, n, has_letter_sign, out);
 			put_cells(out, cells, at, next);
 			start = next;
-		} else if (has_lone_letter(cells, next, stop, n)) {
+		} else if (needs_own_part(cells, next, stop, n)) {
 			/* With the dash, before which "ing" is spelled. */
 			fix_ebae_part(cells, start, next, n, has_letter_sign, out);
 			start = next;

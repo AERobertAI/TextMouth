@@ -27,6 +27,17 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         ])
     }
 
+    /// Joined words need their spaces on either side of a dash or between
+    /// two of them (EBAE XI §37). "Thea" and "andrew" still make one word.
+    func testJoinedWordsBesideADash() throws {
+        try assertFixed([
+            ("U--)A FR", "us -- with a friend"), (")A--WELL", "with a -- well"),
+            ("U--)A--(! PLACE", "us -- with a -- of the place"), ("W5T--&=A \"T", "went -- and for a time"),
+            ("U--,8)A FR0'", "us -- 'with a friend'"),
+        ])
+        try assertUnchanged([("U--,!A", "us -- Thea"), ("U--&REW", "us -- andrew")])
+    }
+
     /// The name "Thea" is a capitalized "the" and "a" in braille (⠠⠮⠁), and
     /// is not split into "The a".
     func testTheaIsNotSplit() throws {

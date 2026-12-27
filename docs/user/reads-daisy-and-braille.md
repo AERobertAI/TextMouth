@@ -204,6 +204,7 @@ These are read in a BRF, a PEF, and a BARD book; an eBraille book says itself wh
 - A number is read whole through its marks, as "4,500", "3.5", "10:30", "1/2", and "1960-62", where the digits after a mark read as letters, "3.5" as "3.e".
 - So are a number after letters or beside a sign of money, "B12", "MP3", and "£25", a chapter and verse, "Hebrews 6:9", and a number beside brackets or a minus sign, "47(1)" and "-5".
 - Words that EBAE writes joined are read as separate words: "of the", "and the", "of a", "with a", "for the", and "with the", where they read run together as "ofthe".
+  This holds on either side of a dash too, as in "us—with a friend".
   A name such as Thea, which is the signs for "the" and "a" with a capital, stays one word.
 - In contracted American and British braille, a double dash between letters such as "d——d" no longer adds "com" before the second letter.
 - "ing" before a hyphen or dash is read as "ing": "moving-in", where it read "mov±in".

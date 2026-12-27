@@ -59,6 +59,11 @@ final class BritishBrailleTests: XCTestCase {
         try assertReads([(";D----;D", "d --  -- d"), (";D---;D", "d --  -- d"), (";D--;D", "d -- d")])
     }
 
+    /// A dash parts the joined words from their neighbours (British 8.2.7).
+    func testJoinedWordsBesideADash() throws {
+        try assertReads([("U--)A FR", "us -- with a friend"), ("U--&! DOOR", "us -- and the door"), ("U--,!A", "us -- Thea")])
+    }
+
     /// Plain sentences, which liblouis's own British table read as "it1",
     /// "//every", "Miß", and "£14y". TextMouth's own exports are such braille.
     func testWordsAndMarksComeBack() throws {
