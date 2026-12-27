@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// Where one page of a book begins, written into content.md (PG01) as an inert
 /// HTML comment: `<!-- page: 12 -->`. A marker is never spoken and adds no
@@ -287,7 +288,7 @@ package struct MarkdownPageMarker: Equatable, Sendable {
         for scalar in label.unicodeScalars {
             if needsEscape(scalar, after: previous) {
                 for byte in String(scalar).utf8 {
-                    result += "%" + hexadecimal(byte)
+                    result += "%" + byte.zeroPadded(toDigits: 2, hexadecimal: true)
                 }
             } else {
                 result.unicodeScalars.append(scalar)
@@ -310,12 +311,6 @@ package struct MarkdownPageMarker: Equatable, Sendable {
             default: return false
             }
         }
-    }
-
-    /// Two uppercase hexadecimal digits for `byte`.
-    private static func hexadecimal(_ byte: UInt8) -> String {
-        let digits = String(byte, radix: 16, uppercase: true)
-        return digits.count == 1 ? "0" + digits : digits
     }
 
     /// The text with each `%` followed by two hexadecimal digits (either case)
