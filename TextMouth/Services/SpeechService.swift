@@ -359,17 +359,26 @@ enum DirectSpeechFadePlanner {
 /// Whether an export's writes bring that looping back is still open, as are
 /// premium and neural voices.
 ///
-/// It holds its serial queue and, under a lock, the voices it has warmed up,
-/// so the compiler checks that it is `Sendable`; state added later needs a
-/// lock or an actor too.
+/// It holds the renders that wait and the voices it has warmed up, each under
+/// a lock, so the compiler checks that it is `Sendable`; state added later
+/// needs a lock or an actor too.
 final class SpeechRenderCoordinator: Sendable {
     static let shared = SpeechRenderCoordinator()
     static let maximumTextLength = 100_000
 
-    private let queue = DispatchQueue(
-        label: "com.textmouth.speech-render",
-        qos: .userInitiated
-    )
+    /// A render or a warm-up: whether it is still wanted, what starts it, and
+    /// who is told how it ended.
+    private struct Job: Sendable {
+        let shouldStart: @MainActor @Sendable () -> Bool
+        let start: @MainActor @Sendable (@escaping @Sendable (Bool) -> Void) -> Void
+        let completion: @MainActor @Sendable (Bool) -> Void
+    }
+
+    /// The jobs that haven't ended, the one at work first. No thread waits
+    /// for it: its end starts the next. A worker that waited at a higher
+    /// priority than the synthesizer reports at could have been held up by
+    /// anything between the two (FU133).
+    private let jobs = OSAllocatedUnfairLock<[Job]>(initialState: [])
 
     /// The voices warmed up so far, by identifier, the system's default
     /// voice as the empty string; read and changed only under this lock.
@@ -496,29 +505,33 @@ final class SpeechRenderCoordinator: Sendable {
             return
         }
 
-        queue.async {
-            let admitted = DispatchQueue.main.sync { shouldStart() }
-            guard admitted else {
-                DispatchQueue.main.async { completion(false) }
-                return
-            }
-
-            let finished = DispatchSemaphore(value: 0)
-            // Each render has its own result. Publish it before waking
-            // the coordinator and read it on the main queue as before.
-            let result = OSAllocatedUnfairLock(initialState: false)
-            DispatchQueue.main.async {
-                start { succeeded in
-                    result.withLock { $0 = succeeded }
-                    finished.signal()
-                }
-            }
-            finished.wait()
-
-            DispatchQueue.main.async {
-                completion(shouldStart() && result.withLock { $0 })
-            }
+        let job = Job(shouldStart: shouldStart, start: start, completion: completion)
+        let isAlone = jobs.withLock { waiting in
+            waiting.append(job)
+            return waiting.count == 1
         }
+        if isAlone { DispatchQueue.main.async { self.begin(job) } }
+    }
+
+    /// Starts `job`, the first of the queue, if it is still wanted. Its
+    /// report may come on any thread, and only the first one counts.
+    @MainActor
+    private func begin(_ job: Job) {
+        guard job.shouldStart() else { return end(job, succeeded: false) }
+        job.start(VoiceWarmUp.reportingOnce { succeeded in
+            DispatchQueue.main.async { self.end(job, succeeded: job.shouldStart() && succeeded) }
+        })
+    }
+
+    /// Says how `job` ended, and then lets the next one have its turn.
+    @MainActor
+    private func end(_ job: Job, succeeded: Bool) {
+        job.completion(succeeded)
+        let next = jobs.withLock { waiting in
+            waiting.removeFirst()
+            return waiting.first
+        }
+        if let next { DispatchQueue.main.async { self.begin(next) } }
     }
 }
 
