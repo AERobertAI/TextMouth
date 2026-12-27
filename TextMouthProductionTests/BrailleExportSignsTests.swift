@@ -1107,6 +1107,9 @@ final class BrailleExportSignsTests: XCTestCase {
         ]
         try assertWrites(samples, contracted)
         try assertWrites([("which'll", ":I*'LL"), ("You's", ",Y\\'S"), ("it'd've", "IT'D'VE")], contracted)
+        // In capitals, too, a rare form has its letters (EBAE XI §36b).
+        // "AS'LL" and "MORE'S" came back as "Z'll" and "M's".
+        try assertWrites([("AS'LL", ",,AS'LL"), ("MORE'S", ",,MORE'S"), ("YOU'S", ",,Y\\'S")], contracted)
         try skipWithoutBritishTables()
         try assertWrites(samples, british)
         try assertWrites([("this'll", "?'LL"), ("which'll", ":'LL")], british)

@@ -6286,9 +6286,9 @@ put_word_beside_apostrophe(int rules, const widechar *print, int count, const tr
 	int last = word.next;
 	int sign = word.start;
 	int in_capitals = capitals->start <= word.i && word.i < capitals->end;
-	/* A whole British word in capitals can have the same contraction,
+	/* A whole word in capitals can have the same contraction,
 	   "AS'LL". Leave capitals shared across words to put_capitals. */
-	if (in_capitals && (rules != RULES_BRITISH || capitals->start != word.i || capitals->end != word.next)) return 0;
+	if (in_capitals && (capitals->start != word.i || capitals->end != word.next)) return 0;
 	/* The words before the first apostrophe and after the last one. */
 	while (first < word.next && !is_apostrophe(print[first])) first++;
 	while (last > word.i && !is_apostrophe(print[last - 1])) last--;

@@ -225,6 +225,7 @@ UEB's have cures of their own for "ing" and the closing single quotation mark (`
   American braille spells out the letters "ch" after a dash where the single cell would mean "child" (EBAE XI §36).
   In British braille `put_word_beside_apostrophe` spells out rare forms such as "as'll" (8.2.3), whose contraction would read "z'll".
   It ends capitals with ⠠⠄ before the apostrophe in "YOU's", which otherwise reads as "YOU'S" (5.2.2–3).
+  EBAE XI §36b applies to words in capitals too, so the American table spells out "AS'LL" and "MORE'S".
 - Stammered words, "w-will", and words spelled aloud, "s-t-o-p" (`mend_stammers`, B219): liblouis gives their letters letter signs and their words whole-word signs, "w-w", and the rules have neither (EBAE's Rule II.13, British 8.13).
   A word drawn out, "so-o-o", is written in its letters too (B324).
 - A double dash in American braille keeps all four cells, as in "d——d" and "d----d" (EBAE I §5b, §6).
