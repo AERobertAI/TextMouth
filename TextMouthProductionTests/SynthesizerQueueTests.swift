@@ -1,0 +1,88 @@
+import XCTest
+@testable import TextMouth
+
+/// The keeper's actual queue on both platforms, with objects that
+/// identify a synthesizer or an utterance and can do nothing else.
+final class SynthesizerQueueTests: XCTestCase {
+    private typealias Queue = SynthesizerQueue<NSObject, NSObject>
+
+    /// Count the synthesizers kept after 70 stalls, with no other strong
+    /// references. Releasing their queues must release all 64 survivors.
+    func testReplacementsCannotAccumulateWithoutLimit() {
+        let alive = NSHashTable<NSObject>.weakObjects()
+        var queue = Queue()
+        autoreleasepool {
+            for _ in 0..<70 {
+                let system = NSObject()
+                alive.add(system)
+                queue.hand(NSObject(), to: system)
+            }
+        }
+        autoreleasepool {
+            XCTAssertEqual(alive.allObjects.count, 64)
+            for system in alive.allObjects { queue.discard(system) }
+        }
+        XCTAssertEqual(alive.allObjects.count, 0)
+    }
+
+    /// A finish can be the only report of the first stop. A second
+    /// stop and the new words after it must keep their own lifetimes.
+    func testAFinishClearsOnlyTheQueueItsStopReached() {
+        var queue = Queue()
+        let system = NSObject()
+        let first = NSObject()
+        let second = NSObject()
+        let next = NSObject()
+        queue.hand(first, to: system)
+        queue.hand(NSObject(), to: system)
+        queue.tookStop(on: system)
+        queue.hand(second, to: system)
+        queue.tookStop(on: system)
+        queue.hand(next, to: system)
+
+        XCTAssertEqual(queue.ended(first, on: system, cancelled: false), .clearedAtFinish)
+        XCTAssertEqual(queue.entries.map(\.utterance), [second, next])
+        XCTAssertEqual(queue.ended(second, on: system, cancelled: true), .ordinary)
+        XCTAssertEqual(queue.entries.map(\.utterance), [next])
+        XCTAssertEqual(queue.ended(next, on: system, cancelled: false), .ordinary)
+        XCTAssertTrue(queue.entries.isEmpty)
+    }
+
+    /// A system cancel abandons the rest of only that system's queue.
+    /// A duplicate end does nothing, even after a different start.
+    func testSystemCancellationLeavesTheReplacementAlone() {
+        var queue = Queue()
+        let old = NSObject()
+        let current = NSObject()
+        let first = NSObject()
+        let next = NSObject()
+        queue.hand(first, to: old)
+        queue.hand(NSObject(), to: old)
+        queue.hand(next, to: current)
+        XCTAssertEqual(queue.ended(first, on: old, cancelled: true), .systemCancel)
+        XCTAssertTrue(queue.started(next, on: current))
+        XCTAssertEqual(queue.ended(first, on: old, cancelled: true), .ordinary)
+        XCTAssertEqual(queue.entries.map(\.utterance), [next])
+    }
+
+    /// A new start passes earlier words on that synthesizer. Only words
+    /// left behind by their owner need another stop after a refusal.
+    func testAWordNeedsAStopOnlyUntilTheAbandonedSystemAcceptsIt() {
+        var queue = Queue()
+        let old = NSObject()
+        let current = NSObject()
+        let late = NSObject()
+        let live = NSObject()
+        queue.hand(NSObject(), to: old)
+        queue.hand(live, to: current)
+        queue.hand(late, to: old)
+        XCTAssertFalse(queue.needsStop(atWordOf: late, on: old))
+        XCTAssertTrue(queue.abandon(old))
+        XCTAssertTrue(queue.started(late, on: old))
+        XCTAssertEqual(queue.entries.map(\.utterance), [live, late])
+        XCTAssertFalse(queue.needsStop(atWordOf: live, on: current))
+        XCTAssertTrue(queue.needsStop(atWordOf: late, on: old))
+        queue.tookStop(on: old)
+        XCTAssertFalse(queue.needsStop(atWordOf: late, on: old))
+    }
+}

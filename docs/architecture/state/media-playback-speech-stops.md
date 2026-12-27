@@ -4,7 +4,7 @@
 Part of [Media playback](media-playback.md).
 
 ## Utterances speech let go of
-<!-- id: speech-utterances-let-go; keys: B53, stale start, refused stop, paused start, stopRefused, handedUtterances, DIRECT_STALE_STOPPED, DIRECT_PAUSED_START_STOPPED; src: TextMouth/Services/StoppableSynthesizer.swift, TextMouth/Services/SpeechService.swift, TextMouthProductionTests/SpeechDirectChunkingTests.swift, TextMouthProductionTests/CompletionGenerationTests.swift, TextMouthProductionTests/SpeechStopSameTurnProbeTests.swift; status: incomplete; issues: FU70 -->
+<!-- id: speech-utterances-let-go; keys: B53, stale start, refused stop, paused start, stopRefused, handedUtterances, DIRECT_STALE_STOPPED, DIRECT_PAUSED_START_STOPPED; src: TextMouth/Services/StoppableSynthesizer.swift, TextMouth/Services/SpeechService.swift, TextMouthProductionTests/SpeechDirectChunkingTests.swift, TextMouthProductionTests/CompletionGenerationTests.swift, TextMouthProductionTests/SpeechStopSameTurnProbeTests.swift -->
 
 A stop or a pause sent to the synthesizer before it reports itself speaking returns false and does nothing (B53, measured on GitHub's runner, train 1207-0325).
 The synthesizer starts the utterance it was handed 4 to 11 ms later, speaks it to its end, and a text spoken after the stop waits behind it.
@@ -32,7 +32,7 @@ A main queue stalled for over half a second could still let the tick stop live s
 This has not been measured.
 
 ## Synthesizers outside speech
-<!-- id: synthesizers-outside-speech; keys: FU38, StoppableSynthesizer, SynthesizerKeeper, LET_GO_START_STOPPED; src: TextMouth/Services/StoppableSynthesizer.swift, TextMouth/Services/SpeechService.swift, TextMouth/ViewModels/LibraryInfoSpeaker.swift, TextMouth/ViewModels/ReaderViewModel+WhereAmI.swift, TextMouth/Phone/PhoneSettingsVoicePreview.swift, TextMouth/Views/Settings/SettingsView.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouthProductionTests/StoppableSynthesizerTests.swift, TextMouthProductionTests/StoppableSynthesizerSpeechTests.swift; status: incomplete; issues: FU70 -->
+<!-- id: synthesizers-outside-speech; keys: FU38, StoppableSynthesizer, SynthesizerKeeper, LET_GO_START_STOPPED; src: TextMouth/Services/StoppableSynthesizer.swift, TextMouth/Services/SpeechService.swift, TextMouth/ViewModels/LibraryInfoSpeaker.swift, TextMouth/ViewModels/ReaderViewModel+WhereAmI.swift, TextMouth/Phone/PhoneSettingsVoicePreview.swift, TextMouth/Views/Settings/SettingsView.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouthProductionTests/StoppableSynthesizerTests.swift, TextMouthProductionTests/SynthesizerQueueTests.swift, TextMouthProductionTests/StoppableSynthesizerSpeechTests.swift -->
 
 Where Am I?, Speak Info and voice previews speak through a `StoppableSynthesizer`.
 A stop with an utterance pending sets the current system synthesizer aside and the next utterance uses a fresh one.
@@ -48,3 +48,6 @@ If a start from that queue is already on its way when the owner leaves, a shared
 The keeper clears its delegate on an idle synthesizer when the owner goes away or replaces it, and on a busy one when it has no more reports to give.
 After a system cancellation, the next preview uses a fresh synthesizer even when the voice picker has no delegate of its own.
 The Mac stops the sample when the Voice tab disappears or its Settings window closes, even if SwiftUI keeps the window.
+
+`SynthesizerQueueTests` exercises the keeper's queue on the Mac and iPhone with objects that cannot make sound.
+`StoppableSynthesizerTests` checks the delegate and the Settings window on the Mac.

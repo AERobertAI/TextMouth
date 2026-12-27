@@ -145,6 +145,7 @@ final class PreRenderedSpeechInvalidationTests: XCTestCase {
     /// playback would speak it, in the voice chosen now.
     func testLookAheadRendersTheNextChaptersPreparedSpeech() throws {
         try withReader(punctuationPauseLevel: 2) { reader, renders in
+            XCTAssertNotNil(reader._whereAmIUtteranceRecorderForTesting, "Where Am I? could speak during a render test")
             startSpeakingSilently(reader)
 
             let request = try XCTUnwrap(renders.requested.first?.request)
@@ -953,8 +954,6 @@ final class PreRenderedSpeechInvalidationTests: XCTestCase {
     /// and lets go of the look-ahead's audio when it has grown long.
     func testAPauseLeftByWhereAmIIsWatched() throws {
         try withReader { reader, renders in
-            // The announcement goes to a recorder, never the synthesizer.
-            reader._whereAmIUtteranceRecorderForTesting = { _ in }
             startSpeakingSilently(reader)
             renders.renderNext()
 
@@ -1674,12 +1673,10 @@ final class PreRenderedSpeechInvalidationTests: XCTestCase {
             notificationCenter: NotificationCenter(),
             renderScheduler: renders
         )
+        // Silence book speech and Where Am I? before any caller can start them.
+        reader.silenceSpeechForTesting()
         reader.content = content
         reader.isLoading = false
-        // Direct speech goes nowhere: a resume or a chapter's start hands
-        // its utterance to this recorder, never to the synthesizer, so no
-        // test depends on stopping speech before the run loop turns.
-        reader.speechService._directUtteranceRecorderForTesting = { _ in }
         defer {
             reader.close()
             try? FileManager.default.removeItem(at: configFile)

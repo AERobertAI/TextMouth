@@ -1978,6 +1978,7 @@ targets:
       - TextMouthProductionTests/SyncTestFixtures.swift
       - TextMouthProductionTests/SyncTwoDeviceTests.swift
       - TextMouthProductionTests/SyncWordingTests.swift
+      - TextMouthProductionTests/SynthesizerQueueTests.swift
       - TextMouthProductionTests/TMBNameTests.swift
       - TextMouthModuleTests/TTMLReaderTests.swift
       - TextMouthProductionTests/TableCellPictureRereadTests.swift
