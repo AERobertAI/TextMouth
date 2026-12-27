@@ -2,13 +2,16 @@ import Foundation
 import TextMouthBase
 
 /// Persisted, versioned navigation and statistics derived from a book's parsed
-/// content. The full index lives in the package's bookInfo.json; library.json
-/// stores only the version and compact totals already exposed by Book.
+/// content. The full index lives in the package's contentIndex.json.
+/// The library.json file stores only the version and totals exposed by Book.
 package struct BookContentIndex: Codable, Hashable {
     /// Bump for changes to derived reading text, heading coordinates, metrics, or
     /// the index schema. Existing Markdown can then be reindexed without forcing
     /// another source extraction via MarkdownCacheService.currentCacheVersion.
-    package static let currentVersion = "1.0.0"
+    package static let currentVersion = "1.1.0"
+    /// 1.1.0 adds only optional printed pages to audio chapters. All the
+    /// old counts, timings, headings and saved places are still usable.
+    package static let versionBeforeAudioPages = "1.0.0"
 
     package enum Kind: String, Codable, Hashable {
         case text
@@ -88,7 +91,13 @@ package struct BookContentIndex: Codable, Hashable {
         self.wordRule = wordRule
     }
 
-    package var isCurrent: Bool { version == Self.currentVersion }
+    /// A 1.0.0 index can supply the timing for a page upgrade without
+    /// measuring the tracks again. Text needs no upgrade at all.
+    package static func supports(_ version: String?) -> Bool {
+        version == currentVersion || version == versionBeforeAudioPages
+    }
+
+    package var isCurrent: Bool { Self.supports(version) }
 
     package func replacingFormat(_ format: BookFormat) -> BookContentIndex {
         var copy = self
@@ -202,7 +211,7 @@ package struct BookContentIndex: Codable, Hashable {
                 )
             }
 
-            let audio: BookContentAudioChapterIndex? = {
+            var audio: BookContentAudioChapterIndex? = {
                 guard isAudio else { return nil }
                 let segment = audioSegments.flatMap { chapterIndex < $0.count ? $0[chapterIndex] : nil }
                 // A section of several clips records every clip.
@@ -230,6 +239,8 @@ package struct BookContentIndex: Codable, Hashable {
                 )
             }()
 
+            // Text books take their pages from content.md instead.
+            if !chapter.pages.isEmpty { audio?.pages = chapter.pages }
             let stored = BookContentChapterIndex(
                 chapterIndex: chapterIndex,
                 title: chapter.title,
@@ -307,7 +318,8 @@ package struct BookContentIndex: Codable, Hashable {
                         chapterIndex: stored.chapterIndex,
                         characterOffset: $0.characterOffset
                     )
-                }
+                },
+                pages: stored.audio?.pages ?? []
             )
         }
         return DocumentContent(
@@ -671,6 +683,7 @@ extension BookContentIndex {
         guard let audioLayout else { return "audioLayout is missing" } // l10n: no (damage reason: the debug log records it, and it stays English, question 3)
         var files = audioLayout.namesChapterFiles ? AudioFileCheck(folder: audioBaseURL) : nil
         var duration: TimeInterval = 0
+        var remainingPages = MarkdownPageMarker.maximumPagesPerBook
         for (position, chapter) in chapters.enumerated() {
             let field = "chapters[\(position)]"
             // The parser gives every audio chapter at least one placeholder
@@ -691,6 +704,12 @@ extension BookContentIndex {
             if let clips = audio.clips,
                let failure = clipFailure(clips, of: audio, layout: audioLayout, field: "\(field).audio", files: &files) {
                 return failure
+            }
+            if let pages = audio.pages {
+                guard pages.count <= remainingPages, pages.allSatisfy({ $0.isValidAudioPage(in: chapter.characterCount) }) else {
+                    return "\(field).audio.pages has too many pages or an invalid page" // l10n: no (index damage in the debug log)
+                }
+                remainingPages -= pages.count
             }
             duration += audio.duration
         }
@@ -888,7 +907,7 @@ package struct BookContentHeadingIndex: Codable, Hashable {
 /// several clips (a DAISY heading whose narration continues into other
 /// files), `clips` lists them all and the other fields describe the whole
 /// chapter: where it starts and how long it lasts.
-package struct BookContentAudioChapterIndex: Codable, Hashable {
+package struct BookContentAudioChapterIndex: Codable, Hashable, KeepsUnknownKeys {
     /// The file the chapter starts in, relative to the book's audio folder:
     /// its first clip's file. Nil for a single-file book, whose chapters
     /// play the book's own file.
@@ -903,9 +922,56 @@ package struct BookContentAudioChapterIndex: Codable, Hashable {
     /// describe, as in every index written before chapters could play
     /// several; such indexes stay current and need no rebuilding.
     package var clips: [BookContentAudioClipIndex]? = nil
+    /// Page starts in this chapter's tenths of a second. Omitted when
+    /// there are none, just like clips in a one-clip section.
+    package var pages: [PageBreak]? = nil {
+        didSet {
+            // Only an explicit replacement supersedes a mixed list.
+            if !unknownKeys.isEmpty { unknownKeys.unreadable["pages"] = nil }
+        }
+    }
+    package var unknownKeys = UnknownKeys()
 }
 
 extension BookContentAudioChapterIndex {
+    /// Keep additions made by a later reader beside the fields we know.
+    private enum CodingKeys: String, CodingKey, CaseIterable {
+        case relativeFilePath, startTime, duration, clips, pages
+    }
+    private static let knownKeyNames = CodingKeys.names
+
+    /// Earlier audio indexes have no pages. A later page format that we
+    /// cannot read still travels intact when we write the chapter back.
+    package init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        relativeFilePath = try fields.decodeIfPresent(String.self, forKey: .relativeFilePath)
+        startTime = try fields.decode(TimeInterval.self, forKey: .startTime)
+        duration = try fields.decode(TimeInterval.self, forKey: .duration)
+        clips = try fields.decodeIfPresent([BookContentAudioClipIndex].self, forKey: .clips)
+        unknownKeys = UnknownKeys(from: decoder, besides: Self.knownKeyNames)
+        do {
+            pages = try fields.decodeIfPresent([WithUnknownKeys<PageBreak>].self, forKey: .pages)?.map(\.value)
+        } catch {
+            // Keep the complete original for writing, including entries
+            // a later version put among the breaks we still understand.
+            let known = fields.readableAudioPages(WithUnknownKeys<PageBreak>.self, forKey: .pages)
+            if !known.isEmpty { pages = known.map(\.value) }
+            unknownKeys.unreadable["pages"] = try? fields.decode(JSONValue.self, forKey: .pages)
+        }
+    }
+
+    /// A track rename leaves a partly readable page list intact.
+    package func encode(to encoder: Encoder) throws {
+        try unknownKeys.write(to: encoder)
+        var fields = encoder.container(keyedBy: CodingKeys.self)
+        try fields.encodeIfPresent(relativeFilePath, forKey: .relativeFilePath)
+        try fields.encode(startTime, forKey: .startTime)
+        try fields.encode(duration, forKey: .duration)
+        try fields.encodeIfPresent(clips, forKey: .clips)
+        if let original = unknownKeys.unreadable["pages"] { try fields.encode(original, forKey: .pages) }
+        else if let pages { try fields.encode(pages.map(WithUnknownKeys.init), forKey: .pages) }
+    }
+
     /// The entry for `segment`, a section of several clips: every clip
     /// with its length, and the chapter starting where its first clip does
     /// and lasting as long as its clips together. Each clip must have an

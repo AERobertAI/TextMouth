@@ -16,9 +16,14 @@ package struct DAISYNavPoint {
     package var labelAudio: DAISYAudioClip? = nil
 }
 
-/// SAX parser for DAISY 3 NCX files to extract navigation points
+/// The navigation map and printed pages of a DAISY 3 NCX, read in one pass.
 package class DAISYNCXParser: DAISYSAXParser {
     private var navPoints: [DAISYNavPoint] = []
+    /// Only pageList's targets, never the label of the list itself, a heading
+    /// in navMap or a secondary navigation list (Z39.86-2005 §8.4.5).
+    package private(set) var pages: [NCCPage] = []
+    private var page: NCCPage?
+    private var pageValue = ""
 
     // Parsing state
     private var elementStack: [String] = []
@@ -42,10 +47,12 @@ package class DAISYNCXParser: DAISYSAXParser {
         return navPoints.filter { ($0.labelAudio != nil || !$0.label.isEmpty) && !$0.contentSrc.isEmpty }
     }
 
+    /// Reserve each heading and start a page only directly inside pageList.
     package func parser(_ parser: XMLParser, didStartElement elementName: String,
                 namespaceURI: String?, qualifiedName: String?,
                 attributes: [String: String] = [:]) {
         let localName = ParserUtilities.stripNamespacePrefix(elementName).lowercased()
+        let parent = elementStack.last
         elementStack.append(localName)
 
         switch localName {
@@ -53,7 +60,11 @@ package class DAISYNCXParser: DAISYSAXParser {
             let level = navPointStack.count + 1
             navPointStack.append(navPoints.count)
             navPoints.append(DAISYNavPoint(label: "", contentSrc: "", level: level))
-        case "navlabel" where !navPointStack.isEmpty:
+        case "pagetarget" where parent == "pagelist" && navPointStack.isEmpty
+                && pages.count < MarkdownPageMarker.maximumPagesPerBook:
+            page = NCCPage(label: "", href: "")
+            pageValue = attributes["value"] ?? ""
+        case "navlabel" where !navPointStack.isEmpty || page != nil:
             inNavLabel = true
         case "text" where inNavLabel:
             inText = true
@@ -66,16 +77,21 @@ package class DAISYNCXParser: DAISYSAXParser {
         case "content":
             if let index = navPointStack.last {
                 navPoints[index].contentSrc = attributes["src"] ?? ""
+            } else if parent == "pagetarget" {
+                page?.href = attributes["src"] ?? ""
             }
         default:
             break
         }
     }
 
+    /// XMLParser can return one label in several pieces.
     package func parser(_ parser: XMLParser, foundCharacters string: String) {
         if inText { currentText += string }
     }
 
+    /// Prefer the page's printed name ("iv", "Plate B") to the numeric
+    /// value. A target with neither keeps its place for the usual ordinal.
     package func parser(_ parser: XMLParser, didEndElement elementName: String,
                 namespaceURI: String?, qualifiedName: String?) {
         let localName = ParserUtilities.stripNamespacePrefix(elementName).lowercased()
@@ -83,11 +99,19 @@ package class DAISYNCXParser: DAISYSAXParser {
         switch localName {
         case "navpoint":
             _ = navPointStack.popLast()
+        case "pagetarget":
+            if var target = page {
+                if target.label.isEmpty { target.label = pageValue }
+                pages.append(target)
+                page = nil
+            }
         case "navlabel":
             inNavLabel = false
         case "text" where inNavLabel:
             if let index = navPointStack.last {
                 navPoints[index].label = currentText.trimmingCharacters(in: .whitespacesAndNewlines)
+            } else if page?.label.isEmpty == true, !MarkdownPageMarker.namesNoPage(currentText) {
+                page?.label = currentText.trimmingCharacters(in: .whitespacesAndNewlines)
             }
             inText = false
         default:

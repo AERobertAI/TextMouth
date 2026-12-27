@@ -13,7 +13,7 @@ The runs are listed in the report of the `cisuite` branch (`ci/suite-clean`).
 - **Build:** about 8 minutes from nothing, and about 2 minutes on a Mac job with the last run's products restored (the 640 MB cache restores in 15 to 20 seconds); the iPhone app builds in 3.5.
   Package resolution takes about 20 seconds, a rebuild with no change 8 to 11, and a one-file edit 40 to 45.
   The runner has 3 cores (M1) and 7 GB, and a free account runs 5 macOS jobs at once.
-- **A few areas:** 8 to 10 minutes from the push to the downloaded results on a cold cache; a train of a few classes is 3 to 4 minutes on a warm one.
+- **A few areas:** 8 to 10 minutes from the push to the downloaded results on a cold cache; a request for a few classes takes 3 to 4 minutes on a warm one.
 - **The full suite:** 12,468 tests took 26.3 minutes from the push to the downloaded results (run 43696270961, no failure): 3 Mac shards of 12.9, 13.8, and 14.9 minutes, and the iPhone job of 25.4.
   A train of 3 classes took 8.9 minutes (the Mac 3.6, the iPhone job 7.8).
   - A machine is ready 2 to 5 seconds after the job is queued, and setup (Xcode, XcodeGen, the cache) takes about 30 seconds.

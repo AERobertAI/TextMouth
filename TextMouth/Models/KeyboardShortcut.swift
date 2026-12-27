@@ -416,15 +416,13 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
         case .recordingRecord: return InterfaceText.line("common.record", "Record")
         // Translators: Name of a keyboard shortcut action, listed in Settings in the Record window group and read by VoiceOver. Pauses the recording, or resumes a paused one.
         case .recordingPauseOrResume: return InterfaceText.line("shortcutAction.title.recordingPauseOrResume", "Pause or Resume")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Record window group and read by VoiceOver. Stops the recording.
-        case .recordingStop: return InterfaceText.line("common.stop", "Stop")
+        case .recordingStop: return CommonWording.stop
         // Named as the audio editor's command of the same name is, in that command's own catalog line, so the two
         // never drift apart; the Shortcuts tab tells them apart by their groups (FR60).
         case .recordingAddMarker: return ShortcutAction.editorAddMarker.title
         // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Starts or pauses playback in the audio editor.
         case .editorPlayPause: return InterfaceText.line("shortcutAction.playPause", "Play / Pause")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Stops playback in the audio editor.
-        case .editorStop: return InterfaceText.line("common.stop", "Stop")
+        case .editorStop: return CommonWording.stop
         // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Moves back one second.
         case .editorSkipBack: return InterfaceText.line("shortcutAction.title.editorSkipBack", "Back One Second")
         // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Moves forward one second.
@@ -495,8 +493,7 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
         case .editorApplyFilter: return InterfaceText.line("shortcutAction.title.editorApplyFilter", "Apply Filter…")
         // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Records new audio over the selection.
         case .editorPunchIn: return InterfaceText.line("shortcutAction.title.editorPunchIn", "Punch In")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Saves the edited audio.
-        case .editorSave: return InterfaceText.line("common.save", "Save")
+        case .editorSave: return CommonWording.save
         // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Exports the audio to a file.
         case .editorExport: return InterfaceText.line("common.export", "Export…")
         // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Throws away all edits and goes back to the original audio.
@@ -598,6 +595,9 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
         // Headings alone has the button (FR119), so C stays free elsewhere.
         .goToCurrentHeading: .headings,
     ].merging(goToViewActions.map { ($0, ShortcutScope.library) }) { own, _ in own }
+
+    /// The user-info flag for Shift beyond the binding's own modifiers.
+    static let shiftHeldKey = "shiftHeld"
 
     /// The notification to post when this action is triggered. A key
     /// equivalent's action (`isKeyEquivalent`) is never posted by the
@@ -1233,8 +1233,7 @@ extension KeyBinding {
         case "Select All": return InterfaceText.line("common.selectAll", "Select All") // l10n: no (English id)
         // Translators: Name of the application menu's Quit command, in a sentence saying why a keyboard shortcut cannot take its key.
         case "Quit TextMouth": return InterfaceText.line("common.quitTextmouth", "Quit TextMouth") // l10n: no (English id)
-        // Translators: Name of the File menu's Close command, which closes the window, in a sentence saying why a keyboard shortcut cannot take its key.
-        case "Close": return InterfaceText.line("common.close", "Close") // l10n: no (English id)
+        case "Close": return CommonWording.close // l10n: no (English id)
         // Translators: Name of the File menu's Close All command, which closes every window, in a sentence saying why a keyboard shortcut cannot take its key.
         case "Close All": return InterfaceText.line("keyBinding.localizedSystemCommand.close", "Close All") // l10n: no (English id)
         // Translators: Name of the application menu's Settings command, in a sentence saying why a keyboard shortcut cannot take its key.
@@ -1732,8 +1731,7 @@ extension KeyBinding {
         case "Break": return InterfaceText.line("keyBinding.localizedKeyWords.break", "Break") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
         // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Reset".
         case "Reset": return InterfaceText.line("keyBinding.localizedKeyWords.reset", "Reset") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Stop".
-        case "Stop": return InterfaceText.line("common.stop", "Stop") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
+        case "Stop": return CommonWording.stop // l10n: no (English id of the key's name: `KeyName.words` is spoken)
         // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Menu".
         case "Menu": return InterfaceText.line("keyBinding.localizedKeyWords.menu", "Menu") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
         // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + User".

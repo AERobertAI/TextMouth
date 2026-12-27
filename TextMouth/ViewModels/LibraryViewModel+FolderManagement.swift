@@ -61,8 +61,6 @@ extension LibraryViewModel {
     /// - Throws: `FolderCreationFailure`; the library is then unchanged.
     @discardableResult
     func createFolderReturningFolder(name: String, parentPath: String) throws(FolderCreationFailure) -> BookFolder {
-        // Publish the folder only after its directory exists, matching book
-        // moves and renames when storage is unavailable or a file collides.
         var proposed = library
         let folder: BookFolder
         do {
@@ -70,14 +68,23 @@ extension LibraryViewModel {
         } catch {
             throw .refused(error)
         }
+        try publishFolder(folder, in: proposed)
+        return folder
+    }
+
+    /// Publish a new folder and any new parents together, only after its
+    /// directory exists. An OPML subscription can add several levels at
+    /// once. A disk error must leave the library as it was.
+    func publishFolder(
+        _ folder: BookFolder, in proposed: Library, followingLinks: Bool = true
+    ) throws(FolderCreationFailure) {
         do {
-            try TextMouthPaths.ensureLibrarySubfolder(folder.fullPath)
+            try TextMouthPaths.ensureLibrarySubfolder(folder.fullPath, followingLinks: followingLinks)
         } catch {
             throw .directory(error)
         }
         library = proposed
         save()
-        return folder
     }
 
     /// Remove a folder, moving its contents to the given destination path.

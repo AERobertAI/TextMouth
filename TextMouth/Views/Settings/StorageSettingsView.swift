@@ -356,10 +356,6 @@ enum StorageSettingsWording {
     }
 
     // MARK: The Alerts
-    static var cancelTitle: String {
-        // Translators: Button of a confirmation in Storage settings that changes nothing.
-        InterfaceText.line("common.cancel", "Cancel")
-    }
     static var rebuildButtonTitle: String {
         // Translators: Button of the Rebuild Directory confirmation that rebuilds the directory.
         InterfaceText.line("storageSettings.rebuildButtonTitle", "Rebuild")
@@ -546,30 +542,18 @@ struct StorageSettingsView: View {
                 if let newerBooks = StorageLocationWording.booksNeedingNewerTextMouth(
                     libraryViewModel.booksNeedingNewerTextMouth
                 ) {
-                    Text(newerBooks)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Text(newerBooks).secondaryCaption(wraps: true)
                 }
 
                 if let unavailability {
                     // The reason the Library window's screen gives (FR02).
-                    Text(unavailability.explanation)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Text(unavailability.explanation).secondaryCaption(wraps: true)
                 } else if isRecoveringIndex {
-                    Text(LibraryIndexRecoveryText.settingsExplanation)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Text(LibraryIndexRecoveryText.settingsExplanation).secondaryCaption(wraps: true)
                 } else if hasUnsavedChanges {
                     // What is unsaved and why, and a way to try again here,
                     // even when the Library window's notice was dismissed.
-                    Text(Self.unsavedExplanation(failureCenter.unsavedRows))
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Text(Self.unsavedExplanation(failureCenter.unsavedRows)).secondaryCaption(wraps: true)
                     Button(StorageSettingsWording.retrySavingTitle) {
                         failureCenter.retryUnsavedChanges(announcing: true)
                     }
@@ -621,17 +605,13 @@ struct StorageSettingsView: View {
                 // deleting" below, so these say which it will be.
                 switch settingsViewModel.importDeleteBehavior {
                 case .keepOriginal:
-                    Text(StorageSettingsWording.originalRemains)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text(StorageSettingsWording.originalRemains).secondaryCaption()
                 case .deleteAfterImport:
                     Text(originalFileWording.automaticDeletionExplanation)
                         .font(.caption)
                         .foregroundColor(.orange)
                 case .askEachTime:
-                    Text(originalFileWording.askingExplanation)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text(originalFileWording.askingExplanation).secondaryCaption()
                 }
 
                 // Whether an import also keeps the original of the audio it
@@ -640,9 +620,7 @@ struct StorageSettingsView: View {
                 Toggle(ConvertedOriginalWording.label, isOn: $settingsViewModel.keepsOriginalOfConvertedAudio)
                     .accessibilityHint(ConvertedOriginalWording.hint)
                 Text(ConvertedOriginalWording.caption(keeping: settingsViewModel.keepsOriginalOfConvertedAudio))
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .secondaryCaption(wraps: true)
             } header: {
                 Text(StorageSettingsWording.importBehaviorHeader)
             }
@@ -662,10 +640,7 @@ struct StorageSettingsView: View {
 
                 // What deleting does now, beside Remove from Library Only,
                 // which always keeps the files (TODO A08).
-                Text(removalPreferences.deletionSummary)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(removalPreferences.deletionSummary).secondaryCaption(wraps: true)
             } header: {
                 Text(StorageSettingsWording.removalBehaviorHeader)
             }
@@ -694,9 +669,7 @@ struct StorageSettingsView: View {
                 .accessibilityLabel(StorageSettingsWording.findDuplicatesLabel)
                 .accessibilityHint(StorageSettingsWording.findDuplicatesHint)
 
-                Text(StorageSettingsWording.findDuplicatesCaption)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                Text(StorageSettingsWording.findDuplicatesCaption).secondaryCaption()
 
                 StorageExtractionRows(library: libraryViewModel, isMovingLibrary: isMovingLibrary)
             } header: {
@@ -726,7 +699,7 @@ struct StorageSettingsView: View {
             Button(StorageSettingsWording.rebuildButtonTitle) {
                 start(.rebuild)
             }
-            Button(StorageSettingsWording.cancelTitle, role: .cancel) {}
+            Button(CommonWording.cancel, role: .cancel) {}
         } message: {
             Text(StorageSettingsWording.rebuildMessage)
         }
@@ -734,7 +707,7 @@ struct StorageSettingsView: View {
             Button(StorageSettingsWording.resetAndMoveTitle) {
                 start(.resetToDefault)
             }
-            Button(StorageSettingsWording.cancelTitle, role: .cancel) {}
+            Button(CommonWording.cancel, role: .cancel) {}
         } message: {
             Text(StorageSettingsWording.resetMessage(from: TextMouthPaths.rootPath, to: TextMouthPaths.defaultRoot.path))
         }
@@ -751,7 +724,7 @@ struct StorageSettingsView: View {
             Button(confirmation.button) {
                 carryOut(confirmation.action)
             }
-            Button(StorageSettingsWording.cancelTitle, role: .cancel) {}
+            Button(CommonWording.cancel, role: .cancel) {}
         } message: { confirmation in
             Text(confirmation.message)
         }
@@ -780,7 +753,7 @@ struct StorageSettingsView: View {
         let isAvailable = unavailability == nil
         HStack {
             Button(StorageLocationWording.chooserTitle(isLibraryAvailable: isAvailable)) {
-                chooseFolder()
+                chooseFolder(comparing: false)
             }
             .accessibilityLabel(StorageLocationWording.chooserLabel(isLibraryAvailable: isAvailable))
             .accessibilityHint(StorageLocationWording.chooserHint(isLibraryAvailable: isAvailable))
@@ -796,7 +769,7 @@ struct StorageSettingsView: View {
                 // confirmation points here: a read-only look at what another
                 // copy of this library holds that this one doesn't.
                 Button(LibraryComparisonWording.buttonTitle) {
-                    chooseFolderToCompare()
+                    chooseFolder(comparing: true)
                 }
                 .accessibilityLabel(LibraryComparisonWording.title)
                 .accessibilityHint(LibraryComparisonWording.buttonHint)
@@ -962,42 +935,22 @@ struct StorageSettingsView: View {
     }
     #endif
 
-    /// Opens the folder chooser, as a sheet on the Settings window, and
-    /// shows the Compare Libraries sheet for the folder chosen.
-    private func chooseFolderToCompare() {
+    /// Compare Libraries only reads the chosen folder. The location
+    /// chooser first assesses what the folder can hold.
+    private func chooseFolder(comparing: Bool) {
         #if os(macOS)
-        let panel = Self.makeCompareFolderPanel().makePanel()
-        let compareChosenFolder: (NSApplication.ModalResponse) -> Void = { response in
+        let settings = comparing ? Self.makeCompareFolderPanel()
+            : Self.makeLibraryFolderPanel(isLibraryAvailable: unavailability == nil)
+        let panel = settings.makePanel()
+        panel.present(on: NSApp.keyWindow) { response in
             guard response == .OK, let folder = panel.url else { return }
-            compareRequest = CompareRequest(folder: folder)
+            if comparing {
+                compareRequest = CompareRequest(folder: folder)
+            } else {
+                assess(folder)
+            }
         }
-        if let window = NSApp.keyWindow {
-            panel.beginSheetModal(for: window, completionHandler: compareChosenFolder)
-        } else {
-            panel.begin(completionHandler: compareChosenFolder)
-        }
-        #else
-        // Phase 0: iOS has no folder panel yet, as for choosing a library.
         #endif
-    }
-
-    /// Opens the folder chooser, as a sheet on the Settings window, and
-    /// looks at the folder chosen.
-    private func chooseFolder() {
-        #if os(macOS)
-        let panel = Self.makeLibraryFolderPanel(isLibraryAvailable: unavailability == nil).makePanel()
-        let assessChosenFolder: (NSApplication.ModalResponse) -> Void = { response in
-            guard response == .OK, let folder = panel.url else { return }
-            assess(folder)
-        }
-        if let window = NSApp.keyWindow {
-            panel.beginSheetModal(for: window, completionHandler: assessChosenFolder)
-        } else {
-            panel.begin(completionHandler: assessChosenFolder)
-        }
-        #else
-        // Phase 0: iOS has no folder panel, so choosing a folder does nothing yet; phase 1 uses a file importer.
-    #endif
     }
 
     /// Looks at `folder` off the main thread (`StorageDestinationAssessment`)
@@ -1236,7 +1189,7 @@ struct StorageExtractionRows: View {
             Button(StorageSettingsWording.reExtractAllTitle) {
                 redoTextExtraction()
             }
-            Button(StorageSettingsWording.cancelTitle, role: .cancel) {}
+            Button(CommonWording.cancel, role: .cancel) {}
         } message: {
             Text(StorageSettingsWording.redoMessage(editedBooks: editedBooks))
         }
@@ -1267,15 +1220,12 @@ struct StorageExtractionRows: View {
                              total: Double(max(extraction.total, 1)))
                     .progressViewStyle(.linear)
                 Text(StorageSettingsWording.extractionProgress(current: extraction.current, total: extraction.total))
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                    .secondaryCaption()
             }
             .accessibilityElement(children: .combine)
             .accessibilityLabel(StorageSettingsWording.extractionProgressLabel(current: extraction.current, total: extraction.total))
         } else {
-            Text(StorageSettingsWording.redoExtractionCaption)
-                .font(.caption)
-                .foregroundColor(.secondary)
+            Text(StorageSettingsWording.redoExtractionCaption).secondaryCaption()
             // What the last run did, such as how many books in the
             // cloud it skipped (FR02).
             if let extractionStatus = extraction.lastRedo {

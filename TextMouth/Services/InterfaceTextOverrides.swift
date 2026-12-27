@@ -214,12 +214,6 @@ final class InterfaceTextOverrides: ObservableObject {
         DiagnosticLog.event(.app, "INTERFACE_TEXT_EXPORT_FAILED: \(reason)")
     }
 
-    /// `error` as the log may hold it: its domain and code, never a path.
-    nonisolated static func describe(_ error: Error) -> String {
-        let nsError = error as NSError
-        return "\(nsError.domain) \(nsError.code)" // l10n: no (debug log text)
-    }
-
     /// Whether `error` says the file is not there.
     private nonisolated static func isMissingFile(_ error: Error) -> Bool {
         (error as? CocoaError)?.code == .fileReadNoSuchFile || (error as NSError).code == NSFileNoSuchFileError
@@ -352,7 +346,7 @@ final class InterfaceTextOverrides: ObservableObject {
             existing = bytes
         } catch {
             if DatalessFiles.isDownloadRefusal(error) { return .leftAsItIs }
-            guard isMissingFile(error) else { return .failed(describe(error)) }
+            guard isMissingFile(error) else { return .failed(error.logSummary) }
         }
         if let existing, InterfaceTextOverridesWriter.hasUnknownVersion(existing) { return .unknownVersion }
         guard let reference = engine.reference(language: language),
@@ -361,7 +355,7 @@ final class InterfaceTextOverrides: ObservableObject {
         do {
             try SavedFile.write(data, to: url)
         } catch {
-            return .failed(describe(error))
+            return .failed(error.logSummary)
         }
         return .written
     }
@@ -417,7 +411,7 @@ final class InterfaceTextOverrides: ObservableObject {
         do {
             try SavedFile.write(data, to: url)
         } catch {
-            return .failed(describe(error))
+            return .failed(error.logSummary)
         }
         return .saved(checked)
     }

@@ -5,7 +5,7 @@ import TextMouthBase
 /// names it ("12", "xii", "A-3") and the place in the reading text where its
 /// first word starts. A page is a navigation unit like a heading: it names a
 /// place and adds no text, so it moves no saved position.
-package struct PageBreak: Equatable, Hashable, Sendable {
+package struct PageBreak: Equatable, Hashable, Sendable, KeepsUnknownKeysBesideSynthesizedCoding {
     /// The page's label, never empty.
     package var label: String
     /// The chapter holding the page's first word. A parse leaves it 0 in
@@ -15,11 +15,32 @@ package struct PageBreak: Equatable, Hashable, Sendable {
     /// UTF-16 offset into the chapter's reading text, at the start of the
     /// page's first word.
     package var characterOffset: Int
+    /// A later audio index can store another field on an individual page.
+    /// Keep it beside the page when the chapter is written back (PG14).
+    package var unknownKeys = UnknownKeys()
+
+    /// The fields synthesized coding reads from the stored page.
+    package static func isCodingKey(_ name: String) -> Bool {
+        CodingKeys(stringValue: name) != nil
+    }
 
     package init(label: String, chapterIndex: Int = 0, characterOffset: Int) {
         self.label = label
         self.chapterIndex = chapterIndex
         self.characterOffset = characterOffset
+    }
+
+    /// An audio chapter stores local breaks, as a text parse does, and
+    /// every break must be reachable on the chapter's playback clock.
+    func isValidAudioPage(in characterCount: Int) -> Bool {
+        chapterIndex == 0 && (0..<characterCount).contains(characterOffset)
+            && Self.isAudioPageLabel(label)
+    }
+
+    /// Both the recording's manifest and the index can be edited by
+    /// hand. A blank label has no name to speak or type into Go to Page.
+    static func isAudioPageLabel(_ label: String) -> Bool {
+        label.count <= MarkdownPageMarker.maximumLabelLength && label.contains { !$0.isWhitespace }
     }
 
     /// Whether this page begins at or before a reading position. The last

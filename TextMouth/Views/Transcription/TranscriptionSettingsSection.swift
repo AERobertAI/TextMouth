@@ -119,10 +119,7 @@ struct TranscriptionSettingsSection: View {
 
     var body: some View {
         Section {
-            Picker(TranscriptionWording.languageLabel, selection: Binding(
-                get: { settingsViewModel.transcriptionLanguage },
-                set: { settingsViewModel.transcriptionLanguage = $0 }
-            )) {
+            Picker(TranscriptionWording.languageLabel, selection: $settingsViewModel.transcriptionLanguage) {
                 ForEach(languages.choices(including: settingsViewModel.transcriptionLanguage)) { choice in
                     Text(choice.label).tag(choice.identifier)
                 }
@@ -131,19 +128,12 @@ struct TranscriptionSettingsSection: View {
             .accessibilityHint(TranscriptionWording.languagePickerHint)
 
             if let reason = languages.unavailableReason {
-                Text(reason)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                Text(reason).secondaryCaption()
             }
 
-            // An explicit binding, so the settings model announces the
-            // change and config.json follows it.
-            Toggle(TranscriptionWording.offerTitle, isOn: Binding(
-                get: { settingsViewModel.offerTranscriptionAfterImport },
-                set: { settingsViewModel.offerTranscriptionAfterImport = $0 }
-            ))
-            .accessibilityLabel(TranscriptionWording.offerTitle)
-            .accessibilityHint(TranscriptionWording.offerHint)
+            Toggle(TranscriptionWording.offerTitle, isOn: $settingsViewModel.offerTranscriptionAfterImport)
+                .accessibilityLabel(TranscriptionWording.offerTitle)
+                .accessibilityHint(TranscriptionWording.offerHint)
         } header: {
             Text(TranscriptionWording.settingsSection)
         }

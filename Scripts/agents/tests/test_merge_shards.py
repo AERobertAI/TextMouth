@@ -2,8 +2,7 @@
 
 Run with: python3 -I -B -m unittest discover -s Scripts/agents/tests
 
-The merged files are read back with the readers the Mac uses: the train's `summarize`, and run_suite.py's
-and the train's reading of a log.
+Read the merged files with the same readers as the Mac runner and the standalone suite.
 """
 import io
 import json
@@ -15,7 +14,7 @@ from pathlib import Path
 from remote_case import RemoteTestCase  # noqa: F401  (puts the scripts' folder on the path)
 import merge_shards  # noqa: E402
 import run_suite  # noqa: E402
-import test_command  # noqa: E402
+import test_results  # noqa: E402
 
 PASSING = "Executed {n} tests, with {s} tests skipped and 0 failures (0 unexpected) in {t} ({t}) seconds\nPASSED in 5 seconds\n"
 FAILING = ("Executed 10 tests, with 0 tests skipped and 1 failures (1 unexpected) in 30.0 (30.0) seconds\n"
@@ -34,7 +33,6 @@ class MergeShardsTests(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.shards = Path(folder.name) / "shards"
         self.out = Path(folder.name) / "out"
-        self.train = test_command.load_build_train()
 
     def shard(self, number, summary, log=LOG_PASSED, request=True):
         """Makes the folder an uploaded shard artifact downloads into."""
@@ -56,7 +54,7 @@ class MergeShardsTests(unittest.TestCase):
             self.shard(number, PASSING.format(n=n, s=s, t=t))
         passed, summary = self.merged(3)
         self.assertTrue(passed)
-        verdict, executed, failures, errors, _ = self.train.summarize(summary)
+        verdict, executed, failures, errors, _ = test_results.summarize(summary)
         self.assertEqual(verdict, "PASSED")
         self.assertIn("Executed 350 tests, with 5 tests skipped and 0 failures", executed)
         self.assertIn("in 50.500 (50.500) seconds", executed, "the wall time is the longest shard's")
@@ -67,21 +65,20 @@ class MergeShardsTests(unittest.TestCase):
         self.shard(2, FAILING, log=LOG_FAILED)
         passed, summary = self.merged(2)
         self.assertFalse(passed)
-        verdict, executed, failures, _, _ = self.train.summarize(summary)
+        verdict, executed, failures, _, _ = test_results.summarize(summary)
         self.assertEqual(verdict, "FAILED")
         self.assertEqual(failures, ["FAILED FooTests.testBar at Foo.swift:9: wrong"])
         self.assertIn("Executed 110 tests", executed)
         self.assertIn("1 failures", executed)
-        self.assertEqual(failures and self.train.failure_class(failures[0]), "FooTests")
 
     def test_a_timeout_without_a_location_survives_the_join(self):
-        """TL41's bare result must reach both the train and the merged page exactly once."""
+        """TL41's bare result must reach both the summary and the merged page exactly once."""
         timeout = "FAILED ReaderTests.testWait"
         self.shard(1, FAILING.replace("FAILED FooTests.testBar at Foo.swift:9: wrong", timeout), log=LOG_FAILED)
         passed, summary = self.merged(1)
         self.assertFalse(passed)
         self.assertIn(timeout, summary.splitlines())
-        self.assertEqual(self.train.summarize(summary)[2], [timeout])
+        self.assertEqual(test_results.summarize(summary)[2], [timeout])
         self.assertIn(f"- Failures and errors: 1\n  - {timeout}\n", (self.out / "summary.md").read_text())
 
     def test_a_shard_that_reported_nothing_fails_the_run_and_is_named(self):
@@ -118,9 +115,7 @@ class MergeShardsTests(unittest.TestCase):
         self.assertIn("- Crashes: 1\n  - CRASH the host restarted\n", page)
 
     def test_a_build_that_failed_in_every_shard_lists_each_error_once_and_reads_as_no_test_run(self):
-        # Every shard builds the same tree, so each gives the build's errors (train 1130-0109's two shards listed 4 as 8),
-        # though one may stop at other files than another (train 1128-2123's did). The train reads the join as a run in
-        # which no test ran, so it leaves out the branch whose files hold the errors (TL40) and tells it each error once.
+        # Every shard builds the same tree. Count shared compile errors just once even when some shards stop early.
         failed_log = "/x/Broken.swift:1:1: error: does not compile\n** TEST FAILED **\n"
         self.shard(1, "no tests ran\nERROR Broken.swift:1: does not compile\nERROR Other.swift:2: nor this\n"
                       "FAILED in 9 seconds\n", log=failed_log)
@@ -128,10 +123,10 @@ class MergeShardsTests(unittest.TestCase):
                       "FAILED in 9 seconds\n", log=failed_log)
         passed, summary = self.merged(2)
         self.assertFalse(passed)
-        _, executed, _, errors, _ = self.train.summarize(summary)
+        _, executed, _, errors, _ = test_results.summarize(summary)
         self.assertEqual(errors, ["ERROR Broken.swift:1: does not compile", "ERROR Other.swift:2: nor this",
                                   "ERROR Third.swift:3: nor that"])
-        self.assertTrue(self.train.ran_no_tests(executed), executed)
+        self.assertRegex(executed, r"^(no tests ran|Executed 0 tests\b)")
         self.assertIn("- Failures and errors: 3", (self.out / "summary.md").read_text())
 
     def test_the_merged_log_is_judged_by_the_whole_run_not_the_last_shard(self):
@@ -159,7 +154,7 @@ class MergeShardsTests(unittest.TestCase):
         self.shard(1, PASSING.format(n=5, s=0, t=1.0), log="Restarting after unexpected exit, crash, or test timeout\n" + LOG_PASSED)
         self.shard(2, PASSING.format(n=5, s=0, t=1.0))
         self.merged(2)
-        self.assertFalse(self.train.tests_all_passed(self.out / "run.log"))
+        self.assertFalse(test_results.tests_all_passed(self.out / "run.log"))
 
     def test_tests_are_counted_from_the_logs_results_not_the_closing_line_after_restarts(self):
         # The closing Executed line counts only the last launch of a host that restarted.

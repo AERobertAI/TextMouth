@@ -9,7 +9,7 @@ It works on GitHub's runners, so a test can check what VoiceOver reads and that 
 ## Never on this Mac
 <!-- id: voiceover-tests-never-on-this-mac; keys: probe request key, TEXTMOUTH_VOICEOVER_PROBE, skip, teardown; src: Scripts/agents/runner_voiceover_probe.py, Scripts/agents/run-ios-ui-tests.py, TextMouthiOSUITests/VoiceOverProbeUITests.swift, TextMouthiOSUITests/VoiceOverProbeTeardown.swift, Scripts/agents/tests/test_run_ios_ui_tests.py -->
 
-Turning VoiceOver on takes over the user's own VoiceOver, so only a request sent by hand with `"voiceover_probe": true` asks for these tests, and no train or suite sets the key.
+Turning VoiceOver on takes over the user's own VoiceOver, so only a request sent by hand with `"voiceover_probe": true` asks for these tests, and ordinary suites leave the key unset.
 Each test skips unless `TEXTMOUTH_VOICEOVER_PROBE` is 1.
 `run-ios-ui-tests.py` hands that variable to the test runner on a GitHub runner only, and a Python test fails if any other tracked file names the key or the variable.
 A test also leaves VoiceOver alone when it is on already, and turns it off in a teardown added before it turns it on.

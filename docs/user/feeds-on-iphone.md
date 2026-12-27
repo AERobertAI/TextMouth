@@ -166,10 +166,13 @@ The section ends with the commands on every feed, which the Mac has in its Libra
 Both are in Settings under Feeds, and work as on the Mac ([Importing and exporting OPML](feeds.md#importing-and-exporting-opml)).
 - Import OPML… opens the Files picker.
   Once you choose a file, the Import Subscriptions sheet opens: its heading, Cancel, a line naming the file and how many feeds it lists, the row for the folder the feeds' own folders go in, and Import.
+  The folders in the file go inside the one you choose.
+  A feed you already subscribe to stays where it is.
   While it runs, a line says which feed it is subscribing to; when it ends, the sheet shows how it went, VoiceOver says it once, and Import has become Done, with focus still on it.
   Cancel stops an import after the feed it is on.
 - A file that is no list of subscriptions, or can't be read, is an alert that says why.
 - Export OPML… opens the Files exporter with the name "TextMouth Subscriptions.opml", and VoiceOver says how many subscriptions went into the file once it is saved.
+  The file includes the folders that hold your feeds, as they're arranged in the library now.
   Feeds you unsubscribed from are left out and counted.
   With no subscription, an alert says so and no exporter opens.
 - Closing the Import sheet returns focus to Import OPML….

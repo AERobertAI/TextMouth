@@ -24,11 +24,11 @@ package struct NCCHeading {
     package var href: String
 }
 
-/// A page entry from the DAISY 2.02 NCC file (PG08): a `span` whose class is
-/// `page-normal`, `page-front`, or `page-special`, holding a link to the
-/// SMIL `par` or `text` that synchronizes the page's number.
+/// A printed page and its link into SMIL. DAISY 2.02 gives them in an NCC
+/// `span` of class `page-normal`, `page-front`, or `page-special` (PG08).
+/// A DAISY 3 talking book gives the same pair in an NCX `pageTarget` (PG14).
 package struct NCCPage {
-    /// The page's name as the NCC gives it, whitespace collapsed; empty when
+    /// The page's name as the navigation gives it. Empty when
     /// the entry has no words (the marker then falls back to its ordinal).
     package var label: String
     /// The destination of the entry's first link, empty when it has none.

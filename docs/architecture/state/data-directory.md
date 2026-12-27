@@ -34,7 +34,7 @@ Its location, and moving it.
   StorageChoice and StorageWording word the confirmation or the status line.
 
 ### Holding storage work
-<!-- id: holding-storage-work; keys: storage hold, StorageBusyError, Try again, Rebuild Directory, import blocked, feed items set aside; src: TextMouth/Services/StorageGeneration.swift, TextMouth/Services/StorageDestinationAssessment.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/Models/Library.swift, TextMouth/Services/ReadingStatsService.swift, TextMouth/Services/TextSubstitutionService.swift -->
+<!-- id: holding-storage-work; keys: storage hold, StorageBusyError, Try again, Rebuild Directory, import blocked, feed items set aside; src: TextMouth/Services/StorageGeneration.swift, TextMouth/Services/OffMainWork.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/Models/Library.swift, TextMouth/Services/ReadingStatsService.swift, TextMouth/Services/TextSubstitutionService.swift -->
 
 - Holding: withStorageWorkHeld(moving:waiting:_:) holds new storage work back (StorageBoundary.holdWork(for:)).
   It waits for the import, text extraction, and book analysis under way (StorageWorkHold.waitForWorkUnderWay), flushes the queued saves and logs, runs the move, and then lets the held work go on under the new generation.
@@ -53,7 +53,7 @@ Its location, and moving it.
   After the release, however the move ended, rewriteFilesSavedDuringTheMove() saves each such file again once, in the library then in use, and the move waits for the statistics' queue (waitForQueuedStatisticsSaves) when any was saved, so the outcome is judged after the write that settles a failure.
 
 ### Copying and publishing
-<!-- id: copying-publishing; keys: migration, staging folder, copy library, cancel move, rename into place, rmdir; src: TextMouth/Services/DataDirectoryMigrator.swift, TextMouth/Services/StorageDestinationAssessment.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift -->
+<!-- id: copying-publishing; keys: migration, staging folder, copy library, cancel move, rename into place, rmdir; src: TextMouth/Services/DataDirectoryMigrator.swift, TextMouth/Services/OffMainWork.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift -->
 
 - Copying: copyAndPublish runs TextMouthPaths.moveDataDirectory on a background queue (OffMainWork) with the task-local DataDirectoryMigrator.copyObserver bound, which hears each DataDirectoryCopyProgress and answers Cancel.
   DataDirectoryMigrator takes each location as the real folder its links lead to (DataDirectoryLocation): a data directory that is a link is copied from its folder, and a new location that is a link to an empty folder receives the data in that folder, the link staying as it is.

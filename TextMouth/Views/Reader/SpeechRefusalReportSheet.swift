@@ -67,7 +67,7 @@ struct SpeechRefusalReportView: View {
                 // Return presses Close: nothing in the sheet takes typing.
                 // A button carries one shortcut, so Escape closes through
                 // the key equivalent below instead.
-                Button(SpeechRefusalWording.closeTitle, action: onClose)
+                Button(CommonWording.close, action: onClose)
                     .keyboardShortcut(.defaultAction)
                     .accessibilityHint(SpeechRefusalWording.closeHint)
             }

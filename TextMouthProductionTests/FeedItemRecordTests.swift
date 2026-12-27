@@ -56,7 +56,7 @@ final class FeedItemRecordTests: XCTestCase {
 
     /// A book whose ID the library's books hold twice, as no write makes
     /// them, is found at its first place by the feed rows' lookup, as
-    /// `bookByID` and the list cache find it (`LibraryListCache.index(of:)`).
+    /// `bookByID` and the list cache find it (`Library.firstIndexByID`).
     func testABookListedTwiceIsFoundAtItsFirstPlace() {
         let model = LibraryViewModel(initializeServices: false)
         let first = Book(title: "First", format: .txt, filePath: "/First.txt", md5Hash: "")
@@ -66,7 +66,7 @@ final class FeedItemRecordTests: XCTestCase {
 
         XCTAssertEqual(model.feedBook(withID: first.id)?.title, "First")
         XCTAssertEqual(model.bookByID(first.id)?.title, "First")
-        XCTAssertEqual(LibraryListCache.index(of: [first, second]), [first.id: 0])
+        XCTAssertEqual(model.library.firstIndexByID, [first.id: 0])
     }
 
     /// A feed's counts and its items' states find each row by the item's

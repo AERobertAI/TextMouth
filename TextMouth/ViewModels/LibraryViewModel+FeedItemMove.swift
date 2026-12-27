@@ -329,13 +329,7 @@ extension LibraryViewModel {
         guard !moved.isEmpty else { return 0 }
 
         var updated = library
-        for row in moved {
-            guard let index = updated.books.firstIndex(where: { $0.id == row.id }) else { continue }
-            updated.books[index].fileLocation = row.fileLocation
-            if let feedID = row.feedLink?.feedID {
-                updated.feedShelf.keepIndex(of: feedID)
-            }
-        }
+        updated.adoptFileLocations(of: moved)
         library = updated
         LibraryPersistenceService.saveAndWait(library)
         DiagnosticLog.event(

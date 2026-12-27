@@ -173,7 +173,7 @@ struct PhoneLibraryMaintenance: View {
         .disabled(extraction.isExtracting)
         // Over the Settings screen, so it takes its turn with the questions of an import (B101).
         .phoneAlert(Words.redoAlertTitle, isPresented: isAsking) {
-            Button(Words.cancelTitle, role: .cancel) {}
+            Button(CommonWording.cancel, role: .cancel) {}
             Button(Words.reExtractAllTitle) { redo() }
         } message: {
             Text(Words.redoMessage(editedBooks: editedBooks))

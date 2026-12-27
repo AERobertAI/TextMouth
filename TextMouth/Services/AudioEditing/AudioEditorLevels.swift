@@ -1,5 +1,6 @@
 import AVFoundation
 import os
+import TextMouthBase
 
 // MARK: - A Pause
 
@@ -158,7 +159,7 @@ struct AudioEditorLevels: Equatable, Sendable {
         do {
             reader = try AVAssetReader(asset: preview.composition)
         } catch {
-            throw AudioEditError.renderFailed(name(error))
+            throw AudioEditError.renderFailed(error.logSummary)
         }
         // One channel of 32-bit floats at the audio's own rate: the mix
         // output sums the channels, which is what a level needs.
@@ -186,12 +187,6 @@ struct AudioEditorLevels: Equatable, Sendable {
         } onCancel: {
             reading.cancel()
         }
-    }
-
-    /// `error` as its domain and code, as the editor names AVFoundation's
-    /// refusals.
-    private static func name(_ error: any Error) -> String {
-        "\((error as NSError).domain) \((error as NSError).code)"
     }
 
     /// One measurement's reading of its composition, on a thread of its
@@ -311,7 +306,7 @@ struct AudioEditorLevels: Equatable, Sendable {
 
     /// The error `reader` stopped with, or `otherwise` when it gives none.
     private static func failure(of reader: AVAssetReader, otherwise: String) -> AudioEditError {
-        .renderFailed(reader.error.map(name) ?? otherwise)
+        .renderFailed(reader.error?.logSummary ?? otherwise)
     }
 
     /// Sums the squares of samples a window at a time and turns each

@@ -1339,7 +1339,6 @@ enum AudioEditRenderer {
     /// code only: its description can name files by their full paths.
     static func failure(_ error: Error?) -> AudioEditError {
         guard let error else { return .renderFailed("no error was given") } // l10n: no (a technical reason for the debug log (AudioEditError.renderFailed); the listener hears its fixed sentence)
-        let failure = error as NSError
-        return .renderFailed("\(failure.domain) \(failure.code)")
+        return .renderFailed(error.logSummary)
     }
 }

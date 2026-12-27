@@ -383,7 +383,7 @@ extension TranscriptStore {
             // The old file can disappear just before the exchange. A
             // full disk or locked file needs its own explanation.
             if code == ENOENT { return nil }
-            throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
+            throw POSIXError(errno: code)
         }
         if confirmedStamp(of: previous.bytes, at: staged) != nil {
             disposable = previous.bytes

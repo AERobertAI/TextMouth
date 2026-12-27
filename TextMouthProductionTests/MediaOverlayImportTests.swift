@@ -358,6 +358,7 @@ final class MediaOverlayImportTests: XCTestCase {
         var fixture = narratedBook(Document("one", "<p id=\"a\">Words.</p>", pars: [Par("one.xhtml#a", 0, 1, audio: voice)]))
         fixture.audio = [voice: try Data(contentsOf: requireFile("audio/ogg-vorbis-tone.ogg"))]
         let epub = try fixture.write(in: self)
+        let stagedBefore = try stagedImportPackages()
         let cancellation = ImportCancellation()
 
         XCTAssertThrowsError(try ImportCancellation.$current.withValue(cancellation) {
@@ -368,6 +369,7 @@ final class MediaOverlayImportTests: XCTestCase {
             XCTAssertTrue(error is ImportCancelled, "\(error)")
         }
         XCTAssertEqual(namesOfFiles(in: folder), [])
+        XCTAssertEqual(try stagedImportPackages().subtracting(stagedBefore), [])
     }
 
     // MARK: The Original

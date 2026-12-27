@@ -700,10 +700,7 @@ package enum BrailleTableCatalog {
         in folder: URL, propertyList: URL, release: BrailleTablePack.ReleaseDirections? = BrailleTableUnpacker.app?.pack.releaseDirections,
         requiresIncludes: Bool = false
     ) -> MacTables? {
-        var isFolder: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: folder.path, isDirectory: &isFolder), isFolder.boolValue else {
-            return nil
-        }
+        guard folder.isFolder else { return nil }
         let version = liblouisVersion(inPropertyList: propertyList)
         let all = allTables(
             in: folder, source: .mac, release: releaseDirections(judgingMacVersion: version, of: release), requiresIncludes: requiresIncludes

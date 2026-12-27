@@ -57,11 +57,11 @@ enum UnsavedChangesPrompt {
     }
 
     /// What each of the prompt's buttons does. The names it quotes are the
-    /// buttons' own words (`retryTitle`, `quitAnywayTitle`, `cancelTitle`),
+    /// buttons' own words (`retryTitle`, `quitAnywayTitle`, `CommonWording.cancel`),
     /// so the sentence and the buttons agree in every language.
     static var choices: String {
         // Translators: Last line of the alert's message, saying what each button does. %1$@ is the name of the first button, which tries saving again, %2$@ the name of the second, which quits without saving, and %3$@ the name of the third, which keeps TextMouth open. Keep each name exactly as the buttons show it.
-        InterfaceText.line("unsavedChangesPrompt.choices", "\(retryTitle) tries again, \(quitAnywayTitle) quits without saving, \(cancelTitle) keeps TextMouth open.")
+        InterfaceText.line("unsavedChangesPrompt.choices", "\(retryTitle) tries again, \(quitAnywayTitle) quits without saving, \(CommonWording.cancel) keeps TextMouth open.")
     }
 
     /// The first button: tries to save again.
@@ -76,12 +76,6 @@ enum UnsavedChangesPrompt {
         InterfaceText.line("unsavedChangesPrompt.quitAnywayTitle", "Quit Anyway")
     }
 
-    /// The third button: keeps TextMouth open.
-    static var cancelTitle: String {
-        // Translators: Button that closes a sheet or answers a question without doing or changing anything.
-        InterfaceText.line("common.cancel", "Cancel")
-    }
-
 #if os(macOS)
     /// Shows the prompt as an app-modal alert, bringing TextMouth forward,
     /// and returns the choice. Retry is the default button, so Return
@@ -94,7 +88,7 @@ enum UnsavedChangesPrompt {
         alert.informativeText = message(for: unsaved)
         alert.addButton(withTitle: retryTitle)
         alert.addButton(withTitle: quitAnywayTitle)
-        alert.addEscapeButton(withTitle: cancelTitle)
+        alert.addEscapeButton(withTitle: CommonWording.cancel)
         NSApp.activate()
         switch alert.runModal() {
         case .alertFirstButtonReturn: return .retry

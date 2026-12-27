@@ -312,7 +312,7 @@ enum ArchiveExtractor {
             if failure == EEXIST {
                 throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: url.path])
             }
-            throw POSIXError(POSIXErrorCode(rawValue: failure) ?? .EIO, userInfo: [NSFilePathErrorKey: url.path])
+            throw POSIXError(errno: failure, userInfo: [NSFilePathErrorKey: url.path])
         }
         return FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
     }

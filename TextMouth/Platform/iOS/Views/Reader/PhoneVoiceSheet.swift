@@ -147,7 +147,7 @@ struct PhoneVoiceSheet: View {
             .navigationTitle(BookSettingsWording.heading(isAudioBook: shown.isAudioBook, isForThisBook: shown.owner == nil))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                PhoneSheetButton(title: PhoneAppWording.close) { dismiss() }
+                PhoneSheetButton(title: CommonWording.close) { dismiss() }
             }
             .onChange(of: settings.value) { _, latest in shown = latest }
             .sheet(item: $choosing, onDismiss: afterChoosing) { list in

@@ -165,7 +165,7 @@ Run `l10n.py` as `python3 -I -B Scripts/l10n/l10n.py COMMAND`; `--help` lists ea
 - `make l10n-status` counts each language's strings by state (`LANG_CODE=es` for one), and `make l10n-size` is the size report.
 - `l10n.py plural ID --lang en --one … --other …` writes an ID's plural forms.
 - `l10n.py prune` deletes the stale IDs that hold no translation and retires them; `prune --all` and `--dry-run` are in [Translating TextMouth](translation.md#syncing-pruning-and-the-test-classes).
-- `l10n.py reach` lists the test classes the branch's localization could break, for `build-train.py request --classes`, and the iPhone unit classes on a line of their own.
+- `l10n.py reach` lists the test classes the branch's localization could break for [the shared list](testing-github-list.md#an-agents-parts), with the iPhone unit classes on their own line.
 - `make lint-l10n` runs `scan.py lint` (below).
   `scan.py show FILE` lists a file's interface literals that are no call yet, and its notes that are missing or misplaced.
 - `todo` and `apply` are the translators' commands, and `wave.py` coordinates language waves and reviews; see [Translating TextMouth](translation.md).

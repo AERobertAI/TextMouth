@@ -185,7 +185,7 @@ final class PhoneTextRulesModelTests: XCTestCase {
         XCTAssertFalse(expression.offersWholeWord)
 
         XCTAssertEqual(
-            SubstitutionRuleEditorView.replacementHint,
+            SubstitutionsWording.replacementHint,
             "In a regular expression, a dollar sign and a group's number, as in $1 or $2, put back what that group matched."
         )
         XCTAssertEqual(SubstitutionsWording.editorTitle(isNew: true), "Add Substitution Rule")

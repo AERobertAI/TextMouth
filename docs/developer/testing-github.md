@@ -1,53 +1,49 @@
 # Tests on GitHub Actions
-<!-- id: tests-github-actions; keys: CI, hosted runner, xcode-27, workflow, remote train; src: .github/workflows/test-build.yml, .github/workflows/tests.yml, Scripts/agents/github_run.py -->
+<!-- id: tests-github-actions; keys: CI, hosted runner, xcode-27, workflow, shared list; src: .github/workflows/test-build.yml, .github/workflows/tests.yml, Scripts/agents/github_run.py -->
 
 Part of [TextMouth's documentation](../../README.md).
 
-The build train and the orchestrator's full suite can build and test on GitHub's macOS runners instead of this Mac, so the user's Mac is free for its own work.
-The repository is public (`github.com/AERobertAI/TextMouth`), the runners are free, and nothing runs there except for a push to the branch `TestBuild`.
-[Building the iOS app](building-ios.md) (Builds on GitHub Actions) has the design; this page is for reading a run and knowing what a run cannot tell you.
+Agents' tests and the merged suite run on GitHub's Macs through [a shared list of parts](testing-github-list.md).
+That page covers sending the list and reading each result.
+This page covers the common push queue, standalone runs and the limits of a runner.
 
 ## What runs where
-<!-- id: what-runs-where; keys: CI, concurrency group, cancel-in-progress, queue, serialize pushes, typecheck; src: Scripts/agents/github_run.py, Scripts/agents/run_suite.py, .github/workflows/test-build.yml, .github/workflows/tests.yml, Scripts/agents/build-train.py, Makefile -->
+<!-- id: what-runs-where; keys: CI, concurrency group, cancel-in-progress, queue, serialize pushes, typecheck; src: Scripts/agents/github_run.py, Scripts/agents/run_suite.py, .github/workflows/test-build.yml, .github/workflows/tests.yml, Scripts/agents/mac-list.py, Makefile -->
 
-- **On this Mac:** merging the requests, pushing, waiting, reading the result.
-  A remote train skips the heavy-work lock and iOS census because GitHub builds the iPhone app.
-  Trains, `run_suite.py --remote` and hand-sent runs queue for `TestBuild` in arrival order.
+- **On this Mac** the sender checks the tree, pushes to `TestBuild` and brings the results back.
+  Lists, `run_suite.py --remote` and other senders take turns in arrival order.
   All worktrees share the exclusive `flock` on `textmouth-testbuild-push.lock` in the git common folder.
   Senders take numbered tickets in `textmouth-testbuild-push.lock-line/` beside it and clear abandoned tickets.
   Only the first live sender tries the lock.
   `github_run.py` holds the lock while it waits for earlier runs to end (390-minute limit), pushes and waits for GitHub to list that commit's run (90-second limit, checked after each poll).
   Registration usually takes seconds, but if the lookup fails or times out, the lock is released and a push can cancel the unseen run.
-  Restart the train loop to load script changes, since a copy without tickets or locking can go first.
-  With `--soon 5`, a train is due 5 minutes after the first waiting request.
-- **On GitHub:** generating the project, building, and running the tests, in up to four jobs at once ("shards"), and, beside them, building the iPhone app and its two test bundles for the iOS Simulator and running them there:
-  - the unit tests (`TextMouthiOSTests`) and
-  - the interface tests (`TextMouthiOSUITests`, pressing Play and typing).
-
-  Each bundle has an `xcodebuild` run of its own.
-- **Still on this Mac:** type-checks (`make typecheck-mac`, `make typecheck-ios`), lints, `make check`, anything needing this Mac's voices, accessibility session, or signing identity, and tests the runner leaves out (below).
+  A sender watching a run keeps its place through any re-run of lost jobs, then lets the next push go before downloading.
+- **On GitHub** the jobs generate projects, build and test.
+  Only GitHub runs the iPhone simulator.
+- **Local checks** include the quick compile, lints and the orchestrator's `make check`.
 
 ## How a run goes
 <!-- id: how-run-goes; keys: CI, matrix, workflow_call, build-for-testing, simulator, artifact, xcresult, xcodegen; src: Scripts/agents/run_suite.py, .github/workflows/tests.yml, .github/workflows/test-build.yml, .github/workflows/check.yml, Scripts/agents/class-times.json, Scripts/agents/plan_shards.py, Scripts/agents/run-on-runner.py, Scripts/agents/alert_sounds.py, Scripts/agents/test_command.py, Scripts/test/run-area.py -->
 
-1. **The request.**
-   A train or a suite pushes a commit of the tree to test plus `.github/test-request.json`: `areas`, `classes`, `full`, and `shards`.
-   The Mac chooses `shards` from the classes' times on the runner (`Scripts/agents/class-times.json`, one shard per 10 minutes of tests, 1 to 4); the full suite asks for 4.
+[Shared lists](testing-github-list.md#how-the-jobs-share-a-list) use the `list` job instead of the separate jobs below.
+
+1. **The standalone request.**
+   The sender adds `.github/test-request.json` to the tree under test.
+   A standalone suite asks for four Mac shards, with the classes divided by their measured times (`Scripts/agents/class-times.json`).
 2. **Plan** (Linux, seconds).
-   A request sent by hand with a [list of parts](testing-github-list.md) starts the job `list` in place of all that follow.
-   Otherwise `Scripts/agents/plan_shards.py` reads the request and says how many test jobs to start, and whether the iPhone build is wanted (`"ios": false` leaves it out) and whether the build starts from nothing (`"cold": true`).
+   `Scripts/agents/plan_shards.py` reads the request and decides how many test jobs to start, whether to build the iPhone app (`"ios": false` leaves it out) and whether to build from nothing (`"cold": true`).
    The job's summary and its log say in one sentence how many of the iPhone's classes the request runs ("4 of the iPhone's 419 test classes").
    The jobs are in `.github/workflows/tests.yml`, which `test-build.yml` (a push to `TestBuild`) and `check.yml` (the gate on main) both call.
 3. **Test** (macOS, one job per shard).
    - Each job restores the last run's build products from the cache,
    - restarts the audio service,
    - generates the project, and
-   - runs its share of the classes through `Scripts/agents/run-on-runner.py`, which takes the same test command the train and `run_suite.py` use from `Scripts/agents/test_command.py` and adds a 2-minute limit for any one test and the tests left out.
+   - runs its share of the classes through `Scripts/agents/run-on-runner.py`, which uses `Scripts/agents/test_command.py`, sets a 2-minute limit per test and applies the skip list.
 
    The host-free tests run beside the hosted ones (`Scripts/agents/bundles_beside.py`), and the two kinds are dealt to the jobs apart, each evenly.
    In a job with both kinds, a class that was asked for and never ran fails the job, unless a test of it is left out by name.
    Each uploads its log and summary as `shard-results-N`.
-   When the request has `"no_warnings": true`, as the merge gate's full suite (`run_suite.py --remote`) and `check.yml` send, a shard whose build shows a Swift warning fails by `make check`'s rule, though every test passed.
+   When the request has `"no_warnings": true`, as the standalone full suite (`run_suite.py --remote`) and `check.yml` send, a shard whose build shows a Swift warning fails by `make check`'s rule, though every test passed.
    At the end of a Mac job, `alert_sounds.py` checks `systemsoundserverd`'s log for the test host and fails the run naming the test if it beeped (`"alert_sound_probe": true` plays one beep on purpose to test it, TL105).
 4. **Size** (macOS, beside the shards), when the request asks for `ios_size`, `mac_size`, or both: it measures each app asked for as it ships (see [the iPhone app's size](building-ios.md#the-iphone-apps-size) and [the Mac app's size](building-release.md#the-mac-apps-size-on-github)).
    A measurement that fails is one `Size: not measured:` line, never a failed job.
@@ -101,10 +97,10 @@ The repository is public (`github.com/AERobertAI/TextMouth`), the runners are fr
      Each bundle's count is checked on its own, from the sources (`ios_ui_tests.counts_by_bundle`, which reads each folder's Swift files and subfolders as `project.yml` compiles them).
      The methods inside `#if DEBUG` count, and so do tests written with attributes (`@MainActor func testA()`) or in an extension of a test class.
      A Python test fails if any `func test` in either folder is left uncounted, which is how a test class that inherits another test class, not `XCTestCase` or `TextMouthUITestCase` itself, would show up, since the counter recognizes only those two parents.
-     The run's page (`summary.md`), a train's result, and `run_suite.py --remote` show `iOS UI tests: ...`, the Executed line with each bundle's count, each failed test, and each that passed on [a second try](testing-iphone-jobs.md#springboards-crash-and-the-second-try).
+     The run's page (`summary.md`) and `run_suite.py --remote` show `iOS UI tests: ...`, the Executed line with each bundle's count, each failed test, and each that passed on [a second try](testing-iphone-jobs.md#springboards-crash-and-the-second-try).
 
 ### Collecting and reading the results
-<!-- id: run-collect-results; keys: merge_shards, test-build-results, run-summary, artifact, summary.md, Run on GitHub; src: Scripts/agents/merge_shards.py, Scripts/agents/run_suite.py, Scripts/agents/github_run.py, Scripts/agents/build-train.py -->
+<!-- id: run-collect-results; keys: merge_shards, test-build-results, run-summary, artifact, summary.md, Run on GitHub; src: Scripts/agents/merge_shards.py, Scripts/agents/run_suite.py, Scripts/agents/github_run.py, Scripts/agents/mac-list.py -->
 
 6. **Collect** (Linux, seconds).
    `Scripts/agents/merge_shards.py` joins the shards (and the iPhone and size jobs' files) into one `test-build-results` artifact:
@@ -121,28 +117,23 @@ The repository is public (`github.com/AERobertAI/TextMouth`), the runners are fr
 
    The run fails if any shard failed or reported nothing.
    The iPhone build never decides that: it is shown beside the verdict.
-7. **The Mac** finds the run by its commit's SHA, waits for it (up to 300 minutes), downloads that artifact into the train's folder, and reports from it as for a local train.
-   A lost connection is a missed poll, and the next train collects a run this one could not ([how](testing-tools.md#a-remote-train-and-a-lost-connection)).
-   The result file of each agent carries
-   - a line "Run on GitHub" with the run's link,
-   - a line "iOS build of the merged tree on GitHub" with the iPhone build's verdict,
-   - the iOS errors in the files its branch changes (as a Mac train's census listed them), and,
-   - when the run was asked for the iPhone tests, a line "iPhone tests on GitHub" with their verdict, Executed line and the count of each bundle, and the failures in the iPhone test classes (unit or interface) the agent asked for.
-
-   `run_suite.py --remote` prints the same verdicts, the files the errors are in with how many errors each holds, and each failed iPhone test, unit or interface, with its bundle.
+7. **On the Mac** `run_suite.py --remote` waits for that commit's run and downloads the joined artifact.
+   It judges the Mac tests by the log, lists Swift warnings and reports iPhone errors by file, test failures by bundle and retries.
 
 ## Reading a run
-<!-- id: reading-run; keys: troubleshooting, failed run, cancelled run, artifact, retry, gh CLI; src: Scripts/agents/run_suite.py, Scripts/agents/build-train.py, .github/workflows/tests.yml -->
+<!-- id: reading-run; keys: troubleshooting, failed run, cancelled run, artifact, retry, gh CLI; src: Scripts/agents/run_suite.py, Scripts/agents/mac-list.py, .github/workflows/tests.yml -->
 
-- **From the Mac:** `build/orchestrator/train/trains/<id>/` holds `run.log`, `run-summary.txt`, `summary.md`, and `remote.json` (link and minutes); retries without a broken branch keep each download in `remote-1`, `remote-2`.
-  `run_suite.py --remote` writes the log to the LOG it was given.
+- **For a list**, use the [logs and recording of each part](testing-github-list.md#the-logs-and-the-recording).
+- **For a standalone suite**, `run_suite.py --remote` writes the log to LOG and keeps each download in a new directory beside it, `LOG.remote-1`, `LOG.remote-2` and so on.
 - **By hand:** `gh run list -R AERobertAI/TextMouth --branch TestBuild`, then `gh run view <id>` for the jobs and `gh run download <id> -n test-build-results -D <new empty folder>` for the files.
   A shard's own files are the artifacts `shard-results-1` to `-4`, kept for two days; the joined one is kept five.
   The run's page also shows `summary.md`.
 - **Counts:** a run's tests are counted from the log's own `Test Case` lines.
   xcodebuild's closing `Executed` line counts only the test host's last launch, so restarts understate it (a shard that restarted 14 times said 967 tests for 2,882 results).
-- **Of three kinds of failure**, only a test failure returns a result with files and a FAILED verdict.
-  If the push fails or the run is cancelled, times out or never starts, the train trusts no results and requeues all requests except those left out for compile errors.
+- **A standalone suite** returns 1 for a test failure.
+  A failed push or a run that left no usable verdict returns 4.
+  If the suite cannot write `LOG`, it returns 4 and names the downloaded log.
+  An overlapping push can cancel a run, in which case the sender names the possible cause if it can.
 
 ## What differs from this Mac
 <!-- id: what-differs-from-this-mac; keys: coreaudiod, virtual machine, spindump, thread pool starvation, skip list, test timeout, no_skips; src: TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Services/VoiceCatalog.swift, TextMouthProductionTests/EpisodeDownloadContinuationTests.swift, TextMouthProductionTests/PreRenderedSpeechInvalidationTests.swift, TextMouthProductionTests/EndBehaviorMatrixTests.swift, TextMouth/Parsers/ParserUtilities.swift, TextMouthProductionTests/VoiceCatalogTests.swift, TextMouthProductionTests/ReadingListReaderTests.swift, TextMouthProductionTests/ImportProgressTests.swift, TextMouthProductionTests/RetainedPackageImportTests.swift, TextMouthProductionTests/PodcastChaptersHeadingsTests.swift, TextMouthProductionTests/PublishedFileProgressTests.swift, TextMouthProductionTests/ReaderAudioFailureTests.swift, Scripts/agents/run-on-runner.py, Scripts/agents/runner_settings.py, Scripts/agents/runner_diagnose.py, Scripts/agents/runner_audio_probe.py, Scripts/agents/runner_ax_probe.py, Scripts/agents/runner_goldens.py, .github/workflows/tests.yml -->
@@ -170,14 +161,14 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
   `ReadingListReaderTests`, `EpisodeDownloadContinuationTests`, `PreRenderedSpeechInvalidationTests`, `EndBehaviorMatrixTests`, `ImportProgressTests` and `RetainedPackageImportTests` all pass with no skips.
 - **Keyboard navigation** is off on a runner, so the tests that press Tab through a hosted window skipped.
   On runners only, `Scripts/agents/runner_settings.py` turns it on with `defaults write NSGlobalDomain AppleKeyboardUIMode -int 2`, so 3 of the 4 skipped `BookmarkKeyboardAccessTests` run.
-- **Probes** are request keys sent by hand with `github_run.py`; no train or suite sets them, and nothing they print is a verdict.
+- **Probes** are request keys sent by hand with `github_run.py`; ordinary suites leave them unset, and nothing they print is a verdict.
   `diagnose` times the machine, package resolution, a build with no change, and a leaf and a hub edit, and names the files recompiled (`runner_diagnose.py`).
   `audio_probe` asks whether audio decodes (`runner_audio_probe.py`), `ax_probe` whether a process can be an accessibility client (`runner_ax_probe.py`), and `parallel_workers` (2 or 3) runs the tests in clones of the test host.
   `voiceover_probe` asks whether VoiceOver starts, moves, and speaks in a test ([VoiceOver tests on GitHub](testing-voiceover.md)).
   `flac_block_size_probe` lets `FLACEncoderTests` open files that end the test host if the app's guard against them fails (B331).
   `update_goldens` (with `no_skips`, as one shard) records `DocumentGoldenTests`' goldens on the runner and prints them into `run.log`, from which `runner_goldens.py extract` takes them ([Recording new goldens](testing-goldens.md)).
   It records, answers no question, and writes only into the runner's checkout.
-  Parallel hosts ran 22 classes (553 tests) in 224 s against about 406 s in one, but their log is in Swift's "Test case 'X.y()' passed on 'My Mac (pid)'" form, which the readers of the train, the merge, and `run-area.py` do not count ("Executed 0 tests"), so they are not used.
+  Parallel hosts ran 22 classes (553 tests) in 224 s against about 406 s in one, but their log is in Swift's "Test case 'X.y()' passed on 'My Mac (pid)'" form, which the log readers in the runner, the merge and `run-area.py` do not count ("Executed 0 tests"), so they are not used.
 - **The 2-minute limit.**
   With `-test-timeouts-enabled`, xcodebuild rounds the allowance up to a whole minute, so the runner sets 120 seconds.
   A timeout fails the test and restarts the host so testing can continue.
@@ -186,7 +177,7 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
   The slowest test on this Mac takes 21 seconds.
 
 ### Tests left out
-<!-- id: tests-left-out; keys: runner-skips.conf, skip list, no_skips, Not run on GitHub, virtual machine; src: Scripts/agents/runner-skips.conf, Scripts/agents/runner_skips.py, Scripts/agents/run-on-runner.py, Scripts/agents/tests/test_run_on_runner.py, Scripts/agents/github_run.py, Scripts/agents/build-train.py, Scripts/test/run-area.py -->
+<!-- id: tests-left-out; keys: runner-skips.conf, skip list, no_skips, Not run on GitHub, virtual machine; src: Scripts/agents/runner-skips.conf, Scripts/agents/runner_skips.py, Scripts/agents/run-on-runner.py, Scripts/agents/tests/test_run_on_runner.py, Scripts/agents/github_run.py, Scripts/agents/mac-list.py, Scripts/test/run-area.py -->
 
 - **Tests left out.**
   `Scripts/agents/runner-skips.conf` lists what the runner does not run: 25 entries, each a test or, for one, a class.
@@ -203,13 +194,12 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
     A page's web process answers a client only if it holds the Accessibility permission, which the runner's test host lacks: train 1207-1453 saw 7 elements and no web area (the cause is read from WebKit's sources, not measured).
     They skip on this Mac too unless its test host holds the permission, so no machine tests the tree until FU42 does it in a Mac UI test through `XCUIElement` (see [Tests of the formatted Book content](testing-formatted-text.md)).
   - `IntegrationPersistenceTests`, `MenuKeyShortcutTests`, and `LibraryLaunchFilesTests` (1 each): the flaky ones below.
-  A request that says `"no_skips": true` (sent by hand with `github_run.py`; no train or suite sets it) runs with none of the skips, as a probe of which entries are still needed.
+  A request that says `"no_skips": true` (sent by hand with `github_run.py`; ordinary suites leave it unset) runs with none of the skips, as a probe of which entries are still needed.
   The file is read strictly: a line that does not parse stops the job, and `test_run_on_runner.py` checks that each entry names a test class, and a test of that class where it names one, that its reason says the Mac still runs it, and that version control keeps the file.
   A run's `summary.md` says how many entries it left out.
-- **What an agent is told about them.**
-  A remote result has a line "Not run on GitHub, no verdict: X (reason)" for each class or test the agent asked for (its classes, and the classes of its areas) that the merged tree's skips file leaves out, so a PASSED verdict is never read as covering them.
-  A request of only skipped classes pushes nothing and has no verdict.
-  To run them on this Mac the orchestrator uses a local `python3 -I Scripts/agents/build-train.py run` (without `--remote`), which takes the heavy-work lock and builds here; `run-area.py` on its own does not take the lock.
+- **Check the skip list** against the classes you requested.
+  Report skipped tests as unverified, even when the part passed.
+  A part in which all tests were skipped fails.
 - **Accessibility tests run.**
   Every hosted test reads the window through the accessibility server, as VoiceOver does, so none skips for want of a client; only those that open a pop-up's menu run solely on the runner (see [Tests that skip](testing.md#tests-that-skip-in-an-ordinary-run)).
 - A test must not pin a limit that depends on a machine's speed: a search time tuned on the runner, and AppKit's type-select wait (under 1.0 s on this Mac, 1.2 to 1.3 s on the runner), each failed on the other machine.
@@ -246,7 +236,7 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
 ## Flaky or unexplained on the runner
 <!-- id: flaky-unexplained-runner; keys: intermittent, flake, not retried, 503, rate limit, egress, network error; status: incomplete; issues: Q74; src: TextMouthProductionTests/IntegrationPersistenceTests.swift, TextMouthProductionTests/MenuKeyShortcutTests.swift, TextMouthProductionTests/LibraryLaunchFilesTests.swift, TextMouthProductionTests/RecordingSaveTests.swift, TextMouthProductionTests/IntegrationWindowRoutingTests.swift, TextMouthProductionTests/ContinueToNextBookTests.swift, TextMouthProductionTests/PreferenceStoreTests.swift, TextMouthProductionTests/MigrationStagingLeftoversTests.swift, TextMouthProductionTests/ReaderLifecycleAuditTests.swift, TextMouthProductionTests/NowPlayingOwnershipTests.swift, TextMouthProductionTests/HostedTestIsolationTests.swift, Scripts/agents/runner-skips.conf, Scripts/agents/github_run.py, Scripts/agents/merge_shards.py, Scripts/agents/test_tries.py, Scripts/agents/app_log_lines.py, Scripts/agents/run-ios-ui-tests.py -->
 
-Mac suites and trains give a failing test up to three tries (`RETRY_ARGUMENTS` in `Scripts/agents/test_command.py`).
+Mac test runs give a failing test up to three tries (`RETRY_ARGUMENTS` in `Scripts/agents/test_command.py`).
 The last result counts, and `RETRIED` names tests that failed first, under "Passed on a later try" or "Skipped on a later try".
 Whatever judges a log first rejoins the lines that app logs or a runtime checker's backtrace split (`app_log_lines.py`).
 `test_tries.py` uses the iteration number on each start to count earlier tries without results as failures.

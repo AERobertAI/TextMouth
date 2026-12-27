@@ -822,6 +822,34 @@ final class WindowSleepTimerTests: XCTestCase {
         withExtendedLifetime((keyHost, otherHost)) {}
     }
 
+    /// The reader can attach after SwiftUI subscribes. A sheet can toggle
+    /// the timer, but only the reader itself can open Book Info, never close it.
+    func testPanelCommandsReadTheHostAtDeliveryAndKeepBookInfoOpen() throws {
+        let reader = openReader(for: try makeBook(.text, titled: "Panel commands"), in: makeWindow())
+        let host = makeShortcutWindow(.reader)
+        let sheet = makeShortcutSheet(on: host)
+        let box = PanelBox()
+        let center = NotificationCenter.default
+        withHostedView(PanelCommandsProbe(reader: reader, box: box), until: { _ in true }) { _ in
+            // Wait for the real receivers before changing the weak host without a redraw.
+            reader.hostWindow = host
+            XCTAssertTrue(waitUntil(timeout: 5) {
+                center.post(name: .showSleepTimer, object: nil, userInfo: ["sourceWindow": sheet])
+                return box.panels.sleepTimer
+            })
+            reader.hostWindow = nil
+            center.post(name: .showBookInfo, object: nil, userInfo: ["sourceWindow": host])
+            XCTAssertFalse(box.panels.bookInfo)
+            reader.hostWindow = host
+            center.post(name: .showBookInfo, object: nil, userInfo: ["sourceWindow": sheet])
+            XCTAssertFalse(box.panels.bookInfo)
+            center.post(name: .showBookInfo, object: nil, userInfo: ["sourceWindow": host])
+            XCTAssertTrue(box.panels.bookInfo)
+            center.post(name: .showBookInfo, object: nil, userInfo: ["sourceWindow": host])
+            XCTAssertTrue(box.panels.bookInfo, "A second command must not discard unsaved edits")
+        }
+    }
+
     /// What a reader's panels are, kept where a test can read them.
     private final class PanelBox {
         var panels = ReaderPanels()

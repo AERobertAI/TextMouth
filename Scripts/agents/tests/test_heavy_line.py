@@ -186,12 +186,12 @@ class NeedsFirst(LineCase):
         self.settings(commands={"needy.py": {"lock": True}})
         lock = self.orchestrator / "heavy-lock"
         lock.mkdir()
-        (lock / "owner.json").write_text(json.dumps({"name": "a train", "pid": os.getpid()}))
+        (lock / "owner.json").write_text(json.dumps({"name": "a build", "pid": os.getpid()}))
         with open(lock / "owner.lock", "a") as handle:
             fcntl.flock(handle, fcntl.LOCK_EX)
             script = self.script("needy.py")
             self.held("first", script=script)
-            self.says("for the heavy-work lock, held by a train")
+            self.says("for the heavy-work lock, held by a build")
             self.held("plain")
             self.wait_for("the plain job to start", lambda: self.started("plain"))
             self.end("plain")

@@ -249,7 +249,7 @@ final class RecordingWindowController: NSObject, NSWindowDelegate {
         alert.informativeText = question.explanation
         alert.addButton(withTitle: question.saveButton)
         alert.addButton(withTitle: RecordingWording.discardButton)
-        alert.addEscapeButton(withTitle: RecordingWording.cancelButton)
+        alert.addEscapeButton(withTitle: CommonWording.cancel)
         alert.beginSheetModal(for: window) { response in
             Task { @MainActor in answered(CloseAnswer(response)) }
         }

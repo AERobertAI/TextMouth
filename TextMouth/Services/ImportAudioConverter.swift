@@ -1212,8 +1212,7 @@ enum ImportAudioConverter {
             // import was cancelled: that, not a lost chapter list, is what
             // the caller hears.
             if error is CancellationError || Task.isCancelled { throw CancellationError() }
-            let failure = error as NSError
-            DiagnosticLog.event(.storage, "\(chaptersNotKeptLogTag): \(sourceName): \(failure.domain) \(failure.code)")
+            DiagnosticLog.event(.storage, "\(chaptersNotKeptLogTag): \(sourceName): \(error.logSummary)")
         }
     }
 
@@ -1257,13 +1256,6 @@ enum ImportAudioConverter {
         }
     }
 
-    /// The exclusive rename that takes a final name: `from` becomes `to`
-    /// only if nothing has the name `to` (`RENAME_EXCL`). Returns 0, or -1
-    /// with `errno` set. This is `givingFinalName`'s default `exclusiveRename`.
-    static func renameWithoutReplacing(_ from: String, _ to: String) -> Int32 {
-        renamex_np(from, to, UInt32(RENAME_EXCL))
-    }
-
     /// The name of the `number`th candidate for a final name: `stem` with
     /// .m4a, or another `pathExtension`, for the first, "<stem> 2.m4a" and so
     /// on after. Should the name pass `maximumNameLength` UTF-16 units, whole
@@ -1294,7 +1286,7 @@ enum ImportAudioConverter {
     /// - Throws: `Failure.cannotName` when the rename fails otherwise.
     static func givingFinalName(
         _ conversion: Conversion,
-        exclusiveRename: (_ from: String, _ to: String) -> Int32 = renameWithoutReplacing
+        exclusiveRename: (_ from: String, _ to: String) -> Int32 = SavedFile.renameWithoutReplacing
     ) throws -> Conversion {
         let folder = conversion.source.deletingLastPathComponent()
         let stem = conversion.source.deletingPathExtension().lastPathComponent

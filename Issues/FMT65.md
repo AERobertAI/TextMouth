@@ -1,0 +1,31 @@
+---
+id: FMT65
+title: Word documents from before Word 6, which are plain files (.doc)
+kind: format
+status: open
+priority: P3
+platform: both
+assignee:
+created: 2026-12-26
+updated: 2026-12-26
+found-by: orchestrator
+branch:
+merged:
+reason:
+related:
+docs:
+labels:
+---
+
+## Description
+
+Word 1 and 2 for Windows, Word 4 to 5.1 for the Mac and Word for DOS saved plain files, not compound ones. Both apps refuse them: "This file could not be read as a Word 97-2003 document. It may be damaged, or another kind of file."
+
+Two steps, the first useful by itself:
+
+1. The refusal says what the file is and what a person can do, such as opening it in LibreOffice and saving it as .docx. The first bytes tell the versions apart (antiword's `wordlib.c`): `31 BE 00 00 00 AB` for DOS, `9B A5 21 00` for Word 1 and `DB A5 2D 00` for Word 2 for Windows, `FE 37 00 1C` and `FE 37 00 23` for Word 4 and 5 for the Mac.
+2. Read their text and paragraphs with a reader of TextMouth's own, on both apps, if a sound description of the format is found. Copy no code.
+
+Files of this kind are more than 30 years old and rare. Nobody has asked for them yet.
+
+## Comments

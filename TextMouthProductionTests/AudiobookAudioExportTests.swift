@@ -368,8 +368,7 @@ final class AudiobookAudioExportTests: XCTestCase {
         // The same file, with the same length and date: only the time of its
         // last change, which no program can set back, tells of the edit.
         let editedIdentity = try XCTUnwrap(BookExportService.ItemIdentity(ofItemAt: file))
-        XCTAssertEqual(editedIdentity.device, identity.device)
-        XCTAssertEqual(editedIdentity.fileNumber, identity.fileNumber)
+        XCTAssertEqual(editedIdentity.file, identity.file, "The device and inode must both stay the same")
         XCTAssertEqual(FileStamp(of: file), stamp)
         XCTAssertNotEqual(editedIdentity, identity)
         let edited = try Data(contentsOf: file)

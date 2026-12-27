@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
 """mac_size.py: builds the Mac app as it ships and measures it, in the size job of a run on GitHub (TL44's Mac half).
 
-The workflow's `size` job (.github/workflows/tests.yml) runs this when the request says "mac_size": true, which
-`build-train.py request --mac-size` sets. The build is the Makefile's own (build_command): `make release`, which is
+The workflow's `size` job (.github/workflows/tests.yml) runs this when the request says "mac_size": true.
+The build is the Makefile's own (build_command): `make release`, which is
 Release with every size setting (SIZE_PROFILE=full, Scripts/size_settings.py), with SIGN_APP=: (no signing but Xcode's
 own ad hoc signature, as `make check` builds the app it measures on the gate) and EXTRA_SETTINGS=LD_GENERATE_MAP_FILE=YES
 (the linker's map of each executable). It then measures build/TextMouth.app with Scripts/ios/app-size.py (measure_app and
 summary_lines, labeled "Mac app": the analysis is app-size.py's alone, never repeated here) and writes into the output
 folder:
 
-  mac-size-summary.txt  the lines a train reads: "Size: Mac app: ..." (the headline), then "Size detail: ..." lines (the
+  mac-size-summary.txt  the summary lines: "Size: Mac app: ..." (the headline), then "Size detail: ..." lines (the
                         executable's architectures, the biggest files, the executable by library, the minutes), or one
                         "Size: not measured: ..." line that says why
   mac-size.log          the build's errors, then its last lines, which the join passes on beside the summary
   mac-build.log         make's whole output, kept on the runner only
   mac-files/            the build's own files, which the size job uploads as the artifact "size-files" (kept three
-                        days, never downloaded by the trains): the executable, its link map, and xcodebuild's whole log
+                        days, downloaded separately): the executable, its link map, and xcodebuild's whole log
                         (FILES_FOLDER, run-ios-build.py's keep_files), so that a size can be taken apart on a Mac
 
 A build that fails, or that outlives --limit-minutes, gives the one "not measured" line, and the script still exits 0:
@@ -65,7 +65,7 @@ XCODEBUILD_LOG = Path("build") / "xcodebuild-Release.log"
 # architectures_line checks that in every measurement, since a universal build's other slice is in no link map.
 LINK_MAP = (DERIVED_DATA / "Build" / "Intermediates.noindex" / f"{APP_NAME}.build" / "Release" / f"{APP_NAME}.build"
             / f"{APP_NAME}-LinkMap-normal-arm64.txt")
-# The files this writes into the output folder (see the module's docstring); the join and the trains use the same names.
+# The files this writes into the output folder (see the module's docstring); the join uses the same names.
 SUMMARY_FILE = "mac-size-summary.txt"
 LOG_FILE = "mac-size.log"
 BUILD_LOG_FILE = "mac-build.log"
@@ -257,7 +257,7 @@ def write_summary(folder, lines):
 def join(size_dir, out_dir):
     """Passes the size job's Mac lines on into the joined result in `out_dir`: its mac-size-summary.txt's size lines, and
     its mac-size.log beside them. A job that uploaded no summary (it failed before the Mac app's build, or was cancelled)
-    gives one "Size: not measured" line saying so, as the trains read a failed measurement. The join runs this only for a
+    gives one "Size: not measured" line saying so. The join runs this only for a
     request that asked for the Mac app's size. Returns the lines written."""
     size_dir, out_dir = Path(size_dir), Path(out_dir)
     found = merge_ios_shards.read_lines(size_dir / SUMMARY_FILE)
@@ -289,7 +289,7 @@ def main(argv):
         print(f"mac_size: cannot make {out}: {error}", file=sys.stderr)
         return 2
     # Written first, and replaced at the end: a step that its own time limit stops (or a script that fails) leaves this line,
-    # which the upload after it still sends, so the train says why there is no size.
+    # which the upload after it still sends, so the summary says why there is no size.
     write_summary(out, [merge_ios_shards.size_not_measured(UNFINISHED)])
     lines = measured_lines(out, args.limit_minutes)
     write_summary(out, lines)

@@ -45,16 +45,6 @@ enum LibraryViewEditorWording {
         // Translators: Text of the Library view editor sheet, which makes and changes a view of the Library window, and of the descriptions of a view's filter. Its hint for Folders and the Reading List, when it is dimmed.
         InterfaceText.line("libraryViewEditor.editDisabledHint", "Folders and the Reading List list what they always have. You can move them, and hide the Reading List.")
     }
-    /// The button that closes the sheet, changing nothing.
-    static var cancel: String {
-        // Translators: Text of the Library view editor sheet, which makes and changes a view of the Library window, and of the descriptions of a view's filter. The button that closes the sheet, changing nothing.
-        InterfaceText.line("common.cancel", "Cancel")
-    }
-    /// The button that saves the view.
-    static var save: String {
-        // Translators: Text of the Library view editor sheet, which makes and changes a view of the Library window, and of the descriptions of a view's filter. The button that saves the view.
-        InterfaceText.line("common.save", "Save")
-    }
 
     // MARK: - Name and Kinds
 

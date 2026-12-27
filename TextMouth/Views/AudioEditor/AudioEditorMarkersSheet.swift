@@ -25,9 +25,7 @@ struct AudioEditorMarkersSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(AudioEditorWording.markersTitle)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(AudioEditorWording.markersTitle).sectionHeading()
             List {
                 Section(AudioEditorWording.markersHeading) {
                     if model.markers.isEmpty {
@@ -56,7 +54,7 @@ struct AudioEditorMarkersSheet: View {
             .frame(minHeight: 300)
             HStack {
                 Spacer()
-                Button(AudioEditorWording.closeButton) { model.sheet = nil }
+                Button(CommonWording.close) { model.sheet = nil }
                     .keyboardShortcut(Self.closeShortcut(whileRenaming: isRenaming))
                     .modifier(InitialVoiceOverFocusModifier(
                         isTarget: model.markers.isEmpty && model.chapters.isEmpty && model.pauses.isEmpty
@@ -113,8 +111,8 @@ struct AudioEditorMarkersSheet: View {
         } else {
             row(label, subject: subject, commands: [
                 RowCommand(AudioEditorWording.goToButton) { model.goToMarker(marker.id) },
-                RowCommand(AudioEditorWording.renameButton) { startRenaming(marker) },
-                RowCommand(AudioEditorWording.deleteButton, isDestructive: true) { model.deleteMarker(marker.id) },
+                RowCommand(CommonWording.rename) { startRenaming(marker) },
+                RowCommand(CommonWording.delete, isDestructive: true) { model.deleteMarker(marker.id) },
             ])
         }
     }
@@ -152,7 +150,7 @@ struct AudioEditorMarkersSheet: View {
         } else {
             row(label, subject: subject, commands: [
                 RowCommand(AudioEditorWording.goToButton) { model.goToChapter(index) },
-                RowCommand(AudioEditorWording.renameButton) { startRenamingChapter(at: start, title: title) },
+                RowCommand(CommonWording.rename) { startRenamingChapter(at: start, title: title) },
                 RowCommand(AudioEditorWording.removeButton, isDestructive: true) { removeChapter(at: start, title: title) },
             ])
         }
@@ -290,7 +288,7 @@ struct AudioEditorRenameRow: View {
                 .accessibilityLabel(AudioEditorWording.rowButton(label, subject))
             Button(AudioEditorWording.saveNameButton, action: save)
                 .keyboardShortcut(.defaultAction)
-            Button(AudioEditorWording.cancelButton, action: cancel)
+            Button(CommonWording.cancel, action: cancel)
                 #if os(iOS)
                 .keyboardShortcut(.phoneCancelButton)
                 #else

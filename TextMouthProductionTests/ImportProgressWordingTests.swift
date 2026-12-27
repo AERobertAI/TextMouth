@@ -222,6 +222,11 @@ final class ImportProgressWordingTests: XCTestCase {
             ImportProgressWording.spokenStatus(["Extracting “Library Export.zip”: 37 of 120 items..."]),
             "Importing Books: Extracting “Library Export.zip”: 37 of 120 items..."
         )
+        // A translated line or title can end with a different stop. Never read a second one.
+        XCTAssertEqual(
+            ImportProgressWording.spokenStatus(["Ready!", "Retry?", "Reading…", "完了。", "何？", "好！"]),
+            "Importing Books: Ready! Retry? Reading… 完了。 何？ 好！"
+        )
         XCTAssertEqual(ImportProgressWording.spokenStatus(["", ""]), "Importing Books")
         XCTAssertEqual(ImportProgressWording.spokenStatus([]), "Importing Books")
     }

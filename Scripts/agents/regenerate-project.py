@@ -18,8 +18,7 @@ destination and the names of the files it copies.
   destination with another phase's files, which is what an earlier version of
   this script did on November 4, 2026: it put back the hunks it took for a
   mere reordering one by one, and readers/mobi's project stopped copying
-  liblouis's braille tables into the app. Only a fresh generation showed it,
-  since the build train generates every project afresh.
+  liblouis's braille tables into the app. Only a fresh generation showed it.
 
 Before writing anything, the script checks that the project it leaves copies
 the same files to the same places as xcodegen's own, and keeps xcodegen's
@@ -32,7 +31,7 @@ xcodegen's whole project is kept, and the script says so.
 copy-phase noise either.
 
 It works on the checkout it is in, wherever it is run from, or on the one
-named, as the build train does with its own worktree:
+named on the command line:
     python3 -I -B Scripts/agents/regenerate-project.py [CHECKOUT]
 """
 import re

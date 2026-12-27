@@ -225,10 +225,27 @@ class ListSenderTests(remote_case.RemoteTestCase):
         self.assertEqual((outcome["missing"], len(outcome["runs"])), ([], 2))
         self.assertEqual(self.reruns(), [], "GitHub's own re-run would ask for whole jobs")
 
-    def test_a_part_that_failed_is_done_and_not_repeated(self):
-        self.github(("failure", [job(1)], {**part("a", "FAILED"), **part("b"), **part("c")}))
-        outcome = self.send()
-        self.assertEqual((outcome["done"]["a"]["verdict"], len(self.asked)), ("FAILED", 1))
+    def test_a_break_and_its_fix_share_one_push_and_the_failed_part_is_not_repeated(self):
+        """TL82: keep both verdicts for the same class, alongside another sender's part."""
+        # Make siblings so pushing either version alone cannot bring the other along as an ancestor.
+        common = self.commit("AppTests/OneTests.swift", "final class OneTests: XCTestCase {}")
+        broken = self.commit("App/Value.swift", "let value = 0")
+        self.git("checkout", "-q", "--detach", common)
+        fixed = self.commit("App/Value.swift", "let value = 1")
+        self.deals("OneTests")
+        versions = [("broken", broken), ("fixed", fixed)]
+        parts = [{"name": name, "version": version, "kind": "mac-tests", "request": {"classes": ["OneTests"]}}
+                 for name, version in versions]
+        self.github(("failure", [job(1)], {**part("broken", "FAILED"), **part("fixed"), **part("other")}))
+        outcome = self.send({"list": [*parts, {"name": "other", "kind": "practice", "request": {"seconds": 1}}]})
+        self.assertEqual(self.asked, [["broken", "fixed", "other"]])
+        # Both commits must be reachable on the runner, including the version expected to fail.
+        pushed = self.pushed_refs()["refs/heads/TestBuild"]
+        self.assertEqual(self.pushed_request(pushed)["list"][:2], parts)
+        commits = set(self.git("rev-list", pushed, cwd=self.remote).splitlines())
+        self.assertTrue({broken, fixed} <= commits, commits)
+        self.assertEqual({name: result["verdict"] for name, result in outcome["done"].items()},
+                         {"broken": "FAILED", "fixed": "PASSED", "other": "PASSED"})
 
     def test_a_no_simulator_part_is_sent_again_once_and_its_second_result_replaces_it(self):
         # TL103: a part that ended NO SIMULATOR tested nothing, so the next run asks for it once more.
@@ -309,7 +326,7 @@ class ListSenderTests(remote_case.RemoteTestCase):
         self.assertEqual(set(self.reads()), {"view", 2, 4})
 
     def test_repeated_interruptions_cannot_spend_a_lists_last_chance_to_collect_a_failure(self):
-        """A train can push again after three lost collections. A list with a verdict for each name can only collect."""
+        """Resume even an old record with a high retry count. A failure can arrive after an earlier pass."""
         request = {**self.LIST, "list": self.LIST["list"][:1]}
         folder = self.folder / self.results
         earlier = folder / "run-1" / "a" / "part-a.1.2.1.1"
@@ -319,7 +336,7 @@ class ListSenderTests(remote_case.RemoteTestCase):
         github_run.write_list(folder, key)
         pending = folder / github_run.PENDING_FILE
         github_run.write_record(pending, {**key, "commit": self.head, "run_id": 7001, "url": URL.format(7001),
-                                          "tries": github_run.MAX_COLLECT_TRIES})
+                                          "tries": 100})
         self.gh_state({"view": [{"status": "completed", "conclusion": "failure", "headSha": self.head}],
                        "artifacts": {"7001": part("a", "FAILED")}})
 

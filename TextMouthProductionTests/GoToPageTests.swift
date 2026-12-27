@@ -185,6 +185,78 @@ final class GoToPageTests: XCTestCase {
 
     // MARK: - The Reader's Answer
 
+    /// A stopped DAISY reader restored from its index. The second page
+    /// starts in the second file of a section, and that page number occurs
+    /// again in the next section. The two apps share the same jumps, page
+    /// labels and recording clock. No file is opened or sound played.
+    func testPrintedPagesSeekInASegmentedRecording() throws {
+        let clips = [
+            AudioClip(file: "a.mp3", startTime: 3, endTime: 9.5),
+            AudioClip(file: "b.mp3", startTime: 2, endTime: 15.5)
+        ]
+        let segments = [
+            try XCTUnwrap(AudioSegment(title: "Binding", clips: clips)),
+            AudioSegment(title: "Sewing", file: "b.mp3", startTime: 15.5, endTime: 25.5)
+        ]
+        let chapters = [
+            Chapter(title: "Binding", text: String(repeating: " ", count: 200), pages: [
+                PageBreak(label: "iv", characterOffset: 0), PageBreak(label: "84", characterOffset: 74),
+                PageBreak(label: "Plate A", characterOffset: 150)
+            ]),
+            Chapter(title: "Sewing", text: String(repeating: " ", count: 100), pages: [
+                PageBreak(label: "84", characterOffset: 0), PageBreak(label: "85", characterOffset: 51)
+            ])
+        ]
+        let index = BookContentIndex.build(fromChapters: chapters, format: .audio, audioSegments: segments)
+        let reader = makePagedReader(pages: [], format: .audio)
+        defer { reader.close() }
+        let content = try XCTUnwrap(index.makeAudioDocumentContent(title: "Binding", author: ""))
+        reader.content = content
+        reader.audioSegments = try XCTUnwrap(index.restoredAudioSegments())
+        reader.audioChapterFiles = segments.map(\.file)
+        XCTAssertTrue(reader.navigationUnitChoices(keeping: .heading).contains(.page))
+        XCTAssertEqual(reader.goToPageStartingText, "iv")
+        XCTAssertNil(reader.goToPage(typed: "84"))
+        XCTAssertEqual(pagedPlace(of: reader), "0:74")
+        XCTAssertEqual(reader.cursorSeekTime, 7.4, accuracy: 0.001)
+        XCTAssertTrue(reader.buildBriefWhereAmI().contains("Page 84 of 85."))
+        reader.nextPage()
+        XCTAssertEqual(reader.goToPageStartingText, "Plate A")
+        XCTAssertTrue(reader.buildFullWhereAmI(content: content).contains("Page Plate A of 85."))
+        reader.nextPage()
+        XCTAssertEqual(pagedPlace(of: reader), "1:0")
+        XCTAssertEqual(reader.cursorSeekTime, 0)
+        reader.previousPage()
+        XCTAssertEqual(pagedPlace(of: reader), "0:150")
+
+        // The phone starts with Time selected as in every audiobook.
+        // Typing the shared label again takes its next occurrence.
+        var sheet = PhoneGoToModel(reader: reader)
+        XCTAssertEqual(sheet.fields, [.page, .percent, .time])
+        XCTAssertEqual(sheet.initialFocus, .time)
+        XCTAssertEqual(sheet.startingText(of: .page), "Plate A")
+        XCTAssertEqual(sheet.take("84", from: .page, in: reader), .jumped)
+        XCTAssertEqual(pagedPlace(of: reader), "1:0")
+        XCTAssertNil(reader.goToPage(typed: "85"))
+        XCTAssertEqual(reader.cursorSeekTime, 5.1, accuracy: 0.001)
+        reader.returnToSavedPosition()
+        XCTAssertEqual(pagedPlace(of: reader), "1:0")
+    }
+
+    /// A recording with no printed places keeps the same two fields,
+    /// navigation units and Where Am I summary as before PG14.
+    func testUnpagedRecordingOffersNoPageControlOrSpokenPage() throws {
+        let reader = makePagedReader(pages: [], format: .audio)
+        defer { reader.close() }
+        reader.content = try RecordingTimeFixtures.audioContent(.daisyClips)
+        XCTAssertEqual(PhoneGoToModel(reader: reader).fields, [.percent, .time])
+        XCTAssertFalse(reader.navigationUnitChoices(keeping: .heading).contains(.page))
+        XCTAssertTrue(reader.whereAmIPageLabel.isEmpty)
+        reader.requestGoToPage()
+        XCTAssertEqual(reader.goToPageRequests, 0)
+        XCTAssertEqual(reader.lastAnnouncement, ReaderPageWording.noPages)
+    }
+
     /// Go to Page jumps to the page typed, keeps a Return position, says
     /// where it went, and returns nil.
     func testGoToPageJumpsKeepsAReturnPositionAndSaysSo() {
@@ -729,7 +801,7 @@ final class GoToPageTests: XCTestCase {
     /// asked for again from the open field; asked for from anywhere else, it
     /// doesn't.
     func testThePagePanelAskedForFromTheTextGoesBackIntoIt() throws {
-        for (button, place) in [(JumpInputValidator.jumpTitle, "0:100"), (JumpInputValidator.cancelTitle, "0:120")] {
+        for (button, place) in [(JumpInputValidator.jumpTitle, "0:100"), (CommonWording.cancel, "0:120")] {
             for isInText in [true, false] {
                 let reader = makePagedReader(pages: [0, 100].map { PageBreak(label: "\($0)", chapterIndex: 0, characterOffset: $0) })
                 defer { reader.close() }
@@ -772,7 +844,7 @@ final class GoToPageTests: XCTestCase {
         VoiceOverLanding.voiceOverRuns = { true }
         VoiceOverLanding.isFront = { _ in true }
         let size = NSSize(width: 640, height: 400)
-        for button in [JumpInputValidator.jumpTitle, JumpInputValidator.cancelTitle] {
+        for button in [JumpInputValidator.jumpTitle, CommonWording.cancel] {
             for isInText in [true, false] {
                 let what = "\(button), asked for from inside the text: \(isInText)"
                 // Who is asked is read after the press, which would be answered with no for a question to SwiftUI's button in the middle of it.

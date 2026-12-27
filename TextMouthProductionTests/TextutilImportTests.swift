@@ -620,21 +620,13 @@ final class TextutilImportTests: XCTestCase {
         }
         addTeardownBlock { queue.stepObserver = nil }
 
-        /// Waits until the import queued before has ended and the main queue
-        /// has run what that import left on it.
-        func settle() {
-            let settled = expectation(description: "the queue settled")
-            model.enqueueImport { DispatchQueue.main.async { settled.fulfill() } }
-            wait(for: [settled], timeout: 10)
-        }
-
         model.importSingleFileAsync(from: copy, toFolder: folderPath)
-        settle()
+        waitForQueuedImports(in: model, timeout: 10)
         XCTAssertFalse(model.showError)
 
         failure.value = FileImportError.noTextToRead
         model.importSingleFileAsync(from: copy, toFolder: folderPath)
-        settle()
+        waitForQueuedImports(in: model, timeout: 10)
         XCTAssertTrue(model.showError)
         XCTAssertTrue((model.errorMessage ?? "").contains("This file has no text to read."), model.errorMessage ?? "nil")
     }
