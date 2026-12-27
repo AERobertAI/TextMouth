@@ -45,7 +45,7 @@ struct ReadingListOptionsBar: View {
             // a pop-up button takes no label from the picker's title.
             Picker(ReadingListWording.continuationLabel, selection: Binding(
                 get: { continuation },
-                set: chooseContinuation
+                set: { chooseContinuation($0) }
             )) {
                 ForEach(ReadingList.Continuation.allCases) { option in
                     Text(option.title).tag(option)
@@ -59,12 +59,12 @@ struct ReadingListOptionsBar: View {
 
             SpokenCheckbox(
                 label: ReadingListWording.skipFinishedLabel, hint: ReadingListWording.skipFinishedHint,
-                isOn: Binding(get: { skipsFinished }, set: chooseSkipsFinished)
+                isOn: Binding(get: { skipsFinished }, set: { chooseSkipsFinished($0) })
             )
 
             SpokenCheckbox(
                 label: ReadingListWording.removeFinishedLabel, hint: ReadingListWording.removeFinishedHint,
-                isOn: Binding(get: { removesFinished }, set: chooseRemovesFinished)
+                isOn: Binding(get: { removesFinished }, set: { chooseRemovesFinished($0) })
             )
 
             // Only a cloud library has downloads to keep; elsewhere there is
@@ -72,7 +72,7 @@ struct ReadingListOptionsBar: View {
             if showsKeepChoice {
                 SpokenCheckbox(
                     label: ReadingListWording.keepBooksLabel, hint: ReadingListWording.keepBooksHint,
-                    isOn: Binding(get: { keepsBooks }, set: chooseKeepsBooks)
+                    isOn: Binding(get: { keepsBooks }, set: { chooseKeepsBooks($0) })
                 )
             }
         }
