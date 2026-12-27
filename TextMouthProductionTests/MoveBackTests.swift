@@ -13,8 +13,8 @@ final class MoveBackTests: XCTestCase {
     private let sentences = ["0:0", "0:5", "0:11", "0:18", "2:0", "2:6", "2:12", "2:19"]
     private let paragraphs = ["0:0", "0:11", "2:0", "2:12"]
 
-    /// Two chapters of two paragraphs of two sentences, with blank chapters between them and at the end.
-    private func makeReader() -> ReaderViewModel {
+    /// A blank chapter between two with words. Only the forward boundary test needs another at the end.
+    private func makeReader(trailing: [Chapter] = []) -> ReaderViewModel {
         let reader = makePagedReader(pages: [])
         reader.content = DocumentContent(
             title: "Two Chapters",
@@ -23,8 +23,7 @@ final class MoveBackTests: XCTestCase {
                 Chapter(title: "One", text: "One. Two.\n\nThree. Four."),
                 Chapter(title: "Picture", text: " \n\u{00A0}\u{2028}"),
                 Chapter(title: "Two", text: "Five. Six.\n\nSeven. Eight."),
-                Chapter(title: "End", text: ""),
-            ]
+            ] + trailing
         )
         return reader
     }
@@ -115,7 +114,7 @@ final class MoveBackTests: XCTestCase {
 
     /// There is no next unit or announcement beyond the last words, even with a blank chapter after them.
     func testForwardAtTheLastWordsStaysPut() {
-        let reader = makeReader()
+        let reader = makeReader(trailing: [Chapter()])
         defer { reader.close() }
         put(reader, at: "2:19")
         XCTAssertEqual(press(.sentence, forward: true, in: reader), "2:19")
