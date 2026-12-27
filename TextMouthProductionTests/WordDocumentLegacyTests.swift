@@ -505,18 +505,19 @@ final class WordDocumentLegacyTests: XCTestCase {
     func testAParagraphThatItsStyleNumbersIsAListItem() throws {
         let unnumbered = Builder.sprm(13, [0])
         let paragraphs = [
-            Paragraph("Before you leave", style: 1), Paragraph("Fill the tank", style: 4), Paragraph("Check the oil", style: 5),
-            Paragraph("A dry rag", style: 6), Paragraph("Or ask someone", style: 4, sprms: unnumbered), Paragraph("Drive off", style: 7),
+            Paragraph("Before you leave", style: 1), Paragraph("Fill the tank", style: 2), Paragraph("Check the oil", style: 3),
+            Paragraph("A dry rag", style: 4), Paragraph("Or ask someone", style: 2, sprms: unnumbered), Paragraph("Drive off", style: 5),
         ]
         /// The document's body, with numbers read as words or not.
         func read(speaksNumbers: Bool) throws -> String {
             try body(paragraphs, speaksNumbers: speaksNumbers) {
-                $0.styles[1]?.paragraphSprms = Builder.numbering(level: 1)
-                $0.styles += [
+                $0.styles = [
+                    Builder.Style(sti: 0, name: "Normal"),
+                    Builder.Style(sti: 1, basedOn: 0, name: "heading 1", paragraphSprms: Builder.numbering(level: 1)),
                     Builder.Style(sti: 49, basedOn: 0, name: "List Number", paragraphSprms: Builder.numbering(after: ")")),
-                    Builder.Style(sti: 0xFFE, basedOn: 4, name: "Step"),
+                    Builder.Style(sti: 0xFFE, basedOn: 2, name: "Step"),
                     Builder.Style(sti: 48, basedOn: 0, name: "List Bullet", paragraphSprms: Builder.numbering(format: 255, after: "o", level: 11)),
-                    Builder.Style(sti: 0xFFE, basedOn: 5, name: "Last step", paragraphSprms: unnumbered),
+                    Builder.Style(sti: 0xFFE, basedOn: 3, name: "Last step", paragraphSprms: unnumbered),
                 ]
             }
         }
@@ -557,11 +558,12 @@ final class WordDocumentLegacyTests: XCTestCase {
         let word2 = try Data(contentsOf: formatSampleURL("doc6/poi-word2.doc"))
         let others = [[0x31, 0xBE, 0, 0, 0, 0xAB], [0xFE, 0x37, 0, 0x1C], [0xFE, 0x37, 0, 0x23]].map { Data($0 + Array("A letter".utf8)) }
         for data in [word1, word2] + others {
+            let beginning = "\(Array(data.prefix(6)))"
             let start = ThreadCPUClock.nanoseconds()
-            XCTAssertThrowsError(try WordDocumentReader.html(from: data, includesPages: true)) {
-                XCTAssertEqual($0 as? DocumentReadFailure, .olderWord, "\(Array(data.prefix(6)))")
+            XCTAssertThrowsError(try WordDocumentReader.html(from: data, includesPages: true), beginning) {
+                XCTAssertEqual($0 as? DocumentReadFailure, .olderWord, beginning)
             }
-            XCTAssertLessThan(ThreadCPUClock.seconds(since: start), 1.0)
+            XCTAssertLessThan(ThreadCPUClock.seconds(since: start), 1.0, beginning)
             assertDamaged(data.prefix(3))
         }
         assertDamaged(try Data(contentsOf: formatSampleURL("doc6/libreoffice-ww5-ooo37322-1-WW2.doc")))
