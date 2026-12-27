@@ -143,7 +143,7 @@ final class LibraryCopyReaderTests: XCTestCase {
         XCTAssertEqual(unread.map(\.subject), [.libraryIndex])
         XCTAssertEqual(unread.map(\.side), [.otherCopy])
         XCTAssertEqual(
-            LibraryComparisonWording.sentence(for: unread[0]),
+            LibraryComparisonWording.sentence(for: try XCTUnwrap(unread.first)),
             "Unread: the library index in the other copy couldn't be read (its contents are damaged), "
                 + "so nothing in the other copy was compared."
         )
