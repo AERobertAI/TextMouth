@@ -1,4 +1,5 @@
 import Foundation
+import os
 import TextMouthBase
 import TextMouthParsers
 
@@ -242,26 +243,18 @@ final class ImportStaging {
 /// the staged packages (`ImportStaging`) or the extraction directories
 /// (`ArchiveExtractionDirectory`) this process's imports are using, which
 /// the cleanup of abandoned ones leaves alone.
-///
-/// `@unchecked Sendable`: `directories` is read and changed only under
-/// `lock`.
-final class NamesInUse: @unchecked Sendable {
-    private let lock = NSLock()
+final class NamesInUse: Sendable {
     /// Each name in use, with the directory it names.
-    private var directories: [String: URL] = [:]
+    private let directories = OSAllocatedUnfairLock(initialState: [String: URL]())
 
     /// Marks `name`, the name of `directory`, in use.
     func insert(_ name: String, at directory: URL) {
-        lock.lock()
-        directories[name] = directory
-        lock.unlock()
+        directories.withLock { $0[name] = directory }
     }
 
     /// Marks `name` no longer in use.
     func remove(_ name: String) {
-        lock.lock()
-        directories[name] = nil
-        lock.unlock()
+        directories.withLock { $0[name] = nil }
     }
 
     /// Whether `name` is in use.
@@ -271,8 +264,6 @@ final class NamesInUse: @unchecked Sendable {
 
     /// The directory `name` names while it is in use; nil otherwise.
     func directory(named name: String) -> URL? {
-        lock.lock()
-        defer { lock.unlock() }
-        return directories[name]
+        directories.withLock { $0[name] }
     }
 }
