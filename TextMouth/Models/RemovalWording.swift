@@ -96,6 +96,12 @@ enum RemovalText {
         InterfaceText.line("removal.openDownloadsClose", "\(number: count) open downloads close")
     }
 
+    /// A conversion of a downloaded episode stops only if its files go.
+    static func downloadConversionsStop(_ count: Int) -> String {
+        // Translators: Clause of a removal question. %lld counts the downloaded episodes whose audio conversion stops if the listener deletes their files.
+        InterfaceText.line("removal.downloadConversionsStop", "audio conversion stops for \(number: count) downloads")
+    }
+
     /// The clause for the conversion of `count` books' audio, or, when only
     /// one book is removed, `ofOneBook`, of that one's.
     static func conversionsStop(_ count: Int, ofOneBook: Bool) -> String {

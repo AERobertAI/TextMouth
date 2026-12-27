@@ -20,9 +20,11 @@ extension LibraryViewModel {
     /// plays and those that are open, which close (`readerCloser`), and the
     /// conversions of the books' audio. A book that stays, as the refusal
     /// then says, stops and closes nothing, so nothing is said of it.
+    /// - Parameter downloadsWith: When Remove from Library Only is also
+    ///   offered, the button that actually removes the downloads.
     func deletionMessage(
         _ message: String, deleting books: some Collection<Book>, sharing: RemovalSharing? = nil,
-        syncIsOn: Bool = false, folderName: String? = nil
+        syncIsOn: Bool = false, folderName: String? = nil, downloadsWith button: String? = nil
     ) -> String {
         let terms = sharing ?? removalSharing(books)
         var effects = [message]
@@ -38,24 +40,38 @@ extension LibraryViewModel {
             if let folderName { sent.insert(RemovalText.quoted(folderName), at: 0) }
             if !sent.isEmpty { effects.append(RemovalText.syncRemoves(SentenceWording.commaJoined(sent))) }
         }
-        let message = SentenceWording.joined(effects)
         let (playing, open, converting) = whatStops(with: books)
         var clauses: [String] = []
-        if let playing { clauses.append(RemovalText.playingCloses(title: playing.title)) }
+        var conditional: [String] = []
+        /// Only a mixed choice on the Mac needs a separate sentence for downloads.
+        func add(_ clause: String, download: Bool) {
+            if download && button != nil { conditional.append(clause) }
+            else { clauses.append(clause) }
+        }
+        if let playing { add(RemovalText.playingCloses(title: playing.title), download: playing.isFeedItem) }
         if books.count == 1, let first = open.first {
             clauses.append(RemovalText.openCloses(title: first.title))
         } else if !open.isEmpty {
             // Match the question's separate counts even when the readers close.
             let downloads = open.filter(\.isFeedItem).count
             if downloads < open.count {
-                clauses.append(RemovalText.openBooksClose(open.count - downloads, besidesPlaying: playing != nil))
+                clauses.append(RemovalText.openBooksClose(open.count - downloads, besidesPlaying: playing?.isFeedItem == false))
             }
-            if downloads > 0 { clauses.append(RemovalText.openDownloadsClose(downloads)) }
+            if downloads > 0 { add(RemovalText.openDownloadsClose(downloads), download: true) }
         }
         if !converting.isEmpty {
-            clauses.append(RemovalText.conversionsStop(converting.count, ofOneBook: books.count == 1))
+            // A single item already has its title and says "its audio".
+            let downloads = books.count == 1 ? 0 : books.filter { $0.isFeedItem && converting.contains($0.id) }.count
+            if downloads < converting.count {
+                clauses.append(RemovalText.conversionsStop(converting.count - downloads, ofOneBook: books.count == 1))
+            }
+            if downloads > 0 { add(RemovalText.downloadConversionsStop(downloads), download: true) }
         }
-        return clauses.isEmpty ? message : SentenceWording.joined([message, RemovalText.stopping(clauses)])
+        if !clauses.isEmpty { effects.append(RemovalText.stopping(clauses)) }
+        if let button, !conditional.isEmpty {
+            effects.append(RemovalChoiceWording.optionSentence(button, SentenceWording.semicolonJoined(conditional)))
+        }
+        return SentenceWording.joined(effects)
     }
 
     /// Refuses the Library's Remove of `books` before it asks anything, while

@@ -198,6 +198,29 @@ extension PhoneLibraryEditTests {
         }
     }
 
+    /// The iPhone offers one action. On the Mac, only the button that
+    /// deletes files closes the episode or cancels its conversion (FU93).
+    func testMixedWarningNamesTheButtonThatStopsTheDownload() {
+        var episode = PhoneLibraryFixture.audiobook("Discussion")
+        episode.feedLink = FeedBookLink(feedID: UUID(), itemID: "discussion")
+        let books = [PhoneLibraryFixture.book("Venice"), episode]
+        let library = PhoneLibraryFixture.model(books: books)
+        library.openBookIDs = Set(books.map(\.id))
+        library.playingBookID = { [id = episode.id] in id }
+        let choice = RemovalChoiceWording(books: books, movesToTrash: true)
+        /// Ask again after the playing episode starts waiting for conversion.
+        func warning() -> String {
+            library.deletionMessage(choice.title, deleting: books, downloadsWith: choice.deleteButtonTitle)
+        }
+        XCTAssertEqual(warning(), choice.title + " 1 open book closes. With Move to Trash, “Discussion” stops playing and closes.")
+
+        library.oggConversion.enqueue(bookID: episode.id) { .cancelled }
+        defer { _ = library.oggConversion.cancel(episode.id) }
+        let effects = "1 open download closes; audio conversion stops for 1 download."
+        XCTAssertEqual(warning(), choice.title + " 1 open book closes. With Move to Trash, " + effects)
+        XCTAssertEqual(library.deletionMessage(choice.title, deleting: books), choice.title + " 1 open book closes; " + effects)
+    }
+
     /// The download-only question never promises to remove a library book.
     /// A mixed question must explain both kinds and the scope of sync.
     func testDownloadAndOrdinaryRemovalQuestions() {
