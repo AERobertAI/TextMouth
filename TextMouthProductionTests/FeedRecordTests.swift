@@ -207,8 +207,11 @@ final class FeedRecordTests: XCTestCase {
         let folder = try makeSandboxDirectory("FeedStore").appendingPathComponent("Feeds", isDirectory: true)
         let writes = LockedValue(0)
         let store = Self.countingStore(in: folder, writes: writes)
-        let record = Self.record(itemCount: 1)
-        let itemID = try XCTUnwrap(record.items.first?.id)
+        // Edit the second item and check both rows in order, in memory and on disk.
+        let record = Self.record(itemCount: 2)
+        let first = try XCTUnwrap(record.items.first)
+        var second = try XCTUnwrap(record.items.last)
+        let itemID = second.id
         let file = FeedPaths.recordFile(of: record.feed.id, in: folder)
 
         store.add(record)
@@ -222,7 +225,8 @@ final class FeedRecordTests: XCTestCase {
         await store.flush()
         XCTAssertEqual(writes.value, 1, "only the subscription should have written")
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), "a download under way alone was written")
-        XCTAssertEqual(store.record(of: record.feed.id)?.item(itemID)?.state, .downloading)
+        second.state = .downloading
+        XCTAssertEqual(store.record(of: record.feed.id)?.items, [first, second])
 
         let played = Date(timeIntervalSince1970: 1_800_000_000)
         store.updateItem(itemID, of: record.feed.id) { $0.playedDate = played }
@@ -231,8 +235,9 @@ final class FeedRecordTests: XCTestCase {
         XCTAssertEqual(writes.value, 2, "only a changed played date should write again")
         XCTAssertNotEqual(try Data(contentsOf: file), written)
         let saved = try FeedRecordCoding.decoder().decode(FeedRecord.self, from: Data(contentsOf: file))
-        XCTAssertEqual(saved.item(itemID)?.state, .notDownloaded)
-        XCTAssertEqual(saved.item(itemID)?.playedDate, played)
+        second.state = .notDownloaded
+        second.playedDate = played
+        XCTAssertEqual(saved.items, [first, second])
 
         store.remove(record.feed.id)
         await store.flush()
