@@ -29,9 +29,7 @@ struct TranscriptCleanupSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(model.heading)
-                .font(.title2)
-                .accessibilityAddTraits(.isHeader)
+            Text(model.heading).sectionHeading(.title2)
             content
         }
         .padding(20)

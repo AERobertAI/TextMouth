@@ -27,9 +27,7 @@ struct TranscriptionSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(model.heading)
-                .font(.title2)
-                .accessibilityAddTraits(.isHeader)
+            Text(model.heading).sectionHeading(.title2)
             content
         }
         .padding(20)
@@ -87,9 +85,7 @@ struct TranscriptionSheet: View {
             Text(model.audioLine)
             Text(model.estimateLine)
             Text(model.languageLine)
-            Text(TranscriptionWording.languageHint)
-                .font(.caption)
-                .foregroundColor(.secondary)
+            Text(TranscriptionWording.languageHint).secondaryCaption()
             downloadControls
             ForEach(model.noticeLines, id: \.self) { line in
                 Text(line)

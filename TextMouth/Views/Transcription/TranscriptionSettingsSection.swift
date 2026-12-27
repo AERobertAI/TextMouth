@@ -128,9 +128,7 @@ struct TranscriptionSettingsSection: View {
             .accessibilityHint(TranscriptionWording.languagePickerHint)
 
             if let reason = languages.unavailableReason {
-                Text(reason)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                Text(reason).secondaryCaption()
             }
 
             Toggle(TranscriptionWording.offerTitle, isOn: $settingsViewModel.offerTranscriptionAfterImport)
