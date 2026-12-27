@@ -872,9 +872,9 @@ final class OnDiskContractTests: XCTestCase {
                     // listener is asked as a scan opens (FU98, `ScanReadAgainTests`).
                     "pdf": "1.1.0",
                     // A Keynote presentation's headings say their slides' numbers, as a deck's do (FR63).
-                    "iworkKeynote": "1.1.0",
+                    "iworkKeynote": "1.1.1",
                     // Pictures marked as pictures (B258), and numbers with every digit (FU16).
-                    "iworkPages": "1.1.0", "iworkNumbers": "1.1.0", "spreadsheet": "1.1.0",
+                    "iworkPages": "1.1.1", "iworkNumbers": "1.1.1", "spreadsheet": "1.1.1",
                 ]
                 return (name, raised[name] ?? "1.0.0")
             }),

@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// Books that were read before their format had pages gain them at the next
@@ -60,6 +61,23 @@ final class PagesUpgradeTests: XCTestCase {
             let changed = try XCTUnwrap(PageReaderVersions.changeToldByText(of: book))
             XCTAssertEqual(changed("# Start\n\n  - An item"), ext != "odp", ext)
             XCTAssertFalse(changed("# Start\n\nLine - text"), ext)
+        }
+    }
+
+    /// The old writer used Latin digits. Only a region that writes other
+    /// digits, and a possible number in a row, warrant reading the file.
+    func testOnlySheetsThatCanHaveDifferentDigitsNeedTheirFiles() throws {
+        for format in [BookFormat.spreadsheet, .iworkNumbers, .iworkPages, .iworkKeynote] {
+            let book = Book(title: "Prices", format: format, filePath: "/Users/reader/Prices", md5Hash: "m", pageReaderVersion: "1.1.0")
+            InterfaceLanguage.withScope(language: "fa", region: "US") {
+                XCTAssertFalse(PageReaderVersions.isOutdated(book))
+            }
+            try InterfaceLanguage.withScope(language: "fa", region: "IR") {
+                XCTAssertTrue(PageReaderVersions.isOutdated(book))
+                let changed = try XCTUnwrap(PageReaderVersions.changeToldByText(of: book))
+                XCTAssertTrue(changed("# Sheet 1\n\nTotal, 29"))
+                XCTAssertFalse(changed("# Sheet 1\n\nTotal, ۲۹"))
+            }
         }
     }
 

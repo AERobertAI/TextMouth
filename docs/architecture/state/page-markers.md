@@ -104,7 +104,7 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
   EPUB is at "1.0.6" and HTML at "1.0.8".
   HTML was split from EPUB at 1.0.4: the text decoder then began to read unmarked UTF-16 and UTF-32 in every script, and an HTML file that declares ISO-2022-JP, unless the book recorded its encoding (TextFileDecoder.unmarkedUnicode(in:latinOnly:) and Evidence).
   That changes the text of HTML books and of no EPUB.
-  DOCX and [braille](imports-braille.md#the-reader-version) are at "1.6.0", RTFD at "1.5.0", RTF, DOC and WordML at "1.4.0", ODT at "1.3.0", pictures, comics, Keynote, plain text, and PDF at "1.1.0", DAISY at "1.0.4", and KFX at "1.0.0".
+  DOCX and [braille](imports-braille.md#the-reader-version) are at "1.6.0", RTFD at "1.5.0", RTF, DOC and WordML at "1.4.0", ODT at "1.3.0", pictures, comics, plain text, and PDF at "1.1.0", DAISY at "1.0.4", and KFX at "1.0.0".
   Slide decks at "1.1.1" gain automatic numbers in PowerPoint 2000 lists (FU127).
   Only a legacy PowerPoint deck with bullets in its stored text needs its file again for those numbers.
   RTF's, RTFD's and ODT's newest keep links, tables and list numbers (FR125), so all are read again once; DOCX's (B344, B345) compares a book whose text has a link, a numbered list, or a table (`wordTextMayChange(_:)`) with its file (`pageUpgradeCheck(of:access:)`), and writes only a changed text.
@@ -117,13 +117,19 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
   A PDF's changed labels leave its reading text alone, so a PDF already in the library keeps its old labels until Redo Text Extraction.
   PDF's "1.1.0" is for better text recognition (B56, B224): the launch takes "1.0.0" for it (`offeredReaders`), since a scan takes minutes to read, and [the listener is asked](text-caches-rereads-edits.md#a-scan-read-beside-its-text) as one opens (FU98).
   Markdown has no page reader and no version, so its books read the new way whenever their text is built again.
-  A format without pages has nil, and its books are never read again for them, unless a change of its reader gives it a version, as Pages, Numbers and the spreadsheets have ("1.1.0").
+  A format without pages has nil, and its books are never read again for them, unless a change of its reader gives it a version, as Pages, Numbers and the spreadsheets have.
+  These and Keynote are at "1.1.1" for Arabic and Persian digits in numeric cells.
+  The change from "1.1.0" only reads files again in regions that use those digits and where the stored paragraphs hold Latin digits.
   A format that gains pages later adds a case of its own, which reads again only its own books (V07), as braille did (PG12) and plain text did for its form feeds (PG13).
   A braille book due only for print names keeps its text when it has no pages or is eBraille.
   A plain text book with no form feed between words is read again once with identical text.
   WebArchiveReader.MainPage.markdown() asks PlainTextParser for no pages, since a web archive has no page reader version to bring older books up to date.
-- Who may write it: every generation records its format's current version (MarkdownCacheService.GeneratedCache.pageReaderVersion, committed with the analysis through LibraryPersistenceService.saveContentAnalysis(…pageReaderVersion:)), since every generation writes pages.
-  When textutil's run for the pages failed or timed out, the generation records a note after the version instead (PageReaderVersions.stamp(for:pageRunFailed:previous:), PG16): "1.0.0+failed-once", which the next launch reads again, then "1.0.0+failed", which no launch reads again.
+
+### When a book records a page reader's version
+<!-- id: page-reader-version-write; keys: failed-once, pages-unread, unread-kept, refusalStamp, text recognition; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/RereadFailure.swift, TextMouth/Parsers/PDFExtractionDiagnostics.swift, TextMouth/Parsers/PageImageReader.swift, TextMouth/Services/BookTextEditing.swift -->
+
+Each generation records its format's current version (MarkdownCacheService.GeneratedCache.pageReaderVersion, committed with the analysis through LibraryPersistenceService.saveContentAnalysis(…pageReaderVersion:)).
+- When textutil's run for the pages failed or timed out, the generation records a note after the version instead (PageReaderVersions.stamp(for:pageRunFailed:previous:), PG16): "1.0.0+failed-once", which the next launch reads again, then "1.0.0+failed", which no launch reads again.
   This can happen to [a Word file read by textutil](imports-textutil.md), a scanned PDF or a book of pictures (B56, B225).
   The launch's batch also stamps a book whose content.md it keeps, through BookTextEditSessions.settleKeptText.
   A book whose file is refused, or gone from its folder, is stamped (`PageReaderVersions.refusalStamp(for:)`, or `Book.refusedReadingNote(stampedBefore:)` when it has no `content.md` here).

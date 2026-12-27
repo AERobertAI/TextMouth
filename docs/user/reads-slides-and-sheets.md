@@ -62,7 +62,9 @@ The file's bytes say what it is, never its name: a deck saved under a spreadshee
 - A cell's line breaks and runs of spaces are one space.
 - Hidden sheets, hidden rows, and hidden columns are not read, and a merged range's words are read once, where its first cell is.
 - A number is read as the sheet shows it: a price has its decimals and currency sign, a share its percent sign, and a date or time kept as a number is read as a date or time in full, with its month in words.
-  The decimal point, the grouping, and the date's words are those of the interface language.
+  The decimal point, the grouping, and the date's words follow the interface language and region.
+  Numbers use Arabic or Persian digits where the region calls for them.
+  Digits in a text cell stay as typed.
 - A number the sheet gives no format is read with every digit typed, so an account number of 16 digits is read whole, also where Excel shows "4.11111E+15".
   Only a worked-out fraction, such as a third, is cut, to ten digits.
 - A formula is read as the value last calculated for it, and is never worked out.

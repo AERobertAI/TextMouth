@@ -40,6 +40,7 @@ Every one asks `ImportCancellation.throwIfCancelled()` and holds its parts to `D
 - `SheetLimits.current` holds the limits (a `@TaskLocal`, bound smaller in tests); the cut-sheet sentence is `SheetBookWording.rowLimitNotice`.
 - `SheetCellFormatter` and `SheetNumberFormat` write a number by its format code in the interface language's locale, with `SheetEpoch` for the 1900 or 1904 date system; every reader uses them, Numbers' too, so one workbook reads the same saved as .xls, .xlsx, .ods, or .numbers.
   A `Double` holds 15 digits at most, so a reader that has the number's own digits passes them as `exactly`.
+  The formatter substitutes Arabic or Persian digits after rounding, and leaves text and the literal parts of a format alone.
 - A `.xls` is read by `LegacyExcelWorkbookReader` from BIFF records (`LegacyExcelRecords`), with its own password handling in `LegacyExcelEncryption`.
 - `LegacyOfficeNames` reads the title and author of a legacy Excel or PowerPoint file from its summary stream.
 

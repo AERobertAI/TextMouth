@@ -412,7 +412,8 @@ enum PageReaderVersions {
             // notes after "Speaker notes:" (FU16), its headings saying their
             // slides' numbers, and its pictures marked as pictures (B258), or
             // as ones without a description (FR62).
-            return "1.1.0"
+            // Like the other iWork files, its tables use the region's digits at 1.1.1.
+            return "1.1.1"
         case .iworkPages, .iworkNumbers:
             // Neither app's file keeps pages, so these write no page
             // markers; a version is how their books are read again when what
@@ -422,12 +423,14 @@ enum PageReaderVersions {
             // a Numbers number, currency, or percentage is written as the
             // other spreadsheet readers write it (FU16). Nothing in a stored
             // text tells whether either would change it, so each is read once.
-            return "1.1.0"
+            // At 1.1.1 the shared writer uses Arabic and Persian digits too (FU127).
+            return "1.1.1"
         case .spreadsheet:
             // A sheet has no pages either. At "1.1.0" a number of sixteen
             // digits or more, which was read as an exponent, and a decimal of
             // more than ten have every digit (FU16).
-            return "1.1.0"
+            // At 1.1.1 the shared writer uses Arabic and Persian digits too (FU127).
+            return "1.1.1"
         default:
             return nil
         }
@@ -497,8 +500,13 @@ enum PageReaderVersions {
         .epub: ("1.0.4", "1.0.6"), .html: ("1.0.6", "1.0.8"), .mobi: ("1.1.3", "1.1.5"), .daisy: ("1.0.2", "1.0.4"),
         .docx: ("1.5.0", "1.6.0"),
         .slides: ("1.1.0", "1.1.1"),
+        .iworkPages: ("1.1.0", "1.1.1"), .iworkKeynote: ("1.1.0", "1.1.1"),
+        .iworkNumbers: ("1.1.0", "1.1.1"), .spreadsheet: ("1.1.0", "1.1.1"),
         .braille: ("1.5.1", "1.6.0"),
     ]
+
+    /// These formats write numeric cells with the same formatter.
+    private static let sheetReaders: Set<BookFormat> = [.iworkPages, .iworkKeynote, .iworkNumbers, .spreadsheet]
 
     /// The HTML readers that knew a numbered list's start but not its style.
     private static let decimalReaders: [BookFormat: String] = [
@@ -537,6 +545,11 @@ enum PageReaderVersions {
             return { MarkdownMarkerWriter.hasNumberedList(in: $0, anyStart: true) }
         }
         guard previous == reader.before else { return nil }
+        // A table row is an ordinary paragraph. Slide and sheet headings
+        // can have numbers too, but they never come from cells.
+        if sheetReaders.contains(book.format) {
+            return { $0.range(of: #"(?m)^(?!#|<!--)[^\r\n]*[0-9]"#, options: .regularExpression) != nil }
+        }
         // Where a page file's pages begin has changed too (B82), and no text tells.
         if book.format == .mobi, KindlePageFile.companion(of: book.bookFileURL) != nil { return nil }
         // PowerPoint 2000's numbers used to be bullets. Its XML successor
@@ -566,6 +579,8 @@ enum PageReaderVersions {
     /// `tablesReadBetter`, and the one of `offeredReaders` likewise.
     private static func reader(named stamp: String, format: BookFormat, tables: TableReading?, brailleTable: String?) -> String {
         let version = version(of: stamp)
+        // Where the region keeps Latin digits the two readers agree.
+        if version == "1.1.0", sheetReaders.contains(format), SheetCellFormatter.localDigits() == nil { return "1.1.1" }
         let isReadBetter = brailleTable.map { tablesReadBetter.contains(BrailleTableSource.parse($0).fileName) } ?? false
         let unchanged: (before: String, now: String)? = format == .braille
             ? (isReadBetter ? nil : brailleTableReader)
