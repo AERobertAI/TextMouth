@@ -16,11 +16,13 @@ final class VoiceOverAnnouncerTests: XCTestCase {
         let library = SheetConfirmations()
         let heard = AnnouncementCapture()
         defer { heard.stop() }
+        let answerFromOldVisit = settings.say
         settings.say("Old reset")
         library.say("Folder created")
         VoiceOverAnnouncer.announceAfterSheetCloses("Failed", from: nil)
         VoiceOverAnnouncer.announceAfterSheetCloses("Removed", from: nil)
         settings.close()
+        answerFromOldVisit("Old result arrived after closing")
         settings.say("New reset")
         XCTAssertTrue(heard.messages.isEmpty)
         XCTAssertTrue(waitUntil { heard.messages.contains("New reset") })

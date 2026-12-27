@@ -554,9 +554,12 @@ final class SheetConfirmations {
         { [self, visit] in self.visit == visit }
     }
 
-    /// Confirms success once VoiceOver has landed back in this window.
-    func say(_ message: String) {
-        VoiceOverAnnouncer.announceAfterSheetCloses(message, from: window, isCurrent: stillOpen)
+    /// Keep the visit when handing the callback to a sheet. The work
+    /// itself may finish only after the window that asked has closed.
+    var say: @MainActor (String) -> Void {
+        { [self, stillOpen] message in
+            VoiceOverAnnouncer.announceAfterSheetCloses(message, from: window, isCurrent: stillOpen)
+        }
     }
 }
 

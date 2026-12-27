@@ -277,6 +277,7 @@ Imports wait 5 seconds plus 0.15 per character, up to 60 seconds.
 [Reader sheets](platforms-phone-reader.md#going-to-a-result-and-the-phones-words) set their own limit.
 `announceAfterSheetCloses` and `AnnouncementAfterSheet` wait 0.6 seconds (`afterSheetDelay`) for VoiceOver to land.
 `SheetConfirmations` drops a confirmation when its window or screen closes, even across a reopening or an iPhone retry.
+The iPhone's New Folder confirms in the Library or Move sheet that asked.
 Failures and removals still speak.
 Subscriptions, items left by Move, Move to Library… and Delete Download all use the delay.
 Unsubscribe, Delete Episode, Delete Feed and the downloads section's Cancel use `afterSheetCloses` too.

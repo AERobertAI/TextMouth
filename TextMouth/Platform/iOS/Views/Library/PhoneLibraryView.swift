@@ -108,6 +108,8 @@ struct PhoneLibraryView: View {
     @State private var rowsWhenSheetOpened: [PhoneRowID] = []
     /// What VoiceOver says once the sheet has closed.
     @State var sayAfterSheet: String?
+    /// New Folder confirms creation only while this screen is here.
+    @State private var confirmations = SheetConfirmations()
     /// Whether the export card appeared as the sheet now closing closed (`PhoneExportCardFocus`): its dismissal then focuses
     /// the card.
     @State private var exportCardAppeared = false
@@ -291,7 +293,10 @@ struct PhoneLibraryView: View {
         }
         // VoiceOver's escape leaves Edit Mode before clearing search or going Back.
         .accessibilityAction(.escape) { scrubbed() }
-        .onDisappear { endTyping() }
+        .onDisappear {
+            confirmations.close()
+            endTyping()
+        }
         .onChange(of: rows.buildCount) { _, _ in endTyping() }
         .onChange(of: sheet != nil || alert != nil) { _, covered in if covered { endTyping() } }
         .onChange(of: typingFocus) { old, new in
@@ -736,7 +741,7 @@ struct PhoneLibraryView: View {
     private func folderSheet(_ request: PhoneLibraryFolderSheet) -> some View {
         switch request {
         case .newFolder(let parentPath):
-            PhoneFolderSheet(library: library, newFolderIn: parentPath) { _ in }
+            PhoneFolderSheet(library: library, newFolderIn: parentPath, confirmingIn: confirmations) { _ in }
         case .settings(let folderID):
             PhoneFolderSettingsSheet(model: FolderSettingsModel(
                 folderID: folderID, library: library, feedFolders: .following(library.feeds),
