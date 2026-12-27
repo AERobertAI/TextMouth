@@ -716,6 +716,21 @@ final class BookExportDeliveryTests: XCTestCase {
         XCTAssertFalse(BookExportWording.finished(failed, folderName: "Full").contains("plain paragraphs"))
     }
 
+    /// A blank title is named like its folder. The other title stays
+    /// intact, including characters that a format string would interpret.
+    func testPlainChapterNoticeNamesAnUntitledBook() throws {
+        let folder = try makeSandboxDirectory("Untitled deep chapters")
+        let blank = try makeConvertedOffer(in: folder, title: "\u{2003}", text: twoDeepChapters)
+        let named = try makeConvertedOffer(in: folder, title: "第 2 章 – 50%", text: twoDeepChapters)
+        let result = BookExportService.export(
+            [blank, named], kinds: [.markdown], to: folder.appendingPathComponent("Chosen"),
+            askAboutDeepChapters: { _ in .exportEveryOneAsWritten }
+        )
+        XCTAssertEqual(result.failures, [])
+        XCTAssertEqual(result.exported.first?.deletingLastPathComponent().lastPathComponent, "Untitled")
+        XCTAssertTrue(BookExportWording.finished(result, folderName: nil).contains("In 2 books (Untitled and 第 2 章 – 50%)"))
+    }
+
     /// Stop in the second book keeps the notice about the first. The
     /// answer for an earlier chapter of the cancelled file does not count.
     func testStopKeepsOnlyTheFinishedBooksNotice() throws {

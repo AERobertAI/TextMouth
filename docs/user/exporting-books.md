@@ -195,6 +195,7 @@ VoiceOver reads the alert's title, its message, and each button's hint as it ope
 
 At the end, TextMouth names each book it exported with such a chapter, even if you chose for all of them at once.
 For example, "In 1 book (Deep Notes), deeply nested text was saved as plain paragraphs with its formatting marks."
+A book with a blank title is called "Untitled", as in the name of its exported file.
 If you stop, you hear about the files already finished.
 
 What as written means:
