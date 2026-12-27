@@ -88,7 +88,7 @@ package final class TableExtraction: Sendable {
         case .commas: false
         case .markedNames: ColumnNameMark.isIn(markdown)
         case .headerNames:
-            ContentMarkdown.parseMultiChapterMarkdown(marked, bookTitle: "", bookAuthor: "").chapters.contains { !$0.columnNames.isEmpty }
+            ContentMarkdown.parseMultiChapterMarkdown(marked, bookTitle: "", bookAuthor: "").saysColumnNames
         }
         return saysNames ? marked : ContentMarkdown.TableLines.commas.text + markdown
     }
@@ -532,11 +532,7 @@ package enum TableReading: String, Codable, Hashable, Sendable, CaseIterable {
     /// lines it begins with (`ContentMarkdown.TableLines`), as an extraction
     /// that read a table with commas writes them; nil otherwise.
     package static func recorded(in markdown: String) -> TableReading? {
-        switch ContentMarkdown.TableLines(of: markdown) {
-        case nil: nil
-        case .commas: .commas
-        case .markedNames, .headerNames: .columnNames
-        }
+        ContentMarkdown.TableLines(of: markdown)?.reading
     }
 }
 
@@ -578,6 +574,9 @@ package enum ContentMarkdown {
             case .headerNames: commas + "<!-- TextMouth: column names from header rows -->\n\n" // l10n: no (cache marker)
             }
         }
+
+        /// The reading they record.
+        package var reading: TableReading { self == .commas ? .commas : .columnNames }
 
         /// The lines that `markdown` begins with; nil for a text without any.
         package init?(of markdown: String) {

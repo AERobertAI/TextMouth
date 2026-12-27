@@ -15,7 +15,8 @@ package struct DocumentContent {
     /// without them, over a text read the other way (FR58): where each place
     /// of that text stands in this one, which `PlaceRelocator` carries the
     /// book's places and an open reader's cursor by. Nil for every other
-    /// text, and once a reader shows it.
+    /// text, and once a reader shows it. (The text of any other book that says
+    /// its columns' names tells where they stand by itself, `saysColumnNames`.)
     package var tableCells: TableCellMap? = nil
     /// The book's pages in book order, each break with its chapter's index in
     /// `chapters` (PG01), and a page after a chapter's last word moved to the
@@ -168,6 +169,12 @@ package struct DocumentContent {
 
     package var totalWordCount: Int {
         contentIndex.totalWordCount
+    }
+
+    /// Whether the text says a column's name before a table's cell anywhere
+    /// (`Chapter.columnNames`, FR25).
+    package var saysColumnNames: Bool {
+        chapters.contains { !$0.columnNames.isEmpty }
     }
 
     package var allHeadings: [Heading] {

@@ -47,18 +47,21 @@ extension [TableCellPlace] {
     }
 }
 
-// MARK: - A Spreadsheet's Places in Its Other Reading
+// MARK: - A Text's Places in Its Other Reading
 
-/// Carries the places in a spreadsheet's text to its other reading, when its
-/// book begins, or stops, saying each column's name before its cell
-/// (`TableReading.columnNames`, FR58).
+/// Carries the places in a book's text to its other reading, when the book
+/// begins, or stops, saying each column's name before its cell
+/// (`TableReading.columnNames`): a spreadsheet (FR58), or any other book with
+/// tables (FR25).
 ///
 /// Every other change of a book's text finds its places again by the words
 /// around them (`PlaceRelocator`). Here that would guess: a name before every
-/// cell leaves no run of words as it was, and a sheet's rows are full of the
-/// same words. But the reading that writes the new text also knows what each
-/// row was, so it keeps both of its lines (`TableExtraction.sheetRows`), and
-/// each place goes to its own cell in its own row, exactly.
+/// cell leaves no run of words as it was, and a table's rows are full of the
+/// same words. But the reading that writes a spreadsheet's new text also knows
+/// what each row was, so it keeps both of its lines
+/// (`TableExtraction.sheetRows`), and the text of any other book says itself
+/// where its names stand (`Chapter.columnNames`). So each place goes to its
+/// own cell in its own row, exactly.
 ///
 /// The map is between two readings of one file: `former`, which the new text
 /// would have been without the change, and the new text. A book's old text is
@@ -83,6 +86,86 @@ package final class TableCellMap: Sendable {
         case rowMissing
 
         package var logDescription: String { "a row of the sheet is not a line of its text, so no place could be carried" } // l10n: no (debug log)
+    }
+
+    /// A map between two texts, once each cell's place in both is known.
+    private init(former: DocumentContent, cells: [[TableCellPlace]], namesColumns: Bool) {
+        self.former = former
+        self.cells = cells
+        self.namesColumns = namesColumns
+    }
+
+    /// The map to `content`, a text that says its columns' names
+    /// (`Chapter.columnNames`), from the same text without them; nil when it
+    /// says none.
+    package convenience init?(toNamesIn content: DocumentContent) {
+        guard content.saysColumnNames else { return nil }
+        let without = content.chapters.map(Self.separated)
+        let former = DocumentContent(title: content.title, author: content.author, chapters: without.map(\.alone))
+        self.init(former: former, cells: without.map(\.cells), namesColumns: true)
+    }
+
+    /// The map to `content`, a text that says no names, from `named`, the text
+    /// that its file reads as with them; nil when `named` says none either, or
+    /// is another text than `content` in more than its names.
+    package convenience init?(to content: DocumentContent, fromNamesIn named: DocumentContent) {
+        guard let alone = Self.withoutNames(in: named), let cells = alone.tableCells?.cells,
+              alone.chapters.map(\.headings.count) == content.chapters.map(\.headings.count),
+              zip(alone.chapters, content.chapters).allSatisfy({ $0.text.utf8.elementsEqual($1.text.utf8) }) else { return nil }
+        self.init(former: Self.wordsAndHeadings(of: named), cells: cells, namesColumns: false)
+    }
+
+    /// `named`, a text that says its columns' names, as it reads without them,
+    /// with the map to it from `named` (`DocumentContent.tableCells`); nil when
+    /// it says none.
+    package static func withoutNames(in named: DocumentContent) -> DocumentContent? {
+        guard named.saysColumnNames else { return nil }
+        let without = named.chapters.map(separated)
+        var alone = DocumentContent(title: named.title, author: named.author, chapters: without.map(\.alone))
+        alone.tableCells = TableCellMap(former: wordsAndHeadings(of: named), cells: without.map(\.cells), namesColumns: false)
+        return alone
+    }
+
+    /// `content` as a map keeps it: its words and headings, of which none is
+    /// told apart as a column's name.
+    private static func wordsAndHeadings(of content: DocumentContent) -> DocumentContent {
+        DocumentContent(title: content.title, author: content.author, chapters: content.chapters.map(wordsAndHeadings))
+    }
+
+    /// `chapter` as a map keeps it, without its pages, pictures and names.
+    private static func wordsAndHeadings(of chapter: Chapter) -> Chapter {
+        Chapter(title: chapter.title, text: chapter.text, headings: chapter.headings)
+    }
+
+    /// `chapter` as it reads without its columns' names, and each cell that has
+    /// one, by where it begins in both texts.
+    private static func separated(_ chapter: Chapter) -> (alone: Chapter, cells: [TableCellPlace]) {
+        guard !chapter.columnNames.isEmpty else { return (wordsAndHeadings(of: chapter), []) }
+        var text = ""
+        var read = chapter.text.startIndex
+        for name in chapter.columnNames {
+            text += chapter.text[read..<chapter.text.index(atUTF16Offset: name.lowerBound)]
+            read = chapter.text.index(atUTF16Offset: name.upperBound)
+        }
+        text += chapter.text[read...]
+        // A text's ends are trimmed, of zero-width spaces too. The first cell
+        // may begin with one, which only its name before it kept.
+        let start = text.rangeOfCharacter(from: .whitespacesAndNewlines.inverted)?.lowerBound ?? text.endIndex
+        let trimmed = text.utf16Offset(of: start)
+        var taken = trimmed
+        let cells = chapter.columnNames.enumerated().map { index, name in
+            defer { taken += name.count }
+            return TableCellPlace(
+                alone: max(0, name.lowerBound - taken), named: name.lowerBound, nameLength: name.count + (index == 0 ? trimmed : 0)
+            )
+        }
+        let headings = chapter.headings.map { heading in
+            Heading(
+                level: heading.level, text: heading.text, chapterIndex: heading.chapterIndex,
+                characterOffset: cells.offset(heading.characterOffset, toNames: false)
+            )
+        }
+        return (Chapter(title: chapter.title, text: Self.trimmed(text), headings: headings), cells)
     }
 
     /// The map to `content`, the text of a reading that kept the rows `kept`
