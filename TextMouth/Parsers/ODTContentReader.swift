@@ -80,6 +80,8 @@ package final class ODTContentReader: ODTXMLReader {
         /// calls decoration.
         var picture: String?
         var isDecoration = false
+        /// Whether it stands between two words of its line, as a letter would.
+        var standsInLine = false
     }
     private var anchored: [Anchored] = []
     /// The elements that say that a frame shows a picture or an object.
@@ -108,7 +110,7 @@ package final class ODTContentReader: ODTXMLReader {
     package init(data: Data, file: String, sheet: ODTStyleSheet, includesPages: Bool, limit: Int64) {
         self.sheet = sheet
         collector = ODTStyleCollector(sheet: sheet)
-        writer = OfficeBlockWriter(includesPages: includesPages, limit: limit)
+        writer = OfficeBlockWriter(includesPages: includesPages, limit: limit, deepestTable: RTFBlockBuilder.deepestTable)
         super.init(data: data, file: file)
     }
 
@@ -217,6 +219,12 @@ package final class ODTContentReader: ODTXMLReader {
             // Hidden text left out of a paragraph is noted: a paragraph that
             // then holds no words begins no page.
             if ODTContentReader.isHiddenField(name) { writer.markHiddenText() }
+            // The cell that a merged one covers is an empty one, as in a Word
+            // document, so that the cells after it stay in their columns.
+            if name == "table:covered-table-cell" {
+                try beginCell(attributes)
+                try writer.endCell()
+            }
             return skipSubtree()
         }
         if name == "text:note" || name.hasPrefix("draw:") {
@@ -227,7 +235,8 @@ package final class ODTContentReader: ODTXMLReader {
             }
             anchored.append(Anchored(
                 flow: writer.flow, paragraphCount: writer.flow.paragraphs.count,
-                isDecoration: attributes["draw:decorative"] == "true" || attributes["loext:decorative"] == "true"
+                isDecoration: attributes["draw:decorative"] == "true" || attributes["loext:decorative"] == "true",
+                standsInLine: attributes["text:anchor-type"] == "as-char"
             ))
             // A text box belongs to the frame that holds it.
             if name == "draw:text-box", anchored.count >= 2 { anchored[anchored.count - 2].holdsWords = true }
@@ -238,7 +247,7 @@ package final class ODTContentReader: ODTXMLReader {
             // A shape with paragraphs of its own is read through them.
             if !anchored.isEmpty { anchored[anchored.count - 1].holdsWords = true }
             try beginParagraph(isHeading: name == "text:h", attributes)
-        case "text:span", "text:a": beginSpan(attributes)
+        case "text:span", "text:a", "draw:a": beginSpan(name, attributes)
         case "text:s":
             try writer.addLiteral(String(repeating: " ", count: min(max(attributes["text:c"].flatMap { Int($0) } ?? 1, 0), Self.mostSpaces)))
         case "text:tab": try writer.addLiteral("\t")
@@ -249,15 +258,18 @@ package final class ODTContentReader: ODTXMLReader {
         // Descriptions of pictures, formulas, charts, and shapes
         case "svg:title", "svg:desc": describing = (name, "")
         // Lists
-        case "text:list", "text:ordered-list", "text:unordered-list": beginList(name, attributes)
+        case "text:list", "text:ordered-list", "text:unordered-list", "text:numbered-paragraph": beginList(name, attributes)
         case "text:list-item":
-            if let last = writer.flow.lists.indices.last { writer.flow.lists[last].awaitsFirstParagraph = true }
+            if let last = writer.flow.lists.indices.last {
+                writer.flow.lists[last].awaitsFirstParagraph = true
+                writer.flow.lists[last].itemStart = ListLevelFormat.number(attributes["text:start-value"])
+                writer.flow.lists[last].itemStyle = attributes["text:style-override"]
+            }
         case "text:list-header":
             if let last = writer.flow.lists.indices.last { writer.flow.lists[last].awaitsFirstParagraph = false }
         // Tables
         case "table:table": try beginTable(attributes)
-        case "table:table-cell":
-            try writer.beginCell(repeated: attributes["table:number-columns-repeated"].flatMap { Int($0) } ?? 1)
+        case "table:table-cell": try beginCell(attributes)
         // Text boxes
         case "draw:text-box": writer.beginTextBox()
         // Notes and comments
@@ -282,9 +294,8 @@ package final class ODTContentReader: ODTXMLReader {
     private func end(_ name: String) throws {
         switch name {
         case "text:p", "text:h": try writer.endParagraph()
-        case "text:span", "text:a": writer.endSpan()
-        case "text:list", "text:ordered-list", "text:unordered-list":
-            if ignoredLists > 0 { ignoredLists -= 1 } else { _ = writer.flow.lists.popLast() }
+        case "text:span", "text:a", "draw:a": writer.endSpan()
+        case "text:list", "text:ordered-list", "text:unordered-list", "text:numbered-paragraph": endList()
         case "text:list-item": consumeFirstParagraphOfListItem()
         case "svg:title", "svg:desc":
             // The description belongs to the shape that holds it.
@@ -307,6 +318,7 @@ package final class ODTContentReader: ODTXMLReader {
         if name == "text:note" || name.hasPrefix("draw:") {
             guard let finished = anchored.popLast() else { return }
             try readDescription(finished)
+            if finished.standsInLine { writer.partWords() }
         }
     }
 
@@ -322,7 +334,10 @@ package final class ODTContentReader: ODTXMLReader {
             description: shape.description, title: shape.title, picture: shape.isDecoration ? nil : shape.picture
         )
         guard !words.isEmpty, !shape.holdsWords else { return }
-        writer.beginParagraph(kind: .body, run: OfficeRun())
+        // It stays part of the link around its anchor.
+        var run = OfficeRun()
+        run.link = writer.currentRun?.link
+        writer.beginParagraph(kind: .body, run: run)
         try writer.addPicture(words)
         try writer.endParagraph()
     }
@@ -386,7 +401,8 @@ package final class ODTContentReader: ODTXMLReader {
         if isHeading || styleLevel != nil {
             let level = attributes["text:outline-level"].flatMap { Int($0) } ?? styleLevel
             kind = .heading(min(max(level ?? 1, 1), 6))
-            consumeFirstParagraphOfListItem()
+            // The heading stands on its own, but takes the item's number.
+            _ = itemKind(style)
         } else {
             kind = itemKind(style) ?? .body
         }
@@ -397,19 +413,25 @@ package final class ODTContentReader: ODTXMLReader {
             run: OfficeRun(size: OfficeRun.halfPoints(sheet.defaultPointSize)).applying(style),
             startsPage: style.breaksBefore == true || style.hasMasterPage == true,
             startsPageAfter: style.breaksAfter == true,
-            isHiddenByStyle: style.hidden == true
+            isHiddenByStyle: style.hidden == true,
+            hasLine: style.hasLine == true
         )
     }
 
-    /// A span or link begins: its text has the look its style gives it.
-    private func beginSpan(_ attributes: [String: String]) {
-        let style = sheet.properties(family: "text", name: attributes["text:style-name"])
+    /// A span or link begins, a link of the text or around a frame. The
+    /// address lasts for the label, through any spans of its own. A malformed
+    /// nested link can't replace the outer one.
+    private func beginSpan(_ name: String, _ attributes: [String: String]) {
+        // A frame has no style of text.
+        let style = sheet.properties(family: "text", name: name == "draw:a" ? nil : attributes["text:style-name"])
         // Text whose style hides it is not read.
         if style.hidden == true {
             writer.markHiddenText()
             return skipSubtree()
         }
-        if let run = writer.currentRun { writer.beginSpan(run.applying(style)) }
+        guard var run = writer.currentRun?.applying(style) else { return }
+        if name != "text:span", run.link == nil { run.link = DocumentLink.destination(attributes["xlink:href"]) }
+        writer.beginSpan(run)
     }
 
     /// A paragraph or table of the main text begins, in `style`: when it names
@@ -429,10 +451,66 @@ package final class ODTContentReader: ODTXMLReader {
             ignoredLists += 1
             return
         }
+        if name == "text:numbered-paragraph" {
+            beginNumberedParagraph(attributes)
+            return
+        }
+        // A named continuation takes precedence even when the id is
+        // missing from the document. Do not pick up an unrelated count.
+        let reference = attributes["text:continue-list"]
+        let continued = attributes["text:continue-numbering"]
         writer.flow.lists.append(OfficeOpenList(
             styleName: attributes["text:style-name"] ?? writer.flow.lists.last?.styleName,
-            isNumbered: name == "text:ordered-list" ? true : (name == "text:unordered-list" ? false : nil)
+            isNumbered: name == "text:ordered-list" ? true : (name == "text:unordered-list" ? false : nil),
+            lastNumber: reference.flatMap { writer.flow.listCounts.named[$0] },
+            id: attributes["xml:id"],
+            continuesPrevious: reference == nil && (continued == "true" || continued == "1")
         ))
+    }
+
+    /// Older OpenDocument files can give a single paragraph the id and
+    /// level of its list. Use the style of the preceding item here or at
+    /// a shallower level when the paragraph names none. Before list ids
+    /// a change of style marked a new list (ODF 1.3, 5.3.6).
+    private func beginNumberedParagraph(_ attributes: [String: String]) {
+        let id = attributes["text:list-id"]
+        let level = min(max(attributes["text:level"].flatMap(Int.init) ?? 1, 1), Self.mostListLevels) - 1
+        let counts = writer.flow.listCounts.paragraphs[id ?? ""]
+        let previous = counts?[level]
+        let inherited = (0...level).reversed().lazy.compactMap { counts?[$0]?.style }.first
+        let style = attributes["text:style-name"] ?? inherited
+        let continues = attributes["text:continue-numbering"]
+        let sameList = id != nil || (previous?.style == style && continues != "false" && continues != "0")
+        writer.flow.lists.append(OfficeOpenList(
+            styleName: style, awaitsFirstParagraph: true,
+            itemStart: ListLevelFormat.number(attributes["text:start-value"]),
+            lastNumber: sameList ? previous?.number : nil,
+            paragraphLevel: level, paragraphList: id
+        ))
+    }
+
+    /// Remember only the count a later list can ask for, and of the lists
+    /// with a name only as many as there may be styles: the lists past
+    /// those start again, and a file of nothing but lists takes no more memory.
+    private func endList() {
+        func remember<Count>(_ count: Count, of id: String, in counts: inout [String: Count]) {
+            if counts.count < ODTStyleSheet.maximumStyles || counts[id] != nil { counts[id] = count }
+        }
+        if ignoredLists > 0 { ignoredLists -= 1; return }
+        let flow = writer.flow
+        guard let list = flow.lists.popLast() else { return }
+        if let level = list.paragraphLevel {
+            // A new item resets deeper levels of the same list only.
+            let id = list.paragraphList ?? ""
+            var counts = flow.listCounts.paragraphs[id]?.filter { $0.key < level } ?? [:]
+            counts[level] = (list.styleName, list.lastNumber)
+            remember(counts, of: id, in: &flow.listCounts.paragraphs)
+            return
+        }
+        flow.listCounts.previous[flow.lists.count] = (list.styleName, list.lastNumber)
+        if let id = list.id, !id.isEmpty, let number = list.lastNumber {
+            remember(number, of: id, in: &flow.listCounts.named)
+        }
     }
 
     /// Takes the mark of a list item's first paragraph.
@@ -445,19 +523,37 @@ package final class ODTContentReader: ODTXMLReader {
     /// Nil when it is not, or when the level shows no mark.
     private func itemKind(_ style: ODTStyleProperties) -> RTFBlockBuilder.Kind? {
         guard let last = writer.flow.lists.indices.last, writer.flow.lists[last].awaitsFirstParagraph else { return nil }
-        consumeFirstParagraphOfListItem()
-        let list = writer.flow.lists[last]
-        let level = last
+        var list = writer.flow.lists[last]
+        list.awaitsFirstParagraph = false
+        defer { writer.flow.lists[last] = list }
+        let level = list.paragraphLevel ?? last
+        // The first paragraph can supply a style missing from the list.
+        // Resolve continuation here, after that style is known, once only.
+        if list.styleName == nil { list.styleName = style.listStyleName }
+        if list.continuesPrevious {
+            list.continuesPrevious = false
+            if let previous = writer.flow.listCounts.previous[level], previous.style == list.styleName {
+                list.lastNumber = previous.number
+            }
+        }
+        let styled = sheet.marker(ofList: list.itemStyle ?? list.styleName, level: level + 1)
+        // An old ordered or unordered list names its kind directly. A
+        // missing style usually means a bullet. A restart on an otherwise
+        // unstyled list supplies the missing evidence of a number.
         let marker: ODTListMarker
-        if let isNumbered = list.isNumbered {
-            marker = isNumbered ? .number : .bullet
-        } else {
-            // The level's style, else a bullet: a list that names none
-            // shows its items as bullets.
-            marker = sheet.marker(ofList: list.styleName ?? style.listStyleName, level: level + 1) ?? .bullet
+        switch list.isNumbered {
+        case false: marker = .bullet
+        case true:
+            if case .number(let start) = styled { marker = .number(start: start) } else { marker = .number(start: 1) }
+        case nil:
+            let hasNumber = list.itemStart != nil || list.lastNumber != nil || list.paragraphLevel != nil
+            marker = styled ?? (hasNumber ? .number(start: 1) : .bullet)
         }
         switch marker {
-        case .number: return .listItem(level: level, numbered: true)
+        case .number(let start):
+            let number = list.itemStart ?? ListLevelFormat.number(after: list.lastNumber, start: start)
+            list.lastNumber = number
+            return .listItem(level: level, numbered: true, number: number)
         case .bullet: return .listItem(level: level, numbered: false)
         case .none: return nil
         }
@@ -473,5 +569,10 @@ package final class ODTContentReader: ODTXMLReader {
             startsPage: style.breaksBefore == true || style.hasMasterPage == true,
             startsPageAfter: style.breaksAfter == true
         )
+    }
+
+    /// A cell begins, which the file may ask to repeat.
+    private func beginCell(_ attributes: [String: String]) throws {
+        try writer.beginCell(repeated: attributes["table:number-columns-repeated"].flatMap { Int($0) } ?? 1)
     }
 }

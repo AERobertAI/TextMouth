@@ -1562,7 +1562,9 @@ extension LibraryViewModel {
     ///   build that records every edit wrote it. One changed since its
     ///   record is looked at as below. When the text tells by itself whether
     ///   it would differ (`PageReaderVersions.changeToldByText(of:)`), it is
-    ///   read again only then, and only stamped otherwise.
+    ///   read again only then, and only stamped otherwise. A Word book's text
+    ///   only tells that it may, so it is compared with its file first: one
+    ///   that stays is not written again.
     /// - A content.md that is exactly the file's text with its pages is
     ///   TextMouth's own too (`writtenWithPages`): a batch wrote it, then
     ///   stopped before it committed the book's record, since a quit does
@@ -1612,11 +1614,14 @@ extension LibraryViewModel {
             break
         }
         // Text whose page reader has since changed only its pictures, their
-        // rows, and its numbered lists (FR62, B195, FU113) tells by itself
-        // whether the reader of now would give it other words.
+        // rows, its numbered lists, its tables, and its links (FR62, B195,
+        // FU113, B344, B345) tells by itself whether the reader of now would
+        // give it other words, or, in a Word book, whether its file must say.
         if contentAsRecorded, let isChanged = PageReaderVersions.changeToldByText(of: book) {
-            let markdown = String(decoding: try access.read(cacheURL) { try Data(contentsOf: cacheURL) }, as: UTF8.self)
-            return isChanged(markdown) ? .readAgain : .writtenWithPages
+            let kept = try access.read(cacheURL) { try Data(contentsOf: cacheURL) }
+            guard isChanged(String(decoding: kept, as: UTF8.self)) else { return .writtenWithPages }
+            let isSame = try book.format == .docx && MarkdownCacheService.extractedText(for: book, includesPages: true)?.bytes == kept
+            return isSame ? .writtenWithPages : .readAgain
         }
         // Text an earlier page reader wrote, which read its pages, as its
         // record describes it, is read again without the compare (V05): a

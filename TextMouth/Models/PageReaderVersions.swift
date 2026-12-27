@@ -141,14 +141,20 @@ enum PageReaderVersions {
             // together (B159), was read again for it. At "1.5.0" a picture is
             // read as its description (DR35), or says that it has none (FR62),
             // and a table style's symbol font is read as its signs (DR20), so
-            // every .docx book is read again once more.
-            return "1.5.0"
+            // every .docx book is read again once more. At "1.6.0" the space at
+            // either end of a link's words stays, without which they ran
+            // together with the words beside the link (B344), and a list's
+            // numbers, the cells after a wide one, and a field's link are right
+            // (B345). Only a book whose text has a link, a numbered list, or a
+            // table is read again for it (`changeToldByText(of:)`), and its text
+            // is written only where it changed.
+            return "1.6.0"
         case .rtfd:
             // A rich text package is read as rich text is (below), and from
             // "1.4.0" its attachments too: a picture as a picture, and any
             // other file named at its place (DR17). Only these books are read
-            // again for it.
-            return "1.4.0"
+            // again for it. "1.5.0" is for rich text's "1.4.0".
+            return "1.5.0"
         case .rtf:
             // TextMouth's own reader reads rich text (FMT47) instead of
             // textutil: headings from the style sheet, bold and italic, and
@@ -160,8 +166,11 @@ enum PageReaderVersions {
             // and endnotes are read after the text, and a shape's text box
             // right after the paragraph that holds it. At "1.3.0" a picture or
             // shape is read as its description (DR35), and a picture without
-            // one says so (FR62).
-            return "1.3.0"
+            // one says so (FR62). At "1.4.0" a link keeps its address, a table
+            // is one in the Markdown, as a Word document's is, and a numbered
+            // list begins at its own number (FR125). No stored text tells which
+            // of them its file has, so every such book is read again once more.
+            return "1.4.0"
         case .doc:
             // Word 97-2003 is read by TextMouth's own reader (FMT47) from
             // "1.1.0", which finds the pages and the headings by the
@@ -188,8 +197,8 @@ enum PageReaderVersions {
             // once. At "1.2.0" a picture's description is marked as one, so
             // that the Pictures setting applies to it (B257), and a picture
             // without one says so (FR62), so every such book is read again once
-            // more.
-            return "1.2.0"
+            // more. "1.3.0" is for what rich text's "1.4.0" is.
+            return "1.3.0"
         case .wordml:
             // Word 2003 XML (FMT53) is read by TextMouth's own reader from
             // "1.1.0", with the same policy for hidden text and notes. At
@@ -472,10 +481,19 @@ enum PageReaderVersions {
     /// (`LibraryViewModel.pageUpgradeCheck(of:access:)`).
     private static let toldByText: [BookFormat: (before: String, now: String)] = [
         .epub: ("1.0.4", "1.0.5"), .html: ("1.0.6", "1.0.7"), .mobi: ("1.1.3", "1.1.4"), .daisy: ("1.0.2", "1.0.3"),
+        .docx: ("1.5.0", "1.6.0"),
     ]
 
-    /// Whether the readers of `toldByText` would give `markdown`, a stored
-    /// text, other words or numbers than it has:
+    /// Whether the Word reader of now may write `markdown`, a stored text, in
+    /// another way: it holds a link, a table, a numbered item, or a mark whose
+    /// words stand on the next line (B344, B345). Only its file tells more
+    /// (`LibraryViewModel.pageUpgradeCheck(of:access:)`).
+    @Sendable private static func wordTextMayChange(_ markdown: String) -> Bool {
+        markdown.range(of: #"(?m)\]\([^<]|^ *(?:\||\d+[.)] |(?:#+|-|\d+[.)])$)"#, options: .regularExpression) != nil
+    }
+
+    /// Whether the other readers of `toldByText` would give `markdown`, a
+    /// stored text, other words or numbers than it has:
     /// - a picture without words, or with its file's name for a description,
     ///   gets a note unless it is decoration (FR62, FU116);
     /// - a row is whole at a picture above its caption (B195);
@@ -496,7 +514,7 @@ enum PageReaderVersions {
               !stamp.contains(noteSeparator), current(for: book.format) == reader.now else { return nil }
         // Where a page file's pages begin has changed too (B82), and no text tells.
         if book.format == .mobi, KindlePageFile.companion(of: book.bookFileURL) != nil { return nil }
-        return textChanges
+        return book.format == .docx ? wordTextMayChange : textChanges
     }
 
     /// The page reader that `stamp` names, without the note of a failure, for

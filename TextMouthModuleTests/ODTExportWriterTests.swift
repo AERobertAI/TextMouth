@@ -115,23 +115,23 @@ final class ODTExportWriterTests: XCTestCase {
 
     // MARK: - Reading It Back
 
-    /// TextMouth's own reader gets the same headings, paragraphs, and list items from the file as the book has, and the
-    /// words of a table's cells, each a paragraph, which is how it reads this format's tables.
+    /// The book reads back with the same headings, paragraphs, lists and
+    /// table rows. Export can find the cells again without guessing at spaces.
     func testEverythingReadsBack() throws {
         let document = try Support.document(Support.everything)
-        let cells = Support.outline(of: document).flatMap { $0.components(separatedBy: " | ") }
-        XCTAssertEqual(try outlineReadBack(from: document), cells)
+        XCTAssertEqual(try outlineReadBack(from: document), Support.outline(of: document))
     }
 
-    /// The styles of words read back too.
+    /// The styles and the link's address survive a trip through the package.
     func testStylesReadBack() throws {
         let markdown = try readBack(from: Support.document(Support.everything))
         XCTAssertTrue(markdown.contains("*emphasis*"), markdown)
         XCTAssertTrue(markdown.contains("**strong words**"), markdown)
+        XCTAssertTrue(markdown.contains("[a link](<https://example.com/tides?a=1&b=2>)"), markdown)
     }
 
-    /// What TextMouth's reader leaves out of this format is in the file: a link's address, words both strong and
-    /// emphasized, and a table's rows, the first marked as its header.
+    /// Check the file as well as its reading, including a span both strong
+    /// and emphasized and the distinction between header and body rows.
     func testLinksStylesAndTableRowsAreInTheFile() throws {
         let content = try XMLDocument(xmlString: Support.part("content.xml", of: Support.document(Support.everything), by: writer))
         /// The text of each node at `path`.
@@ -156,10 +156,12 @@ final class ODTExportWriterTests: XCTestCase {
 
     /// A list that begins at 5 says so at its first item, and one whose numbers run on from 1 says nothing.
     func testNumbersOfLists() throws {
-        let five = try Support.part("content.xml", of: Support.document("5. Five\n6. Six"), by: writer)
+        let document = try Support.document("5. Five\n6. Six")
+        let five = try Support.part("content.xml", of: document, by: writer)
         XCTAssertEqual(five.components(separatedBy: "text:start-value=").count - 1, 1, five)
         XCTAssertTrue(five.contains("<text:list-item text:start-value=\"5\">"), five)
         XCTAssertFalse(try Support.part("content.xml", of: Support.document("1. One\n2. Two"), by: writer).contains("start-value"))
+        XCTAssertEqual(try outlineReadBack(from: document), Support.outline(of: document))
     }
 
     /// A list's item can't hold a table in this format, so the list ends before the table and goes on after it: the text
@@ -171,6 +173,7 @@ final class ODTExportWriterTests: XCTestCase {
         XCTAssertTrue(text.contains("<text:list-item text:start-value=\"2\">"), text)
         let words = try XMLDocument(xmlString: text).nodes(forXPath: "//*[local-name()='p']").compactMap(\.stringValue)
         XCTAssertEqual(words, ["One", "A", "b", "After.", "Two"])
+        XCTAssertEqual(try outlineReadBack(from: document), Support.outline(of: document))
     }
 
     // MARK: - Hard Text

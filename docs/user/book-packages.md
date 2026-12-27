@@ -152,6 +152,9 @@ At the first launch of version 0.4.1,
 Each is kept or replaced by the same rules, so your place follows its words and text you changed with Edit Text is kept.
 The first launch of version 0.6.11 reads a .docx book again only where its Chinese or Japanese lines would run together.
 The first launch of version 0.6.13 reads every book of these formats again once more, for [the descriptions of its pictures](describing-pictures.md#where-a-description-shows).
+The first launch of version 0.6.15 reads every rich text and OpenDocument text book again once more, for its links, tables, and list numbers.
+It also compares each .docx book whose text has a link, a numbered list, or a table with the book's file.
+The text is written anew only where it now reads otherwise: at a link that ran together with the word beside it, a list that began at 1 again after other text, or a cell under the wrong heading.
 
 ### New books, Edit Text, and transcribed audiobooks
 <!-- id: new-books-edit-text-transcribed; keys: new book, your own editor, transcript text; src: TextMouth/Services/BookTextEditing.swift, TextMouth/Platform/macOS/Services/BookTextEditor.swift, TextMouth/Services/TranscriptTextLoader.swift -->
