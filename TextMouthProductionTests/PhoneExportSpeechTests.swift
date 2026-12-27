@@ -63,6 +63,32 @@ final class PhoneExportSpeechTests: XCTestCase {
         XCTAssertEqual(calls.withLock { $0 }, [voice.identifier])
     }
 
+    /// The first kind remains checked when the listener adds spoken audio.
+    /// Exporting just that first file would silently omit the requested audio.
+    func testExportWithAnotherKindCheckedWaitsForTheVoiceOnlyWhileAudioIsChecked() async throws {
+        let service = GatedVoiceService(naming: nil)
+        defer { service.answer() }
+        let voice = moira
+        let model = try await dialogLookingUp { identifier in
+            _ = service.ask(.identifier(identifier))
+            return voice
+        }
+        let waiting = await eventually(timeout: 5) { !service.questions.isEmpty }
+        guard waiting else { return XCTFail("The voice lookup never began") }
+        XCTAssertTrue(model.isChecked(.originalFile))
+        XCTAssertFalse(model.canExport, "Export could finish with only the original file")
+        model.setChecked(false, for: .spokenAudio)
+        XCTAssertTrue(model.canExport, "An unchecked option held up the original file")
+        model.setChecked(true, for: .spokenAudio)
+        XCTAssertFalse(model.canExport)
+
+        service.answer()
+        let ready = await eventually(timeout: 5) { model.canExport }
+        XCTAssertTrue(ready)
+        XCTAssertNotNil(model.conversions[.spokenAudio])
+        XCTAssertEqual(service.questions, [.identifier(voice.identifier)])
+    }
+
     /// An unanswered lookup used to keep the dialog alive after Cancel.
     /// Let the reply through only once the model has gone.
     func testClosingTheExportDialogDoesNotWaitForTheVoice() async throws {

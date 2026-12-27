@@ -631,6 +631,9 @@ final class BookExportModel: ObservableObject, Identifiable {
         case .listing, .exporting:
             return false
         case .ready, .finished:
+            // Without a speech request the plan would quietly leave out
+            // the audio file and report success for the other checked kinds.
+            if isChecked(.spokenAudio), case .making = speechOptionsMaking { return false }
             return filesToShare == nil && (isSharing || isDestinationChosen) && choices.contains { choice in
                 checked.contains(choice.kind) && choice.isAvailable && (choice.kind != .spokenAudio || speechOptions != nil)
             }
