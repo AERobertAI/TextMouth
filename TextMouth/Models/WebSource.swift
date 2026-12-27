@@ -42,7 +42,7 @@ struct WebSource: Codable, Hashable, Sendable, KeepsUnknownKeys {
     /// When a fetch last brought a copy unlike the one before it.
     var lastChanged: Date?
     /// Why the last reload kept the old copy, in a sentence Book
-    /// Information shows; nil once a reload succeeds.
+    /// Settings shows; nil once a reload succeeds.
     var lastProblem: String?
     /// How often TextMouth reloads the book by itself, in hours, from 1 to
     /// 168 (`reloadHoursRange`); nil, the default, for never, when only the

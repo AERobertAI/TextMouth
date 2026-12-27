@@ -113,7 +113,7 @@ enum DuplicateReplacement {
         /// The new copy could not be read in the braille file characters
         /// (braillecodes) or the text encoding (encodingchoice) the copy in
         /// the library is read in, which the listener chose in Book
-        /// Information, though its bytes are the old copy's: taken as its
+        /// Settings, though its bytes are the old copy's: taken as its
         /// import read it, it would undo that choice. It carries the reading's own sentence
         /// (`readCopyAgain(_:as:access:)`), said as it is.
         case copyNotReadAgain(String)
@@ -1467,7 +1467,7 @@ enum DuplicateReplacement {
     /// review, finding 3), or nil when it keeps the reading its import gave
     /// it. The import read it in the Braille setting's characters, while the
     /// user may have chosen others for the library's copy in Book
-    /// Information, which a replacement must not undo. It is read again
+    /// Settings, which a replacement must not undo. It is read again
     /// when all of these hold, the new copy's bytes looked at last:
     /// - both are BRF or BRL braille books (`Book.offersBrailleFileCodeChoice`),
     ///   whose seven-bit codes no byte tells apart;
@@ -1523,7 +1523,7 @@ enum DuplicateReplacement {
     /// takes the place of `existing`, or nil when it keeps the reading its
     /// import gave it. The import read it as it reads any new file, while the
     /// listener may have chosen an encoding for the library's copy in Book
-    /// Information because that reading was wrong, which a replacement must
+    /// Settings because that reading was wrong, which a replacement must
     /// not undo. It is read again when all of these hold, the new copy's
     /// bytes looked at last:
     /// - both are books of one text format that offers the choice

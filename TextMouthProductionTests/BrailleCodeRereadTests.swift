@@ -4,7 +4,7 @@ import XCTest
 
 /// A braille book read again with another braille code, the table its cells
 /// are translated to print by (`Book.brailleTable`, FMT21), as Book
-/// Information asks for it: through the one re-read an encoding and braille
+/// Settings asks for it: through the one re-read an encoding and braille
 /// file characters use too (`TextEncodingRereadTests`,
 /// `BrailleFileCodeRereadTests`). The text, the row, and the record after it;
 /// the summary that brings a lagging row to the record's table; the debug

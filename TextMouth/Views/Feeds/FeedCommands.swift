@@ -49,7 +49,7 @@ struct FeedAction: Identifiable, Equatable, Sendable {
 
     /// The shortcut action that runs the command on the selected feed, whose
     /// keys the command's menu item and VoiceOver action name (FR22): Book
-    /// Info's opens Feed Settings on a feed's row. Nil for every other command,
+    /// Settings' opens Feed Settings on a feed's row. Nil for every other command,
     /// which no key runs.
     var shortcut: ShortcutAction? {
         command == .feedInfo ? .showBookInfo : nil

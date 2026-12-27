@@ -3,7 +3,7 @@ import XCTest
 @testable import TextMouthParsers
 
 /// A braille book read again with other braille file characters, as Book
-/// Information asks for it (braillecodes, BRAILLE-CODES-RESEARCH-2026-10-25.md,
+/// Settings asks for it (braillecodes, BRAILLE-CODES-RESEARCH-2026-10-25.md,
 /// sections 8.3 and 8.9), through the one re-read an encoding uses too
 /// (`TextEncodingRereadTests`): the text, the row, and the record after it; a
 /// place, which moves with its words; the record's decision over a row that

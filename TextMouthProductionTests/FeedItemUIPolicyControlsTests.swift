@@ -17,7 +17,7 @@ final class FeedItemUIPolicyControlsTests: XCTestCase {
 
     /// The pop-up menu is "List and download", and each choice's title says
     /// the number in force, in Settings for every feed's items and in Feed
-    /// Info for the feed's own: the user's answer to question 2, with the
+    /// Settings for the feed's own: the user's answer to question 2, with the
     /// number's words following the number ("newest 3").
     func testTheChoicesTitlesSayTheNumberInForce() {
         XCTAssertEqual(FeedWording.listAndDownloadLabel, "List and download")

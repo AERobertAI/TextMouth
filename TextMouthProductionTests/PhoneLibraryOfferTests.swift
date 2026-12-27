@@ -7,7 +7,7 @@ import XCTest
 @MainActor
 final class PhoneLibraryOfferTests: XCTestCase {
     /// A book outside the reading list, in no arranged order, offers Book
-    /// Info, Add to Reading List, Move to Folder..., Export..., and the
+    /// Settings, Add to Reading List, Move to Folder..., Export..., and the
     /// removal, in that order, each by the Mac's name.
     func testABooksCommandsInOrder() {
         let commands = PhoneLibraryOffer.bookCommands(

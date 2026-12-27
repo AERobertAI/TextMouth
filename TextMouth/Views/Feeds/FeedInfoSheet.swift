@@ -505,7 +505,7 @@ struct FeedSubscriptionToggle: Equatable {
 }
 
 /// One labelled value of Feed Settings, and of a feed item's read-only Book
-/// Info (FR11), which VoiceOver reads as one element, "Address, https://…",
+/// Settings (FR11), which VoiceOver reads as one element, "Address, https://…",
 /// and whose value can be selected and copied.
 struct FeedInfoValue: View {
     /// What the value is.

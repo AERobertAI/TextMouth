@@ -2071,7 +2071,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             ?? (info.metadata.brailleTable == storedTable ? stored?.info.metadata.brailleTableVersion : nil)
         // Who chose that table (brfguess) goes with it, as the version does:
         // the row's own when the row holds a table, so a choice in Book
-        // Information (which sets the table and clears the guess) replaces a
+        // Settings (which sets the table and clears the guess) replaces a
         // guess the record holds; the stored record's only when the row
         // holds no table at all and the record's is the one used.
         info.metadata.brailleTableOrigin = brailleTable != nil

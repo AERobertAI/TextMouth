@@ -230,7 +230,7 @@ final class BrailleTableGuessTests: XCTestCase {
         XCTAssertEqual(
             BrailleSettingsWording.guessCaption,
             "Only a book that clearly shows English Braille, American Edition changes, when added. Book "
-                + "Information says the code was guessed and can choose another."
+                + "Settings says the code was guessed and can choose another."
         )
     }
 }

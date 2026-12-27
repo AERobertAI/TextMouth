@@ -867,7 +867,7 @@ enum TranscriptionWording {
     }
 
     /// The line for a book whose transcript is only in the cloud, which Book
-    /// Information does not download, so none of its details can be told
+    /// Settings does not download, so none of its details can be told
     /// yet: "in the cloud", as the app says it of every cloud drive, not
     /// iCloud alone.
     private static var transcriptDetailsInCloud: String {

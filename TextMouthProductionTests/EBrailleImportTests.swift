@@ -121,7 +121,7 @@ final class EBrailleImportTests: XCTestCase {
     }
 
     /// A package that names no grade is guessed from its braille, and Book
-    /// Information says so as it says it for a BRF: the code, then "guessed".
+    /// Settings says so as it says it for a BRF: the code, then "guessed".
     /// Contracted braille is read as contracted and uncontracted as not; a
     /// package that states its grade is never said to be guessed.
     func testAGradelessPackageIsGuessedAndSaysSo() throws {

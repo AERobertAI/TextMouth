@@ -273,7 +273,7 @@ enum BookTextEditWording {
     /// A rebuild read the book's text from its own file again, over other
     /// text in content.md, which was kept first: "The text of Harbour Pilots
     /// was read again from its own file. A copy of the text was saved in Book
-    /// Information under Kept Copies." That text is most often what the user
+    /// Settings under Kept Copies." That text is most often what the user
     /// saved, but may be an earlier reading of the file, so it is not called
     /// theirs.
     static func replaced(bookTitle: String) -> String {

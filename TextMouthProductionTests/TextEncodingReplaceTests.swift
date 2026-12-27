@@ -114,7 +114,7 @@ final class TextEncodingReplaceTests: CloudMaintenanceTestCase {
 
     /// A Windows-1251 file imported with no encoding to go by reads as
     /// Windows-1252 until the listener reads it again as Windows-1251 in Book
-    /// Information. The same file added again is read as Windows-1252 too;
+    /// Settings. The same file added again is read as Windows-1252 too;
     /// answered Replace Existing, the copy taking the book's place is read in
     /// Windows-1251: its row and record hold the choice, its content.md is
     /// the Russian text, and the debug log says the copy was read again.

@@ -243,7 +243,7 @@ private struct PhoneBookInfoForm<Fields: View>: View {
     @ViewBuilder let fields: () -> Fields
     /// Closes the sheet.
     @Environment(\.dismiss) private var dismiss
-    /// SwiftUI can send a shortcut through a sheet of choices over this form.
+    /// SwiftUI can send a shortcut through a screen that covers this form.
     @State private var place = PhoneButtonPlace()
 
     var body: some View {

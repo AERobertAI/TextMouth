@@ -390,7 +390,7 @@ final class EPUBMetadataTests: XCTestCase {
 
     /// `EPUBParser.parseMetadata` recognizes prefixed and hyphenated ISBNs,
     /// keeps the publisher's punctuation without the prefix for Book
-    /// Information, and leaves invalid or placeholder identifiers out.
+    /// Settings, and leaves invalid or placeholder identifiers out.
     func testParseMetadataRecognizesPrefixedISBNAndDropsOnlyThePrefix() throws {
         let opf = TextPipelineFixtures.packageDocument(metadata: """
             <dc:title>Signals</dc:title>

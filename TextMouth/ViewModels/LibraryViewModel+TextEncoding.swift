@@ -330,7 +330,7 @@ extension LibraryViewModel {
     ///   choice made on another of the listener's devices (FU25), or the library's spreadsheets or
     ///   documents follow their switches, which says once what all of them came to (FR58). The choice then needs
     ///   only a book of its kind, since a book that arrived by sync has no source file here for Book
-    ///   Information to offer the encoding by, and nothing is said aloud, unless a sync replaced text
+    ///   Settings to offer the encoding by, and nothing is said aloud, unless a sync replaced text
     ///   edited here: then the listener hears where it was kept (`SyncWording.replacedEditedText`).
     /// - Parameter notingLastingRefusal: Called before a failure returns when what the book holds is why, and
     ///   would be refused again as it is (`TextReread.refused`), for a caller that would otherwise try again by

@@ -502,7 +502,7 @@ final class WebReloadTests: CloudMaintenanceTestCase {
     }
 
     /// An error never replaces the copy: the book stays, and Book
-    /// Information can say why.
+    /// Settings can say why.
     func testAnErrorNeverReplacesTheCopy() async throws {
         server.serve("/harbour/ferry", page(WebTestPages.article()), StubResponse(status: 404, headers: ["Content-Type": "text/html"], body: Data("<html><body>Not here.</body></html>".utf8)), StubResponse(status: 503))
         let model = makeLibrary()

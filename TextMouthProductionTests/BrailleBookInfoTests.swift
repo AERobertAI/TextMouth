@@ -118,7 +118,7 @@ final class BrailleBookInfoTests: XCTestCase {
 
     /// A book of one of this Mac's tables is named by its code, how far it
     /// contracts, and its language (October 20, 2026, decision 8), in Book
-    /// Information's row and in Speak Info, from the one expression both use.
+    /// Settings' row and in Speak Info, from the one expression both use.
     func testAMacTableIsNamedWithItsLanguage() throws {
         try XCTSkipIf(BrailleTableCatalog.table(withID: "mac:fr-bfu-g2.ctb") == nil,
                       "This Mac does not offer its French contracted table (\(BrailleTableCatalog.macTablesFolder.path))")

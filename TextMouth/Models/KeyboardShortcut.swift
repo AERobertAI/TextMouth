@@ -137,7 +137,7 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
     /// until the user gives it one in Settings.
     case removeFromReadingList = "Remove from Reading List" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
     /// Opens the settings of the folder the Library window shows (FR19): Feed
-    /// Info in a feed's folder, Folder Settings in a plain folder, as the
+    /// Settings in a feed's folder, Folder Settings in a plain folder, as the
     /// toolbar's Feed Settings or Folder Settings button does. It has no key
     /// until the user gives it one in Settings.
     case folderOrFeedSettings = "Folder or Feed Settings" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)

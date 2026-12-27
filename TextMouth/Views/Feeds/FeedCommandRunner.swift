@@ -179,7 +179,7 @@ extension LibraryFeedsPresenter {
     /// other (`FeedCenter.unsubscribe(_:deletingKeptOf:)`, REV14 feeds 1).
     /// VoiceOver hears so once the question's alert has closed
     /// (`afterAlert`, REV13 item 1), or at once when none was asked. Feed
-    /// Info, should it show the feed, stays open, offering Resubscribe.
+    /// Settings, should it show the feed, stays open, offering Resubscribe.
     /// - Returns: What unsubscribing did; nil when the feed was no longer
     ///   subscribed, which changes nothing.
     @discardableResult
