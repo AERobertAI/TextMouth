@@ -134,8 +134,7 @@ struct RereadJournal: Sendable {
         let busy = inUse.withLock { $0 }
         var finished: [RereadJournal] = []
         for entry in entries {
-            guard (try? entry.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true,
-                  !busy.contains(entry.lastPathComponent) else { continue }
+            guard FolderContents.isFolder(entry), !busy.contains(entry.lastPathComponent) else { continue }
             // Named from `folder` rather than taken as listed, which may spell the path differently (/private/var for /var).
             let journalFolder = folder.appendingPathComponent(entry.lastPathComponent, isDirectory: true)
             if let data = try? Data(contentsOf: recordURL(in: journalFolder)),

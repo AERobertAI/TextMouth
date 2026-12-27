@@ -387,14 +387,14 @@ struct PhoneLibraryView: View {
                 Button(PhoneRowWording.removalButton(for: book), role: .destructive) {
                     remove(book, sharing: sharing, syncWhenAsked: syncWhenAsked)
                 }
-                Button(PhoneAppWording.cancel, role: .cancel) {}
+                Button(CommonWording.cancel, role: .cancel) {}
             case .selection(let request):
                 Button(request.buttonTitle, role: .destructive) {
                     removeSelection(request)
                 }
-                Button(PhoneAppWording.cancel, role: .cancel) { rows.pendingRemovalID = nil }
+                Button(CommonWording.cancel, role: .cancel) { rows.pendingRemovalID = nil }
             case .removeDownloadRefused:
-                Button(PhoneAppWording.close, role: .cancel) {}
+                Button(CommonWording.close, role: .cancel) {}
             }
         } message: { shown in
             Text(shown.message(syncIsOn: syncWhenAsked, in: library))
@@ -1288,7 +1288,7 @@ struct PhoneLibraryView: View {
         case .toggleEditMode:
             return {
                 rows.toggleEditing()
-                PhoneAnnouncer.say(rows.editBar?.count ?? LibraryListWording.done)
+                PhoneAnnouncer.say(rows.editBar?.count ?? CommonWording.done)
             }
         case .goBack, .navigateUpLevel:
             guard isFolderScreen else { return nil }

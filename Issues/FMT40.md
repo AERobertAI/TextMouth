@@ -51,3 +51,7 @@ E1 merged 5fe50c73b on December 8: the eBraille reader. Open: FU40 (no iPhone te
 ### 2026-12-08, orchestrator, 1 line
 
 E2 merged 977670606 on December 8: an .ebrl file, an .epub whose dc:format names eBraille, and an eBraille folder import as braille books, on the Mac and the iPhone. Open: B59 (web reload), FU44 (guards and extra reads), FU40, questions 33-35 and 58-60, and E3.
+
+### 2026-12-26, neon-triage, at efb3a92ad (main), 1 line
+
+Compared with the code on December 26, 2026 (0.6.14 and what has joined for 0.6.15), and not checked by anyone else. Done: E1 (eBraille reader: `TextMouth/Parsers/EBraillePackage.swift`, `EBrailleTableChoice.swift`, `EBrailleReader.swift`, commit `5fe50c73b`) and E2 (importing `.ebrl`, eBraille `.epub`, and eBraille folders on Mac and iPhone, commit `977670606`). Left: E3 (sending the book's own braille cells to a braille display through `AXSpeechAttributeSSML`).

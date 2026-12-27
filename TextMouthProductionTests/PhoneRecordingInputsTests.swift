@@ -97,7 +97,7 @@ final class PhoneRecordingInputsTests: XCTestCase {
         last = controls.upperBound
         for control in [
             "PhoneActionButton(title: primary.title)",
-            "PhoneActionButton(title: RecordingWording.stopTitle)",
+            "PhoneActionButton(title: CommonWording.stop)",
             "PhoneActionButton(title: RecordingWording.addMarkerTitle)",
             ".accessibilityLabel(RecordingWording.elapsedLabel)",
             ".accessibilityLabel(RecordingWording.levelLabel)",

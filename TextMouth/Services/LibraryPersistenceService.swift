@@ -408,7 +408,6 @@ enum LibraryPersistenceService {
             try writeIndexFile(library)
             return true
         } catch {
-            print("Failed to save library: \(error)")
             // A feed's index that failed names its own file (FR11).
             let path = (error as? FeedIndexWriteError)?.file.path ?? libraryFileURL.path
             failureCenter.recordFailure(.libraryIndex, path: path, error: error) { failureID in
@@ -831,8 +830,9 @@ enum LibraryPersistenceService {
     /// matching the revision it started from would be thrown away whenever
     /// the user kept reading during a long extraction, and the book open in
     /// the reader would never get its index. None of those writes can make
-    /// an analysis wrong: it reads only the book's source, and only another
-    /// source can.
+    /// an analysis wrong. For a page check the source includes the old
+    /// audio index, since a chapter edit or a conversion can change that
+    /// index without changing the book's path or hash.
     @discardableResult
     static func saveContentAnalysis(
         for analyzed: Book,
@@ -847,7 +847,8 @@ enum LibraryPersistenceService {
         htmlReading: HTMLReading? = nil,
         tableReading: TableReading? = nil,
         marginReading: MarginReading? = nil,
-        webSource: WebSource? = nil
+        webSource: WebSource? = nil,
+        replacingAudioIndex original: BookContentIndex? = nil
     ) throws -> Book? {
         guard !analyzed.tmbDirectoryName.isEmpty else { return nil }
         // Nothing of a protected book's text or headings is saved (FR41).
@@ -864,6 +865,15 @@ enum LibraryPersistenceService {
             if let change = contentChange(from: state.book, to: state.latest) {
                 logDroppedAnalysis(of: state.book, because: change)
                 return nil
+            }
+            // Check on the same queue as the write. A waiting checkpoint
+            // alone has no index and its place will be merged below.
+            if let original {
+                guard state.pendingContentIndex == nil,
+                      DatalessFiles.withoutDownloading({ state.book.storedBookInfo()?.contentIndex == original }) else {
+                    logDroppedAnalysis(of: state.book, because: "its audio index changed") // l10n: no (debug log text)
+                    return nil
+                }
             }
 
             var merged = state.latest
@@ -1123,7 +1133,7 @@ enum LibraryPersistenceService {
     /// they live, whose package also holds the text cache it wrote.
     private static func contentChange(from analyzed: Book, to latest: Book) -> String? {
         if latest.id != analyzed.id {
-            return "the record in its package belongs to book \(latest.id.uuidString.prefix(8))" // l10n: no (debug log text)
+            return "the record in its package belongs to book \(latest.id.logTag)" // l10n: no (debug log text)
         }
         if latest.md5Hash != analyzed.md5Hash {
             return "its source was replaced (MD5 \(analyzed.md5Hash) is now \(latest.md5Hash))" // l10n: no (debug log text)
@@ -1145,7 +1155,7 @@ enum LibraryPersistenceService {
     /// stays on one line.
     private static func logDroppedAnalysis(of book: Book, because change: String) {
         logLine(
-            "CONTENT_ANALYSIS_DROPPED: book \(book.id.uuidString.prefix(8)) \"\(book.title)\": "
+            "CONTENT_ANALYSIS_DROPPED: book \(book.id.logTag) \"\(book.title)\": "
                 + "\(change); the result was not saved"
         )
     }
@@ -1197,7 +1207,7 @@ enum LibraryPersistenceService {
         } catch {
             guard !packageWasMovedOrRemoved(book) else {
                 logLine(
-                    "BOOK_METADATA_DROPPED: book \(book.id.uuidString.prefix(8)) \"\(book.title)\": "
+                    "BOOK_METADATA_DROPPED: book \(book.id.logTag) \"\(book.title)\": "
                         + "no package at \(DiagnosticLog.loggablePath(book.tmbDirectory)); the book moved or left the library "
                         + "after this write was queued"
                 )
@@ -1365,7 +1375,7 @@ enum LibraryPersistenceService {
     private static func noteRecordInCloud(of book: Book, at item: URL) {
         guard booksWithRecordsInCloud.insert(book.id).inserted else { return }
         logLine(
-            "BOOK_RECORD_IN_CLOUD: book \(book.id.uuidString.prefix(8)) \"\(book.title)\": "
+            "BOOK_RECORD_IN_CLOUD: book \(book.id.logTag) \"\(book.title)\": "
                 + "\(DiagnosticLog.loggablePath(item)) is only in the cloud, so the library index alone "
                 + "holds its saves until the record is on this Mac"
         )
@@ -1640,7 +1650,6 @@ enum LibraryPersistenceService {
             let result = readIndex(at: legacyURL)
             guard case .loaded(var library) = result else { return result }
             do {
-                try TextMouthPaths.ensureDirectoryStructure()
                 // A legacy book that cannot move into a package does not
                 // throw: it keeps its record and original, the migration logs
                 // why, and the startup repair tries it again and tells the user.
@@ -1653,7 +1662,7 @@ enum LibraryPersistenceService {
                     try? FileManager.default.removeItem(at: legacyURL)
                 }
             } catch {
-                print("Migration failed: \(error)")
+                logLine("LEGACY_MIGRATION_FAILED: \(error.logSummary)")
             }
             return .loaded(library)
         }

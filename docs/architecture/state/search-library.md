@@ -39,7 +39,7 @@ The Search Library window (libsearch): the one window that searches the text of 
   The status line is plain text read in place and announced once, as a search ends (announce, through VoiceOverAnnouncer from the window); its sentences are LibrarySearchWording's.
   The menu bar and the shortcut manager treat the window as neither a Library nor a reader window (MenuVisibilityManager, KeyboardShortcutManager.isLibrarySearchWindow), so no Library or reader menu shows while it is in front, and Return and Space act in its list.
   The command is Edit > Find > Search Library… (EditCommands in App/MenuCommands.swift: CommandGroup(after: .textEditing), a Find submenu, since the Library menu shows only while a Library window is in front).
-  A key equivalent (ShortcutAction.searchLibrary, in keyEquivalentActions, default Option-Command-F, Library group, works in every window: menuCommandKey(.searchLibrary...)).
+  `ShortcutAction.searchLibrary` is a key equivalent in the Library group and works in every window (Option-Command-F by default).
 - Tests:
   - LibrarySearchModelTests,
   - LibrarySearchEngineTests,

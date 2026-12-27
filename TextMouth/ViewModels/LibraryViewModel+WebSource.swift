@@ -365,7 +365,7 @@ extension LibraryViewModel {
                 title: WebSourceWording.confirmTitle(bookTitle: book.title),
                 message: doubt,
                 // A book whose package is gone has no copy to keep.
-                safeAnswer: book.awaitsFirstWebLoad ? LibraryWindowWording.cancel : WebSourceWording.keepButton
+                safeAnswer: book.awaitsFirstWebLoad ? CommonWording.cancel : WebSourceWording.keepButton
             ))
         }
         return await replace(book, with: fetched, now: now, host: host, origin: origin)

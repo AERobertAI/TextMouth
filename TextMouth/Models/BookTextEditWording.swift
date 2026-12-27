@@ -66,10 +66,6 @@ enum BookTextEditWording {
         // Translators: Button of the Edit Text explanation alert that goes on to open the text in the editor. Return presses it.
         InterfaceText.line("common.continue", "Continue")
     }
-    static var cancelTitle: String {
-        // Translators: Button of the Edit Text explanation alert that stops without opening the editor. Escape presses it.
-        InterfaceText.line("common.cancel", "Cancel")
-    }
 
     // MARK: Choosing the App
 

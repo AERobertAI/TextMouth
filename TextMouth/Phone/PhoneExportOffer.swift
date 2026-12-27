@@ -117,16 +117,16 @@ enum PhoneExportOffer {
         let leading: BarButton
         switch stage {
         case .listing, .ready:
-            leading = BarButton(role: .cancel, title: BookExportWording.cancelTitle, hint: "", isEnabled: true)
+            leading = BarButton(role: .cancel, title: CommonWording.cancel, hint: "", isEnabled: true)
         case .exporting where isMakingSpeech:
-            leading = BarButton(role: .close, title: BookExportWording.closeTitle, hint: PhoneExportWording.closeWhileExporting, isEnabled: true)
+            leading = BarButton(role: .close, title: CommonWording.close, hint: PhoneExportWording.closeWhileExporting, isEnabled: true)
         case .exporting:
             leading = BarButton(
-                role: .stop, title: BookExportWording.stopTitle,
+                role: .stop, title: CommonWording.stop,
                 hint: isExportingSpeech ? SpeechExportWording.stopHint : BookExportWording.stopHint, isEnabled: true
             )
         case .finished:
-            leading = BarButton(role: .close, title: BookExportWording.closeTitle, hint: "", isEnabled: true)
+            leading = BarButton(role: .close, title: CommonWording.close, hint: "", isEnabled: true)
         }
         let export = BarButton(
             role: .export,
@@ -145,7 +145,7 @@ enum PhoneExportOffer {
     /// otherwise, when Stop is in the bar. Its hint says the chapters spoken are kept.
     static func stopRow(stage: Stage, isMakingSpeech: Bool) -> BarButton? {
         guard stage == .exporting, isMakingSpeech else { return nil }
-        return BarButton(role: .stop, title: BookExportWording.stopTitle, hint: SpeechExportWording.stopHint, isEnabled: true)
+        return BarButton(role: .stop, title: CommonWording.stop, hint: SpeechExportWording.stopHint, isEnabled: true)
     }
 
     // MARK: - Focus as the Export Moves
@@ -233,10 +233,10 @@ enum PhoneExportOffer {
         case .listing, .ready:
             return nil
         case .exporting:
-            let stop = BarButton(role: .stop, title: BookExportWording.stopTitle, hint: SpeechExportWording.stopHint, isEnabled: true)
+            let stop = BarButton(role: .stop, title: CommonWording.stop, hint: SpeechExportWording.stopHint, isEnabled: true)
             return Card(title: title, status: progressText ?? "", fraction: fraction, stop: stop, close: nil)
         case .finished:
-            let close = BarButton(role: .close, title: BookExportWording.closeTitle, hint: "", isEnabled: true)
+            let close = BarButton(role: .close, title: CommonWording.close, hint: "", isEnabled: true)
             return Card(title: title, status: finishedWords ?? "", fraction: nil, stop: nil, close: close)
         }
     }

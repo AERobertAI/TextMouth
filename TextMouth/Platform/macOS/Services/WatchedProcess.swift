@@ -231,10 +231,7 @@ enum WatchedProcess {
 
     /// Whether `url` is a file this process may execute (a directory is not).
     private static func canExecute(_ url: URL) -> Bool {
-        var isDirectory: ObjCBool = false
-        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory)
-            && !isDirectory.boolValue
-            && FileManager.default.isExecutableFile(atPath: url.path)
+        url.isExistingFile && FileManager.default.isExecutableFile(atPath: url.path)
     }
 
     /// The whole seconds `ulimit -t` is given for `seconds` of processor
@@ -582,14 +579,14 @@ enum WatchedProcess {
                     }
                     if failure == 0 { return [] }
                     if failure == EINTR || failure == EAGAIN { continue }
-                    throw POSIXError(POSIXErrorCode(rawValue: failure) ?? .EIO)
+                    throw POSIXError(errno: failure)
                 }
                 if ready == 0 {
                     // Nothing waits in the pipe: once the child has ended, nothing will.
                     if state.withLock({ $0.childEnded }) { return [] }
                     continue
                 }
-                if errno != EINTR { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+                if errno != EINTR { throw POSIXError(errno: errno) }
             }
         }
     }

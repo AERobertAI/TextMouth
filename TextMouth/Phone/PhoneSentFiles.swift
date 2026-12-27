@@ -140,7 +140,7 @@ struct PhoneSentFiles {
         let path = source.standardizedFileURL.path
         for batch in batches.indices.reversed() {
             guard let place = batches[batch].items.firstIndex(where: {
-                path == $0.copyPath || path.hasPrefix($0.copyPath + "/")
+                Library.isPath(path, inTreeAt: $0.copyPath)
             }) else { continue }
             batches[batch].items[place].note(source, wholeIn: books)
             let file = batches[batch].items[place].file

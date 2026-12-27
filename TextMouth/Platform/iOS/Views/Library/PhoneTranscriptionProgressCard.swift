@@ -29,13 +29,13 @@ struct PhoneTranscriptionProgressCard: View {
                     .accessibilityFocused(focus, equals: .transcriptionCard)
                 if card.isRunning {
                     progressBar(card)
-                    button(TranscriptionWording.cancelTitle, hint: TranscriptionWording.stopHint) { hub.cancelFromCard() }
+                    button(CommonWording.cancel, hint: TranscriptionWording.stopHint) { hub.cancelFromCard() }
                         .accessibilityFocused(focus, equals: .transcriptionCardStop)
                 } else {
                     Text(card.status)
                         .font(.subheadline)
                         .fixedSize(horizontal: false, vertical: true)
-                    button(TranscriptionWording.closeTitle, hint: PhoneTranscriptionWording.closeCardHint) { hub.closeCard() }
+                    button(CommonWording.close, hint: PhoneTranscriptionWording.closeCardHint) { hub.closeCard() }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

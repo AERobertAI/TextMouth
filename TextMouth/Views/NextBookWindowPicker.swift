@@ -1,5 +1,46 @@
 import SwiftUI
 
+/// Feed and folder items can follow the global end-of-book setting (nil).
+/// The Reading List has its own three choices and no global setting.
+struct ContinuationPicker: View {
+    let noun: ListeningOptionsWording.Noun
+    @Binding var selection: ReadingList.Continuation?
+    let global: EndOfBookBehavior
+
+    var body: some View {
+        let label = ListeningOptionsWording.continuationLabel(noun)
+        let hint = ListeningOptionsWording.continuationHint(noun)
+        Picker(label, selection: $selection) {
+            ForEach(ListeningOptions.continuationChoices, id: \.self) { choice in
+                Text(ListeningOptionsWording.continuationTitle(choice, noun: noun, global: global)).tag(choice)
+            }
+        }
+        .pickerStyle(.menu)
+        .fixedSize()
+        .help(hint)
+        .accessibilityLabel(label)
+        .accessibilityHint(hint)
+    }
+}
+
+/// One listening checkbox. The same words reach VoiceOver and the help tag,
+/// including why an unavailable option is dimmed.
+struct SpokenCheckbox: View {
+    let label: String
+    let hint: String
+    @Binding var isOn: Bool
+    var isDisabled = false
+
+    var body: some View {
+        Toggle(label, isOn: $isOn)
+            .checkboxToggleStyle()
+            .disabled(isDisabled)
+            .help(hint)
+            .accessibilityLabel(label)
+            .accessibilityHint(hint)
+    }
+}
+
 /// The pop-up button "Open the next book in" of a feed's Feed Info and of a
 /// folder's settings sheet (0.2.5): where the next item opens when listening
 /// goes on from one of its items to another. One view for both sheets, so

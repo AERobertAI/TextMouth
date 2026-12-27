@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - Bringing the Library's Own Files to This Mac
 
@@ -33,10 +34,9 @@ enum LibraryFileFetcher {
     /// Must run with the thread's default download policy, never inside
     /// `DatalessFiles.withoutDownloading`.
     static func fetch(_ item: URL) throws {
-        var isFolder: ObjCBool = false
         // A stat reads metadata only, so it does not download the item. An
         // item it can't find is read as a file, which throws the reason.
-        if FileManager.default.fileExists(atPath: item.path, isDirectory: &isFolder), isFolder.boolValue {
+        if item.isFolder {
             _ = try FileManager.default.contentsOfDirectory(atPath: item.path)
             return
         }

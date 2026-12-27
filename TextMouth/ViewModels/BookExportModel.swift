@@ -1427,14 +1427,9 @@ final class BookExportModel: ObservableObject, Identifiable {
     /// and makes the folder chosen the destination.
     func chooseDestination(from window: PlatformWindow?) {
         let panel = Self.makeDestinationPanel(startingIn: destination).makePanel()
-        let take: (NSApplication.ModalResponse) -> Void = { [weak self] response in
+        panel.present(on: window) { [weak self] response in
             guard response == .OK, let folder = panel.url else { return }
             self?.chooseDestination(folder)
-        }
-        if let window {
-            panel.beginSheetModal(for: window, completionHandler: take)
-        } else {
-            panel.begin(completionHandler: take)
         }
     }
     #else

@@ -291,7 +291,7 @@ final class ReaderViewModel: ObservableObject {
     /// windows happen to show the same book.
     lazy var nowPlayingService = NowPlayingSession(
         ownerID: readerID,
-        diagnosticLabel: "book-\(book.id.uuidString.prefix(8))",
+        diagnosticLabel: "book-\(book.id.logTag)",
         coordinator: nowPlayingCoordinator
     )
     /// The Now Playing coordinator this reader's media session joins, which
@@ -1413,11 +1413,11 @@ final class ReaderViewModel: ObservableObject {
     ///   the focused reader, in the key or main window, or a reader with no
     ///   window.
     private func acceptsSleepTimerRestart(_ notification: Notification) -> Bool {
-        let bookToken = String(book.id.uuidString.prefix(8))
-        let readerToken = String(readerID.uuidString.prefix(8))
+        let bookToken = book.id.logTag
+        let readerToken = readerID.logTag
         let hasSourceWindow = notification.userInfo?["sourceWindow"] != nil
         let mediaOwner = notification.userInfo?[NowPlayingService.restartGestureOwnerKey] as? UUID
-        let mediaOwnerToken = mediaOwner.map { String($0.uuidString.prefix(8)) } ?? "none"
+        let mediaOwnerToken = mediaOwner.logTag
         SleepTimerService.log(
             .event,
             "RESTART_ROUTE_RECEIVED book=\(bookToken) reader=\(readerToken) "
@@ -1776,7 +1776,8 @@ final class ReaderViewModel: ObservableObject {
             : BookContentAnalysisService.load(
                 book: book,
                 regenerateTextCache: cacheOutdated,
-                readingTexts: readingTexts
+                readingTexts: readingTexts,
+                audioPages: .reading
             )
         // A saved text without a word in it is no text to read.
         guard !fromSavedText || analysis.content.totalCharacterCount > 0 else { throw SavedTextRefusal.notSaved }
@@ -1862,9 +1863,8 @@ final class ReaderViewModel: ObservableObject {
             // the book's file, which may not be the text the record describes (FR115).
             shouldPersistContentIndex: !book.isPasswordProtected && !fromSavedText && (!analysis.usedPersistedIndex
                 || transcriptIndexChanged
-                || book.contentIndexVersion != BookContentIndex.currentVersion
-                || (!format.isAudio
-                    && book.cacheFormatVersion != MarkdownCacheService.currentCacheVersion)),
+                || book.contentIndexVersion != index.version
+                || (!format.isAudio && book.cacheFormatVersion != MarkdownCacheService.currentCacheVersion)),
             cacheFormatVersion: analysis.cacheFormatVersion,
             movedPlaces: movedPlaces,
             // The manifest is read afresh, so a load from the saved index
@@ -2833,9 +2833,7 @@ final class WhereAmIDelegateHelper: NSObject, AVSpeechSynthesizerDelegate, @unch
 private extension Notification {
     /// Whether the key that posted this command was pressed with Shift held
     /// (the skip commands then use their Shift unit).
-    var shiftHeld: Bool {
-        userInfo?["shiftHeld"] as? Bool ?? false // l10n: no (a user-info key)
-    }
+    var shiftHeld: Bool { userInfo?[ShortcutAction.shiftHeldKey] as? Bool ?? false }
 
     /// Whether a key held down posted this command again, by its automatic
     /// repeat.

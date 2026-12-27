@@ -55,7 +55,7 @@ final class BookDetailsFieldsTests: XCTestCase {
     /// longer says "narrator"; the EPUB editor has them after the author,
     /// with a narrator only for an EPUB that names one.
     func testTheEditorsLines() throws {
-        let audio = MetadataEditorView(audioMetadata: AudioMetadata(title: "Slipway Hours"), editedByHand: [.narrator]) { _, _ in }
+        let audio = AudioMetadataEditor(audioMetadata: AudioMetadata(title: "Slipway Hours"), editedByHand: [.narrator]) { _, _ in }
         XCTAssertEqual(try fieldLabels(of: audio), [
             "Book title", "Artist or author", "Series", "Number in Series", "Narrator, edited by hand", "Album name", "Genre", "Year",
         ])
@@ -66,7 +66,7 @@ final class BookDetailsFieldsTests: XCTestCase {
                 identifier: "", epubVersion: "3.0", details: NamedDetails(narrators: [narrator])
             )
             XCTAssertEqual(
-                try fieldLabels(of: MetadataEditorView(metadata: metadata, isEPUB: true) { _, _, _ in .success(nil) }),
+                try fieldLabels(of: EPUBMetadataEditor(metadata: metadata, canWriteToFile: true) { _, _, _ in .success(nil) }),
                 ["Book title", "Author", "Series", "Number in Series"] + (narrator.isEmpty ? [] : ["Narrator"])
                     + ["Publisher", "Publication date"]
             )

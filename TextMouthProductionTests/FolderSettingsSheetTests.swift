@@ -67,7 +67,7 @@ final class FolderSettingsSheetTests: XCTestCase {
         XCTAssertEqual(FolderSettingsWording.feedsLabel, "Feeds")
         XCTAssertEqual(FolderSettingsWording.timeRemainingLabel, "Time remaining")
         XCTAssertEqual(FolderSettingsWording.listeningHeading, "Listening")
-        XCTAssertEqual(FolderSettingsWording.done, "Done")
+        XCTAssertEqual(CommonWording.done, "Done")
         XCTAssertEqual(FolderSettingsWording.folderGone, "This folder is no longer in the library.")
         XCTAssertEqual(LibraryFolderOption.rootLabel, "Library Root")
     }

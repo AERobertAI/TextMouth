@@ -39,7 +39,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         let words = Data("Notes from the first meeting.".utf8)
         try words.write(to: source)
         model.importFiles(urls: [source], toFolder: folderPath)
-        drainImports()
+        waitForQueuedImports(in: self.model)
         let book = try XCTUnwrap(model.library.books.first)
         XCTAssertEqual(try Data(contentsOf: source), words)
         XCTAssertEqual(try Data(contentsOf: book.bookFileURL), words)
@@ -428,7 +428,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         try Data("Shift assignments".utf8).write(to: other)
 
         model.importFiles(urls: [first, copy, missing, other], toFolder: folderPath)
-        drainImports()
+        waitForQueuedImports(in: self.model)
         let question = try XCTUnwrap(model.importDecisions.current)
         XCTAssertEqual(heard.map(\.words), [ImportProgressWording.finished(book: first.lastPathComponent)])
         XCTAssertEqual(heard.map(\.packages.count), [1])
@@ -626,7 +626,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         ])
         defer { try? FileManager.default.removeItem(at: archive) }
         model.importFiles(urls: [archive], toFolder: folderPath)
-        drainImports()
+        waitForQueuedImports(in: self.model)
         useAfterImportingBehavior(.deleteAfterImport)
         for editedAt in [TranscriptFixtures.date, nil] {
             let existing = try XCTUnwrap(model.library.books.first)
@@ -636,7 +636,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             transcript.editedAt = editedAt
             try TranscriptStore.write(transcript, into: existing.tmbDirectory)
             model.importFiles(urls: [archive], toFolder: folderPath)
-            drainImports()
+            waitForQueuedImports(in: self.model)
             heard = []
             XCTAssertTrue(model.answerCurrentImportDecision(.replaceExisting).succeeded)
             waitForWordsAfterAnswers(in: model)
@@ -1018,7 +1018,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         }
 
         model.importFiles(urls: try makeFiles(["Rosters", "Shifts"]), toFolder: folderPath)
-        drainImports()
+        waitForQueuedImports(in: self.model)
         waitForWordsAfterAnswers(in: model)
 
         XCTAssertEqual(heard.map(\.words), [ImportProgressWording.cancelling(.afterThisBook), "Import cancelled."])
@@ -1053,7 +1053,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         model.createBookFromText(title: "Deck Notes", author: "", text: "Coil the line and dry it.", toFolder: folderPath)
         model.cancelImports()
         gate.signal()
-        drainImports()
+        waitForQueuedImports(in: self.model)
 
         XCTAssertEqual(model.library.books.map(\.title), ["Deck Notes"])
         XCTAssertEqual(try packagesAtTheTop(), packages)
@@ -1070,13 +1070,13 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         let model = self.model
         let text = "This draft has its own byline."
         model.createBookFromText(title: "Notes", author: "", text: text, toFolder: folderPath)
-        drainImports()
+        waitForQueuedImports(in: self.model)
         whenAnImportBegins(.copying) {
             DispatchQueue.main.sync { model.cancelImports() }
             try ImportCancellation.throwIfCancelled()
         }
         model.createBookFromText(title: "Draft", author: "R. Price", text: text, toFolder: folderPath)
-        drainImports()
+        waitForQueuedImports(in: self.model)
         let question = try XCTUnwrap(model.importDecisions.current)
         model.cancelImports()
         XCTAssertEqual(model.importDecisions.current?.id, question.id)
@@ -1488,7 +1488,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         addToLibrary(match, whenTheImportBegins: .copying)
 
         model.openTMBPackage(from: package)
-        drainImports()
+        waitForQueuedImports(in: self.model)
 
         assertAlert(says: "“Tide Tables” is already in your library, as “Harbour Tides”.")
         XCTAssertTrue(heard.isEmpty, "a refused package said: \(heard.map(\.words))")
@@ -1516,7 +1516,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         heard = []
 
         model.openTMBPackage(from: kept.tmbDirectory)
-        drainImports()
+        waitForQueuedImports(in: self.model)
 
         assertAlert(says: "“Deck Notes” is already in your library, as “Rope Work”.")
         XCTAssertTrue(heard.isEmpty, "a refused package said: \(heard.map(\.words))")
@@ -1548,7 +1548,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
         model.openTMBPackage(from: link.appendingPathComponent(directory.lastPathComponent), opensReader: false)
         model.openTMBPackage(from: directory, opensReader: false)
-        drainImports()
+        waitForQueuedImports(in: self.model)
 
         assertAlert(says: "“Letter” is already in your library.")
         XCTAssertEqual(model.library.books.map(\.id), [kept.id])
@@ -1589,7 +1589,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         addToLibrary(revision, whenTheImportBegins: .copying)
 
         model.openTMBPackage(from: package)
-        drainImports()
+        waitForQueuedImports(in: self.model)
 
         assertAlert(says: "“Lists” is already in your library, as “Revised”.")
         XCTAssertEqual(model.library.books.map(\.title), ["Revised"])
@@ -1659,7 +1659,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             model.library = Library(books: [try matchingBook(titled: listed, of: package)])
 
             model.openTMBPackage(from: package, opensReader: false)
-            drainImports()
+            waitForQueuedImports(in: self.model)
 
             assertAlert(says: sentence)
             XCTAssertEqual(model.library.books.map(\.title), [listed])
@@ -1681,7 +1681,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         let opened = OpenedBooks(recordingFor: model)
 
         model.openTMBPackage(from: package)
-        drainImports()
+        waitForQueuedImports(in: self.model)
 
         XCTAssertEqual(opened.ids, [listed.id])
         XCTAssertFalse(model.showError, model.errorMessage ?? "")
@@ -1698,7 +1698,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         let names = ["Missing One.txt", "Missing Two.txt"]
 
         model.importFiles(urls: names.map(folder.appendingPathComponent), toFolder: folderPath)
-        drainImports()
+        waitForQueuedImports(in: self.model)
 
         for name in names {
             XCTAssertTrue(
@@ -2211,7 +2211,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             text: "Notes kept for \(title): coil the line and dry it before stowing.",
             toFolder: folderPath
         )
-        drainImports()
+        waitForQueuedImports(in: self.model)
     }
 
     /// Imports the plain-text file named `title`, written with words of its
@@ -2219,7 +2219,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     /// same title gives the same file, so a second call imports a copy.
     private func importFile(_ title: String) throws {
         model.importFiles(urls: try makeFiles([title]), toFolder: folderPath)
-        drainImports()
+        waitForQueuedImports(in: self.model)
     }
 
     /// Writes a plain-text file for each of `titles`, with words of its own,
@@ -2243,20 +2243,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         try Data("WEBVTT\n\n00:00.000 --> 00:00.800\nThe slip is clear.\n".utf8)
             .write(to: directory.appendingPathComponent("\(name).vtt"))
         model.importFiles(urls: [audio], toFolder: folderPath)
-        drainImports()
-    }
-
-    /// Waits until every import the model has queued so far has run, then
-    /// until the main queue has run the work those imports sent it.
-    private func drainImports() {
-        let imported = expectation(description: "the import queue ran everything queued before")
-        imported.assertForOverFulfill = false
-        model.importOperationQueue.enqueue { imported.fulfill() }
-        wait(for: [imported], timeout: 60)
-        let mainQueue = expectation(description: "the main queue ran what the imports sent it")
-        mainQueue.assertForOverFulfill = false
-        DispatchQueue.main.async { mainQueue.fulfill() }
-        wait(for: [mainQueue], timeout: 10)
+        waitForQueuedImports(in: self.model)
     }
 }
 
@@ -2274,7 +2261,7 @@ extension ImportFinishedAfterDuplicateTests {
         try Data().write(to: folder.appendingPathComponent(".hidden.srt"))
         useAfterImportingBehavior(.deleteAfterImport)
         model.importDAISYFolders([folder], toFolder: folderPath)
-        drainImports()
+        waitForQueuedImports(in: self.model)
         XCTAssertEqual(Set(model.library.books.map(\.title)), ["01", "02"])
         XCTAssertEqual(heard.map(\.words), [first, second].map { ImportProgressWording.finished(book: $0.lastPathComponent) })
         XCTAssertTrue(FileManager.default.fileExists(atPath: first.path))
@@ -2282,7 +2269,7 @@ extension ImportFinishedAfterDuplicateTests {
 
         // The same caption again prompts as any other text book does.
         model.importFiles(urls: [second], toFolder: folderPath)
-        drainImports()
+        waitForQueuedImports(in: self.model)
         XCTAssertEqual(model.importDecisions.current?.duplicate?.existing.title, "02")
 
         XCTAssertTrue(model.answerCurrentImportDecision(.cancel).succeeded)

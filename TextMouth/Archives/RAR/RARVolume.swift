@@ -90,7 +90,7 @@ package final class ArchiveFileVolume: ArchiveVolume {
             }
             if got < 0 {
                 if errno == EINTR { continue }
-                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                throw POSIXError(errno: errno)
             }
             // The file was cut short since it was sized.
             guard got > 0 else { break }

@@ -159,7 +159,7 @@ final class SpeechRefusalReportTests: XCTestCase {
         XCTAssertEqual(SpeechRefusalWording.copyTitle, "Copy Details")
         XCTAssertEqual(SpeechRefusalWording.copyHint, "Copies the whole report as plain text")
         XCTAssertEqual(SpeechRefusalWording.copiedAnnouncement, "Details copied")
-        XCTAssertEqual(SpeechRefusalWording.closeTitle, "Close")
+        XCTAssertEqual(CommonWording.close, "Close")
         XCTAssertEqual(SpeechRefusalWording.closeHint, "Afterwards, Play tries the passage again")
     }
 

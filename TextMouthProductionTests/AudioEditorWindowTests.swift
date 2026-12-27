@@ -120,7 +120,7 @@ final class AudioEditorWindowTests: XCTestCase {
         checkVoiceOverStarts(on: AudioEditorWording.presetLabel, in: AudioEditorFilterSheet(model: model))
         let noPresets = try emptyPresetLibrary()
         XCTAssertTrue(noPresets.presets.isEmpty)
-        checkVoiceOverStarts(on: AudioEditorWording.cancelButton, in: AudioEditorFilterSheet(model: model, presets: noPresets))
+        checkVoiceOverStarts(on: CommonWording.cancel, in: AudioEditorFilterSheet(model: model, presets: noPresets))
         checkVoiceOverStarts(on: AudioEditorWording.formatLabel, in: AudioEditorExportSheet(model: model))
         checkVoiceOverStarts(on: AudioEditorWording.policyLabel, in: AudioEditorInfoSheet(model: model))
         model.progress = AudioEditorProgress(title: AudioEditorWording.savingTitle, detail: "", fraction: 0.5)
@@ -128,7 +128,7 @@ final class AudioEditorWindowTests: XCTestCase {
 
         // Its preview never loaded, the audio has no pauses found yet.
         XCTAssertTrue(model.markers.isEmpty && model.chapters.isEmpty && model.pauses.isEmpty)
-        checkVoiceOverStarts(on: AudioEditorWording.closeButton, in: AudioEditorMarkersSheet(model: model))
+        checkVoiceOverStarts(on: CommonWording.close, in: AudioEditorMarkersSheet(model: model))
         model.addMarker()
         let marker = try XCTUnwrap(model.orderedMarkers.first)
         checkVoiceOverStarts(
@@ -213,7 +213,7 @@ final class AudioEditorWindowTests: XCTestCase {
         XCTAssertEqual(AudioEditorWording.chapterRow(1, title: "Locks", at: 10), "Chapter 1: Locks, at 10 seconds")
         XCTAssertEqual(AudioEditorWording.pauseRow(1, pause), "Pause 1, 0.8 seconds, at 1 second")
         XCTAssertEqual(AudioEditorWording.markerSubject(1), "Marker 1")
-        XCTAssertEqual(AudioEditorWording.rowButton(AudioEditorWording.deleteButton, AudioEditorWording.markerSubject(1)), "Delete Marker 1")
+        XCTAssertEqual(AudioEditorWording.rowButton(CommonWording.delete, AudioEditorWording.markerSubject(1)), "Delete Marker 1")
         XCTAssertEqual(AudioEditorWording.rowButton(AudioEditorWording.removeButton, AudioEditorWording.chapterSubject(1)), "Remove Chapter 1")
         XCTAssertEqual(AudioEditorWording.rowButton(AudioEditorWording.selectButton, AudioEditorWording.pauseSubject(1)), "Select Pause 1")
 
@@ -229,8 +229,8 @@ final class AudioEditorWindowTests: XCTestCase {
         // commands, which name its actions.
         let markerLabel = "Marker 1, Intro, at 3 seconds."
         let rows: [(label: String, subject: String, commands: [String])] = [
-            (markerLabel, "Marker 1", [AudioEditorWording.goToButton, AudioEditorWording.renameButton, AudioEditorWording.deleteButton]),
-            ("Chapter 1: Locks, at 10 seconds", "Chapter 1", [AudioEditorWording.goToButton, AudioEditorWording.renameButton, AudioEditorWording.removeButton]),
+            (markerLabel, "Marker 1", [AudioEditorWording.goToButton, CommonWording.rename, CommonWording.delete]),
+            ("Chapter 1: Locks, at 10 seconds", "Chapter 1", [AudioEditorWording.goToButton, CommonWording.rename, AudioEditorWording.removeButton]),
             ("Pause 1, 0.8 seconds, at 1 second", "Pause 1", [AudioEditorWording.goToButton, AudioEditorWording.selectButton]),
         ]
 
@@ -282,7 +282,7 @@ final class AudioEditorWindowTests: XCTestCase {
     func testRenamePressedAsVoiceOverDoesGivesTheFieldTheKeyboard() async throws {
         let model = try await openRamp(seconds: 4, loadsPreview: false).model
         model.addMarker()
-        let rename = AudioEditorWording.rowButton(AudioEditorWording.renameButton, AudioEditorWording.markerSubject(1))
+        let rename = AudioEditorWording.rowButton(CommonWording.rename, AudioEditorWording.markerSubject(1))
         try withHostedView(AudioEditorMarkersSheet(model: model), until: {
             !self.accessibilityElements(labelled: rename, in: $0).isEmpty
         }) { hosting in

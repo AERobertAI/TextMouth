@@ -1,6 +1,7 @@
 import Combine
 import Foundation
 import TextMouthBase
+import TextMouthFeeds
 
 // MARK: - Where Feed Files Live (FR03)
 
@@ -157,6 +158,9 @@ final class FeedStore: ObservableObject {
 
     /// Every subscription's record, by feed ID.
     @Published private(set) var records: [UUID: FeedRecord] = [:]
+    /// Built on first use after a bulk read. Item and title changes do
+    /// not invalidate the address and folder of every other subscription.
+    private var lookup: SubscriptionLookup?
     /// Whether the records have been read from disk.
     @Published private(set) var hasLoaded = false
 
@@ -232,6 +236,65 @@ final class FeedStore: ObservableObject {
 
     // MARK: Reading
 
+    /// The two questions asked for every OPML entry. Keep IDs, so a
+    /// subscription's current title and status always come from its record.
+    struct SubscriptionLookup {
+        private var byAddress: [String: Set<UUID>] = [:]
+        private var byFolder: [UUID: Set<UUID>] = [:]
+
+        /// Index a snapshot once, including feeds kept after Unsubscribe.
+        init(_ feeds: some Sequence<Feed>) {
+            for feed in feeds { replace(nil, with: feed) }
+        }
+
+        /// A redirect or a move frees the old key only for this feed.
+        mutating func replace(_ old: Feed?, with new: Feed?) {
+            guard old?.feedURL != new?.feedURL || old?.folderID != new?.folderID else { return }
+            if let old {
+                let address = FeedAddress.comparisonKey(old.feedURL)
+                byAddress[address]?.remove(old.id)
+                if byAddress[address]?.isEmpty == true { byAddress[address] = nil }
+                byFolder[old.folderID]?.remove(old.id)
+                if byFolder[old.folderID]?.isEmpty == true { byFolder[old.folderID] = nil }
+            }
+            if let new {
+                byAddress[FeedAddress.comparisonKey(new.feedURL), default: []].insert(new.id)
+                byFolder[new.folderID, default: []].insert(new.id)
+            }
+        }
+
+        /// IDs sharing an address under the same rule as sync.
+        func ids(at url: URL) -> Set<UUID> {
+            byAddress[FeedAddress.comparisonKey(url)] ?? []
+        }
+
+        /// Every feed reserving this folder, even when no longer checked.
+        func ids(in folderID: UUID) -> Set<UUID> {
+            byFolder[folderID] ?? []
+        }
+    }
+
+    /// Build only when a subscriber or a library row needs the lookup.
+    private var subscriptions: SubscriptionLookup {
+        if let lookup { return lookup }
+        let built = SubscriptionLookup(records.values.lazy.map(\.feed))
+        lookup = built
+        return built
+    }
+
+    /// Retain the original title order for a shared folder or duplicate
+    /// address. The usual single match needs no list or sort.
+    private func firstFeed(among ids: Set<UUID>) -> Feed? {
+        guard let first = ids.first else { return nil }
+        if ids.count == 1 { return records[first]?.feed }
+        return feeds.first { ids.contains($0.id) }
+    }
+
+    /// Find a subscribed or kept feed without sorting the library.
+    func feed(at url: URL) -> Feed? {
+        firstFeed(among: subscriptions.ids(at: url))
+    }
+
     /// Every subscription, by title.
     var feeds: [Feed] {
         records.values.map(\.feed).sortedStably {
@@ -247,7 +310,7 @@ final class FeedStore: ObservableObject {
 
     /// The feed whose downloads go to the folder `folderID`, if any.
     func feed(inFolder folderID: UUID) -> Feed? {
-        feeds.first { $0.folderID == folderID }
+        firstFeed(among: subscriptions.ids(in: folderID))
     }
 
     /// The feed and item a book was downloaded from, found by the book's ID.
@@ -283,7 +346,7 @@ final class FeedStore: ObservableObject {
             Self.readRecords(in: folder)
         }
         // A read that overlaps an unfinished removal must not recreate its record.
-        records = read.records.filter { !isRemoving($0.key) }.merging(records) { _, kept in kept }
+        merge(read)
         recordsInCloud = read.inCloud
         incompleteRead = read.incomplete
         hasLoaded = true
@@ -302,7 +365,7 @@ final class FeedStore: ObservableObject {
             Self.readRecords(in: folder, only: waiting)
         }
         // A read that overlaps an unfinished removal must not recreate its record.
-        records = read.records.filter { !isRemoving($0.key) }.merging(records) { _, kept in kept }
+        merge(read)
         incompleteRead = incompleteRead || read.incomplete
         recordsInCloud = read.inCloud
         requestDownloads(of: read.inCloud, in: folder)
@@ -316,7 +379,7 @@ final class FeedStore: ObservableObject {
     func readNow(_ feedID: UUID) {
         guard records[feedID] == nil, !isRemoving(feedID), !hasLoaded || recordsInCloud.contains(feedID) else { return }
         let read = Self.readRecords(in: location.currentFolder(), only: [feedID])
-        if let record = read.records[feedID] { records[feedID] = record }
+        if let record = read.records[feedID] { setRecord(record, for: feedID) }
     }
 
     /// What reading the Feeds folder found: the records read, and the feeds
@@ -399,11 +462,24 @@ final class FeedStore: ObservableObject {
 
     // MARK: Changing
 
+    /// A read cannot reinstate a removal or overwrite a newer local edit.
+    private func merge(_ read: ReadResult) {
+        records = read.records.filter { !isRemoving($0.key) }.merging(records) { _, kept in kept }
+        lookup = nil
+    }
+
+    /// Publish one change and keep the two lookups in step with it.
+    private func setRecord(_ record: FeedRecord?, for id: UUID) {
+        let old = records[id]?.feed
+        records[id] = record
+        lookup?.replace(old, with: record?.feed)
+    }
+
     /// Adds a new subscription's record and writes it.
     func add(_ record: FeedRecord) {
         // A new local subscription supersedes an old retry for the same ID.
         if removing.removeValue(forKey: record.feed.id) != nil { failureCenter.withdraw(.feed(record.feed.id)) }
-        records[record.feed.id] = record
+        setRecord(record, for: record.feed.id)
         write(record.feed.id)
     }
 
@@ -423,7 +499,7 @@ final class FeedStore: ObservableObject {
         unsavedFeedIDs.insert(feedID)
         retriesWaiting.remove(feedID)
         failureCenter.withdraw(.feed(feedID))
-        records[feedID] = nil
+        setRecord(nil, for: feedID)
         write(feedID)
     }
 
@@ -438,7 +514,7 @@ final class FeedStore: ObservableObject {
         let before = record
         change(&record)
         guard record != before else { return }
-        records[feedID] = record
+        setRecord(record, for: feedID)
         guard record.durable != before.durable else { return }
         guard onceSettled else { return write(feedID) }
         settlingWrites[feedID]?.cancel()
@@ -483,7 +559,7 @@ final class FeedStore: ObservableObject {
             if let record { return FeedStore.writeRecord(record, in: folder) }
             let file = FeedPaths.recordFile(of: feed.id, in: folder)
             guard unlink(file.path) != 0, errno != ENOENT else { return nil }
-            let error = POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            let error = POSIXError(errno: errno)
             DiagnosticLog.event(.feeds, "FEED_RECORD_SAVE_FAILED: could not delete \(file.lastPathComponent): \(error.localizedDescription)")
             return WriteFailure(error: error, path: file.path)
         }

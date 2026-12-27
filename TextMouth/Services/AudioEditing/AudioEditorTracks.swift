@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 import TextMouthParsers
 
 // MARK: - A Book's Tracks
@@ -31,10 +32,7 @@ enum AudioEditorTracks: Equatable, Sendable {
     /// - Throws: the folder's read errors.
     static func of(_ book: Book) throws -> AudioEditorTracks {
         let folder = book.bookFileURL
-        var isFolder: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: folder.path, isDirectory: &isFolder), isFolder.boolValue else {
-            return .oneFile
-        }
+        guard folder.isFolder else { return .oneFile }
         let found = AudioManifest.read(inAudioFolder: folder)
         if let segments = found?.manifest.segments, !segments.isEmpty {
             return .sections

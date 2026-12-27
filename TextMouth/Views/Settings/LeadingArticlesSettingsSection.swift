@@ -21,9 +21,7 @@ struct LeadingArticlesSettingsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(Wording.sectionHeader)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(Wording.sectionHeader).sectionHeading()
             Picker(Wording.pickerLabel, selection: $settingsViewModel.leadingArticles) {
                 ForEach(LeadingArticles.allCases, id: \.self) { choice in
                     Text(Wording.name(choice)).tag(choice)
@@ -33,16 +31,10 @@ struct LeadingArticlesSettingsSection: View {
             .frame(maxWidth: 420)
             .accessibilityHint(Wording.pickerHint)
             .help(Wording.pickerHint)
-            Text(Wording.caption(for: settingsViewModel.leadingArticles))
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Text(Wording.caption(for: settingsViewModel.leadingArticles)).secondaryCaption(wraps: true)
             Toggle(
                 BookDetailsWording.showsNarratorTitle,
-                isOn: Binding(
-                    get: { settingsViewModel.showsNarratorInLibraryRows },
-                    set: { settingsViewModel.showsNarratorInLibraryRows = $0 }
-                )
+                isOn: $settingsViewModel.showsNarratorInLibraryRows
             )
             .accessibilityHint(BookDetailsWording.showsNarratorHint)
             .help(BookDetailsWording.showsNarratorHint)

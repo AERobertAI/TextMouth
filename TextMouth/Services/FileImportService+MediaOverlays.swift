@@ -88,16 +88,9 @@ extension FileImportService {
         of narration: EPUBNarration, from epub: NarratedEPUB, run: inout ImportRun
     ) throws -> ImportedBook {
         let metadata = epub.metadata
-        let bookID = UUID()
-        let dateAdded = Date()
-        try run.begin(.preparingPackage)
-        let staging = try ImportStaging.makeEmpty(publishingTo: try destinationPackageURL(
-            title: metadata.title,
-            author: metadata.author,
-            dateAdded: dateAdded,
-            bookID: bookID,
-            folderPath: epub.folderPath
-        ))
+        let (staging, bookID, dateAdded) = try beginStaging(
+            &run, title: metadata.title, author: metadata.author, folderPath: epub.folderPath
+        )
         defer { staging.discard() }
 
         try run.begin(.copying, in: staging.directory)

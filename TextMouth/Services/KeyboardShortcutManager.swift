@@ -820,9 +820,7 @@ final class KeyboardShortcutManager: ObservableObject {
     /// held down and repeats.
     private func post(_ trigger: ShortcutPressDispatcher.Trigger) {
         var userInfo: [String: Any] = ["action": trigger.action.rawValue]
-        if trigger.shiftHeld {
-            userInfo["shiftHeld"] = true
-        }
+        if trigger.shiftHeld { userInfo[ShortcutAction.shiftHeldKey] = true }
         if trigger.isRepeat {
             userInfo["isRepeat"] = true
         }

@@ -41,9 +41,7 @@ struct KeptCopiesSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(Words.title)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(Words.title).sectionHeading()
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(model.copies) { copy in
@@ -56,7 +54,7 @@ struct KeptCopiesSheet: View {
             if model.isWorking { SheetWorkIndicator(label: Words.working) }
             HStack {
                 Spacer()
-                Button(FeedItemBookInfoWording.done) { dismiss() }
+                Button(CommonWording.done) { dismiss() }
                     .keyboardShortcut(.cancelAction)
                     .disabled(model.isWorking)
             }
@@ -78,7 +76,7 @@ struct KeptCopiesSheet: View {
         .alertWithSafeKeys(
             model.question?.title ?? "", message: model.question?.message ?? "",
             isPresented: Binding(get: { model.question != nil }, set: { if !$0 { model.question = nil } }),
-            cancel: LibraryWindowWording.cancel, answer: model.question?.answer ?? "", isDestructive: model.question?.isDeleting ?? false
+            cancel: CommonWording.cancel, answer: model.question?.answer ?? "", isDestructive: model.question?.isDeleting ?? false
         ) { [model, request = model.question] in
             if let request { Self.say(in: model) { await model.carryOut(request) } }
         }
@@ -108,14 +106,9 @@ struct KeptCopiesSheet: View {
     /// Asks for a folder, and copies the files of `copy` there.
     private func export(_ copy: KeptCopiesModel.Copy) {
         let panel = BookExportModel.makeDestinationPanel(startingIn: BookExportModel.defaultDestination).makePanel()
-        let take: (NSApplication.ModalResponse) -> Void = { [model] response in
+        panel.present(on: NSApp.keyWindow) { [model] response in
             guard response == .OK, let folder = panel.url else { return }
             Self.say(in: model) { await model.export(copy, to: folder) }
-        }
-        if let window = NSApp.keyWindow {
-            panel.beginSheetModal(for: window, completionHandler: take)
-        } else {
-            panel.begin(completionHandler: take)
         }
     }
 

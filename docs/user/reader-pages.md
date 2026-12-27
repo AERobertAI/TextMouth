@@ -9,9 +9,10 @@ On the iPhone, Go To takes a page too, and its Settings have a Pages section (se
 ## Pages
 <!-- id: reader-pages; keys: page labels, roman numerals, printed page numbers, PageBreak, page list; src: TextMouth/Parsers/BookPages.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Base/WordRange.swift, TextMouth/Models/TextAnchorFinder.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift -->
 
-Pages: a book can have pages, numbered as its source numbers them, such as 12, xii, or A-3 ([What TextMouth reads](reads-pages-and-limits.md) says which books have them).
-A page is a place in the book's text and adds no words: nothing is read aloud for a page, and moving by page moves no saved place.
-A page begins at its first whole word.
+A book can have pages numbered as its source numbers them, such as 12, xii, or A-3 ([What TextMouth reads](reads-pages-and-limits.md) says which books have them).
+In a [DAISY audiobook](reads-pages-and-limits.md#pages-in-daisy-books), a page begins where the book marks it in the recording.
+In text it begins at its first whole word.
+The page mark adds no words or sound to what you hear.
 In Chinese, Japanese, Thai, Lao, Khmer and Burmese, TextMouth uses the device's dictionaries to find word breaks without spaces.
 These breaks also guide skips by time, voice changes, the word highlighted in formatted text and the estimate of your place when an edit removes the words around it.
 
@@ -40,6 +41,7 @@ The four skip unit pickers in the Playback tab of Settings (see [Settings](setti
 <!-- id: reader-skip-page; keys: nextPage, previousPage, Return button, previous reading position; src: TextMouth/ViewModels/ReaderViewModel+Pages.swift, TextMouth/Parsers/BookPages.swift, TextMouth/Models/ReaderPageWording.swift -->
 
 With Page chosen, Skip Forward moves to the start of the next page and says its label, as in "Page 13", and Skip Backward moves to the start of the page being read, or to the start of the one before it when the reading position is within 10 characters of that start, and says its label.
+In a recording, those 10 characters count as one second.
 Within five seconds of a move, Skip Backward goes to the page before the one that move landed on, although a playing book has read on.
 On the last page Skip Forward does nothing, and at the start of the first page, or before it, Skip Backward does nothing.
 Pages that begin at one place are one stop, and the label said is the last of them.
@@ -54,7 +56,7 @@ Type a page as the book numbers it, such as 12 or xii."
 (a book of one page names it: "This book's only page is 1.")
 The field starts at the label of the page being read, empty before the first page, and has the keyboard.
 Return, or Jump, goes to the start of the page typed and says "Jumped to page 12."; Escape, or Cancel, closes the panel.
-On the page you are on already, Return goes to its first paragraph and says the same.
+On the page you are on already, Return takes you back to its start and says the same.
 If you came from Formatted Text, VoiceOver goes back into it: after a jump to the page's first paragraph, and after Cancel to the paragraph you came from.
 If you came from Plain Text, it goes back to the text, which begins at your place in the book.
 Capitals and spaces around the page don't matter: "XII" is page xii.

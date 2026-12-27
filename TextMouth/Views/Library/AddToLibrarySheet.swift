@@ -92,9 +92,7 @@ struct AddToLibrarySheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(AddToLibraryWording.sheetTitle)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(AddToLibraryWording.sheetTitle).sectionHeading()
 
             ForEach(AddToLibraryChoice.allCases) { choice in
                 choiceButton(choice)
@@ -102,7 +100,7 @@ struct AddToLibrarySheet: View {
 
             HStack {
                 Spacer()
-                Button(AddToLibraryWording.cancel) { model.cancel() }
+                Button(CommonWording.cancel) { model.cancel() }
                     .keyboardShortcut(.cancelAction)
             }
         }
@@ -129,10 +127,7 @@ struct AddToLibrarySheet: View {
                         Text(key).foregroundStyle(.secondary)
                     }
                 }
-                Text(choice.summary)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(choice.summary).secondaryCaption(wraps: true, hierarchical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
