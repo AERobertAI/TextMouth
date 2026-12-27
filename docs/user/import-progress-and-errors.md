@@ -221,7 +221,7 @@ A file that reaches the iPhone by AirDrop or from another app stays there when i
   The message names that file and the reason in the same way, such as "its contents do not match the checksum stored with them".
   In a ZIP inside that ZIP, it refuses only the inner one.
 - For DAISY, Word (.docx), Pages, Numbers and Keynote books, TextMouth checks the parts it reads for the text against the ZIP's checksums.
-  If a checksum differs, the import stops and reports damage, even for a Word footnote or a header you chose to hear.
+  If a checksum differs, the import stops and names the damaged part, even for a Word footnote or a header you chose to hear.
   A file whose ZIP stores no checksum for it is read unchecked.
 - "The archive is damaged, incomplete, or not a ZIP archive." names no file:
   - the file isn't a ZIP, or its list of files can't be read;

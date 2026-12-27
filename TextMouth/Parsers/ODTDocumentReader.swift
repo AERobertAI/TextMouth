@@ -362,29 +362,34 @@ package struct OpenDocumentNames {
 
 // MARK: - A Damaged Optional Part
 
-/// The damage of a part of an OpenDocument package that the book can be read
-/// without: `styles.xml` or `meta.xml`. Its sentence is the one every format
-/// gives for a damaged file in a package (`PackageDamage`).
+/// Damage to a document part, shared by OpenDocument, slides and iWork.
+/// Optional parts can be logged and skipped. A failed checksum on import
+/// names the part in the same sentence (`PackageDamage`).
 package struct ODTPartDamage: LocalizedError, LogDescribing {
     /// The part's path inside the package.
     package let file: String
     /// What was wrong, completing "is damaged or incomplete: …".
     package let reason: String
 
+    /// The reader already knows which check failed.
+    init(file: String, reason: String) {
+        self.file = file
+        self.reason = reason
+    }
+
     /// The damage `error` was, found while reading `file`.
     package init(file: String, error: Error) {
-        self.file = file
-        reason = error is DocumentTooLargeError
+        let reason = error is DocumentTooLargeError
             ? "it holds more than TextMouth reads from one file" // l10n: no (a parser's damage reason)
             : "its markup is not well-formed or it could not be unpacked" // l10n: no (a parser's damage reason)
+        self.init(file: file, reason: reason)
     }
 
     package var errorDescription: String? {
         PackageDamage.message(file: file, reason: reason, container: .document)
     }
 
-    /// The damage in English for the debug log, which is the only place it
-    /// is told (FR34).
+    /// The damage in English for the debug log (FR34).
     package var logDescription: String {
         PackageDamage.logMessage(file: file, reason: reason, container: .document)
     }
