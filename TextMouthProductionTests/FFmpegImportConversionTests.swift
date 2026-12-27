@@ -211,17 +211,20 @@ final class FFmpegImportConversionTests: XCTestCase {
         }
     }
 
-    /// The picture reaches the end, but the sound's own timestamps show
-    /// a lost half-second. Keep the source and name the problem (B266).
+    /// The picture reaches the end, but either the sound packets or the
+    /// track's own length promise more sound. Keep the source in both cases.
     func testAFilmWhoseDecoderLostSoundKeepsTheOriginal() throws {
-        let helper = try standInOfTwoSeconds(refusedPackets: 0, missing: 0.8, inFilm: true, soundEnd: 1.7)
-        let imported = try FFmpegAudioConverter.$tool.withValue(ffmpegTool(helper: helper)) {
-            try FileImportService.importFileWithReport(from: try source())
+        for (declared, lastPacket) in [(2.0, 1.7), (1.9, 1.2)] {
+            let helper = try standInOfTwoSeconds(refusedPackets: 0, missing: 0.8, inFilm: true,
+                                                soundLength: declared, soundEnd: lastPacket)
+            let imported = try FFmpegAudioConverter.$tool.withValue(ffmpegTool(helper: helper)) {
+                try FileImportService.importFileWithReport(from: try source())
+            }
+            addTeardownBlock { try? FileManager.default.removeItem(at: imported.book.tmbDirectory) }
+            XCTAssertTrue(imported.lacksSound, "Declared \(declared), last packet \(lastPacket)")
+            XCTAssertFalse(imported.mayDeleteOriginal, "Declared \(declared), last packet \(lastPacket)")
+            XCTAssertEqual(imported.notice, "Part of “tones.wma” could not be decoded.")
         }
-        addTeardownBlock { try? FileManager.default.removeItem(at: imported.book.tmbDirectory) }
-        XCTAssertTrue(imported.lacksSound)
-        XCTAssertFalse(imported.mayDeleteOriginal)
-        XCTAssertEqual(imported.notice, "Part of “tones.wma” could not be decoded.")
     }
 
     /// Importing a file whose sound the decoder refused in part makes its book

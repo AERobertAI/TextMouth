@@ -68,6 +68,8 @@ struct FFmpegReport: Equatable, Sendable {
     let streamDuration: TimeInterval?
     /// How long the file lasts, in seconds; nil when unknown or implausible.
     let formatDuration: TimeInterval?
+    /// The longest moving picture track's declared length, excluding covers.
+    private let pictureDuration: TimeInterval?
     /// The stream's bit rate in bits a second: its own, else the `BPS` tag
     /// mkvmerge writes; nil when unknown or implausible.
     let streamBitRate: Int?
@@ -133,6 +135,7 @@ struct FFmpegReport: Equatable, Sendable {
         let taggedBitRate = Self.number(lowercasedStreamTags["bps"] ?? lowercasedStreamTags["bps-eng"])
         streamDuration = Self.plausibleDuration(Self.number(info["duration"])) ?? Self.plausibleDuration(taggedDuration)
         formatDuration = Self.plausibleDuration(Self.number(info["format_duration"]))
+        pictureDuration = Self.plausibleDuration(Self.number(info["picture_duration"]))
         streamBitRate = Self.plausibleBitRate(Self.number(info["bit_rate"])) ?? Self.plausibleBitRate(taggedBitRate)
         formatBitRate = Self.plausibleBitRate(Self.number(info["format_bit_rate"]))
         tags = Self.tags(from: fileTags)
@@ -235,9 +238,10 @@ struct FFmpegReport: Equatable, Sendable {
               container == .asf || container == .flv || (container == .matroska && streamDuration == nil),
               soundEnd > streamStart, pictureEnd > soundEnd,
               abs(pictureEnd - (formatDuration ?? stated)) <= tolerance else { return stated }
-        // ASF can repeat the picture's length on the sound stream. A
-        // different length belongs to the sound and must be honored.
-        if let streamDuration, abs(pictureEnd - streamDuration) > tolerance { return stated }
+        // Only identical header values can be the same film length.
+        // Allow timing error when comparing packets, never between headers.
+        if let streamDuration, streamDuration != (pictureDuration ?? formatDuration)
+            || abs(pictureEnd - streamDuration) > tolerance { return stated }
         return min(stated, soundEnd - streamStart)
     }
 

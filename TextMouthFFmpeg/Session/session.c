@@ -1367,12 +1367,19 @@ static int make_info(tmff_session *session) {
     const AVCodecParameters *parameters = stream->codecpar;
     unsigned int audio = 0;
     int more_than_sound = 0;
+    double picture_duration = 0;
     for (unsigned int index = 0; index < format->nb_streams; index++) {
         const AVStream *other = format->streams[index];
         if (other->codecpar->codec_type == AVMEDIA_TYPE_AUDIO) {
             audio++;
         } else if (!(other->disposition & AV_DISPOSITION_ATTACHED_PIC)) {
             more_than_sound = 1;
+            /* ASF may assign the same duration to both tracks, yet include
+               preroll in the file duration. Keep the declared value separate
+               from the end reached by the packets in a possibly cut film. */
+            if (is_picture_track(other) && other->duration > 0 && other->time_base.den > 0) {
+                picture_duration = fmax(picture_duration, (double)other->duration * av_q2d(other->time_base));
+            }
         }
     }
     static const char *const sample_formats[] = {TMFF_SAMPLE_FORMAT_S16, TMFF_SAMPLE_FORMAT_S32, TMFF_SAMPLE_FORMAT_F32};
@@ -1397,6 +1404,9 @@ static int make_info(tmff_session *session) {
     }
     if (format->duration != AV_NOPTS_VALUE && format->duration > 0) {
         failed |= append_line(session, "format_duration", "%.6f", (double)format->duration / AV_TIME_BASE);
+    }
+    if (picture_duration > 0) {
+        failed |= append_line(session, "picture_duration", "%.6f", picture_duration);
     }
     if (parameters->bit_rate > 0) {
         failed |= append_line(session, "bit_rate", "%lld", (long long)parameters->bit_rate);

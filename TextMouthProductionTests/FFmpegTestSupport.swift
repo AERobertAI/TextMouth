@@ -246,17 +246,17 @@ extension XCTestCase {
     /// decoder took, which leave no silence. Without `statingLength` nothing
     /// says how long the sample lasts before it is decoded. `missing` seconds
     /// of the sound never come, and no count says so. With `inFilm` the file
-    /// holds a picture too. A film may specify how far the packets of
-    /// each track reach, independently of how many samples were decoded.
+    /// holds a picture too. The sound's declared length and the last
+    /// packet of each track can differ from the amount actually decoded.
     func standInOfTwoSeconds(
         refusedPackets: UInt32, refusedFrames: UInt32 = 0, statingLength: Bool = true, missing: TimeInterval = 0, inFilm: Bool = false,
-        soundEnd: TimeInterval? = nil, pictureEnd: TimeInterval = 2
+        soundLength: TimeInterval = 2, soundEnd: TimeInterval? = nil, pictureEnd: TimeInterval = 2
     ) throws -> FFmpegTestHelper {
         let frames = 44_100 - Int(missing * 22_050)
         let length = statingLength ? "2.000000" : nil
         let info = FFmpegTestStream.replacing("sample_format", with: "s16", in:
             FFmpegTestStream.replacing("bits", with: "16", in:
-                FFmpegTestStream.replacing("duration", with: length, in:
+                FFmpegTestStream.replacing("duration", with: statingLength ? String(soundLength) : nil, in:
                     FFmpegTestStream.replacing("format_duration", with: length, in:
                         FFmpegTestStream.replacing("more_than_sound", with: inFilm ? "1" : "0", in: FFmpegTestStream.wmaInfo)))))
         let end = FFmpegTestStream.end(

@@ -38,13 +38,15 @@ The rest of the audio import is in [Imports: audio](imports-audio.md).
 - The helper: FFmpeg 9.0.2 is built into TextMouthFFmpeg, a program in the app's Contents/MacOS (FFmpegAudioConverter.locateBundled finds it; none on iOS), and an ffmpeg installed on the Mac is never used for the import (the editor's filters still use one: FFmpeg.locate).
   One run is one file: "probe" says what the file holds, "decode" adds its sound as plain samples, each as a stream of records on the helper's standard output that TextMouthFFmpegProtocol.h defines (HEAD, INFO, TAG, STAG, CHAP, PCM, END).
   FFmpegHelperStream reads them against the protocol's limits, so a helper that writes nonsense costs a failed import: a record over its kind's size, out of order, an empty PCM record, samples that are not whole frames, or an END that counts other frames.
-  In protocol 2, `INFO` gives the start of the chosen sound and `END` gives the furthest packet times for sound and moving pictures.
+  In protocol 2, `INFO` gives the start of the chosen sound and the declared picture length.
+  `END` gives the furthest packet times for sound and moving pictures.
   For a late Matroska track, `FFmpegReport` subtracts its start from the segment end, Lavf's end tag and chapter times.
   A track length that already measures the sound stays as given.
   The session asks for picture packets only when decoding ASF, FLV or a Matroska file with no sound track length.
   It uses only their timestamps.
   In MPEG-4, 3GP and AVI the demuxer can skip the picture data.
   When only the picture reaches the stated end of a film with no separate sound length, `FFmpegReport.lengthToCheck` holds the conversion to the span of the sound packets.
+  Even a small difference between the declared sound and picture lengths means the sound has its own length to check.
   If both tracks stop early, the [usual length check](imports-audio.md#what-watches-a-conversion) still applies.
   The file is opened by the session itself (`tmff_open_regular_file`), a regular file only, and FFmpeg reads it through the session's own callbacks, with no FFmpeg protocol built and the demuxer named from FFmpegContainer.demuxer.
   A FIFO is never waited on, and a symbolic link is refused (`O_NOFOLLOW`); `runSession` resolves the path first, on both platforms, so a link to a good file still converts.

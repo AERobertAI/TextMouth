@@ -241,9 +241,23 @@ final class FFmpegHelperStreamTests: XCTestCase {
                         "more_than_sound": "1", "duration": "4", "format_duration": "6"]
             let separate = try XCTUnwrap(FFmpegReport(info: info, fileTags: [], streamTags: [], chapters: []))
             XCTAssertEqual(separate.lengthToCheck(separate.duration, in: container, soundEnd: 3, pictureEnd: 6), 4)
+            // Even a tenth of a second distinguishes two header fields.
+            // The tolerance for decoded samples cannot erase that distinction.
+            info["duration"] = "5.9"
+            let close = try XCTUnwrap(FFmpegReport(info: info, fileTags: [], streamTags: [], chapters: []))
+            XCTAssertEqual(close.lengthToCheck(close.duration, in: container, soundEnd: 3, pictureEnd: 6), 5.9)
             info["duration"] = "6"
             let shared = try XCTUnwrap(FFmpegReport(info: info, fileTags: [], streamTags: [], chapters: []))
             XCTAssertEqual(shared.lengthToCheck(shared.duration, in: container, soundEnd: 3, pictureEnd: 6), 3)
+            info["picture_duration"] = "5.95"
+            let shorter = try XCTUnwrap(FFmpegReport(info: info, fileTags: [], streamTags: [], chapters: []))
+            XCTAssertEqual(shorter.lengthToCheck(shorter.duration, in: container, soundEnd: 3, pictureEnd: 6), 6)
+            // ASF can include preroll in the container length. Compare the
+            // declared track lengths even if the last frame rounds down.
+            info["format_duration"] = "6.046"
+            info["picture_duration"] = "6"
+            let preroll = try XCTUnwrap(FFmpegReport(info: info, fileTags: [], streamTags: [], chapters: []))
+            XCTAssertEqual(preroll.lengthToCheck(preroll.duration, in: container, soundEnd: 3, pictureEnd: 5.999), 3)
         }
     }
 
