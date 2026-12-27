@@ -249,9 +249,9 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
 
     /// The text since the last tag, which the parser hands over in pieces.
     private var textRead = ""
-    /// The words written last, and the white space of the file after them, while
-    /// the next text is of the same sentence as far as the tags tell.
-    private var wordsBefore = "", spaceBefore = ""
+    /// The white space after the words written last, while the next text is of
+    /// the same sentence as far as the tags tell.
+    private var whiteSpace = WhiteSpaceRun()
     /// How deep inside an element that keeps its white space the reading is.
     private var preservedDepth = 0
 
@@ -979,7 +979,7 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
     /// it always did.
     private func separateAtEdge(of name: String) {
         guard includesPages else { return }
-        if !Self.phraseElements.contains(name) { (wordsBefore, spaceBefore) = ("", "") }
+        if !Self.phraseElements.contains(name) { whiteSpace = WhiteSpaceRun() }
         switch name {
         case "lic", "linenum", "prodnote":
             // A list item's columns, as in a table of contents, the number of
@@ -1079,24 +1079,17 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
     /// it before the tag is taken back.
     private func joiningLines(_ text: String) -> String {
         guard preservedDepth == 0 else {
-            (wordsBefore, spaceBefore) = ("", "")
+            whiteSpace = WhiteSpaceRun()
             return text
         }
-        let bytes = text.utf8
-        let start = bytes.firstIndex { !XMLEscaping.isWhitespace($0) } ?? bytes.endIndex
-        spaceBefore += text[..<start]
         // White space alone is decided by the next words.
-        guard let last = bytes[start...].lastIndex(where: { !XMLEscaping.isWhitespace($0) }) else { return text }
-        let end = bytes.index(after: last)
-        let words = String(text[start..<end])
-        let joins = !spaceBefore.isEmpty && HTMLReadingText.joiningLines(spaceBefore, before: wordsBefore, after: words).isEmpty
-        if joins, markdown.utf8.last == UInt8(ascii: " ") {
+        guard let read = whiteSpace.read(text) else { return text }
+        if read.joins, markdown.utf8.last == UInt8(ascii: " ") {
             let length = markdown.utf8.count
             markdown.unicodeScalars.removeLast()
             moveOpenSpans(from: length)
         }
-        (wordsBefore, spaceBefore) = (words, String(text[end...]))
-        return HTMLReadingText.joiningLines(joins ? String(text[start...]) : text)
+        return read.text
     }
 
     /// `text` as a paragraph holds it. Each run of whitespace is one space,
