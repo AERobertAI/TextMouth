@@ -76,6 +76,19 @@ class RunSuiteTests(HeavyLockTestCase):
         self.assertEqual(out.strip(), "Executed 8230 tests, with 0 failures (0 unexpected) in 250.0 (250.5) seconds")
         self.assertFalse(self.lock_exists(), "the lock was still held after the run")
 
+    def test_an_incomplete_remote_request_never_starts_a_local_suite(self):
+        """An empty expansion of a commit or log must stop before either execution path."""
+        for arguments in (["--remote", "tip"], ["--remote", "", "suite", str(self.log)], ["--remote", "tip", "", str(self.log)],
+                          ["--remote", "tip", "suite", ""]):
+            with self.subTest(arguments=arguments), mock.patch.object(sys, "argv", ["run_suite.py", *arguments]), \
+                    mock.patch.object(run_suite.heavy_lock, "held", return_value=contextlib.nullcontext(False)) as lock, \
+                    mock.patch.object(run_suite, "run_remote", return_value=0) as send, \
+                    contextlib.redirect_stderr(io.StringIO()) as errors:
+                self.assertEqual(run_suite.main(), 2)
+                self.assertIn("usage:", errors.getvalue())
+                lock.assert_not_called()
+                send.assert_not_called()
+
     def test_a_passing_child_that_lingers_after_its_last_line_is_not_warned_about(self):
         # The race of Q66, made certain: the child's last line is out, and the watchdog (looking every 50 ms) sees it
         # before the child exits. A run is silent only after the threshold, which no test reaches, so the Executed

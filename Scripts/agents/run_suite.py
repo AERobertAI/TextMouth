@@ -70,16 +70,19 @@ def main():
     # Only a remote run has a separate device build to leave out.
     ios_size = NO_IOS_SIZE not in arguments
     arguments = [argument for argument in arguments if argument != NO_IOS_SIZE]
-    remote = None
-    if len(arguments) == 4 and arguments[0] == "--remote":
-        remote, arguments = arguments[1], arguments[2:]
-    # The size is the remote suite's alone: a local suite builds no iPhone app.
-    if len(arguments) != 2 or (not ios_size and not remote):
+    # Choose the mode by the flag. A missing or empty commit must never start tests on this Mac.
+    remote = arguments[:1] == ["--remote"]
+    if remote:
+        valid = len(arguments) == 4 and all(arguments)
+    else:
+        valid = len(arguments) == 2 and ios_size
+    if not valid:
         print(f"usage: run_suite.py [--remote COMMIT [{NO_IOS_SIZE}]] NAME LOG", file=sys.stderr)
         return 2
-    name, log = arguments
     if remote:
-        return run_remote(name, log, remote, ios_size=ios_size)
+        _, commit, name, log = arguments
+        return run_remote(name, log, commit, ios_size=ios_size)
+    name, log = arguments
     with heavy_lock.held(name, WAIT_SECONDS, heavy_lock.say_wait) as taken:
         if not taken:
             print(f"run_suite: {name} did not get the lock in time", file=sys.stderr)
