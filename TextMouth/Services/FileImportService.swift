@@ -4623,7 +4623,7 @@ enum FileImportService {
                     // takes it, when the record in it names the book.
                     if let made = try? orphanedBook(in: destination, libraryDirectory: libraryDirectory, access: access)?.book,
                        made.id == book.id,
-                       !edited || (made.editedText == nil && made.bookFileURL.lastPathComponent == book.bookFileURL.lastPathComponent) {
+                       !edited || isUnchangedVolume(made, in: destination, of: book, access: access) {
                         library.books[index].filePath = made.filePath
                         library.books[index].tmbDirectoryName = packageName
                         forgetDerivedContent(of: &library.books[index])
@@ -4714,6 +4714,18 @@ enum FileImportService {
         return separated
     }
 
+    /// After a stop the copy can have changed independently. Adopt only
+    /// the unchanged second volume. Leave any new text or places alone.
+    private static func isUnchangedVolume(_ copy: Book, in package: URL, of book: Book, access: MaintenanceFileAccess) -> Bool {
+        guard copy.format == book.format, copy.editedText == nil, copy.relocatablePlaces == book.relocatablePlaces,
+              copy.bookFileURL.lastPathComponent == book.bookFileURL.lastPathComponent,
+              !isSymbolicLink(package), !isSymbolicLink(copy.bookFileURL), access.itemInCloud(package) == nil,
+              access.isGone(TextMouthPaths.contentMarkdownPath(in: package)) else { return false }
+        return DatalessFiles.withoutDownloading {
+            FileManager.default.contentsEqual(atPath: copy.filePath, andPath: book.filePath)
+        }
+    }
+
     /// An edit belongs to the volume that both the record and the index
     /// name. The other volume must have a different file and no place tied
     /// to the shared words. Never copy a traveling edit into a second book.
@@ -4733,11 +4745,11 @@ enum FileImportService {
         guard owner.id != other.id, record.metadata.bookID == owner.id,
               record.metadata.originalFileName == owner.bookFileURL.lastPathComponent,
               let edit = owner.editedText, record.state.editedText?.cacheDigest == edit.cacheDigest,
-              other.editedText == nil, other.relocatablePlaces == PlaceRelocator.Places(),
+              other.editedText == nil, other.unreadableFields.isEmpty, other.relocatablePlaces == PlaceRelocator.Places(),
               !isSymbolicLink(package), access.isGone(EditedTextTravel.url(in: package)),
               let first = source(of: owner), let second = source(of: other), first != second,
-              !isSymbolicLink(text), let cache = OriginalFileStamp(of: text), cache.identity != second,
-              (try? access.hasher.digestOfFile(text)) == edit.cacheDigest else { return false }
+              !isSymbolicLink(text), let cache = OriginalFileStamp(of: text), cache.identity != first, cache.identity != second,
+              (try? access.read(text) { try access.hasher.digestOfFile(text) }) == edit.cacheDigest else { return false }
         // The original keeps its pointer. The normal B328 handover gives
         // the published copy its own on sync, including after a restart.
         if access.isGone(package.appendingPathComponent(StorePointer.fileName)) { return true }

@@ -303,6 +303,17 @@ final class SharedPackageMigrationTests: XCTestCase {
             XCTAssertEqual(try BookInfo.load(from: package).metadata.bookID, owner.id)
             XCTAssertEqual(StoreFetch.storedPointer(in: package)?.bookID, owner.id)
         }
+        // A matching ID and file name are not proof the two files are
+        // still copies when the launch returns to an old index.
+        let moved = try XCTUnwrap(library.books.first { $0.id == guest.id })
+        try Data("Altered copy".utf8).write(to: moved.bookFileURL, options: .atomic)
+        library = Library(books: [guest, owner])
+        XCTAssertEqual(FileImportService.separateSharedTMBPackages(library: &library, libraryDirectory: root), 0)
+        XCTAssertEqual(library.books, [guest, owner])
+        XCTAssertEqual(try String(contentsOf: guest.bookFileURL, encoding: .utf8), guest.title)
+        XCTAssertEqual(try String(contentsOf: moved.bookFileURL, encoding: .utf8), "Altered copy")
+        XCTAssertEqual(try Data(contentsOf: text), edit)
+        XCTAssertEqual(StoreFetch.storedPointer(in: package)?.bookID, owner.id)
     }
 
     func testUniquePackagesAreLeftUntouched() throws {
