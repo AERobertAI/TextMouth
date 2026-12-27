@@ -408,6 +408,10 @@ extension XCTestCase {
 
 /// Libraries and texts for the views and windows tests.
 enum ViewsAndWindowsFixtures {
+    /// Allow for the Library list's own opening work. This was the delay
+    /// before its first focus request, which now starts a turn after appearance.
+    static let listOwnDelay: TimeInterval = 1.2
+
     /// Markdown source of `chapters` chapters: a level-1 heading each, then
     /// `sectionsPerChapter` level-2 headings, and plain paragraphs of one
     /// repeated sentence, about `charactersPerChapter` characters a chapter.

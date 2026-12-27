@@ -640,8 +640,7 @@ final class FeedUILibraryRowsTests: XCTestCase {
             .environmentObject(world.library)
             .environmentObject(settings)
         )
-        settle(top.hostingView, seconds: 0.5)
-        XCTAssertGreaterThan(ViewBodyCounter.count(of: "FeedRow"), rowsBefore, "no Feeds row was drawn")
+        waitForDraw(of: "FeedRow", in: top.hostingView, after: rowsBefore)
         takeDown(top.window)
 
         // The feed's folder: an item row for each item.
@@ -659,26 +658,35 @@ final class FeedUILibraryRowsTests: XCTestCase {
             .environmentObject(settings)
         )
         defer { takeDown(inside.window) }
-        settle(inside.hostingView, seconds: 0.5)
-        XCTAssertGreaterThanOrEqual(ViewBodyCounter.count(of: "FeedItemRow") - itemsBefore, 2, "the items were not drawn")
+        waitForDraw(of: "FeedItemRow", in: inside.hostingView, after: itemsBefore, atLeast: 2)
 
         // A download's progress goes to the downloads' progress alone (FR10).
         world.center.store.updateItem("guid:ep-2", of: feed.id) { $0.state = .downloading }
         let progress = world.center.downloads.progress
         progress.begin(title: "Second", feedTitle: "The Tactile Atlas", transfer: nil, queued: [], waits: FeedDownloadWaits())
-        let runs = bodyRuns(of: ["LibraryView.list", "FeedFolderSections"], in: inside.hostingView, publishing: 10) { index in
-            let written = Int64(10 + max(index, 0) * 5)
+        // The first change of state draws the section. Finish it and the
+        // list's opening work before counting the ten silent byte reports.
+        let watched = ["LibraryView.list", "FeedFolderSections"]
+        XCTAssertTrue(settleUntilQuiet(inside.hostingView, watching: watched, longerThan: ViewsAndWindowsFixtures.listOwnDelay))
+        let runs = bodyRuns(of: watched, in: inside.hostingView, publishing: 10, warmUps: 0) { index in
+            let written = Int64(10 + index * 5)
             progress.receive(BookDownloadProgress(completedFiles: 0, totalFiles: 1, completedBytes: written, totalBytes: 100))
         }
         XCTAssertEqual(runs["LibraryView.list"], 0, "a download's progress drew the whole list again")
         XCTAssertEqual(runs["FeedFolderSections"], 0, "a download's progress drew the feed's rows again")
         progress.clear()
 
-        let stateRuns = bodyRuns(of: ["LibraryView.list", "FeedFolderSections"], in: inside.hostingView, publishing: 10) { index in
+        /// Alternate from the actual state so every call, including the
+        /// first counted one, publishes a change.
+        func changeState() {
             world.center.store.updateItem("guid:ep-2", of: feed.id) {
-                $0.state = index.isMultiple(of: 2) ? .notDownloaded : .downloading
+                $0.state = $0.state == .downloading ? .notDownloaded : .downloading
             }
         }
+        XCTAssertTrue(publishUntilSteady(of: watched, in: inside.hostingView, isSteady: {
+            $0["LibraryView.list"] == 0 && $0["FeedFolderSections", default: 0] > 0
+        }, changeState))
+        let stateRuns = bodyRuns(of: watched, in: inside.hostingView, publishing: 10, warmUps: 0) { _ in changeState() }
         XCTAssertEqual(stateRuns["LibraryView.list"], 0, "an item's state drew the whole list again")
         XCTAssertGreaterThan(stateRuns["FeedFolderSections", default: 0], 0, "the feed's rows never followed an item's state")
     }

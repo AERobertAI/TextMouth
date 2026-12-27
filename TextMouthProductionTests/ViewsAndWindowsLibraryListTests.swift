@@ -99,12 +99,6 @@ final class ViewsAndWindowsLibraryListTests: XCTestCase {
 
     // MARK: - Drawing Again
 
-    /// How long the Library list's own opening work is given. It was the 1.2 seconds after which the list asked
-    /// VoiceOver to move to its first element; since B104 that element's arrival begins a turn after it appears
-    /// (`InitialVoiceOverFocusModifier` on the element `LibraryFocusTarget.preferred` picks: here the time summary,
-    /// as no book is the one last opened), so the wait is longer than it needs to be.
-    private static let listOwnDelay: TimeInterval = 1.2
-
     /// A change to one book in a 134-book folder in manual order draws the
     /// list once, redraws the changed book's row alone, and leaves every
     /// other row as it was; a publish that changes nothing redraws no row.
@@ -131,7 +125,7 @@ final class ViewsAndWindowsLibraryListTests: XCTestCase {
         defer { takeDown(hosted.window) }
         let watched = ["LibraryView.list", "LibraryBookListRow"]
         // The list's own opening work can draw it again whatever else happens: let it end first.
-        settleUntilQuiet(hosted.hostingView, watching: watched, longerThan: Self.listOwnDelay)
+        settleUntilQuiet(hosted.hostingView, watching: watched, longerThan: ViewsAndWindowsFixtures.listOwnDelay)
 
         var offset = 1_000
         func changeTheBook() {
@@ -200,7 +194,7 @@ final class ViewsAndWindowsLibraryListTests: XCTestCase {
         )
         defer { takeDown(hosted.window) }
         let drawn = ["LibraryView.list", "LibraryBookListRow", "BookRow", "MenuItemKeys"]
-        settleUntilQuiet(hosted.hostingView, watching: drawn, longerThan: Self.listOwnDelay)
+        settleUntilQuiet(hosted.hostingView, watching: drawn, longerThan: ViewsAndWindowsFixtures.listOwnDelay)
         XCTAssertGreaterThan(ViewBodyCounter.count(of: "BookRow"), rowsBefore, "No row was drawn, so none could be drawn again")
 
         var changes = 0
