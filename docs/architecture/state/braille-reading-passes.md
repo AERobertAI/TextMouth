@@ -146,7 +146,9 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
   Older British exports gave it the same cells as "z'll".
   A British export ends capitals with ⠠⠄ to keep the s lowercase in "YOU's" and "CD's—it" (5.2.2–3).
   `endsCapitals` leaves that terminator alone at a hyphen.
-  Where a letter sign would reach across the hyphen, "CD's-it" and "CD'S-it" keep the same cells (5.2.12).
+  British exports also distinguish "CD's-it" from "CD'S-it" (5.2.12).
+  `end_letter_signs` keeps the letter sign on CD from turning "it" into x.
+  Older exports gave both forms the cells of "CD'S-it".
 
 ## EBAE's numbers and marks
 <!-- id: ebae-numbers; keys: sign_numbers, mark_inside_word, number sign, brackets, initials, OWN_CELLS, reads_signed_numbers, B147; src: TextMouthBraille/TextMouthBrailleLibrary.c, TextMouthProductionTests/BrailleEbaeFixesTests.swift -->

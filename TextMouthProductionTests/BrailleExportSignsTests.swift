@@ -1272,9 +1272,14 @@ final class BrailleExportSignsTests: XCTestCase {
         // The reader must not give a hyphen another terminator.
         // It would leave the word "it" as the letter x.
         try assertWrites([("BBC's-it", ",,BBC,''S-X"), ("ABC's-ch", ",,ABC,''S-CH")], british)
-        // Where a letter sign holds to the hyphen, as in CD,
-        // keep the two cases alike (5.2.12) to keep the word "it".
-        try assertWrites([("CD's-it", ";,,CD'S-X"), ("CD'S-it", ";,,CD'S-X")], british, readsAs: ["CD'S-it", "CD'S-it"])
+        // End the capitals before 's even when a hyphen follows.
+        // The old cells still read "CD'S-it". In the new ones a word
+        // sign is a word and spelled letters stay letters.
+        try assertWrites([
+            ("CD's-it", ";,,CD,''S-X"), ("CD'S-it", ";,,CD'S-X"),
+            ("CD's-Children", ";,,CD,''S-,*N"), ("CD's-so", ";,,CD,''S-S"),
+            ("CD's-x", ";,,CD,''S-;X"), ("CD's-H-H", ";,,CD,''S-,H-,H"),
+        ], british)
     }
 
     /// "The letter sign is placed before a letter or letters to distinguish between the letter meaning and a number, a word, a

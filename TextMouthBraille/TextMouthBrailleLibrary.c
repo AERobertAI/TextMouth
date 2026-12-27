@@ -4228,18 +4228,21 @@ end_letter_signs(const widechar *cells, int start, int end, int n, int has_lette
 		int stop = may_begin ? signed_letters_end(cells, start, i, end) : i;
 		/* A letter sign can hold across a hyphen and a capital, as
 		   in "V-X". End it at the dash in "X-Ray--but" with a blank
-		   that place_own_cells takes back out (British 5.6.7).
-		   The ⠰ that distinguishes ç from ¢ must end at the hyphen
-		   of "ç-like" too, unless the word is spelled out, "ç-l-l". */
-		int accented = i - start == 4 && cells[start] == CELL_56 && cells[start + 1] == CELL_4 &&
-				is_letter_cell(cells[start + 2]) && !is_spelled_word(cells, start + 2, end);
-		if (i >= start + 2 && cells[i - 1] == CELL_36 && (cells[i - 2] == CELL_36 || accented)) {
+		   that place_own_cells takes back out (British 5.6.7). */
+		if (i >= start + 2 && cells[i - 1] == CELL_36 && cells[i] != CELL_36) {
+			int dash = cells[i - 2] == CELL_36;
+			/* End it at a hyphen too for the ç of "ç-like", and
+			   where ⠠⠄ before 's ends the capitals of "CD's-it".
+			   Spelled letters stay together, "ç-l-l", "CD's-H-H". */
+			int accented = i - start == 4 && cells[start] == CELL_56 && cells[start + 1] == CELL_4 && is_letter_cell(cells[start + 2]);
+			int after_s = i - start >= 5 && spells(cells, i - 5, i - 1, ",''s");
+			int ends = dash || ((accented || after_s) && !is_spelled_word(cells, i - 2, end));
 			/* Spelled beside a dash (EBAE XIII §39), "his" and "was"
 			   take one cell from it in liblouis. The same gap keeps
 			   both cells and lets the word have an italic sign. */
 			int word = cells[i] == CELL_46 || cells[i] == ITALIC_BEGINS ? i + 1 : i;
-			if ((still_signed && ends_letter_sign(cells, i, end)) ||
-					begins_with(cells, word, end, "his") || begins_with(cells, word, end, "was")) {
+			if ((still_signed && ends && (after_s || ends_letter_sign(cells, i, end))) ||
+					(dash && (begins_with(cells, word, end, "his") || begins_with(cells, word, end, "was")))) {
 				put_cell(out, CELL(OWN_DOTS));
 				put_cell(out, CELL_BLANK);
 				still_signed = 0;
@@ -6502,10 +6505,9 @@ put_word_beside_apostrophe(int rules, const widechar *print, int count, const tr
 		} else put_cells(out, t->chars, sign + 1, word.end);
 		return 1;
 	}
-	/* A letter sign before a compound such as "CD's-it" would
-	   then reach over its hyphen and leave "it" as x. */
+	/* Mark the lowercase s of "CD's-it" too. end_letter_signs
+	   limits the reach of CD's letter sign to the hyphen. */
 	if (ends_capitals && word.next < count && is_print_dash(print[word.next]) &&
-			(t->chars[word.start] != CELL_56 || !is_compound_hyphen(print, word.next, count)) &&
 			spells(t->chars, word.end - 2, word.end, "'s")) {
 		put_cells(out, t->chars, word.start, word.end - 2);
 		put_letters(out, ",''s");
