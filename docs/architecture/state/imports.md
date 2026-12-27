@@ -56,6 +56,7 @@ Import progress (FR10): what the import overlay shows, and what VoiceOver hears 
   Whether the overlay shows at all is still the model's isImporting.
 - Who may write it: the imports, on the main queue.
   ArchiveExtractor reports an archive's extraction as an ArchiveExtractionProgress, its entries and the bytes they declare, both totals from the archive's central directory, which the budget reads anyway.
+  If a second entry would overwrite the first, exclusive creation fails and FileImportError.archiveNameTaken names the file.
   It reports at the start, and whenever the whole percentage of either changes, between the chunks of a large entry as well as between entries.
   A ZIP batch reports ZipImportProgress.extracting, then .importingBook as each book begins and as each step of it begins (through the importer's ImportStepObserver), and .importing(done:total:skippedDuplicate:) as each book is imported, fails, or is skipped as a duplicate.
   A batch also reports .foundBooks(sizes:) once, before its first book, each size from FileImportService.timedSize(of:).

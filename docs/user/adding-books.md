@@ -270,6 +270,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   - A rich text folder, a DAISY or a BARD book that came out of a ZIP of books stays without them.
     Import the ZIP again to get it whole, as a second copy.
 - A ZIP of several books imports each of them (an .rtfd folder inside is one book, not its separate files), and TextMouth offers to create a folder for them.
+- If unpacking two files would give them the same name in the same folder, TextMouth stops and tells you the name.
 - When TextMouth adds books separately from a ZIP, 7z or RAR archive, it keeps the archive and names the companion files it left out.
   This also applies to an archive sent to the iPhone, even if another copy of a book arrives during the import.
 - If TextMouth skips a recording already in your library, it keeps the archive for a new or retimed transcript.

@@ -3433,6 +3433,162 @@
         }
       }
     },
+    "archiveEntry.nameTaken" : {
+      "comment" : "An archive import stopped because two items would overwrite each other. %@ is their file name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يحمل عنصران في الأرشيف الاسم نفسه «%@»."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "আর্কাইভে দুটি আইটেমের একই নাম, “%@”।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zwei Einträge im Archiv haben denselben Namen „%@“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Two items in the archive have the same name, “%@”."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dos elementos del archivo comprimido tienen el mismo nombre, «%@»."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "دو مورد در بایگانی نام یکسان «%@» دارند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Deux éléments de l’archive portent le même nom, « %@ »."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לשני פריטים בארכיון יש אותו שם, ״%@״."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "संग्रह में दो आइटम का नाम एक ही है, “%@”।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dua item dalam arsip memiliki nama yang sama, “%@”."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Due elementi dell’archivio hanno lo stesso nome, «%@»."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "アーカイブ内に「%@」という同じ名前の項目が2つあります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "압축 파일 안에 이름이 “%@”인 항목이 두 개 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Twee onderdelen in het archief hebben dezelfde naam, ‘%@’."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dwa elementy w archiwum mają tę samą nazwę „%@”."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dois itens do arquivo compactado têm o mesmo nome, “%@”."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Два элемента архива имеют одно и то же имя «%@»."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Två objekt i arkivet har samma namn, ”%@”."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "มีสองรายการในไฟล์เก็บถาวรที่ใช้ชื่อ “%@” เหมือนกัน"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Arşivdeki iki öğe aynı “%@” adını taşıyor."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Два елементи архіву мають однакову назву «%@»."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آرکائیو میں دو آئٹمز کا ایک ہی نام ہے، ”%@“۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hai mục trong tệp nén có cùng tên “%@”."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "压缩包中有两个项目都叫“%@”。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "封存檔中有兩個項目都叫做「%@」。"
+          }
+        }
+      }
+    },
     "archiveEntry.tooLarge" : {
       "comment" : "A file inside a book is too large to read. %1$@ is its path, %2$@ is the size limit with its unit, such as 64 MB.",
       "extractionState" : "manual",

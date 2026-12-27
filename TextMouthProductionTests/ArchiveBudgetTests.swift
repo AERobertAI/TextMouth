@@ -14,6 +14,18 @@ final class ArchiveBudgetTests: XCTestCase {
 
     // MARK: - Limits
 
+    /// Two entries that would land on the same file stop a direct import.
+    /// The first file is untouched and the message names what collided.
+    func testDirectExtractionNamesTheRepeatedFile() throws {
+        let bytes = RAR5Builder.archive([RAR5Builder.file("note.txt", data: [1]), RAR5Builder.file("note.txt", data: [2])])
+        let archive = try RARSamples.open(volumeBytes: [bytes])
+        let folder = try makeSandboxDirectory("archive-repeated-file")
+        XCTAssertThrowsError(try ArchiveExtractor.extract(ownArchive: archive, into: folder, budget: ArchiveBudget(limits: Self.limits()))) {
+            XCTAssertEqual(($0 as? FileImportError)?.errorDescription, "Two items in the archive have the same name, “note.txt”.")
+        }
+        XCTAssertEqual(try Data(contentsOf: folder.appendingPathComponent("note.txt")), Data([1]))
+    }
+
     /// While making the plain copy, the limit also applies to a later
     /// track, even a plain member beside a protected one. Only its size
     /// matters, so a plain ZIP exercises admission on both platforms.

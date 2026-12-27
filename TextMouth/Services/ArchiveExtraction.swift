@@ -95,6 +95,9 @@ enum ArchiveExtractor {
                 try extract(entry, of: archive, into: directory, budget: budget, isCancelled: isCancelled, wrote: report.wrote)
             } catch Archive.ArchiveError.uncontainedSymlink {
                 throw FileImportError.archiveLinksOutside
+            } catch CocoaError.fileWriteFileExists {
+                // ZIPFoundation writes links itself, outside createFile.
+                throw FileImportError.archiveNameTaken((entry.path as NSString).lastPathComponent)
             } catch let error as Archive.ArchiveError {
                 throw damaged(entry, by: error)
             }
@@ -310,7 +313,7 @@ enum ArchiveExtractor {
         guard descriptor >= 0 else {
             // A second entry of the same path is refused as unzipItem refuses it.
             if failure == EEXIST {
-                throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: url.path])
+                throw FileImportError.archiveNameTaken(url.lastPathComponent)
             }
             throw POSIXError(errno: failure, userInfo: [NSFilePathErrorKey: url.path])
         }

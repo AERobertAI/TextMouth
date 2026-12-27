@@ -53,8 +53,14 @@ package enum ArchiveEntryOverflow: LocalizedError, LogDescribing, Equatable {
     }
 }
 
-/// A size refusal applies even to an intact copy of the file.
-private enum ArchiveEntryWording {
+/// Why an entry cannot be read even in an intact copy of an archive.
+enum ArchiveEntryWording {
+    /// Names the destination both entries would need inside the archive.
+    static func nameTaken(_ name: String) -> String {
+        // Translators: An archive import stopped because two items would overwrite each other. %@ is their file name.
+        InterfaceText.line("archiveEntry.nameTaken", "Two items in the archive have the same name, “\(name)”.")
+    }
+
     /// Names the entry and the limit for its kind.
     static func tooLarge(_ file: String, limit: Int64) -> String {
         // Translators: A file inside a book is too large to read. %1$@ is its path, %2$@ is the size limit with its unit, such as 64 MB.
