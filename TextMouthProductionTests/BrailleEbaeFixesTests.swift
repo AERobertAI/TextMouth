@@ -78,6 +78,10 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
             ("_+ABC DEF_:--HIS FR", "abc def -- his friend"),
             ("_+;D---;D_:--&!", ";d---;d -- and the"),
             ("_+IGN_:--;D---;D", "ign -- d --  -- d"),
+            // Keep closing and opening punctuation next to the address.
+            ("7_+WWW.A.ORG_:7--)A FR", "(www.a.org) -- with a friend"),
+            ("8_+WWW.A.ORG_:0--WAS", #""www.a.org" -- was"#),
+            (";,X-,RAY--B--7_+WWW.A.ORG_:7", "X-Ray -- but -- (www.a.org)"),
             // An ellipsis after a file name leaves the initials alone.
             ("_+.A_:''',B4,C4", ".a. . .B.C."),
         ])
