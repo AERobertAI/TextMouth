@@ -307,9 +307,9 @@ struct WordLegacyDocumentBuilder {
             // The CLX: a PlcPcd of two pieces, each a descriptor of flags, a plain offset, and no modifiers.
             let first = [UInt8](UInt16(0x40).bytes) + UInt32(offset(0)).bytes + (piecePrms.first ?? 0).bytes
             let second = [UInt8](UInt16(0x40).bytes) + UInt32(offset(splitAt)).bytes + (piecePrms.dropFirst().first ?? 0).bytes
-            let pieceTable = UInt32(0).bytes + UInt32(splitAt).bytes + UInt32(units.count).bytes + first + second
+            let pieceTable = joinedBytes(UInt32(0).bytes, UInt32(splitAt).bytes, UInt32(units.count).bytes, first, second)
             let groups = modifierGroups.flatMap { [UInt8(1)] + UInt16($0.count).bytes + $0 }
-            let clx = groups + [UInt8(2)] + UInt32(pieceTable.count).bytes + pieceTable
+            let clx = joinedBytes(groups, [UInt8(2)], UInt32(pieceTable.count).bytes, pieceTable)
             layout.clx = stream.count
             layout.clxLength = clx.count
             append(clx, as: 0x160)

@@ -47,8 +47,10 @@ final class WordDocumentReaderTests: XCTestCase {
 
     /// A drawing record of `type` holding `content`, its instance `instance`.
     private func record(_ type: Int, _ content: [UInt8], instance: Int = 0, isContainer: Bool = false) -> [UInt8] {
-        WordDocumentBuilder.le16((instance << 4) | (isContainer ? 0xF : 3)) + WordDocumentBuilder.le16(type)
-            + WordDocumentBuilder.le32(content.count) + content
+        joinedBytes(
+            WordDocumentBuilder.le16((instance << 4) | (isContainer ? 0xF : 3)), WordDocumentBuilder.le16(type),
+            WordDocumentBuilder.le32(content.count), content
+        )
     }
 
     /// The record of a shape `identifier` with the description `words`, hidden
@@ -62,8 +64,10 @@ final class WordDocumentReaderTests: XCTestCase {
         var count = 1
         if points > 0 {
             table = WordDocumentBuilder.le16(0x8145) + WordDocumentBuilder.le32(points * 4)
-            array = WordDocumentBuilder.le16(points) + WordDocumentBuilder.le16(points) + WordDocumentBuilder.le16(0xFFF0)
-                + [UInt8](repeating: 0x41, count: points * 4)
+            array = joinedBytes(
+                WordDocumentBuilder.le16(points), WordDocumentBuilder.le16(points), WordDocumentBuilder.le16(0xFFF0),
+                [UInt8](repeating: 0x41, count: points * 4)
+            )
             count += 1
         }
         table += WordDocumentBuilder.le16(0x8381) + WordDocumentBuilder.le32(text.count)
@@ -627,8 +631,10 @@ final class WordDocumentReaderTests: XCTestCase {
 
     /// The `Data` stream with, at offset 16, a `PrcData` of 10 bytes that makes a heading of the paragraph.
     private var headingInTheDataStream: [UInt8] {
-        let group = WordDocumentBuilder.le16(WordSprm.paragraphStyle) + WordDocumentBuilder.le16(1)
-            + WordDocumentBuilder.modifier(WordSprm.pageBreakBefore, 0) + WordDocumentBuilder.modifier(0x2405, 1)
+        let group = joinedBytes(
+            WordDocumentBuilder.le16(WordSprm.paragraphStyle), WordDocumentBuilder.le16(1),
+            WordDocumentBuilder.modifier(WordSprm.pageBreakBefore, 0), WordDocumentBuilder.modifier(0x2405, 1)
+        )
         return [UInt8](repeating: 0, count: 16) + WordDocumentBuilder.le16(group.count) + group
     }
 
@@ -675,7 +681,7 @@ final class WordDocumentReaderTests: XCTestCase {
         XCTAssertEqual(try body(of: builder.build()), "<h1>Chained</h1>\n")
         // A PrcData that names itself: followed a few times, then given up, and the paragraph reads.
         let loop = WordDocumentBuilder.le16(WordSprm.hugeParagraphProperties) + WordDocumentBuilder.le32(16)
-        builder.dataStream = [UInt8](repeating: 0, count: 16) + WordDocumentBuilder.le16(12) + loop + padding
+        builder.dataStream = joinedBytes([UInt8](repeating: 0, count: 16), WordDocumentBuilder.le16(12), loop, padding)
         let start = Date()
         XCTAssertEqual(try body(of: builder.build()), "<p>Chained</p>\n")
         XCTAssertLessThan(Date().timeIntervalSince(start), 1.0)

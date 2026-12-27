@@ -180,12 +180,16 @@ struct PPTDeckBuilder {
             if style.type >= 5 { data += LegacyOfficeBytes.u16(level) }
             if let hasBullet {
                 // Bullet flags and character, then an alignment and two tab stops.
-                data += LegacyOfficeBytes.u32(0x0010_0881) + LegacyOfficeBytes.u16(hasBullet ? 1 : 0)
-                    + LegacyOfficeBytes.u16(0x2022) + LegacyOfficeBytes.u16(0) + LegacyOfficeBytes.u16(2)
-                    + LegacyOfficeBytes.u32(0) + LegacyOfficeBytes.u32(0)
+                data += joinedBytes(
+                    LegacyOfficeBytes.u32(0x0010_0881), LegacyOfficeBytes.u16(hasBullet ? 1 : 0),
+                    LegacyOfficeBytes.u16(0x2022), LegacyOfficeBytes.u16(0), LegacyOfficeBytes.u16(2),
+                    LegacyOfficeBytes.u32(0), LegacyOfficeBytes.u32(0)
+                )
                 // Bold, a font, a size, and a colour.
-                data += LegacyOfficeBytes.u32(0x0007_0001) + LegacyOfficeBytes.u16(1) + LegacyOfficeBytes.u16(0)
-                    + LegacyOfficeBytes.u16(32) + LegacyOfficeBytes.u32(0)
+                data += joinedBytes(
+                    LegacyOfficeBytes.u32(0x0007_0001), LegacyOfficeBytes.u16(1), LegacyOfficeBytes.u16(0),
+                    LegacyOfficeBytes.u16(32), LegacyOfficeBytes.u32(0)
+                )
             } else {
                 data += LegacyOfficeBytes.u32(0x0000_0800) + LegacyOfficeBytes.u16(0) + LegacyOfficeBytes.u32(0)
             }
