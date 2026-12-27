@@ -4624,9 +4624,11 @@ enum FileImportService {
                 .appendingPathComponent(key.name, isDirectory: true)
             // A copied link can still point at the original's text. A linked
             // parent would put the new package in somebody else's folder.
+            // Standardized, since the top folder's empty path leaves a
+            // second slash, and no two such paths would be equal.
             guard access.presence(of: sharedPackage) != .absent, DatalessFiles.withoutDownloading({
                 sharedPackage.resolvingSymlinksInPath().path == root.appendingPathComponent(key.folder, isDirectory: true)
-                    .appendingPathComponent(key.name, isDirectory: true).path
+                    .appendingPathComponent(key.name, isDirectory: true).standardizedFileURL.path
             }) else { continue }
 
             // The package's owner, as its record names it; nil when there is
