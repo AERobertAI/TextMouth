@@ -41,31 +41,65 @@ import Foundation
 ///   object does so through `WithUnknownKeys`.
 ///
 /// An object without unknown members, which is every object a TextMouth of
-/// this version or an earlier one wrote, holds an empty dictionary (one
+/// this version or an earlier one wrote, holds one empty reference (one
 /// word, nothing allocated) and is written exactly as before.
 package struct UnknownKeys: Sendable {
+    /// The two kinds of member an object can hold, together in one place.
+    /// Nothing changes one once it is made, so every copy of an
+    /// `UnknownKeys` may share it, on any thread.
+    private final class Kept: Sendable {
+        /// See `UnknownKeys.members`.
+        let members: [String: JSONValue]
+        /// See `UnknownKeys.unreadable`.
+        let unreadable: [String: JSONValue]
+
+        /// Keeps both.
+        init(members: [String: JSONValue], unreadable: [String: JSONValue]) {
+            self.members = members
+            self.unreadable = unreadable
+        }
+    }
+
+    /// What the object holds, or nil while it holds neither kind.
+    ///
+    /// One reference stands for both dictionaries because some twenty stored
+    /// types hold an `UnknownKeys`: every type that holds one of those copies
+    /// and destroys each reference inside it by code of its own, so the
+    /// second dictionary was paid for in 140 types (audit C13, R08).
+    private let kept: Kept?
+
     /// The unknown members, by name. Never holds a name its object knows,
     /// when read from a file.
-    package private(set) var members: [String: JSONValue]
+    package var members: [String: JSONValue] { kept?.members ?? Dictionary() }
 
     /// Values under known keys that failed a lenient decode. Only the
     /// owner writes these, in place of its fallback for the same key.
-    package var unreadable: [String: JSONValue] = [:]
+    ///
+    /// None is `Dictionary()`, here and in `members`, and not `[:]`: a save
+    /// asks for some twenty keys of every book, and Swift 6.4 makes the
+    /// literal by a call into its library, which takes eight times as long.
+    package var unreadable: [String: JSONValue] {
+        get { kept?.unreadable ?? Dictionary() }
+        set { self = UnknownKeys(members, unreadable: newValue) }
+    }
 
     /// No unknown members: what every object made here starts with.
     package init() {
-        members = [:]
+        kept = nil
     }
 
     /// The unknown members `members`, as a test or a merge states them.
     package init(_ members: [String: JSONValue]) {
-        self.members = members
+        self.init(members, unreadable: [:])
+    }
+
+    /// Keeps both kinds, and nothing at all when there is neither.
+    private init(_ members: [String: JSONValue], unreadable: [String: JSONValue]) {
+        kept = members.isEmpty && unreadable.isEmpty ? nil : Kept(members: members, unreadable: unreadable)
     }
 
     /// Whether there are none, as for every object this version wrote.
-    package var isEmpty: Bool {
-        members.isEmpty && unreadable.isEmpty
-    }
+    package var isEmpty: Bool { kept == nil }
 
     // MARK: - Reading
 
@@ -91,15 +125,17 @@ package struct UnknownKeys: Sendable {
     /// keys is the whole cost of keeping unknown keys, paid for every
     /// object of a library index unless the scan spares it.
     package init(from decoder: Decoder, isKnown: (String) -> Bool) {
-        members = [:]
+        self.init()
         guard !StoredKeyScan.foundNoUnknownKeys(for: decoder),
               let container = try? decoder.container(keyedBy: AnyCodingKey.self) else { return }
+        var found: [String: JSONValue] = [:]
         for key in container.allKeys where !isKnown(key.stringValue) {
             // `try?`: an unreadable member is left out (see above).
             if let value = try? container.decode(JSONValue.self, forKey: key) {
-                members[key.stringValue] = value
+                found[key.stringValue] = value
             }
         }
+        self = UnknownKeys(found)
     }
 
     // MARK: - Writing
@@ -130,9 +166,9 @@ extension UnknownKeys: Hashable {
     /// change, or the newer value on disk would be written over with the
     /// older one held here. The library's views compare rows too, and are
     /// only asked to draw a row again that did change. Two empty sets
-    /// compare in a few instructions.
+    /// compare in a few instructions, as a copy and its original do.
     package static func == (lhs: UnknownKeys, rhs: UnknownKeys) -> Bool {
-        lhs.members == rhs.members && lhs.unreadable == rhs.unreadable
+        lhs.kept === rhs.kept || lhs.members == rhs.members && lhs.unreadable == rhs.unreadable
     }
 
     /// Unknown members add nothing to a hash, which is allowed (equal values

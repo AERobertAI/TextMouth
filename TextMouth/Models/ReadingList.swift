@@ -13,13 +13,56 @@ extension UnknownKeys {
 
 /// These saved values do not change the visible
 /// choices or their equality. Keep them beside the usable defaults.
+///
+/// There are hardly ever any. Yet some fifty types hold these fields deep
+/// inside them, and each copies and destroys every reference in there by
+/// code of its own, so there is only one, nil while nothing is kept (R08).
 struct UnreadableFields: Hashable, Sendable {
-    var whole: JSONValue?
-    var fields: [String: JSONValue] = [:]
-    var entries: [(position: Int, value: JSONValue)] = []
+    /// All that is kept, as one value.
+    private struct Values: Sendable {
+        var whole: JSONValue?
+        var fields: [String: JSONValue] = [:]
+        var entries: [(position: Int, value: JSONValue)] = []
+
+        /// Whether there is nothing to keep.
+        var isEmpty: Bool { whole == nil && fields.isEmpty && entries.isEmpty }
+    }
+
+    /// What is kept, or nil when that is nothing.
+    private var kept: Boxed<Values>?
+
+    /// What is kept, to read or to change.
+    private var values: Values {
+        get { kept?.wrappedValue ?? Values() }
+        _modify {
+            // Out of its box while it changes, so that a list of many entries is added to in place.
+            var changed = values
+            kept = nil
+            defer { kept = changed.isEmpty ? nil : Boxed(wrappedValue: changed) }
+            yield &changed
+        }
+    }
+
+    /// The owner's saved value as a whole, when it is of another kind than
+    /// this version reads, or has keys that this version does not know.
+    var whole: JSONValue? {
+        get { values.whole }
+        set { values.whole = newValue }
+    }
+    /// The values under known keys that this version cannot read, by key.
+    var fields: [String: JSONValue] {
+        get { values.fields }
+        _modify { yield &values.fields }
+    }
+    /// The entries of a saved list that this version cannot read, each with
+    /// its place in the list.
+    var entries: [(position: Int, value: JSONValue)] {
+        get { values.entries }
+        _modify { yield &values.entries }
+    }
 
     /// Whether the owner represents all of its saved data.
-    var isEmpty: Bool { whole == nil && fields.isEmpty && entries.isEmpty }
+    var isEmpty: Bool { kept == nil }
 
     /// Compare only the owner's usable values.
     static func == (lhs: Self, rhs: Self) -> Bool { true }
@@ -49,6 +92,7 @@ struct UnreadableFields: Hashable, Sendable {
     /// Lets the listener's own choice take the place of what was kept under its key. An object kept whole for the other
     /// keys it has takes the choice in; nil, no choice, takes the key out of it.
     mutating func choose(_ value: JSONValue?, _ key: some CodingKey) {
+        guard !isEmpty else { return }
         fields[key.stringValue] = nil
         guard case .object(var members)? = whole else { return whole = nil }
         members[key.stringValue] = value

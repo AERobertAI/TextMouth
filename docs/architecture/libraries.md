@@ -28,7 +28,7 @@ How to choose a library for new code is in [Where new code goes](#where-new-code
 From the bottom up, with the folders each takes (under `TextMouth/`) and what it may import:
 
 - **TextMouthBase** (`Base`): the interface-text engine (`Base/InterfaceText`: `InterfaceText`, the pack, the plural rules), and `DiagnosticLog` with its file sink left to the app.
-  It holds `LogDescribing`, `TextMouthRuntime`, `StoredPreference`, `UnknownKeys`, `ImportCancellation`, `DatalessFiles`, and the small helpers the layers above share.
+  It holds `LogDescribing`, `TextMouthRuntime`, `StoredPreference`, `UnknownKeys`, `Boxed` (a value that its copies share until one is written), `ImportCancellation`, `DatalessFiles`, and the small helpers the layers above share.
   It imports no other library.
 - **TextMouthArchives** (`Archives`): the decompressors (RAR, 7z, tar with gzip, bzip2 and xz, Zstandard, and PPMd), the ZIP central directory and its decryptor, `ArchiveBudget` and its limits, and the stand-in that unpacks an archive into a ZIP.
   It imports Base, ZIPFoundation, and the system's bzip2.
