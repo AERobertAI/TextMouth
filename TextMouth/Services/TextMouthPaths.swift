@@ -513,7 +513,10 @@ enum TextMouthPaths {
         guard !folderPath.isEmpty else { return }
         let root = self.root
         try requireExistingDataDirectory(root)
-        let components = folderPath.split(separator: "/").map(String.init)
+        // A name starting with a combining mark can turn a slash into
+        // part of a longer Character. The file system always splits on
+        // the slash byte. Visit every directory, including its link check.
+        let components = folderPath.utf8.split(separator: UInt8(ascii: "/")).map { String(decoding: $0, as: UTF8.self) }
         try createFolders([libraryFolderName] + components, inside: root, followingLinks: followingLinks)
     }
 

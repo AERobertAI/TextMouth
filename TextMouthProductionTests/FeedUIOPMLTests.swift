@@ -539,6 +539,17 @@ final class FeedUIOPMLTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: file), Data("keep".utf8))
     }
 
+    /// A combining mark can join the preceding slash into one Character.
+    /// The file system still expects two individual folder operations.
+    func testAnInitialAccentDoesNotHideAFolderSeparator() throws {
+        let world = try FeedTestWorld(self, label: "FeedUIOPMLInitialAccent")
+        let name = "\u{301}Weekly"
+        let id = try world.library.makeFeedFolder(named: name, inParentPath: world.folder.path, groups: ["Radio"])
+        let path = "Radio/\(name)"
+        XCTAssertEqual(world.library.feedFolderPath(forFolderID: id), "\(world.folder.path)/\(path)")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: world.folder.url.appendingPathComponent(path).path))
+    }
+
     /// A link at a proposed group or the feed itself must never lead
     /// later downloads or a newly created subfolder out of the library.
     func testAnOPMLGroupCannotCreateFoldersThroughALink() throws {
@@ -548,7 +559,7 @@ final class FeedUIOPMLTests: XCTestCase {
         try TextMouthPaths.ensureLibrarySubfolder(world.folder.path)
         let link = world.folder.url.appendingPathComponent("Weekly")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: outside)
-        for (title, groups) in [("Talks", ["Weekly"]), ("Weekly", [])] {
+        for (title, groups) in [("Talks", ["Weekly"]), ("\u{301}Talks", ["Weekly"]), ("Weekly", [])] {
             XCTAssertThrowsError(try world.library.makeFeedFolder(
                 named: title, inParentPath: world.folder.path, groups: groups
             ))
