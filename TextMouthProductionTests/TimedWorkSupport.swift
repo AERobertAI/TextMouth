@@ -83,16 +83,21 @@ final class HeldThreads: Sendable {
     /// How many workers have reached the hold, including any released.
     var arrived: Int { counts.withLock { $0.arrived } }
 
-    /// Hold a worker for at most `seconds`, even if the test ends early.
-    func hold(forAtMost seconds: TimeInterval) {
+    /// A worker that times out still counts as arrived. Fail the test if it
+    /// starts work before release, even if all the others arrive later.
+    func hold(forAtMost seconds: TimeInterval, file: StaticString = #filePath, line: UInt = #line) {
         let place = counts.withLock { counts in
             counts.arrived += 1
             return counts.arrived
         }
         let deadline = DispatchTime.now() + seconds
-        while counts.withLock({ $0.released < place }), DispatchTime.now() < deadline {
+        while DispatchTime.now() < deadline {
+            if counts.withLock({ $0.released >= place }) { return }
             Thread.sleep(forTimeInterval: 0.005)
         }
+        XCTAssertGreaterThanOrEqual(
+            counts.withLock { $0.released }, place, "Worker \(place) timed out before release", file: file, line: line
+        )
     }
 
     /// Let the next `count` workers through, even if they have yet to arrive.
