@@ -289,7 +289,7 @@ package enum SlideDeckError: LocalizedError, LogDescribing, Equatable {
     package var errorDescription: String? {
         switch self {
         case .unreadable:
-            return SentenceWording.joined([SlideWording.unreadable, TextutilConverter.Failure.damagedOrAnotherKind])
+            return SentenceWording.joined([SlideWording.unreadable, DocumentReadFailure.damagedOrAnotherKind])
         case .tooManySlides:
             return SlideWording.tooManySlides(limit: SlideDeckLimits.maximumSlides)
         }

@@ -222,7 +222,7 @@ final class RTFExportWriterTests: XCTestCase {
         try RTFExportWriter().write(
             documentOf(blocks), options: NoTextExportOptions(), to: url, cancellation: BookExportCancellation()
         )
-        let parsed = try TextutilDocumentReader.parse(url: url, bookFormat: .rtf)
+        let parsed = try DocumentHTMLReader.parse(url: url, bookFormat: .rtf)
 
         XCTAssertEqual(headingLines(of: parsed), headings.map { "\($0.0): \($0.1)" })
     }
@@ -398,7 +398,7 @@ final class RTFExportWriterTests: XCTestCase {
         let url = try makeFolder().appendingPathComponent("Items.rtf")
         try Data(source.utf8).write(to: url)
         let markdown = try TableExtraction.$current.withValue(TableExtraction()) {
-            try TextutilDocumentReader.extractMarkdown(from: url, bookFormat: .rtf)
+            try DocumentHTMLReader.extractMarkdown(from: url, bookFormat: .rtf)
         }
         XCTAssertTrue(markdown.contains("| First Second | After |\n| --- | --- |"), markdown)
         XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: markdown, usesTableCommas: true).text, "First Second, After")
@@ -638,7 +638,7 @@ final class RTFExportWriterTests: XCTestCase {
         let url = try makeFolder().appendingPathComponent("Read back.rtf")
         let document = ExportDocument(book: ExportBookDetails(title: ""), blocks: blocks)
         try RTFExportWriter().write(document, options: NoTextExportOptions(), to: url, cancellation: BookExportCancellation())
-        return try TextutilDocumentReader.extractMarkdown(from: url, bookFormat: .rtf)
+        return try DocumentHTMLReader.extractMarkdown(from: url, bookFormat: .rtf)
     }
 
     /// `lines` as a text: each ended by a line feed.

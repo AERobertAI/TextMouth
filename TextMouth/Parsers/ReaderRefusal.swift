@@ -87,7 +87,7 @@ package enum ReaderRefusal {
         case TextEncodingError.unsupportedDeclaredEncoding, TextEncodingError.invalidForDeclaredEncoding,
              TextEncodingError.invalidForMarkedEncoding, TextEncodingError.invalidForChosenEncoding:
             return true
-        case TextutilConverter.Failure.unreadable:
+        case DocumentReadFailure.unreadable:
             return true
         default:
             let failure = error as NSError

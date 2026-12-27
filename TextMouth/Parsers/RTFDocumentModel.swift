@@ -92,7 +92,7 @@ package enum RTFInline: Equatable {
     /// `\line`: a line break inside the paragraph.
     case lineBreak
     /// The beginning of page `n`, written where the page's first letter or
-    /// digit is (`TextutilPageBreaks`).
+    /// digit is (`PageBreakMarkup`).
     case pageBreak(Int)
     /// A picture, chart, or shape, with the words it is read as (DR35), and
     /// the destination of the link it is part of.
@@ -194,6 +194,6 @@ package struct RTFDocument {
     package var author = ""
     /// How many page breaks the body holds (`\page` and the rest), counted
     /// even where no page begins after them. A document with more than
-    /// `TextutilPageBreaks.maximumPages - 1` has no pages at all.
+    /// `PageBreakMarkup.maximumPages - 1` has no pages at all.
     package var pageBreaks = 0
 }

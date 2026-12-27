@@ -296,7 +296,7 @@ final class SlideBookWriterTests: XCTestCase {
     /// A deck with more slides than a book may have pages is written without
     /// pages, every slide still a heading.
     func testADeckWithMoreSlidesThanPagesIsWrittenWithoutPages() {
-        let count = TextutilPageBreaks.maximumPages + 1
+        let count = PageBreakMarkup.maximumPages + 1
         let deck = SlideDeck(slides: (1...count).map { Slide(number: $0) })
         let html = SlideBookWriter.html(of: deck, includesPages: true)
         XCTAssertFalse(html.contains("doc-pagebreak"))

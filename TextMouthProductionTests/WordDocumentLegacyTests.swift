@@ -499,7 +499,7 @@ final class WordDocumentLegacyTests: XCTestCase {
         XCTAssertEqual(try body([Paragraph("none", sprms: Builder.numbering(level: 0))], speaksNumbers: false), "<p>none</p>\n")
     }
 
-    // MARK: - What It Leaves to Textutil or Refuses
+    // MARK: - What It Refuses
 
     func testAnEncryptedDocumentIsRefusedWithThePasswordSentence() throws {
         var builder = Builder()
@@ -524,7 +524,7 @@ final class WordDocumentLegacyTests: XCTestCase {
             let data = try Data(contentsOf: formatSampleURL("doc6/\(name)"))
             let start = ThreadCPUClock.nanoseconds()
             XCTAssertThrowsError(try WordDocumentReader.html(from: data, includesPages: true), name) { error in
-                XCTAssertTrue(error is TextutilConverter.Failure, "\(name): \(error)")
+                XCTAssertTrue(error is DocumentReadFailure, "\(name): \(error)")
                 XCTAssertTrue(error.localizedDescription.hasPrefix("This file could not be read as"), error.localizedDescription)
             }
             XCTAssertLessThan(ThreadCPUClock.seconds(since: start), 1.0, name)

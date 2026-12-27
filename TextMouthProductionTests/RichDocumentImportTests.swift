@@ -240,15 +240,15 @@ final class RichDocumentImportTests: XCTestCase {
     /// or the part of the author that is text, never control characters.
     func testControlCharactersInAWordDocumentsMetadataAreDropped() throws {
         let nulTitle = try copyOfFormatSample("dot/libreoffice-tdf120761_zOrder.dot")
-        let none = try TextutilDocumentReader.readMetadata(from: nulTitle, bookFormat: .doc)
+        let none = try DocumentHTMLReader.readMetadata(from: nulTitle, bookFormat: .doc)
         XCTAssertEqual(none.title, "")
         XCTAssertEqual(none.author, "")
-        let parsed = try TextutilDocumentReader.parse(url: nulTitle, bookFormat: .doc)
+        let parsed = try DocumentHTMLReader.parse(url: nulTitle, bookFormat: .doc)
         XCTAssertEqual(parsed.title, "libreoffice-tdf120761_zOrder")
         XCTAssertEqual(parsed.author, Book.unknownAuthor)
 
         let nulAuthor = try copyOfFormatSample("doc/libreoffice-tdf81705_outlineLevel.doc")
-        let user = try TextutilDocumentReader.readMetadata(from: nulAuthor, bookFormat: .doc)
+        let user = try DocumentHTMLReader.readMetadata(from: nulAuthor, bookFormat: .doc)
         XCTAssertEqual(user.title, "")
         XCTAssertEqual(user.author, "user")
     }
@@ -285,11 +285,11 @@ final class RichDocumentImportTests: XCTestCase {
         for name in ["page.rtf", "page.odt", "page.dot"] {
             let copy = try copyOfFormatSample("rtf/headings-source.html", named: name)
             let format = try XCTUnwrap(BookFormat.detect(from: copy), name)
-            let parsed = try TextutilDocumentReader.parse(url: copy, bookFormat: format)
+            let parsed = try DocumentHTMLReader.parse(url: copy, bookFormat: format)
             XCTAssertEqual(parsed.title, "Harbour Notes", name)
             XCTAssertEqual(parsed.author, "A. Sample", name)
             XCTAssertEqual(headingLines(of: parsed), ["1: Harbour Notes", "2: Morning Tides", "2: Timetable"], name)
-            let named = try TextutilDocumentReader.readMetadata(from: copy, bookFormat: format)
+            let named = try DocumentHTMLReader.readMetadata(from: copy, bookFormat: format)
             XCTAssertEqual(named.title, "Harbour Notes", name)
             XCTAssertEqual(named.author, "A. Sample", name)
         }
@@ -323,9 +323,9 @@ final class RichDocumentImportTests: XCTestCase {
     func testAWebPageNamedDocHonorsIncludesPages() throws {
         let page = "<html><head><title>Harbour</title></head><body><p>One <span role=\"doc-pagebreak\" aria-label=\"12\">12</span>two</p></body></html>"
         let url = try file(named: "page.doc", holding: Data(page.utf8))
-        let with = try TextutilDocumentReader.extract(from: url, bookFormat: .doc, includesPages: true).markdown
+        let with = try DocumentHTMLReader.extract(from: url, bookFormat: .doc, includesPages: true).markdown
         XCTAssertTrue(with.contains("<!-- page: 12 -->"), with)
-        let without = try TextutilDocumentReader.extract(from: url, bookFormat: .doc, includesPages: false).markdown
+        let without = try DocumentHTMLReader.extract(from: url, bookFormat: .doc, includesPages: false).markdown
         XCTAssertFalse(without.contains("<!--"), without)
         XCTAssertTrue(without.contains("One 12two"), without)
     }
@@ -388,8 +388,8 @@ final class RichDocumentImportTests: XCTestCase {
     /// and the words either side of a page break stay apart (B13).
     func testTheDirectReaderReadsTheSameWordsAsTheCache() throws {
         let copy = try copyOfFormatSample("rtf/page-breaks.rtf")
-        let content = try TextutilDocumentReader.parse(url: copy, bookFormat: .rtf)
-        let markdown = try TextutilDocumentReader.extractMarkdown(from: copy, bookFormat: .rtf)
+        let content = try DocumentHTMLReader.parse(url: copy, bookFormat: .rtf)
+        let markdown = try DocumentHTMLReader.extractMarkdown(from: copy, bookFormat: .rtf)
         let cached = try MarkdownDocParser.parseChapter(markdown: markdown, title: "", includeNavigationHeadings: true)
         XCTAssertEqual(content.chapters.count, 1)
         guard let chapter = content.chapters.first else { return }

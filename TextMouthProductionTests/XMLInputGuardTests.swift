@@ -483,7 +483,7 @@ final class XMLInputGuardTests: XCTestCase {
         func isEncrypted(_ manifest: Data) throws -> Bool {
             let zip = try makeTemporaryZip(prefix: "ODTManifestGuard", entries: ["META-INF/manifest.xml": manifest])
             addTeardownBlock { try? FileManager.default.removeItem(at: zip) }
-            return TextutilSourceCheck.isEncryptedOpenDocument(zip)
+            return DocumentSourceCheck.isEncryptedOpenDocument(zip)
         }
         XCTAssertTrue(try isEncrypted(manifest()))
         XCTAssertTrue(try isEncrypted(manifest(attributes(1_000))))

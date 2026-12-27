@@ -255,7 +255,7 @@ final class UndescribedPictureTests: XCTestCase {
         XCTAssertEqual(PictureMarkdown.unrepeated([unnamed, named, named, ""]), [unnamed, named])
         XCTAssertEqual(PictureMarkdown.unrepeated([unnamed, "A boat", named]), ["A boat"])
         // The digit has a page with nothing else count as one with words (FU117).
-        XCTAssertTrue(unnamed.unicodeScalars.contains(where: TextutilPageBreaks.isCounted(_:)))
+        XCTAssertTrue(unnamed.unicodeScalars.contains(where: PageBreakMarkup.isCounted(_:)))
     }
 
     // MARK: - A Stored Text

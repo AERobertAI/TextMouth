@@ -35,7 +35,7 @@ package enum SlideBookWriter {
     /// The HTML document of `deck`.
     /// - Parameter includesPages: whether each slide begins a page. No page
     ///   is written for a deck with more slides than a book may have pages
-    ///   (`TextutilPageBreaks.maximumPages`).
+    ///   (`PageBreakMarkup.maximumPages`).
     package static func html(of deck: SlideDeck, includesPages: Bool) -> String {
         let shown = deck.slides.filter { !$0.isHidden }
         var document = RTFDocument()

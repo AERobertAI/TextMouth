@@ -114,7 +114,7 @@ package enum SpreadsheetReader {
             // ZIP plain and encrypts each part, which its manifest says:
             // refused as locked, as a text document is, and never as
             // damaged, which is what its encrypted content would read as.
-            if TextutilSourceCheck.isEncryptedOpenDocument(url) { throw PasswordProtectedDocument() }
+            if DocumentSourceCheck.isEncryptedOpenDocument(url) { throw PasswordProtectedDocument() }
             // Opened again as a spreadsheet, which refuses a text document
             // or a presentation under a spreadsheet's name.
             return .openDocument(try ODTDocumentReader.Package(

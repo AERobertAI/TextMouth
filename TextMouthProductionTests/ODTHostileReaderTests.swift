@@ -10,7 +10,7 @@ import ZIPFoundation
 final class ODTHostileReaderTests: XCTestCase {
 
     /// The mark of a document's first page, with which its first paragraph begins.
-    private let page1 = "<span role=\"\(TextutilPageBreaks.pageBreakRole)\" aria-label=\"1\"></span>"
+    private let page1 = "<span role=\"\(PageBreakMarkup.pageBreakRole)\" aria-label=\"1\"></span>"
 
     // MARK: - Helpers
 
@@ -38,7 +38,7 @@ final class ODTHostileReaderTests: XCTestCase {
         do {
             return try outcome.get()
         } catch {
-            let known = error is TextutilConverter.Failure || error is DocumentTooLargeError || error is FileImportError || error is PasswordProtectedDocument
+            let known = error is DocumentReadFailure || error is DocumentTooLargeError || error is FileImportError || error is PasswordProtectedDocument
             XCTAssertTrue(known, "\(label) threw an error the reader does not name: \(error)", file: file, line: line)
             return nil
         }
@@ -80,7 +80,7 @@ final class ODTHostileReaderTests: XCTestCase {
         let content = odfContent(body: "<text:p>First</text:p><text:p>Second words that are cut o")
         let url = try makeODT(content: content)
         XCTAssertThrowsError(try ODTDocumentReader.html(of: url, includesPages: true)) {
-            XCTAssertEqual($0 as? TextutilConverter.Failure, .unreadable(.odt))
+            XCTAssertEqual($0 as? DocumentReadFailure, .unreadable(.odt))
         }
     }
 

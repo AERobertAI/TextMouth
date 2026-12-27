@@ -400,9 +400,9 @@ struct ImportedFileMetadata {
 
     /// Reads the metadata `format` keeps inside the file at `url`, starting
     /// from `fallbackTitle`, or the file's name when that is nil, and an
-    /// unknown author. A textutil format's title and author are read by
-    /// converting the document, which costs a run of textutil: an import
-    /// sets `readingDocumentNames` false, since the conversion that reads
+    /// unknown author. A document reader's title and author are read by
+    /// converting the document: an import sets `readingDocumentNames` false,
+    /// since the conversion that reads
     /// its text names them too (`MarkdownCacheService.GeneratedCache`), and
     /// the launch refresh leaves it true.
     ///
@@ -458,11 +458,11 @@ struct ImportedFileMetadata {
                 adopt(title: core.title, author: core.author)
             }
         case .rtf, .rtfd, .doc, .odt, .wordml:
-            // Title and author from the head of textutil's HTML. Reading
+            // Title and author from the head of the reader's HTML. Reading
             // metadata never fails an import, so a refusal (a password, a
             // damaged file) leaves the defaults and the import's own
             // reading of the text fails with its sentence.
-            if readingDocumentNames, let named = try? TextutilDocumentReader.readMetadata(from: url, bookFormat: format) {
+            if readingDocumentNames, let named = try? DocumentHTMLReader.readMetadata(from: url, bookFormat: format) {
                 adopt(title: named.title, author: named.author)
             }
         case .braille where bard != nil || BardBraillePackage.isPackage(at: url):
@@ -1695,7 +1695,7 @@ enum FileImportService {
             // that will be read. Other books need their own import (B261).
             let bard = try format == .braille && package == nil && sourceURL.pathExtension.lowercased() == "zip"
                 ? BardBraillePackage.open(at: sourceURL) : nil
-            // A textutil format is listed by its file's name until its text
+            // A document reader's format is listed by its file's name until its text
             // is read: that one conversion names its title and author
             // (`publishReadableBook`), so none is run here.
             let metadata = try ImportedFileMetadata.readForImport(
@@ -2655,7 +2655,7 @@ enum FileImportService {
     /// `readableContent(of:run:refusingBlankText:)`: only the import of a
     /// file chosen by the user sets it, to refuse a text file with no text, and
     /// so does `adoptingDocumentNames`, which gives the book the title and
-    /// author a textutil document names (`MarkdownCacheService`): the import
+    /// author a document names (`MarkdownCacheService`): the import
     /// of a file lists it by its file name until its text is read.
     /// `guessingEncoding` is passed on to
     /// `readableContent(of:run:refusingBlankText:adoptingDocumentNames:guessingEncoding:)`
@@ -2743,8 +2743,8 @@ enum FileImportService {
     }
 
     /// The formats whose import is refused when the file holds no text
-    /// (`FileImportError.noTextToRead`): the plain ones, and the five that
-    /// textutil reads, Word documents (`.docx`, which also covers templates
+    /// (`FileImportError.noTextToRead`): the plain ones, and the five of the
+    /// document readers, Word documents (`.docx`, which also covers templates
     /// and macro-enabled documents), and braille books (FMT20), whose reading
     /// already refuses a file with no blocks, and this refuses a book whose
     /// blocks translate to nothing but white space. A rich text, Word, or
@@ -2779,7 +2779,7 @@ enum FileImportService {
     /// index's counts.
     ///
     /// With `refusingBlankText` set, a plain text, Markdown, HTML, or
-    /// textutil book (`formatsRefusedWhenBlank`), or a DTBook on its own
+    /// document reader's book (`formatsRefusedWhenBlank`), or a DTBook on its own
     /// (`refusesBlankText(_:)`), none of whose chapters holds a character
     /// other than white space (`Chapter.holdsText`) fails with
     /// `FileImportError.noTextToRead`, so a blank
@@ -3568,8 +3568,7 @@ enum FileImportService {
                 }
                 lacksSound = lacksSound || imported.lacksSound || imported.leftOutCompanion
             } catch is ImportCancelled {
-                // The reader cancelled while this book converted (a textutil
-                // child was killed): the batch stops here as it does between
+                // The reader cancelled while this book converted: the batch stops here as it does between
                 // books, and this book, staged and removed, is no failure.
                 return result(cancellation: .afterBooks(completed: index, total: total))
             } catch {
@@ -4419,7 +4418,7 @@ enum FileImportService {
             types.append(md)
         }
         // Office Open XML Word documents. Legacy binary .doc and .dot files
-        // are not ZIP-based DOCX documents: they go to textutil (see below),
+        // are not ZIP-based DOCX documents: they have their own reader (see below),
         // never to DOCXParser.
         if let docx = UTType("org.openxmlformats.wordprocessingml.document") {
             types.append(docx)
@@ -4467,12 +4466,12 @@ enum FileImportService {
         // eBraille books (FMT40): .ebrl, a ZIP package of Unicode braille, for
         // which macOS declares no type; the app imports one in Info.plist.
         types.append(UTType(importedAs: "org.daisy.ebraille", conformingTo: .zip))
-        // Rich text, read by textutil (FMT13).
+        // Rich text (FMT13).
         types.append(.rtf)
         // Rich text with attachments: a package, which the panel shows as a
         // single file.
         types.append(.rtfd)
-        // Word 97-2003 documents and templates, read by textutil.
+        // Word 97-2003 documents and templates.
         types.append(contentsOf: ["com.microsoft.word.doc", "com.microsoft.word.dot"].compactMap { UTType($0) })
         // OpenDocument text documents and templates, and the flat .fodt
         // (FMT59), for which macOS declares no type; the app imports one in

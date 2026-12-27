@@ -1575,7 +1575,7 @@ final class WordDocumentReaderTests: XCTestCase {
     func testADocumentWithMoreBreaksThanPagesAreNumberedIsReadWithoutPages() throws {
         var builder = WordDocumentBuilder()
         // One more break than the limit allows.
-        builder.paragraphs = [Paragraph(String(repeating: "a\u{0C}", count: TextutilPageBreaks.maximumPages) + "z")]
+        builder.paragraphs = [Paragraph(String(repeating: "a\u{0C}", count: PageBreakMarkup.maximumPages) + "z")]
         let body = try body(of: builder.build(), pages: true)
         XCTAssertFalse(body.contains("doc-pagebreak"))
         XCTAssertTrue(body.hasPrefix("<p>a a a a"))
@@ -1584,9 +1584,9 @@ final class WordDocumentReaderTests: XCTestCase {
 
     func testADocumentWithExactlyTheMostBreaksKeepsItsPages() throws {
         var builder = WordDocumentBuilder()
-        builder.paragraphs = [Paragraph(String(repeating: "a\u{0C}", count: TextutilPageBreaks.maximumPages - 1) + "z")]
+        builder.paragraphs = [Paragraph(String(repeating: "a\u{0C}", count: PageBreakMarkup.maximumPages - 1) + "z")]
         let body = try body(of: builder.build(), pages: true)
-        XCTAssertTrue(body.contains("aria-label=\"\(TextutilPageBreaks.maximumPages)\""))
+        XCTAssertTrue(body.contains("aria-label=\"\(PageBreakMarkup.maximumPages)\""))
     }
 
     // MARK: - Page Break Before
@@ -1687,21 +1687,21 @@ final class WordDocumentReaderTests: XCTestCase {
     }
 
     func testAFileThatIsNotAWordDocumentIsUnreadable() throws {
-        let unreadable = TextutilConverter.Failure.unreadable(.doc)
+        let unreadable = DocumentReadFailure.unreadable(.doc)
         // Plain text.
         XCTAssertThrowsError(try WordDocumentReader.html(from: Data("Hello".utf8), includesPages: true)) {
-            XCTAssertEqual($0 as? TextutilConverter.Failure, unreadable)
+            XCTAssertEqual($0 as? DocumentReadFailure, unreadable)
         }
         // A compound file with no WordDocument stream.
         var file = CompoundFileBuilder()
         file.streams = [("Workbook", [1, 2, 3])]
         XCTAssertThrowsError(try WordDocumentReader.html(from: file.build().data, includesPages: true)) {
-            XCTAssertEqual($0 as? TextutilConverter.Failure, unreadable)
+            XCTAssertEqual($0 as? DocumentReadFailure, unreadable)
         }
         // A WordDocument stream that is not a FIB.
         file.streams = [("WordDocument", [UInt8](repeating: 7, count: 2000)), ("1Table", [0])]
         XCTAssertThrowsError(try WordDocumentReader.html(from: file.build().data, includesPages: true)) {
-            XCTAssertEqual($0 as? TextutilConverter.Failure, unreadable)
+            XCTAssertEqual($0 as? DocumentReadFailure, unreadable)
         }
         XCTAssertEqual(unreadable.localizedDescription, "This file could not be read as a Word 97-2003 document. It may be damaged, or another kind of file.")
     }

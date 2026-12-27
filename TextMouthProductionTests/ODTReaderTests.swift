@@ -6,7 +6,7 @@ import ZIPFoundation
 /// TextMouth's own OpenDocument text reader (FMT27): what it reads from the
 /// samples and from small documents built in code, one rule at a time. The
 /// reader's behaviour against hostile files is in `ODTHostileReaderTests`,
-/// and against textutil's reading in `ODTTextutilComparisonTests`.
+/// and by the goldens of the format samples.
 final class ODTReaderTests: XCTestCase {
 
     // MARK: - Helpers
@@ -657,7 +657,7 @@ final class ODTReaderTests: XCTestCase {
     // MARK: - What Is Refused
 
     /// The sentence for a file that cannot be read.
-    private var unreadable: TextutilConverter.Failure { .unreadable(.odt) }
+    private var unreadable: DocumentReadFailure { .unreadable(.odt) }
 
     /// A package of another kind of document, a file that is no archive, and
     /// a package with no content are refused with the sentence for an
@@ -667,18 +667,18 @@ final class ODTReaderTests: XCTestCase {
             content: odfContent(body: ""), mediaType: "application/vnd.oasis.opendocument.spreadsheet"
         )
         XCTAssertThrowsError(try ODTDocumentReader.html(of: spreadsheet, includesPages: true)) {
-            XCTAssertEqual($0 as? TextutilConverter.Failure, unreadable)
+            XCTAssertEqual($0 as? DocumentReadFailure, unreadable)
         }
 
         let notAnArchive = try makeSandboxDirectory("ODTRefused").appendingPathComponent("plain.odt")
         try Data("Just some words, no archive.".utf8).write(to: notAnArchive)
         XCTAssertThrowsError(try ODTDocumentReader.html(of: notAnArchive, includesPages: true)) {
-            XCTAssertEqual($0 as? TextutilConverter.Failure, unreadable)
+            XCTAssertEqual($0 as? DocumentReadFailure, unreadable)
         }
 
         let noContent = try makeODT(entries: [TestZIPEntry("mimetype", Data("application/vnd.oasis.opendocument.text".utf8))])
         XCTAssertThrowsError(try ODTDocumentReader.html(of: noContent, includesPages: true)) {
-            XCTAssertEqual($0 as? TextutilConverter.Failure, unreadable)
+            XCTAssertEqual($0 as? DocumentReadFailure, unreadable)
         }
 
         let empty = try makeSandboxDirectory("ODTRefused").appendingPathComponent("empty.odt")
@@ -725,7 +725,7 @@ final class ODTReaderTests: XCTestCase {
         for sample in ["odt/handwritten.odt", "ott/handwritten.ott"] {
             let copy = try copyOfFormatSample(sample)
             try replaceManifest(in: copy, with: encryptedManifest)
-            XCTAssertThrowsError(try TextutilDocumentReader.extract(from: copy, bookFormat: .odt), sample) {
+            XCTAssertThrowsError(try DocumentHTMLReader.extract(from: copy, bookFormat: .odt), sample) {
                 XCTAssertEqual($0 as? PasswordProtectedDocument, PasswordProtectedDocument(), sample)
             }
         }
@@ -1034,7 +1034,7 @@ final class ODTReaderTests: XCTestCase {
         let tooDeep = (0..<99).map { "<text:list><text:list-item><text:p>level \($0)</text:p>" }.joined()
             + String(repeating: "</text:list-item></text:list>", count: 99)
         XCTAssertThrowsError(try odfLines(tooDeep)) {
-            XCTAssertEqual($0 as? TextutilConverter.Failure, .unreadable(.odt))
+            XCTAssertEqual($0 as? DocumentReadFailure, .unreadable(.odt))
         }
     }
 

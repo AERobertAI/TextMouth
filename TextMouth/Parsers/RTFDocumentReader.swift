@@ -6,10 +6,10 @@ import TextMouthBase
 /// TextMouth's own reader of Rich Text Format documents (FMT47): `.rtf`
 /// files and the `TXT.rtf` inside an `.rtfd` package. It turns a document
 /// into the HTML `OwnDocumentReaders` describes, and runs in both apps, with
-/// no `textutil` and no AppKit.
+/// no AppKit.
 ///
-/// Compared with textutil's reading, which this reader replaces where
-/// `isOn` says so:
+/// Compared with the reading of Apple's textutil, which this reader
+/// replaced:
 /// - the headings are the document's own: the style sheet's "heading 1" to
 ///   "heading 9" and `\outlinelevelN`. A document that names none keeps the
 ///   headings textutil's reading finds by size (`RTFSizeHeadings`);
@@ -47,16 +47,16 @@ package enum RTFDocumentReader {
     /// - Throws: `FileImportError.noTextToRead` for an empty file,
     ///   `DocumentTooLargeError` for a file, or text, past
     ///   `DocumentByteLimit`, the file system's error for a file that cannot
-    ///   be read, and `TextutilConverter.Failure.unreadable` for a file that
+    ///   be read, and `DocumentReadFailure.unreadable` for a file that
     ///   is not rich text by its first bytes (as textutil would fail on it)
     ///   or a package with no `TXT.rtf`.
-    package static func html(of url: URL, as format: TextutilInputFormat, includesPages: Bool) throws -> String {
+    package static func html(of url: URL, as format: ReaderDocumentFormat, includesPages: Bool) throws -> String {
         let file = try documentFile(at: url, as: format)
         // The bytes are read first: an empty file is "no text to read", as
         // it is when textutil reads it, and one past the limit is too large.
         let bytes = try DocumentByteLimit.contents(of: file)
-        guard TextutilSourceCheck.beginsAsRTF(file) else {
-            throw TextutilConverter.Failure.unreadable(format)
+        guard DocumentSourceCheck.beginsAsRTF(file) else {
+            throw DocumentReadFailure.unreadable(format)
         }
         // The text of a package is not the file asked for.
         return try html(from: bytes, includesPages: includesPages, readsAttachments: file != url)
@@ -65,7 +65,7 @@ package enum RTFDocumentReader {
     /// The HTML document of the rich text in `data`, which the caller has
     /// held to the byte limit; with `readsAttachments`, the text of an .rtfd
     /// package, whose attachments are read.
-    /// - Throws: `TextutilConverter.Failure.unreadable` for groups nested
+    /// - Throws: `DocumentReadFailure.unreadable` for groups nested
     ///   too deeply, `DocumentTooLargeError` for text past the limit, and
     ///   `ImportCancelled` when the import running the read was cancelled.
     package static func html(from data: Data, includesPages: Bool, readsAttachments: Bool = false) throws -> String {
@@ -89,20 +89,20 @@ package enum RTFDocumentReader {
     /// The file to read for `url`: for an `.rtfd` that is a folder, its
     /// `TXT.rtf`; otherwise `url` itself (a flat `.rtfd` file is rich text
     /// as well).
-    /// - Throws: `TextutilConverter.Failure.unreadable` when the package
+    /// - Throws: `DocumentReadFailure.unreadable` when the package
     ///   holds no `TXT.rtf`, or holds a link in its place: a link could
     ///   point anywhere on the disk.
-    package static func documentFile(at url: URL, as format: TextutilInputFormat) throws -> URL {
+    package static func documentFile(at url: URL, as format: ReaderDocumentFormat) throws -> URL {
         guard format == .rtfd, url.isFolder else { return url }
         // The name is matched without regard to case, as the file system
         // may be case-sensitive.
         let names = (try? FileManager.default.contentsOfDirectory(atPath: url.path)) ?? []
         guard let name = names.first(where: { $0.caseInsensitiveCompare(packageTextName) == .orderedSame }) else {
-            throw TextutilConverter.Failure.unreadable(format)
+            throw DocumentReadFailure.unreadable(format)
         }
         let text = url.appendingPathComponent(name)
         let isLink = (try? text.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) ?? false
-        guard !isLink else { throw TextutilConverter.Failure.unreadable(format) }
+        guard !isLink else { throw DocumentReadFailure.unreadable(format) }
         return text
     }
 }

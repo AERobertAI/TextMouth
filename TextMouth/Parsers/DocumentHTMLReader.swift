@@ -4,7 +4,7 @@ import TextMouthBase
 
 // MARK: - From Book Format to Document Format
 
-extension TextutilInputFormat {
+extension ReaderDocumentFormat {
     /// The format a book of `format` is read as: rich text, rich text with
     /// attachments, Word 97-2003, OpenDocument text, or Word 2003 XML, and
     /// nil for every other format.
@@ -33,7 +33,7 @@ extension TextutilInputFormat {
 /// functions block while a file is read, so they are called only where the
 /// DOCX reader is called: the import queue, startup maintenance, Redo Text
 /// Extraction, and the reader's background load.
-package enum TextutilDocumentReader {
+package enum DocumentHTMLReader {
 
     // MARK: Public entry points
 
@@ -132,7 +132,7 @@ package enum TextutilDocumentReader {
         /// The format the bytes showed (`reading(of:bookFormat:)`); nil for
         /// a page that was HTML to begin with, which TextMouth's HTML reader
         /// reads as it reads an .html file.
-        var format: TextutilInputFormat?
+        var format: ReaderDocumentFormat?
 
         /// Only rich text and OpenDocument opt into the reading of their
         /// links and tables. The bytes decide, even for a misnamed file.
@@ -154,13 +154,13 @@ package enum TextutilDocumentReader {
     /// - any other file is read as the format its book says.
     /// - Throws: `FileImportError.unsupportedFormat` for a format that is not
     ///   one of these.
-    private static func reading(of url: URL, bookFormat: BookFormat) throws -> TextutilInputFormat? {
-        guard let declared = TextutilInputFormat(bookFormat) else {
+    private static func reading(of url: URL, bookFormat: BookFormat) throws -> ReaderDocumentFormat? {
+        guard let declared = ReaderDocumentFormat(bookFormat) else {
             throw FileImportError.unsupportedFormat(bookFormat.rawValue)
         }
         guard declared != .rtfd else { return .rtfd }
-        if TextutilSourceCheck.beginsAsRTF(url) { return .rtf }
-        if TextutilSourceCheck.beginsAsHTML(url) { return nil }
+        if DocumentSourceCheck.beginsAsRTF(url) { return .rtf }
+        if DocumentSourceCheck.beginsAsHTML(url) { return nil }
         if declared != .wordml, XMLDocumentSniffer.rootKind(ofFileAt: url) == .wordML { return .wordml }
         return declared
     }
@@ -183,8 +183,8 @@ package enum TextutilDocumentReader {
         // A reader would fail on a document with a password as on a damaged
         // one, which tells the listener nothing to do.
         switch format {
-        case .doc where TextutilSourceCheck.isEncryptedWordDocument(url),
-             .odt where TextutilSourceCheck.isEncryptedOpenDocument(url):
+        case .doc where DocumentSourceCheck.isEncryptedWordDocument(url),
+             .odt where DocumentSourceCheck.isEncryptedOpenDocument(url):
             throw PasswordProtectedDocument()
         case .rtf, .rtfd, .doc, .odt, .wordml:
             break

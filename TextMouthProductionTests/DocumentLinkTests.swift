@@ -5,8 +5,8 @@ import XCTest
 
 /// A symbolic link to a document is sized and copied as the document it
 /// points to (review item 5): the byte limit measures the target, so a link
-/// to a huge file is refused before that file is read; textutil's sizing
-/// measures the target, as textutil reads it; and an import stages the
+/// to a huge file is refused before that file is read; the target is what is
+/// read; and an import stages the
 /// target as a real file of the link's name, never the link, which would
 /// point out of the package. Every file the tests link to is a copy in a
 /// folder of the test's own.

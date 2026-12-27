@@ -13,7 +13,7 @@ final class WordDocumentHostileTests: XCTestCase {
     typealias Paragraph = WordDocumentBuilder.Paragraph
     typealias Run = WordDocumentBuilder.Run
 
-    private let unreadable = TextutilConverter.Failure.unreadable(.doc)
+    private let unreadable = DocumentReadFailure.unreadable(.doc)
 
     /// A document with every structure the reader reads: headings, runs of
     /// emphasis, a table, a field, page and section breaks, and three pieces.
@@ -41,7 +41,7 @@ final class WordDocumentHostileTests: XCTestCase {
     private func assertUnreadable(_ data: Data, _ message: String, file: StaticString = #filePath, line: UInt = #line) {
         let start = ThreadCPUClock.nanoseconds()
         XCTAssertThrowsError(try WordDocumentReader.html(from: data, includesPages: true), message, file: file, line: line) { error in
-            XCTAssertEqual(error as? TextutilConverter.Failure, unreadable, message, file: file, line: line)
+            XCTAssertEqual(error as? DocumentReadFailure, unreadable, message, file: file, line: line)
         }
         XCTAssertLessThan(ThreadCPUClock.seconds(since: start), 1.0, message, file: file, line: line)
     }
@@ -54,7 +54,7 @@ final class WordDocumentHostileTests: XCTestCase {
             do {
                 _ = try WordDocumentReader.html(from: data, includesPages: true)
             } catch {
-                let known = error is TextutilConverter.Failure || error is PasswordProtectedDocument || error is DocumentTooLargeError
+                let known = error is DocumentReadFailure || error is PasswordProtectedDocument || error is DocumentTooLargeError
                 XCTAssertTrue(known, "\(message): \(error)", file: file, line: line)
             }
         }

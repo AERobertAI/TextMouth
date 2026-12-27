@@ -47,7 +47,7 @@ final class LegacyBookStateTests: XCTestCase {
         XCTAssertEqual(BookFormat.detect(from: URL(fileURLWithPath: "/tmp/book.xhtml")), .html)
         XCTAssertEqual(BookFormat.detect(from: URL(fileURLWithPath: "/tmp/book.pdf")), .pdf)
         XCTAssertEqual(BookFormat.detect(from: URL(fileURLWithPath: "/tmp/book.docx")), .docx)
-        // A Word 97-2003 document is read through textutil (FMT13), never as DOCX.
+        // A Word 97-2003 document has its own reader (FMT13), never as DOCX.
         XCTAssertEqual(BookFormat.detect(from: URL(fileURLWithPath: "/tmp/book.doc")), .doc)
     }
 

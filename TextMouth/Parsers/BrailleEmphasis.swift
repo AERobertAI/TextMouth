@@ -64,7 +64,7 @@ package struct BrailleEmphasis: OptionSet, Hashable, Sendable {
     /// transcriber-defined typeface, and none of TextMouth's other readers
     /// carries underline into content.md today: DOCX keeps bold, italic, and
     /// strikethrough (`DOCXParser+Converter`), and HTML, which RTF and Word
-    /// 97-2003 reach through textutil, keeps `em`, `i`, `strong`, and `b`
+    /// 97-2003 reach through their readers, keeps `em`, `i`, `strong`, and `b`
     /// (`HTMLToMarkdownConverter`); both drop underline. So these three are
     /// carried as emphasis, the nearest thing the reader holds, rather than
     /// lost (the user, October 21, 2026: "keeping all text formatting

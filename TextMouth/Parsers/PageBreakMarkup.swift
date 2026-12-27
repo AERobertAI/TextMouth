@@ -4,7 +4,7 @@ import Foundation
 
 /// How TextMouth's own readers mark a document's pages in the HTML they write
 /// (PG11), and which characters begin a page.
-package enum TextutilPageBreaks {
+package enum PageBreakMarkup {
 
     // MARK: Constants
 

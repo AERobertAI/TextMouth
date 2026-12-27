@@ -26,7 +26,7 @@ enum PageReaderVersions {
     /// no page markers. Each format's page reader started at "1.0.0" when
     /// the format gained its pages.
     ///
-    /// The formats textutil reads (`.rtf`, `.rtfd`, `.doc`, `.odt`, and
+    /// The formats of the document readers (`.rtf`, `.rtfd`, `.doc`, `.odt`, and
     /// `.wordml`, PG11) gained their pages in the same release as EPUB, HTML,
     /// PDF, DOCX, and DAISY. Braille (PG12) and plain text (PG13) gained
     /// theirs later, each with a case of its own and its own version, which
@@ -189,8 +189,8 @@ enum PageReaderVersions {
             // not heard while `WordDocumentReader.speaksListNumbers` is off),
             // and reads the main document's text boxes after the notes, so
             // every .doc book is read again once more. At "1.3.0" it reads
-            // Word 6 and Word 95 documents too (which textutil read before on
-            // the Mac): their headings from the style sheet, their hidden
+            // Word 6 and Word 95 documents too (which Apple's textutil read before
+            // on the Mac): their headings from the style sheet, their hidden
             // text, tracked deletions, numbering and notes by the same
             // policy, and Far East and Cyrillic text in the code page their
             // fonts name, so every .doc book is read again once more. At
@@ -714,7 +714,7 @@ enum PageReaderVersions {
     /// The page reader a generation records for a book of `format` whose
     /// stamp was `previous` (PG16): the format's current one when its pages
     /// were read, nil for a format without pages. When the run that reads
-    /// them failed or was stopped (`pageRunFailed`, textutil's second run),
+    /// them failed or was stopped (`pageRunFailed`),
     /// the book was read without pages, and the stamp notes it rather than
     /// record its pages as done: "1.0.0+failed-once" the first time, which
     /// the next launch reads again, and "1.0.0+failed" when that try fails
@@ -852,7 +852,7 @@ enum PageReaderVersions {
     ///    for TextMouth's own, written by a batch that stopped before it
     ///    committed the record (a quit does not wait for the batch): only the
     ///    record is stamped, and the text is never taken for the user's edit.
-    /// 7. When textutil's run for the pages fails or times out, the page
+    /// 7. When the reading of the pages fails or times out, the page
     ///    reader is not recorded as done: the next launch tries once more,
     ///    and a second failure is noted in the stamp
     ///    (`stamp(for:pageRunFailed:previous:)`).

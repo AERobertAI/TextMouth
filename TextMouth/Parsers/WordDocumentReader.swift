@@ -32,7 +32,7 @@ import TextMouthBase
 ///
 /// A document is untrusted input: every offset, count, and index it holds is
 /// checked, and one that does not fit ends the read with
-/// `TextutilConverter.Failure.unreadable`, the sentence for a document that
+/// `DocumentReadFailure.unreadable`, the sentence for a document that
 /// cannot be read.
 ///
 /// Written from [MS-DOC], [MS-CFB], and [MS-OLEPS], which Microsoft's Open
@@ -62,7 +62,7 @@ package enum WordDocumentReader {
     /// file is held to `DocumentByteLimit`.
     /// - Throws: `PasswordProtectedDocument`, `DocumentTooLargeError`,
     ///   `FileImportError.noTextToRead` for an empty file, and
-    ///   `TextutilConverter.Failure.unreadable` for a file that is not a
+    ///   `DocumentReadFailure.unreadable` for a file that is not a
     ///   readable Word 6 to Word 2003 document.
     package static func html(of url: URL, includesPages: Bool) throws -> String {
         try html(from: DocumentByteLimit.contents(of: url), includesPages: includesPages)
@@ -95,7 +95,7 @@ package enum WordDocumentReader {
                 )
             }
         } catch is OLEDamage {
-            throw TextutilConverter.Failure.unreadable(.doc)
+            throw DocumentReadFailure.unreadable(.doc)
         }
     }
 

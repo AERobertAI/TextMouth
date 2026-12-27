@@ -4,7 +4,7 @@ import XCTest
 
 /// TextMouth's own Word 2003 XML reader (FMT53): what it reads from the
 /// samples and from documents built in code, its hostile-file behaviour, and
-/// its comparison with textutil's reading of the same files.
+/// the files textutil writes.
 final class WordMLReaderTests: XCTestCase {
 
     // MARK: - Helpers
@@ -436,7 +436,7 @@ final class WordMLReaderTests: XCTestCase {
 
     // MARK: - What Is Refused
 
-    private var unreadable: TextutilConverter.Failure { .unreadable(.wordml) }
+    private var unreadable: DocumentReadFailure { .unreadable(.wordml) }
 
     /// An XML file that is not a Word document, text that is not XML, and a
     /// document cut off are refused with the sentence for an unreadable
@@ -450,7 +450,7 @@ final class WordMLReaderTests: XCTestCase {
         ] {
             let url = try file(holding: text)
             XCTAssertThrowsError(try WordMLDocumentReader.html(of: url, includesPages: true), label) {
-                XCTAssertEqual($0 as? TextutilConverter.Failure, unreadable, label)
+                XCTAssertEqual($0 as? DocumentReadFailure, unreadable, label)
             }
         }
         let empty = try file(holding: "")
@@ -476,7 +476,7 @@ final class WordMLReaderTests: XCTestCase {
         do {
             return try outcome.get()
         } catch {
-            let known = error is TextutilConverter.Failure || error is DocumentTooLargeError || error is FileImportError
+            let known = error is DocumentReadFailure || error is DocumentTooLargeError || error is FileImportError
             XCTAssertTrue(known, "\(label) threw an error the reader does not name: \(error)", file: file, line: line)
             return nil
         }
@@ -573,7 +573,7 @@ final class WordMLReaderTests: XCTestCase {
             // On another thread, so that a read that hangs fails the test.
             guard let outcome = finishing(within: allowedSeconds, "round \(round)", { try WordMLDocumentReader.html(of: url, includesPages: true) }) else { return }
             if case .failure(let error) = outcome {
-                XCTAssertTrue(error is TextutilConverter.Failure || error is DocumentTooLargeError, "round \(round): \(error)")
+                XCTAssertTrue(error is DocumentReadFailure || error is DocumentTooLargeError, "round \(round): \(error)")
             }
         }
     }
@@ -591,7 +591,7 @@ final class WordMLReaderTests: XCTestCase {
         XCTAssertEqual(odfPlainText(try WordMLDocumentReader.html(of: url, includesPages: false)), "words")
         let over = try file(holding: document(body: paragraph("words"), head: styles(WordMLStyleSheet.maximumStyles + 1)), named: "over.xml")
         XCTAssertThrowsError(try WordMLDocumentReader.html(of: over, includesPages: false)) {
-            XCTAssertEqual($0 as? TextutilConverter.Failure, .unreadable(.wordml))
+            XCTAssertEqual($0 as? DocumentReadFailure, .unreadable(.wordml))
         }
     }
 

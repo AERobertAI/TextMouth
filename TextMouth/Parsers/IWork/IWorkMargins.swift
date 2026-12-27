@@ -50,7 +50,7 @@ struct IWorkMargins {
             if !section.flag(17) || !hasBegun { beginSection(section) }
             hasBegun = true
         }
-        let hasWords = paragraph.text.unicodeScalars.contains(where: TextutilPageBreaks.isCounted)
+        let hasWords = paragraph.text.unicodeScalars.contains(where: PageBreakMarkup.isCounted)
         return hasWords || !paragraph.attachments.isEmpty ? tracker.take(page: nil) : []
     }
 

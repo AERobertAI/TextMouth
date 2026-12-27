@@ -5,12 +5,12 @@ import Foundation
 /// TextMouth's own reader of Word 2003 XML documents (FMT53): one XML file,
 /// `w:wordDocument`, that Word 2003 saves as "Word XML Document" and that
 /// textutil writes as WordML. It turns a document into the HTML
-/// `OwnDocumentReaders` describes, and runs in both apps, with no `textutil`
+/// `OwnDocumentReaders` describes, and runs in both apps, with no AppKit
 /// and no AppKit. `WordMLReader` lists what it reads and what it leaves out.
 ///
-/// Compared with textutil's reading, which this reader replaces where `isOn`
-/// says so: the headings are the document's own (the styles "heading 1" to
-/// "heading 9", and outline levels), where textutil guesses them from sizes;
+/// Compared with the reading of Apple's textutil, which this reader
+/// replaced: the headings are the document's own (the styles "heading 1" to
+/// "heading 9", and outline levels), where textutil guessed them from sizes;
 /// lists, tables, and emphasis are kept; page breaks are pages; hidden text
 /// and tracked deletions are not read, and comments, headers, and footers only
 /// when the listener asks for them; notes follow the text.
@@ -22,7 +22,7 @@ import Foundation
 /// OpenDocument reader's (`OfficeBlockWriter`).
 ///
 /// A file that cannot be read ends the read with
-/// `TextutilConverter.Failure.unreadable(.wordml)`; one past the byte limit
+/// `DocumentReadFailure.unreadable(.wordml)`; one past the byte limit
 /// with `DocumentTooLargeError`.
 package enum WordMLDocumentReader {
     /// The HTML document of the Word 2003 XML file at `url`, held to the byte
@@ -30,7 +30,7 @@ package enum WordMLDocumentReader {
     /// - Parameter includesPages: whether page-break elements are written.
     /// - Throws: `FileImportError.noTextToRead` for an empty file,
     ///   `DocumentTooLargeError`, the file system's error, and
-    ///   `TextutilConverter.Failure.unreadable` for a file that is not a
+    ///   `DocumentReadFailure.unreadable` for a file that is not a
     ///   readable Word 2003 XML document.
     package static func html(of url: URL, includesPages: Bool) throws -> String {
         try html(from: DocumentByteLimit.contents(of: url), includesPages: includesPages)

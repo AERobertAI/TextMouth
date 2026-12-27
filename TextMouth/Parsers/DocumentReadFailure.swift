@@ -6,7 +6,7 @@ import TextMouthBase
 /// The formats of the documents TextMouth's own readers turn into HTML for
 /// the document reader (`OwnDocumentReaders`): the rich text family and the
 /// word processors' documents (FMT13).
-package enum TextutilInputFormat: String, CaseIterable, Sendable {
+package enum ReaderDocumentFormat: String, CaseIterable, Sendable {
     /// Rich Text Format.
     case rtf
     /// Rich text with attachments: a folder, not a file.
@@ -57,38 +57,34 @@ package enum TextutilInputFormat: String, CaseIterable, Sendable {
 
 // MARK: - The Failure
 
-/// The failure of a document's reader, and a sentence the spreadsheet and
-/// slide readers share with it.
-package enum TextutilConverter {
-    /// Why a document could not be read; the sentence is read to the
-    /// listener after the import's own ("Could not import ... failed: "), so
-    /// it does not name the file.
-    package enum Failure: LocalizedError, LogDescribing, Equatable {
-        /// The file could not be read as this format: damaged, or another
-        /// kind of file.
-        case unreadable(TextutilInputFormat)
+/// Why a document could not be read; the sentence is read to the listener
+/// after the import's own ("Could not import ... failed: "), so it does not
+/// name the file.
+package enum DocumentReadFailure: LocalizedError, LogDescribing, Equatable {
+    /// The file could not be read as this format: damaged, or another kind of
+    /// file.
+    case unreadable(ReaderDocumentFormat)
 
-        package var errorDescription: String? {
-            switch self {
-            case let .unreadable(format):
-                return SentenceWording.joined([format.unreadableSentence, Self.damagedOrAnotherKind])
-            }
+    package var errorDescription: String? {
+        switch self {
+        case let .unreadable(format):
+            return SentenceWording.joined([format.unreadableSentence, Self.damagedOrAnotherKind])
         }
+    }
 
-        /// The second sentence of the refusal of a document that could not
-        /// be read, after the one that names what it was read as: this
-        /// enum's, and a spreadsheet's (`SheetReadError`).
-        package static var damagedOrAnotherKind: String {
-            // Translators: Second sentence of the refusal of a document that could not be read: the file may be damaged or of another kind.
-            InterfaceText.line("failure.unreadable.damaged", "It may be damaged, or another kind of file.")
-        }
+    /// The second sentence of the refusal of a document that could not be
+    /// read, after the one that names what it was read as: this enum's, and a
+    /// spreadsheet's (`SheetReadError`) and a slide deck's.
+    package static var damagedOrAnotherKind: String {
+        // Translators: Second sentence of the refusal of a document that could not be read: the file may be damaged or of another kind.
+        InterfaceText.line("failure.unreadable.damaged", "It may be damaged, or another kind of file.")
+    }
 
-        /// The failure in English for the debug log (FR34).
-        package var logDescription: String {
-            switch self {
-            case let .unreadable(format):
-                return "This file could not be read as \(format.logName). It may be damaged, or another kind of file." // l10n: no (debug log)
-            }
+    /// The failure in English for the debug log (FR34).
+    package var logDescription: String {
+        switch self {
+        case let .unreadable(format):
+            return "This file could not be read as \(format.logName). It may be damaged, or another kind of file." // l10n: no (debug log)
         }
     }
 }
