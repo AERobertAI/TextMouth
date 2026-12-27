@@ -702,7 +702,9 @@ extension PhoneLibraryEditTests {
 
 extension PhoneLibraryEditTests {
     /// A real package holding the book's text at `file`, nested unless a test asks otherwise, and a complete library row.
-    private func removalFixture(current: Bool = false, file: String = "Text/book.txt") throws -> (RecentlyDeleted, Book, BookFolder) {
+    private func removalFixture(
+        current: Bool = false, file: String = "Text/book.txt", withTranscript: Bool = true
+    ) throws -> (RecentlyDeleted, Book, BookFolder) {
         let root = try current ? makeCurrentDataDirectory("phone-removal") : makeSandboxDirectory("recently-deleted")
         let store = RecentlyDeleted(root: root)
         let folder = BookFolder(name: "Travel")
@@ -718,7 +720,9 @@ extension PhoneLibraryEditTests {
         try FileManager.default.createDirectory(at: source.deletingLastPathComponent(), withIntermediateDirectories: true)
         book.filePath = source.path
         try Data("Edited text".utf8).write(to: source)
-        try Data("Transcript".utf8).write(to: package.appendingPathComponent("transcript.txt"))
+        if withTranscript {
+            try Data("Transcript".utf8).write(to: package.appendingPathComponent("transcript.txt"))
+        }
         return (store, book, folder)
     }
 
@@ -1348,7 +1352,7 @@ extension PhoneLibraryEditTests {
     private func duplicateRemovalFixture(
         syncing: Bool, saying sayOutcome: @escaping (String) -> Void = { _ in }
     ) throws -> (RecentlyDeleted, Book, Book, LibraryViewModel, DuplicateFinderModel) {
-        let (store, book, folder) = try removalFixture(current: true, file: "book.txt")
+        let (store, book, folder) = try removalFixture(current: true, file: "book.txt", withTranscript: false)
         var other = book.withID(UUID())
         other.tmbDirectoryName = "Other.tmb"
         other.filePath = other.tmbDirectory.appendingPathComponent("book.txt").path
@@ -1402,12 +1406,35 @@ extension PhoneLibraryEditTests {
         XCTAssertEqual(try Data(contentsOf: first), Data("Edited text".utf8))
     }
 
+    /// A loose book's row names its package file. Losing that file
+    /// leaves the tracks or braille volumes beside it on the disk.
+    func testDuplicateFinderKeepsTheVolumeAfterThePackageFileDisappears() throws {
+        let (store, book, other, host, finder) = try duplicateRemovalFixture(syncing: false)
+        var loose = book
+        loose.format = .braille
+        loose.filePath = book.tmbDirectory.appendingPathComponent("Book.bopf").path
+        let folder = book.tmbDirectory.appendingPathComponent("Volumes")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let volume = folder.appendingPathComponent("First.brf")
+        try FileManager.default.moveItem(at: book.bookFileURL, to: volume)
+        host.library.books = [loose, other]
+        finder.performScan()
+        finder.selectedForRemoval = [loose.id]
+        XCTAssertFalse(BookFileReading.hasContent(loose))
+        finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
+        finder.confirm(try XCTUnwrap(finder.pendingRemoval))
+        XCTAssertEqual(finder.removalOutcome, .failure(DuplicateFinderWording.noFilesToKeep(in: "Venice")))
+        XCTAssertTrue(try store.entries().isEmpty)
+        XCTAssertEqual(try Data(contentsOf: volume), Data("Edited text".utf8))
+    }
+
     /// A missing original may still have the listener's own edited words.
     func testDuplicateFinderKeepsTheEditedTextAfterTheSourceDisappears() throws {
         let (store, book, other, host, finder) = try duplicateRemovalFixture(syncing: false)
         var edited = book
         let text = TextMouthPaths.contentMarkdownPath(in: book.tmbDirectory)
         try FileManager.default.moveItem(at: book.bookFileURL, to: text)
+        XCTAssertTrue(MaintenanceFileAccess.live.mayLoseLocalContent(of: book), "An edit can precede its record")
         edited.editedText = EditedText(cacheDigest: FingerprintHasher.md5.digestOfData(Data("Edited text".utf8)), takenAt: Date())
         host.library.books = [edited, other]
         finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
@@ -1420,7 +1447,9 @@ extension PhoneLibraryEditTests {
     /// No copy loses a file if both are already gone. A listener may still tidy up the list.
     func testDuplicateFinderCanRemoveARowWhenNeitherCopyHasFiles() throws {
         let (store, book, other, host, finder) = try duplicateRemovalFixture(syncing: false)
+        try book.saveBookInfoThrowing()
         try FileManager.default.removeItem(at: book.bookFileURL)
+        XCTAssertFalse(MaintenanceFileAccess.live.mayLoseLocalContent(of: book), "A library record alone is not a book")
         finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
         finder.confirm(try XCTUnwrap(finder.pendingRemoval))
         XCTAssertEqual(host.library.books.map(\.id), [other.id])

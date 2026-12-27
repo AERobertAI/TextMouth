@@ -124,13 +124,19 @@ struct MaintenanceFileAccess: Sendable {
         isGone(url, dataDirectory: TextMouthPaths.root)
     }
 
-    /// A broken or unreadable package can still hold the only surviving
-    /// tracks. A missing original can leave the listener's edited text.
-    /// Only a confirmed absence lets the finder treat a row as empty.
+    /// Losing a DAISY or BARD entry file leaves the tracks or volumes
+    /// beside it. A text edit may also outlive its source, even before
+    /// the edit was recorded. Only the row and its index can stand alone.
     func mayLoseLocalContent(of book: Book) -> Bool {
         if !book.filePath.isEmpty, !isGone(book.bookFileURL) { return true }
-        return book.editedText != nil && !book.tmbDirectoryName.isEmpty
-            && !isGone(TextMouthPaths.contentMarkdownPath(in: book.tmbDirectory))
+        guard !book.tmbDirectoryName.isEmpty else { return false }
+        return DatalessFiles.withoutDownloading {
+            guard let package = try? FileImportService.managedPackageURLForDeletion(book) else { return true }
+            // Look beyond a missing source only. An unreadable package
+            // can still hold the only copy, unlike one known to be gone.
+            guard let paths = try? FolderContents.allRegularFilePaths(in: package) else { return !isGone(package) }
+            return paths.contains { $0 != PackageFileNames.bookInfoFileName && $0 != PackageFileNames.contentIndexFileName }
+        }
     }
 
     /// `isGone(_:)`, where the data directory is `root`.

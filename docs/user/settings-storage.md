@@ -142,7 +142,7 @@ While sync is on, it also says "Sync is on, so what you remove here is also dele
 If you confirm a warning that you selected every copy in a group, the whole group leaves your library.
 If you leave a copy unchecked, TextMouth checks that you can still read or download a copy after removal.
 If the only files you have or can download would go, nothing is removed and TextMouth names the group.
-It also protects the tracks left in an incomplete audiobook and your edited text if the original goes missing.
+If a book is incomplete, this also protects the tracks, braille volumes or edited text you still have.
 If every copy has already lost its files, you can still remove the rows.
 
 Neither app removes anything when the list you chose from is no longer right:
