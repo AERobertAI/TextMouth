@@ -218,6 +218,34 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertEqual(model.errorMessage, ImportProgressWording.noNewBooks(in: archive.lastPathComponent, alreadyInLibrary: 3))
     }
 
+    /// A batch joins in one change, in archive order. Every row reserves its ID, but feed items leave their
+    /// files available to ordinary books. A refused entry must not reserve its other key (FU68).
+    func testTheLibraryPublishesTheAcceptedPartOfAnArchiveOnce() {
+        let existing = Self.bareBook("Listed")
+        var item = Self.bareBook("Episode")
+        item.feedLink = FeedBookLink(feedID: UUID(), itemID: "episode")
+        model.library = Library(books: [existing, item])
+        let first = Self.bareBook("Episode"), second = Self.bareBook("Tables")
+        var sameID = item
+        sameID.feedLink = nil
+        var sameFile = second
+        sameFile.md5Hash = existing.md5Hash
+        var repeatedID = first
+        repeatedID.md5Hash = second.md5Hash
+        let archive = URL(fileURLWithPath: "/Users/reader/Guides.zip")
+        let result = ZipImportResult(
+            books: [sameID, first, sameFile, repeatedID, second, Self.bareBook("Tables")], failures: []
+        )
+        var sizes: [Int] = []
+        let updates = model.$library.dropFirst().sink { sizes.append($0.books.count) }
+        defer { updates.cancel() }
+
+        model.completeZIPImport(result, originalURL: archive, folderPath: "")
+
+        XCTAssertEqual(sizes, [4])
+        XCTAssertEqual(model.library.books.map(\.id), [existing.id, item.id, first.id, second.id])
+    }
+
     // MARK: - Short Imports
 
     /// An import that ends at once and adds one book says so on the iPhone,

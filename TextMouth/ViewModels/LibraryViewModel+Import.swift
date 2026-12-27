@@ -886,15 +886,7 @@ extension LibraryViewModel {
                     chosen: url,
                     toFolder: folderPath,
                     observers: observers,
-                    existingBooks: {
-                        DispatchQueue.main.sync {
-                            // The library's own books: a feed's item never
-                            // keeps a book of the same file out (FR11). Every
-                            // row, feed items too: a package in the archive
-                            // naming a listed book never becomes a second row of it.
-                            (Set(self.library.libraryBooks.map(\.md5Hash)), Set(self.library.books.map(\.id)))
-                        }
-                    },
+                    existingBooks: { DispatchQueue.main.sync { self.archiveMatches } },
                     match: { self.lookForFile(withChecksum: $0) },
                     isCancelled: cancellation.check,
                     chapterNames: chapterNames
@@ -1197,6 +1189,12 @@ extension LibraryViewModel {
         request.appliesAfterImportingBehavior && configService.config.importDeleteBehavior != .keepOriginal
     }
 
+    /// Both at the start of an archive and when it finishes, check every ID but only the library's own
+    /// checksums. A feed item can share a file with a book, as in `Library.addBook` (FR11).
+    private var archiveMatches: (hashes: Set<String>, ids: Set<UUID>) {
+        (Set(library.books.lazy.filter { !$0.isFeedItem }.map(\.md5Hash)), Set(library.books.lazy.map(\.id)))
+    }
+
     /// Publish a batch result while retaining an archive that still contains
     /// failed or unimported content, a book imported without all it
     /// holds, or books a cancel left unimported (`ZipImportResult
@@ -1219,15 +1217,17 @@ extension LibraryViewModel {
         folderPath: String,
         request: ImportRequest = ImportRequest()
     ) {
-        // A duplicate can arrive after the archive took its snapshot. Count
-        // each insertion once, without searching the library again for it.
-        var listedIDs = Set(library.books.map(\.id))
+        // Matches can arrive during the import. Check the current rows once, then publish the new books
+        // together so neither the duplicate check nor the library's observers rescan the list per book.
+        var listed = archiveMatches
         var acceptedBooks: [Book] = []
         for book in result.books {
-            guard !listedIDs.contains(book.id), library.addBook(book) else { continue }
-            listedIDs.insert(book.id)
+            guard !listed.ids.contains(book.id), !listed.hashes.contains(book.md5Hash) else { continue }
+            listed.ids.insert(book.id)
+            if !book.isFeedItem { listed.hashes.insert(book.md5Hash) }
             acceptedBooks.append(book)
         }
+        if !acceptedBooks.isEmpty { library.books.append(contentsOf: acceptedBooks) }
         if request.asksAboutLockedBooks && !request.isCancelled {
             lockedArrivals += acceptedBooks.map(\.id).filter(result.lockedBookIDs.contains)
         }

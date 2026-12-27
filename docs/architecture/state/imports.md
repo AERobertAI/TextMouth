@@ -104,7 +104,7 @@ Import progress (FR10): what the import overlay shows, and what VoiceOver hears 
   The last names what the archive held by kind from ZipImportResult.nonBookFiles, a NonBookFiles that FileImportService.importCandidates counts by extension for every file it passes over, those in archives inside included.
   For a batch that failed in part, was cancelled, is incomplete, or has something to tell (`ZipImportResult.hasSummary`), `completeZIPImport` passes the count of `acceptedBooks` to `ImportProgressWording.zipAlertTitle(for:addedBooks:)`.
   Of `ZipImportResult.notices`, what the books' imports had to tell, only those of the `acceptedBooks` are told.
-  The alert and speech count rejected insertions as skipped duplicates.
+  `completeZIPImport` checks the current IDs and non-feed checksums once (`archiveMatches`), adds the accepted rows together and counts refusals as skipped duplicates in the alert and speech.
   - nothingImportedTitle when the batch found no book,
   - alreadyInLibraryTitle ("Already in Library") when it found books and the library took none,
   - someFilesNotImportedTitle ("Some Files Not Imported") when books came in but a file failed or the batch was cancelled, and
