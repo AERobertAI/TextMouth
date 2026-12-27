@@ -1026,15 +1026,15 @@ final class HostedTestIsolationTests: XCTestCase {
 
     /// Plays one system alert sound on purpose to verify that GitHub's runner
     /// reads `systemsoundserverd`'s log, names this test, and fails the run
-    /// (TL105). Gated by both `skipUnlessGitHubRunner` and
-    /// `TEXTMOUTH_ALERT_SOUND_PROBE` (request key `"alert_sound_probe": true`)
-    /// so it never plays sound on the user's Mac or in ordinary runs.
+    /// (TL105). Gated by both the runner and `TEXTMOUTH_ALERT_SOUND_PROBE`
+    /// (request key `"alert_sound_probe": true`) so it never plays sound on
+    /// the user's Mac or in ordinary runs. It doesn't ask by
+    /// `skipUnlessGitHubRunner`, after which a sound counts as meant.
     func testAlertSoundProbePlaysOneBeepOnRequest() throws {
-        try TestMachine.skipUnlessGitHubRunner("This probe plays the system alert sound on purpose (TL105)")
-        guard ProcessInfo.processInfo.environment["TEXTMOUTH_ALERT_SOUND_PROBE"] != nil else {
+        guard TestMachine.isGitHubRunner, ProcessInfo.processInfo.environment["TEXTMOUTH_ALERT_SOUND_PROBE"] != nil else {
             throw XCTSkip("The alert-sound probe runs only on request: its request says alert_sound_probe")
         }
-        NSSound.beep() // lint-ok: GitHub runner only (skipUnlessGitHubRunner + TEXTMOUTH_ALERT_SOUND_PROBE); TL105 probe
+        NSSound.beep() // lint-ok: GitHub runner only (isGitHubRunner + TEXTMOUTH_ALERT_SOUND_PROBE); TL105 probe
         // Pump the run loop briefly so the sound server logs the request before this test ends.
         RunLoop.current.run(until: Date().addingTimeInterval(0.25))
     }
