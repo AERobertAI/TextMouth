@@ -261,7 +261,7 @@ package enum KF8Book {
     /// when it holds nothing to read.
     private static func readableLabel(_ label: String) -> String {
         let unescaped = (try? Entities.unescape(label)) ?? label
-        return ParserUtilities.removingSoftHyphens(unescaped).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return ParserUtilities.removingSoftHyphens(unescaped).whitespaceCollapsed
     }
 
     // MARK: A Contents Page Made for the Book
@@ -752,7 +752,7 @@ package enum KF8Book {
     /// chapter in particular) or is "Unknown", which calibre writes for a document whose title is blank.
     private static func displayTitle(of title: String?, differentFrom bookTitle: String) -> String? {
         guard let title, title.lowercased() != "unknown",
-              title.caseInsensitiveCompare(bookTitle.split(whereSeparator: \.isWhitespace).joined(separator: " ")) != .orderedSame
+              title.caseInsensitiveCompare(bookTitle.whitespaceCollapsed) != .orderedSame
         else { return nil }
         return title
     }

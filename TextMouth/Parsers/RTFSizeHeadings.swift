@@ -154,6 +154,6 @@ package enum RTFSizeHeadings {
 
     /// `text`'s words, split at white space and joined by single spaces.
     private static func collapsedLabel(of text: String) -> String {
-        text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        text.whitespaceCollapsed
     }
 }

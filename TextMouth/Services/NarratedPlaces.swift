@@ -242,7 +242,7 @@ enum NarratedPlaces {
 
     /// `label` with each run of white space as one space.
     private static func oneLine(_ label: String) -> String {
-        label.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        label.whitespaceCollapsed
     }
 
     // MARK: Finding

@@ -49,6 +49,17 @@ final class MarkdownPageMarkerTests: XCTestCase {
         XCTAssertEqual(marker("a\u{2028}b").label, "a b")
     }
 
+    /// Substrings, mixed breaks and a space bearing an accent exercise the
+    /// different whitespace rules for comparison and stored page labels.
+    func testWhitespaceInPageLabelsKeepsCombiningMarks() {
+        let label = "=\u{A0}Page\r\n \u{2028}12\t\u{A0}"
+        XCTAssertEqual(label.dropFirst().whitespaceCollapsed, "Page 12")
+        XCTAssertTrue(MarkdownPageMarker.isPageNumber(String(label.dropFirst())))
+        XCTAssertEqual(marker(String(label.dropFirst())).label, "12")
+        XCTAssertEqual(marker("A \u{301}B").label, "A \u{301}B")
+        XCTAssertEqual("\r\n\u{A0}\t".whitespaceCollapsed, "")
+    }
+
     func testALongLabelIsCutToThirtyTwoCharacters() {
         let letters = String(repeating: "a", count: 40)
         XCTAssertEqual(marker(letters).label, String(repeating: "a", count: 32))

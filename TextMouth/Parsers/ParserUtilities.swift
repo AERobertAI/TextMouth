@@ -25,6 +25,18 @@ extension AVSpeechSynthesisVoice {
     }
 }
 
+extension StringProtocol {
+    /// Trim both ends and make each run of whitespace one ordinary space.
+    package var whitespaceCollapsed: String {
+        collapsingWhitespace(where: \.isWhitespace)
+    }
+
+    /// Some file formats decide for a whole character which scalars count as spaces.
+    func collapsingWhitespace(where isWhitespace: (Character) -> Bool) -> String {
+        split(whereSeparator: isWhitespace).joined(separator: " ")
+    }
+}
+
 // MARK: - Parser Utilities
 
 /// Shared utilities used across multiple document parsers.

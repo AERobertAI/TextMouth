@@ -54,7 +54,7 @@ package struct MarkdownPageMarker: Equatable, Sendable {
     /// as a marker does (`withoutPagePrefix`), so a label it accepts never
     /// becomes one that names no page ("Page page").
     package static func namesNoPage(_ label: String) -> Bool {
-        let key = comparisonKey(withoutPagePrefix(collapsingWhitespace(label)))
+        let key = comparisonKey(withoutPagePrefix(label.whitespaceCollapsed))
         return key.isEmpty || key == "PAGE" || key == "PAGE:" // l10n: no (the page marker's own syntax, not interface text)
     }
 
@@ -63,7 +63,7 @@ package struct MarkdownPageMarker: Equatable, Sendable {
     /// white space, one trailing period, and a leading word "Page" set aside
     /// ("12", "xii", "XII.", "Page 12").
     package static func isPageNumber(_ label: String) -> Bool {
-        pageNumber(comparisonKey(withoutPagePrefix(collapsingWhitespace(label)))) != nil
+        pageNumber(comparisonKey(withoutPagePrefix(label.whitespaceCollapsed))) != nil
     }
 
     /// A marker whose label is already normalized and not empty.
@@ -133,10 +133,10 @@ package struct MarkdownPageMarker: Equatable, Sendable {
     /// Hearing a page's caption costs a listener a moment; losing a heading
     /// would cost them its words.
     package static func isNoMoreThanLabel(_ text: String, label: String) -> Bool {
-        let collapsedText = collapsingWhitespace(text)
+        let collapsedText = text.whitespaceCollapsed
         if collapsedText.isEmpty { return true }
         guard collapsedText.count <= maximumLabelLength else { return false }
-        if collapsingWhitespace(label).isEmpty { return true }
+        if label.whitespaceCollapsed.isEmpty { return true }
         let textKey = comparisonKey(collapsedText)
         let labelKey = comparisonKey(label)
         return textKey == labelKey || areNumberingTwins(textKey, labelKey)
@@ -227,12 +227,6 @@ package struct MarkdownPageMarker: Equatable, Sendable {
         return romanNumeral(total) == key ? total : nil
     }
 
-    /// `text` with each run of whitespace and line breaks as one space and
-    /// no whitespace at its ends.
-    private static func collapsingWhitespace(_ text: String) -> String {
-        text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
-    }
-
     // MARK: - Normalizing
 
     /// The label's normal form: trimmed, each inner run of whitespace one space,
@@ -241,19 +235,11 @@ package struct MarkdownPageMarker: Equatable, Sendable {
     /// space). Shared by `init` and `decode`, so both agree on every label,
     /// and a content.md written with "Page 12" reads as page "12".
     private static func normalized(_ label: String) -> String {
-        var result = ""
-        var pendingSpace = false
-        for character in label.trimmingCharacters(in: .whitespacesAndNewlines) {
-            if isWhitespace(character) {
-                pendingSpace = true
-                continue
-            }
-            if pendingSpace {
-                result.append(" ")
-                pendingSpace = false
-            }
-            result.append(character)
-        }
+        // Keep a combining mark attached to a space. A CRLF is whitespace
+        // because both of its scalars are separators.
+        let spaces = CharacterSet.whitespacesAndNewlines
+        let trimmed = label.trimmingCharacters(in: spaces)
+        let result = trimmed.collapsingWhitespace { $0.unicodeScalars.allSatisfy(spaces.contains) }
         let unprefixed = withoutPagePrefix(result)
         return String(unprefixed.prefix(maximumLabelLength)).trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -282,12 +268,6 @@ package struct MarkdownPageMarker: Equatable, Sendable {
             return label
         }
         return rest.isEmpty ? label : String(rest)
-    }
-
-    /// Whether every scalar of `character` is whitespace or a line break, so a
-    /// "\r\n" pair counts as one run member.
-    private static func isWhitespace(_ character: Character) -> Bool {
-        character.unicodeScalars.allSatisfy { CharacterSet.whitespacesAndNewlines.contains($0) }
     }
 
     // MARK: - Escaping
