@@ -283,6 +283,16 @@ final class PhoneLibraryRows: ObservableObject {
         follow(transcribedBooks.$bookIDs.combineLatest(transcribedBooks.$transcribingBookID)) { before, now in
             before.0.symmetricDifference(now.0).union(before.1 == now.1 ? [] : [before.1, now.1].compactMap { $0 })
         }
+        // "Now Reading", as a book opens or closes while the Library is on the screen.
+        follow(library.$openBookIDs) { $0.symmetricDifference($1) }
+        // "Locked", found or gone as the books' files are looked at for a password, which changes nothing in the library (FR41).
+        library.lockedNotesChanged
+            .sink { [weak self] books in
+                MainActor.assumeIsolated {
+                    self?.rebuildRows(of: books)
+                }
+            }
+            .store(in: &subscriptions)
         listening
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
@@ -504,6 +514,13 @@ final class PhoneLibraryRows: ObservableObject {
     private func libraryChanged() {
         let gathered = gather()
         guard gathered.signature != publishedSignature else {
+            // Two notes of a book change its own row alone: "New", gone once another device has opened it, and what the row says of a
+            // web address, "Couldn't be reloaded" after three failures and "Not loaded on this iPhone yet" until it has come (FR69).
+            let noted = zip(publishedContents?.books ?? [], gathered.contents.books).filter { old, new in
+                old.isUnopened != new.isUnopened || WebSourceWording.rowNote(for: old) != WebSourceWording.rowNote(for: new)
+            }
+            publishedContents = gathered.contents
+            rebuildRows(of: Set(noted.map(\.1.id)))
             // The book in reach may have left the library, or been renamed,
             // with the list itself unchanged.
             let reach = bookInReach()

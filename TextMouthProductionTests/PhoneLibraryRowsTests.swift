@@ -712,6 +712,68 @@ final class PhoneLibraryRowsTests: XCTestCase {
         print("PHONE_ROWS_TIMING: \(model.library.books.count) books, one Library screen: \(words.joined(separator: ", "))")
     }
 
+    /// A web book's row says that it couldn't be reloaded as soon as the third reload has failed, and no longer that it isn't on this
+    /// iPhone once it has come, while the list is on the screen (FR69). The list isn't built again, and a row that has no such news
+    /// keeps its words, also when its book's place has moved (F11).
+    func testAWebBooksNoteChangesItsRowAndNoOther() throws {
+        let page = try XCTUnwrap(URL(string: "https://example.org/page"))
+        let books = ["Almanac", "Gazette", "Tide Tables"].map { title -> Book in
+            var book = PhoneLibraryFixture.book(title, percent: 10)
+            book.webSource = title == "Almanac" ? nil : WebSource(address: page)
+            book.webSource?.awaitsFirstLoad = title == "Tide Tables"
+            return book
+        }
+        let model = PhoneLibraryFixture.model(books: books)
+        let rows = PhoneLibraryFixture.rows(of: model)
+        drainMainQueue()
+        let builds = rows.buildCount
+        /// Which rows say `note`, in the list's order.
+        func rowsSaying(_ note: String) -> [Bool] { rows.sections.flatMap(\.rows).map { $0.label.contains(note) } }
+        XCTAssertEqual(rowsSaying(WebSourceWording.notLoadedYet()), [false, false, true])
+
+        var library = model.library
+        library.books[1].webSource?.failedReloads = WebSource.failuresThatMarkTheRow
+        library.books[0].readingPosition = ReadingPosition(characterOffset: 9_000, globalCharacterOffset: 9_000)
+        model.library = library
+        drainMainQueue()
+        XCTAssertEqual(rowsSaying(WebSourceWording.couldNotBeReloaded), [false, true, false])
+        XCTAssertEqual(rowsSaying("10 percent"), [true, true, true])
+
+        library.books[2].webSource?.awaitsFirstLoad = false
+        model.library = library
+        drainMainQueue()
+        XCTAssertEqual(rowsSaying(WebSourceWording.notLoadedYet()), [false, false, false])
+        XCTAssertEqual(rows.buildCount, builds, "one row's note built the whole list")
+    }
+
+    /// A row stops saying "New" once another device has opened its book, and says "Now Reading" only while the book is open here,
+    /// while the list is on the screen; the list isn't built again.
+    func testABookOpenedElsewhereOrHereChangesItsRowAndNoOther() {
+        let books = ["Almanac", "Gazette"].map { PhoneLibraryFixture.book($0, opened: false) }
+        let model = PhoneLibraryFixture.model(books: books)
+        let rows = PhoneLibraryFixture.rows(of: model)
+        drainMainQueue()
+        let builds = rows.buildCount
+        /// Which rows say "New" and which "Now Reading", in the list's order.
+        func said() -> [[Bool]] {
+            [LibrarySubviewWording.new, LibrarySubviewWording.nowReading].map { note in
+                rows.sections.flatMap(\.rows).map { $0.label.components(separatedBy: ", ").contains(note) }
+            }
+        }
+        XCTAssertEqual(said(), [[true, true], [false, false]])
+
+        model.library.books[1].lastOpened = Date(timeIntervalSince1970: 60_000)
+        drainMainQueue()
+        XCTAssertEqual(said(), [[true, false], [false, false]])
+        model.openBookIDs = [books[1].id]
+        drainMainQueue()
+        XCTAssertEqual(said(), [[true, false], [false, true]])
+        model.openBookIDs = []
+        drainMainQueue()
+        XCTAssertEqual(said(), [[true, false], [false, false]])
+        XCTAssertEqual(rows.buildCount, builds, "one row's note built the whole list")
+    }
+
     /// While a book downloads, its row follows each step of the progress, found by a search too, and the list isn't built again: a
     /// title being typed in the Library, and the jump to it, last only until the next build. Turning sync on or off changes what
     /// every row says, so it builds them all.

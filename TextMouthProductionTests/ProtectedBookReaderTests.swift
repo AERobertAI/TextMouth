@@ -346,15 +346,21 @@ final class ProtectedBookReaderTests: XCTestCase {
     }
 
     /// A book whose password came off on another device arrives as a plain
-    /// file, and its row in the Library stops saying "Locked".
+    /// file, and its row in the Library stops saying "Locked". The iPhone's
+    /// row says it as soon as the look at the file has found the password.
     func testARowStopsSayingLockedWhenAnotherDeviceTookThePasswordOff() throws {
         try prepare(hasPackage: true)
         let file = book.tmbDirectory.appendingPathComponent("Sluice Notes.pdf")
         try FileManager.default.moveItem(at: book.bookFileURL, to: file)
         book.filePath = file.path
         let library = makeLibrary()
+        let phone = PhoneLibraryFixture.rows(of: library)
+        /// Whether the iPhone's row of the book says "Locked".
+        func phoneSaysLocked() -> Bool? { phone.row(.book(book.id))?.label.contains(ProtectionWording.lockedState) }
+        XCTAssertEqual(phoneSaysLocked(), false)
         library.lookForProtectedBooks()
         XCTAssertTrue(waitUntil(timeout: 10) { self.book.isLockedForDisplay })
+        XCTAssertTrue(waitUntil(timeout: 10) { phoneSaysLocked() == true }, "the iPhone's row doesn't say Locked")
 
         let document = try XCTUnwrap(PDFDocument(url: file))
         XCTAssertTrue(document.unlock(withPassword: "secret"))
@@ -366,6 +372,7 @@ final class ProtectedBookReaderTests: XCTestCase {
         let outcome = StoreUpdateOutcome(contentPath: file.lastPathComponent, changedPaths: [file.lastPathComponent], changedContent: true)
         library.syncDidUpdateContent(bookID: book.id, content: content, outcome: outcome)
         XCTAssertTrue(waitUntil(timeout: 10) { !self.book.isLockedForDisplay }, "the row still says Locked")
+        XCTAssertTrue(waitUntil(timeout: 10) { phoneSaysLocked() == false }, "the iPhone's row still says Locked")
     }
 
     /// A book that another window unlocked stays unlocked in this one after
