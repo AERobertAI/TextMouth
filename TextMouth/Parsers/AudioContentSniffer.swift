@@ -323,19 +323,30 @@ package enum AudioContentSniffer {
         return offset
     }
 
+    /// The last 128 bytes count as an ID3v1 tag for a transcript only
+    /// when two complete MP3 frames lead up to it. "TAG" inside the last
+    /// frame could otherwise hide a change in the sound itself.
+    static func endsWithMP3Tag(_ tail: Data) -> Bool {
+        let tag = tail.suffix(OwnAudioTagReader.id3v1Length)
+        guard tag.count == OwnAudioTagReader.id3v1Length, tag.starts(with: "TAG".utf8) else { return false }
+        let before = tail.dropLast(tag.count).suffix(frameSearchLength)
+        return mpegAudioKind(in: Array(before), requireFinalPair: true) == .mpegLayerIII
+    }
+
     /// The kind of the MPEG audio or ADTS AAC that `bytes` holds after any
     /// ID3v2 tag, or nil when none is found. A header counts only when the
     /// next frame's header, where this frame's length points, matches it (the
     /// same version, layer, and sample rate): a stray 0xFFE sync is common
     /// in other data. The search runs along the bytes after the tag, each
     /// candidate costing a constant amount.
-    private static func mpegAudioKind(in bytes: [UInt8]) -> Kind? {
+    private static func mpegAudioKind(in bytes: [UInt8], requireFinalPair: Bool = false) -> Kind? {
         var offset = audioStart(in: bytes)
         let end = min(bytes.count, offset + frameSearchLength)
         while offset + 4 <= end {
             if let header = frameHeader(in: bytes, at: offset),
                let next = frameHeader(in: bytes, at: offset + header.length),
-               next.layer == header.layer, next.version == header.version, next.sampleRateIndex == header.sampleRateIndex {
+               next.layer == header.layer, next.version == header.version, next.sampleRateIndex == header.sampleRateIndex,
+               !requireFinalPair || offset + header.length + next.length == bytes.count {
                 switch header.layer {
                 case 0: return .adts
                 case 1: return .mpegLayerI

@@ -463,7 +463,8 @@ enum TranscriptTextLoader {
     /// Whether `book`'s audio files, as `audioIndex` lists them, are the
     /// `files` a transcript describes: the same files, each with the
     /// recorded size, and the recorded date or, when only its date moved,
-    /// the recorded digest. A file only in the cloud, or still to be fetched
+    /// the recorded digest of the file or its MP3 playback. A file only
+    /// in the cloud, or still to be fetched
     /// from the sync folder (B223), is taken on trust, as it cannot be judged
     /// without downloading it. With a `secondLook`, as
     /// when a book opens, a file of the recorded size and date that has
@@ -497,11 +498,12 @@ enum TranscriptTextLoader {
                 break
             case .resized, .unexamined:
                 return .changed("\(file.path) changed since it was transcribed")  // l10n: no (a reason for the debug log and inside a translated sentence, English by question 3)
-            case .redated(let stamp):
-                guard (try? hasher.digestOfFile(url)) == file.fingerprint.digest else {
+            case .redated:
+                guard let read = FileFingerprint(of: url, hasher: hasher, forTranscript: true),
+                      read.fitsTranscript(of: file.fingerprint) else {
                     return .changed("\(file.path) changed since it was transcribed")  // l10n: no (a reason for the debug log and inside a translated sentence, English by question 3)
                 }
-                current.fingerprint = FileFingerprint(stamp: stamp, digest: file.fingerprint.digest)
+                current.fingerprint = read
             }
             checked.append(current)
         }
@@ -697,10 +699,10 @@ enum TranscriptTextError: LocalizedError, Equatable {
 /// else. A file that cannot be read is taken on trust, as before: only
 /// another digest says the transcript is stale, and nothing is deleted.
 struct TranscriptAudioSecondLook {
-    /// What a reading of one file found: the file it read and its digest.
+    /// Keep both digests so a title correction needs only one reading.
     private struct Found: Codable {
         var identity: ContentFileIdentity
-        var digest: String
+        var fingerprint: FileFingerprint
     }
 
     /// When transcript.json was last written here, in nanoseconds since 1970.
@@ -721,12 +723,14 @@ struct TranscriptAudioSecondLook {
         guard let identity = ContentFileIdentity(of: url) else { return true }
         if let transcriptWritten, identity.statusChangeTimeNanoseconds <= transcriptWritten { return true }
         var found = (try? JSONDecoder().decode([String: Found].self, from: Data(contentsOf: memory))) ?? [:]
-        if let known = found[file.path], known.identity == identity { return known.digest == file.fingerprint.digest }
-        guard let digest = try? hasher.digestOfFile(url) else { return true }
-        found[file.path] = Found(identity: identity, digest: digest)
+        if let known = found[file.path], known.identity == identity {
+            return known.fingerprint.fitsTranscript(of: file.fingerprint)
+        }
+        guard let read = FileFingerprint(of: url, hasher: hasher, forTranscript: true) else { return true }
+        found[file.path] = Found(identity: identity, fingerprint: read)
         // A memory that cannot be written costs only another reading.
         try? FileManager.default.createDirectory(at: memory.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? SavedFile.write(JSONEncoder().encode(found), to: memory)
-        return digest == file.fingerprint.digest
+        return read.fitsTranscript(of: file.fingerprint)
     }
 }
