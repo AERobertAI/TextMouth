@@ -4419,8 +4419,9 @@ fix_ebae_cells(const table_emphasis *emphasis, const widechar *cells, int n, int
 			{signs, emphasis->contracted, sign_numbers},
 			{signs && emphasis->contracted, emphasis->has_letter_sign, spell_stammers},
 			{emphasis->contracted, emphasis->has_letter_sign, fix_ebae_word},
-			/* After the pass that writes letter signs of its own. */
-			{emphasis->contracted, emphasis->has_letter_sign, end_letter_signs},
+			/* After the pass that writes letter signs of its own, and
+			   only where place_own_cells can remove the eight-dot gaps. */
+			{signs && emphasis->contracted, emphasis->has_letter_sign, end_letter_signs},
 	};
 	widechar *words = NULL;
 	for (size_t k = 0; k < sizeof passes / sizeof passes[0]; k++) {

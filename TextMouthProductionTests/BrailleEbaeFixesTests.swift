@@ -532,6 +532,18 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         try assertUnchanged([(";,X-,RAY--;B", "X-Ray -- b"), (";,X-,RAY--;,B", "X-Ray -- B"), (";,X-,RAY--,J4", "X-Ray -- J.")])
     }
 
+    /// The gap that ends a letter sign is an eight-dot cell. If the
+    /// record or table uses those dots itself, the reader cannot remove
+    /// it again and liblouis would spell it out as "\\78/".
+    func testDashGapsStayOutOfEightDotRecordsAndGradeThree() throws {
+        let paragraphs = [";D----;D", ";,X-,RAY--B", "ME--HIS FR"]
+        let eightDots = paragraphs.map { EmphasizedText(brailleCells($0 + " ") + "\u{28C2}\u{28C7}") }
+        let print = try BrailleTranslator.translate(eightDots, table: contracted, direction: .brailleToPrint, workingIn: work)
+        XCTAssertEqual(print.map(\.text), ["d --  -- d", "X-Ray -- b", "me - his friend"].map { $0 + " \\278/\\12378/" })
+        let gradeThree = "en-g3.ctb"
+        XCTAssertEqual(try readings(paragraphs, gradeThree), try readings(paragraphs, gradeThree, liblouisAlone: true))
+    }
+
     /// The letter after an ampersand can have a letter sign. It ends
     /// before the dash. The same sign within "portion" means "tion".
     func testALetterSignAfterAnAmpersandEndsAtADash() throws {
