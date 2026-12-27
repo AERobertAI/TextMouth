@@ -74,16 +74,13 @@ From the list to sound: previewing, saving, and exporting edited audio.
   Once its bytes are on the disk it is put in the file's place in one step, or under a new name, the old file then deleted only once the book's record names the new one (LibraryPersistenceService.writePendingBookInfoNow).
   Under the lock again, the list notes what the file holds.
   After BookContentAnalysisService.analyzeAudio, the row and record take the new index and [checksum](imports-duplicates.md).
-  Its bookmarks and saved reading position follow the sound (AudioEditPlaces.follow).
-  The session keeps the route from the file as last saved to the audio edited now (AudioEditSession.savedFileRoute, an AudioEditorTimeMap.Route: each edit, undo, and redo a crossing with the audio's lengths around it, an undo of the newest crossing taking it back).
-  It works the route out from the list as it opens, and knows none when the file holds edits the list no longer has.
-  The save (saveAudioEdits) reads the chapters as the reader lays them over the file before the render (BookContentAnalysisService.load), and moves each place through that layout, along the route, and through the new one.
-  A place is a time on the whole file in a book of one file, or on its track in a book of several, where only the saved track's places move.
-  A moved position is dated one second after its reading (`ReadingPosition.dateOnceMoved`), so it wins over older copies of itself and loses to any later reading (B197).
-  `AudioEditHistoryStore.finishSave` keeps routes and checksums in `audioEdits/places.json` for [sync](library-sync.md#places-in-edited-recordings) before clearing the note (B213).
-  A stopped 0.6.14 save already identifies a track before and after the edit, so finishing it keeps that route too.
-  Its note lacks the earlier book checksum needed to keep a route for a single file.
-  Without a route, nothing moves, and an AUDIO_EDITS_SAVED line says why.
+  AudioEditSession.savedFileRoute (AudioEditorTimeMap.Route) records the length before and after each edit, undo and redo, cancelling opposite steps.
+  It starts from the saved list unless the file holds edits the list has lost, in which case places stay put and AUDIO_EDITS_SAVED says why.
+  Before rendering, saveAudioEdits reads the old chapters (BookContentAnalysisService.load).
+  AudioEditPlaces.follow moves bookmarks and the saved position through the edits into the new chapters, timing each place on the whole file or on its own track.
+  `ReadingPosition.dateOnceMoved` adds a second so the move wins over the old position and loses to later reading (B197).
+  Before clearing the note, `AudioEditHistoryStore.finishSave` keeps routes and checksums in `audioEdits/places.json` for [sync](library-sync.md#places-in-edited-recordings) (B213).
+  A stopped 0.6.14 save identifies both versions of a track but lacks the earlier book checksum needed for a single file.
 - How others observe it: the book's row and record take its new file, fingerprint, length, chapters, and index, with an AUDIO_EDITS_SAVED line; the reading text kept for it is dropped, and a transcript made of the old audio no longer matches its fingerprints, so it is stale.
   AudioEditSession.export writes the edits as they stand, saved or not, to a new file in an AudioExportFormat, MP3 among them without ffmpeg, leaving the book's file alone.
 
