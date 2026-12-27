@@ -374,7 +374,10 @@ final class PhoneSettingsModelTests: XCTestCase {
                 .hideSkipButtons, "Hide skip buttons from VoiceOver", "Hide skip buttons from VoiceOver",
                 "Adjusting Play makes the same moves.", true
             ),
-            (.confirmBeforeRemoving, "Confirm before removing a book", "Confirm before removing a book", nil, false),
+            (
+                .confirmBeforeRemoving, "Confirm before removing a book", "Confirm before removing a book",
+                "When sync is on, removing a book here can delete it on your other devices.", false
+            ),
         ]
         for entry in expected {
             XCTAssertEqual(entry.item.title, entry.title)

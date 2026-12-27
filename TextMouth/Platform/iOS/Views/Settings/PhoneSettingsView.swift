@@ -81,6 +81,8 @@ struct PhoneSettingsView: View {
     @State private var backgroundRefreshNote = PhoneFeedBackgroundRefresh.refusalNote
     /// Rechecked when the listener comes back from the system's Settings.
     @StateObject private var feedPermission = PhoneFeedPermission()
+    /// Keep the draft on the screen, so scrolling a row away cannot save it.
+    @StateObject private var deletionDays = DownloadDaysDraft()
 
     /// - Parameters:
     ///   - settings: The app's settings model.
@@ -197,6 +199,7 @@ struct PhoneSettingsView: View {
         // A preview speaking as the screen goes stops, and the book it paused
         // resumes, rather than staying paused for a preview nobody hears out.
         .onDisappear { preview?.stop() }
+        .savingDownloadDays(deletionDays, in: settings.feedSetting(\.deleteDownloadsDaysAfterPlayed))
         .onReceive(PhoneFeedBackgroundRefresh.refusalNoteChanges) { _ in backgroundRefreshNote = PhoneFeedBackgroundRefresh.refusalNote }
         .sheet(item: $openRow, onDismiss: returnFocusToLastOpenedRow) { row in
             sheet(for: row)
@@ -335,7 +338,8 @@ struct PhoneSettingsView: View {
             switchRow(.confirmBeforeRemoving, isOn: confirmsBeforeRemoving)
             ChoicePicker(RecentlyDeletedWording.keep, selection: $retention, choices: PhoneSettingsModel.retentionChoices)
             .accessibilityHint(RecentlyDeletedWording.warning(retention))
-            readableCaption(RecentlyDeletedWording.warning(retention))
+            // Keep the warning available with hints off and on a braille display.
+            readableCaption(SentenceWording.joined([RecentlyDeletedWording.warning(retention), RemovalWording.syncExplanation]))
         case .storage:
             if let library {
                 PhoneLibraryStatistics(library: library, feeds: library.feeds.store)
@@ -499,7 +503,7 @@ struct PhoneSettingsView: View {
             .feedDeleteDownloadsDays,
             off: .neverDeletePlayedDownloads,
             rule: SettingsPolicy.feedDeleteDownloadsDaysAfterPlayed,
-            value: noted(settings.feedSetting(\.deleteDownloadsDaysAfterPlayed))
+            value: noted(deletionDays.editing(settings.feedSetting(\.deleteDownloadsDaysAfterPlayed)))
         )
         // The Mac's note under these settings, which names the two a feed may have of its own, in its Feed Info: true on
         // the iPhone since phase F4 gave its Feed Info the feed's settings.

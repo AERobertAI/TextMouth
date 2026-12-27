@@ -261,22 +261,27 @@ Limits today (FU46):
 - This was heard in the simulator, not yet on a phone.
 
 ## A book's own pages in formatted text
-<!-- id: iphone-formatted-own; keys: book's own style, pictures, footnotes, Use the book's style, Return, Picture, Dark Mode, text size; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Services/FormattedText/FormattedBookSource.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift; status: incomplete; issues: FU55 -->
+<!-- id: iphone-formatted-own; keys: book's own style, pictures, footnotes, Use the book's style, Return, Dark Mode, text size, pinch zoom; src: TextMouth/Views/Reader/FormattedTextLockdown.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Services/FormattedText/FormattedBookSource.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift; status: incomplete; issues: FU55 -->
 
 Formatted text shows a chapter of an EPUB, an HTML book, a DAISY 2.02 book, or a web archive as the book's own page when its words match the chapter's, as on the Mac (see [Reader windows](reader-windows.md#a-books-own-pages-in-formatted-text)).
 The page has the book's pictures, tables, math, and footnote links, in the publisher's style.
 The words read aloud and the highlight are as in plain text.
 - A picture with no description is called "Picture"; one the book marks as decoration is passed over.
+- VoiceOver can read the words TextMouth speaks even if the book marked them as hidden from screen readers.
+  The final word of a chapter stays on the page even if the book puts part of it in italics.
 - A footnote's link says "Footnote 3".
 - A link to another place in the book, such as a contents page's entry or a footnote, moves the text and VoiceOver there, and the speech stays where it was.
   Return, after Go To ("Return to previous reading position"), or Command-Left Bracket on a hardware keyboard, brings the text and VoiceOver back to the link.
 - The book's text follows the iPhone's text size, unless the book's style fixes the size of its text.
+- Pinch zoom stays available even when the book tries to prevent zooming.
+- For a DAISY 2.02 book with several documents, TextMouth follows the book's reading order and shows its own page if it cannot tell which document goes with the chapter.
+  A heading with no file of its own does not keep the other chapters from showing their pages.
 - Use the book's style, under Reading in Settings, turns the publisher's fonts, colors, and layout off, and the text then takes the iPhone's text size in any book.
   In Dark Mode the book's page keeps the book's colors, which are usually dark text on a light page; with the switch off, the text takes the system's colors, as TextMouth's own page does.
 - TextMouth's own page shows instead for a chapter whose words don't match its page well enough, a chapter with no words, such as a cover, a chapter longer than about 200,000 characters, and a page larger than 2 MB, missing, or only in iCloud.
 
 Limits today (FU55):
-- Nothing here has been tried on an iPhone or heard with VoiceOver: the tests of a book's own page run on the Mac.
+- Hearing the book's page with VoiceOver and checking its layout on an iPhone still need a reader's help.
 - In a book whose chapters share one page, such as an HTML book, a web archive of several chapters, or a DAISY 2.02 book, a link to a place in another chapter does nothing.
 
 ## Following the speech, and a long chapter's parts

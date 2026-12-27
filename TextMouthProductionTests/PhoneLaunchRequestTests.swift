@@ -9,7 +9,7 @@ import XCTest
 
 /// `PhoneLaunchRequest`: what a UI test, or a run in the iOS simulator, asks
 /// of the iPhone app through its environment. The words are read here, on the
-/// Mac; the two places that act on them are iOS's alone and debug builds'
+/// Mac; the places that act on them are iOS's alone and debug builds'
 /// alone, which is pinned by reading their source.
 final class PhoneLaunchRequestTests: XCTestCase {
 
@@ -59,6 +59,23 @@ final class PhoneLaunchRequestTests: XCTestCase {
             XCTAssertFalse(PhoneLaunchRequest.scriptsAMissingSpeechModel(["TEXTMOUTH_UI_TEST": "1", "TEXTMOUTH_UI_SPEECH_MODEL": value]), value)
         }
         XCTAssertFalse(PhoneLaunchRequest.scriptsAMissingSpeechModel(["TEXTMOUTH_UI_TEST": "1"]))
+    }
+
+    /// The audit can substitute its three plain rows only on a sandboxed
+    /// phone with a scripted speech model. The release sheet never asks.
+    func testTheSizeSampleRequiresASandboxAndAStandInSpeechModel() throws {
+        let key = "TEXTMOUTH_UI_SIZE_SAMPLE"
+        let model = "TEXTMOUTH_UI_SPEECH_MODEL"
+        let sandbox = "TEXTMOUTH_UI_TEST"
+        XCTAssertNil(PhoneLaunchRequest.sampleDownloadTitle([model: "missing", key: "Download"]))
+        XCTAssertNil(PhoneLaunchRequest.sampleDownloadTitle([sandbox: "1", key: "Download"]))
+        XCTAssertNil(PhoneLaunchRequest.sampleDownloadTitle([sandbox: "1", model: "missing", key: ""]))
+        XCTAssertNil(PhoneLaunchRequest.sampleDownloadTitle([sandbox: "1", model: "missing"]))
+        XCTAssertEqual(PhoneLaunchRequest.sampleDownloadTitle([sandbox: "1", model: "missing", key: "Download"]), "Download")
+
+        let sheet = try Self.source("Platform/iOS/Views/Transcription/PhoneTranscribeSheet.swift")
+        let debug = try Self.text(from: "#if DEBUG", upTo: "#else", in: sheet)
+        XCTAssertTrue(debug.contains("PhoneLaunchRequest.sampleDownloadTitle(ProcessInfo.processInfo.environment)"))
     }
 
     /// A hardware keyboard is taken to be connected only for a launch that asked for a sandbox and set the variable to

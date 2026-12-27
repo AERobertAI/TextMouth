@@ -140,7 +140,7 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
           describedAlt: byId('described').getAttribute('alt'),
           noteLabel: byId('ref1').getAttribute('aria-label'),
           nextLabel: byId('next').getAttribute('aria-label'),
-          waits: document.querySelectorAll('#tm-wait').length,
+          waits: Array.from(document.querySelectorAll('style')).filter(s => s.textContent === 'html{visibility:hidden!important}').length,
           viewports: Array.from(document.querySelectorAll('meta[name=viewport]')).map((m) => m.getAttribute('content'))
         };
         """) as? [String: Any] ?? [:]

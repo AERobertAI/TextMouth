@@ -3,6 +3,18 @@ import TextMouthBase
 import TextMouthExport
 import UniformTypeIdentifiers
 
+extension PhoneValueRow {
+    /// An export choice speaks the value it shows. The sheet presents
+    /// the choices and each caller keeps its own return target (FU35).
+    func exportChoice(hint: String, isExporting: Bool, open: @escaping () -> Void) -> some View {
+        Button(action: open) { self }
+            .disabled(isExporting)
+            .accessibilityLabel(name)
+            .accessibilityValue(value)
+            .accessibilityHint(hint)
+    }
+}
+
 /// The iPhone's Export sheet (FR31): the Mac's Export dialog rebuilt for the
 /// phone over the same `BookExportModel`, in the Mac's words, for a book,
 /// a folder or the checked books.
@@ -169,20 +181,21 @@ struct PhoneExportSheet: View {
         // every redraw of the screen behind the sheet would otherwise do again.
         _model = StateObject(wrappedValue: Self.makeModel(
             books: books, library: library, fromReadingList: fromReadingList, beginHold: beginHold,
-            defaults: defaults, checkSelection: checkSelection
+            defaults: defaults, checkSelection: checkSelection, launchFolder: Self.launchFolder
         ))
     }
 
     /// The model exporting `books`, starting with the folder kept, or the one a debug launch names.
-    private static func makeModel(
+    static func makeModel(
         books: [Book],
         library: LibraryViewModel,
         fromReadingList: Bool,
         beginHold: @escaping @MainActor (_ name: String) -> (@MainActor () -> Void),
         defaults: UserDefaults,
-        checkSelection: BookExportModel.SelectionCheck?
+        checkSelection: BookExportModel.SelectionCheck?,
+        launchFolder: URL?
     ) -> BookExportModel {
-        let folder = startingFolder(in: defaults)
+        let folder = launchFolder.map(PhoneExportFolder.init(url:)) ?? PhoneExportFolder.kept(in: defaults)
         return BookExportModel(
             books: books,
             library: library,
@@ -204,23 +217,21 @@ struct PhoneExportSheet: View {
                     letGoOfFolder()
                 }
             },
-            sharing: BookExportSharing(preferences: defaults, staging: .live),
+            sharing: BookExportSharing(
+                preferences: defaults, staging: .live, initialMode: launchFolder == nil ? nil : .saveToFolder
+            ),
             checkSelection: checkSelection
         )
     }
 
-    /// The folder the sheet starts with: the one kept, or, in a debug build
-    /// launched by a UI test that names one, that folder (with no picker to
-    /// drive). Nil when there is none, and the folder row asks for one. A launch that names a folder is one that saves
-    /// into it, so it also makes the choice Save to a Folder (FR72), which the model reads as it is made.
-    private static func startingFolder(in defaults: UserDefaults) -> PhoneExportFolder? {
+    /// An interface test can name a folder in place of driving the picker.
+    /// Merely opening its sheet must leave the saved choice alone (FU35).
+    private static var launchFolder: URL? {
         #if DEBUG
-        if let folder = PhoneLaunchRequest.exportFolder(ProcessInfo.processInfo.environment) {
-            BookExportPreferences.mode.write(.saveToFolder, to: defaults)
-            return PhoneExportFolder(url: folder)
-        }
+        PhoneLaunchRequest.exportFolder(ProcessInfo.processInfo.environment)
+        #else
+        nil
         #endif
-        return PhoneExportFolder.kept(in: defaults)
     }
 
     /// The sheet's stage.
@@ -401,16 +412,11 @@ struct PhoneExportSheet: View {
     private var modeSection: some View {
         Section {
             if model.offersSharing {
-                Button {
-                    isChoosingMode = true
-                } label: {
-                    PhoneValueRow(name: BookExportWording.modeLabel, value: model.mode.name)
-                }
-                .disabled(model.isExporting)
-                .accessibilityLabel(BookExportWording.modeLabel)
-                .accessibilityValue(model.mode.name)
-                .accessibilityHint(BookExportWording.modeHint)
-                .accessibilityFocused($focus, equals: .mode)
+                PhoneValueRow(name: BookExportWording.modeLabel, value: model.mode.name)
+                    .exportChoice(hint: BookExportWording.modeHint, isExporting: model.isExporting) {
+                        isChoosingMode = true
+                    }
+                    .accessibilityFocused($focus, equals: .mode)
             }
         }
     }
@@ -478,17 +484,12 @@ struct PhoneExportSheet: View {
     private func formatRow(for kind: BookExportKind) -> some View {
         let label = BookExportWording.convertToLabel(for: kind)
         let choice = model.conversionChoice(for: kind)
-        return Button {
-            formatOpener = kind
-            formatSheet = FormatSheet(kind: kind)
-        } label: {
-            PhoneValueRow(name: label, value: choice?.name ?? "")
-        }
-        .disabled(model.isExporting)
-        .accessibilityLabel(label)
-        .accessibilityValue(choice?.name ?? "")
-        .accessibilityHint(choice?.hint ?? "")
-        .accessibilityFocused($focus, equals: .format(kind))
+        return PhoneValueRow(name: label, value: choice?.name ?? "")
+            .exportChoice(hint: choice?.hint ?? "", isExporting: model.isExporting) {
+                formatOpener = kind
+                formatSheet = FormatSheet(kind: kind)
+            }
+            .accessibilityFocused($focus, equals: .format(kind))
     }
 
     /// The options of the writer chosen beside `kind`, while it takes any:

@@ -59,6 +59,8 @@ struct PhoneFeedInfoSheet: View {
 
     /// The question showing, Unsubscribe's or Delete Feed's, if any.
     @State private var confirmation: FeedConfirmation?
+    /// No other device should see an interval passed on the way.
+    @StateObject private var deletionDays = DownloadDaysDraft()
     /// The row whose list of choices is open, if any.
     @State private var openChoice: PhoneFeedInfo.ChoiceRow?
     /// The row whose list was last opened: `onDismiss` runs once `openChoice` is already nil, and focus returns here.
@@ -141,6 +143,7 @@ struct PhoneFeedInfoSheet: View {
             })
         }
         .phoneSheetEscape { onDone() }
+        .savingDownloadDays(deletionDays, in: model.ownDays, followsGlobal: model.deletesAfterGlobalDays)
     }
 
     // MARK: - Parts
@@ -245,7 +248,7 @@ struct PhoneFeedInfoSheet: View {
                 adjustment: .feedDeleteDownloadsDays,
                 offSwitch: .neverDeletePlayedDownloads,
                 rule: SettingsPolicy.feedDeleteDownloadsDaysAfterPlayed,
-                value: Binding(get: { model.deleteDaysAfterPlaying }, set: { model.deleteDaysAfterPlaying = $0 }),
+                value: deletionDays.editing(model.ownDays),
                 isEnabled: !model.deletesAfterGlobalDays
             )
         } header: {

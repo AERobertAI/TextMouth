@@ -918,9 +918,33 @@ package enum DAISYParser {
     /// in place of the content fragment holding its number, which is then not
     /// read. Internal so tests can drive it with an in-memory package.
     package static func extractDAISY202Markdown(from provider: DAISYFileProvider, includesPages: Bool = true) throws -> String {
+        let (ncc, references, markers) = try navigation202(from: provider, includesPages: includesPages)
+        if !references.isEmpty {
+            let markdown = try extractDAISY202Fragments(
+                from: references, provider: provider, includesPages: includesPages, pageMarkers: markers
+            )
+            if !markdown.isEmpty { return markdown }
+        }
+
+        // An audio-only book can have just the NCC headings.
+        var markdown = ""
+        for heading in ncc.headings {
+            let prefix = String(repeating: "#", count: min(heading.level, 6))
+            markdown += "\n\(prefix) \(heading.text)\n\n"
+        }
+        return markdown.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// The importer and formatted text follow the same headings and SMIL
+    /// links (FU55). A page asks only for the text order and checks each
+    /// path against its folder before opening it. Its check returns false
+    /// for a missing file and throws for a file it must refuse.
+    package static func navigation202(
+        from provider: DAISYFileProvider, includesPages: Bool, admit: (String) throws -> Bool = { _ in true }
+    ) throws -> (ncc: DAISY202NCCResult, references: [String], markers: [String: [DAISY202PageMarker]]) {
         // Find ncc.html (case-insensitive)
         let allFiles = provider.listFiles()
-        guard let nccPath = nccPath(in: allFiles) else {
+        guard let nccPath = nccPath(in: allFiles), try admit(nccPath) else {
             throw DAISYParserError.missingContent("No ncc.html found for DAISY 2.02")
         }
 
@@ -943,7 +967,7 @@ package enum DAISYParser {
             )
 
             // A missing SMIL file is skipped as before; a damaged one throws.
-            if let smil = try smilFiles.references(at: smilFile) {
+            if let smil = try smilFiles.references(at: smilFile, admit: admit) {
                 for ref in smil.textReferences {
                     let textPath = ParserUtilities.resolvedPackagePath(
                         ref,
@@ -960,29 +984,10 @@ package enum DAISYParser {
         // The page markers, by the text reference each stands in for.
         var pageMarkers: [String: [DAISY202PageMarker]] = [:]
         if includesPages {
-            pageMarkers = try pageMarkersByReference(nccResult.pages, nccPath: nccPath, smilFiles: &smilFiles)
+            pageMarkers = try pageMarkersByReference(nccResult.pages, nccPath: nccPath, smilFiles: &smilFiles, admit: admit)
         }
 
-        // If we found text references, extract and convert only those fragments.
-        if !textReferences.isEmpty {
-            let markdown = try extractDAISY202Fragments(
-                from: textReferences,
-                provider: provider,
-                includesPages: includesPages,
-                pageMarkers: pageMarkers
-            )
-            if !markdown.isEmpty { return markdown }
-        }
-
-        // Fallback: build Markdown from just the NCC headings
-        // (this happens for audio-only DAISY 2.02 books)
-        var markdown = ""
-        for heading in nccResult.headings {
-            let prefix = String(repeating: "#", count: min(heading.level, 6))
-            markdown += "\n\(prefix) \(heading.text)\n\n"
-        }
-
-        return markdown.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (nccResult, textReferences, pageMarkers)
     }
 
     /// The page markers of a DAISY 2.02 book's NCC page entries (PG08), each
@@ -999,14 +1004,15 @@ package enum DAISYParser {
     private static func pageMarkersByReference(
         _ pages: [NCCPage],
         nccPath: String,
-        smilFiles: inout DAISY202SMILCache
+        smilFiles: inout DAISY202SMILCache,
+        admit: (String) throws -> Bool
     ) throws -> [String: [DAISY202PageMarker]] {
         var markers: [String: [DAISY202PageMarker]] = [:]
         for (index, page) in pages.enumerated() {
             let fragment = ParserUtilities.splitFragment(page.href).fragment
             guard !fragment.isEmpty else { continue }
             let smilFile = ParserUtilities.resolvedPackagePath(page.href, relativeTo: nccPath, preserveFragment: false)
-            guard let smil = try smilFiles.references(at: smilFile),
+            guard let smil = try smilFiles.references(at: smilFile, admit: admit),
                   let source = smil.textReferencesByID[fragment] else { continue }
             let reference = ParserUtilities.resolvedPackagePath(source, relativeTo: smilFile, preserveFragment: true)
             guard !ParserUtilities.splitFragment(reference).fragment.isEmpty else { continue }
@@ -1275,10 +1281,10 @@ private struct DAISY202SMILCache {
     /// - Throws: `DAISYParserError.malformedXML` naming the file when it is
     ///   damaged, whether the provider refused it or its XML breaks off; a
     ///   file is never half-read.
-    mutating func references(at path: String) throws -> DAISYSMILReferences? {
+    mutating func references(at path: String, admit: (String) throws -> Bool) throws -> DAISYSMILReferences? {
         if let known = filesByPath[path] { return known }
         let references: DAISYSMILReferences?
-        if let data = try provider.readFileIfPresent(at: path) {
+        if try admit(path), let data = try provider.readFileIfPresent(at: path) {
             references = try DAISYSMILParser(data: data, file: path).parseReferences()
         } else {
             references = nil

@@ -67,6 +67,24 @@ final class PhoneWholeWordsTests: XCTestCase {
         }
     }
 
+    /// The two rows flagged together on Transcribe Audio (FU61). The
+    /// largest text must fit both views even if the audit accepts their
+    /// names. The button has no download action in this test.
+    func testTheTranscriptionCaptionAndDownloadButtonFitAtTheLargestSize() throws {
+        let caption = PhoneTranscriptionWording.languageHint
+        let button = TranscriptionWording.downloadTitle(languageName: "English")
+        let instruction = needed(caption, style: .caption1)
+        let action = needed(button, style: .body)
+        XCTAssertGreaterThan(instruction.lines, 1)
+        XCTAssertGreaterThan(action.lines, 1)
+        let captionHeight = try height(of: PhoneReadableCaption(caption))
+        let buttonHeight = try height(of: PhoneActionButton(title: button) {})
+        print("TRANSCRIBE_SIZE caption \(captionHeight) needs \(instruction.height), button \(buttonHeight) needs \(action.height)")
+        XCTAssertGreaterThanOrEqual(captionHeight, instruction.height + 1)
+        // The unpadded button can round to the nearest display pixel.
+        XCTAssertGreaterThanOrEqual(buttonHeight + 0.5, action.height)
+    }
+
     /// The modifier itself, which a switch's label takes: a label of several lines is a point taller than its words.
     func testASwitchLabelKeepsAPointOverItsWords() throws {
         let words = "Close sleep timer sheet after setting a timer"

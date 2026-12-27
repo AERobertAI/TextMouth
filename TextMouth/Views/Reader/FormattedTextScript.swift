@@ -13,6 +13,24 @@ enum FormattedTextScript {
     /// script's functions hang on in its world.
     static let name = "textmouth" // l10n: no (an identifier in the script)
 
+    /// Keep the same gestures, wrapping, link menu and focus outline on
+    /// every page, even one using the publisher's colors and type.
+    private static let commonRules = """
+    html{-webkit-text-size-adjust:100%;touch-action:manipulation}\
+    body{overflow-wrap:break-word}\
+    a{-webkit-touch-callout:none}\
+    [tabindex]:focus{outline:2px solid Highlight;outline-offset:2px}
+    """ // l10n: no (a style sheet)
+
+    /// The system appearance for TextMouth's pages and for a book's
+    /// own pages when Use the book's style is off.
+    private static let plainRules = """
+    :root{color-scheme:light dark}\
+    body{margin:0;padding:16px;font:-apple-system-body;line-height:1.5}\
+    table{border-collapse:collapse}\
+    th,td{border:1px solid GrayText;padding:.25em .5em;vertical-align:top}
+    """ // l10n: no (a style sheet)
+
     /// The page's style sheet.
     ///
     /// - Each block keeps its white space (`pre-wrap`), which the writer's map
@@ -36,10 +54,7 @@ enum FormattedTextScript {
     /// - A web link (phase 4) has no touch-and-hold menu on the iPhone
     ///   (`-webkit-touch-callout`), as the script gives it no right-click
     ///   menu on the Mac: pressing it, which asks first, is its one way out.
-    static let styleSheet = """
-    :root{color-scheme:light dark}\
-    html{-webkit-text-size-adjust:100%;touch-action:manipulation}\
-    body{margin:0;padding:16px;font:-apple-system-body;line-height:1.5;overflow-wrap:break-word}\
+    static let styleSheet = commonRules + plainRules + """
     p,h1,h2,h3,h4,h5,h6,figcaption,pre,th,td{white-space:pre-wrap;margin:0 0 1em}\
     h1,h2,h3,h4,h5,h6{line-height:1.25}\
     figure{margin:0 0 1em;padding-inline-start:.75em;border-inline-start:3px solid GrayText}\
@@ -50,10 +65,8 @@ enum FormattedTextScript {
     blockquote>:last-child{margin-bottom:0}\
     code,pre{font-family:ui-monospace,monospace;font-size:.9em}\
     pre code{font-size:1em}\
-    table{border-collapse:collapse;margin:0 0 1em}\
-    th,td{border:1px solid GrayText;padding:.25em .5em;text-align:start;vertical-align:top}\
-    a{-webkit-touch-callout:none}\
-    [tabindex]:focus{outline:2px solid Highlight;outline-offset:2px}\
+    table{margin:0 0 1em}\
+    th,td{text-align:start}\
     [role=doc-pagebreak]{display:inline-block;margin:0 .4em;padding:0 .4em;border:1px solid GrayText;\
     border-radius:4px;font:-apple-system-footnote;color:GrayText;white-space:nowrap}\
     body>[role=doc-pagebreak]{display:block;width:max-content;margin:0 auto 1em}\
@@ -91,26 +104,16 @@ enum FormattedTextScript {
     /// - With the book's style on, the iPhone's text size is the root's
     ///   (`bookTextSize`).
     static func ownStyleSheet(usesBookStyle: Bool) -> String {
-        let plain = """
-        :root{color-scheme:light dark}\
-        body{margin:0;padding:16px;font:-apple-system-body;line-height:1.5}\
-        table{border-collapse:collapse}\
-        th,td{border:1px solid GrayText;padding:.25em .5em;vertical-align:top}
-        """ // l10n: no (a style sheet)
-        let shared = """
-        html{-webkit-text-size-adjust:100%;touch-action:manipulation}\
-        body{overflow-wrap:break-word}\
+        let bookRules = """
         img,svg{max-width:100%}\
         img{height:auto}\
-        a{-webkit-touch-callout:none}\
-        [tabindex]:focus{outline:2px solid Highlight;outline-offset:2px}\
         input,textarea,select,button:not(#\(previousPartID),#\(nextPartID)),audio,video,iframe,object,embed\
         {display:none!important}\
         #\(previousPartID),#\(nextPartID){display:block;margin:1em auto;padding:.4em 1em;font:inherit}\
         [data-tm-shown]{display:revert!important;visibility:visible!important;opacity:1!important}\
         [data-tm-outside]{display:none!important}
         """ // l10n: no (a style sheet)
-        return shared + (usesBookStyle ? bookTextSize : plain) + highlightRules
+        return commonRules + bookRules + (usesBookStyle ? bookTextSize : plainRules) + highlightRules
     }
 
     /// The text size of a book's own document in the book's style. On the
@@ -127,10 +130,6 @@ enum FormattedTextScript {
     #else
     static let bookTextSize = ""
     #endif
-
-    /// The id of the style element that keeps a book's own document out of
-    /// sight until its words are lined up (`waitSource`).
-    static let waitID = "tm-wait" // l10n: no (an element id)
 
     /// The viewport every page names: as wide as the screen, at its own
     /// scale. The iPhone lays a page that names none out 980 pixels wide
@@ -150,7 +149,9 @@ enum FormattedTextScript {
       if (location.pathname.indexOf('/own/') !== 0 || !document.documentElement) { return; }
       const xhtml = 'http://www.w3.org/1999/xhtml';
       const style = document.createElementNS(xhtml, 'style');
-      style.id = 'tm-wait';
+      // Both scripts run in the same isolated world. Keep the node itself,
+      // so the book can use any id, even tm-wait (FU55).
+      window[Symbol.for('textmouth.waitStyle')] = style;
       style.textContent = 'html{visibility:hidden!important}';
       const viewport = document.createElementNS(xhtml, 'meta');
       viewport.setAttribute('name', 'viewport');
@@ -308,6 +309,7 @@ enum FormattedTextScript {
       let links = [];
       let aligned = null;
       const blockNumber = new Map();
+      const waitStyle = window[Symbol.for('textmouth.waitStyle')];
 
       // The CSS Custom Highlight API (Safari 17.2); without it nothing is
       // painted, and aria-current is still set as the app asks.
@@ -434,16 +436,20 @@ enum FormattedTextScript {
         return /^[\[(]?[\d*\u2020\u2021\u00A7]+[\])]?$/.test(text) && (!!link.closest('sup') || !!link.querySelector('sup'));
       }
 
-      // The last entry of the rising list `starts` that is at or before
-      // `offset`, by halving; 0 for an offset before them all.
-      function lastAtOrBefore(starts, offset) {
-        let low = 0;
-        let high = starts.length;
+      // The first index where a test turns true in a sorted list, or
+      // the count if it stays false. A second search can resume at low.
+      function firstWhere(count, test, low = 0) {
+        let high = count;
         while (low < high) {
           const middle = (low + high) >> 1;
-          if (starts[middle] <= offset) { low = middle + 1; } else { high = middle; }
+          if (test(middle)) { high = middle; } else { low = middle + 1; }
         }
-        return Math.max(low - 1, 0);
+        return low;
+      }
+
+      // The last entry of `starts` at or before `offset`, or 0 before them all.
+      function lastAtOrBefore(starts, offset) {
+        return Math.max(firstWhere(starts.length, i => starts[i] > offset) - 1, 0);
       }
 
       function prepare(options) {
@@ -452,7 +458,7 @@ enum FormattedTextScript {
         // With the book's style off, nothing of it stays.
         if (!options.style) {
           document.querySelectorAll('style,link[rel~="stylesheet"]').forEach((element) => {
-            if (element.id !== 'tm-wait') { element.remove(); }
+            if (element !== waitStyle) { element.remove(); }
           });
           document.querySelectorAll('[style]').forEach((element) => element.removeAttribute('style'));
         }
@@ -497,7 +503,7 @@ enum FormattedTextScript {
         // Every picture has a name: its own description, or "Picture",
         // never its file's name. One the book marks as decoration keeps
         // its silence.
-        const isDecoration = (element) => element.getAttribute('aria-hidden') === 'true'
+        const isDecoration = (element) => element.closest('[aria-hidden="true" i]') !== null
           || /^(presentation|none)$/.test(element.getAttribute('role') || '');
         const nameOf = (element) => (element.getAttribute('aria-label') || '').trim()
           || (element.getAttribute('title') || '').trim();
@@ -586,8 +592,9 @@ enum FormattedTextScript {
         // the one the page before ends in. Both pages cut at the same place.
         const cutsStart = edges[0] >= 0 && wordCount > 0;
         const cutsEnd = edges[1] >= 0 && wordCount > 0;
-        const lastBefore = cutsStart ? cutAfter(edges[0], starts) : null;
-        if (cutsEnd) { cutAfter(words[4 * wordCount - 2] + words[4 * wordCount - 1], starts); }
+        const lastEnd = wordCount ? words[words.length - 2] + words[words.length - 1] : 0;
+        const lastBefore = cutsStart ? kept[cutAfter(edges[0], starts)] : null;
+        const lastOnPage = cutsEnd ? cutAfter(lastEnd, starts) : null;
         const count = map.length / 3;
         const indexOfBlock = new Map();
         for (let index = 0; index < count; index++) {
@@ -608,8 +615,15 @@ enum FormattedTextScript {
         // Which kept nodes hold a word that lined up, and each block's nodes.
         const holdsWord = new Uint8Array(kept.length);
         for (let word = 0; word < wordCount; word++) {
-          holdsWord[lastAtOrBefore(starts, words[4 * word + 2])] = 1;
+          // A single word can cross a span or a change of emphasis.
+          const start = words[4 * word + 2];
+          const end = start + words[4 * word + 3];
+          for (let node = lastAtOrBefore(starts, start); node < kept.length && starts[node] < end; node++) {
+            holdsWord[node] = 1;
+          }
         }
+        // A closing mark in its own span belongs to the final spoken word.
+        if (lastOnPage !== null) { holdsWord[lastOnPage] = 1; }
         for (let index = 0; index < kept.length; index++) {
           const block = indexOfBlock.get(keptBlock[index]);
           if (block !== undefined) { blocks[block].nodes.push({node: kept[index], start: 0}); }
@@ -617,8 +631,7 @@ enum FormattedTextScript {
 
         // The page comes into sight: first, so that what the wait hid does
         // not count as hidden by the book.
-        const wait = document.getElementById('tm-wait');
-        if (wait) { wait.remove(); }
+        waitStyle?.remove();
 
         // TextMouth's rule over the book's style: an element that holds a
         // word that is spoken is shown. Each element is looked at once,
@@ -641,6 +654,12 @@ enum FormattedTextScript {
           }
           for (let step = chain.length - 1; step >= 0; step--) {
             const element = chain[step];
+            // Pass the inherited rule down a level. Only children on a
+            // spoken word's path will lose it, leaving decorations silent.
+            if (element.matches('[aria-hidden="true" i]')) {
+              for (const child of element.children) { child.setAttribute('aria-hidden', 'true'); }
+              element.removeAttribute('aria-hidden');
+            }
             if (!isHidden(element)) { continue; }
             element.setAttribute('data-tm-shown', '');
             shown += 1;
@@ -670,7 +689,9 @@ enum FormattedTextScript {
         const cuts = aligned.cuts;
         if ((trims || cuts) && wordCount > 0) {
           const first = lastAtOrBefore(starts, words[2]);
-          const last = lastAtOrBefore(starts, words[4 * (wordCount - 1) + 2]);
+          // The last word or its closing marks may end in another
+          // element, still on this page.
+          const last = lastOnPage ?? lastAtOrBefore(starts, lastEnd - 1);
           const ownBlocks = new Set();
           const around = new Set();
           for (let index = first; index <= last; index++) {
@@ -748,7 +769,7 @@ enum FormattedTextScript {
       // marks that close it (a full stop, a quotation mark, one after a
       // space that doesn't break, as in French), in two kept nodes unless a
       // node ends there already; `starts` holds where each kept node
-      // starts. Answers the node that ends at the cut.
+      // starts. Answers the index of the node that ends at the cut.
       const closing = /(?:[\u00a0\u202f]?[^\s\p{L}\p{N}\p{Ps}])*/uy;
       function cutAfter(end, starts) {
         let index = lastAtOrBefore(starts, end - 1);
@@ -761,7 +782,7 @@ enum FormattedTextScript {
         if (at === kept[index].length && keptBlock[index + 1] === keptBlock[index]) {
           index += 1;
           at = closed(0);
-          if (at === 0) { return kept[index - 1]; }
+          if (at === 0) { return index - 1; }
         }
         const node = kept[index];
         if (at < node.length) {
@@ -769,7 +790,7 @@ enum FormattedTextScript {
           keptBlock.splice(index + 1, 0, keptBlock[index]);
           starts.splice(index + 1, 0, starts[index] + at);
         }
-        return node;
+        return index;
       }
 
       // WebKit counts only the items that show, so a list cut by a page
@@ -806,19 +827,8 @@ enum FormattedTextScript {
         const words = aligned.words;
         const count = words.length / 4;
         if (!(to > from) || count === 0) { return null; }
-        let low = 0;
-        let high = count;
-        while (low < high) {
-          const middle = (low + high) >> 1;
-          if (words[4 * middle] + words[4 * middle + 1] > from) { high = middle; } else { low = middle + 1; }
-        }
-        const first = low;
-        high = count;
-        while (low < high) {
-          const middle = (low + high) >> 1;
-          if (words[4 * middle] < to) { low = middle + 1; } else { high = middle; }
-        }
-        const last = low - 1;
+        const first = firstWhere(count, i => words[4 * i] + words[4 * i + 1] > from);
+        const last = firstWhere(count, i => words[4 * i] >= to, first) - 1;
         if (first >= count || last < first) { return null; }
         // An offset inside a word is the same offset in the page's word
         // when the two are as long; otherwise the word's start or end.
@@ -880,13 +890,7 @@ enum FormattedTextScript {
       // The last block that starts at or before a chapter offset, by
       // halving; the first block for an offset before them all.
       function blockAt(offset) {
-        let low = 0;
-        let high = blocks.length;
-        while (low < high) {
-          const middle = (low + high) >> 1;
-          if (blocks[middle].start <= offset) { low = middle + 1; } else { high = middle; }
-        }
-        return Math.max(low - 1, 0);
+        return Math.max(firstWhere(blocks.length, i => blocks[i].start > offset) - 1, 0);
       }
 
       // The node and the offset in it of a chapter offset. An offset in the

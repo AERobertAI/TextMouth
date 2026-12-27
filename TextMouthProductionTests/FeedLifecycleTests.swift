@@ -274,6 +274,32 @@ final class FeedLifecycleTests: XCTestCase {
         XCTAssertEqual(report.deletedBookIDs, [book.id])
     }
 
+    /// A refresh in the middle of typing a feed's own days cannot take
+    /// the episode or send that intermediate number to other devices.
+    func testAPlayedDownloadSurvivesASweepWhileChoosingItsDays() async throws {
+        let world = try FeedTestWorld(self, label: "FeedShorterDraft")
+        let (feed, book) = try await downloadedEpisode(in: world)
+        world.center.markPlayed("guid:ep-1", of: feed.id)
+        let model = FeedInfoModel(feedID: feed.id, center: world.center, library: world.library, defaults: world.preferences)
+        model.deletesAfterGlobalDays = false
+        let draft = DownloadDaysDraft()
+        let days = draft.editing(model.ownDays)
+        days.wrappedValue = 0
+        let during = await world.center.sweepPlayedDownloads()
+        XCTAssertEqual(during.deletedBookIDs, [])
+        XCTAssertFalse(world.center.downloadIsDue(ofBook: book.id))
+        XCTAssertEqual(model.feed?.deleteDownloadsDaysAfterPlayedOverride, 1)
+
+        model.deletesAfterGlobalDays = true
+        draft.finish(in: model.ownDays)
+        XCTAssertTrue(model.deletesAfterGlobalDays, "leaving restored an override")
+        model.deletesAfterGlobalDays = false
+        days.wrappedValue = 0
+        draft.finish(in: model.ownDays)
+        let after = await world.center.sweepPlayedDownloads()
+        XCTAssertEqual(after.deletedBookIDs, [book.id])
+    }
+
     /// An episode the listener downloads again after playing it stays, even
     /// with 0 days and after a relaunch, until it has played again (B215).
     /// Until then it stays as played as it was, for its row, the feed's short

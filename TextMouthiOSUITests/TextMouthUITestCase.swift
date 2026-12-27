@@ -1383,6 +1383,11 @@ class TextMouthUITestCase: XCTestCase {
                     let label = snapshot?.label ?? ""
                     let said = "[\(Self.name(of: issue.auditType))] \(Self.trace(of: snapshot, named: issue.element != nil)): \(issue.compactDescription). \(issue.detailedDescription)"
                     let key = Self.findingKey(of: issue, snapshot: snapshot)
+                    // The plain runner log otherwise names the attachment
+                    // without saying which size finding came back (FU61).
+                    if kind == .dynamicType || kind == .textClipped {
+                        print("AUDIT_SIZE \(screen) attempt \(attempt) \(key) frame \(String(describing: snapshot?.frame))")
+                    }
                     if let match = (accepted + [.emptySuggestion]).first(where: { $0.matches(issue, label: label) }) {
                         acceptedFindings.append("\(said) Accepted: \(match.why).")
                     } else if acceptingTextCutByTheScroll, issue.auditType == .textClipped || issue.auditType == .contrast,
@@ -1454,7 +1459,19 @@ class TextMouthUITestCase: XCTestCase {
 
     /// How far a frame in the accessibility tree may be from the laid-out text, in points: frames come rounded to the
     /// screen's pixels (a third of a point on the iPhone the tests run on).
-    private static let frameRounding: CGFloat = 0.5
+    static let frameRounding: CGFloat = 0.5
+
+    /// The height of the words as drawn, including the font's leading.
+    /// Measure a real row at its own width, even when the audit is silent.
+    static func wrappedHeight(
+        of words: String, style: UIFont.TextStyle, width: CGFloat, at size: UIContentSizeCategory
+    ) -> CGFloat {
+        let font = UIFont.preferredFont(forTextStyle: style, compatibleWith: UITraitCollection(preferredContentSizeCategory: size))
+        return (words as NSString).boundingRect(
+            with: CGSize(width: width, height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font], context: nil
+        ).height
+    }
 
     /// Why a clipped-text or Dynamic Type finding on a static text is false, proven by measuring its words, or none. Apple's
     /// two checks named a different caption or switch label in each of the trains that failed
@@ -1481,21 +1498,13 @@ class TextMouthUITestCase: XCTestCase {
         let height = snapshot.frame.height
         // Wider by the rounding, so that a frame rounded down a fraction of a point does not wrap a line the app did not wrap.
         let width = snapshot.frame.width + frameRounding
-        /// The height the words need at `width` in the row's font at `category`.
-        func needed(at category: UIContentSizeCategory) -> CGFloat {
-            let font = UIFont.preferredFont(forTextStyle: style, compatibleWith: UITraitCollection(preferredContentSizeCategory: category))
-            return (snapshot.label as NSString).boundingRect(
-                with: CGSize(width: width, height: .greatestFiniteMagnitude),
-                options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font], context: nil
-            ).height
-        }
         if kind == .textClipped {
-            let largest = needed(at: .accessibilityExtraExtraExtraLarge)
+            let largest = wrappedHeight(of: snapshot.label, style: style, width: width, at: .accessibilityExtraExtraExtraLarge)
             guard height + frameRounding >= largest else { return nil }
             return "the frame (\(height) points) holds its words measured in the \(fontName) font at the largest size (\(largest) points), so nothing is cut"
         }
         if kind == .dynamicType {
-            let normal = needed(at: .large)
+            let normal = wrappedHeight(of: snapshot.label, style: style, width: width, at: .large)
             guard height >= 2 * normal else { return nil }
             return "the frame (\(height) points) is at least twice the words' height in the \(fontName) font at the default size (\(normal) points), so the text grew"
         }

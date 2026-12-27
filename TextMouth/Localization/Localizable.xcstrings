@@ -599233,6 +599233,162 @@
         }
       }
     },
+    "phoneImport.conflictingWordVersionsRefusal" : {
+      "comment" : "The Word file names two different file format versions. %@ is its quoted name, or \"This file\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يذكر %@ إصدارين مختلفين من Word."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@-এ Word-এর দুটি ভিন্ন সংস্করণের উল্লেখ আছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ gibt zwei verschiedene Word-Versionen an."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ lists two different versions of Word."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ indica dos versiones distintas de Word."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "در %@ دو نسخهٔ متفاوت از Word ذکر شده است."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ indique deux versions différentes de Word."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ב־%@ מצוינות שתי גרסאות שונות של Word."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ में Word के दो अलग-अलग संस्करण दिए गए हैं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ mencantumkan dua versi Word yang berbeda."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ indica due versioni diverse di Word."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@には、異なる2つのバージョンのWordが記載されています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@에 서로 다른 두 Word 버전이 표시되어 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ vermeldt twee verschillende versies van Word."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ podaje dwie różne wersje programu Word."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ indica duas versões diferentes do Word."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ содержит два разных номера версии Word."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ anger två olika versioner av Word."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ ระบุเวอร์ชันของ Word ไว้สองเวอร์ชันที่ต่างกัน"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ iki farklı Word sürümü belirtiyor."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ містить два різні номери версії Word."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ میں Word کے دو مختلف ورژن درج ہیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ ghi hai phiên bản Word khác nhau."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ 标明了两个不同的 Word 版本。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ 標示了兩個不同的 Word 版本。"
+          }
+        }
+      }
+    },
     "phoneImport.correctionFile" : {
       "comment" : "%1$@ is a quoted name without the extension. Keep .wv unchanged.",
       "extractionState" : "manual",
@@ -715593,6 +715749,162 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "removal.settings.sync" : {
+      "comment" : "In Settings on both devices, warn that removing a book can also delete the other devices' copies if the library syncs.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "عند تشغيل المزامنة، قد تؤدي إزالة كتاب هنا إلى حذفه من أجهزتك الأخرى أيضًا."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "সিঙ্ক চালু থাকলে এখান থেকে কোনো বই সরালে সেটি আপনার অন্য ডিভাইসগুলো থেকেও মুছে যেতে পারে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wenn die Synchronisierung aktiviert ist, kann ein Buch, das du hier entfernst, auch auf deinen anderen Geräten gelöscht werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When sync is on, removing a book here can delete it on your other devices."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Si la sincronización está activada, al quitar un libro aquí también se puede eliminar de tus otros dispositivos."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اگر همگام‌سازی روشن باشد، ممکن است کتابی که اینجا برمی‌دارید از دستگاه‌های دیگر شما هم حذف شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Si la synchronisation est activée, un livre que vous retirez ici peut aussi être supprimé de vos autres appareils."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "כשהסנכרון פועל, ספר שתסיר כאן עלול להימחק גם מהמכשירים האחרים שלך."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "सिंक चालू होने पर यहाँ से कोई पुस्तक हटाने से वह आपके दूसरे डिवाइस से भी मिट सकती है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Jika sinkronisasi aktif, buku yang Anda buang di sini juga bisa terhapus dari perangkat Anda yang lain."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Se la sincronizzazione è attiva, un libro che rimuovi qui può essere eliminato anche dagli altri tuoi dispositivi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "同期がオンの場合、ここでブックを取り除くと、ほかのデバイスからも削除されることがあります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "동기화가 켜져 있을 때 여기에서 책을 제거하면 다른 기기에서도 삭제될 수 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Als synchronisatie aanstaat, kan een boek dat je hier weghaalt ook van je andere apparaten worden verwijderd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gdy synchronizacja jest włączona, usunięcie książki tutaj może ją też usunąć z Twoich pozostałych urządzeń."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Com a sincronização ativada, um livro que você remove aqui também pode ser excluído dos seus outros dispositivos."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Если синхронизация включена, книга, которую вы уберёте здесь, может быть удалена и с других ваших устройств."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "När synkronisering är på kan en bok som du tar bort här även raderas från dina andra enheter."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เมื่อเปิดการซิงค์ ถ้าคุณนำหนังสือออกที่นี่ หนังสือเล่มนั้นอาจถูกลบออกจากอุปกรณ์เครื่องอื่นของคุณด้วย"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Eşzamanlama açıkken burada kaldırdığınız bir kitap diğer aygıtlarınızdan da silinebilir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Якщо синхронізацію ввімкнено, книгу, яку ви вилучите тут, може бути видалено й з інших ваших пристроїв."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "سنک آن ہو تو یہاں سے کوئی کتاب ہٹانے پر وہ آپ کے دوسرے آلات سے بھی حذف ہو سکتی ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Khi tính năng đồng bộ đang bật, sách bạn gỡ ở đây có thể cũng bị xóa khỏi các thiết bị khác của bạn."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "打开同步后，你在这里移除的图书也可能会从你的其他设备上删除。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "開啟同步後，你在這裡移除的書籍也可能會從你的其他裝置上刪除。"
           }
         }
       }

@@ -14,6 +14,7 @@ Storage Directory and Import Behavior are not built for it yet, except the switc
 <!-- id: iphone-recently-deleted; keys: Recover, Keep Removed Books For, Delete Permanently; src: TextMouth/Platform/iOS/Views/Library/PhoneLibraryEditBar.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Platform/iOS/Views/Library/PhoneRecentlyDeleted.swift, TextMouth/Platform/iOS/Views/Settings/PhoneLibraryStorageRows.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Phone/RecentlyDeletedWording.swift, TextMouth/Services/RecentlyDeleted.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift -->
 
 - In Settings under Removal Behavior, Confirm before removing a book controls removal from a single book's row.
+  Its hint and the text below the settings explain that sync can also delete the book on other devices.
   Edit Mode and Find Duplicate Books always ask.
 - Keep Removed Books For starts at 30 days.
   Choose 7, 30 or 90 days, or Until I Delete Them.
@@ -84,6 +85,7 @@ On the Mac, the Storage tab's Removal Behavior group has two checkboxes, both on
   If you select books and feed downloads together, the question counts them separately.
   Remove from Library Only leaves the downloads open and lets their audio conversions finish.
   When it is off, removing a book deletes its files at once, as the next checkbox says.
+  The hint and the text below the checkboxes warn that [sync can also delete the book on other devices](syncing-your-library.md#saving-space-on-this-mac).
 - Move to Trash instead of deleting sends a deleted book's files to the Trash.
   When it is off, they are deleted permanently and cannot be recovered.
 
@@ -172,14 +174,16 @@ The iPhone asks first and puts removed books in [Recently Deleted](#recently-del
 Its question ends by saying what [stops or closes](removing-books.md#removing-a-book-that-is-in-use) with the books you selected.
 
 ## Redo Text Extraction
-<!-- id: redo-text-extraction; keys: re-read text, reextract, Library Maintenance, text encoding, edited text; src: TextMouth/ViewModels/TextExtractionProgress.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/Views/Settings/StorageSettingsView.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift -->
+<!-- id: redo-text-extraction; keys: re-read text, reextract, Library Maintenance, text encoding, edited text; src: TextMouth/ViewModels/TextExtractionProgress.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/Views/Settings/StorageSettingsView.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Platform/iOS/Views/Settings/PhoneLibraryStorageRows.swift -->
 
 The Storage tab's Redo Text Extraction…, in its Library Maintenance group, and in the Storage section of the iPhone's Settings, reads every text book's file again after asking first.
 When that would replace text you changed with Edit Text, the question says in how many books: "The changes you made with Edit Text in 2 books are replaced by the text of the books' files."
 TextMouth saves your text under [Kept Copies](kept-copies.md) first.
 What it did stays under its button until the next time, also once Settings has been closed.
 On the iPhone, locking it or switching apps may pause the work until you return, and if TextMouth quits, you run it again; the books already done keep their new text.
-It also shows its progress (see [A book's package](book-packages.md), under content.md, and [Editing a book's text](editing-book-text.md) for what it does to text you edited).
+On the iPhone, look for “Text extraction progress” near the top of the Library or in Storage settings.
+It tells you how many books are done, including when TextMouth updates books as it opens.
+See [A book's package](book-packages.md), under content.md, and [Editing a book's text](editing-book-text.md) for what it does to text you edited.
 VoiceOver calls the button "Redo text extraction".
 When some pages of a scanned PDF, a picture, or a comic come back with clearly fewer words than before, the book stays as it was until you choose its text.
 TextMouth says how many pages, and in which books, and offers three buttons:

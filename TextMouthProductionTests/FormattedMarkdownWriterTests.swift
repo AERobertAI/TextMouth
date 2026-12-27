@@ -87,7 +87,7 @@ final class FormattedMarkdownWriterTests: XCTestCase {
     func testEveryTestDataChapterReadsTheSameAndKeepsItsReadingText() throws {
         var chapters = 0
         var emphasized = 0
-        for fixture in try TextPipelineFixtures.testDataBooks() {
+        for fixture in try TextPipelineFixtures.booksInTestData() {
             let book = try TextPipelineFixtures.imported(fixture.url, for: self)
             guard !book.format.isAudio else { continue }
             let url = book.tmbDirectory.appendingPathComponent("content.md")
