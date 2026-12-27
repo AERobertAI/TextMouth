@@ -47,9 +47,10 @@ final class BrailleExportSignsTests: XCTestCase {
     }
 
     /// Asserts that an export writes each sample's print as its braille with `table`, and that the braille reads back as
-    /// that print (`typed`).
+    /// that print (`typed`), or `reading` where a mark changes, as a dash does.
     private func assertWrites(
-        _ samples: [(print: String, braille: String)], _ table: String, file: StaticString = #filePath, line: UInt = #line
+        _ samples: [(print: String, braille: String)], _ table: String, readsAs reading: [String]? = nil,
+        file: StaticString = #filePath, line: UInt = #line
     ) throws {
         let prints = samples.map(\.print)
         let braille = try written(prints, table)
@@ -57,7 +58,7 @@ final class BrailleExportSignsTests: XCTestCase {
         let read = try BrailleTranslator.translate(
             braille.map(brailleCells), table: table, direction: .brailleToPrint, workingIn: work
         )
-        XCTAssertEqual(read, prints.map(typed), table, file: file, line: line)
+        XCTAssertEqual(read, reading ?? prints.map(typed), table, file: file, line: line)
     }
 
     /// Skips a test on a Mac without VoiceOver's braille tables, where contracted British braille is.
@@ -207,12 +208,9 @@ final class BrailleExportSignsTests: XCTestCase {
         try assertWrites([("Ch. 5", ",*4 #E"), ("Ch 5", ",CH #E"), ("A child. A child", ",A *4 ,A *")], contracted)
         // A single ⠡ after a dash means "child" (EBAE XI §36). Keep
         // both letters when the print actually has "ch" there.
-        let cells = try written(["X-Ray--ch", "X-Ray--child", "X-Ray--Ch. 5"], contracted)
-        XCTAssertEqual(cells, [";,X-,RAY--CH", ";,X-,RAY--*", ";,X-,RAY--,*4 #E"])
-        XCTAssertEqual(
-            try BrailleTranslator.translate(cells.map(brailleCells), table: contracted, direction: .brailleToPrint, workingIn: work),
-            ["X-Ray -- ch", "X-Ray -- child", "X-Ray -- Ch. 5"]
-        )
+        try assertWrites([
+            ("X-Ray--ch", ";,X-,RAY--CH"), ("X-Ray--child", ";,X-,RAY--*"), ("X-Ray--Ch. 5", ";,X-,RAY--,*4 #E"),
+        ], contracted, readsAs: ["X-Ray -- ch", "X-Ray -- child", "X-Ray -- Ch. 5"])
     }
 
     // MARK: - Sections, Paragraphs, and Arithmetic
@@ -887,14 +885,20 @@ final class BrailleExportSignsTests: XCTestCase {
     /// Each letter of a range needs its own sign (EBAE II §12a(4)).
     /// Without them "A–Z." has the very cells of "A—As."
     func testLettersJoinedByADashKeepTheirSignsBeforeAStop() throws {
-        let prints = ["A–Z.", "A—Z.", "A--Z.", "a--z.", "A—As.", "I—I", "A-Z."]
         XCTAssertEqual(try written(["A–Z.", "a--z."], uncontracted), [";,A--;,Z4", ";A--;Z4"])
-        let cells = try written(prints, contracted)
-        XCTAssertEqual(cells, [";,A--;,Z4", ";,A--;,Z4", ";,A--;,Z4", ";A--;Z4", ",A--,Z4", ",I--,I", ";,A-,Z4"])
-        XCTAssertEqual(
-            try BrailleTranslator.translate(cells.map(brailleCells), table: contracted, direction: .brailleToPrint, workingIn: work),
-            ["A -- Z.", "A -- Z.", "A -- Z.", "a -- z.", "A -- As.", "I -- I", "A-Z."]
-        )
+        try assertWrites([
+            ("A–Z.", ";,A--;,Z4"), ("A—Z.", ";,A--;,Z4"), ("A--Z.", ";,A--;,Z4"), ("a--z.", ";A--;Z4"),
+            ("A—As.", ",A--,Z4"), ("I—I", ",I--,I"), ("A-Z.", ";,A-,Z4"),
+        ], contracted, readsAs: ["A -- Z.", "A -- Z.", "A -- Z.", "a -- z.", "A -- As.", "I -- I", "A-Z."])
+    }
+
+    /// The British letter sign (5.6.2) distinguishes a lowercase i
+    /// or o from the words I and O on either side of a dash.
+    func testSmallLettersBesideABritishDashStaySmall() throws {
+        try skipWithoutBritishTables()
+        try assertWrites([
+            ("i—o", ";I--;O"), ("USA——i", ",,USA----;I"), ("a—o.", "A--;O4"), ("USA—I", ",,USA--,I"), ("USA—O", ",,USA--,O"),
+        ], british, readsAs: ["i -- o", "USA --  -- i", "a -- o.", "USA -- I", "USA -- O"])
     }
 
     /// Two dashes need four cells (EBAE I §6). Contracted American

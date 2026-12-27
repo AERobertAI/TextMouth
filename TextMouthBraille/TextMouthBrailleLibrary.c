@@ -6216,6 +6216,11 @@ letter_sign(int rules, const widechar *print, int count, const translation *t, p
 	   braille's addresses are in computer braille. */
 	if (is_print_digit(after) || (rules == RULES_BRITISH && is_in_address(print, word.i, count))) return 0;
 	if (rules == RULES_BRITISH && is_dotted_letter(print, count, word)) return -1;
+	/* A lower-case i or o beside a dash is a letter, distinguished
+	   from the words "I" and "O" in British braille (5.6.2). */
+	if (rules == RULES_BRITISH && (letter == 'i' || letter == 'o') &&
+			((is_print_dash(before) && !is_compound_hyphen(print, word.i - 1, count)) ||
+			 (is_print_dash(after) && !is_compound_hyphen(print, word.next, count)))) return 1;
 	if ((after == '/' && word.next + 1 < count && is_print_letter(print[word.next + 1])) || (before == '/' && word.i > 1 && is_print_letter(print[word.i - 2])))
 		return rules == RULES_BRITISH ? 1 : -1;
 	if (rules == RULES_AMERICAN && is_last_letter(print, count, word)) return 1;
