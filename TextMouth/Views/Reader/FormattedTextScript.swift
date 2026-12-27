@@ -433,16 +433,20 @@ enum FormattedTextScript {
         return /^[\[(]?[\d*\u2020\u2021\u00A7]+[\])]?$/.test(text) && (!!link.closest('sup') || !!link.querySelector('sup'));
       }
 
-      // The last entry of the rising list `starts` that is at or before
-      // `offset`, by halving; 0 for an offset before them all.
-      function lastAtOrBefore(starts, offset) {
-        let low = 0;
-        let high = starts.length;
+      // The first index where a test turns true in a sorted list, or
+      // the count if it stays false. A second search can resume at low.
+      function firstWhere(count, test, low = 0) {
+        let high = count;
         while (low < high) {
           const middle = (low + high) >> 1;
-          if (starts[middle] <= offset) { low = middle + 1; } else { high = middle; }
+          if (test(middle)) { high = middle; } else { low = middle + 1; }
         }
-        return Math.max(low - 1, 0);
+        return low;
+      }
+
+      // The last entry of `starts` at or before `offset`, or 0 before them all.
+      function lastAtOrBefore(starts, offset) {
+        return Math.max(firstWhere(starts.length, i => starts[i] > offset) - 1, 0);
       }
 
       function prepare(options) {
@@ -818,19 +822,8 @@ enum FormattedTextScript {
         const words = aligned.words;
         const count = words.length / 4;
         if (!(to > from) || count === 0) { return null; }
-        let low = 0;
-        let high = count;
-        while (low < high) {
-          const middle = (low + high) >> 1;
-          if (words[4 * middle] + words[4 * middle + 1] > from) { high = middle; } else { low = middle + 1; }
-        }
-        const first = low;
-        high = count;
-        while (low < high) {
-          const middle = (low + high) >> 1;
-          if (words[4 * middle] < to) { low = middle + 1; } else { high = middle; }
-        }
-        const last = low - 1;
+        const first = firstWhere(count, i => words[4 * i] + words[4 * i + 1] > from);
+        const last = firstWhere(count, i => words[4 * i] >= to, first) - 1;
         if (first >= count || last < first) { return null; }
         // An offset inside a word is the same offset in the page's word
         // when the two are as long; otherwise the word's start or end.
@@ -892,13 +885,7 @@ enum FormattedTextScript {
       // The last block that starts at or before a chapter offset, by
       // halving; the first block for an offset before them all.
       function blockAt(offset) {
-        let low = 0;
-        let high = blocks.length;
-        while (low < high) {
-          const middle = (low + high) >> 1;
-          if (blocks[middle].start <= offset) { low = middle + 1; } else { high = middle; }
-        }
-        return Math.max(low - 1, 0);
+        return Math.max(firstWhere(blocks.length, i => blocks[i].start > offset) - 1, 0);
       }
 
       // The node and the offset in it of a chapter offset. An offset in the

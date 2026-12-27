@@ -225,6 +225,25 @@ final class FormattedBookSourceTests: XCTestCase {
         XCTAssertEqual(hidden, [false, false, true, true])
     }
 
+    /// The word at a sentence's end may run through two nodes. The blank
+    /// between paragraphs paints neither word and the next mark moves on.
+    @MainActor
+    func testTheHighlightStopsAtWordAndParagraphBoundaries() async throws {
+        let page = FormattedTextPage(rules: nil)
+        defer { page.takeDown() }
+        try await load("<html><body><p>First <i>wo</i>rd</p><p>Next part</p></body></html>",
+                       reading: "First word\n\nNext part", in: page)
+        let ranges = await page.script("""
+            function marked(start, end, word, limit) {
+              textmouth.show(start, end, word, limit, false, true);
+              const state = textmouth.state(false);
+              return [String(state.current), ...state.sentence, ...state.word];
+            }
+            return [marked(0, 10, 6, 10), marked(10, 12, 10, 12), marked(12, 21, 12, 16)];
+            """) as? [[String]]
+        XCTAssertEqual(ranges, [["0", "First word", "word"], ["0"], ["1", "Next part", "Next"]])
+    }
+
     /// The book may use TextMouth's former waiting-style ID. Its style
     /// must go with the other styles and the page must come back into view.
     @MainActor
