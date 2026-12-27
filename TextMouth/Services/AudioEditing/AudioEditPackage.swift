@@ -366,13 +366,18 @@ extension AudioEditHistoryStore {
     /// The editor needs the very same step for a place arriving late as
     /// the reader will find on disk once the save finishes.
     private static func change(of save: AudioEditUnfinishedSave, bookFile: String, bookHash: String) -> AudioEditPlaces.Change? {
-        guard let move = save.move, let old = move.bookHash, !old.isEmpty, !bookHash.isEmpty else { return nil }
+        guard let move = save.move, !bookHash.isEmpty else { return nil }
         let from: AudioEditPlaces.File, to: AudioEditPlaces.File
         if let track = AudioEditPlaces.Track.changed(from: save.before.path, to: save.after.path, in: bookFile) {
+            // Even a stopped 0.6.14 save can identify both tracks. Only
+            // a single file needs the old book checksum added later.
+            guard let rendered = save.after.checksum, !rendered.isEmpty,
+                  save.before.renderedAt == nil || save.before.checksum?.isEmpty == false else { return nil }
             from = .init(book: bookHash, track: track.before,
                          render: save.before.renderedAt == nil ? nil : save.before.checksum)
-            to = .init(book: bookHash, track: track.after, render: save.after.checksum)
+            to = .init(book: bookHash, track: track.after, render: rendered)
         } else {
+            guard let old = move.bookHash, !old.isEmpty else { return nil }
             from = .init(book: old)
             to = .init(book: bookHash)
         }

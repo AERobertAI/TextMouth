@@ -81,6 +81,8 @@ From the list to sound: previewing, saving, and exporting edited audio.
   A place is a time on the whole file in a book of one file, or on its track in a book of several, where only the saved track's places move.
   A moved position is dated one second after its reading (`ReadingPosition.dateOnceMoved`), so it wins over older copies of itself and loses to any later reading (B197).
   `AudioEditHistoryStore.finishSave` keeps routes and checksums in `audioEdits/places.json` for [sync](library-sync.md#places-in-edited-recordings) before clearing the note (B213).
+  A stopped 0.6.14 save already identifies a track before and after the edit, so finishing it keeps that route too.
+  Its note lacks the earlier book checksum needed to keep a route for a single file.
   Without a route, nothing moves, and an AUDIO_EDITS_SAVED line says why.
 - How others observe it: the book's row and record take its new file, fingerprint, length, chapters, and index, with an AUDIO_EDITS_SAVED line; the reading text kept for it is dropped, and a transcript made of the old audio no longer matches its fingerprints, so it is stale.
   AudioEditSession.export writes the edits as they stand, saved or not, to a new file in an AudioExportFormat, MP3 among them without ffmpeg, leaving the book's file alone.

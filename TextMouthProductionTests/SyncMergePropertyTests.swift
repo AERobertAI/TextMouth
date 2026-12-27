@@ -1266,6 +1266,48 @@ extension SyncMergePropertyTests {
         XCTAssertEqual(AudioEditPlaces.move(valid, along: .init(), track: nil, from: layout, to: layout), valid)
     }
 
+    /// A stopped 0.6.14 save names both tracks but lacks the old book
+    /// checksum. Keep the cut for late places in a folder. For a single
+    /// file the missing checksum would require guessing the source.
+    func testFinishingAnOlderTrackSaveKeepsItsCutForLatePlaces() throws {
+        let package = try makeSandboxDirectory("older-track-save")
+        try FileManager.default.createDirectory(at: AudioEditPackage.folder(in: package), withIntermediateDirectories: true)
+        let edit = AudioEditEntry(id: UUID(), madeAt: Date(), edit: .cut(AudioTimeRange(start: 0, end: 2)))
+        var route = AudioEditorTimeMap.Route()
+        route.make(.init(edit, before: 10, after: 8))
+        let move = try XCTUnwrap(SyncValueCoding.decode(AudioEditPlaces.Move.self, from: .object([
+            "route": SyncValueCoding.json(route), "bookmarks": .object([:])
+        ])))
+        XCTAssertNil(move.bookHash)
+        var save = AudioEditUnfinishedSave(
+            before: .init(path: "audio/un.wav", checksum: "raw"),
+            after: .init(path: "audio/un.m4a", checksum: "cut", renderedAt: Date()),
+            move: move
+        )
+        try AudioEditHistoryStore.keepRoute(of: save, in: package, bookFile: "audio", bookHash: "folder")
+        let changes = try AudioEditHistoryStore.routes(in: package)
+        let layout = BookContentIndex.build(fromChapters: [Chapter(text: String(repeating: " ", count: 80))],
+                                            format: .audio, audioFilePaths: ["un.m4a"])
+        let now = AudioEditPlaces.Edition(book: "folder", index: layout, changes: changes, renders: ["un.m4a": "cut"])
+        let late = AudioEditPlaces.Mark(file: .init(book: "folder", track: "un.wav"), at: .init(chapter: 0, offset: 70))
+        XCTAssertEqual(now.moved(late)?.at.offset, 50)
+
+        // Neither a missing render nor an unidentified earlier render
+        // can safely stand for the unedited track.
+        var damaged = save
+        damaged.after.checksum = nil
+        try AudioEditHistoryStore.keepRoute(of: damaged, in: package, bookFile: "audio", bookHash: "folder")
+        damaged = save
+        damaged.before.renderedAt = Date()
+        damaged.before.checksum = nil
+        damaged.after.checksum = "another"
+        try AudioEditHistoryStore.keepRoute(of: damaged, in: package, bookFile: "audio", bookHash: "folder")
+        save.before.path = "un.wav"
+        save.after.path = "un.m4a"
+        try AudioEditHistoryStore.keepRoute(of: save, in: package, bookFile: "un.m4a", bookHash: "single")
+        XCTAssertEqual(try AudioEditHistoryStore.routes(in: package), changes)
+    }
+
     /// A late place from a later chapter names time on the entire file.
     /// Stop at the file in hand, even where an undo leads back to it.
     func testAPlaceCrossesOnlyTheSavesBetweenTheTwoFiles() throws {
