@@ -342,7 +342,8 @@ final class RichDocumentMarkupTests: XCTestCase {
         let level = #"{\listlevel\levelnfc0\levelstartat1"#
         let head = #"{\*\listtable{\list"# + level + "}" + level + #"\levelnorestart1}\listid7}}{\*\listoverridetable{\listoverride\listid7\ls1}}"#
         let items = [(0, "One"), (1, "Alpha"), (0, "Two"), (1, "Beta")].map { #"\pard\ls1\ilvl\#($0) "# + $1 + #"\par "# }.joined()
-        try check([("rich text", rtf(items, head: head))], readAs: "1. One\n    1. Alpha\n2. Two\n    2. Beta")
+        // A list that begins with another number than 1 follows a line of text only after an empty one (CommonMark).
+        try check([("rich text", rtf(items, head: head))], readAs: "1. One\n    1. Alpha\n2. Two\n\n    2. Beta")
     }
 
     /// Two numbered lists with nothing between them stay two, each with its
@@ -523,7 +524,8 @@ final class RichDocumentMarkupTests: XCTestCase {
         ] {
             let read = try docxMarkdown(body: body, includesPages: true).replacingOccurrences(of: "<!-- page: 1 -->", with: "")
             XCTAssertEqual(compact(read).trimmingCharacters(in: .whitespacesAndNewlines), markdown)
-            XCTAssertFalse(try docxMarkdown(body: body).contains("]("), "The text of before pages has no such link")
+            // The picture's own mark has no address.
+            XCTAssertFalse(try docxMarkdown(body: body).contains("](http"), "The text of before pages has no such link")
         }
     }
 
