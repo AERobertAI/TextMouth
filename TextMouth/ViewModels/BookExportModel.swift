@@ -558,17 +558,23 @@ final class BookExportModel: ObservableObject, Identifiable {
         }
         guard let headings else { return nil }
         let book = currentBooks([offer.book]).first ?? offer.book
-        let environment = speechEnvironment
-        let settings = SpeechExportVoiceSettings.of(
-            book,
-            around: playbackLayers(book),
-            defaults: speechDefaults,
-            isInstalled: { environment.voiceInfo($0) != nil }
-        )
+        let layers = playbackLayers(book)
+        let global = SpeechExportVoiceSettings.global(in: speechDefaults)
+        let voiceInfo = speechEnvironment.voiceInfo
+        // A slow answer must not send the file to another voice. Wait off
+        // the main actor for the real answer, including for US English.
+        let (settings, voice) = await OffMainWork.run {
+            var chosen: SpeechExportVoiceInfo?
+            let settings = SpeechExportVoiceSettings.of(book, around: layers, global: global, isInstalled: { identifier in
+                chosen = voiceInfo(identifier)
+                return chosen != nil
+            })
+            return (settings, chosen ?? settings.voiceIdentifier.flatMap(voiceInfo))
+        }
         return SpeechExportOptionsState(
             headings: headings,
             skippedHeadingIDs: Set(book.skippedHeadingIDs ?? []),
-            voice: settings.voiceIdentifier.flatMap { environment.voiceInfo($0) },
+            voice: voice,
             settings: settings
         )
     }

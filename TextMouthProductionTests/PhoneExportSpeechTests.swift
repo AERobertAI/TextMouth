@@ -1,3 +1,4 @@
+import os
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
@@ -17,6 +18,43 @@ final class PhoneExportSpeechTests: XCTestCase {
 
     /// A voice that is not a Personal Voice.
     private let moira = SpeechExportVoiceInfo(identifier: "com.apple.voice.compact.en-IE.Moira", name: "Moira", isPersonalVoice: false)
+
+    /// Opening spoken audio must leave the sheet responsive even if the voice
+    /// service takes a long time. The answer that chose the voice also names it.
+    func testSpeechOptionsLookUpTheBooksVoiceOnceOffTheMainThread() async throws {
+        let folder = try makeSandboxDirectory("SpeechOptions")
+        let file = folder.appendingPathComponent("Routes.md")
+        let text = Data("# Routes\n\nBy bus.".utf8)
+        try text.write(to: file)
+        var book = Book(
+            title: "Routes", format: .markdown, filePath: file.path, md5Hash: UUID().uuidString,
+            tmbDirectoryName: "SpeechOptions-\(UUID().uuidString).tmb"
+        )
+        book.localVoiceID = moira.identifier
+        let package = book.tmbDirectory
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: package) }
+        try text.write(to: MarkdownCacheService.cacheURL(for: book))
+
+        let voice = moira
+        let calls = OSAllocatedUnfairLock(initialState: [String]())
+        var environment = SpeechExportEnvironment.live
+        environment.voiceInfo = { identifier in
+            XCTAssertFalse(Thread.isMainThread, "Export waited for \(identifier) on the main thread")
+            calls.withLock { $0.append(identifier) }
+            return voice
+        }
+        let model = BookExportModel(
+            books: [book], destination: folder, speechEnvironment: environment,
+            speechDefaults: makeSandboxedPreferences("SpeechOptions")
+        )
+        await model.load()
+        model.setChecked(true, for: .spokenAudio)
+        let ready = await eventually(timeout: 10) { model.speechOptions != nil }
+        XCTAssertTrue(ready, "Spoken audio never gave the options for \(model.choices)")
+        XCTAssertEqual(model.speechOptions?.voice, voice)
+        XCTAssertEqual(calls.withLock { $0 }, [voice.identifier])
+    }
 
     /// The options for a book with `headings` (none for a book without), spoken by `voice` at the speed and pitch given.
     private func makeState(
