@@ -63,6 +63,7 @@ final class BrailleBookPageTests: XCTestCase {
         XCTAssertEqual(paged.headings, plain.headings, "headings; \(context)", file: file, line: line)
         for markdownLine in withPages.components(separatedBy: "\n") where markdownLine.contains("<!--") {
             let isMarkerAlone = MarkdownPageMarker.decode(markdownLine) != nil
+                || MarkdownMarker.leading(of: markdownLine)?.rest.isEmpty == true
             XCTAssertTrue(isMarkerAlone || !markdownLine.hasPrefix("<!--"), "a marker begins \"\(markdownLine)\"; \(context)",
                           file: file, line: line)
         }
@@ -354,7 +355,34 @@ final class BrailleBookPageTests: XCTestCase {
                 + "\n\nIn winter the evening crossing is cancelled."
         )
         XCTAssertEqual(paged.pages.map(\.label), ["1", "2"])
+        // The line for page 4 in the middle of page 1 is not a third
+        // destination. Both the block and inline page keep their top label.
+        XCTAssertEqual(paged.pages.map(\.printLabel), ["3", "4"])
         XCTAssertEqual(paged.pages.map(\.characterOffset), [0, try offset(of: "island.", in: paged.text)])
+    }
+
+    /// A print name belongs to the preceding marker alone. Edits joining
+    /// the next words to it keep them, and a page ending a chapter takes
+    /// both names to the next chapter's first word (FR68).
+    func testPrintNamesFollowPagesWithoutChangingAnyWordsOrPlaces() throws {
+        let first = try chapter("<!-- page: p1 -->\n\nFirst.\n\n<!-- page: 1 --><!-- print page: 47 -->")
+        let second = try chapter("Next.<!-- page: 2 --><!-- print page: a47 --> More.")
+        let content = DocumentContent(title: "Log", author: "", chapters: [first, second])
+        let printPages = try XCTUnwrap(content.printPages)
+        XCTAssertEqual(first.text, "First.")
+        XCTAssertEqual(second.text, "Next. More.")
+        XCTAssertEqual(content.pages.breaks.map(\.label), ["p1", "1", "2"])
+        XCTAssertEqual(printPages.breaks.map(\.label), ["p1", "47", "a47"])
+        XCTAssertEqual(printPages.total, 47)
+        XCTAssertEqual(printPages.breaks.map(\.chapterIndex), [0, 1, 1])
+        XCTAssertEqual(printPages.breaks.map(\.characterOffset), [0, 0, 6])
+        XCTAssertEqual(printPages.breaks.map(\.characterOffset), content.pages.breaks.map(\.characterOffset))
+
+        let joined = try chapter("<!-- page: 9 --><!-- print page: 51 -->Kept.")
+        XCTAssertEqual(joined.text, "Kept.")
+        XCTAssertEqual(joined.pages.first?.printLabel, "51")
+        let plain = try chapter("<!-- page: 9 -->\n\nKept.")
+        XCTAssertNil(DocumentContent(title: "Log", author: "", chapters: [plain]).printPages)
     }
 
     // MARK: - Pages a Reader Can Name (review, October 24)

@@ -75,7 +75,8 @@ struct DOCXMarginReader {
     ///   - targets: the document's relationships, by ID.
     ///   - limit: the most bytes of parts to read: the parts are the
     ///     document's own, a few kilobytes each, unless it was made to harm.
-    /// - Throws: `ImportCancelled`; a damaged part is noted (`damage`).
+    /// - Throws: `ImportCancelled` or a checksum failure on import.
+    ///   Other damage is noted in `damage`.
     mutating func margins(
         of sections: [DOCXSection], targets: [String: String], limit: Int64 = DocumentByteLimit.current
     ) throws -> [[MarginText]] {
@@ -137,6 +138,7 @@ struct DOCXMarginReader {
         do {
             return try part(path, limit).map { try read($0, path) }
         } catch let error as DOCXParserError {
+            try error.refuseWrongChecksum()
             damage.append(error)
             return nil
         }

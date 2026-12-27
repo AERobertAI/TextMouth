@@ -660,6 +660,32 @@ final class RemovalOutcomeTests: XCTestCase {
         }
     }
 
+    /// With confirmation off, a title alone can't justify deleting the only file. A third, intact copy is enough.
+    func testATitleMatchWithAMissingPackageDoesNotCostTheOnlyFile() throws {
+        try withRemovalPreferences(confirmsFirst: false, movesToTrash: false) {
+            let copies = try identicalBooks(3, titled: "Edition")
+            let selected = try XCTUnwrap(copies.first), other = try XCTUnwrap(copies.last)
+            let library = LibraryViewModel(initializeServices: false)
+            library.library = Library(books: copies)
+            let finder = DuplicateFinderModel(library: library, sayOutcome: { _ in })
+            finder.setFilter(.md5Hash, isOn: false)
+            finder.setFilter(.title, isOn: true)
+            scan(with: finder)
+            try FileManager.default.removeItem(at: other.tmbDirectory)
+            finder.selectedForRemoval = Set(copies.dropLast().map(\.id))
+            finder.requestRemoval(preferences: library.removalPreferences)
+
+            XCTAssertEqual(finder.removalOutcome?.succeeded, false)
+            XCTAssertEqual(library.library.books, copies)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: selected.filePath))
+
+            finder.selectedForRemoval = [selected.id]
+            finder.requestRemoval(preferences: library.removalPreferences)
+            XCTAssertEqual(finder.removalOutcome?.succeeded, true)
+            XCTAssertEqual(library.library.books.map(\.id), copies.dropFirst().map(\.id))
+        }
+    }
+
     /// A sync can also put another edition in the copy that was to stay,
     /// whose row keeps its ID (B127). The copy selected is then the only one
     /// of its edition, so it stays, with a question open or with none asked.
@@ -1003,7 +1029,7 @@ final class RemovalOutcomeTests: XCTestCase {
         })
         XCTAssertEqual(DuplicateFinderWording.scanButtonTitle(finder), "Scan for Duplicates")
 
-        let heard = recordingAnnouncements {
+        let heard = try recordingAnnouncements {
             finder.pressScanButton()
             XCTAssertTrue(finder.isScanning)
             // The books of an older list, whatever is selected there, don't go by it now.
@@ -1015,6 +1041,13 @@ final class RemovalOutcomeTests: XCTestCase {
             XCTAssertTrue(finder.isScanning, "a second press at once stopped the scan")
             XCTAssertTrue(waitUntil(timeout: 10) { finder.canStopComparing }, "the comparison was never told of")
             XCTAssertEqual(DuplicateFinderWording.scanButtonTitle(finder), "Stop Comparing")
+            // VoiceOver can still stop a long scan, but cannot change its criteria.
+            try withHostedControls(DuplicateFinderView(libraryViewModel: library, finder: finder)) { controls in
+                for filter in DuplicateFilter.allCases {
+                    XCTAssertEqual(controls.first { $0.label == filter.title }?.element.isEnabled, false, filter.title)
+                }
+                XCTAssertEqual(controls.first { $0.label == "Stop Comparing" }?.element.isEnabled, true)
+            }
             finder.pressScanButton()
         }
 
@@ -1024,6 +1057,38 @@ final class RemovalOutcomeTests: XCTestCase {
         XCTAssertFalse(finder.isScanning)
         XCTAssertFalse(finder.hasScanned)
         XCTAssertTrue(finder.canScan)
+    }
+
+    /// With no criterion, Scan stays present and dimmed. Once the scan
+    /// finishes the removal button does the same until a book is checked.
+    func testDuplicateButtonsStayInReachWhileDimmed() throws {
+        let books = try identicalBooks(2, titled: "Index")
+        let first = try XCTUnwrap(books.first)
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: books)
+        let finder = DuplicateFinderModel(library: library)
+        finder.setFilter(.md5Hash, isOn: false)
+        let sheet = DuplicateFinderView(libraryViewModel: library, finder: finder)
+        let mode = RemovalPreferences(ConfigService.shared.config).deletionMode
+        let empty = RemovalWording(mode, count: 0).selectionAccessibilityLabel
+        let selected = RemovalWording(mode, count: 1).selectionAccessibilityLabel
+        withHostedView(sheet, until: { !self.clientCheckboxes(in: $0).isEmpty }) { view in
+            /// A missing button is distinct from a disabled one.
+            @MainActor
+            func enabled(_ name: String) -> Bool? {
+                accessibleControls(in: view).first { $0.role == .button && $0.label == name }?.element.isEnabled
+            }
+            XCTAssertEqual(enabled("Scan for Duplicates"), false)
+            for filter in DuplicateFilter.allCases {
+                XCTAssertEqual(clientCheckboxes(in: view).first { $0.label == filter.title }?.isEnabled, true, filter.title)
+            }
+            finder.setFilter(.title, isOn: true)
+            scan(with: finder)
+            XCTAssertTrue(waitUntil { enabled(empty) == false })
+            XCTAssertEqual(enabled("Scan for Duplicates"), true)
+            finder.selectedForRemoval = [first.id]
+            XCTAssertTrue(waitUntil { enabled(selected) == true })
+        }
     }
 
     /// VoiceOver hears each removal button say exactly what it does: the

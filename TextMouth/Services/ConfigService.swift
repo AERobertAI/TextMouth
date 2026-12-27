@@ -318,6 +318,8 @@ final class ConfigService: ObservableObject {
         /// Whether Where Am I?'s summaries say the page being read (PG04),
         /// such as "Page 112 of 300", for a book with pages.
         var saysPageInWhereAmI: Bool?
+        /// Whether a braille page takes its print name where it has one (FR68).
+        var usesPrintPageNumbers: Bool?
         /// Whether formatted text paints the word being spoken as well as
         /// its sentence (Highlight each word, FR78).
         var highlightsEachWord: Bool?
@@ -599,6 +601,7 @@ final class ConfigService: ObservableObject {
             includeSpeedWithTimes = fields.optionalFlag(.includeSpeedWithTimes)
             showsPageInReader = fields.optionalFlag(.showsPageInReader)
             saysPageInWhereAmI = fields.optionalFlag(.saysPageInWhereAmI)
+            usesPrintPageNumbers = fields.optionalFlag(.usesPrintPageNumbers)
             highlightsEachWord = fields.optionalFlag(.highlightsEachWord)
             playsFromVoiceOverPlace = fields.optionalFlag(.playsFromVoiceOverPlace)
             asksBeforeOpeningWebLinks = fields.optionalFlag(.asksBeforeOpeningWebLinks)
@@ -731,7 +734,7 @@ final class ConfigService: ObservableObject {
                     "autoPlayOnNavigate", "endOfBookBehavior", "nextBookWindow", "sleepFadeOutDuration", "sleepTimerAutoClose",
                     "playbackNavigationUnitControlMode", "showBookmarkInPlaybackControls",
                     "showSpeedInPlaybackControls", "showExportInReaderToolbar", "includeSpeedWithTimes",
-                    "showsPageInReader", "saysPageInWhereAmI", "highlightsEachWord", "playsFromVoiceOverPlace",
+                    "showsPageInReader", "saysPageInWhereAmI", "usesPrintPageNumbers", "highlightsEachWord", "playsFromVoiceOverPlace",
                     "asksBeforeOpeningWebLinks", "usesBookStyle",
                 ])
                 // Shortcuts: the record of the ones the user edited (FR12),

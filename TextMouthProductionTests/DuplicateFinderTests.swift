@@ -601,6 +601,30 @@ final class DuplicateFinderTests: XCTestCase {
         XCTAssertEqual(try reading(cut).verdict(on: cut, isHeldElsewhere: { true }), .isUnproven)
         XCTAssertTrue(try reading(cut).isCurrent(for: cut))
         XCTAssertFalse(try reading(cut).isCurrent(for: original))
+
+        // The folder can survive its only track. The manifest alone is no copy to keep.
+        XCTAssertTrue(BookFileReading.hasContent(original))
+        try FileManager.default.removeItem(at: original.bookFileURL.appendingPathComponent("01.mp3"))
+        XCTAssertFalse(BookFileReading.hasContent(original))
+    }
+
+    /// A picture can outlive the document it illustrated, and one track another named in the manifest.
+    func testAnAttachmentOrOnlySomeOfTheNamedTracksCannotStandForTheBook() throws {
+        let folder = try makeSandboxDirectory("missing-content")
+        let package = folder.appendingPathComponent("Manual.rtfd")
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        let document = Book(title: "Manual", format: .rtfd, filePath: package.path, md5Hash: "document")
+        try Data("picture".utf8).write(to: package.appendingPathComponent("Picture.png"))
+        XCTAssertFalse(BookFileReading.hasContent(document))
+        try Data(#"{\rtf1 Instructions}"#.utf8).write(to: package.appendingPathComponent("TXT.rtf"))
+        XCTAssertTrue(BookFileReading.hasContent(document))
+
+        let recording = Book(title: "Manual", format: .audio, filePath: folder.path, md5Hash: "recording")
+        try Data(#"{"order":["01.mp3","02.mp3"]}"#.utf8).write(to: folder.appendingPathComponent(AudioManifest.fileName))
+        try Data("first".utf8).write(to: folder.appendingPathComponent("01.mp3"))
+        XCTAssertFalse(BookFileReading.hasContent(recording))
+        try Data("second".utf8).write(to: folder.appendingPathComponent("02.mp3"))
+        XCTAssertTrue(BookFileReading.hasContent(recording))
     }
 
     /// The second disc of an audiobook can't be listed now. It was passed over in silence, and the audiobook was the same

@@ -100,7 +100,7 @@ extension PhoneBookSearchSource {
             totalCharacterCount: content.totalCharacterCount,
             totalWordCount: content.totalWordCount,
             wordsPerMinute: reader.speechService.wordsPerMinute,
-            pages: content.pages
+            pages: reader.bookPages
         )
     }
 }

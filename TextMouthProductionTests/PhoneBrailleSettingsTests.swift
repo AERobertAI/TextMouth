@@ -148,6 +148,10 @@ final class PhoneBrailleSettingsTests: XCTestCase {
         XCTAssertEqual(guess.title, "Guess the braille code of new books")
         XCTAssertEqual(guess.label, guess.title)
         XCTAssertEqual(guess.hint, BrailleSettingsWording.guessHint)
+        let printPages = PhoneSettingsSwitch.printPageNumbers
+        XCTAssertEqual(printPages.label, "Use print page numbers in braille books")
+        XCTAssertEqual(printPages.hint, BrailleSettingsWording.printPagesHint)
+        XCTAssertTrue(printPages.showsHintAsCaption)
         XCTAssertEqual(
             PhoneSettingsWording.brailleCaption,
             "TextMouth reads braille files you add from now on with this code. A book keeps the code it was added with."
@@ -182,5 +186,9 @@ final class PhoneBrailleSettingsTests: XCTestCase {
         XCTAssertEqual(settings.brailleFileCode, BrailleFileCode.importChoices.last?.id)
         settings.guessesBrailleTable = false
         XCTAssertFalse(BraillePreferences.guessesTable.read(from: preferences))
+        XCTAssertFalse(settings.usesPrintPageNumbers)
+        settings.usesPrintPageNumbers = true
+        let restored = SettingsViewModel(notificationCenter: NotificationCenter(), initializeServices: false, userDefaults: preferences)
+        XCTAssertTrue(restored.usesPrintPageNumbers)
     }
 }

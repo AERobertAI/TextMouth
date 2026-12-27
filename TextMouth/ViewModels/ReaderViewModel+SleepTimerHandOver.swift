@@ -297,6 +297,20 @@ extension ReaderViewModel {
             hasBeenStarted = true
             takeBackPlaysOfOtherTimers()
         }
+        pauseOtherReadersForPlayback()
+        let timer = sleepTimerService
+        if let owner = timer.ownerID, owner != readerID,
+           timer.hold(forBook: book.id, from: owner, isBookOpen: bookIsOpenCheck) {
+            // This reader hears the ask, and takes the timer there and then
+            // (`claimSleepTimerHandOver()`).
+            timer.markAsked(forBook: book.id)
+        }
+    }
+
+    /// A remote Play pauses the old book before it calls this reader's
+    /// Play. Check for a fade at that first pause, as an on-screen Play
+    /// does here at its start. A second visit finds the timer stopped.
+    func pauseOtherReadersForPlayback() {
         let timer = sleepTimerService
         // Read first: the pause of the reader that owns the timer ends its fade.
         let endsAnothersFade = timer.isFadingOut && !sleepTimerIsFadingOutHere
@@ -308,11 +322,6 @@ extension ReaderViewModel {
                 timer.stop(reason: "another book started while it faded out") // l10n: no (debug-log reason)
             }
             announceToVoiceOverAfterCurrentSpeech(SleepTimerHandOverWording.fadeEndedByTheMove)
-        } else if let owner = timer.ownerID, owner != readerID,
-                  timer.hold(forBook: book.id, from: owner, isBookOpen: bookIsOpenCheck) {
-            // This reader hears the ask, and takes the timer there and then
-            // (`claimSleepTimerHandOver()`).
-            timer.markAsked(forBook: book.id)
         }
     }
 

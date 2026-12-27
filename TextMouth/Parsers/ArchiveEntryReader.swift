@@ -319,6 +319,17 @@ package enum ArchiveEntryReader {
         return entry.isCompressed ? "its compressed data could not be decoded" : "its data could not be read" // l10n: no (a parser's damage reason)
     }
 
+    /// A document's text can still parse with changed words. Hold the
+    /// import to the ZIP's checksum, but leave an older book readable to
+    /// the same extent as when its listing ends early.
+    static func readDocumentPart(
+        _ entry: ArchiveEntry, in archive: Archive, limit: Int64? = nil, holdingToDeclaredSize: Bool = false
+    ) throws -> Data {
+        let part = try read(entry, in: archive, limit: limit, holdingToDeclaredSize: holdingToDeclaredSize)
+        if ArchiveListing.isEnforced, !entry.matches(part.checksum) { throw Archive.ArchiveError.invalidCRC32 }
+        return part.data
+    }
+
     /// Reads `entry` of `archive` wholly into memory and returns its bytes
     /// with the checksum of the bytes read, which the caller may hold to
     /// the one the archive stores (`ArchiveEntry.matches(_:)`).

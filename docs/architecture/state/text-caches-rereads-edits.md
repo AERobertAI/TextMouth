@@ -8,7 +8,8 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 
 Kept reading text (ReadingTextCache, PERF22): this Mac's copy of a large text book's reading text (each chapter's title, text, and headings as parsed), at `MachineLocalPaths.readingTextCache/<book ID>.readingtext`, for a content.md of at least 1 MiB.
 The file is a prefix ("TMRT", the layout version, the header length), a JSON header (the producer, the ReadingTextKey, the chapter entries, each with its title, UTF-8 length, headings, pages, and pictures), then the UTF-8 chapter texts.
-The layout is ReadingTextCache.formatVersion, 3 since each chapter's pictures (PictureLine), 2 with each chapter's pages (PG01); a file of an older layout is never read, and is removed as unusable.
+ReadingTextCache.formatVersion is 4 for a braille page's optional print name (FR68), after 3 for pictures (PictureLine) and 2 for pages (PG01).
+A file of an older layout is removed as unusable.
 - Who may write it: BookContentAnalysisService.loadExistingCache, only when given the cache (only ReaderViewModel.readContent passes it), after parsing a content.md its record vouches for, in the background (storeInBackground: a partial file renamed into place).
   MarkdownCacheService.writeCache, LibraryViewModel.removeDeletedBook, BookTextEditSessions, when it takes an edit, and LibraryViewModel.settleFeedFileRemovals(_:failures:), with which every removal of a feed item's file ends (FR11's branches A2 and B), remove a book's file.
   ReadingTextCache.removeExpired removes files unused for a day (by modification time, which each use refreshes), at startLibrary and after each store.
