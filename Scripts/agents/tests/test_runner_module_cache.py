@@ -38,7 +38,7 @@ class CacheTestCase(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.folder = Path(folder.name)
+        self.folder = Path(folder.name).resolve()
         self.developer = self.folder / "Xcode.app" / "Contents" / "Developer"
         self.set_modulemap_time(1794497068)
         self.derived = self.folder / "work" / "build" / "remote-DerivedData-ios"
@@ -63,7 +63,7 @@ class CacheTestCase(unittest.TestCase):
 
     def prepare(self, environment=None, run=None):
         """Runs prepare on the derived-data folder; returns what it did. What it said is in self.lines."""
-        return cache.prepare(self.derived, self.environment if environment is None else environment,
+        return cache.prepare(self.derived, self.folder / "work", self.environment if environment is None else environment,
                              run or fake_run(), say=self.lines.append)
 
     def present(self, name):
@@ -197,15 +197,49 @@ class PrepareTests(CacheTestCase):
 class EmptyingTests(CacheTestCase):
     """Emptying removes the named folders inside the derived-data folder and nothing outside it."""
 
+    def test_preparing_a_build_never_empties_or_stamps_through_a_link(self):
+        """The first stamp check happens before the retry can refuse the linked folder."""
+        self.fill_caches()
+        real = self.derived.resolve()
+        root = real.parents[1]
+        (root / "linked-build").symlink_to(real.parent)
+        (root / "direct").symlink_to(real)
+        for path in (root / "linked-build" / real.name, root / "direct"):
+            with self.subTest(path=path):
+                self.derived = path
+                self.prepare()
+                self.assertTrue((real / "ModuleCache.noindex" / "kept-or-not.pcm").exists())
+                self.assertFalse((real / cache.STAMP_NAME).exists())
+
+    def test_a_linked_stamp_cannot_overwrite_another_file(self):
+        """A restored stamp can be a link even when the folder itself is real."""
+        self.fill_caches()
+        other = self.folder / "keep.txt"
+        other.write_text("keep")
+        (self.derived / cache.STAMP_NAME).symlink_to(other)
+        self.prepare()
+        self.assertEqual(other.read_text(), "keep")
+
+    def test_a_retry_off_a_runner_never_empties_caches_through_a_linked_parent(self):
+        """The local retry must leave the other build's cache intact too."""
+        self.fill_caches()
+        root = (self.folder / "work").resolve()
+        (root / "linked-build").symlink_to(self.derived.parent)
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "false"}), mock.patch("builtins.print"):
+            self.assertIsNone(cache.reset_for_retry(root / "linked-build" / self.derived.name, root))
+        self.assertTrue(self.present("ModuleCache.noindex"))
+
     def test_a_runner_never_discards_the_checkout_or_follows_a_link_to_start_over(self):
         """A restored link at the build folder or above it must never authorize deleting its target."""
         self.fill_caches()
         root = (self.folder / "work").resolve()
         (root / "link").symlink_to(self.derived.parent)
         (root / "direct").symlink_to(self.derived)
+        (root / "loop").symlink_to("loop")
         with mock.patch.dict(os.environ, RUNNER), mock.patch.object(cache, "prepare") as prepare, \
                 mock.patch("builtins.print"):
-            for unsafe in (root, self.developer.resolve(), root / "direct", root / "link" / self.derived.name):
+            for unsafe in (root, self.developer.resolve(), root / "direct", root / "link" / self.derived.name,
+                           root / "loop", root / "build" / "..", root / "missing"):
                 with self.subTest(unsafe=unsafe):
                     self.assertIsNone(cache.reset_for_retry(unsafe, root))
                     self.assertTrue(self.present("ModuleCache.noindex"))

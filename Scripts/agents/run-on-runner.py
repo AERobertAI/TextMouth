@@ -413,7 +413,7 @@ def run_tests(request, out, limit_minutes):
         # A request sent by hand asks whether audio decodes here and what makes it (runner_audio_probe.py).
         runner_audio_probe.probe(out / "audio-probe")
     # Empties the restored module caches when they were made on another toolchain, and stamps this one.
-    runner_module_cache.prepare(derived)
+    runner_module_cache.prepare(derived, ROOT)
     output, timed_out = execute(derived, command, request["full"], request, log, limit_minutes)
     left = limit_minutes - (time.monotonic() - started) / 60
     verdict, _, failures, errors, crashed = test_results.summarize(output)

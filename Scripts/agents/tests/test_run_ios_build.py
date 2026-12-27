@@ -384,7 +384,7 @@ class RetryTests(unittest.TestCase):
             stamped = []
             (self.folder / "tried").unlink(missing_ok=True)
             with mock.patch.dict(ios.os.environ, {"GITHUB_ACTIONS": "true"}), \
-                    mock.patch.object(ios.runner_module_cache, "prepare", lambda derived: stamped.append(Path(derived))):
+                    mock.patch.object(ios.runner_module_cache, "prepare", lambda derived, root: stamped.append(Path(derived))):
                 _, files, _ = self.run_main(self.fake_build(line, "** TEST BUILD SUCCEEDED **"))
             self.assertTrue(files["ios-summary.txt"].startswith("iOS build: PASSED"), files["ios-summary.txt"])
             self.assertFalse((self.derived / "Build" / "Products" / "kept.o").exists(), "the whole folder was started over")
@@ -405,7 +405,7 @@ class RetryTests(unittest.TestCase):
         # stale module starts over as a missing one does.
         stamped = []
         with mock.patch.dict(ios.os.environ, {"GITHUB_ACTIONS": "true"}), \
-                mock.patch.object(ios.runner_module_cache, "prepare", lambda derived: stamped.append(Path(derived))):
+                mock.patch.object(ios.runner_module_cache, "prepare", lambda derived, root: stamped.append(Path(derived))):
             _, files, printed = self.run_main(self.fake_build(STALE_EXPLICIT_ERROR, "** TEST BUILD SUCCEEDED **"))
         self.assertTrue(files["ios-summary.txt"].startswith("iOS build: PASSED"), files["ios-summary.txt"])
         self.assertFalse((self.derived / "Build" / "Products" / "kept.o").exists(), "the whole folder was started over")
@@ -452,7 +452,7 @@ class RetryTests(unittest.TestCase):
         # removed scan, and the retry would fail as train 1130-1802's did. Starting over passes.
         self.give_the_folder_xcode27s_scans()
         with mock.patch.dict(ios.os.environ, {"GITHUB_ACTIONS": "true"}), \
-                mock.patch.object(ios.runner_module_cache, "prepare", lambda derived: None):
+                mock.patch.object(ios.runner_module_cache, "prepare", lambda derived, root: None):
             _, files, _ = self.run_main(self.fake_xcode27_build(STALE_EXPLICIT_ERROR))
         self.assertTrue(files["ios-summary.txt"].startswith("iOS build: PASSED"), files["ios-summary.txt"])
         self.assertEqual(files["ios-errors.txt"], "")
@@ -477,7 +477,7 @@ class RetryTests(unittest.TestCase):
         (self.derived / "Build" / "Intermediates.noindex" / "ExplicitPrecompiledModules"
          / "cmark_gfm-BATG8UYE1L470IDULDJU8OYC7.scan").unlink()
         with mock.patch.dict(ios.os.environ, {"GITHUB_ACTIONS": "true"}), \
-                mock.patch.object(ios.runner_module_cache, "prepare", lambda derived: None):
+                mock.patch.object(ios.runner_module_cache, "prepare", lambda derived, root: None):
             _, files, printed = self.run_main(self.fake_xcode27_build(SCAN_ERROR))
         self.assertTrue(files["ios-summary.txt"].startswith("iOS build: PASSED"), files["ios-summary.txt"])
         self.assertIn(f"{ios.runner_module_cache.MISSING_SCAN_MARKER}; starting from an empty derived-data folder", printed)
@@ -561,7 +561,7 @@ class RetryTests(unittest.TestCase):
 
     def test_the_stamp_is_checked_before_the_build_in_the_runs_own_derived_data_folder(self):
         seen = []
-        with mock.patch.object(ios.runner_module_cache, "prepare", lambda derived: seen.append(Path(derived))):
+        with mock.patch.object(ios.runner_module_cache, "prepare", lambda derived, root: seen.append(Path(derived))):
             self.run_main(self.fake_build("** TEST BUILD SUCCEEDED **", ""))
         self.assertEqual(seen, [self.derived.resolve()])
 # A stand-in for the device build: it makes a small app in the products folder the real build writes, named by its
@@ -752,7 +752,7 @@ class SizeTests(unittest.TestCase):
                   f"    print({ios.runner_module_cache.STALE_MARKER!r})\n"
                   "    sys.exit(65)\n") + FAKE_DEVICE_BUILD
         seen = []
-        with mock.patch.object(ios.runner_module_cache, "prepare", lambda derived: seen.append(Path(derived).name)):
+        with mock.patch.object(ios.runner_module_cache, "prepare", lambda derived, root: seen.append(Path(derived).name)):
             summary, _, _ = self.run_main('{"ios_size": true}', script)
         self.assertEqual(seen[-1], "device", "the stamp is checked in the device build's own folder, before it")
         expected = f"Size: iPhone app ({ios.load_app_size().size_settings.resolved()} build): 0.0 MB (5,504 bytes)"
@@ -786,9 +786,28 @@ class SizeTests(unittest.TestCase):
         for on_runner, expected in (("true", "saw the leftover: False"), ("false", "saw the leftover: True")):
             # The stamp check is stood in for: it would ask this machine's toolchain, which the test does not need.
             with mock.patch.dict(ios.os.environ, {"GITHUB_ACTIONS": on_runner}), \
-                    mock.patch.object(ios.runner_module_cache, "prepare", lambda derived: "kept"):
+                    mock.patch.object(ios.runner_module_cache, "prepare", lambda derived, root: "kept"):
                 _, out, _ = self.run_main('{"ios_size": true}', script)
             self.assertIn(expected, (out / "ios-size.log").read_text(), f"GITHUB_ACTIONS={on_runner}")
+
+    def test_a_size_request_never_follows_the_simulator_folders_link_to_remove_a_build(self):
+        """The combined build must keep the same unresolved path as --size-only."""
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            other = root / "other"
+            (other / "device").mkdir(parents=True)
+            kept = other / "device" / "keep.txt"
+            kept.write_text("keep")
+            (root / "linked").symlink_to(other)
+            with mock.patch.object(ios, "ROOT", root), mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}), \
+                    mock.patch.object(ios, "size_requested", return_value=True), \
+                    mock.patch.object(ios.runner_module_cache, "current_stamp", return_value={"modulemap_mtime": 1}), \
+                    mock.patch.object(ios, "build_command", return_value=[sys.executable, "-c", "pass"]), \
+                    mock.patch.object(ios, "device_build_command", return_value=[sys.executable, "-c", "pass"]), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                ios.main(["--out", "out", "--derived-data", "linked"])
+            self.assertTrue(kept.exists())
+            self.assertFalse((other / "device" / ios.runner_module_cache.STAMP_NAME).exists())
 
     def test_only_a_folder_named_device_is_ever_removed(self):
         folder = tempfile.TemporaryDirectory()

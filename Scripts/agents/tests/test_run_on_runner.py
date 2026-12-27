@@ -57,7 +57,7 @@ class RunnerTestCase(unittest.TestCase):
         # The stamp check touches a derived-data folder; on a GitHub runner (where check.yml runs these tests) it would be
         # the checkout's own, so it is replaced by one that records its call. Its own tests are in test_runner_module_cache.py.
         self.prepared = []
-        patcher = mock.patch.object(runner.runner_module_cache, "prepare", lambda derived: self.prepared.append(Path(derived)))
+        patcher = mock.patch.object(runner.runner_module_cache, "prepare", lambda derived, root: self.prepared.append(Path(derived)))
         patcher.start()
         self.addCleanup(patcher.stop)
 

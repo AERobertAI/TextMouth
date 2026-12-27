@@ -204,13 +204,26 @@ def describe(derived, modulemap_time):
     return f"module cache: ModuleCache.noindex holds {total} .pcm files, {older} older than the toolchain's module.modulemap"
 
 
-def prepare(derived, environment=None, run=subprocess.run, say=print):
+def checkout_folder(derived, root):
+    """Allow a build folder below the checkout, with no links or parent steps along the way."""
+    # The checkout itself can be under /var. The callers resolve it before adding the build path.
+    path = Path(derived)
+    try:
+        return Path(root).resolve() in path.parents and path.resolve() == path
+    except (OSError, RuntimeError):
+        return False  # An unreadable path or a loop of links cannot identify a disposable folder.
+
+
+def prepare(derived, root, environment=None, run=subprocess.run, say=print):
     """Before a build into `derived`: stamps the toolchain, and empties the module caches when the folder's stamp is
-    missing or differs (or says nothing). Returns what it did, one of "skipped" (not on a GitHub runner, nothing
+    missing or differs (or says nothing). Returns what it did, one of "skipped" (off a runner or unsafe, nothing
     touched), "kept" (the stamp matches, the caches stay) or "emptied" (the caches were emptied, which includes a
     folder that had no stamp). Each decision is printed through `say`, so that a job's log tells the story."""
     environment = os.environ if environment is None else environment
     if not on_github_runner(environment):
+        return "skipped"
+    if not checkout_folder(derived, root) or (Path(derived) / STAMP_NAME).is_symlink():
+        say(f"module cache: cannot safely prepare {derived}, keeping its contents")
         return "skipped"
     now = current_stamp(environment, run)
     before = read_stamp(derived)
@@ -230,11 +243,7 @@ def prepare(derived, environment=None, run=subprocess.run, say=print):
 def start_folder_over(derived, root):
     """Remove a runner's disposable build folder only inside its checkout, never the checkout or a linked folder."""
     path = Path(derived)
-    if not on_github_runner(os.environ) or not path.is_dir():
-        return False
-    # Resolve the checkout itself first (a temporary checkout can be under /var). A link below it is unsafe.
-    root = Path(root).resolve()
-    if root not in path.parents or path.resolve() != path:
+    if not on_github_runner(os.environ) or not checkout_folder(path, root) or not path.is_dir():
         return False
     shutil.rmtree(path)
     return True
@@ -244,14 +253,14 @@ def reset_for_retry(derived, root):
     """Return True for a fresh stamped build, False for just the caches, or None if the retry is unsafe."""
     # Xcode 27 counts the explicit modules' .scan files as done in XCBuildData. Removing just those modules
     # turned a stale header into "Failed to query serialized dependencies" on the next build (1130-1802).
-    if not on_github_runner(os.environ):
+    if not on_github_runner(os.environ) and checkout_folder(derived, root):
         empty_module_caches(derived)
         return False
     if not start_folder_over(derived, root):
         # Clearing caches here instead could follow the very link that kept us from starting over.
         print(f"module cache: cannot safely start {derived} over, keeping the first result")
         return None
-    prepare(derived)
+    prepare(derived, root)
     return True
 
 

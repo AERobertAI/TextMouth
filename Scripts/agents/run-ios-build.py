@@ -405,7 +405,7 @@ def device_size_lines(derived_data, out, limit_minutes):
     # ... not found" for a precompiled module the restored folder lacked, which the stale-module check does not name, and
     # a genuine compile error only costs the second try, whose result is the one reported. The second try starts from an
     # empty device folder (start_device_folder_over), as a cold build does, which is how the first measuring succeeded.
-    if runner_module_cache.prepare(derived_data) == "emptied":
+    if runner_module_cache.prepare(derived_data, ROOT) == "emptied":
         # The stamp was missing or another toolchain's: what is left of the folder cannot be trusted either.
         start_device_folder_over(derived_data)
     started = time.monotonic()
@@ -414,7 +414,8 @@ def device_size_lines(derived_data, out, limit_minutes):
     status, timed_out = run_build(device_build_command(derived_data), log, limit_minutes)
     log_text = log.read_text(encoding="utf-8", errors="replace")
     left = limit_minutes - (time.monotonic() - started) / 60
-    retried = status != 0 and not timed_out and left >= MINIMUM_RETRY_MINUTES
+    retried = (status != 0 and not timed_out and left >= MINIMUM_RETRY_MINUTES
+               and runner_module_cache.checkout_folder(derived_data, ROOT))
     if retried:
         start_device_folder_over(derived_data)
         runner_module_cache.empty_module_caches(derived_data)
@@ -495,7 +496,7 @@ def main(argv):
     # Keep links below the checkout visible to the retry's folder guard.
     derived = ROOT.resolve() / args.derived_data
     # Empties the restored module caches when they were made on another toolchain, and stamps this one.
-    runner_module_cache.prepare(derived)
+    runner_module_cache.prepare(derived, ROOT)
     command = build_command(derived)
     print("command:", " ".join(command), flush=True)
     started = time.monotonic()
@@ -525,7 +526,7 @@ def main(argv):
         limit = args.size_limit_minutes
         if limit is None:
             limit = size_limit(args.limit_minutes, simulator_seconds / 60)
-        lines = device_size_lines((ROOT / args.derived_data).resolve() / DEVICE_FOLDER, out, limit)
+        lines = device_size_lines(derived / DEVICE_FOLDER, out, limit)
         with open(out / "ios-summary.txt", "a", encoding="utf-8") as summary:
             summary.write("\n".join(lines) + "\n")
     print((out / "ios-summary.txt").read_text(), end="")
