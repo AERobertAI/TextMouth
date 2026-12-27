@@ -536,6 +536,56 @@ final class FictionBookReaderTests: XCTestCase {
             headings(of: try read(fictionBook(mixed))))
     }
 
+    /// An unclosed part used to take in all the later parts as extra
+    /// chapters. Check the chapter breaks as well as the heading levels.
+    func testAnUnclosedPartEndsBeforeTheNextGroupOfChapters() throws {
+        let one = section("Inward", section("Permit", "<p>Pay on entry.</p>") + section("Receipt", "<p>Sign twice.</p>"))
+        let two = section("Outward", section("Docket", "<p>Keep the slip.</p>"))
+        let three = section("Accounts", section("Totals", "<p>Balance each till.</p>"))
+        let expected = try read(fictionBook("<body>", one, two, three, "</body>"))
+        let missing = String(one.dropLast("</section>".count))
+        for next in [two, String(two.dropLast("</section>".count))] {
+            let fixed = try read(fictionBook("<body>", missing, next, three, "</body>"))
+            XCTAssertEqual(headings(of: fixed), headings(of: expected))
+            XCTAssertEqual(lines(of: fixed), lines(of: expected))
+        }
+
+        // A whole volume can lack its end, with another level of sections.
+        let volume = section("Procedures", one + two)
+        let later = section("Records", three)
+        let book = try read(fictionBook("<body>", String(volume.dropLast("</section>".count)), later, "</body>"))
+        XCTAssertEqual(headings(of: book), headings(of: try read(fictionBook("<body>", volume, later, "</body>"))))
+
+        // When the missing end is inside a volume, the last part can
+        // borrow the volume's own closing tag.
+        let inside = section("Procedures", one + String(two.dropLast("</section>".count)) + three)
+        let nested = try read(fictionBook("<body>", inside, "</body>"))
+        let whole = try read(fictionBook("<body>", section("Procedures", one + two + three), "</body>"))
+        XCTAssertEqual(headings(of: nested), headings(of: whole))
+    }
+
+    /// A real subsection after a shorter chapter is allowed. An intact
+    /// section retains its end even when a different one needs repair.
+    func testARealNestedPartKeepsItsExplicitEnd() throws {
+        let mixed = section("Forms", section("First", "<p>Receipt.</p>") + section("More", section("Next", "<p>Claim.</p>")))
+        let last = section("Appendix", "<p>Fee.</p>")
+        let fixed = try read(fictionBook("<body>", mixed, String(last.dropLast("</section>".count)), "</body>"))
+        XCTAssertEqual(headings(of: fixed), [["1: Forms", "2: First", "2: More", "3: Next"], ["1: Appendix"]])
+        XCTAssertEqual(lines(of: fixed), lines(of: try read(fictionBook("<body>", mixed, last, "</body>"))))
+    }
+
+    /// Move only the inferred end. The prefix, multi-byte words and the
+    /// following group's markup must remain byte for byte as written.
+    func testTheMissingPartEndUsesItsOriginalNamespace() throws {
+        let start = "<body xmlns:f=\"http://www.gribuser.ru/xml/fictionbook/2.0\"><f:section>"
+        let left = start + section("左", "<p>出口</p>")
+        let right = section("右", section("封筒", "<p>切手</p>")) + "</body>"
+        let broken = Data(fictionBook(left + right).utf8)
+        let mended = try XCTUnwrap(FictionBookTags.mended(broken))
+        XCTAssertEqual(mended.corrections, 1)
+        XCTAssertEqual(mended.data, Data(fictionBook(left + "</f:section>" + right).utf8))
+    }
+
     /// A wrong closing tag among what the book says of itself costs neither
     /// its title, nor its author, nor its language, which comes after what it
     /// tells of its story (FU111).

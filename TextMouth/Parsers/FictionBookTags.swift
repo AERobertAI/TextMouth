@@ -40,10 +40,22 @@ struct FictionBookTags {
         /// Its name as the file writes it, and without a prefix.
         var name: String
         var localName: String
+        /// Where its opening tag starts, should a missing end go before it.
+        var start: Int
         /// Where its opening tag ends.
         var contentStart: Int
         /// Whether it is a section that holds text itself, and so no further section where that rule is kept.
         var endsAtNextSection = false
+        /// The greatest number of section levels among completed children.
+        var childDepth = 0
+        /// After a run of chapters, the first child that holds a deeper
+        /// group may be the next part, if this part turns out to lack an end.
+        var nextPart: Int?
+        /// The last group may itself have borrowed this group's closing tag.
+        var insideLastGroup: Int?
+
+        /// Only a grouping section with a missing end uses this boundary.
+        var partEnd: Int? { endsAtNextSection ? nil : insideLastGroup ?? nextPart }
     }
 
     private var scanner: XMLTagScanner
@@ -125,7 +137,7 @@ struct FictionBookTags {
             }
         }
         if tag.kind == .opening {
-            open.append(Element(name: tag.name, localName: localName, contentStart: tag.bytes.upperBound))
+            open.append(Element(name: tag.name, localName: localName, start: tag.bytes.lowerBound, contentStart: tag.bytes.upperBound))
         }
         return true
     }
@@ -138,23 +150,45 @@ struct FictionBookTags {
             while let last = open.last, last.name != tag.name {
                 guard endInnermost(at: tag.bytes.lowerBound) else { return false }
             }
-            open.removeLast()
+            finishElement()
         } else if let isClosed = try isClosedAhead(innermost) {
             corrections.append((tag.bytes, isClosed ? "" : "</\(innermost.name)>"))
-            if !isClosed { open.removeLast() }
+            if !isClosed { finishElement() }
         } else {
             return false
         }
         return true
     }
 
-    /// Puts in the closing tag that the innermost element lacks, at `position`. False for a title, unless `titleEndsHere`:
+    /// Remember a possible break between parts on the existing stack.
+    /// A real end always wins. Only the pass already trying missing
+    /// section ends uses the depth of the groups, with no extra lookahead.
+    @discardableResult
+    private mutating func finishElement(missingEnd: Bool = false) -> Element {
+        let child = open.removeLast()
+        guard keepsSectionsApart, child.localName == "section", let parent = open.indices.last,
+              open[parent].localName == "section" else { return child }
+        let depth = child.childDepth + 1
+        if depth > open[parent].childDepth {
+            if open[parent].childDepth > 0, open[parent].nextPart == nil {
+                open[parent].nextPart = child.start
+            }
+            open[parent].childDepth = depth
+        }
+        // An end already supplied cannot count a second time. Only an
+        // identical tag could have closed the child in its parent's place.
+        let canBorrow = !missingEnd && open[parent].name == child.name
+        open[parent].insideLastGroup = canBorrow ? child.partEnd : nil
+        return child
+    }
+
+    /// Puts in the closing tag that the innermost element lacks, at `position` or the next part. False for a title, unless `titleEndsHere`:
     /// the paragraphs after it look like its own. A link ends where it began, since words the file doesn't say are its
     /// own may be taken for a note's mark and left out.
     private mutating func endInnermost(at position: Int, titleEndsHere: Bool = false) -> Bool {
-        let element = open.removeLast()
+        let element = finishElement(missingEnd: true)
         guard titleEndsHere || element.localName != "title" else { return false }
-        let end = element.localName == "a" ? element.contentStart : position
+        let end = element.localName == "a" ? element.contentStart : element.partEnd ?? position
         corrections.append((end..<end, "</\(element.name)>"))
         return true
     }
