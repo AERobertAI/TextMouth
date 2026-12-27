@@ -170,44 +170,45 @@ These are read in a BRF, a PEF, and a BARD book; an eBraille book says itself wh
 - A contents page is a list, without the row of dots between each title and its page number.
 
 ### Braille emphasis
-<!-- id: braille-emphasis; keys: typeform, italic, bold, UEB, EBAE, emphasis end sign, TextMouthBraille; src: TextMouth/Parsers/BrailleEmphasis.swift, TextMouth/Services/BrailleTranslator.swift, TextMouthBraille/TextMouthBrailleLibrary.c; status: incomplete; issues: DR10 -->
+<!-- id: braille-emphasis; keys: typeform, italic, bold, UEB, EBAE, emphasis end sign, TextMouthBraille; src: TextMouth/Parsers/BrailleEmphasis.swift, TextMouth/Services/BrailleTranslator.swift, TextMouthBraille/TextMouthBrailleLibrary.c -->
 
-- Reading Unified English Braille (UEB) keeps what its emphasis signs say, and reading English Braille, American Edition (EBAE) keeps what its signs say where they are certain.
-- In UEB, italic and bold come into the book's text as italic and bold, and both together as both.
-- In UEB, underline, script, and the typefaces a transcriber defines come in as italic, the nearest thing the text holds.
-- As in the other text formats, the marks that show emphasis are never spoken.
-- Contracted (Grade 2) UEB reads a whole-word contraction just before an emphasis end sign as the word it is: "people" comes back as "people", not "p", and "his" as "his", not a double quotation mark.
-- In EBAE, italic and bold are read where the sign is certain: words that start with l or with n to z, capitals, numbers, and most contractions.
-- In EBAE, a passage of several words ends where its last sign says.
-  In a passage of four words or more that sign is certain before the letters a to j too, so its last word has no stray period.
+- TextMouth reads emphasis in Unified English Braille (UEB) and English Braille, American Edition (EBAE).
+- UEB keeps italic, bold and bold italic.
+  Underline, script and the transcriber's own typefaces come through as italic.
+  TextMouth never speaks the emphasis signs.
+- In contracted UEB a contraction just before the end of emphasis still reads as a word, as in "people" or "his".
+- In both grades of EBAE, the italic sign before a word such as "cat", "kite" or "me" gives the word italics.
+  In a passage of four or more italic words, the single sign comes before the last word.
+  In contracted EBAE, "be", "enough", "were", "his", "in" and "was" keep their italics even when each word takes just one cell.
+  An italic "me" in "give it to me" keeps its m even when the braille joins "to" and "me".
+- Some programs use that same sign for a period at the start of a word.
+  Common file and address endings such as ".doc", ".exe" and ".com" keep their period.
+  A less familiar ending may come through as an italic word instead.
+- An equals sign on its own stays "=".
+  A micro sign before a unit follows the [rules for American braille words](#english-braille-american-edition-words).
 - Bold italic is read from the sign Braille Formats gives for the two together, italic's before bold's.
   The signs liblouis writes for it, bold's first, are not read as bold italic.
-- Emphasis changes no word of an EBAE book; the fixes in the next section do.
-- Where a sign cannot be told from print, it is left as it was:
-  - An italic word that starts with a to j still reads with a stray period, as in ".cat" for an italic "cat", unless it ends a passage of four words or more.
-  - One that starts with k reads with an equals sign, as in "=ite" for "kite".
-  - One that starts with m reads with µ, as in "µe" for "me", in uncontracted EBAE.
-    In contracted EBAE an italic word that begins with m is read as italic, so "mama" is italic "mama" (see English Braille, American Edition words, below).
-  - The emphasis on those words is lost.
-- TextMouth checks each paragraph against liblouis's own reading, and a paragraph whose words would differ in any character is read without emphasis.
-- Most of this Mac's tables are read as plain braille, since liblouis cannot read their emphasis back exactly.
-- The EBAE reading applies to a table of this Mac's that writes EBAE's signs and reads the sign alone as punctuation, as its English EBAE tables do.
-- TextMouth's braille helper tests each table for this when the table is used, so none is picked out by name.
-- Redo Text Extraction reads a book again at any time.
+- TextMouth checks the words again after it recognizes these signs.
+  If keeping the remaining emphasis would change a word, TextMouth reads the paragraph without it.
+- TextMouth checks each Mac table as you use it.
+  It reads EBAE emphasis if the table writes EBAE signs and reads the sign alone as punctuation.
+  Most other Mac tables give plain text.
+- For a book already in your library, use **Redo Text Extraction** to get the new reading of italic words.
 - Export writes a book's emphasis into braille in UEB, and in EBAE where the words read back unchanged (see [Exporting braille files](exporting-braille.md)).
 
 ### English Braille, American Edition words
 <!-- id: english-braille-american-edition-words; keys: EBAE fixes, en_US table, numbers, decimals, initials, St., before, web addresses; src: TextMouth/Services/BrailleTranslator.swift, TextMouthBraille/TextMouthBrailleLibrary.c -->
 
-- A book in contracted (Grade 2) English Braille, American Edition, read with a table that writes it, such as an English EBAE table of this Mac's, is read with fixes for what liblouis's own EBAE table misreads.
-  Uncontracted EBAE gets the fixes for numbers, marks, and brackets.
-  Contracted Unified English Braille and contracted British braille have fixes of their own (below).
-  Contracted Hungarian is read with fixes for its short words and endings, such as "kicsi", which came back as "kicsakis".
-  Every other table is read as liblouis reads it.
+- The word fixes apply to contracted EBAE (Grade 2).
+  Both grades get the fixes for numbers, marks, brackets and computer braille.
+  Contracted Hungarian has fixes for short words and endings, such as "kicsi", which came back as "kicsakis".
 - A number is read whole through its marks, as "4,500", "3.5", "10:30", "1/2", and "1960-62", where the digits after a mark read as letters, "3.5" as "3.e".
 - So are a number after letters or beside a sign of money, "B12", "MP3", and "£25", a chapter and verse, "Hebrews 6:9", and a number beside brackets or a minus sign, "47(1)" and "-5".
-- Words that EBAE writes joined are read as separate words: "of the", "and the", "of a", "with a", "for the", and "with the", where they read run together as "ofthe".
-  A name such as Thea, which is the signs for "the" and "a" with a capital, stays one word.
+- The joined words "of the", "and the", "of a", "with a", "for the" and "with the" read separately even beside a dash, as in "us—with a friend".
+  The name Thea stays one word.
+- In contracted American and British braille, a double dash between letters such as "d——d" no longer adds "com" before the second letter.
+  An opening quotation mark in "‘—I" stays distinct from "His", and the dash before "his" or "was" keeps both cells.
+  A letter sign before a dash leaves the word after it whole, as in "X-Ray—but" and "&c.—it".
 - "ing" before a hyphen or dash is read as "ing": "moving-in", where it read "mov±in".
 - Initials and abbreviations keep their periods, as in "p.b.u.h.", "e.g.", "U.S.", and "Ph.D.", where the table read each period between letters as "dd", or as 4 in uncontracted braille.
 - Brackets inside a word are read as brackets, as in "letter(s)", "u(ni)form", and "(pre-)war", where the table read "gg" or 7.
@@ -225,12 +226,13 @@ These are read in a BRF, a PEF, and a BARD book; an eBraille book says itself wh
 - Single quotation marks are read as apostrophes, where the table read the opening one as a backtick.
 - The signs for "before" and "beside" at the start of a longer word are read as "bef" and "bes", as in "befuddled" and "besieged", where the table read "beforeuddled" and "besideieged".
   "Befriend" is read right too, and "beforehand" and "beforetime" keep "before".
-- A micro sign before a unit stays µ: "5 µm", "10 µmol", and units written with it, as µg, µs, µL, and µHz.
-  An italic word of two or more letters that begins with m, and does not follow a number, is read as italic: "mama", and not "µama".
-  A micro unit with no number before it cannot be told from such a word, so it reads as italic.
+- Units such as "5 µm", "10 µmol", "µg", "µs", "µL" and "µHz" keep µ.
+  Without a number, a unit spelled like an italic word may read as that word.
 - Longer words that hold the sign of a shorter one are read whole, "aftermath" and "roundabout", and letters that only look like such a sign are letters: "armchair" and "Lloyd", where the table read "armuchair" and "Littleoyd".
 - A word between two asterisks or underscores is read as the word: "*good*", where the table read "*gd*".
-- Computer braille, in which American books write web and mail addresses and file names, is read sign by sign: "info@aph.org", where the table read "infoàphorg".
+- TextMouth reads addresses, file names and commands in computer braille sign by sign, even when they begin with capitals or emphasis.
+  For a pictured key you hear its label, such as "ENTER", and for other pictures the transcriber's letters.
+- American braille uses one sign for every accent, so "café" can read as "cafè".
 
 ### Contracted Unified English Braille words
 <!-- id: contracted-ueb-words; keys: UEB fixes, en-ueb-g2, standing alone, a.m., e.g., brackets, http; src: TextMouthBraille/TextMouthBrailleLibrary.c, TextMouth/Services/BrailleTranslator.swift -->
@@ -241,7 +243,10 @@ These are read in a BRF, a PEF, and a BARD book; an eBraille book says itself wh
 - Marks inside brackets and quotation marks after a dash are read as marks: "(What a thing!)", where the table read "thingff)".
 - A colon before a slash is a colon: "http://", where the table read "httpcc//".
 - "ed" and "for" together inside a word are read as those letters: "Bedford", where the table read a circle, "B○d".
-- Uncontracted Unified English Braille, and words written in grade 1, have the fixes for passages in capitals, raised and lowered numbers, and joined letters such as "œ" alone.
+- Both grades read passages in capitals, raised and lowered numbers and joined letters such as "œ".
+  A mark can span two letters, as in "spo͞on" and "Hwǣr".
+  When it cannot span a group in print, each letter gets the mark.
+- Only the book's key explains a transcriber's own signs, so "‰" can read as "th".
 
 ### Contracted British braille
 <!-- id: contracted-british-braille; keys: British Braille, en_GB.tbl, U.K., EBAE table, 10 30, dates, macOS update; src: TextMouth/Parsers/BritishBraille.swift, TextMouth/Services/BrailleTranslator.swift, TextMouth/Parsers/BrailleTableCatalog.swift -->
@@ -253,6 +258,8 @@ Uncontracted British braille is read the same way, with the uncontracted America
 
 - Two numbers that stand together read as a time where they can be one, "10:30", and else with a space between them, "8 9 36" for a date, since the braille leaves out what stood there.
 - Web and mail addresses and file names, for which British braille has a computer code of its own, are read sign by sign: "www.bbc.co.uk", where "+wwwddbbcddcodduk" was read.
+  TextMouth reads and writes the caret and the grave accent in these addresses too.
+- In contracted British braille a letter sign tells "m's" from "more's".
 - Raised and lowered numbers are read as such, "m²", "H₂O", and "10⁸", and so are the signs × ÷ + = and −.
 - Accented letters still read wrongly, and so do a few longer formulas, such as "KMnO₄".
 - The book keeps no liblouis version, so no macOS update stops it from being read again, and an iPhone reads it as the Mac does.

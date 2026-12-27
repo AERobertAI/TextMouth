@@ -61,6 +61,10 @@ package struct BritishBraille {
         static let consonants: Set<UInt8> = [
             0x03, 0x09, 0x19, 0x0B, 0x1B, 0x13, 0x1A, 0x05, 0x07, 0x0D, 0x1D, 0x0F, 0x1F, 0x17, 0x0E, 0x1E, 0x27, 0x3A, 0x2D, 0x35,
         ]
+        /// Letters that stand for words before 's (3.1, 8.2.3) and
+        /// need a gap. EBAE already reads p, s, t, w and x there.
+        /// Keep ⠎⠄⠎⠄ together for section numbers ("§§ 3") too.
+        static let needsGapBeforeS = consonants.union([0x11, 0x25, y]).subtracting([p, s, 0x1E, 0x3A, 0x2D])
         /// "and", "for", "of", "the", "with", and "a", which are written
         /// together, "of the" as ⠷⠮ (8.2.7).
         static let wordSigns: Set<UInt8> = [0x2F, 0x3F, 0x37, 0x2E, 0x3E, 0x01]
@@ -96,6 +100,9 @@ package struct BritishBraille {
     /// in Britain (5.2.1), and what is written of it so far.
     private let cells: [UInt8]
     private let hasCapitals: Bool
+    /// Only a six-dot record lets the EBAE pass remove a temporary
+    /// gap. It must preserve dots 7 and 8 in the book's own cells.
+    private let canUseGap: Bool
     private var written: [UInt8] = []
 
     private var isInCapitals = false
@@ -116,6 +123,7 @@ package struct BritishBraille {
 
     private init(_ cells: [UInt8]) {
         self.cells = Self.withPointsInNumbers(cells)
+        canUseGap = cells.allSatisfy { $0 < 0x40 }
         // ⠠ is a separation sign or a part of a mark too, and after a letter
         // it begins "ation" and "ally".
         hasCapitals = cells.indices.dropLast().contains {
@@ -247,7 +255,9 @@ package struct BritishBraille {
             if italics == .word, isStroke || next == Cell.hyphen { endItalics() }
             if !isStroke, endsCapitals(at: index, in: word) { written += [Cell.capital, Cell.dot3] }
             // Beside a gap a word sign is its word, "in/out" ⠊⠝⠸⠌⠳. "s's" is a letter's, and no "so's", and ⠼ before a gap is "ble".
-            let gap = isStroke ? [Cell.gap, Cell.blank] : []
+            // Keep a plain space in an eight-dot record. Without it
+            // the contraction after the stroke comes back as "ou".
+            let gap = isStroke ? (canUseGap ? [Cell.gap, Cell.blank] : [Cell.blank]) : []
             let second = cell(index + 2) == Cell.capital ? index + 3 : index + 2
             let part = cells[word.lowerBound..<index]
             if let last = part.last, Cell.isUpper(last), !part.contains(Cell.numberSign) { written += gap }
@@ -377,9 +387,15 @@ package struct BritishBraille {
     /// after ⠠⠠ it is "com", "COMMON" ⠠⠠⠤⠍⠕⠝.
     private func endsCapitals(at index: Int, in word: Range<Int>) -> Bool {
         let next = cell(index + 1)
-        guard !isInCapitals, ![Cell.blank, Cell.hyphen, Cell.capital].contains(next) else { return false }
-        // After a letter ⠠ begins "ation" or "ally".
-        let last = cells[word.lowerBound..<index].indices.last { cells[$0] == Cell.capital && ($0 == 0 || !Cell.isUpper(cells[$0 - 1])) }
+        // A dash already ends the capitals (5.2.3). Keep its cells
+        // together, including after an apostrophe in "IT'S—but".
+        guard !isInCapitals, cell(index - 1) != Cell.hyphen, ![Cell.blank, Cell.hyphen, Cell.capital].contains(next) else { return false }
+        // After a letter ⠠ can begin "ation" or "ally", but ⠠⠄
+        // already ends capitals. A second one made "BBC's-it" read
+        // "BBC's-x" (5.2.2).
+        let last = cells[word.lowerBound..<index].indices.last {
+            cells[$0] == Cell.capital && (cell($0 + 1) == Cell.dot3 || !Cell.isUpper(cell($0 - 1)))
+        }
         return last.map { $0 > word.lowerBound && $0 + 1 < index && cells[$0 - 1] == Cell.capital } ?? false
     }
 
@@ -394,13 +410,29 @@ package struct BritishBraille {
             written += signs.map { capitals + [$0] }.joined(separator: [Cell.blank])
             return signs.endIndex
         }
-        // "you's", where EBAE has a letter's plural; that has a letter sign here too.
-        if has(Cell.y, Cell.dot3, Cell.s, at: index), !Cell.isUpper(cell(index + 3)), !cells[word.lowerBound..<index].contains(Cell.letterSign) {
-            written += capitals + [Cell.y, Cell.gap, Cell.blank]
-            return index + 1
+        // A word sign before 's is still a word (8.2.3). Give it a gap
+        // so EBAE reads "more's". The letter in "m's" has a sign (4.1.2),
+        // and an apostrophe before the letter rules out a word sign ("'e's").
+        // Leave an abbreviation after a slash ("Mr/m's") and a sign
+        // with dot 4 ("£'s") alone.
+        let previous = cells[word.lowerBound..<index].lastIndex { $0 != Cell.capital }
+        let before = previous.map { cells[$0] }
+        if canUseGap, Cell.needsGapBeforeS.contains(cells[index]), has(Cell.dot3, Cell.s, at: index + 1),
+           !Cell.isUpper(cell(index + 3)), before != Cell.letterSign, before != Cell.dot3, before != Cell.dot4, before != Cell.dots34 {
+            // Keep the s a letter before a hyphen in "more's-name".
+            written += capitals + [cells[index], Cell.gap, Cell.blank, Cell.dot3, Cell.letterSign]
+            // The blank ends the capitals in "IT'S". Repeat them for the s.
+            if isInCapitals || has(Cell.capital, Cell.capital, at: index - 2) { written.append(Cell.capital) }
+            written.append(Cell.s)
+            return index + 3
         }
         let next = has(Cell.in, Cell.to, at: index) ? index + 2 : index + 1
         written += capitals + cells[index..<next]
+        // A letter at the end of a sentence has its own sign (5.6.3).
+        // Keep the stop apart so EBAE reads "i—As." and "i—Still.".
+        // Before a name the unsigned letter can be an initial (5.6.2).
+        if canUseGap, index == cells.count - 2, cells.last == Cell.stop, Cell.isUpper(cells[index]),
+           let previous, has(Cell.hyphen, Cell.hyphen, at: previous - 1) { written.append(Cell.gap) }
         // "to", "into", and "by" join the next word, which has its own signs (8.4.5).
         if [Cell.to, Cell.closingQuote].contains(cells[next - 1]), cell(next) != Cell.blank, !Cell.isLower(cell(next)) { startLetters() }
         return next
@@ -413,8 +445,9 @@ package struct BritishBraille {
     private static let computerCharacters = Array(#" a,b'k;l"cif/msp e:h*o+r(djg)ntq 1?2-u<v%396_x@& 5.8>z=[$4w7!y]0"#.utf8)
     /// Those of braille ASCII, whose cells EBAE's computer braille has.
     private static let asciiCharacters = Array(#" a1b'k2l@cif/msp"e3h9o6r^djg>ntq,*5<-u8v.%[$+x!&;:4\0z7(_?w]#y)="#.utf8)
-    /// The characters of the cells after ⠐, by those they have without it (2.7).
-    private static let charactersAfterDot5 = Dictionary(uniqueKeysWithValues: zip("l[]/-".utf8, #"|{}\~"#.utf8))
+    /// The characters after ⠐ by the meanings of their cells alone (2.7).
+    /// The caret and grave accent use the cells of 4 and e (BAUK, Braille Computer Notation, 2006, table 1E).
+    private static let charactersAfterDot5 = Dictionary(uniqueKeysWithValues: zip("l[]/-4e".utf8, #"|{}\~^`"#.utf8))
 
     /// Writes the computer braille that ⠠⠬ begins at `index` and the next ⠠⠬ ends, "including over line breaks" (5.3.5), in EBAE's.
     /// ⠠ makes all letters after it capitals, up to ⠰ or a new line (5.3.4). Returns the index after it, or nil, with nothing written,
@@ -464,11 +497,12 @@ package struct BritishBraille {
         (UInt8(ascii: "a")...UInt8(ascii: "z")).contains(character)
     }
 
-    /// The cells of `character` in EBAE's computer braille: ⠸ stands before a capital, and before "{", "|", "}", "~", and "_", which
-    /// share the cells of "[", "\\", "]", "^", and "_".
+    /// In American computer braille ⠸ shifts a capital or one of the second
+    /// meanings of @, [, backslash, ], ^ and _ (CBC §2.2).
     private static func computerCells(of character: UInt8, isCapital: Bool) -> [UInt8]? {
-        let isSecond = character > UInt8(ascii: "z") || character == UInt8(ascii: "_")
-        let sign = character > UInt8(ascii: "z") ? character - 0x20 : character
+        let shifted = character > UInt8(ascii: "z") || character == UInt8(ascii: "`")
+        let isSecond = shifted || character == UInt8(ascii: "_")
+        let sign = shifted ? character - 0x20 : character
         guard let cell = asciiCharacters.firstIndex(of: sign) else { return nil }
         return isSecond || (isCapital && isLetter(character)) ? [Cell.dots456, UInt8(cell)] : [UInt8(cell)]
     }
