@@ -1008,7 +1008,7 @@ extension LibraryViewModel {
                     : "\(failure.logSummary): \(failure.localizedDescription)"
                 DiagnosticLog.event(
                     .storage,
-                    "EPUB_METADATA_WRITE_FAILED: book=\(book.id.uuidString.prefix(8)) "
+                    "EPUB_METADATA_WRITE_FAILED: book=\(book.id.logTag) "
                         + "file=\(DiagnosticLog.loggablePath(row.filePath)): \(detail)"
                 )
                 return .failed(message: isMissing

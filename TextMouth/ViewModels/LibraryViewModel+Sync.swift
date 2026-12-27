@@ -384,7 +384,7 @@ extension LibraryViewModel: SyncLibraryHost {
                 })
             } catch {
                 failed.insert(newBook.book.id)
-                DiagnosticLog.event(.storage, "SYNC_MERGE: a placeholder for book \(newBook.book.id.uuidString.prefix(8)) could not be made (\(type(of: error)))") // l10n: no (debug log, English)
+                DiagnosticLog.event(.storage, "SYNC_MERGE: a placeholder for book \(newBook.book.id.logTag) could not be made (\(type(of: error)))") // l10n: no (debug log, English)
             }
         }
         // The books another device reloads from the web on a schedule (FR69): a package each, which waits
@@ -394,7 +394,7 @@ extension LibraryViewModel: SyncLibraryHost {
                 added.append(try await OffMainWork.runThrowing { try SyncPlaceholder.makeWebPackage(for: webBook) })
             } catch {
                 failed.insert(webBook.id)
-                DiagnosticLog.event(.storage, "SYNC_MERGE: a package for web book \(webBook.id.uuidString.prefix(8)) could not be made (\(type(of: error)))") // l10n: no (debug log, English)
+                DiagnosticLog.event(.storage, "SYNC_MERGE: a package for web book \(webBook.id.logTag) could not be made (\(type(of: error)))") // l10n: no (debug log, English)
             }
         }
         guard mayGoOn() else { return [] }
@@ -447,7 +447,7 @@ extension LibraryViewModel: SyncLibraryHost {
             // item's is its Delete Download, and the feed's own state agrees.
             if !removeBooksAndDeleteReturningOutcome([book], fromSync: true).succeeded {
                 failed.insert(id)
-                DiagnosticLog.event(.storage, "SYNC_MERGE: book \(id.uuidString.prefix(8)) could not be removed") // l10n: no (debug log, English)
+                DiagnosticLog.event(.storage, "SYNC_MERGE: book \(id.logTag) could not be removed") // l10n: no (debug log, English)
             }
         }
         if !ordinaryBooks.isEmpty, !removeBooksAndDeleteReturningOutcome(ordinaryBooks, fromSync: true).succeeded {

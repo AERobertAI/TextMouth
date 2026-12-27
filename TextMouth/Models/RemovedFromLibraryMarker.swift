@@ -229,7 +229,7 @@ extension RemovedFromLibraryMarker {
     /// Records a Remove from Library Only event for `book` as a storage
     /// event, naming the book by the start of its ID.
     static func log(_ message: String, for book: Book) {
-        DiagnosticLog.event(.storage, "LIBRARY_REMOVAL: book \(book.id.uuidString.prefix(8)): \(message)")
+        DiagnosticLog.event(.storage, "LIBRARY_REMOVAL: book \(book.id.logTag): \(message)")
     }
 }
 

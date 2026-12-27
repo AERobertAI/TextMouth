@@ -509,9 +509,9 @@ enum GlobalAction: Equatable {
         case .openFiles(let items):
             return "open \(items.count) item(s) from Finder"
         case .openBookWindow(let bookID):
-            return "open book \(bookID.uuidString.prefix(8))"
+            return "open book \(bookID.logTag)"
         case .continueToNextBook(let bookID):
-            return "Continue to Next Book \(bookID.uuidString.prefix(8))"
+            return "Continue to Next Book \(bookID.logTag)"
         }
     }
 }

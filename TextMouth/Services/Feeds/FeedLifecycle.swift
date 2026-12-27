@@ -332,7 +332,7 @@ extension FeedCenter {
         } catch {
             DiagnosticLog.event(
                 .feeds,
-                "FEED_KEPT_PACKAGES_PUT_OFF: \(feedID.uuidString.prefix(8)): \(error.localizedDescription); "
+                "FEED_KEPT_PACKAGES_PUT_OFF: \(feedID.logTag): \(error.localizedDescription); "
                     + "the packages kept for removed downloads stay"
             )
             return 0

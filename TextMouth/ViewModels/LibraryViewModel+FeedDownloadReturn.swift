@@ -219,7 +219,7 @@ extension LibraryViewModel {
         guard let hold = try? StorageBoundary.shared.holdWork(for: .movingBooksBetweenFolders) else {
             DiagnosticLog.event(
                 .storage,
-                "FEED_DOWNLOADS_RETURN: \(feedID.uuidString.prefix(8)): put off, since another operation holds the storage "
+                "FEED_DOWNLOADS_RETURN: \(feedID.logTag): put off, since another operation holds the storage "
                     + "work; the next launch returns them"
             )
             return FeedDownloadReturn()
@@ -263,7 +263,7 @@ extension LibraryViewModel {
             // feed's folder keeps all it holds until library.json does.
             DiagnosticLog.event(
                 .storage,
-                "FEED_DOWNLOADS_RETURN: \(feedID.uuidString.prefix(8)): library.json could not be written, so the "
+                "FEED_DOWNLOADS_RETURN: \(feedID.logTag): library.json could not be written, so the "
                     + "feed's folder keeps what it holds for the next launch"
             )
             return outcome
@@ -273,7 +273,7 @@ extension LibraryViewModel {
         outcome.removedFeedFolder = outcome.stayed.isEmpty && removeFeedFolder(of: feedID, root: root, remove: remove)
         DiagnosticLog.event(
             .storage,
-            "FEED_DOWNLOADS_RETURNED: \(feedID.uuidString.prefix(8)): "
+            "FEED_DOWNLOADS_RETURNED: \(feedID.logTag): "
                 + "\(CountWording.phrase(outcome.returned.count, singular: "download", plural: "downloads")) of a feed " // l10n: no (debug log text, which stays English)
                 + "whose record is gone became books \(folderPath.isEmpty ? "at the library's top level" : "in its folder"); "
                 + "deleted \(CountWording.phrase(outcome.deletedKeptPackages, singular: "package", plural: "packages")) " // l10n: no (debug log text, which stays English)
@@ -397,7 +397,7 @@ struct FeedRecordAbsence: Equatable, Sendable {
             let wrote = FileManager.default.createFile(atPath: folder.appendingPathComponent(noteName).path, contents: Data())
             DiagnosticLog.event(
                 .storage,
-                "FEED_RECORD_ABSENT: \(feedID.uuidString.prefix(8)): its folder is here and its record is not; in a cloud "
+                "FEED_RECORD_ABSENT: \(feedID.logTag): its folder is here and its record is not; in a cloud "
                     + "library its downloads stay until a later launch finds the record gone too"
                     + (wrote ? "" : ", though the note saying so could not be written, so a later launch looks again")
             )
@@ -416,7 +416,7 @@ struct FeedRecordAbsence: Equatable, Sendable {
         }
         DiagnosticLog.event(
             .storage,
-            "FEED_RECORD_BACK: \(feedID.uuidString.prefix(8)): its record is here again, so the note of its absence is gone"
+            "FEED_RECORD_BACK: \(feedID.logTag): its record is here again, so the note of its absence is gone"
         )
     }
 
