@@ -10,7 +10,7 @@ struct PhoneLibrarySection: Identifiable, Equatable, Sendable {
     /// The letter iOS 26's section index shows for touch, or nil.
     let indexLabel: String?
     /// The section's rows, in the list's order.
-    let rows: [PhoneRowValue]
+    var rows: [PhoneRowValue]
 }
 
 /// How the iPhone's Library divides its books into letter sections (the

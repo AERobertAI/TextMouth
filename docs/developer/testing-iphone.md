@@ -118,20 +118,34 @@ Tests that act as a person does find what tests of the parts miss.
   A test run has the shape `xcodebuild test -project TextMouth.xcodeproj -scheme TextMouthiOS -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath build/DerivedData-ios.noindex`, and `-only-testing:TextMouthiOSTests` or `-only-testing:TextMouthiOSUITests` runs one bundle.
 
 ### Launches, animations, and waits
-<!-- id: ios-ui-tests-launches; keys: appToRead, handBack, showsAnimations, withoutAnimations, appears(within:), disappears(within:), TL93, faster tests; src: TextMouthiOSUITests/TextMouthUITestCase.swift, TextMouth/Phone/PhoneLaunchRequest.swift -->
+<!-- id: ios-ui-tests-launches; keys: appToRead, handBack, showsAnimations, withoutAnimations, openBookActions, settingsAt, TL93, faster tests; src: TextMouthiOSUITests/TextMouthUITestCase.swift, TextMouth/Phone/PhoneLaunchRequest.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouthProductionTests/PhoneLaunchRequestTests.swift, TextMouthiOSUITests/SpanishUITests.swift, TextMouthiOSUITests/SyncSettingsUITests.swift -->
 
 These keep the interface tests short (TL93).
 
 - **One launch for several tests.**
-  A launch takes 11 to 16 seconds on GitHub's simulator, so a test that changes nothing the app keeps may take the app over from the test before it.
-  It begins with `appToRead(on:)`, closes what it opened, and ends with `handBack(_:on:)`.
-  Only a test of the same class that needs the same first screen gets that app.
-  After a test that failed, or one with a launch of its own, the next test launches again.
+  The 164 launches in one whole suite on GitHub took 10.4 seconds each on average.
+  A test that changes nothing the app keeps and needs no fresh start can begin with `appToRead(on: .reader)` or `appToRead(on: .emptyLibrary)`.
+  It closes what it opened and calls `handBack(_:on:)`, which checks that a control on the first screen can be pressed again.
+  Only the same class can take the app back on the same screen.
+  The Spanish tests recognize the reader by Acciones del libro.
+  A failure or a fresh launch clears the handoff.
+- **Start Settings near the row under test.**
+  For example, `appToRead(on: .emptyLibrary, settingsAt: .sync)` opens the empty library and asks Settings to start near Set Up Sync when the test opens it.
+  The tests sharing that launch must ask for the same section because the running app keeps its launch environment.
+  A debug build reads the `PhoneSettingsSection` case name in `TEXTMOUTH_UI_SETTINGS_SECTION` only when `PhoneLaunchRequest.runsInSandbox` is true.
+  The form scrolls once on entry, so going back from a screen leaves the list in place.
+  Keep the search for the row and the swipes in case the form has yet to lay it out.
+  Tests that read all of Settings in order or at the largest text size start at the top.
 - **No animations where a test looks only at settled screens.**
   Its class overrides `showsAnimations` with false, or the test launches with `environment: Self.withoutAnimations`.
   In such a class a test that needs them launches with `environment: Self.withAnimations`.
-  XCUITest waits for every animation to end, and in 57% of the launches whose first touch opened Book Actions it waited its whole minute before the next touch.
-  Tests of a change of screens, of Escape and Discard, of the keyboard's focus, of a scroll, and of VoiceOver keep the animations.
+  Keep animations when testing one screen replacing another, Escape, Discard, keyboard focus, scrolling or VoiceOver.
+- **Open Book Actions with `openBookActions`.**
+  In five suites XCUITest waited a minute for an open menu to settle 36 times in 309 first taps and never in 131 later taps.
+  With animations the helper gives the first tap to the reader's title, which has no action.
+  The status bar above it would scroll the list to the top.
+  VoiceOver tests keep their own sequence of touches.
+  The long press on a text rule could cost two minutes even after earlier taps, so the test of the menu and the resulting counts runs without animations.
 - **Waits that look first.**
   XCUITest's own waits sleep a second before they look.
   Where a test touches something next or waits again, it asks with `appears(within:)` and `disappears(within:)`, which look at once.

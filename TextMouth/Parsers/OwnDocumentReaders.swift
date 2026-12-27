@@ -18,8 +18,9 @@ import Foundation
 ///   them, which `TextutilDocumentReader.metadata(in:)` reads as it reads
 ///   textutil's;
 /// - holds in its body the headings as `h1` to `h6`, the paragraphs as `p`,
-///   emphasis as `em` and `strong`, lists as `ul`, `ol`, and `li`, and
-///   tables as `table`, `tr`, and `td`, all text escaped;
+///   emphasis as `em` and `strong`, links as `a`, lists as `ul`, `ol` (whose
+///   `start` is its first number), and `li`, tables as `table`, `tr`, and `td`,
+///   and a line between two parts of the text as `hr`, all text escaped;
 /// - marks, when `includesPages` is true, each page as
 ///   `TextutilPageBreaks.insertPageBreaks(fromPlainText:into:)` marks
 ///   textutil's, so a format's pages stay the same when its reader changes:

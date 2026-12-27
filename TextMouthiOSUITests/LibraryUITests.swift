@@ -19,6 +19,10 @@ extension TextMouthUITestCase {
 /// empty, with a book, and with an index that can't be read (B98). Nothing is
 /// pressed but a book's row, Back, and the index recovery's choices.
 final class LibraryUITests: TextMouthUITestCase {
+    /// The row and audit checks read settled screens. Keep motion for cancelling a conversion and for
+    /// the book opening as the recovery sheet closes.
+    override class var showsAnimations: Bool { false }
+
 
     /// The empty Library says what it is and what to do, and its bar at the
     /// bottom comes after it: Settings, then Sort, then Add to Library, the
@@ -102,7 +106,9 @@ final class LibraryUITests: TextMouthUITestCase {
     /// While a book's audio is converted, the Library says so at its top (B146), in a card of three elements: a heading,
     /// how far the book has come, one element with its progress bar, and Cancel, which the card goes with (FR118).
     func testABookBeingConvertedShowsHowFarItHasCome() throws {
-        let app = try launch(sendingBookAt: nil, environment: ["TEXTMOUTH_UI_CONVERSION": "Harbor Dramas"])
+        var environment = Self.withAnimations
+        environment["TEXTMOUTH_UI_CONVERSION"] = "Harbor Dramas"
+        let app = try launch(sendingBookAt: nil, environment: environment)
         XCTAssertTrue(app.staticTexts["Converting Audio"].appears(within: Self.patience), "No card:\n\(app.debugDescription)")
         let elements = try elementsInOrder(of: app)
         assertOrder(["Library", "Converting Audio", "Progress", "Cancel Audio Conversion", "Settings"], in: elements)
@@ -138,7 +144,8 @@ final class LibraryUITests: TextMouthUITestCase {
     /// and over it the Library keeps the notice, whose button brings the sheet back. Rebuild Library Index asks, says
     /// what it did, and leaves the Library without the notice and with the book.
     func testAnIndexThatCannotBeReadIsRecovered() throws {
-        let app = try launch(sendingBookAt: Self.bookPath(), environment: Self.damagedIndex)
+        let environment = Self.damagedIndex.merging(Self.withAnimations) { _, new in new }
+        let app = try launch(sendingBookAt: Self.bookPath(), environment: environment)
         let title = app.staticTexts[Self.recoveryTitle]
         XCTAssertTrue(title.waitForExistence(timeout: Self.patience), "No recovery sheet:\n\(app.debugDescription)")
         assertOrder([

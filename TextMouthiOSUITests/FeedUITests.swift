@@ -25,7 +25,7 @@ final class FeedUITests: TextMouthUITestCase {
     /// The Add Feed sheet reads its heading, Cancel, the address field with its help line, Subscribe, the row for the
     /// feed's folder, then the search, and passes the audit; Cancel closes it with nothing subscribed.
     func testTheAddFeedSheetHasItsOrder() throws {
-        let app = try launchWithTheStandInFeed()
+        let app = try launchWithTheStandInFeed(environment: Self.withoutAnimations)
         openAddFeed(in: app)
 
         let elements = try elementsOfSheet(titled: "Add Feed", in: app)

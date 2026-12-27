@@ -264,6 +264,43 @@ final class BrailleExportSignsTests: XCTestCase {
         XCTAssertEqual(try BrailleTranslator.translate(braille, table: welsh, direction: .brailleToPrint, workingIn: work), print)
     }
 
+    /// The two cells for "csakis" also spell "csi" in a longer word. The same happens with
+    /// other pairs of one-cell words in the Hungarian shorthand rules (B317). Read the actual
+    /// export, including the real short forms and the article which joins the word after it.
+    func testHungarianShortFormsInsideWordsReadAsLetters() throws {
+        let table = try tableOfThisDevice("hu-hu-g2.ctb")
+        let words = [
+            "kicsi", "kocsiban", "csiga", "kacsint", "bácsi", "csicsi", "KICSI", "a kocsi is kicsi",
+            "csík", "csúcs", "nincs", "kincs", "kíváncsi", "mondta", "rend", "adhat", "NINCS",
+            "csak", "is", "csakis", "csakis.", "(csakis)", "CSAKIS", "csakilyen", "csakígy", "csakúgy",
+            "nemcsak", "nemde", "dehogy", "dehogyis", "dehogynem", "csakis a kicsi",
+            // A final l is one cell, a written -BAN several. Keep the real suffixes too.
+            "hal", "száll", "kicsinél", "csinál", "jól jön a hal", "JÓL", "DŐL", "FUTBALL", "KICSINÉL",
+            "lesz", "házban", "házból", "házról", "háztól", "hal-ban", "szó-BAN", "USA-BAN",
+            // The same cells can end words with different vowels. The stem decides when it can.
+            "kicsiben", "kicsivel", "kicsihez", "kicsiből", "kicsitől", "kicsiről", "KICSIBEN", "KICSIRŐL",
+            "kocsival", "kocsihoz", "kocsiból", "kocsitól", "kocsiról", "KOCSIBAN", "kicsivel rendben",
+            "kerthez", "könyvhöz", "könyvben", "könyvből", "tükörből", "fülben", "csőben", "életben",
+            "rendben!", "kicsihez,", "a könyvről olvas", "jól a kicsiben", "kicsiben és kocsiban",
+            // Some stems with front vowels really do take a back ending.
+            "hídban", "sírban", "férfiban", "derékban",
+        ]
+        let cells = try BrailleTranslator.translate(words, table: table, direction: .printToBraille, workingIn: work)
+        XCTAssertEqual(cells.first, "⠅⠊⠩⠊")
+        XCTAssertEqual(zip(words, cells).first { $0.0 == "csakis" }?.1, "⠩⠊")
+        XCTAssertEqual(try BrailleTranslator.translate(cells, table: table, direction: .brailleToPrint, workingIn: work), words)
+    }
+
+    /// A literal spelling takes precedence even if the ending would sound
+    /// different in the short form. Get its cells from uncontracted Hungarian.
+    func testHungarianKeepsEndingsWrittenOutInFull() throws {
+        let plain = try tableOfThisDevice("hu-hu-g1.ctb")
+        let short = try tableOfThisDevice("hu-hu-g2.ctb")
+        let words = ["kicsiban", "kicsival", "kicsihoz", "kicsiból", "kicsiról", "kicsitól"]
+        let cells = try BrailleTranslator.translate(words, table: plain, direction: .printToBraille, workingIn: work)
+        XCTAssertEqual(try BrailleTranslator.translate(cells, table: short, direction: .brailleToPrint, workingIn: work), words)
+    }
+
     // MARK: - Eight Dots
 
     /// Asserts that `table` writes each sample's print as its cells.
@@ -274,20 +311,204 @@ final class BrailleExportSignsTests: XCTestCase {
         XCTAssertEqual(cells, samples.map(\.cells), table, file: file, line: line)
     }
 
-    /// The marks of print, wherever they stand, are written in six dots with every table of the app's own pack but five, for
-    /// which no six-dot cell is known: one such cell fails the export of a whole book.
-    func testOnlyFiveTablesWriteAMarkInEightDots() throws {
+    /// One eight-dot cell fails the export of a whole book. Check the entire
+    /// pack, plus the Mac's own copies of the five tables from B317.
+    func testEveryTableWritesTheMarksOfPrintInSixDots() throws {
         let marks = "!\"#$%&'()*+,-./:;<=>?@[]^_`{|}~\u{A1}\u{A7}\u{AB}\u{B0}\u{B7}\u{B9}\u{BB}\u{BF}\u{D7}"
             + "\u{2010}\u{2011}\u{2013}\u{2014}\u{2018}\u{2019}\u{201A}\u{201C}\u{201D}\u{201E}\u{2020}\u{2022}\u{2026}\u{2032}"
             + "\u{2039}\u{203A}\u{20AC}\u{2610}\u{1F642}"
         let prints = marks.flatMap { mark in ["\(mark)", "a\(mark)b", "a \(mark) b", "1\(mark)", "\(mark)1", "(\(mark))", "a\(mark)\u{2013}b"] }
-        let tables = BrailleTableCatalog.bundledAll.map(\.id)
-        let found = try tables.filter { table in
-            try BrailleTranslator.translate(prints, table: table, direction: .printToBraille, workingIn: work)
-                .contains { BrailleCells.firstEightDotCell(in: $0) != nil }
+        var tables = BrailleTableCatalog.bundledAll.map(\.id)
+        #if os(macOS)
+        let names = ["fa-ir-g1.utb", "gez.tbl", "zh-hk.ctb", "zh-tw.ctb", "zh_CHN.tbl", "zh_HK.tbl", "zh_TW.tbl"]
+        tables += names.map { "mac:" + $0 }.filter { BrailleTableCatalog.table(withID: $0) != nil }
+        #endif
+        for table in tables {
+            let cells = try BrailleTranslator.translate(prints, table: table, direction: .printToBraille, workingIn: work)
+            XCTAssertEqual(cells.count, prints.count, table)
+            if let (text, row) = zip(prints, cells).first(where: { BrailleCells.firstEightDotCell(in: $0.1) != nil }) {
+                XCTFail("\(table) wrote eight dots for \(text) in \(row)")
+            }
         }
-        let known = ["fa-ir-g1.utb", "gez.tbl", "zh-hk.ctb", "zh-tw.ctb", "zh_CHN.tbl"]
-        XCTAssertEqual(Set(found), Set(known).intersection(tables))
+    }
+
+    /// These tables gave @ and ^ eight dots. Keep the same code liblouis writes for
+    /// a character it lacks, including the lowered digits in Mainland Chinese (B317).
+    func testEthiopicAndChineseKeepTheWordsAroundACode() throws {
+        let at = "⠄⡳⠭⠴⠴⠲⠴⠄", caret = "⠄⡳⠭⠴⠴⠢⠑⠄"
+        let marks = ("a@b^c", "⠁" + at + "⠃" + caret + "⠉")
+        try assertCells([marks, ("መላ@ሀሁ", "⠍⠢⠇⠁" + at + "⠓⠢⠓⠥")], tableOfThisDevice("gez.tbl"))
+        try assertCells([marks, ("中文@中文", "⠌⠲⠒" + at + "⠌⠲⠒")], tableOfThisDevice("zh_CHN.tbl"))
+        try assertCells([marks, ("你@好", "⠝⠓⠠" + at + "⠓⠧⠁")], tableOfThisDevice("zh-hk.ctb"))
+        try assertCells([marks, ("你@好", "⠝⠡⠈" + at + "⠗⠩⠈")], tableOfThisDevice("zh-tw.ctb"))
+    }
+
+    /// World Braille Usage, third edition, Ethiopia, pp. 40 and 41. The table has no rule for letters such as these, and
+    /// wrote each as a code of eight cells.
+    func testEthiopicBracketsAndLettersHaveTheirSigns() throws {
+        XCTAssertEqual(
+            try written(["[መላ]", "[abc]", "ኋላ", "ጐጕ", "ኰኵ"], tableOfThisDevice("gez.tbl")),
+            [",7M5LA7'", ",7ABC7'", ":XLA", "GW5GWU", "KW5KWU"]
+        )
+    }
+
+    /// World Braille Usage, third edition, p. 171. The table has "？" and "‧", but wrote the code of "！", of "·" and of "・".
+    func testCantoneseExclamationAndSeparationMarks() throws {
+        XCTAssertEqual(
+            try written(["你好！我", "你好？我", "你·好", "你・好", "你‧好"], tableOfThisDevice("zh-hk.ctb")),
+            ["NH,HVA! GO,", "NH,HVA8 GO,", "NH,;2HVA", "NH,;2HVA", "NH,;2HVA"]
+        )
+    }
+
+    /// Single capitals, a run and the terminator before lower case (UEB 8.3, 8.4, 8.6).
+    private let latinCapitals: [(print: String, braille: String)] = [
+        ("Hello", ",HELLO"), ("WHO", ",,WHO"), ("AbCD", ",AB,,CD"), ("ABc", ",,AB,'C"),
+        ("ABCDEFGHIJKLMNOPQRSTUVWXYZ", ",,ABCDEFGHIJKLMNOPQRSTUVWXYZ"),
+    ]
+
+    /// Latin capitals had eight dots, and so no Cantonese book with "Hong Kong" in it was exported (B317).
+    func testCantoneseWritesEnglishCapitalsWithDotSix() throws {
+        let samples = latinCapitals + [
+            ("你好", "NH,HVA"), ("Hello World", ",HELLO ,WORLD"), ("你好 HK", "NH,HVA ,,HK"), ("iPhone", "I,PHONE"), ("macOS", "MAC,,OS"),
+            ("Hello, world!", ",HELLO, WORLD!"), ("(HK)", "(,,HK)"), ("U.S.", ",U.,S."), ("MP3", ",,MP3"),
+        ]
+        XCTAssertEqual(try written(samples.map(\.print), tableOfThisDevice("zh-hk.ctb")), samples.map(\.braille))
+    }
+
+    /// World Braille Usage, third edition, p. 171. Leave exactly one blank outside
+    /// each bracket, including when a closing and an opening bracket meet.
+    func testCantoneseBracketsKeepTheirOutsideSpace() throws {
+        let table = try tableOfThisDevice("zh-hk.ctb")
+        let spaced = "NH, ,7HVA7' GO,"
+        XCTAssertEqual(
+            try written(["[你好]", "你[好]我", "你 [好] 我", "[a][b]", "a[BC]d"], table),
+            [",7NH,HVA7'", spaced, spaced, ",7A7' ,7B7'", "A ,7,,BC7' D"]
+        )
+        // The table reads the two signs as the Chinese square brackets.
+        try assertWrites([("【你好】", ",7NH,HVA7'")], table)
+    }
+
+    /// The National Taiwan Library's Mandarin brackets and em dash differ
+    /// from the ones in English. An en dash in a range takes two hyphens.
+    func testTaiwanBracketsDashesAndCapitals() throws {
+        let table = try tableOfThisDevice("zh-tw.ctb")
+        try assertCells(
+            [
+                ("[你好]我", "⠯⠝⠡⠈⠗⠩⠈⠽⠀⠒⠈"), ("[你]，妳", "⠯⠝⠡⠈⠽⠆⠀⠝⠡⠈"),
+                ("1–2", "⠂⠤⠤⠆"), ("我—你", "⠒⠈⠐⠂⠝⠡⠈"), ("Taiwan", "⠠⠞⠁⠊⠺⠁⠝"),
+                // Copying a Latin run must leave the next Chinese spelling rule and bracket spacing intact.
+                ("ABC斗别气ABC", "⠠⠠⠁⠃⠉⠙⠷⠐⠕⠬⠐⠚⠡⠐⠠⠠⠁⠃⠉"), ("[WHO]台湾", "⠯⠠⠠⠺⠓⠕⠽⠀⠋⠺⠂⠻⠄"),
+            ], table
+        )
+        XCTAssertEqual(try written(latinCapitals.map(\.print), table), latinCapitals.map(\.braille))
+    }
+
+    /// A letter or a digit as wide as a Chinese character is the same one in braille. The mainland's table wrote the code of
+    /// each. Taiwan's put a blank after each, so that a word fell into its letters and a year into four numbers.
+    func testFullWidthLettersAndDigitsAreTheOrdinaryOnes() throws {
+        try assertCells([("ＤＮＡ", "⠠⠙⠠⠝⠠⠁"), ("１５６４年", "⠼⠁⠼⠑⠼⠋⠼⠙⠝⠩")], tableOfThisDevice("zh_CHN.tbl"))
+        try assertCells(
+            [
+                ("ＡＢＣ", "⠠⠠⠁⠃⠉"), ("Ｈｅｌｌｏ", "⠠⠓⠑⠇⠇⠕"), ("你ＡＢｃ好", "⠝⠡⠈⠠⠠⠁⠃⠠⠄⠉⠗⠩⠈"),
+                ("１５６４年", "⠂⠢⠖⠲⠝⠞⠂"), ("［中文］", "⠯⠁⠯⠄⠿⠂⠽"),
+            ], tableOfThisDevice("zh-tw.ctb")
+        )
+    }
+
+    /// The Taiwan table writes braille only. Its computer signs distinguish
+    /// the pronouns by gender. The six-dot code spells the syllable and tone.
+    func testTaiwanPronounsUseTheirSpokenSyllables() throws {
+        let table = try tableOfThisDevice("zh-tw.ctb")
+        try assertCells(
+            [
+                ("你好", "⠝⠡⠈⠗⠩⠈"), ("妳好", "⠝⠡⠈⠗⠩⠈"), ("你們", "⠝⠡⠈⠍⠥⠁"),
+                ("他她牠祂它", "⠋⠜⠄⠋⠜⠄⠋⠜⠄⠋⠜⠄⠋⠜⠄"), ("她們", "⠋⠜⠄⠍⠥⠁"),
+            ], table
+        )
+    }
+
+    /// Taiwan's phonetic letters (Zhuyin) and tones also had dots 7 and 8.
+    /// The sounds printed beside 你, 他們 and 中文 must agree with the words.
+    func testTaiwanPhoneticLettersAndToneMarks() throws {
+        try assertCells(
+            [
+                ("ㄋㄧˇ", "⠝⠡⠈"), ("ㄊㄚ˙ㄇㄣ", "⠋⠜⠄⠍⠥⠁"), ("ㄓㄨㄥㄨㄣˊ", "⠁⠯⠄⠿⠂"),
+                ("ㄉㄧㄢˇ", "⠙⠞⠈"), ("ㄏㄨㄟˊ", "⠗⠫⠂"), ("ㄌㄩㄝˋ", "⠉⠦⠐"), ("ㄧㄥˉ", "⠽⠄"),
+                ("ㄓˋ", "⠁⠱⠐"), ("˙ㄗ", "⠓⠱⠁"), ("ㄓ", "⠁"),
+                // The 37 letters and 22 combined finals on the chart. Mark each pair in the third tone.
+                ("ㄅ ㄆ ㄇ ㄈ ㄉ ㄊ ㄋ ㄌ ㄍ ㄎ ㄏ ㄐ ㄑ ㄒ ㄓ ㄔ ㄕ ㄖ ㄗ ㄘ ㄙ", "⠕⠀⠏⠀⠍⠀⠟⠀⠙⠀⠋⠀⠝⠀⠉⠀⠅⠀⠇⠀⠗⠀⠅⠀⠚⠀⠑⠀⠁⠀⠃⠀⠊⠀⠛⠀⠓⠀⠚⠀⠑"),
+                ("ㄚ ㄛ ㄜ ㄝ ㄞ ㄟ ㄠ ㄡ ㄢ ㄣ ㄤ ㄥ ㄦ ㄧ ㄨ ㄩ", "⠜⠀⠣⠀⠮⠀⠢⠀⠺⠀⠴⠀⠩⠀⠷⠀⠧⠀⠥⠀⠭⠀⠵⠀⠱⠀⠡⠀⠌⠀⠳"),
+                ("ㄧㄚˇ ㄧㄛˇ ㄧㄝˇ ㄧㄞˇ ㄧㄠˇ ㄧㄡˇ ㄧㄢˇ ㄧㄣˇ ㄧㄤˇ ㄧㄥˇ", "⠾⠈⠀⠴⠈⠀⠬⠈⠀⠢⠈⠀⠪⠈⠀⠎⠈⠀⠞⠈⠀⠹⠈⠀⠨⠈⠀⠽⠈"),
+                ("ㄨㄚˇ ㄨㄛˇ ㄨㄞˇ ㄨㄟˇ ㄨㄢˇ ㄨㄣˇ ㄨㄤˇ ㄨㄥˇ", "⠔⠈⠀⠒⠈⠀⠶⠈⠀⠫⠈⠀⠻⠈⠀⠿⠈⠀⠸⠈⠀⠯⠈"),
+                ("ㄩㄝˇ ㄩㄢˇ ㄩㄣˇ ㄩㄥˇ", "⠦⠈⠀⠘⠈⠀⠲⠈⠀⠖⠈"),
+                ("ˉ ˊ ˇ ˋ ˙", "⠄⠀⠂⠀⠈⠀⠐⠀⠁"),
+            ], tableOfThisDevice("zh-tw.ctb")
+        )
+    }
+
+    /// Taiwan's checkbox takes three eight-dot cells. Its superscript 1 takes an
+    /// eight-dot cell and a six-dot one. Each must leave exactly one whole code.
+    func testOneCodePerCharacterEvenWhenItTookSeveralCells() throws {
+        let box = "⠄⡳⠭⠆⠖⠂⠴⠄", raised = "⠄⡳⠭⠴⠴⠃⠔⠄"
+        try assertCells(
+            [("a☐☐b", "⠁" + box + box + "⠃"), ("a¹b", "⠁" + raised + "⠃"), ("☐¹", box + raised)],
+            tableOfThisDevice("zh-tw.ctb")
+        )
+    }
+
+    /// Iran's 1393 manual, pp. 46 and 102-103. Dots 25 surround a whole
+    /// uncontracted Latin passage, including its enclosing quotes or parentheses.
+    func testPersianSetsOffTheLatinPassageOnlyOnce() throws {
+        let table = try tableOfThisDevice("fa-ir-g1.utb")
+        let words = latinCapitals + [(print: "abcdefghijklmnopqrstuvwxyz", braille: "ABCDEFGHIJKLMNOPQRSTUVWXYZ")]
+        XCTAssertEqual(try written(words.map(\.print), table), words.map { "3" + $0.braille + "3" })
+        try assertCells(
+            [
+                ("بABCت", "⠃⠒⠠⠠⠁⠃⠉⠒⠞"), ("ب(ABC)ت", "⠃⠒⠶⠠⠠⠁⠃⠉⠶⠒⠞"),
+                ("سلام ABC فارسی", "⠎⠇⠁⠍⠀⠒⠠⠠⠁⠃⠉⠒⠀⠋⠁⠗⠎⠊"),
+                ("«Hello World»", "⠒⠦⠠⠓⠑⠇⠇⠕⠀⠠⠺⠕⠗⠇⠙⠴⠒"),
+                ("سلام \"Hi\" دنیا", "⠎⠇⠁⠍⠀⠒⠦⠠⠓⠊⠴⠒⠀⠙⠝⠊⠁"),
+                ("O'Neill", "⠒⠠⠕⠄⠠⠝⠑⠊⠇⠇⠒"),
+            ], table
+        )
+    }
+
+    /// The pieces of a Persian word are joined, and a blank parts them after a silent heh, before alef, between two equal letters,
+    /// and after a closing quotation mark: most are the manual's own words, pp. 53-62. The half-space itself has no sign.
+    func testPersianHalfSpacesFollowTheManual() throws {
+        try assertCells(
+            [
+                ("می\u{200C}روم", "⠍⠊⠗⠺⠍"), ("نمی\u{200C}روم", "⠝⠍⠊⠗⠺⠍"), ("کتاب\u{200C}ها", "⠅⠞⠁⠃⠓⠁"), ("درشت\u{200C}تر", "⠙⠗⠩⠞⠞⠗"),
+                ("می\u{200C}افتد", "⠍⠊⠀⠁⠋⠞⠙"), ("می\u{200C}آید", "⠍⠊⠜⠊⠙"), ("هم\u{200C}معنی", "⠓⠍⠀⠍⠷⠝⠊"),
+                ("«ایرانی»\u{200C}ها", "⠦⠁⠊⠗⠁⠝⠊⠴⠀⠓⠁"), ("CD\u{200C}ها", "⠒⠠⠠⠉⠙⠒⠀⠓⠁"), ("10\u{200C}ها", "⠼⠁⠚⠀⠓⠁"),
+                // The heh of خانه is silent, and those of راه, کوه and گروه are spoken.
+                ("خانه\u{200C}ها", "⠭⠁⠝⠓⠀⠓⠁"), ("مساله\u{200C}ها", "⠍⠎⠁⠇⠓⠀⠓⠁"), ("راه\u{200C}ها", "⠗⠁⠓⠓⠁"),
+                ("کوه\u{200C}ها", "⠅⠺⠓⠓⠁"), ("گروه\u{200C}ها", "⠛⠗⠺⠓⠓⠁"),
+                // One beside a blank, at an end, or inside a Latin word parts nothing.
+                ("\u{200C}می\u{200C}شود. \u{200C}", "⠍⠊⠩⠺⠙⠲⠀"), ("CD\u{200C}ROM", "⠒⠠⠠⠉⠙⠗⠕⠍⠒"),
+            ], tableOfThisDevice("fa-ir-g1.utb")
+        )
+    }
+
+    /// The ezafe after a silent heh is a yeh of its own (the manual, p. 57), whichever way the print has it.
+    func testPersianEzafeAfterASilentHeh() throws {
+        let braille = "⠭⠁⠝⠓⠀⠊⠀⠍⠁"
+        try assertCells(
+            [("خانه\u{200C}ی ما", braille), ("خانه\u{654} ما", braille), ("خان\u{6C0} ما", braille)], tableOfThisDevice("fa-ir-g1.utb")
+        )
+    }
+
+    /// The six-dot escape alphabet of en-us-comp6.ctb keeps the last digit of
+    /// \x0026 distinct from the letter f in \x002f. A numeric slash has its own sign.
+    func testPersianQuotesFractionsAndCodes() throws {
+        try assertCells(
+            [
+                ("\"سلام\"", "⠦⠎⠇⠁⠍⠴"), ("'۱'", "⠦⠼⠁⠴"), ("۶۰°", "⠼⠋⠚⠴"), ("—", "⠤⠤"),
+                ("1/2", "⠼⠁⠌⠃"), ("١/٢", "⠼⠁⠌⠃"), ("۱۲/۳۴", "⠼⠁⠃⠌⠉⠙"),
+                ("&", "⠄⡳⠭⠴⠴⠆⠖⠄"), ("/", "⠄⡳⠭⠴⠴⠆⠋⠄"),
+                ("ب|ت", "⠃⠄⡳⠭⠴⠴⠶⠉⠄⠞"), ("ب☐ت", "⠃⠄⡳⠭⠆⠖⠂⠴⠄⠞"),
+            ], tableOfThisDevice("fa-ir-g1.utb")
+        )
     }
 
     #if os(iOS)
@@ -790,6 +1011,11 @@ final class BrailleExportSignsTests: XCTestCase {
             // A paragraph may leave a quotation open, which another one ends.
             ("‘he let all the dogs’ tails go", ",8HE LET ALL ! DOGS' TAILS G"),
             ("“’Twas so,” he said", "8',TWAS S10 HE SD"),
+            // The mark after punctuation ends the quotation, and one before it is a dropped letter's: that one ended it (B338).
+            ("‘You might ha’ been there,’ he said.", ",8,Y MI<T HA' BE5 \"!10' HE SD4"), ("‘A kind creetur’,’ he said.", ",8,A K9D CREETUR'10' HE SD4"),
+            // Inside another quotation the mark after punctuation ends the outer one.
+            ("‘I knew ‘Boz’ well,’ he said.", ",8,I KNEW ,8,BOZ0' WELL10' HE SD4"), ("‘‘Boz’ went.’ ‘He ha’ gone.’", ",8,8,BOZ0' W5T40' ,8,HE HA' G\"O40'"),
+            ("'Is it 'yes' or 'no'?' he said.", ",8,IS X ,8YES0' OR ,8NO0'80' HE SD4"),
             // A typed mark before an apostrophe opens a quotation. It was an apostrophe too, or ended the quotation before it (B324).
             ("he said, ''Twas nothing,' and", "HE SD1 ,8',TWAS NO?+10' &"), ("\"''Twill do,'\" he said", "8,8',TWILL D10'0 HE SD"),
             ("'Come on, he says. ''Ere yer are!'", ",8,-E ON1 HE SAYS4 ,8',]E Y] >E60'"),
@@ -806,6 +1032,18 @@ final class BrailleExportSignsTests: XCTestCase {
         try assertWrites([("the ’45", "! #'DE"), ("1890’s", "#AHIJ'S"), ("1890's", "#AHIJ'S"), ("the ’90s", "! #'IJS")], british)
     }
 
+    /// The British tables took the letter after the apostrophe of "O'D", "O'L", and "HA'P" along, and its capital sign came after it:
+    /// "O'Dowd" was "O'dOwd" (B346). "be, con and dis may not be contracted before or after the apostrophe" (8.4.17), "O'Connor" (8.10.5).
+    func testBritishNamesAfterAnApostropheKeepTheirCapital() throws {
+        try skipWithoutBritishTables()
+        try assertWrites([
+            ("Mrs O'Dowd", ",MRS ,O',D[D"), ("John O’Leary’s", ",JOHN ,O',LE>Y'S"), ("Smith-O'Donnell", ",SMI?-,O',DONNELL"), ("O'DAY", ",,O'\"D"),
+            ("HA'PENNY", ",,HA'P5NY"), ("O'Connor", ",O',CONNOR"), ("O'BEHAN", ",,O'BEHAN"), ("O'Disney", ",O',DISNEY"), ("t'believe", "T'BELIEVE"),
+            ("o'clock", "O'C"), ("o'er", "O']"),
+        ], british)
+        XCTAssertEqual(try written(["O'Dowd", "O'LEARY", "HA'PENNY"], "en-gb-g1.utb"), [",O',DOWD", ",,O'LEARY", ",,HA'PENNY"])
+    }
+
     /// "One-cell whole-word contractions may be used when followed by the apostrophe only in the familiar word combinations" and "should not
     /// be used after the apostrophe" (Rule XI.36.b, and the manual's list of words; British 8.2.3): "do'" came back as "d'".
     func testAWordSignBesideAnApostropheIsSpelledOut() throws {
@@ -819,6 +1057,25 @@ final class BrailleExportSignsTests: XCTestCase {
         try skipWithoutBritishTables()
         try assertWrites(samples, british)
         try assertWrites([("this'll", "?'LL"), ("which'll", ":'LL")], british)
+    }
+
+    /// "The letter sign is placed before a letter or letters to distinguish between the letter meaning and a number, a word, a
+    /// whole-word contraction or a short-form word" (Rule II.12; British 5.6.1 and 8.7.5). Without it "ha'af" came back as
+    /// "ha'after", and "y'll" as "you'll" (B334).
+    func testLettersBesideAnApostropheThatLookLikeAWordHaveTheLetterSign() throws {
+        let samples = [
+            ("ha'af", "HA';AF"), ("Ha’af on the town", ",HA';AF ON ! T[N"), ("“Ba'al”", "8,BA';AL0"), ("ha'af-and-ha'af", "HA';AF-&-HA';AF"),
+            ("y'll", ";Y'LL"), ("Y’ll see", ";,Y'LL SEE"), ("t'll", ";T'LL"), ("HA'AF", ",,HA';AF"), ("Y'LL", ";,,Y'LL"),
+            // Nothing that these cells could be else.
+            ("a've", "A'VE"), ("o't", "O'T"), ("y'see", "Y'SEE"), ("d'y'all", "D'Y'ALL"),
+        ]
+        try assertWrites(samples, contracted)
+        try assertWrites([("HA'AF-PLAN", ",,HA';AF-PLAN")], contracted)
+        // Uncontracted braille has no signs for words.
+        try assertWrites([("ha'af", "HA'AF"), ("y'll", "Y'LL")], uncontracted)
+        try skipWithoutBritishTables()
+        try assertWrites(samples, british)
+        try assertWrites([("HA'AF-PLAN", ",,HA';AF-,,PLAN")], british)
     }
 
     /// "The letter sign is required when a single letter which means a letter is followed by an apostrophe "s"" (Rule
@@ -1005,25 +1262,25 @@ final class BrailleExportSignsTests: XCTestCase {
     /// 8.3.3). Letters that could be a short form keep their letter sign after a stammer, "f-fr" (Rule II.12.a(3); British 8.7.5), but the
     /// stammered word has none, only its capital sign, "Bl-blood". "Hm" keeps its apostrophe (Rule XVI.47.h). These came back as
     /// "Shall-sh!", "f-friend", and "H-him"; "Bl-blood" had lost its capital sign, and the British "I-IN-INSIDE" a hyphen (B324).
+    /// "Bl-blood" and "fr-from" then came back as "Blind-blood" and "friend-from" (B338).
     func testHushesAndUnfinishedStammersKeepTheirLetters() throws {
         let samples = [
             ("Sh-sh!", ",SH-SH6"), ("“Sh-sh-sh,” he said", "8,SH-SH-SH10 HE SD"), ("Sh-shh!", ",SH-%H6"), ("th-th", "TH-TH"),
             ("sh-sh-she", "%-%-%E"), ("Wh-why", ",:-:Y"), ("f-fr", "F-;FR"), ("a-ab", "A-;AB"), ("H-hm", ",H-H'M"),
+            ("Bl-blood", ",BL-BLOOD"), ("bl-bl-blue", "BL-BL-BLUE"), ("“Fr-from”", "8,FR-FROM0"),
         ]
         try assertWrites(samples + [("SH-SH!", ",,SH-SH6"), ("I-IN-INSIDE", ",,I-IN-9SIDE")], contracted)
-        // These cells are right by both rules, but TextMouth reads "Blind-blood": "bl" is the short form of "blind".
-        XCTAssertEqual(try written(["Bl-blood"], contracted), [",BL-BLOOD"])
         try skipWithoutBritishTables()
         try assertWrites(samples + [("SH-SH!", ",,SH-,,SH6"), ("I-IN-INSIDE", ",I-,,IN-,,9SIDE")], british)
-        XCTAssertEqual(try written(["Bl-blood"], british), [",BL-BLOOD"])
     }
 
     /// A word drawn out at its end, "so-o-o", has no whole-word sign, as a stammered one has none (Rule II.13.a; British 8.13.3): its
-    /// single letters have no letter sign (Rule II.13.b), and with them the sign for "so" came back as "s-o-o" (B324).
+    /// single letters have no letter sign (Rule II.13.b), and with them the sign for "so" came back as "s-o-o" (B324). After a
+    /// contraction they were read as words, "you-us-us" and "most-that-that" (B338).
     func testAWordDrawnOutHasNoWordSign() throws {
         let samples = [
             ("so-o-o", "SO-O-O"), ("“Let me go-o-o-o!”", "8,LET ME GO-O-O-O60"), ("that-t-t", "?AT-T-T"), ("s-so-o-o", "S-SO-O-O"), ("So-o-o big", ",SO-O-O BIG"),
-            ("no-o-o", "NO-O-O"),
+            ("no-o-o", "NO-O-O"), ("you-u-u", "Y\\-U-U"), ("most-t-t", "MO/-T-T"), ("the-e-e", "!-E-E"), ("seen-n-n", "SE5-N-N"), ("now-w-w", "N[-W-W"),
         ]
         // One letter alone may mean a letter.
         try assertWrites(samples + [("SO-O-O", ",,SO-O-O"), ("so-o", "S-;O")], contracted)

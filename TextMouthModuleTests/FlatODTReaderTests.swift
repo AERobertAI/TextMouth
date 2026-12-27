@@ -52,6 +52,217 @@ final class FlatODTReaderTests: XCTestCase {
 
     // MARK: - What Is Read
 
+    /// Writer can split a link's label into spans. The alternate XLink
+    /// prefix and the styles have the same scope in a package and a flat file.
+    func testLinkKeepsOneAddressAcrossSpansAndOnlyItsWordsAreRead() throws {
+        let styles = """
+            <style:style style:name="T1" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>
+            <style:style style:name="H" style:family="text"><style:text-properties text:display="none"/></style:style>
+            """
+        let words = """
+            <text:p xmlns:ref="http://www.w3.org/1999/xlink">See \
+            <text:a ref:type="simple" ref:href="https://example.org/a(b)?x=1&amp;y=2">the \
+            <text:span text:style-name="H">private </text:span><text:span text:style-name="T1">index</text:span></text:a> \
+            or <text:a ref:href="mailto:desk@example.org">write</text:a> today.</text:p>
+            """
+        let xml = flat("<office:automatic-styles>\(styles)</office:automatic-styles>", body(words))
+        for url in try [file(Data(xml.utf8)), makeODT(body: words, automaticStyles: styles)] {
+            let text = try TextutilDocumentReader.extractMarkdown(from: url, bookFormat: .odt)
+            XCTAssertTrue(text.contains("[the **index**](<https://example.org/a(b)?x=1&y=2>)"), text)
+            XCTAssertTrue(text.contains("[write](<mailto:desk@example.org>)"), text)
+            XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: text).text, "See the index or write today.")
+        }
+    }
+
+    /// A page in a linked heading belongs to the heading. The labels of
+    /// both the heading and the link contain only the visible words.
+    func testPageAndLinkInAHeading() throws {
+        let words = """
+            <text:p>Introduction</text:p><text:h text:outline-level="2" xmlns:xlink="http://www.w3.org/1999/xlink">\
+            Look<text:line-break/><text:soft-page-break/><text:a xlink:href="https://example.org/map">here</text:a></text:h>
+            """
+        let url = try file(Data(flat(body(words)).utf8))
+        let markdown = try TextutilDocumentReader.extractMarkdown(from: url, bookFormat: .odt)
+        XCTAssertTrue(markdown.contains("## Look [here](<https://example.org/map>)"), markdown)
+        let chapter = try MarkdownDocParser.parseChapter(markdown: markdown, includeNavigationHeadings: true)
+        XCTAssertEqual(chapter.headings.map(\.text), ["Look here"])
+        XCTAssertEqual(chapter.pages.map(\.label), ["1", "2"])
+        XCTAssertEqual(chapter.pages.last?.characterOffset, chapter.headings.first?.characterOffset)
+    }
+
+    /// Missing and unsafe addresses can't make a link, and a hidden label
+    /// contributes neither words nor an empty link. A break keeps both labels.
+    func testLinkBoundariesAndMissingDestinations() throws {
+        let words = """
+            <text:p xmlns:xlink="http://www.w3.org/1999/xlink">\
+            <text:a>Missing</text:a> <text:a xlink:href="file:///tmp/a">local</text:a> \
+            <text:a xlink:href="javascript:alert(1)">script</text:a>\
+            <text:a xlink:href="https://example.org/hidden"><text:hidden-text text:is-hidden="true">hidden</text:hidden-text></text:a> \
+            <text:a xlink:href="https://example.org/lines">first<text:line-break/>second</text:a> after</text:p>
+            """
+        let text = try html(flat(body(words)))
+        let target = #"<a href="https://example.org/lines">"#
+        XCTAssertEqual(odfBodyLines(text), ["<p>Missing local script \(target)first</a><br>\(target)second</a> after</p>"])
+    }
+
+    /// Writer uses a paragraph for each part of a cell. On import the
+    /// breaks stay inside that cell, as do a link and the start of a page.
+    func testWriterTableWithSeveralParagraphsAndALink() throws {
+        let words = """
+            <table:table xmlns:xlink="http://www.w3.org/1999/xlink"><table:table-header-rows><table:table-row>\
+            <table:table-cell><text:p>Desk</text:p></table:table-cell>\
+            <table:table-cell><text:p>Hours</text:p></table:table-cell></table:table-row></table:table-header-rows>\
+            <table:table-row><table:table-cell><text:p>Notes</text:p><text:p>and<text:line-break/>books</text:p></table:table-cell>\
+            <table:table-cell><text:p><text:soft-page-break/><text:a xlink:href="https://example.org/a|b">A | B</text:a></text:p>\
+            </table:table-cell></table:table-row><table:table-row><table:table-cell><text:p>Closed</text:p></table:table-cell>\
+            </table:table-row></table:table>
+            """
+        for url in try [file(Data(flat(body(words)).utf8)), makeODT(body: words)] {
+            let markdown = try TextutilDocumentReader.extractMarkdown(from: url, bookFormat: .odt)
+            XCTAssertTrue(markdown.contains("| Desk | Hours |\n| --- | --- |"), markdown)
+            XCTAssertTrue(markdown.contains(#"[A \| B](<https://example.org/a&#124;b>)"#), markdown)
+            XCTAssertTrue(markdown.contains("| Closed |  |"), markdown)
+            let chapter = try MarkdownDocParser.parseChapter(markdown: markdown, includeNavigationHeadings: true, usesTableCommas: true)
+            XCTAssertEqual(chapter.text, "Desk, Hours\n\nNotes and books, A | B\n\nClosed")
+            XCTAssertEqual(chapter.pages.map(\.label), ["1", "2"])
+            XCTAssertEqual(chapter.pages.last?.characterOffset, (chapter.text as NSString).range(of: "A | B").location)
+            let legacy = try MarkdownDocParser.parseChapter(markdown: markdown)
+            XCTAssertEqual(legacy.text, "Desk Hours\n\nNotes and books A | B\n\nClosed")
+        }
+    }
+
+    /// Padding the short rows of a very sparse table would multiply its
+    /// size. Keep the reading of all its words in source order instead.
+    func testOneWideRowCannotMultiplyAllTheOtherRows() throws {
+        let wide = String(repeating: "<table:table-cell/>", count: 100)
+        let narrow = "<table:table-row><table:table-cell><text:p>Short</text:p></table:table-cell></table:table-row>"
+        let words = """
+            <table:table><table:table-row><table:table-cell><text:p>Wide</text:p></table:table-cell>\(wide)</table:table-row>\
+            \(String(repeating: narrow, count: 100))</table:table>
+            """
+        let url = try file(Data(flat(body(words)).utf8))
+        let markdown = try TextutilDocumentReader.extractMarkdown(from: url, bookFormat: .odt)
+        XCTAssertFalse(markdown.contains("|"), String(markdown.prefix(150)))
+        let chapter = try MarkdownDocParser.parseChapter(markdown: markdown)
+        XCTAssertEqual(chapter.text, "Wide" + String(repeating: "\n\nShort", count: 100))
+    }
+
+    /// A Writer list may set the start on the style or on any item.
+    /// The header and a second paragraph take no number. The heading
+    /// takes one, while still standing in the list of headings.
+    func testListStartsRestartsAndContinuesAfterItsOtherParagraphs() throws {
+        let styles = """
+            <text:list-style style:name="N">\
+            <text:list-level-style-number text:level="1" style:num-format="1" text:start-value="5"/>\
+            <text:list-level-style-number text:level="2" style:num-format="a" text:start-value="3"/>\
+            </text:list-style>
+            """
+        let words = """
+            <text:list text:style-name="N"><text:list-header><text:p>Header</text:p></text:list-header>\
+            <text:list-item><text:p>Five</text:p><text:list><text:list-item><text:p>Inside</text:p></text:list-item></text:list>\
+            <text:p>More</text:p></text:list-item><text:list-item><text:p>Six</text:p></text:list-item>\
+            <text:list-item text:start-value="11"><text:h text:outline-level="2">Heading</text:h></text:list-item>\
+            <text:list-item><text:p>Twelve</text:p></text:list-item>\
+            <text:list-item text:start-value="0"><text:p>Zero</text:p></text:list-item>\
+            <text:list-item><text:p>One</text:p></text:list-item></text:list>\
+            <text:list text:style-name="N"><text:list-item><text:p>Five again</text:p></text:list-item></text:list>
+            """
+        let xml = flat("<office:automatic-styles>\(styles)</office:automatic-styles>", body(words))
+        for url in try [file(Data(xml.utf8)), makeODT(body: words, automaticStyles: styles)] {
+            let markdown = try TextutilDocumentReader.extractMarkdown(from: url, bookFormat: .odt)
+            for item in ["5. Five", "3. Inside", "6. Six", "12. Twelve", "0) Zero", "1) One", "5. Five again"] {
+                XCTAssertTrue(markdown.contains(item), markdown)
+            }
+            let chapter = try MarkdownDocParser.parseChapter(markdown: markdown)
+            XCTAssertEqual(chapter.headings.map(\.text), ["Heading"])
+            XCTAssertEqual(chapter.text, "Header\n\nFive\n\nInside\n\nMore\n\nSix\n\nHeading\n\nTwelve\n\nZero\n\nOne\n\nFive again")
+        }
+    }
+
+    /// LibreOffice can resume a list by its XML id, or continue the
+    /// preceding one by style. An explicit reference takes precedence.
+    func testWriterContinuesTheListItNames() throws {
+        let styles = """
+            <text:list-style style:name="N"><text:list-level-style-number text:level="1" style:num-format="1"/></text:list-style>\
+            <text:list-style style:name="B"><text:list-level-style-bullet text:level="1" text:bullet-char="•"/></text:list-style>
+            """
+        let words = """
+            <text:list text:style-name="N" xml:id="a"><text:list-item text:start-value="8"><text:p>Eight</text:p></text:list-item></text:list>\
+            <text:p>Between</text:p>\
+            <text:list text:style-name="N" text:continue-numbering="true"><text:list-item><text:p>Nine</text:p></text:list-item></text:list>\
+            <text:p>Again</text:p>\
+            <text:list text:style-name="N" text:continue-numbering="1" text:continue-list="a">\
+            <text:list-item><text:p>From eight</text:p></text:list-item>\
+            <text:list-item text:style-override="B"><text:p>Bullet</text:p></text:list-item></text:list>\
+            <text:p>Separate</text:p>\
+            <text:list text:style-name="N" text:continue-list="missing" text:continue-numbering="true">\
+            <text:list-item><text:p>One</text:p></text:list-item></text:list>
+            """
+        let url = try makeODT(body: words, automaticStyles: styles)
+        let markdown = try TextutilDocumentReader.extractMarkdown(from: url, bookFormat: .odt)
+        for item in ["8. Eight", "9. Nine", "9. From eight", "- Bullet", "1. One"] {
+            XCTAssertTrue(markdown.contains(item), markdown)
+        }
+    }
+
+    /// The list in a text box and the one in a note both start at one.
+    /// Neither changes the list the main text continues by style.
+    func testAnIndependentListCannotTakeOverTheMainCount() throws {
+        let list = """
+            <text:ordered-list text:continue-numbering="true"><text:list-item><text:p>Inside</text:p></text:list-item></text:ordered-list>
+            """
+        let words = """
+            <text:ordered-list><text:list-item text:start-value="6"><text:p>Before</text:p></text:list-item></text:ordered-list>\
+            <text:p>Middle<draw:frame><draw:text-box>\(list)</draw:text-box></draw:frame>\
+            <text:note><text:note-body>\(list)</text:note-body></text:note></text:p><text:p>Outside</text:p>\
+            <text:ordered-list text:continue-numbering="1"><text:list-item><text:p>After</text:p></text:list-item></text:ordered-list>
+            """
+        let lines = odfBodyLines(try html(flat(body(words))))
+        XCTAssertEqual(lines.filter { $0 == "<ol>" }.count, 2, "\(lines)")
+        XCTAssertTrue(lines.contains(#"<ol start="7">"#), "\(lines)")
+    }
+
+    /// Some producers write each item as a numbered paragraph. List ids
+    /// separate their counts and a parent item starts the sublist afresh.
+    func testIndividualNumberedParagraphsUseTheirListLevelAndId() throws {
+        let styles = """
+            <text:list-style style:name="N">\
+            <text:list-level-style-number text:level="1" style:num-format="1" text:start-value="8"/>\
+            <text:list-level-style-number text:level="2" style:num-format="1" text:start-value="3"/></text:list-style>
+            """
+        let words = """
+            <text:numbered-paragraph text:list-id="A" text:style-name="N"><text:p>Eight</text:p></text:numbered-paragraph>\
+            <text:numbered-paragraph text:list-id="A" text:level="2"><text:p>Inner</text:p></text:numbered-paragraph>\
+            <text:p>Break</text:p><text:numbered-paragraph text:list-id="B" text:style-name="N" text:start-value="6">\
+            <text:p>Six</text:p></text:numbered-paragraph><text:p>Return</text:p>\
+            <text:numbered-paragraph text:list-id="A"><text:p>Nine</text:p></text:numbered-paragraph>\
+            <text:numbered-paragraph text:list-id="A" text:level="2"><text:p>Again</text:p></text:numbered-paragraph>
+            """
+        let url = try makeODT(body: words, automaticStyles: styles)
+        let markdown = try TextutilDocumentReader.extractMarkdown(from: url, bookFormat: .odt)
+        for item in ["8. Eight", "   3. Inner", "6. Six", "9. Nine", "   3. Again"] {
+            XCTAssertTrue(markdown.contains(item), markdown)
+        }
+        let chapter = try MarkdownDocParser.parseChapter(markdown: markdown)
+        XCTAssertEqual(chapter.text, "Eight\n\nInner\n\nBreak\n\nSix\n\nReturn\n\nNine\n\nAgain")
+    }
+
+    /// Even a damaged list cannot put ten digits into a Markdown marker
+    /// and have them read as the first word. A bullet ignores a start.
+    func testListNumbersFitMarkdownAndLeaveBulletsAlone() throws {
+        let words = """
+            <text:ordered-list><text:list-item text:start-value="1000000000"><text:p>Large</text:p></text:list-item>\
+            <text:list-item><text:p>Next</text:p></text:list-item></text:ordered-list>\
+            <text:unordered-list><text:list-item text:start-value="6"><text:p>Bullet</text:p></text:list-item></text:unordered-list>
+            """
+        let url = try file(Data(flat(body(words)).utf8))
+        let markdown = try TextutilDocumentReader.extractMarkdown(from: url, bookFormat: .odt)
+        XCTAssertTrue(markdown.contains("999999999. Large"), markdown)
+        XCTAssertTrue(markdown.contains("999999999) Next"), markdown)
+        XCTAssertTrue(markdown.contains("- Bullet"), markdown)
+        XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: markdown).text, "Large\n\nNext\n\nBullet")
+    }
+
     /// The flat sample is the package sample in one file, with what is never
     /// read around it, so both make the same HTML, names and pages included.
     /// It alone has a picture, without a description, which is passed on (FR62).

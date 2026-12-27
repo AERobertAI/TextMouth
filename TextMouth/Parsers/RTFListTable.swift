@@ -3,110 +3,115 @@ import Foundation
 // MARK: - The List Table
 
 /// What a Rich Text Format document's `\listtable` and `\listoverridetable`
-/// say about the lists its paragraphs belong to (FMT47): whether the items
-/// at a level of a list are bullets or numbered.
+/// say about the lists its paragraphs belong to (FMT47), and the count of
+/// those paragraphs (FR125).
 ///
 /// A paragraph names its list with `\lsN` (a list override) and its level
 /// with `\ilvlN`. The override table maps `\lsN` to a list (`\listidN`), and
-/// the list table gives each list's levels, whose `\levelnfcN` is the
-/// number format: 23 is a bullet, 255 is no number, and every other value is
-/// a number or a letter.
-package struct RTFListTable {
-    /// The most lists, and the most levels of a list, kept.
+/// may start a level again or replace it; the list table gives each list's
+/// levels. A Word document says the same in other words, so both are counted
+/// by one counter (`DOCXListCounter`): a list is its abstract definition,
+/// and an override its list instance.
+struct RTFListTable {
+    /// The most lists, and the most overrides, kept.
     private static let most = 10_000
 
-    /// The number formats (`\levelnfc`) of each list's levels, by `\listid`.
-    private var levelFormats: [Int: [Int]] = [:]
-    /// The list each `\ls` override names, by `\ls`.
-    private var overrides: [Int: Int] = [:]
+    /// The lists by `\listid`, and the overrides by `\ls`.
+    private var numbering = DOCXNumbering()
+    /// The count of the paragraphs so far, begun at the first one.
+    private var counter: DOCXListCounter?
 
     // MARK: Building
 
-    /// The list being read in the list table, with the levels read so far.
-    private var currentList: (id: Int?, formats: [Int])?
-    /// The override being read in the override table: its list and its
-    /// `\ls`.
-    private var currentOverride: (listID: Int?, number: Int?)?
-
-    /// A `\list` group begins.
-    package mutating func beginList() {
-        finishList()
-        currentList = (nil, [])
+    /// A list or an override being read.
+    private struct Entry {
+        let isOverride: Bool
+        /// `\listidN`: in a list, its own id; in an override, the list it names.
+        var listID: Int?
+        /// An override's `\lsN`.
+        var number: Int?
+        /// The levels, outermost first. A list gives each whole; an override
+        /// may give only the number to start one from.
+        var levels: [ListLevelOverride] = []
     }
+    private var entry: Entry?
 
-    /// A `\listlevel` group begins in the list being read.
-    package mutating func beginLevel() {
-        guard var list = currentList, list.formats.count < Self.most else { return }
-        // 0 (Arabic numbers) until the level's own `\levelnfc` says.
-        list.formats.append(0)
-        currentList = list
-    }
-
-    /// `\levelnfcN` in the level being read.
-    package mutating func setLevelFormat(_ format: Int) {
-        guard var list = currentList, !list.formats.isEmpty else { return }
-        list.formats[list.formats.count - 1] = format
-        currentList = list
-    }
-
-    /// `\listidN`: in a list, its own id; in an override, the list it names.
-    package mutating func setListID(_ id: Int) {
-        if var item = currentOverride {
-            item.listID = id
-            currentOverride = item
-        } else if var list = currentList {
-            list.id = id
-            currentList = list
+    /// Reads a control word of either table.
+    mutating func read(_ word: String, _ parameter: Int?) {
+        switch word {
+        case "list", "listoverride":
+            finishEntry()
+            entry = Entry(isOverride: word == "listoverride")
+        case "listid": entry?.listID = parameter
+        case "ls": entry?.number = parameter
+        case "lfolevel": beginLevel(ListLevelOverride())
+        case "listlevel":
+            // Arabic numbers until the level's own `\levelnfc` says.
+            let level = ListLevelFormat(numFmt: "decimal")
+            if entry?.isOverride == true {
+                changeLevel { $0.level = level }
+            } else {
+                beginLevel(ListLevelOverride(level: level))
+            }
+        // Word 2000 and later write the second, which wins as the later one.
+        case "levelnfc", "levelnfcn":
+            changeLevel { $0.level?.numFmt = ListLevelFormat.name(ofCode: parameter ?? 0) }
+        case "levelstartat":
+            let start = min(max(parameter ?? 1, 0), ListLevelFormat.largestNumber)
+            changeLevel { if $0.level == nil { $0.startOverride = start } else { $0.level?.start = start } }
+        case "levelnorestart":
+            changeLevel { $0.level?.restartAfter = parameter == 0 ? nil : 0 }
+        default: break
         }
     }
 
-    /// A `\listoverride` group begins.
-    package mutating func beginOverride() {
-        finishList()
-        finishOverride()
-        currentOverride = (nil, nil)
+    /// Begins a level of the list or override being read.
+    private mutating func beginLevel(_ level: ListLevelOverride) {
+        guard let entry, entry.levels.count < DOCXNumbering.levelIndexes.count else { return }
+        self.entry?.levels.append(level)
     }
 
-    /// `\lsN` in the override being read.
-    package mutating func setOverrideNumber(_ number: Int) {
-        guard var item = currentOverride else { return }
-        item.number = number
-        currentOverride = item
+    /// Changes the level being read.
+    private mutating func changeLevel(_ change: (inout ListLevelOverride) -> Void) {
+        guard var level = entry?.levels.popLast() else { return }
+        change(&level)
+        entry?.levels.append(level)
     }
 
-    /// Ends the table being read: the last list or override is recorded.
-    package mutating func finish() {
-        finishList()
-        finishOverride()
+    /// Ends the table being read. The paragraphs after it are counted by it.
+    mutating func finish() {
+        finishEntry()
+        counter = nil
     }
 
-    /// Records the list being read, if it has an id.
-    private mutating func finishList() {
-        if let list = currentList, let id = list.id, levelFormats.count < Self.most {
-            levelFormats[id] = list.formats
+    /// Records the list or override being read, if it is named.
+    private mutating func finishEntry() {
+        defer { entry = nil }
+        guard let entry, let listID = entry.listID.map(String.init) else { return }
+        let levels = Dictionary(uniqueKeysWithValues: entry.levels.enumerated().map { ($0.offset, $0.element) })
+        if !entry.isOverride {
+            guard numbering.abstractNums.count < Self.most else { return }
+            numbering.abstractNums[listID] = levels.compactMapValues(\.level)
+            // A paragraph may name the list itself where no override does.
+            if numbering.numIdToAbstractId[listID] == nil { numbering.numIdToAbstractId[listID] = listID }
+        } else if let name = entry.number.map(String.init), numbering.numIdToAbstractId.count < 2 * Self.most {
+            numbering.numIdToAbstractId[name] = listID
+            numbering.levelOverrides[name] = levels
         }
-        currentList = nil
-    }
-
-    /// Records the override being read, if it has an `\ls` and a list.
-    private mutating func finishOverride() {
-        if let item = currentOverride, let number = item.number, let listID = item.listID,
-           overrides.count < Self.most {
-            overrides[number] = listID
-        }
-        currentOverride = nil
     }
 
     // MARK: Asking
 
-    /// Whether the items at `level` of override `ls` are numbered: true for
-    /// every number format but a bullet (23) or none (255); nil when the
-    /// table does not know the override or the level, so the caller decides
-    /// another way.
-    package func isNumbered(ls: Int, level: Int) -> Bool? {
-        // An `\ls` the override table does not name is tried as a list id.
-        let listID = overrides[ls] ?? ls
-        guard let formats = levelFormats[listID], level >= 0, level < formats.count else { return nil }
-        return formats[level] != 23 && formats[level] != 255
+    /// The bullet or number of the next paragraph at `level` of override
+    /// `ls`, which is counted, so each paragraph is asked about once. Nil when
+    /// the tables do not know the override or the level, so that the caller
+    /// decides another way.
+    mutating func marker(ls: Int, level: Int) -> DOCXListMarker? {
+        let name = String(ls)
+        guard let format = numbering.levelFormat(numId: name, level: level) else { return nil }
+        if counter == nil { counter = DOCXListCounter(numbering: numbering) }
+        let marker = counter?.marker(numId: name, level: level)
+        // A level of no numbers (255) shows none.
+        return format.numFmt == "none" ? .bullet : marker
     }
 }

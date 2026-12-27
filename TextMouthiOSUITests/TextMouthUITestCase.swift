@@ -61,8 +61,8 @@ class TextMouthUITestCase: XCTestCase {
     /// Whether the app moves in this class's launches as it does for a person: a sheet slides up, a menu grows and fades.
     ///
     /// XCUITest waits for every animation to end, before each touch and after it. That was a large part of these tests'
-    /// time, and in most launches whose first touch opened a menu iOS's count of running animations never came back to
-    /// none while the menu was open, so that the next touch waited the whole minute XCUITest allows (TL93). A class whose
+    /// time. When the first touch opens a menu the next touch can wait the whole minute XCUITest allows for the app
+    /// to settle (TL93). Use `openBookActions` for the reader's menu. A class whose
     /// tests look only at screens that have settled (what they hold, in what order, the audit, what was saved) overrides
     /// this with false. Leave it true for anything about a change of the screen itself: one screen that opens as another
     /// closes, Escape, the keyboard's focus, VoiceOver.
@@ -74,6 +74,18 @@ class TextMouthUITestCase: XCTestCase {
     static let withoutAnimations = [stillVariable: "1"]
     /// The app's variable for a screen without animations (`PhoneLaunchRequest.stillVariable`).
     private static let stillVariable = "TEXTMOUTH_UI_STILL"
+
+    /// Whether the shared tap helper has already sent a touch in this launch. Once it has, even an animated
+    /// reader needs no tap on its title before Book Actions.
+    private var hasTappedSinceLaunch = false
+
+    /// The `PhoneSettingsSection` case names these tests use. The interface bundle cannot import the app.
+    enum SettingsSection: String {
+        case text, sleepTimer, reading, braille, documents, feeds, storage, library, interfaceLanguage, sync
+    }
+
+    /// The debug app reads this only for a sandboxed launch (`PhoneLaunchRequest.settingsVariable`).
+    private static let settingsVariable = "TEXTMOUTH_UI_SETTINGS_SECTION"
 
     /// Launches the app with an empty library of its own (TEXTMOUTH_UI_TEST),
     /// sending it the book when `sendingTheBook`, as another app would at a
@@ -91,20 +103,26 @@ class TextMouthUITestCase: XCTestCase {
     /// are added to the launch's, as `-AppleLanguages (es)` starts the app in
     /// Spanish (SpanishUITests). `environment` is added to the launch's
     /// environment, as `TEXTMOUTH_EXPORT_TO` names the folder the Export sheet
-    /// exports to (ExportUITests).
+    /// exports to (ExportUITests). `settingsAt` starts Settings near a section. Always keep the search
+    /// for the row too, since a lazy form may not have laid it out on entry.
     func launch(
         sendingBookAt path: String?,
         textSize: String? = nil,
         arguments: [String] = [],
-        environment: [String: String] = [:]
+        environment: [String: String] = [:],
+        settingsAt section: SettingsSection? = nil
     ) throws -> XCUIApplication {
         continueAfterFailure = false
         // This launch ends the app that a test before it handed back.
         Self.handedBack = nil
+        hasTappedSinceLaunch = false
         let app = XCUIApplication()
         app.launchEnvironment["TEXTMOUTH_UI_TEST"] = "1"
         app.launchEnvironment[Self.stillVariable] = Self.showsAnimations ? "0" : "1"
         app.launchEnvironment.merge(environment) { _, new in new }
+        if let section {
+            app.launchEnvironment[Self.settingsVariable] = section.rawValue
+        }
         if let textSize {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", textSize]
         }
@@ -174,11 +192,13 @@ class TextMouthUITestCase: XCTestCase {
         textSize: String? = nil,
         arguments: [String] = [],
         environment: [String: String] = [:],
+        settingsAt section: SettingsSection? = nil,
         playLabel: String = "Play",
         loadingValue: String = "Loading"
     ) throws -> XCUIApplication {
         let app = try launch(
-            sendingBookAt: path ?? Self.bookPath(), textSize: textSize, arguments: arguments, environment: environment
+            sendingBookAt: path ?? Self.bookPath(), textSize: textSize, arguments: arguments, environment: environment,
+            settingsAt: section
         )
         let play = app.buttons[playLabel]
         XCTAssertTrue(play.appears(within: Self.patience), "The reader never opened:\n\(app.debugDescription)")
@@ -194,14 +214,21 @@ class TextMouthUITestCase: XCTestCase {
 
     /// What a plain launch shows first, and where a test that only read leaves the app for the next.
     enum FirstScreen {
-        /// The reader with Alice open, as `launchIntoTheReader()` reaches it.
+        /// The reader with Alice open in the language this class tests.
         case reader
         /// The Library with no book, as `launch(sendingTheBook: false)` shows it.
         case emptyLibrary
     }
 
-    /// The app a test handed back, with the class and the screen it is good for.
-    private static var handedBack: (testClass: ObjectIdentifier, screen: FirstScreen, app: XCUIApplication)?
+    /// A touch belongs to the launch too. An animated menu needs no preliminary tap if the previous
+    /// test already touched the screen.
+    private static var handedBack: (testClass: ObjectIdentifier, screen: FirstScreen, app: XCUIApplication, tapped: Bool)?
+
+    /// The first reader for this class. A class that always reads it in another language also supplies
+    /// its own `readersOwnButton(in:)` to recognize the reader after closing a sheet.
+    func launchReaderToRead(settingsAt section: SettingsSection?) throws -> XCUIApplication {
+        try launchIntoTheReader(settingsAt: section)
+    }
 
     /// The app on `screen`, for a test that only reads: the one that the test before it handed back, or a new launch, which
     /// takes 11 to 16 seconds on GitHub's simulator.
@@ -210,17 +237,21 @@ class TextMouthUITestCase: XCTestCase {
     /// and that doesn't need a fresh launch to mean what it says. It ends by closing what it opened and calling
     /// `handBack(_:on:)`. It declines an app after a recorded test failure,
     /// and any fresh launch clears the previous handoff.
-    func appToRead(on screen: FirstScreen) throws -> XCUIApplication {
+    func appToRead(on screen: FirstScreen, settingsAt section: SettingsSection? = nil) throws -> XCUIApplication {
         // Taken, not borrowed: this test has to hand it back itself.
         let waiting = Self.handedBack
         Self.handedBack = nil
-        guard let waiting, waiting.testClass == ObjectIdentifier(Self.self), waiting.screen == screen else {
+        // The running app keeps its launch environment. A test that needs the top must never inherit
+        // one that starts farther down, and the same section can serve several tests of its rows.
+        guard let waiting, waiting.testClass == ObjectIdentifier(Self.self), waiting.screen == screen,
+              waiting.app.launchEnvironment[Self.settingsVariable] == section?.rawValue else {
             switch screen {
-            case .reader: return try launchIntoTheReader()
-            case .emptyLibrary: return try launch(sendingTheBook: false)
+            case .reader: return try launchReaderToRead(settingsAt: section)
+            case .emptyLibrary: return try launch(sendingBookAt: nil, settingsAt: section)
             }
         }
         continueAfterFailure = false
+        hasTappedSinceLaunch = waiting.tapped
         // An app that ended by itself is a fault to report, not a reason for a quiet new launch.
         XCTAssertEqual(waiting.app.state, .runningForeground, "The app ended after the test before this one had left it on its first screen")
         return waiting.app
@@ -235,7 +266,7 @@ class TextMouthUITestCase: XCTestCase {
         }
         // Never pass on the app if XCTest continued after recording a failure.
         guard testRun?.totalFailureCount == 0 else { return }
-        Self.handedBack = (ObjectIdentifier(Self.self), screen, app)
+        Self.handedBack = (ObjectIdentifier(Self.self), screen, app, hasTappedSinceLaunch)
     }
 
     /// Closes the sheet titled `title` with `button`, one of its bar's, and waits until it is gone.
@@ -753,6 +784,7 @@ class TextMouthUITestCase: XCTestCase {
                 XCTFail("No \(what) to tap:\n\(app.debugDescription)")
                 return
             }
+            hasTappedSinceLaunch = true
             element.tap()
             if expected.appears(within: 5) { return }
         }
@@ -877,6 +909,18 @@ class TextMouthUITestCase: XCTestCase {
         app.buttons["Where Am I?"]
     }
 
+    /// Opens the reader's menu, whose name a translated test supplies. With animations, give the first tap
+    /// to the middle of the reader's inline navigation bar. Its title has no action and is below the status
+    /// bar, where a tap would scroll. In five suites a menu opened first cost a minute 36 times, a later
+    /// one never (TL93). Leave VoiceOver's own touches alone, including setup before it starts.
+    func openBookActions(_ menu: String = "Book Actions", until item: XCUIElement, in app: XCUIApplication) {
+        if !hasTappedSinceLaunch, app.launchEnvironment[Self.stillVariable] == "0",
+           ProcessInfo.processInfo.environment[VoiceOverProbeUITests.probeVariable] != "1" {
+            app.navigationBars.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+        tap(app.buttons[menu], until: item, in: app, what: "the \(menu) menu")
+    }
+
     /// Opens the reader's sheet from its control, waits for the sheet's
     /// navigation bar and for the button `element`, and returns the sheet's
     /// elements in order. A control that isn't on the reader is looked for
@@ -889,7 +933,7 @@ class TextMouthUITestCase: XCTestCase {
         in app: XCUIApplication
     ) throws -> [Element] {
         if !app.buttons[control].exists, app.buttons[menu].exists {
-            tap(app.buttons[menu], until: app.buttons[control], in: app, what: "the \(menu) menu")
+            openBookActions(menu, until: app.buttons[control], in: app)
         }
         // The tap is repeated if the sheet does not come: a first tap was seen
         // to do nothing (Bookmarks, pass 5, November 9, 2026).

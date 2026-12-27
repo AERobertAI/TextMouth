@@ -18,11 +18,11 @@ final class FilePickerUITests: TextMouthUITestCase {
     /// opened it again each time.
     func testEachFilePickerOpensAndCloses() throws {
         let book = try writeSilentWAV(named: "Harbour Survey.wav", seconds: 6)
-        let app = try launchIntoTheReader(sendingBookAt: book)
+        let app = try launchIntoTheReader(sendingBookAt: book, settingsAt: .sync)
 
         // Attach Transcript…, in the reader's Book Actions.
         let attach = app.buttons["Attach Transcript…"]
-        tap(app.buttons["Book Actions"], until: attach, in: app, what: "Book Actions")
+        openBookActions(until: attach, in: app)
         openAndClosePicker(with: attach, in: app, what: "Attach Transcript…")
         XCTAssertTrue(app.buttons["Book Actions"].appears(within: Self.patience), "The reader is gone:\n\(app.debugDescription)")
 

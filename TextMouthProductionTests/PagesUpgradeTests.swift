@@ -91,6 +91,38 @@ final class PagesUpgradeTests: XCTestCase {
         XCTAssertFalse(PageReaderVersions.isOutdated(notes))
     }
 
+    /// Braille's page reader 1.5.1 reads three contracted codes alone better than
+    /// 1.5.0, American and British (B338) and Hungarian (B317), so the next launch
+    /// reads a book of 1.5.0 again only when it is in one of their tables,
+    /// TextMouth's own or a Mac's. A book of an earlier page reader, and one whose
+    /// pages could not be read, is read again in any table.
+    func testOnlyBrailleInATableReadBetterIsReadAgainForItsWords() {
+        let current = PageReaderVersions.current(for: .braille)
+        for (table, isReadBetter) in [
+            ("en_US.tbl", true), ("mac:en_US.tbl", true), ("en_GB.tbl", true), ("mac:en_GB.tbl", true),
+            ("hu-hu-g2.ctb", true), ("mac:hu-hu-g2.ctb", true),
+            // A book that records no table is read with the default one, contracted UEB.
+            (nil, false), ("en-ueb-g2.ctb", false), ("mac:en-ueb-g2.ctb", false),
+            // Other tables of the same three languages.
+            ("en-us-g1.ctb", false), ("mac:en-gb-g1.utb", false), ("hu-hu-g1.ctb", false), ("mac:hu.tbl", false),
+            // TextMouth writes these otherwise than in 0.6.14, but reads them the same (B317).
+            ("zh-hk.ctb", false), ("mac:zh_HK.tbl", false), ("zh-tw.ctb", false), ("gez.tbl", false), ("fa-ir-g1.utb", false),
+        ] as [(String?, Bool)] {
+            for (stamp, isDue) in [
+                ("1.5.0", isReadBetter), ("1.5.0+failed", isReadBetter), ("1.5.0+failed-once", true),
+                ("1.4.0", true), (nil, true), (current, false),
+            ] as [(String?, Bool)] {
+                let book = Book(
+                    title: "Outdated", format: .braille, filePath: "/tmp/outdated.brf", md5Hash: "m", folderPath: "",
+                    pageReaderVersion: stamp, brailleTable: table
+                )
+                let context = "stored \"\(stamp ?? "none")\", in \(table ?? "no table")"
+                XCTAssertEqual(PageReaderVersions.isOutdated(book), isDue, context)
+                XCTAssertEqual(PageReaderVersions.isDueForPages(book), isDue, context)
+            }
+        }
+    }
+
     /// A stamp's failure note is read with its version (PG16): a first
     /// failure is read once more, by this page reader or a newer one, never
     /// an older; a second is not, until a newer reader comes. A failed run
@@ -726,6 +758,68 @@ final class PagesUpgradeTests: XCTestCase {
                     XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: format), what)
                 }
             }
+        }
+    }
+
+    /// A rich text and an OpenDocument book from before their links, tables, and
+    /// lists' numbers were kept (FR125) are read again at the next launch. The
+    /// words are what they were, but the cells of a row, each a paragraph then,
+    /// are one now: a position in a cell, a bookmark in a later row, and a
+    /// skipped heading after the table stay on their words. A book from before
+    /// commas stood between cells (B26) gets them too, or nothing would keep its
+    /// cells apart, but doesn't record them, which would have the listener's
+    /// other devices read it again.
+    func testBooksWhoseLinksAndTablesAreKeptNowKeepTheirPlaces() async throws {
+        let table = [["Knot", "Use"], ["Bowline", "A loop that holds"], ["Reef", "Bundles of twine"]]
+        let heading = #"\pard\s1\outlinelevel0 "#
+        let rich = #"{\rtf1\ansi{\stylesheet{\s1\outlinelevel0 heading 1;}}"# + heading + #"Rope Work\par\pard See "#
+            + #"{\field{\*\fldinst HYPERLINK "https://example.org/index"}{\fldrslt the index}}.\par"#
+            + table.map { #"\trowd\cellx3000\cellx6000\pard\intbl "# + $0.joined(separator: #"\cell "#) + #"\cell\row"# + "\n" }.joined()
+            + #"\pard{\pntext 3.\tab}{\*\pn\pnlvlbody\pndec\pnstart3}Dress the end\par"# + heading + #"Splices\par\pard Tuck each strand.\par}"#
+        let rows = table.map { row in
+            "<table:table-row>" + row.map { "<table:table-cell><text:p>\($0)</text:p></table:table-cell>" }.joined() + "</table:table-row>"
+        }
+        let open = "<text:h text:outline-level=\"1\">Rope Work</text:h><text:p xmlns:xlink=\"http://www.w3.org/1999/xlink\">See "
+            + "<text:a xlink:href=\"https://example.org/index\">the index</text:a>.</text:p><table:table>\(rows.joined())</table:table>"
+            + "<text:ordered-list><text:list-item text:start-value=\"3\"><text:p>Dress the end</text:p></text:list-item></text:ordered-list>"
+            + "<text:h text:outline-level=\"1\">Splices</text:h><text:p>Tuck each strand.</text:p>"
+        let folder = try makeSandboxDirectory("Rope Work")
+        let files: [(format: BookFormat, earlier: String, url: URL)] = [
+            (.rtf, "1.3.0", folder.appendingPathComponent("Ropes.rtf")), (.odt, "1.2.0", folder.appendingPathComponent("Ropes.odt")),
+        ]
+        try Data(rich.utf8).write(to: files[0].url)
+        try FileManager.default.moveItem(at: makeODT(body: open), to: files[1].url)
+        // What the readers wrote before: a link's words, a paragraph for each cell, and a list numbered from 1.
+        let flattened: @Sendable (String) -> String = {
+            $0.replacingOccurrences(of: ContentMarkdown.tableMarker, with: "")
+                .replacingOccurrences(of: "\\[([^\\]]*)\\]\\([^)]*\\)", with: "$1", options: .regularExpression)
+                .replacingOccurrences(of: "\n| --- | --- |", with: "")
+                .replacingOccurrences(of: "\\| ([^|\n]*) \\| ([^|\n]*) \\|\n", with: "$1\n\n$2\n\n", options: .regularExpression)
+                .replacingOccurrences(of: "3. ", with: "1. ")
+        }
+        let places = FixturePlaces(position: "loop that holds", bookmark: "Bundles of twine", skippedHeading: "Splices")
+        for (format, earlier, url) in files {
+            let world = try makeIntegrationWorld("Pages Upgrade Links And Tables \(format)")
+            let fixture = try makeBookBeforePages(
+                file: url, places: places, withPages: true, changingText: flattened, stamp: earlier, beforeTableCommas: true, in: world
+            )
+            XCTAssertEqual(fixture.book.format, format)
+            XCTAssertNil(fixture.book.tableReading, "the book must be one from before B26")
+            XCTAssertTrue(fixture.oldText.chapters.contains { $0.text.contains("Bowline\n\nA loop that holds\n\nReef") }, "\(format)")
+
+            await runBatch(in: world)
+
+            let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
+            let content = try MarkdownCacheService.loadFromCache(for: row)
+            XCTAssertTrue(content.chapters.contains { $0.text.contains("Bowline, A loop that holds\n\nReef, Bundles of twine") }, "\(format)")
+            XCTAssertNil(row.tableReading, "\(format)")
+            let markdown = try String(contentsOf: MarkdownCacheService.cacheURL(for: row), encoding: .utf8)
+            for markup in ["[the index](<https://example.org/index>)", "| Bowline | A loop that holds |", "3. Dress the end"] {
+                XCTAssertTrue(markdown.contains(markup), "\(format): \(markdown)")
+            }
+            assertPlaces(of: row, areAt: places, in: content)
+            XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: format))
+            XCTAssertEqual(keptCopies(of: row), [])
         }
     }
 
@@ -1442,8 +1536,10 @@ final class PagesUpgradeTests: XCTestCase {
     /// file gives with its page markers, which `changingText` can make an
     /// earlier page reader's (`asAnEarlierReaderWroteIt`), and `stamp` is
     /// the page reader the record names (V05). With `adjustingBook`, the row
-    /// is changed as it says before its record is written. The book's title
-    /// is made unique so that its log lines can be counted.
+    /// is changed as it says before its record is written. With
+    /// `beforeTableCommas`, the book is one read before B26, whose text and
+    /// record know nothing of commas. The book's title is made unique so that
+    /// its log lines can be counted.
     private func makeBookBeforePages(
         sample: String = PagesUpgradeTests.epubSample,
         file: URL? = nil,
@@ -1453,6 +1549,7 @@ final class PagesUpgradeTests: XCTestCase {
         recordingEdit: Bool = false,
         damagingSource: Bool = false,
         stamp: String? = nil,
+        beforeTableCommas: Bool = false,
         adjustingBook: ((inout Book) -> Void)? = nil,
         kindleHalf: MOBIBook.HybridChoice? = nil,
         in world: IntegrationWorld
@@ -1461,6 +1558,11 @@ final class PagesUpgradeTests: XCTestCase {
         var book = try world.importBook(from: file ?? copyOfFormatSample(sample))
         book.title = "Pages Upgrade \(UUID().uuidString)"
         let cacheURL = MarkdownCacheService.cacheURL(for: book)
+        if beforeTableCommas {
+            // A record keeps the reading that its row has lost, so the import's goes.
+            try FileManager.default.removeItem(at: book.tmbDirectory.appendingPathComponent(PackageFileNames.bookInfoFileName))
+            book = try TextPipelineFixtures.asReadBeforeB26(book)
+        }
 
         // The text as it was written before pages, or with them.
         var markdown = try XCTUnwrap(
