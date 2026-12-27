@@ -338,7 +338,7 @@ final class FeedInfoUITests: TextMouthUITestCase {
     /// Download on cellular. With no feed, Refresh All Feeds Now is dimmed, and Export OPML… opens no exporter: an
     /// alert says there are no subscriptions to export, and OK closes it. Nothing is typed, and nothing sounds.
     func testSettingsFeedsSectionEndsWithTheCommandsOnEveryFeed() throws {
-        let app = try launch(sendingTheBook: false)
+        let app = try launch(sendingBookAt: nil, settingsAt: .feeds)
         tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
         let refresh = app.buttons["Refresh All Feeds Now"]
         let export = app.buttons["Export OPML…"]

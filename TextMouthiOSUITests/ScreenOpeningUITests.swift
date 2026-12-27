@@ -32,7 +32,7 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
 
     /// Settings, Views: a menu opens from the middle of its row, which a short name doesn't reach.
     func testAViewsMenuOpensFromTheMiddleOfItsRow() throws {
-        let app = try launch(sendingTheBook: false)
+        let app = try launch(sendingBookAt: nil, settingsAt: .library)
         openSettings(in: app)
         try pressInSettings("Views", until: app.navigationBars["Views"], in: app)
         let moveDown = app.buttons["Move Down"]
@@ -133,7 +133,7 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
     /// Declining the discard question must keep the new value and the editor.
     func testEscapeAsksBeforeDiscardingANewView() throws {
         try requireSound("Sending Escape to New View")
-        let app = try launch(sendingTheBook: false)
+        let app = try launch(sendingBookAt: nil, settingsAt: .library)
         openSettings(in: app)
         let add = app.buttons["New View…"]
         try pressInSettings("Views", until: add, in: app)
@@ -245,7 +245,7 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
     /// must do what Done does without a tap to change the keyboard focus.
     func testEscapeClosesSoundsAndLeavesSettingsOpen() throws {
         try requireSound("Sending Escape to Sounds")
-        let app = try launch(sendingTheBook: false)
+        let app = try launch(sendingBookAt: nil, settingsAt: .reading)
         openSettings(in: app)
         let sheet = app.navigationBars["Sounds"]
         try pressInSettings("Sounds", until: sheet, in: app)
