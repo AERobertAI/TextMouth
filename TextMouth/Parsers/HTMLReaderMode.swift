@@ -191,9 +191,9 @@ package enum HTMLReaderMode {
         // The body's text is counted and let go at once, not held through the search.
         guard let document = try? MarkupGuard.parse(html, baseURI: request.sourceURL?.absoluteString ?? ""),
               let bodyCharacters = (try? document.body()?.text())?.utf16.count, bodyCharacters <= longest,
-              ReaderArticle.looksLikeAnArticle(document), ExtractorWork(of: document).fits(pagesUpTo: longest) else { return nil }
+              ExtractorWork(of: document).fits(pagesUpTo: longest) else { return nil }
         let title = keepingPageTitle ? pageTitle(of: document) : nil
-        guard let found = ReaderArticle.extract(from: document),
+        guard let found = ReaderArticle.extract(from: document, onlyIfReaderable: true),
               found.textLength >= minimumArticleCharacters else { return nil }
         return (Article(title: trimmed(found.title), byline: trimmed(found.byline), contentHTML: found.html), title)
     }

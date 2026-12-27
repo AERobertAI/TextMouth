@@ -500,16 +500,46 @@
          }
 --- a/Readability.swift
 +++ b/Readability.swift
-@@ -54,6 +54,9 @@
-     private lazy var metadataParser = MetadataParser(regEx: regEx)
+@@ -55,6 +55,9 @@
      private lazy var articleGrabber = ArticleGrabber(options: options, regEx: regEx)
      private lazy var postprocessor = Postprocessor()
-+
+ 
 +    // TextMouth (FU23): the work of every processor of this extraction, for the tests (ReaderSpeed.swift).
 +    var work: ReaderWork { preprocessor.work + metadataParser.work + articleGrabber.work + postprocessor.work }
- 
++
      var debugEnabled: Bool { options.debug }
      var nbTopCandidates: Int { options.nbTopCandidates }
+     var maxElemsToParse: Int { options.maxElemsToParse }
+@@ -84,8 +87,8 @@
+     }
+ 
+     /// Run the full readability algorithm and return the extracted result.
+-    func parse() throws -> ReadabilityResult? {
+-        guard let parsed = try parseArticle() else { return nil }
++    func parse(onlyIfReaderable: Bool = false) throws -> ReadabilityResult? {
++        guard let parsed = try parseArticle(onlyIfReaderable: onlyIfReaderable) else { return nil }
+         let textContent = (try? parsed.articleContent.text()) ?? ""
+         let contentHTML: String
+         if let serializer = options.serializer {
+@@ -315,7 +318,7 @@
+         let isLiveDocument: Bool
+     }
+ 
+-    private func parseArticle(timing: TimingSink? = nil) throws -> ParsedArticle? {
++    private func parseArticle(timing: TimingSink? = nil, onlyIfReaderable: Bool = false) throws -> ParsedArticle? {
+         let document: Document
+         let isLiveDocument: Bool
+         if let provided = self.document {
+@@ -337,6 +340,9 @@
+         } else {
+             readerable = Readability.isProbablyReaderable(doc: document)
+         }
++        // TextMouth (FU36): the app used to run the same check before
++        // calling parse. Stop here while the original page is intact.
++        if onlyIfReaderable && !readerable { return nil }
+ 
+         if options.maxElemsToParse > 0 {
+             let numTags = (try? document.getAllElements().count) ?? 0
 --- a/RegExUtil.swift
 +++ b/RegExUtil.swift
 @@ -74,8 +74,14 @@

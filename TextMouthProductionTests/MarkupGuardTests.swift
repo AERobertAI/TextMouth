@@ -594,6 +594,15 @@ final class MarkupGuardTests: XCTestCase {
         XCTAssertEqual(HTMLReaderMode.mostNestedTextBytes, 30_000_000)
     }
 
+    /// A negative result at the finder's own check must stop the search
+    /// before even the first change to the tree (FU36).
+    func testAPageWithoutAnArticleStopsBeforePreparation() throws {
+        let page = try MarkupGuard.parse("<body><script>let x = 1</script><p>Short.</p></body>")
+        let before = try page.outerHtml()
+        XCTAssertNil(ReaderArticle.extract(from: page, onlyIfReaderable: true))
+        XCTAssertEqual(try page.outerHtml(), before)
+    }
+
     /// Every newline in a div of blocks used to shift all later siblings.
     /// A single pass moves each following paragraph at most once (FU36).
     func testTheArticleFinderMovesBlocksPastTheirWhiteSpaceTogether() throws {
