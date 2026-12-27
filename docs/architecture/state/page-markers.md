@@ -119,6 +119,7 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
   The version after each, and DAISY's "1.0.3", leave a row whole at a picture above its caption (B195), say that a picture has no description (FR62, FU116), and give a numbered list its own numbers (FU113).
   A book one version behind those is read again only where its stored text has such a row, such a picture, or a numbered list (`toldByText`, `changeToldByText(of:)`); the others are stamped.
   For the next change, letters and Roman numerals (FU127), only a numbered list in a book of `decimalReaders` or a PowerPoint XML deck needs the source.
+  The same versions of EPUB, HTML, MOBI and DAISY also check for a space between Chinese or Japanese characters on one saved line, since only the original tells a space from a line break (FU96).
   A PDF's changed labels leave its reading text alone, so a PDF already in the library keeps its old labels until Redo Text Extraction.
   PDF's "1.1.0" is for better text recognition (B56, B224): the launch takes "1.0.0" for it (`offeredReaders`), since a scan takes minutes to read, and [the listener is asked](text-caches-rereads-edits.md#a-scan-read-beside-its-text) as one opens (FU98).
   Markdown has no page reader and no version, so its books read the new way whenever their text is built again.

@@ -1,5 +1,6 @@
 import Foundation
 import SwiftSoup
+import TextMouthBase
 
 /// Publication markup semantics shared by EPUB navigation discovery and
 /// reading-text extraction, so both agree about which elements form a table of
@@ -130,6 +131,11 @@ package enum PublicationSemantics {
         /// per-element page-break check.
         package let mayHoldPageBreaks: Bool
 
+        /// Only documents with a possible line break and characters that
+        /// join across it need a walk of the inline text. A numeric entity
+        /// can spell either, so inspect those after the parser decodes them.
+        let mayJoinLines: Bool
+
         /// The names of the attributes of the document that end in ":type"
         /// (`PublicationSemantics.typeAttributeNames(in:)`), which its
         /// elements are asked for by name; nil when they are not known.
@@ -139,6 +145,10 @@ package enum PublicationSemantics {
         package init(source: String) {
             mayHideElements = PublicationSemantics.mayCarryHiddenAttribute(source)
             mayHoldPageBreaks = PublicationSemantics.mayCarryPageBreak(source)
+            let hasEntities = source.containsUTF8Byte(38)
+            let hasBreak = source.containsUTF8Byte(10) || source.containsUTF8Byte(13) || (hasEntities && source.contains("&NewLine;"))
+            mayJoinLines = (hasBreak && source.unicodeScalars.contains(where: WordScript.joinsAcrossLines))
+                || (hasEntities && source.contains("&#"))
             typeNames = PublicationSemantics.typeAttributeNames(in: source)
         }
 
@@ -152,6 +162,7 @@ package enum PublicationSemantics {
         private init(mayHideElements: Bool, mayHoldPageBreaks: Bool, typeNames: [String]?) {
             self.mayHideElements = mayHideElements
             self.mayHoldPageBreaks = mayHoldPageBreaks
+            self.mayJoinLines = true
             self.typeNames = typeNames
         }
 

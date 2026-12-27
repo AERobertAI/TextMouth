@@ -103,6 +103,7 @@ struct EPUBNarratedDocument {
         nextParagraph = firstParagraph
         let readingFlow = PublicationSemantics.ReadingFlow(source: html)
         let document = try MarkupGuard.parse(html)
+        HTMLReadingText.joinLines(in: document.body() ?? document, flow: readingFlow)
         let placed = narrated.union(alsoPlacing)
         var elementCount = 0
 

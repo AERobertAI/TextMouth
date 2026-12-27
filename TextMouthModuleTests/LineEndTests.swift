@@ -116,6 +116,31 @@ final class LineEndTests: XCTestCase {
         }
     }
 
+    /// A source break in flowing HTML is independent of a line's length.
+    /// Inline tags can stand on either side. A typed space, including
+    /// one between two ideographs, is still the author's separator.
+    func testFlowingHTMLJoinsChineseAndJapaneseAcrossSourceBreaks() throws {
+        for (body, expected) in [
+            ("中 \r\n\t文", "中文"), ("海\n\n岸", "海岸"),
+            ("旅\n<em>行</em>記", "旅行記"), ("<b>出</b>\n<i>発</i>", "出発"),
+            ("<span>書\n</span>店", "書店"), ("本<span>\n屋</span>", "本屋"),
+            ("日本 語", "日本 語"), ("도서관\n앞에서", "도서관 앞에서"),
+            ("New\nYork", "New York"), ("第\n3章", "第 3章"),
+        ] {
+            let html = "<p>\(body)</p>"
+            XCTAssertEqual(try HTMLParser.parse(html: html).chapters.map(\.text), [expected], body)
+            XCTAssertEqual(try reading(HTMLToMarkdownConverter.convert(html)), expected, body)
+        }
+        let heading = "<h1>出\n発</h1>"
+        XCTAssertEqual(try HTMLParser.parse(html: heading).chapters.flatMap(\.headings).map(\.text), ["出発"])
+        for html in ["<pre>前\n後</pre>", "<p>前<br>後</p>", "<p>前</p>\n<p>後</p>"] {
+            let direct = try XCTUnwrap(HTMLParser.parse(html: html).chapters.first)
+            for words in [direct.text, try reading(HTMLToMarkdownConverter.convert(html))] {
+                XCTAssertEqual(words.split(whereSeparator: \.isWhitespace), ["前", "後"], html)
+            }
+        }
+    }
+
     /// The lines recognized on a scanned page are its paragraph's lines.
     func testAScannedPageReadsSo() throws {
         for paragraph in Self.unspaced + Self.spaced {

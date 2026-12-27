@@ -1,5 +1,6 @@
 import Foundation
 import os
+import TextMouthBase
 import TextMouthParsers
 
 /// Which formats write page markers into a book's content.md, and the
@@ -527,6 +528,26 @@ enum PageReaderVersions {
         markdown.range(of: #"(?m)\]\([^<]|^ *(?:\||\d+[.)] |(?:#+|-|\d+[.)])$)"#, options: .regularExpression) != nil
     }
 
+    /// Only the source tells whether a space was a line ending, and
+    /// emphasis or link syntax can intervene. Require characters that
+    /// could join on both sides of a space in the same saved line (FU96).
+    @Sendable private static func mayJoinLines(_ markdown: String) -> Bool {
+        guard markdown.containsUTF8Byte(32) else { return false }
+        var sawLetter = false, sawSpace = false
+        for scalar in markdown.unicodeScalars {
+            if scalar == "\n" {
+                sawLetter = false
+                sawSpace = false
+            } else if scalar == " " {
+                sawSpace = sawLetter
+            } else if WordScript.joinsAcrossLines(scalar) {
+                if sawSpace { return true }
+                sawLetter = true
+            }
+        }
+        return false
+    }
+
     /// Whether the other readers of `toldByText` would give `markdown`, a
     /// stored text, other words or numbers than it has:
     /// - a picture without words, or with its file's name for a description,
@@ -536,7 +557,7 @@ enum PageReaderVersions {
     ///   elsewhere in the book (FU113), which only the book's file tells.
     @Sendable private static func textChanges(_ markdown: String) -> Bool {
         PictureMarkdown.mayLackNotes(markdown) || TableRowMarkdown.hasRowEndingAtPicture(in: markdown)
-            || MarkdownMarkerWriter.hasNumberedList(in: markdown)
+            || MarkdownMarkerWriter.hasNumberedList(in: markdown) || mayJoinLines(markdown)
     }
 
     /// Whether the page reader of now would give a stored text other words,
@@ -548,7 +569,7 @@ enum PageReaderVersions {
               !stamp.contains(noteSeparator), current(for: book.format) == reader.now else { return nil }
         let previous = self.reader(named: stamp, of: book)
         if previous == decimalReaders[book.format] {
-            return { MarkdownMarkerWriter.hasNumberedList(in: $0, anyStart: true) }
+            return { MarkdownMarkerWriter.hasNumberedList(in: $0, anyStart: true) || mayJoinLines($0) }
         }
         if book.format == .docx, previous == "1.5.0" {
             return { wordTextMayChange($0) || PictureMarkdown.hasLocalizedOfficeNote(in: $0) }

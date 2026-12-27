@@ -501,7 +501,8 @@ package final class FictionBookContentReader: PackageSAXParser {
     /// search, and hard spaces as spaces), on one line, with no white space at
     /// its ends.
     private static func tidy(_ text: String) -> String {
-        HTMLReadingText.collapsingWhitespace(OfficeOpenParagraph.spoken(text)).trimmingCharacters(in: .whitespacesAndNewlines)
+        let joined = HTMLReadingText.joiningLines(OfficeOpenParagraph.spoken(text))
+        return HTMLReadingText.collapsingWhitespace(joined).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Where a link or a picture's `href` leads, whatever prefix the file

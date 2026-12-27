@@ -239,9 +239,16 @@ package enum WordScript: CaseIterable, Sendable {
     /// belongs to the letter before it, so none of those tells.
     fileprivate static func isUnspaced(goingIn scalars: some Sequence<Unicode.Scalar>) -> Bool {
         guard let nearest = scalars.prefix(wrappedLineLength).first(where: { !standsInAnyScript($0) }) else { return false }
-        return switch script(of: nearest) {
+        return joinsAcrossLines(nearest)
+    }
+
+    /// A character that can stand at either end of a line break read
+    /// without a space. The HTML readers use this to skip unaffected texts.
+    package static func joinsAcrossLines(_ scalar: Unicode.Scalar) -> Bool {
+        guard scalar.value >= lowestValue else { return false }
+        return switch script(of: scalar) {
         case .thai, .lao, .khmer, .myanmar: false
-        case .han, .kana, nil: UnspacedWords.isOfTheirs(nearest)
+        case .han, .kana, nil: UnspacedWords.isOfTheirs(scalar)
         }
     }
 

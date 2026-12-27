@@ -97,6 +97,7 @@ package enum HTMLToMarkdownConverter {
         if stripDuplicateNavigation {
             try removeDuplicateNavigation(from: body, readingFlow: readingFlow)
         }
+        if !fromRichDocument { HTMLReadingText.joinLines(in: body, flow: readingFlow) }
 
         var result = ""
         convertNode(
