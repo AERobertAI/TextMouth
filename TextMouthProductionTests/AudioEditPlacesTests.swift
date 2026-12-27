@@ -159,6 +159,12 @@ final class AudioEditPlacesTests: XCTestCase {
         let record = try StoredBookRecord.read(from: harness.fixture.package).info
         XCTAssertEqual(record.bookmarks.map(\.characterOffset).sorted(), [20, 40, 60])
         XCTAssertEqual(record.state.readingPosition?.characterOffset, 70)
+        // Another device with the old file could have read on to second 7.
+        let edition = try XCTUnwrap(AudioEditHistoryStore.edition(of: book))
+        let old = AudioEditPlaces.Mark(file: .init(book: harness.fixture.book.md5Hash), at: .init(chapter: 0, offset: 70))
+        XCTAssertEqual(edition.moved(old)?.at.offset, 50)
+        XCTAssertEqual(record.state.readingPosition?.audioPlace?.file.book, book.md5Hash)
+        XCTAssertTrue(record.bookmarks.allSatisfy { $0.audioPlace?.file.book == book.md5Hash })
     }
 
     /// A bookmark inside a stretch moved by a Paste right after its Cut goes
@@ -386,6 +392,16 @@ final class AudioEditPlacesTests: XCTestCase {
         let book = try XCTUnwrap(library.bookByID(fixture.book.id))
         XCTAssertEqual(book.bookmarks.map(\.chapterIndex), [0, 1])
         XCTAssertEqual(offsets(of: book), [30, 20])
+        // Editing a track changes the folder checksum. A mark must still
+        // find the very same track by the original import and its render.
+        let edition = try XCTUnwrap(AudioEditHistoryStore.edition(of: book))
+        let now = try XCTUnwrap(book.bookmarks.last?.audioPlace)
+        let old = AudioEditPlaces.Mark(file: .init(book: fixture.book.md5Hash, track: "b.wav"), at: .init(chapter: 1, offset: 30))
+        XCTAssertNotEqual(book.md5Hash, fixture.book.md5Hash)
+        XCTAssertEqual(now.file.book, fixture.book.md5Hash)
+        XCTAssertNotNil(now.file.render)
+        XCTAssertEqual(edition.moved(old), now)
+        XCTAssertEqual(edition.moved(now), now)
     }
 
     // MARK: - Helpers

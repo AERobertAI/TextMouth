@@ -38,6 +38,7 @@ The Mac puts the books in the folder the window showed last, as anywhere else, a
 VoiceOver says where the books themselves went, as in "Added to reading list: Moby-Dick.
 The book is in Essays/Sea.", calling the top folder Library Root, and says it after the import's own words, not over them.
 A ZIP archive's books join together.
+If you pick a TextMouth package for a book already in your library, that book joins the list and stays in its folder.
 When TextMouth asks about creating a folder, VoiceOver says where the books went after you answer or Cancel Import closes the question.
 A duplicate joins once you keep both, and a book opened from Finder never joins.
 Replace on a duplicate gives the new copy the old one's place on the reading list, wherever you import it; at the Reading List, the new copy of a book that wasn't on the list joins its end, and VoiceOver says so.

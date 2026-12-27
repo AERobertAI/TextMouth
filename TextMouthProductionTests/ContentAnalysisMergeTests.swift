@@ -814,6 +814,7 @@ final class ContentAnalysisMergeTests: XCTestCase {
             format: seed.isMultiple(of: 2) ? .epub : .txt,
             filePath: "/library/book-\(seed).txt",
             md5Hash: "hash-\(seed)",
+            audioImportHash: "import-\(seed)",
             folderPath: "Folder \(seed)",
             dateAdded: date,
             lastOpened: date.addingTimeInterval(1),

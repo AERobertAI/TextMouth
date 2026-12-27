@@ -1099,7 +1099,7 @@ final class ImportDecisionFlowTests: XCTestCase {
     }
 
     /// Two books of an old library can share one package, which the launch
-    /// leaves shared once the text of one of them was edited
+    /// leaves shared when it cannot tell whose edited text it holds
     /// (`separateSharedTMBPackages`). Replacing one of them gives it the new
     /// copy's package and leaves the shared one, the other book's only file,
     /// where it is; the replacement went well, so no alert tells of it. The

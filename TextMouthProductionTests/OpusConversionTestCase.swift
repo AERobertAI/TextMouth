@@ -115,6 +115,22 @@ class OpusConversionTestCase: XCTestCase {
         XCTAssertTrue(isHeard, "VoiceOver never heard “\(words)” \(name)", line: line)
     }
 
+    /// Waits until the conversion of `book` is under way and has begun its
+    /// hidden file, beside the book's one file or among its tracks.
+    ///
+    /// Only then may a test cancel it. The stand-in is a shell that starts
+    /// `cp`. A Cancel before the file exists ends the shell alone, and `cp`
+    /// goes on and leaves its file after TextMouth has cleared up. ffmpeg is
+    /// one process, so nothing of it goes on.
+    func waitUntilConverting(_ book: Book, in world: IntegrationWorld, line: UInt = #line) async {
+        let hasBegun = await eventually(timeout: 30) {
+            let file = URL(fileURLWithPath: book.filePath)
+            let hidden = file.isFolder ? self.hiddenFiles(in: file) : self.hiddenFiles(beside: file)
+            return world.library.oggConversion.underWay?.id == book.id && !hidden.isEmpty
+        }
+        XCTAssertTrue(hasBegun, "The conversion of \(book.title) never began", line: line)
+    }
+
     /// Waits for the conversion of `book` that something asked for.
     func waitForConversion(of book: Book, in world: IntegrationWorld, line: UInt = #line) async {
         let ended = await eventually(timeout: 30) { !world.library.oggConversion.isConverting(book.id) }
@@ -123,6 +139,11 @@ class OpusConversionTestCase: XCTestCase {
 
     /// The hidden files beside `file`, which a conversion must not leave.
     func hiddenFiles(beside file: URL) -> [String] {
-        OggTestFixtures.names(in: file.deletingLastPathComponent()).filter { $0.hasPrefix(".") }
+        hiddenFiles(in: file.deletingLastPathComponent())
+    }
+
+    /// The hidden files in `folder`.
+    private func hiddenFiles(in folder: URL) -> [String] {
+        OggTestFixtures.names(in: folder).filter { $0.hasPrefix(".") }
     }
 }

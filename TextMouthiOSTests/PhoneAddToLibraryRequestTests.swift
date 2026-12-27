@@ -18,6 +18,11 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
 
         XCTAssertTrue(request.addsToReadingList)
         XCTAssertEqual(request.folderPath, "")
+
+        // A root-only fixture would also pass if the request forgot the folder.
+        let nested = PhoneAddToLibraryRequest(location: LibraryLocation(category: .readingList, folderPath: "Fiction/Plays"))
+        XCTAssertTrue(nested.addsToReadingList)
+        XCTAssertEqual(nested.folderPath, "Fiction/Plays")
     }
 
     /// Made over any other view, it does not, and its folder is the location's.
@@ -520,9 +525,15 @@ final class PhoneAddFromURLHubReadingListTests: XCTestCase {
 
             hub.request(folderPath: "Articles", addsToReadingList: adds)
             hub.showRequested(in: library)
+            XCTAssertNil(hub.model, "the Add to Library sheet is still closing")
             drainMainQueue()
             XCTAssertEqual(hub.model?.folderPath, "Articles")
             XCTAssertEqual(hub.model?.addsToReadingList, adds)
+
+            hub.model = nil
+            hub.showRequested(in: library)
+            drainMainQueue()
+            XCTAssertNil(hub.model, "one choice opened the sheet twice")
         }
     }
 }

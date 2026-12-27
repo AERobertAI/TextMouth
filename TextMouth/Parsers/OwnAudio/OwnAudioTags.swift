@@ -246,23 +246,12 @@ package enum OwnAudioTagReader {
         // The footer of a 2.4 tag repeats the header and holds no frames.
         let bodyLength = min(total - 10 - (head[5] & 0x10 != 0 ? 10 : 0), maximumTagBytes)
         let body = bytes.readUpTo(at: 10, count: bodyLength)
-        let idLength = version == 2 ? 3 : 4
-        let headerLength = version == 2 ? 6 : 10
-        var position = 0
         var texts: [AudiobookTags.Tag] = []
-        // Every frame takes at least its header, so the bytes bound the loop.
-        while position <= body.count - headerLength, body[position] != 0 {
-            let identifier = String(decoding: body[position..<position + idLength], as: UTF8.self)
-            let sizeBytes = body[(position + idLength)..<(position + idLength + (version == 2 ? 3 : 4))]
-            // 2.4 sizes are four 7-bit bytes; 2.2 and 2.3 sizes are plain big-endian numbers.
-            let size = sizeBytes.reduce(0) { version == 4 ? ($0 << 7) | Int($1 & 0x7F) : ($0 << 8) | Int($1) }
-            let start = position + headerLength
-            guard size > 0, size <= body.count - start else { break }
+        _ = visitFrames(in: body, version: version) { identifier, content, _ in
             if let field = field(forFrame: identifier), tags[keyPath: field].isEmpty {
-                tags[keyPath: field] = id3v2Texts(body[start..<start + size]).first ?? ""
+                tags[keyPath: field] = id3v2Texts(content).first ?? ""
             }
-            texts += detailTags(forFrame: identifier, holding: body[start..<start + size])
-            position = start + size
+            texts += detailTags(forFrame: identifier, holding: content)
         }
         tags.details = AudiobookTags.details(of: texts, author: tags.artist)
         // A genre written as a number in parentheses names ID3v1's list, which is not kept.
@@ -271,6 +260,77 @@ package enum OwnAudioTagReader {
         }
         if !tags.genre.isEmpty, tags.genre.allSatisfy(\.isNumber) { tags.genre = "" }
         return tags
+    }
+
+    /// An MP3's first chunk for a transcript's second digest (FU108).
+    /// Leave out only descriptive frames and zero padding. Chapter times,
+    /// the iTunSMPB delay in a comment, unknown frames and every sound
+    /// byte still count. A partial or unfamiliar tag proves nothing.
+    static func mp3ForTranscript(_ chunk: Data) -> Data? {
+        let head = Array(chunk.prefix(10))
+        let total = ID3v2Header.length(in: head, at: 0) ?? 0
+        guard total <= maximumTagBytes, total < chunk.count else { return nil }
+        let sound = Array(chunk.dropFirst(total).prefix(AudioContentSniffer.frameSearchLength))
+        guard AudioContentSniffer.mpegLayer(startingAt: sound) == 3,
+              AudioContentSniffer.kind(of: sound) == .mpegLayerIII else { return nil }
+        if total == 0 { return chunk }  // An MP3 can have just a trailing ID3v1 tag.
+        guard (2...4).contains(head[3]), head[5] == 0 else { return nil }
+
+        let body = Array(chunk.prefix(total).dropFirst(10))
+        var kept = Data(head)
+        var valid = true
+        let end = visitFrames(in: body, version: Int(head[3])) { identifier, content, header in
+            // A tolerant tag reader can mask the top bit of a bad 2.4
+            // length. A transcript needs unambiguous frame boundaries.
+            if head[3] == 4, body[(header + 4)..<(header + 8)].contains(where: { $0 >= 128 }) { valid = false }
+            let flagged = head[3] != 2 && (body[header + 8] != 0 || body[header + 9] != 0)
+            if flagged || !describesBook(identifier, content: content) {
+                kept.append(contentsOf: body[header..<content.endIndex])
+            }
+        }
+        guard valid, body.dropFirst(end).allSatisfy({ $0 == 0 }) else { return nil }
+        // Keep the original extent of the tag. A trailing tag check must
+        // find the MP3 frames at the position the header names.
+        kept.append(Data(repeating: 0, count: total - kept.count))
+        kept.append(chunk.dropFirst(total))
+        return kept
+    }
+
+    /// TextMouth writes the narrator and series as custom text (TXXX).
+    /// Keep any such frame whose name or encoding we don't recognise.
+    private static func describesBook(_ identifier: String, content: ArraySlice<UInt8>) -> Bool {
+        switch identifier {
+        case "TXXX", "TXX":
+            guard let encoding = content.first, encoding <= 3,
+                  let tag = detailTags(forFrame: identifier, holding: content).first else { return false }
+            return AudiobookTags.namesBookDetail(tag.name)
+        case "TCOM", "TCM", "TPE2", "TP2", "TRCK", "TRK", "APIC", "PIC", "MVNM", "MVN", "MVIN", "MVI":
+            return true
+        default:
+            return field(forFrame: identifier) != nil
+        }
+    }
+
+    /// Visit each complete frame by name, content and header offset. Return
+    /// the first byte of padding or of a frame whose length cannot be read.
+    private static func visitFrames(
+        in body: [UInt8], version: Int, _ visit: (String, ArraySlice<UInt8>, Int) -> Void
+    ) -> Int {
+        let idLength = version == 2 ? 3 : 4
+        let headerLength = version == 2 ? 6 : 10
+        var position = 0
+        // Every frame takes at least its header, so the bytes bound the loop.
+        while position <= body.count - headerLength, body[position] != 0 {
+            let identifier = String(decoding: body[position..<position + idLength], as: UTF8.self)
+            let sizeBytes = body[(position + idLength)..<(position + idLength + (version == 2 ? 3 : 4))]
+            // 2.4 sizes are four 7-bit bytes; 2.2 and 2.3 sizes are plain big-endian numbers.
+            let size = sizeBytes.reduce(0) { version == 4 ? ($0 << 7) | Int($1 & 0x7F) : ($0 << 8) | Int($1) }
+            let start = position + headerLength
+            guard size > 0, size <= body.count - start else { break }
+            visit(identifier, body[start..<start + size], position)
+            position = start + size
+        }
+        return position
     }
 
     /// The texts of an ID3v2 text frame's `content`: a byte naming the

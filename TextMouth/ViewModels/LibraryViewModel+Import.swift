@@ -368,8 +368,9 @@ extension LibraryViewModel {
     /// A package the library does not list takes the place the listener
     /// chose, as a file imported there does: it is moved to `folderPath`
     /// once imported, and with `addingToReadingList` it joins the end of the
-    /// reading list (FR09), VoiceOver hearing both. A package the library
-    /// lists opens where it is. Several packages chosen at once open one
+    /// reading list (FR09), VoiceOver hearing both. A book already in the
+    /// library can join the reading list too, without moving to another
+    /// folder. Several packages chosen at once open one
     /// reader, for the first, so `opensReader` is false for the others, as
     /// for every package picked on the iPhone: they are imported and not
     /// opened, and the library's alert names each book it already has (B85).
@@ -401,14 +402,10 @@ extension LibraryViewModel {
                     if let listedBookID = self.listedBookID(for: source) {
                         isListed = true
                         self.endImport(of: [url], wholeIn: [listedBookID])
-                        // Nothing is imported: the book opens instead, or
-                        // the alert says why nothing was.
                         progress.clear()
-                        if opensReader {
-                            self.openReader(afterImportOf: listedBookID)
-                        } else {
-                            self.presentAlreadyInLibrary(source.title, listed: self.bookByID(listedBookID))
-                        }
+                        self.finishListedPackage(
+                            source.title, listed: self.bookByID(listedBookID), opensReader: opensReader, request: request
+                        )
                     }
                 }
                 guard !isListed else { return }
@@ -522,7 +519,7 @@ extension LibraryViewModel {
         // A matching book can arrive while the package is being copied,
         // after listedBookID checked it. Never announce or open a missing row.
         guard listImportedBook(imported.book) else {
-            endRefusedPackageImport(imported)
+            endRefusedPackageImport(imported, request: request)
             return
         }
         let end = importProgress.endHoldingAnnouncement(.book)
@@ -563,39 +560,25 @@ extension LibraryViewModel {
     /// - a package Remove from Library Only kept, which the import took back
     ///   where it lies, stays. Its removal marker is put back, or the launch
     ///   after the matching book is removed would list this one again.
-    private func endRefusedPackageImport(_ imported: ImportedBook) {
+    private func endRefusedPackageImport(_ imported: ImportedBook, request: ImportRequest) {
         importProgress.clear()
         let book = imported.book
-        presentAlreadyInLibrary(book.title, listed: bookByID(book.id) ?? duplicateMatch(for: book))
-        // The published name may now belong to a different package, or
-        // a repair may have listed this directory under a different ID.
-        guard FileImportService.namesManagedPackage(book),
-              let identity = imported.packageIdentity,
-              !FileImportService.isSymbolicLink(book.tmbDirectory),
-              FileIdentity(of: book.tmbDirectory) == identity,
-              !library.books.contains(where: {
-                  $0.tmbDirectoryName == book.tmbDirectoryName &&
-                      FileImportService.isSameItem($0.tmbDirectory, book.tmbDirectory)
-              }) else { return }
-        if imported.packageIsOwnCopy {
-            discardCopy(book)
-        } else {
-            do {
-                try RemovedFromLibraryMarker(book: book).write(into: book.tmbDirectory)
-            } catch {
-                RemovedFromLibraryMarker.log("could not be marked as removed again: \(error)", for: book)
-            }
-        }
+        finishListedPackage(book.title, listed: bookByID(book.id) ?? duplicateMatch(for: book), opensReader: false, request: request)
+        putBackRefusedPackages([imported])
     }
 
-    /// Says in the library's alert that a package brought nothing in: the
-    /// library has its book, which the package calls `title`, as `listed`.
-    /// It is an alert, as for a ZIP archive whose books the library has, so a
-    /// listener can read it again. One in another window hears it in words.
-    private func presentAlreadyInLibrary(_ title: String, listed: Book?) {
-        let sentence = ImportProgressWording.alreadyInLibrary(title, listedAs: listed?.title ?? title)
-        presentAlert(sentence, title: ImportProgressWording.alreadyInLibraryTitle)
-        tellEnd(ImportEndWords(sentence: sentence, isToldInLibrary: true))
+    /// Open the library's copy or explain the match in an alert the listener can read again.
+    /// A pick at the Reading List adds that copy even if it arrived during the import (FU75).
+    /// The list's words wait for the alert, and name the book's actual folder.
+    private func finishListedPackage(_ title: String, listed: Book?, opensReader: Bool, request: ImportRequest) {
+        if opensReader, let listed {
+            openReader(afterImportOf: listed.id)
+        } else {
+            let sentence = ImportProgressWording.alreadyInLibrary(title, listedAs: listed?.title ?? title)
+            presentAlert(sentence, title: ImportProgressWording.alreadyInLibraryTitle)
+            tellEnd(ImportEndWords(sentence: sentence, isToldInLibrary: true))
+        }
+        if let listed { addImportedBooksToReadingList([listed], request: request) }
     }
 
     /// The end of a package's import, once the book is where it belongs:
@@ -883,15 +866,7 @@ extension LibraryViewModel {
                     chosen: url,
                     toFolder: folderPath,
                     observers: observers,
-                    existingBooks: {
-                        DispatchQueue.main.sync {
-                            // The library's own books: a feed's item never
-                            // keeps a book of the same file out (FR11). Every
-                            // row, feed items too: a package in the archive
-                            // naming a listed book never becomes a second row of it.
-                            (Set(self.library.libraryBooks.map(\.md5Hash)), Set(self.library.books.map(\.id)))
-                        }
-                    },
+                    existingBooks: { DispatchQueue.main.sync { self.archiveMatches } },
                     match: { self.lookForFile(withChecksum: $0) },
                     isCancelled: cancellation.check,
                     chapterNames: chapterNames
@@ -1194,6 +1169,12 @@ extension LibraryViewModel {
         request.appliesAfterImportingBehavior && configService.config.importDeleteBehavior != .keepOriginal
     }
 
+    /// Both at the start of an archive and when it finishes, check every ID but only the library's own
+    /// checksums. A feed item can share a file with a book, as in `Library.addBook` (FR11).
+    private var archiveMatches: (hashes: Set<String>, ids: Set<UUID>) {
+        (Set(library.books.lazy.filter { !$0.isFeedItem }.map(\.md5Hash)), Set(library.books.lazy.map(\.id)))
+    }
+
     /// Publish a batch result while retaining an archive that still contains
     /// failed or unimported content, a book imported without all it
     /// holds, or books a cancel left unimported (`ZipImportResult
@@ -1216,15 +1197,17 @@ extension LibraryViewModel {
         folderPath: String,
         request: ImportRequest = ImportRequest()
     ) {
-        // A duplicate can arrive after the archive took its snapshot. Count
-        // each insertion once, without searching the library again for it.
-        var listedIDs = Set(library.books.map(\.id))
+        // Matches can arrive during the import. Check the current rows once, then publish the new books
+        // together so neither the duplicate check nor the library's observers rescan the list per book.
+        var listed = archiveMatches
         var acceptedBooks: [Book] = []
         for book in result.books {
-            guard !listedIDs.contains(book.id), library.addBook(book) else { continue }
-            listedIDs.insert(book.id)
+            guard !listed.ids.contains(book.id), !listed.hashes.contains(book.md5Hash) else { continue }
+            listed.ids.insert(book.id)
+            if !book.isFeedItem { listed.hashes.insert(book.md5Hash) }
             acceptedBooks.append(book)
         }
+        if !acceptedBooks.isEmpty { library.books.append(contentsOf: acceptedBooks) }
         if request.asksAboutLockedBooks && !request.isCancelled {
             lockedArrivals += acceptedBooks.map(\.id).filter(result.lockedBookIDs.contains)
         }
@@ -1234,6 +1217,10 @@ extension LibraryViewModel {
         // files. Its transcript may be only in the package we couldn't
         // list (B284). Keep a sent archive just as we keep a chosen one.
         let lateDuplicates = result.books.count - acceptedBooks.count
+        if lateDuplicates > 0 {
+            let refused = result.refusedPackages(excluding: acceptedIDs)
+            putBackRefusedPackages(refused, originals: [(originalURL, request.originalStamp)] + request.laterOriginals)
+        }
         // A skipped book may have gone since verification. The same row
         // must still be there at insertion and at the iPhone's Inbox check.
         var missing = result.skippedLibraryHashes

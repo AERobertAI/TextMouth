@@ -50,7 +50,7 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
     func testTheMilestonesAreHeardOnce() async throws {
         let scene = try await makeScene("Wait Milestones")
         scene.reader.play()
-        try await scene.waitUntilConverting()
+        await waitUntilConverting(scene.book, in: scene.world)
 
         for bytes: Int64 in [100, 260, 300, 800, 900] {
             scene.conversion.reach(bytes: bytes, of: 1_000)
@@ -67,7 +67,7 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
     func testPlaySaysHowFarTheConversionIsOrWhichBookIsAhead() async throws {
         let scene = try await makeScene("Wait Behind")
         scene.reader.play()
-        try await scene.waitUntilConverting()
+        await waitUntilConverting(scene.book, in: scene.world)
         scene.reader.pause()
         scene.conversion.reach(bytes: 420, of: 1_000)
         scene.reader.togglePlayPause()
@@ -158,7 +158,7 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
         ] {
             let scene = try await makeScene("Wait Covered")
             scene.reader.play()
-            try await scene.waitUntilConverting()
+            await waitUntilConverting(scene.book, in: scene.world)
 
             scene.reader.windowStandingOverride = standing
             try scene.finishConversion()
@@ -184,7 +184,7 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
         scene.conversion.now = { time }
         scene.conversion.lookInterval = .milliseconds(20)
         scene.reader.play()
-        try await scene.waitUntilConverting()
+        await waitUntilConverting(scene.book, in: scene.world)
 
         time = time.advanced(by: .seconds(30))
 
@@ -206,7 +206,7 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
         scene.conversion.now = { time }
         scene.conversion.lookInterval = .seconds(600)
         scene.reader.play()
-        try await scene.waitUntilConverting()
+        await waitUntilConverting(scene.book, in: scene.world)
 
         time = time.advanced(by: .seconds(30))
         try scene.finishConversion()
@@ -246,7 +246,7 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
     func testCancelLeavesTheBookAsItWasAndTheNextPlayConvertsItAgain() async throws {
         let scene = try await makeScene("Wait Cancel")
         scene.reader.play()
-        try await scene.waitUntilConverting()
+        await waitUntilConverting(scene.book, in: scene.world)
 
         scene.world.library.cancelConversionUnderWay()
 
@@ -275,7 +275,7 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
     func testAPlayRightAfterCancelStartsTheBook() async throws {
         let scene = try await makeScene("Wait Replay")
         scene.reader.play()
-        try await scene.waitUntilConverting()
+        await waitUntilConverting(scene.book, in: scene.world)
         scene.conversion.reach(bytes: 420, of: 1_000)
         let overlay = LibraryWindowView.conversionProgressOverlay(for: scene.conversion, in: scene.world.library)
         let cancel = try XCTUnwrap(overlay.onCancel)
@@ -331,7 +331,7 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
     func testAReaderOfARemovedBookWaitsNoMore() async throws {
         let scene = try await makeScene("Wait Removed")
         scene.reader.play()
-        try await scene.waitUntilConverting()
+        await waitUntilConverting(scene.book, in: scene.world)
 
         scene.world.library.library.books.removeAll { $0.id == scene.book.id }
         try scene.finishConversion()
@@ -387,7 +387,7 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
         XCTAssertEqual(system.titles, [])
 
         scene.reader.play()
-        try await scene.waitUntilConverting()
+        await waitUntilConverting(scene.book, in: scene.world)
         XCTAssertEqual(system.titles, ["Converting Audio"])
         system.expire?()
 
@@ -435,7 +435,7 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
     func testTheLibrarysOverlayHasACancel() async throws {
         let scene = try await makeScene("Wait Overlay")
         scene.reader.play()
-        try await scene.waitUntilConverting()
+        await waitUntilConverting(scene.book, in: scene.world)
         scene.conversion.reach(bytes: 420, of: 1_000)
 
         let overlay = LibraryWindowView.conversionProgressOverlay(for: scene.conversion, in: scene.world.library)
@@ -479,7 +479,7 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
     func testTheReadersStripHasTheProgressAndCancel() async throws {
         let scene = try await makeScene("Wait Strip")
         scene.reader.play()
-        try await scene.waitUntilConverting()
+        await waitUntilConverting(scene.book, in: scene.world)
         scene.conversion.reach(bytes: 420, of: 1_000)
 
         withHostedView(ReaderConversionStrip(reader: scene.reader), until: { !self.buttons(in: $0).isEmpty }) { hostingView in
@@ -526,7 +526,7 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
         for pauses in [false, true] {
             let scene = try await makeScene("Wait Back To Play")
             scene.reader.play()
-            try await scene.waitUntilConverting()
+            await waitUntilConverting(scene.book, in: scene.world)
             if pauses { scene.reader.pause() }
 
             XCTAssertEqual(movesToPlayAfterCancel(in: scene), 1, "paused first: \(pauses)")
@@ -542,7 +542,7 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
     func testCancelMovesNothingWhenPlayDidNotStartTheConversion() async throws {
         let scene = try await makeScene("Wait Not Play")
         XCTAssertEqual(scene.world.library.askForConversion(ofBook: scene.book.id), .begun)
-        try await scene.waitUntilConverting()
+        await waitUntilConverting(scene.book, in: scene.world)
         scene.reader.play()
         XCTAssertTrue(scene.reader.isWaitingForConversion)
 
@@ -558,7 +558,7 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
     func testTheStripThatGoesByItselfMovesNothing() async throws {
         let scene = try await makeScene("Wait Goes By Itself")
         scene.reader.play()
-        try await scene.waitUntilConverting()
+        await waitUntilConverting(scene.book, in: scene.world)
         XCTAssertTrue(scene.conversion.isStartedByPlay(scene.book.id))
         var moves = 0
         withHostedView(ReaderConversionStrip(reader: scene.reader) { moves += 1 }, until: { !self.buttons(in: $0).isEmpty }) { hostingView in
@@ -613,7 +613,7 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
     func testEscapeCancelsFromTheReader() async throws {
         let scene = try await makeScene("Wait Escape")
         scene.reader.play()
-        try await scene.waitUntilConverting()
+        await waitUntilConverting(scene.book, in: scene.world)
 
         try withHostedView(ReaderConversionStrip(reader: scene.reader), until: { $0.fittingSize.height > 0 }) { hostingView in
             guard pressKeyEquivalent(.escape, in: hostingView) else {
@@ -630,7 +630,7 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
     func testEscapeClosesAnOpenGoToPanelFirst() async throws {
         let scene = try await makeScene("Wait Go To Panel")
         scene.reader.play()
-        try await scene.waitUntilConverting()
+        await waitUntilConverting(scene.book, in: scene.world)
         let view = ReaderView(viewModel: scene.reader)
             .environmentObject(SoundEffectService(player: SilentSoundEffectPlayer()))
             .environmentObject(scene.reader.settingsViewModel)
@@ -690,14 +690,6 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
         /// Lets the conversion under way, and every later one, finish.
         func finishConversion() throws {
             try Data().write(to: gate)
-        }
-
-        /// Waits until the book's own conversion has begun.
-        func waitUntilConverting() async throws {
-            for _ in 0..<600 where conversion.underWay?.id != book.id {
-                try await Task.sleep(for: .milliseconds(50))
-            }
-            XCTAssertEqual(conversion.underWay?.id, book.id, "The conversion never began")
         }
     }
 

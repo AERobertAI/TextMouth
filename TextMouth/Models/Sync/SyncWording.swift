@@ -300,6 +300,12 @@ enum SyncWording {
 
     // MARK: - A book that cannot be fetched
 
+    /// A local copy could hold a change that has not reached the other devices.
+    static func fetchUnreadableLocal(_ name: String) -> String {
+        // Translators: Why a download stopped. %@ is the local file TextMouth could not compare with the incoming file.
+        InterfaceText.line("sync.fetch.unreadableLocal", "TextMouth couldn't read “\(name)” on this device. It kept the file to protect your changes.")
+    }
+
     /// A book's files stopped arriving from iCloud Drive.
     static var fetchStalled: String {
         // Translators: Why a book's download from the sync folder stopped: iCloud Drive stopped sending its files. Said in the download view.

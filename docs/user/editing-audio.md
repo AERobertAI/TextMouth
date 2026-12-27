@@ -21,6 +21,7 @@ Opening the editor:
   Start Over leaves the audio as it is now, and begins with no edits and no markers.
   After a history that can't be read, that is so for every track of the book; after edits that no longer fit, only for the track you are editing.
   A copy of the old history, and the sound you recorded or pasted for its edits, stay in [the book's package](book-packages.md#audioedits-the-audio-editors-folder), but TextMouth can't put them back.
+  If an edit on another device still uses that sound and hasn't synced yet, it can go on using it.
 
 ## The editor window
 <!-- id: audio-editor-window; keys: Position, Status, Last message, button groups, Shortcuts tab, Audio Editor shortcuts; src: TextMouth/Views/AudioEditor/AudioEditorView.swift, TextMouth/Views/AudioEditor/AudioEditorCommandViews.swift, TextMouth/Views/AudioEditor/AudioEditorCommands.swift, TextMouth/Views/AudioEditor/AudioEditorWording.swift -->

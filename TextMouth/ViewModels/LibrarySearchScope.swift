@@ -156,8 +156,7 @@ extension LibraryViewModel {
                     let records = self.feeds.store.records
                     request.feedTitles = records.mapValues { $0.feed.title }
                     if case .folder = request.place?.kind {
-                        let paths = Dictionary(self.library.folders.map { ($0.id, $0.fullPath) }, uniquingKeysWith: { first, _ in first })
-                        request.feedFolderPaths = records.compactMapValues { paths[$0.feed.folderID] }
+                        request.feedFolderPaths = self.feedFolderPathsByFeedID()
                     }
                 }
                 return LibrarySearchSelection.books(in: self.library, request: request)

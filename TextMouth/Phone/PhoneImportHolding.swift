@@ -45,6 +45,47 @@ struct PhoneImportHolding: Equatable {
     /// When the last copies were handed to the shared import; nil before any.
     private(set) var lastHandOff: Date?
 
+    /// Nil until the phone can check the previous record. An empty record means it has checked and owes no report.
+    private(set) var lastRun: PhoneImportRecord?
+
+    /// A launch before unlock cannot decide that a record is missing. Retry on activation or when the library
+    /// returns. Only a successful read lets this run start its own record (FU74).
+    mutating func readLastRun(
+        at file: URL, protectedDataAvailable: Bool, reader: SavedFile.Reader = SavedFile.readWithoutDownloading
+    ) {
+        guard lastRun == nil, protectedDataAvailable else { return }
+        lastRun = PhoneImportRecord.load(from: file, startingIfMissing: true, reader: reader)
+    }
+
+    /// Keep the report as the first entries of the ordinary record until the
+    /// alert appears or the words finish. A second close then needs no special
+    /// handling. A new copy may start, or finish, before either happens.
+    mutating func updateLastRun(
+        _ pending: PhoneImportRecord, starting copies: [PhoneImportRecord.Entry] = [], at file: URL
+    ) -> Bool {
+        guard let lastRun, var all = PhoneImportRecord.load(from: file, startingIfMissing: true),
+              all.entries.starts(with: lastRun.entries) else { return false }
+        if pending == lastRun, copies.isEmpty { return true }
+        all.entries.replaceSubrange(..<lastRun.entries.count, with: pending.entries)
+        all.entries += copies
+        do {
+            try all.saveOrRemove(at: file)
+            self.lastRun = pending
+            return true
+        } catch {
+            // Keep the previous report. Another launch can repeat it.
+            return false
+        }
+    }
+
+    /// An idle sweep may retire only this run's imports, never a report
+    /// waiting to be read, spoken or shown.
+    func clearFinishedImports(at file: URL) {
+        guard let lastRun, let all = PhoneImportRecord.load(from: file),
+              all.entries.starts(with: lastRun.entries), lastRun.entries.isEmpty || all != lastRun else { return }
+        try? lastRun.saveOrRemove(at: file)
+    }
+
     // MARK: Holding
 
     /// Holds `urls`, sent by another app, until the library has started.
@@ -89,7 +130,7 @@ struct PhoneImportHolding: Equatable {
 /// import TextMouth's closing stopped can be named at the next launch: "
 /// Importing “Dune” was stopped when TextMouth closed. Add it again." (the
 /// spec's "Progress"). It is written as a copy starts and as its copies are
-/// handed over, and removed once nothing imports.
+/// handed over, and removed once nothing imports and no report waits.
 struct PhoneImportRecord: Codable, Equatable {
     /// Only counts survive a close. The next launch makes the sentence
     /// of them, in the language then in use.
@@ -117,6 +158,9 @@ struct PhoneImportRecord: Codable, Equatable {
         /// The names, in the Inbox, of an archive's later volumes that these
         /// books were read from too; absent for any other file (B281).
         var laterFiles: [String]?
+        /// A pick has no scratch path until the copy finishes. Retain its
+        /// file name, including the extension, without the listener's path.
+        var pickedFile: String?
     }
 
     /// The record's file name, in its folder.
@@ -130,16 +174,40 @@ struct PhoneImportRecord: Codable, Equatable {
         folder.appendingPathComponent(fileName, isDirectory: false)
     }
 
-    /// The record at `url`, or nil when there is none or it can't be read.
-    static func load(from url: URL) -> PhoneImportRecord? {
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        return try? JSONDecoder().decode(PhoneImportRecord.self, from: data)
+    /// Only a missing file lets the copier start an empty record. A read failure leaves the previous run
+    /// untouched. Keep a damaged record beside the new one before replacing it.
+    static func load(
+        from url: URL, startingIfMissing: Bool = false, reader: SavedFile.Reader = SavedFile.readWithoutDownloading
+    ) -> PhoneImportRecord? {
+        switch SavedFile.read(url, using: reader) {
+        case .missing: return startingIfMissing ? PhoneImportRecord() : nil
+        case .inCloud, .unreadable: return nil
+        case .contents(let data):
+            do {
+                return try JSONDecoder().decode(PhoneImportRecord.self, from: data)
+            } catch {
+                guard startingIfMissing, SavedFile.preserveUnusable(
+                    url, bytes: data, because: error.localizedDescription, logging: "IMPORT_RECORD", in: .import,
+                    standIn: "a new import record can start once a copy is kept" // l10n: no (debug log text)
+                ) != nil else { return nil }
+                return PhoneImportRecord()
+            }
+        }
     }
 
     /// Writes the record to `url` in one replacement, making its folder.
     func save(to url: URL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try SavedFile.write(JSONEncoder().encode(self), to: url)
+    }
+
+    /// An empty record is no longer needed after the last import or report.
+    fileprivate func saveOrRemove(at url: URL) throws {
+        if entries.isEmpty {
+            try FileManager.default.removeItem(at: url)
+        } else {
+            try save(to: url)
+        }
     }
 
     /// Keeps what `archive` brought in, or, with no `result`, retires its
@@ -199,12 +267,74 @@ struct PhoneImportRecord: Codable, Equatable {
         return taken
     }
 
-    /// Leaves out what a close stopped once the listener has added it again
-    /// themselves: "Add it again" would ask for what they just did. Known by
-    /// its name, since the copy is another. What an archive brought in is
-    /// still told.
-    mutating func leaveOut(addedAgain names: [String]) {
-        entries.removeAll { $0.finished == nil && names.contains($0.name) }
+    /// One retry answers one interrupted import with the same file name.
+    /// A pick and an Inbox file can share a name. Keep an older record
+    /// with only the spoken title when we cannot tell what it was.
+    mutating func leaveOut(addedAgain copies: [Entry]) {
+        let inUse = Set(copies.compactMap(\.sentFile))
+        var sent = inUse
+        var picked: [String: Int] = [:]
+        for name in copies.compactMap(\.pickedFile) { picked[name, default: 0] += 1 }
+        entries.removeAll { entry in
+            guard entry.finished == nil else { return false }
+            if let name = entry.sentFile { return sent.remove(name) != nil }
+            guard let name = entry.pickedFile ?? entry.copyPath.map({ ($0 as NSString).lastPathComponent }),
+                  let count = picked[name], count > 0 else { return false }
+            picked[name] = count - 1
+            return true
+        }
+        keepSentFiles(inUse: inUse)
+    }
+
+    /// A new request owns its Inbox name. Retire the previous cleanup
+    /// for the entire set of volumes while keeping the archive's counts.
+    mutating func keepSentFiles(inUse names: Set<String>) {
+        guard !names.isEmpty else { return }
+        for index in entries.indices where entries[index].wholeIn != nil {
+            let entry = entries[index]
+            guard entry.sentFile.map(names.contains) == true || !names.isDisjoint(with: entry.laterFiles ?? []) else { continue }
+            entries[index].sentFile = nil
+            entries[index].laterFiles = nil
+        }
+    }
+
+    /// Offer the files still in the Inbox and say what happened to the others.
+    /// Return only the files accounted for in the library and retired in the record.
+    @MainActor
+    func reportAfterClose(
+        in library: LibraryViewModel, sentFiles: PhoneSentFiles, save: @escaping @MainActor (PhoneImportRecord) -> Bool
+    ) -> [URL] {
+        var record = self
+        let books = library.library.books
+        let imported = Set(books.compactMap(\.sourceFilePath))
+        let whole = record.takeSentFilesInLibrary(listed: Set(books.map(\.id)), importedPaths: imported)
+        var stopped = record.takeStoppedSentFiles(importedPaths: imported) { !sentFiles.files(named: [$0]).isEmpty }
+        // A completed archive still has counts to tell. Once its Inbox file
+        // goes, a later launch must never remove a new file of the same name.
+        record.entries = record.entries.compactMap { entry in
+            if entry.finished == nil, let path = entry.copyPath, imported.contains(path) { return nil }
+            return Entry(name: entry.name, copyPath: entry.copyPath, finished: entry.finished, pickedFile: entry.pickedFile)
+        }
+        // Either the alert or the words can wait behind another question.
+        // Keep just the part still owed, ahead of any new imports (B127).
+        let keepPending: @MainActor () -> Bool = { save(PhoneImportRecord(entries: record.entries + stopped)) }
+        let removable = keepPending() ? sentFiles.files(named: whole) : []
+        if let report = record.launchReport(importedPaths: imported) {
+            library.launchImportReport = (report, {
+                record.entries = []
+                _ = keepPending()
+            })
+            library.tellOfImport(report)
+        }
+        if let words = PhoneImportWording.stoppedWhenClosed(stopped.map(\.name), asksToAddAgain: false) {
+            // An archive's later volumes stay with the first, which the record names.
+            let kept = PhoneSentFiles.withVolumes(sentFiles.files(named: stopped.compactMap(\.sentFile)), in: sentFiles.inbox)
+            library.presentAlert(words, title: ImportProgressWording.nothingImportedTitle, keeping: kept) {
+                stopped = []
+                _ = keepPending()
+            }
+        }
+        return removable
     }
 
     /// Tell completed archives first. "Add it again" applies only to

@@ -461,7 +461,7 @@ actor TranscriptionService {
     private func fingerprint(of file: TranscriptionPlan.File) async throws -> FileFingerprint {
         let url = file.url
         let hasher = self.hasher
-        guard let fingerprint = await OffMainWork.run({ FileFingerprint(of: url, hasher: hasher) }) else {
+        guard let fingerprint = await OffMainWork.run({ FileFingerprint(of: url, hasher: hasher, forTranscript: true) }) else {
             throw TranscriptionError.unreadableFile(file: file.path, reason: TranscriptionError.unreadableAudioReason)
         }
         return fingerprint

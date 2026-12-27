@@ -202,6 +202,10 @@ extension Book {
             epubVersion = nil
         }
         format = content.format
+        // An older device can send these same files without the original's checksum.
+        if !format.isAudio || md5Hash != content.md5Hash || content.audioImportHash != nil {
+            audioImportHash = format.isAudio ? content.audioImportHash : nil
+        }
         if !content.md5Hash.isEmpty { md5Hash = content.md5Hash }
         totalWordCount = content.totalWordCount ?? totalWordCount
         audioDuration = content.audioDuration ?? audioDuration

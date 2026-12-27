@@ -12,12 +12,15 @@ import TextMouthParsers
 /// that no words can place goes to the same share of the recording: a bookmark and its note are never dropped. When not even
 /// that can be worked out, nothing is moved and the replacement is refused (`NotMoved`), so the old copy stays as it is.
 ///
-/// An audiobook's places count time and hold no words (P08), so a moved place lets go of its own.
+/// An audiobook's places count time (P08). Keep the original text place inside its recording mark
+/// in case another device's text replaces this recording before the listener has read on (B272).
 enum NarratedPlaces {
     /// What a recording reads, and when.
     struct Narration {
+        /// Which recording these times describe, including a narrated EPUB's sections.
+        let edition: AudioEditPlaces.Edition
         /// The recording's chapters, each as long as it plays.
-        let recording: BookContentIndex
+        var recording: BookContentIndex { edition.index }
         /// The words it reads, laid over those chapters as the reader shows them, each sentence with its time; nil for one
         /// that reads none, as of a picture book.
         let words: TranscriptTextBuilder.Text?
@@ -69,17 +72,18 @@ enum NarratedPlaces {
     /// opens the book.
     /// - Throws: `NotMoved` when its chapters or its words can't be read.
     static func narration(of copy: Book) throws -> Narration {
-        guard let recording = (try? BookInfo.load(from: copy.tmbDirectory))?.contentIndex, !recording.chapters.isEmpty else {
+        guard let recording = BookContentAnalysisService.trustedSavedIndex(for: copy, audioBaseURL: nil),
+              let edition = AudioEditHistoryStore.importedEdition(of: copy, index: recording) else {
             throw NotMoved()
         }
-        guard TranscriptStore.hasTranscript(of: copy) else { return Narration(recording: recording, words: nil) }
+        guard TranscriptStore.hasTranscript(of: copy) else { return Narration(edition: edition, words: nil) }
         guard case .found(let transcript) = TranscriptStore.read(from: copy.tmbDirectory),
               let words = TranscriptTextBuilder.text(
                   of: TranscriptTextBuilder.chapters(of: transcript, over: recording, bookFileName: copy.bookFileURL.lastPathComponent),
                   bookTitle: copy.title,
                   bookAuthor: copy.author
               ) else { throw NotMoved() }
-        return Narration(recording: recording, words: words)
+        return Narration(edition: edition, words: words)
     }
 
     // MARK: Moving
@@ -120,8 +124,17 @@ enum NarratedPlaces {
             DiagnosticLog.event(.storage, found.counts.logLine(title: existing.title))
         }
 
+        let edition = narration.edition
+        // Keep the place as the listener saved it, even when the recording
+        // omits those words and the time we found is only near them.
+        func source(_ point: AudioEditPlaces.Place, _ anchor: TextAnchor?, global: Int? = nil) -> AudioEditPlaces.TextSource {
+            let place = TextPlace(chapter: point.chapter, offset: point.offset)
+            let words = existing.isPasswordProtected ? nil : anchor ?? oldText?.anchor(at: place, measuredIn: nil)
+            return .init(at: point, anchor: words, global: global)
+        }
         var moved = PlaceRelocator.Places(waitingSkippedHeadings: saved.waitingSkippedHeadings)
         if var position = saved.position, let spot = found.position {
+            let text = source(position.place, position.anchor, global: position.globalCharacterOffset)
             let place = spot.fit == .endOfBook ? search.clock.end : spot.place
             if place.chapterIndex != position.chapterIndex || place.characterOffset != position.characterOffset {
                 position.lastUpdated = ReadingPosition.nextDate(after: position.lastUpdated)
@@ -130,9 +143,14 @@ enum NarratedPlaces {
             position.characterOffset = place.characterOffset
             position.globalCharacterOffset = narration.recording.chapterStartOffset(place.chapterIndex) + place.characterOffset
             position.anchor = nil
+            position.audioPlace = edition.mark(at: position.place, from: text)
             moved.position = position
         }
         moved.bookmarks = bookmarks(saved.bookmarks, at: found.marks.map(\.place), in: narration.recording)
+        for (number, old) in saved.bookmarks.enumerated() {
+            let time = moved.bookmarks[number].place
+            moved.bookmarks[number].audioPlace = edition.mark(at: time, from: source(old.place, old.anchor))
+        }
         var waiting: [String] = []
         for (skip, spot) in zip(saved.skippedHeadings, found.marks.dropFirst(saved.bookmarks.count)) {
             // Compare and announce the same words, but keep the saved spelling if the skip must wait.
