@@ -583,12 +583,16 @@ enum FFmpegAudioConverter {
     /// editor writes. More than two channels are mixed to stereo. An AAC
     /// source is encoded again, at its own rate or higher, as every lossy
     /// source is: the helper hands over samples, not packets.
-    /// - Parameter sizeAverage: The bit rate the file's size gives a lossy
-    ///   source, which afconvert's recipe plans AAC from
-    ///   (`Recipe.sizeAverage(bytes:duration:)`); nil plans it from the
-    ///   sound stream's own rate.
+    /// - Parameters:
+    ///   - sizeAverage: The bit rate the file's size gives a lossy
+    ///     source, which afconvert's recipe plans AAC from
+    ///     (`Recipe.sizeAverage(bytes:duration:)`); nil plans it from the
+    ///     sound stream's own rate.
+    ///   - bits: The depth of the file's own whole numbers, where `report` is
+    ///     of a copy that may state a greater one (`ReadableCopy`); nil goes
+    ///     by the report.
     /// - Throws: `Failure.noSound` when the report says no usable sound.
-    static func plan(for report: FFmpegReport, fileName: String, sizeAverage: Double? = nil) throws
+    static func plan(for report: FFmpegReport, fileName: String, sizeAverage: Double? = nil, bits: Int? = nil) throws
         -> (info: ImportAudioConverter.SourceInfo, target: ImportAudioConverter.Target)
     {
         guard report.isUsableSound, let channels = report.channels, let rate = report.sampleRate else {
@@ -597,7 +601,7 @@ enum FFmpegAudioConverter {
         let lossless = isLossless(codec: report.codecName)
         let info = ImportAudioConverter.SourceInfo(
             sampleRate: rate, channels: channels, duration: report.duration ?? 0, formatID: report.codecName,
-            bitsPerSample: report.bitsPerSample, isLossless: lossless
+            bitsPerSample: bits ?? report.bitsPerSample, isLossless: lossless
         )
         if lossless {
             return (info, ImportAudioConverter.target(for: info, averageBitRate: 0))
@@ -799,7 +803,7 @@ enum FFmpegAudioConverter {
         let stated = believedDuration(
             recipe.statedLength(of: source, as: container, reported: report.duration), ofFileNamed: name, bytes: bytesBefore)
         let sizeAverage = recipe.sizeAverage(bytes: bytesBefore, duration: stated)
-        let planned = try plan(for: report, fileName: name, sizeAverage: sizeAverage)
+        let planned = try plan(for: report, fileName: name, sizeAverage: sizeAverage, bits: copy?.bits)
         let duration = stated ?? assumedDuration(ofBytes: bytesBefore)
         var limits = tool.limits(duration)
         limits.maximumOutputBytes = limits.maximumOutputBytes
@@ -870,8 +874,10 @@ enum FFmpegAudioConverter {
         return conversion
     }
 
-    /// A file the session reads in another's place, and as which container.
-    typealias ReadableCopy = (file: URL, container: FFmpegContainer)
+    /// A file the session reads in another's place, as which container, and
+    /// the depth afinfo gives the other's whole numbers, which the .m4a gets
+    /// though the copy may state a greater one; nil for any other sound.
+    typealias ReadableCopy = (file: URL, container: FFmpegContainer, bits: Int?)
 
     /// The copy of `source`, read as `container`, that the session reads in
     /// its place, or nil when it reads `source` itself. Three kinds of file
@@ -900,11 +906,16 @@ enum FFmpegAudioConverter {
     /// - Throws: `ImportAudioConverter.Failure.unreadable` when the copy
     ///   cannot be made, the reason logged.
     static func readableCopy(of source: URL, as container: FFmpegContainer) throws -> ReadableCopy? {
-        let changes: [AudioHeaderChange]?
+        let changes: [AudioHeaderChange]?, form: AudioSampleForm?
         switch container {
-        case .caf: changes = CAFMarkerReader.read(at: source)?.headerChanges
-        case .wave, .wave64: changes = WaveHeader.read(at: source)?.headerChanges
-        default: changes = nil
+        case .caf:
+            let file = CAFMarkerReader.read(at: source)
+            (changes, form) = (file?.headerChanges, file?.sampleForm)
+        case .wave, .wave64:
+            let file = WaveHeader.read(at: source)
+            (changes, form) = (file?.headerChanges, file?.sampleForm)
+        default:
+            (changes, form) = (nil, nil)
         }
         let make: (_ copy: URL) throws -> Void
         if let changes, !changes.isEmpty {
@@ -932,7 +943,7 @@ enum FFmpegAudioConverter {
             DiagnosticLog.event(.storage, "\(readableCopyLogTag): \(source.lastPathComponent): \(error.logSummary)")
             throw ImportAudioConverter.Failure.unreadable(fileName: source.lastPathComponent)
         }
-        return (copy, container == .aiff ? .caf : container)
+        return (copy, container == .aiff ? .caf : container, form.flatMap { $0.isFloat ? nil : $0.bits })
     }
 
     /// `value`'s bytes, the most significant first, as a CAF file holds numbers.
@@ -1038,7 +1049,7 @@ enum FFmpegAudioConverter {
                 let decoded = try await stream.readReport()
                 let folds = foldingChannels && decoded.mayGiveOneChannelTwice
                 let report = folds ? decoded.takenAsMono : decoded
-                let target = try plan(for: report, fileName: name, sizeAverage: sizeAverage).target
+                let target = try plan(for: report, fileName: name, sizeAverage: sizeAverage, bits: copy?.bits).target
                 // This recipe adds tags to a clone after the audio check. A tag error cannot fail the writer.
                 let tags = recipe == .afconvert ? OwnAudioTags() : report.bookTags(in: container)
                 do {

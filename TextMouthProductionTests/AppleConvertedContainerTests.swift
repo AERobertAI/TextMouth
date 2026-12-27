@@ -375,7 +375,8 @@ final class AppleConvertedContainerTests: XCTestCase {
             // As one from a CD is (B340). TextMouth writes into the copy.
             XCTAssertEqual(chmod(source.path, 0o444), 0)
 
-            let (copy, container) = try XCTUnwrap(try FFmpegAudioConverter.readableCopy(of: source, as: .caf), sample)
+            let (copy, container, bits) = try XCTUnwrap(try FFmpegAudioConverter.readableCopy(of: source, as: .caf), sample)
+            XCTAssertNil(bits, "\(sample): a depth of coded sound")
             XCTAssertEqual(container, .caf, sample)
             XCTAssertEqual(copy.deletingLastPathComponent().path, source.deletingLastPathComponent().path, sample)
             XCTAssertTrue(ImportAudioConverter.isTemporaryName(copy.lastPathComponent), sample)
@@ -415,7 +416,8 @@ final class AppleConvertedContainerTests: XCTestCase {
             try FileManager.default.copyItem(at: try requireFile("format-samples/aifc/\(name)"), to: source)
             let before = try Data(contentsOf: source)
 
-            let (copy, container) = try XCTUnwrap(try FFmpegAudioConverter.readableCopy(of: source, as: .aiff), name)
+            let (copy, container, bits) = try XCTUnwrap(try FFmpegAudioConverter.readableCopy(of: source, as: .aiff), name)
+            XCTAssertNil(bits, "\(name): a depth of coded sound")
             XCTAssertEqual(copy.deletingLastPathComponent().path, folder.path, name)
             XCTAssertTrue(ImportAudioConverter.isTemporaryName(copy.lastPathComponent), name)
             XCTAssertEqual([container, FFmpegContainer.ofAppleConverted(fileAt: copy)], [.caf, .caf], name)
@@ -436,8 +438,10 @@ final class AppleConvertedContainerTests: XCTestCase {
     /// A file of whole numbers that don't fill the bytes each takes up, such
     /// as 24 bits in 4 bytes, is read through a copy of the same container
     /// that differs from it only in the depth it states: that of all those
-    /// bytes. The source is untouched, and a file whose numbers fill their
-    /// bytes, or are floating-point ones, is read as it is (FU58).
+    /// bytes. The .m4a gets the depth afinfo gives the Mac: a CAF file's bits,
+    /// and those of all the bytes in WAVE and Wave64. The source is untouched,
+    /// and a file whose numbers fill their bytes, or are floating-point ones,
+    /// is read as it is (FU58).
     func testNumbersThatDontFillTheirBytesAreReadThroughACopy() throws {
         typealias Samples = AppleConvertedSamples
         let folder = try makeSandboxDirectory("apple-converted-unfilled")
@@ -454,6 +458,7 @@ final class AppleConvertedContainerTests: XCTestCase {
 
                 let copy = try XCTUnwrap(try FFmpegAudioConverter.readableCopy(of: source, as: container), label)
                 XCTAssertEqual(copy.container, container, label)
+                XCTAssertEqual(copy.bits, container == .caf ? bits : bytes * 8, label)
                 XCTAssertEqual(try Data(contentsOf: copy.file), changed(before, by: [AudioHeaderChange(offset: offset, bytes: depth)]), label)
                 XCTAssertEqual(try Data(contentsOf: source), before, "\(label): the source was changed")
                 ImportAudioConverter.removeLeftovers(in: folder)

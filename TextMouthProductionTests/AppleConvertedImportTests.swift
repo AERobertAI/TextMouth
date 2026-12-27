@@ -399,7 +399,8 @@ final class AppleConvertedImportTests: XCTestCase {
     /// from each container that can store them so: each channel has its own
     /// tone, as loud, and nothing of the other's, for as long as the file
     /// lasts (FU58: the iPhone made a noise of them, a third longer or more).
-    /// So do numbers that fill them, and the source is untouched.
+    /// So do numbers that fill them. The .m4a is of the same depth on both,
+    /// so it's no larger on one, and the source is untouched.
     func testNumbersThatDontFillTheirBytesSoundTheSame() async throws {
         typealias Samples = AppleConvertedSamples
         let tool = try converter()
@@ -410,6 +411,11 @@ final class AppleConvertedImportTests: XCTestCase {
                 let source = try Samples.pcmFile(kind, bits: bits, bytes: bytes, channels: channels, in: folder)
                 let before = try Data(contentsOf: source)
                 let conversion = try await ImportAudioConverter.convert(source, using: tool)
+                // afinfo names a CAF file's bits, and those of all the bytes in the other two.
+                let isCAF = kind == .caf || kind == .littleEndianCAF
+                XCTAssertEqual(
+                    try M4ASampleEntry.read(conversion.converted)?.bits,
+                    ImportAudioConverter.appleLosslessBitDepth(forBitsPerSample: isCAF ? bits : bytes * 8), label)
                 for (channel, samples) in try await sound(of: conversion.converted, channels: channels).enumerated() {
                     XCTAssertEqual(Double(samples.count), Samples.cafSampleRate, accuracy: 10, label)
                     for tone in 0..<2 {

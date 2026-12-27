@@ -546,7 +546,8 @@ final class HangingStandInSession: InProcessFFmpegSession {
 
 /// What an .m4a's first sound track holds, read from its bytes: the codec of
 /// its sample entry ("aac" for 'mp4a', "alac" for 'alac', as afinfo names
-/// them, or the entry's four letters), its channels, and its sample rate.
+/// them, or the entry's four letters), its channels, its sample rate, and the
+/// depth of Apple Lossless's samples.
 /// The tests the iPhone shares may name no Apple audio framework
 /// (Scripts/agents/ios_ui_tests.py), and the Mac's afinfo is a program the
 /// iPhone has not, so the file's boxes are read (ISO 14496-12): moov, trak,
@@ -561,6 +562,8 @@ struct M4ASampleEntry: Equatable {
     let codec: String
     let channels: Int
     let sampleRate: Double
+    /// The bits of each sample of Apple Lossless; nil for any other codec.
+    var bits: Int? = nil
 
     /// The entry of the first sound track ('soun') of the .m4a at `url`;
     /// nil when it has none, or its boxes are not what an .m4a holds.
@@ -584,7 +587,8 @@ struct M4ASampleEntry: Equatable {
             case "mp4a":
                 return M4ASampleEntry(codec: "aac", channels: child("esds", of: boxes).flatMap(aacChannels) ?? 0, sampleRate: rate)
             case "alac":
-                return M4ASampleEntry(codec: "alac", channels: child("alac", of: boxes).flatMap(alacChannels) ?? 0, sampleRate: rate)
+                let sound = child("alac", of: boxes).flatMap(alacSound)
+                return M4ASampleEntry(codec: "alac", channels: sound?.channels ?? 0, sampleRate: rate, bits: sound?.bits)
             default:
                 return M4ASampleEntry(codec: type, channels: 0, sampleRate: rate)
             }
@@ -627,11 +631,12 @@ struct M4ASampleEntry: Equatable {
         return Int((config >> (60 - position)) & 0xF)
     }
 
-    /// The channels of an alac payload: after a version and flags (4 bytes),
-    /// the ALACSpecificConfig's frame length (4), compatible version, bit
-    /// depth, and three tuning bytes (5), then the channels (1).
-    private static func alacChannels(_ alac: ArraySlice<UInt8>) -> Int? {
-        alac.count >= 14 ? Int(number(alac, at: 13, bytes: 1)) : nil
+    /// The depth and the channels of an alac payload: after a version and
+    /// flags (4 bytes), the ALACSpecificConfig's frame length (4) and
+    /// compatible version (1), then the bit depth (1), three tuning bytes,
+    /// and the channels (1).
+    private static func alacSound(_ alac: ArraySlice<UInt8>) -> (bits: Int, channels: Int)? {
+        alac.count >= 14 ? (Int(number(alac, at: 9, bytes: 1)), Int(number(alac, at: 13, bytes: 1))) : nil
     }
 
     /// Reads ISO 14496-1's descriptors one byte at a time.

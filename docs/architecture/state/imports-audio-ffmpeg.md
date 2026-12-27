@@ -143,7 +143,7 @@ The iPhone starts no afinfo and no afconvert, so its import converts their forma
 - **The copy FFmpeg reads** (`FFmpegAudioConverter.readableCopy(of:as:)`): three kinds of file hold sound that FFmpeg decodes, but not as the file stands, so the session reads a hidden copy, removed at the end.
   - A CAF of IMA4 or iLBC from afconvert has a packet table that states no packets, and the copy's states them.
   - A CAF, Wave64, or misnamed WAVE of whole numbers that don't fill the bytes each takes up, such as 24 bits in 4 bytes, would sound as noise, since FFmpeg goes by the bits and Core Audio by the bytes.
-    The copy states the depth of all those bytes (`AudioSampleForm.depthForFFmpeg(bits:bytes:)`).
+    The copy states the depth of all those bytes (`AudioSampleForm.depthForFFmpeg(bits:bytes:)`), and the .m4a gets the depth afinfo gives the Mac (`ReadableCopy`).
   - An AIFF-C of iLBC has its packets copied into a new CAF, since FFmpeg's AIFF demuxer doesn't take the codec.
     Its tags and markers are read from the AIFF-C itself.
 - **What differs from afconvert's file:**
@@ -151,7 +151,6 @@ The iPhone starts no afinfo and no afconvert, so its import converts their forma
   - More than two channels are mixed by `OwnAudioSamples.stereoGains`, from the loudspeakers the file names (`channel_mask`), in whose order the session writes them whatever the file's own is (`settle_channels`).
     Of more than eight that the file does not name, each goes to both ears, where the Mac refuses.
   - Opus in CAF is written at 48,000 Hz, FFmpeg's decoding rate, not the CAF's stated rate.
-  - A CAF of 24 bits in 4 bytes becomes Apple Lossless of 32 bits, not 24: the same sound in a larger file.
   - A raw stream's estimated length can move the AAC rate one standard step.
 - **Refusals:** a file of no audio is `Failure.unreadable`, as where afinfo cannot read it.
   A codec FFmpeg lacks in one of these containers ("apac" and "dvi8" in CAF) is `PhoneImportRefusal.undecodedSound`; Ogg keeps FFmpeg's own sentence, since the Mac decodes no Ogg codec the iPhone lacks.

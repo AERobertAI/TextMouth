@@ -451,7 +451,8 @@ final class FFmpegImportConversionTests: XCTestCase {
         for (name, tracks) in cases {
             let conversion = try await FFmpegAudioConverter.convert(matroskaOfPCM(tracks, named: name), using: tool)
             XCTAssertEqual(
-                try M4ASampleEntry.read(conversion.converted), M4ASampleEntry(codec: "alac", channels: 1, sampleRate: 22_050), name)
+                try M4ASampleEntry.read(conversion.converted), M4ASampleEntry(codec: "alac", channels: 1, sampleRate: 22_050, bits: 16),
+                name)
             XCTAssertEqual(conversion.duration, 1, accuracy: 0.05, name)
         }
         // A plain track that no decoder here reads leaves nothing to convert, and the noise is no book.
