@@ -237,11 +237,17 @@ final class AudioExportTests: XCTestCase {
         let (sources, folder) = try await makeSources(seconds: 3)
         let arguments = folder.appendingPathComponent("arguments.txt")
         let chapters = folder.appendingPathComponent("chapters.txt")
+        let artwork = folder.appendingPathComponent("artwork.png")
         let ffmpeg = try writeStub(in: folder.appendingPathComponent("bin"), body: """
             printf '%s\\n' "$@" > '\(arguments.path)'
             previous=""
             for argument in "$@"; do
-              if [ "$previous" = "-i" ]; then case "$argument" in *.txt) cp "$argument" '\(chapters.path)';; esac; fi
+              if [ "$previous" = "-i" ]; then
+                case "$argument" in
+                  *.txt) cp "$argument" '\(chapters.path)' ;;
+                  *.png) cp "$argument" '\(artwork.path)' ;;
+                esac
+              fi
               previous="$argument"
             done
             printf 'ID3' > "$previous"
@@ -273,6 +279,7 @@ final class AudioExportTests: XCTestCase {
         XCTAssertTrue(passed.contains("attached_pic"))
         XCTAssertTrue(passed.contains("comment=Cover (front)"))
         let picture = try XCTUnwrap(passed.first(where: { $0.hasSuffix(".png") }))
+        XCTAssertEqual(try Data(contentsOf: artwork), ExportPictureFixtures.png)
         XCTAssertFalse(FileManager.default.fileExists(atPath: picture), "the cover stayed in scratch")
         XCTAssertEqual(passed.last, output.path)
         XCTAssertEqual(try String(contentsOf: chapters, encoding: .utf8), """

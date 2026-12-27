@@ -121,7 +121,7 @@ struct FFmpeg: Equatable, Sendable {
             // image2 reads this one file literally, even in a directory
             // with a percent sign in its name. Copy it without re-encoding.
             let file = scratch.appendingPathComponent(".\(UUID().uuidString).\(cover.kind.fileExtension)")
-            try cover.bytes.write(to: file, options: .atomic)
+            try SavedFile.write(cover.bytes, to: file)
             coverFile = file
             arguments += ["-f", "image2", "-pattern_type", "none", "-i", file.path]
         }
