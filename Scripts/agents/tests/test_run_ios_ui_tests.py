@@ -555,9 +555,6 @@ class TheTwoBundlesTests(unittest.TestCase):
         self.assertEqual(failures, [
             "FAILED PhoneValueRowTests.testAtEveryOrdinarySizeTheValueStaysBesideTheName (TextMouthiOSTests) at "
             "TextMouthiOSTests/PhoneValueRowTests.swift:90: XCTAssertTrue failed - beside"])
-        # The build train reads the class from the first word after FAILED.
-        train = uitests.ios_ui_tests  # the module the script shares with the train
-        self.assertTrue(train)
         self.assertRegex(failures[0], r"^FAILED\s+PhoneValueRowTests\.")
 
     def test_a_class_in_neither_bundle_has_no_bundle_in_its_failure(self):
@@ -980,7 +977,7 @@ class TheSoundRuleTests(unittest.TestCase):
 class TheVoiceOverProbeRuleTests(unittest.TestCase):
     """The VoiceOver probe (TL50, runner_voiceover_probe.py) turns VoiceOver on, so its variable reaches a test run only for a
     request sent by hand that asks for it, no tracked file but the probe's own names its request key or its variable (no
-    train, suite, scheme, or Makefile can set either), and its skip never reads as a skip for sound."""
+    list, suite, scheme, or Makefile can set either), and its skip never reads as a skip for sound."""
 
     # The names the rule is about: the request key, and the variable (found inside TEST_RUNNER_TEXTMOUTH_VOICEOVER_PROBE too).
     NAMES = ("voiceover_probe", "TEXTMOUTH_VOICEOVER_PROBE")
@@ -1030,7 +1027,7 @@ class TheVoiceOverProbeRuleTests(unittest.TestCase):
                 '<EnvironmentVariable key = "TEXTMOUTH_VOICEOVER_PROBE" value = "1" isEnabled = "YES">\n',
             "TextMouthiOS.xctestplan": '{"environmentVariableEntries": [{"key": "TEXTMOUTH_VOICEOVER_PROBE", "value": "1"}]}\n',
             ".github/workflows/tests.yml": "    env:\n      TEXTMOUTH_VOICEOVER_PROBE: 1\n",
-            "Scripts/agents/build-train.py": 'request["voiceover_probe"] = True\n',
+            "Scripts/agents/mac-list.py": 'request["voiceover_probe"] = True\n',
             "Scripts/agents/run_suite.py": "    request = {'full': True, 'voiceover_probe': True}\n",
             "TextMouthiOSUITests/PlaybackUITests.swift": 'setenv("TEXTMOUTH_VOICEOVER_PROBE", "1", 1)\n',
         }
@@ -1058,7 +1055,7 @@ class TheVoiceOverProbeRuleTests(unittest.TestCase):
 
 class TheKeyboardProbeRuleTests(unittest.TestCase):
     """The keyboard probe (B145) may freeze the test host and takes minutes, so its variable reaches a run only for a request
-    sent by hand that asks for it: no other script names the key, so no train or suite can ask."""
+    sent by hand that asks for it: no other script names the key, so no ordinary suite asks."""
 
     # The probe's Swift tests.
     PROBE = ROOT / "TextMouthiOSTests" / "KeyboardFreezeProbeTests.swift"
@@ -3175,7 +3172,7 @@ class TheHandoffTests(unittest.TestCase):
 
 class TheResultBundlesTests(unittest.TestCase):
     """The unit tests' two bundles (the early run's and the voice tests') are merged into the one the workflow uploads
-    (TL51). `xcresulttool` is stood in for; its real answers are the train's to show."""
+    (TL51). `xcresulttool` is stood in for; only a hosted run sees its real answers."""
 
     def setUp(self):
         folder = tempfile.TemporaryDirectory()

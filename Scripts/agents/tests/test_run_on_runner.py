@@ -17,7 +17,9 @@ from pathlib import Path
 from unittest import mock
 
 from heavy_lock_case import HeavyLockTestCase  # noqa: F401  (puts the scripts' folder on the path)
+import repo_paths  # noqa: E402
 import test_command  # noqa: E402
+import test_results  # noqa: E402
 import swift_warnings  # noqa: E402
 
 AGENTS = Path(test_command.AGENTS)
@@ -55,7 +57,7 @@ class RunnerTestCase(unittest.TestCase):
         # The stamp check touches a derived-data folder; on a GitHub runner (where check.yml runs these tests) it would be
         # the checkout's own, so it is replaced by one that records its call. Its own tests are in test_runner_module_cache.py.
         self.prepared = []
-        patcher = mock.patch.object(runner.runner_module_cache, "prepare", lambda derived: self.prepared.append(Path(derived)))
+        patcher = mock.patch.object(runner.runner_module_cache, "prepare", lambda derived, root: self.prepared.append(Path(derived)))
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -98,7 +100,9 @@ class AreaRunTests(RunnerTestCase):
     """A request for areas and classes."""
 
     def test_a_passing_run_writes_its_four_files_and_exits_zero(self):
-        with mock.patch.object(test_command, "area_command", self.child(SUMMARY_PASSED, LOG_PASSED)):
+        """A list part reads its own request and log without looking for a local coordinator's checkout."""
+        with mock.patch.object(repo_paths, "main_checkout", side_effect=AssertionError("a Mac part opened the local checkout")), \
+                mock.patch.object(test_command, "area_command", self.child(SUMMARY_PASSED, LOG_PASSED)):
             status, out = self.run_main()
         self.assertEqual(status, 0, out)
         self.assertEqual(self.files(), ["request.json", "run-summary.txt", "run.log", "summary.md"])
@@ -109,22 +113,20 @@ class AreaRunTests(RunnerTestCase):
         self.assertIn("Executed 3 tests, with 0 failures", summary)
         self.assertIn("areas stats; classes FooTests", summary)
 
-    def test_the_summary_is_one_the_trains_own_reader_reads_as_passed(self):
-        train = test_command.load_build_train()
+    def test_the_summary_reports_the_count_and_no_failures(self):
         with mock.patch.object(test_command, "area_command", self.child(SUMMARY_PASSED, LOG_PASSED)):
             self.run_main()
-        verdict, executed, failures, errors, _ = train.summarize((self.out / "run-summary.txt").read_text())
+        verdict, executed, failures, errors, _ = test_results.summarize((self.out / "run-summary.txt").read_text())
         self.assertEqual((verdict, executed, failures, errors), ("PASSED", "Executed 3 tests, with 0 failures", [], []))
 
     def test_a_failing_run_exits_one_and_lists_the_failure(self):
-        train = test_command.load_build_train()
         with mock.patch.object(test_command, "area_command", self.child(SUMMARY_FAILED, None, status=1)):
             status, _ = self.run_main()
         self.assertEqual(status, 1)
         summary = (self.out / "summary.md").read_text()
         self.assertIn("- Verdict: FAILED", summary)
         self.assertIn("FAILED FooTests.testBar at Foo.swift:9: wrong", summary)
-        verdict, _, failures, _, _ = train.summarize((self.out / "run-summary.txt").read_text())
+        verdict, _, failures, _, _ = test_results.summarize((self.out / "run-summary.txt").read_text())
         self.assertEqual((verdict, len(failures)), ("FAILED", 1))
 
     def test_a_run_of_iterations_says_so_on_its_page(self):
@@ -145,9 +147,8 @@ class AreaRunTests(RunnerTestCase):
         self.assertNotIn("FAILED in ", page)
         self.assertNotIn("no test failed", page)
 
-    def test_the_pages_executed_line_is_the_trains_reading_and_not_a_failure_whose_name_holds_the_word(self):
-        # The page and the train read the Executed line alike (build-train.py's summarize): only a line that begins with
-        # "Executed ". The suite has a test named testAToolThatCannotBeExecutedCouldNotStart.
+    def test_the_page_ignores_executed_in_a_failing_tests_name(self):
+        """Only a line starting with Executed gives the count."""
         printed = ("Executed 3 tests, with 1 failures\nFAILED WatchedProcessSafetyTests.testAToolThatCannotBeExecutedCouldNotStart "
                    "at WatchedProcessSafetyTests.swift:212: wrong\nFAILED in 5 seconds\n")
         with mock.patch.object(test_command, "area_command", self.child(printed, None, status=1)):
@@ -182,9 +183,10 @@ class AreaRunTests(RunnerTestCase):
                 limits = []
                 real_judge = runner.judge
 
-                def spy(train, output, log, timed_out, limit):
+                def spy(output, log, timed_out, limit):
+                    """Record the effective time limit and keep the verdict reader in the test."""
                     limits.append(limit)
-                    return real_judge(train, output, log, timed_out, limit)
+                    return real_judge(output, log, timed_out, limit)
 
                 with mock.patch.object(runner, "judge", spy), \
                         mock.patch.object(test_command, "area_command", self.child(SUMMARY_PASSED, LOG_PASSED)):
@@ -387,7 +389,7 @@ class GateRulesTests(RunnerTestCase):
         self.assertEqual(seen["env"]["TEST_RUNNER_TEXTMOUTH_PERFORMANCE_STRICT"], "1")
 
     def test_the_run_reads_swift_warnings_by_make_checks_shared_rule(self):
-        # TL56: one module holds the rule for make check, the build train, and this runner; test_swift_warnings.py tests
+        # TL56: one module holds the rule for make check and this runner; test_swift_warnings.py tests
         # it. The tests below see it at work: WARNING_LOG's warning twice, the linker's warning, and a test's runtime
         # issue (which XCTest prints as an <unknown> warning naming the test) make 2 Swift warnings, not 5.
         self.assertIs(runner.swift_warnings, swift_warnings)
@@ -458,6 +460,8 @@ STALE_LOG = ("CompileC ...\nerror: Clang dependency scanner failure: fatal error
              "Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/clang/include/module.modulemap' has been "
              "modified since the module file '.../ModuleCache.noindex/1TV4X376J16CB/_Builtin_stdbool-FTUUUU4ZHFEK.pcm' was "
              "built: mtime changed (was 1793595417, now 1794497068)\n** TEST FAILED **\n")
+SCAN_LOG = ("error: Failed to query serialized dependencies at 'ExplicitPrecompiledModules/example.scan' "
+            "with timestamp <unknown>; No such file or directory (2)\n")
 
 
 class StaleCacheTests(RunnerTestCase):
@@ -476,6 +480,116 @@ class StaleCacheTests(RunnerTestCase):
             patcher = mock.patch.object(runner, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
+        # Exercise the off-runner path even on CI. Only the tests below that fake the runner may discard a build.
+        environment = mock.patch.dict(runner.os.environ, {"GITHUB_ACTIONS": "false"})
+        environment.start()
+        self.addCleanup(environment.stop)
+
+    def build_summary(self, text):
+        """Read the failure as run-area.py would, including errors that name no source file."""
+        return "\n".join(runner.testkit.format_summary(runner.testkit.summarize_log(text, self.folder))) + "\n"
+
+    def run_as_runner(self, build):
+        """Test the runner path without invoking settings, the sound log, or a real build."""
+        with mock.patch.dict(runner.os.environ, {"GITHUB_ACTIONS": "true"}), \
+                mock.patch.object(runner.runner_settings, "apply"), \
+                mock.patch.object(runner, "check_alert_sounds", lambda text, passed, *args: (text, passed)), \
+                mock.patch.object(runner, "execute", side_effect=build) as execute:
+            status, printed = self.run_main()
+        return status, printed, execute.call_count
+
+    def run_with_restored_build(self, *, missing_scan):
+        """Model Xcode 27's database. It skips an already recorded scan, even if the cache no longer holds it."""
+        intermediates = self.derived / "Build" / "Intermediates.noindex"
+        database = intermediates / "XCBuildData" / "build.db"
+        scan = intermediates / "ExplicitPrecompiledModules" / "example.scan"
+        database.parent.mkdir(parents=True)
+        database.write_text("scan complete")
+        if not missing_scan:
+            scan.parent.mkdir()
+            scan.write_text("dependencies")
+
+        def build(derived, command, full, request, log, minutes):
+            """The first build trips over a stale module or an absent scan. Only a clean database can recover."""
+            if database.exists():
+                text = STALE_LOG if scan.exists() else SCAN_LOG
+                log.write_text(text)
+                return self.build_summary(text), False
+            log.write_text(LOG_PASSED)
+            return SUMMARY_PASSED, False
+
+        status, _, calls = self.run_as_runner(build)
+        self.assertEqual(status, 0, (self.out / "run.log").read_text())
+        self.assertEqual(calls, 2)
+        self.assertEqual(self.prepared, [self.derived.resolve()] * 2, "stamp the new folder again")
+        self.assertFalse(scan.exists() or database.exists() or (self.derived / "Build" / "kept.o").exists())
+        return (self.out / "summary.md").read_text()
+
+    def test_a_stale_mac_module_starts_over_without_leaving_a_database_that_claims_the_scan(self):
+        """Deleting the scans alone would make the retry fail with a missing dependency."""
+        summary = self.run_with_restored_build(missing_scan=False)
+        self.assertIn(runner.runner_module_cache.STALE_MARKER, summary)
+        self.assertIn("empty derived-data folder", summary)
+
+    def test_a_missing_scan_in_the_restored_mac_build_is_named_and_retried(self):
+        """A cache saved after a failed build can already have the mismatch on the first try."""
+        summary = self.run_with_restored_build(missing_scan=True)
+        self.assertIn(runner.runner_module_cache.MISSING_SCAN_MARKER, summary)
+        self.assertIn("empty derived-data folder", summary)
+
+    def test_a_retry_cannot_erase_the_folder_of_results(self):
+        """Refuse an output folder inside the disposable build before the first command."""
+        self.out = self.derived / "reports"
+        errors = io.StringIO()
+        with mock.patch.object(runner, "execute", return_value=(SUMMARY_PASSED, False)) as execute, \
+                contextlib.redirect_stderr(errors):
+            status, _ = self.run_main()
+        self.assertEqual(status, 2)
+        self.assertIn("--out", errors.getvalue())
+        execute.assert_not_called()
+
+    def test_a_scan_missing_on_the_second_try_is_named_instead_of_a_third_try(self):
+        """Off a runner the database survives. Report the failed retry even when no Swift file was named."""
+        with mock.patch.object(test_command, "area_command", self.stale_then(SCAN_LOG, self.build_summary(SCAN_LOG))):
+            status, _ = self.run_main()
+        self.assertEqual(status, 1)
+        self.assertEqual(self.run_count(), 2)
+        summary = (self.out / "summary.md").read_text()
+        self.assertIn("- Reason: the module cache", summary)
+        self.assertIn(runner.runner_module_cache.MISSING_SCAN_MARKER, summary)
+
+    def test_a_missing_scan_cannot_hide_a_compile_error_in_the_branch(self):
+        """A source error survives even when the log also names a lost scan."""
+        text = "/src/Reader.swift:3:1: error: expected declaration\n" + SCAN_LOG
+        with mock.patch.object(test_command, "area_command", self.child(self.build_summary(text), text, status=1)):
+            status, _ = self.run_main()
+        self.assertEqual(status, 1)
+        summary = (self.out / "summary.md").read_text()
+        self.assertIn("Reader.swift:3: expected declaration", summary)
+        self.assertNotIn("Module caches:", summary)
+
+    def test_a_source_error_past_the_summary_limit_still_rules_out_a_retry(self):
+        """A screenful of missing scans must not hide the next compiler diagnostic."""
+        scans = "".join(SCAN_LOG.replace("example.scan", f"module{n}.scan") for n in range(runner.testkit.MAX_ERRORS_SHOWN))
+        # More scans alone still qualify for a clean build.
+        only_scans = scans + SCAN_LOG
+        _, _, _, errors, _ = test_results.summarize(self.build_summary(only_scans))
+        self.assertEqual(runner.build_failure(only_scans, errors), (runner.runner_module_cache.MISSING_SCAN_MARKER, None))
+        text = scans + "/src/Reader.swift:4:1: error: expected declaration\n"
+        with mock.patch.object(test_command, "area_command", self.child(self.build_summary(text), text, status=1)):
+            status, _ = self.run_main()
+        self.assertEqual(status, 1)
+        summary = (self.out / "summary.md").read_text()
+        self.assertNotIn("Module caches:", summary)
+        self.assertIn("Reader.swift:4: expected declaration", summary)
+
+    def test_a_test_started_on_a_joined_line_still_rules_out_a_retry(self):
+        """The app's output can run into the line that starts a test."""
+        started = "Test Case '-[Module.ReaderTests testRead]' started (Iteration 1 of 3).\n"
+        app = "2026-11-25 17:06:45.859092+0000 TextMouth[65200:169312] [Client] interrupted\n"
+        for line in ("app output " + started, started.replace("Test", "Te" + app + "st", 1)):
+            with self.subTest(line=line):
+                self.assertEqual(runner.build_failure(line + SCAN_LOG, []), (None, None))
 
     def stale_then(self, second_log, second_printed):
         """A command whose first run fails with the stale-module error (and prints a failed summary) and whose later runs
@@ -498,7 +612,7 @@ class StaleCacheTests(RunnerTestCase):
                    "    open(os.path.join(bundle, 'Info.plist'), 'w').write('retry' if again else 'first')\n"
                    f"open(log, 'w').write(({second_log!r} if again else {STALE_LOG!r}) + "
                    "('CACHE ' + ('present' if os.path.exists(cache) else 'gone') + '\\n'))\n"
-                   f"sys.stdout.write({second_printed!r} if again else {SUMMARY_FAILED!r})\n"
+                   f"sys.stdout.write({second_printed!r} if again else {self.build_summary(STALE_LOG)!r})\n"
                    "sys.exit(0 if again else 1)\n")
 
         return lambda areas, classes, derived, log, jobs=3, extra=(), **_: [
@@ -535,10 +649,30 @@ class StaleCacheTests(RunnerTestCase):
 
     def test_a_run_that_needed_no_retry_leaves_one_bundle_and_no_first_try_bundle(self):
         with mock.patch.object(test_command, "area_command", self.stale_then(LOG_PASSED, SUMMARY_PASSED)), \
-                mock.patch.object(runner, "stopped_by_stale_cache", lambda log, timed_out: False):
+                mock.patch.object(runner, "build_failure", return_value=(None, None)):
             self.run_main()
         self.assertEqual((self.out / "result.xcresult" / "Info.plist").read_text(), "first")
         self.assertFalse((self.out / runner.FIRST_TRY_BUNDLE).exists())
+
+    def test_failed_cleanup_keeps_the_first_error_and_bundle(self):
+        """A failed folder reset or bundle move cannot start a usable second build."""
+        def build(derived, command, full, request, log, minutes):
+            """Leave one failed build's log and result bundle."""
+            log.write_text(SCAN_LOG)
+            (log.parent / "result.xcresult").mkdir(exist_ok=True)
+            return self.build_summary(SCAN_LOG), False
+
+        for target, name in ((runner.runner_module_cache.shutil, "rmtree"), (Path, "rename")):
+            with self.subTest(name=name), mock.patch.object(target, name, side_effect=PermissionError("access denied")):
+                self.out = self.folder / name
+                self.derived.mkdir(parents=True, exist_ok=True)
+                status, printed, calls = self.run_as_runner(build)
+                self.assertEqual((status, calls), (1, 1))
+                self.assertIn("access denied", printed)
+                self.assertTrue((self.out / "result.xcresult").is_dir())
+                summary = (self.out / "summary.md").read_text()
+                self.assertIn(runner.runner_module_cache.MISSING_SCAN_MARKER, summary)
+                self.assertNotIn("Module caches:", summary)
 
     def test_the_bundle_set_aside_takes_a_free_name_and_a_missing_bundle_is_no_problem(self):
         bundle = self.out / "result.xcresult"
@@ -548,8 +682,16 @@ class StaleCacheTests(RunnerTestCase):
             self.assertEqual(runner.set_first_try_bundle_aside(bundle), self.out / expected)
             self.assertFalse(bundle.exists())
 
-    def test_the_summary_says_the_run_went_twice_and_why_and_the_trains_reader_still_reads_it(self):
-        train = test_command.load_build_train()
+    def test_a_broken_link_already_occupies_a_bundle_name(self):
+        """Never replace a dangling link or lose the first result when the name is taken."""
+        bundle = self.out / "result.xcresult"
+        bundle.mkdir(parents=True)
+        link = self.out / runner.FIRST_TRY_BUNDLE
+        link.symlink_to("absent")
+        self.assertEqual(runner.set_first_try_bundle_aside(bundle), self.out / "result.first-try-2.xcresult")
+        self.assertTrue(link.is_symlink())
+
+    def test_the_summary_says_why_the_run_went_twice_and_keeps_the_final_verdict(self):
         with mock.patch.object(test_command, "area_command", self.stale_then(LOG_PASSED, SUMMARY_PASSED)):
             self.run_main()
         summary = (self.out / "summary.md").read_text()
@@ -558,7 +700,7 @@ class StaleCacheTests(RunnerTestCase):
         self.assertIn("has been modified since the module file", notes[0])
         self.assertIn("emptied", notes[0])
         self.assertIn("- Verdict: PASSED", summary)
-        verdict, executed, failures, errors, _ = train.summarize((self.out / "run-summary.txt").read_text())
+        verdict, executed, failures, errors, _ = test_results.summarize((self.out / "run-summary.txt").read_text())
         self.assertEqual((verdict, executed, failures, errors), ("PASSED", "Executed 3 tests, with 0 failures", [], []))
 
     def test_a_retry_that_fails_again_is_the_last_and_its_failure_is_the_result(self):
@@ -568,8 +710,9 @@ class StaleCacheTests(RunnerTestCase):
         self.assertEqual(self.run_count(), 2, "one retry, never more")
 
     def test_a_failure_with_tests_started_is_not_the_caches_and_is_not_retried(self):
+        """Even without a test result yet, a suite start rules out a build retry."""
         started = "Test Suite 'Selected tests' started at 2026-11-16 10:00:00.000\n" + STALE_LOG
-        with mock.patch.object(test_command, "area_command", self.child(SUMMARY_FAILED, started, status=1)):
+        with mock.patch.object(test_command, "area_command", self.child(self.build_summary(started), started, status=1)):
             status, _ = self.run_main()
         self.assertEqual(status, 1)
         self.assertNotIn("Module caches:", (self.out / "summary.md").read_text())
@@ -581,6 +724,26 @@ class StaleCacheTests(RunnerTestCase):
             self.run_main()
         self.assertNotIn("Module caches:", (self.out / "summary.md").read_text())
         self.assertTrue((self.derived / "ModuleCache.noindex" / "old.pcm").exists())
+
+    def test_a_retry_has_only_the_time_left_after_the_folder_reset(self):
+        """A five-minute part can run out of time while a restored build is being cleared."""
+        def build(derived, command, full, request, log, minutes):
+            """Report a missing scan and record the time allowed for each attempt."""
+            limits.append(minutes)
+            log.write_text(SCAN_LOG)
+            return self.build_summary(SCAN_LOG), False
+
+        def reset(derived, root):
+            """Spend the given time on the folder and its new stamp."""
+            clock.return_value = seconds
+            return True
+
+        for seconds, expected in ((60, [5, 4]), (300, [5])):
+            limits = []
+            with self.subTest(seconds=seconds), mock.patch.object(runner.time, "monotonic", return_value=0) as clock, \
+                    mock.patch.object(runner.runner_module_cache, "reset_for_retry", side_effect=reset):
+                self.run_as_runner(build)
+                self.assertEqual(limits, expected)
 
     def test_with_too_little_of_the_limit_left_there_is_no_retry(self):
         with mock.patch.object(runner, "MINIMUM_RETRY_MINUTES", 100), \
@@ -607,7 +770,7 @@ class StaleCacheTests(RunnerTestCase):
                 return real_run(command, **keywords)
             text = Path(command[-1]).read_text()
             summaries.append(text)
-            return mock.Mock(stdout=SUMMARY_PASSED if "TEST SUCCEEDED" in text else SUMMARY_FAILED, stderr="")
+            return mock.Mock(stdout=SUMMARY_PASSED if "TEST SUCCEEDED" in text else self.build_summary(text), stderr="")
 
         with mock.patch.object(test_command, "full_suite_command",
                                lambda *a, **k: [sys.executable, "-I", "-B", "-c", program]), \
@@ -616,6 +779,46 @@ class StaleCacheTests(RunnerTestCase):
         self.assertEqual(status, 0)
         self.assertEqual(len(summaries), 2)
         self.assertIn("Module caches:", (self.out / "summary.md").read_text())
+
+
+class WatchdogTests(RunnerTestCase):
+    """Exercise one watchdog tick with a fixed log age and no real process signals."""
+
+    def test_silence_only_stops_the_current_host_or_an_already_finished_build(self):
+        """Wait through a compile, a stalled test, and a build that lingered past its last test."""
+        log = self.folder / "run.log"
+        derived = self.folder / "build" / "remote-DerivedData"
+        for text, minutes, expected in (("Compiling", 4, None), ("Test Suite 'A' started at x", 15, "host"),
+                                        (LOG_PASSED, 2, None), (LOG_PASSED, 3, "build")):
+            with self.subTest(log=text, minutes=minutes):
+                log.write_text(text)
+                finished = mock.Mock()
+                finished.wait.side_effect = [False, True]
+                with mock.patch.object(runner.time, "time", return_value=log.stat().st_mtime + minutes * 60), \
+                        mock.patch.object(runner.subprocess, "run") as stop:
+                    runner.watch_for_a_hung_run(log, finished, derived)
+                if expected is None:
+                    stop.assert_not_called()
+                    continue
+                stop.assert_called_once()
+                command, = stop.call_args.args
+                pattern = command[-1]
+                if expected == "host":
+                    self.assertEqual(command[:-1], ["pkill", "-9", "-f"])
+                    host = str(derived / "Build/Products/Debug/TextMouth.app/Contents/MacOS/TextMouth")
+                    self.assertRegex(host, pattern)
+                    self.assertRegex(f"{host} -argument", pattern)
+                    self.assertNotRegex(f"{host}Helper", pattern)
+                    self.assertNotRegex(f"inspect {host}", pattern)
+                else:
+                    self.assertEqual(command[:-1], ["pkill", "-f"])
+                    self.assertRegex(f"xcodebuild test -derivedDataPath {derived}", pattern)
+                    self.assertNotRegex(f"xcodebuild test -derivedDataPath {derived}-other", pattern)
+                    suite = " ".join(test_command.full_suite_command(derived))
+                    self.assertRegex(f"/usr/bin/{suite}", pattern)
+                    # The wrapper can still be running the other bundle when one summary appears.
+                    self.assertNotRegex(f"/usr/bin/python3 -I -B Scripts/agents/bundles_beside.py {suite}", pattern)
+                self.assertNotRegex("xcodebuild test -derivedDataPath /other/build", pattern)
 
 
 class ProgressTests(RunnerTestCase):
@@ -776,11 +979,6 @@ class SkipTests(RunnerTestCase):
         skips = [("FooTests", "testBar", ""), ("BazTests", "testQux", "")]
         chosen = runner.selected_skips({"full": False, "areas": [], "classes": ["FooTests/testOther"]}, skips)
         self.assertEqual(chosen, [("FooTests", "testBar", "")])
-
-    def test_a_result_tells_the_skips_of_the_class_of_a_method_asked_for(self):
-        import runner_skips
-        skips = [("FooTests", "testBar", "hangs"), ("BazTests", None, "slow")]
-        self.assertEqual(runner_skips.not_run_by(["FooTests/testOther"], skips), ["FooTests.testBar (hangs)"])
 
     def test_a_probe_request_leaves_nothing_out_however_much_it_asks_for(self):
         skips = [("FooTests", "testBar", ""), ("BazTests", "testQux", "")]

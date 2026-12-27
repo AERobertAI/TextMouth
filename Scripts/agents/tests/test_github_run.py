@@ -64,7 +64,7 @@ class PushTests(RemoteTestCase):
         first = github_run.commit_with_request(self.repo, self.head, REQUEST, "Test build: first")
         github_run.push(self.repo, first)
         later = self.commit("later.txt")
-        self.git("reset", "-q", "--hard", self.head)  # The next train starts again from the base.
+        self.git("reset", "-q", "--hard", self.head)  # The next send starts again from the base.
         second = github_run.commit_with_request(self.repo, self.head, {**REQUEST, "areas": ["logs"]}, "second")
         self.assertNotEqual(first, second)
         github_run.push(self.repo, second)
@@ -72,7 +72,7 @@ class PushTests(RemoteTestCase):
         self.assertNotEqual(later, second)
 
     def test_a_tree_holding_a_private_path_is_refused_and_nothing_is_pushed(self):
-        for private in ("build/orchestrator/train/queue/x.json", "humanQuestions/2026-11-09.md",
+        for private in ("build/lists/x.json", "humanQuestions/2026-11-09.md",
                         "humanReports/tokens.md"):
             with self.subTest(private=private):
                 parent = self.commit(private)
@@ -488,7 +488,7 @@ class PartDownloadTests(RemoteTestCase):
 
 
 class CollectingARecordedRunTests(RemoteTestCase):
-    """TL07: a run whose results a train could not collect is collected by the next send of the same tree."""
+    """TL07: a run whose results a sender could not collect is collected by the next send of the same tree."""
 
     DONE = {"status": "completed", "conclusion": "success", "url": "https://github.example/runs/7001"}
 
@@ -496,10 +496,10 @@ class CollectingARecordedRunTests(RemoteTestCase):
         super().setUp()
         self.pending = self.folder / "pending-run.json"
 
-    def send(self, request=None, train="t1"):
-        """Sends REQUEST (with `request`'s changes, and the train's name) as a train does, with the record file."""
-        request = {**REQUEST, **(request or {}), "train": train}
-        return github_run.run_remotely(self.repo, self.head, request, self.folder / f"results-{train}", "Test build: t",
+    def send(self, request=None, attempt="t1"):
+        """Send the given request with a persistent record and fresh download folder."""
+        request = {**REQUEST, **(request or {})}
+        return github_run.run_remotely(self.repo, self.head, request, self.folder / f"results-{attempt}", "Test build: t",
                                        progress=lambda text: None, pending=self.pending, limit_minutes=10)
 
     def lose_the_connection_for_good(self):
@@ -517,9 +517,9 @@ class CollectingARecordedRunTests(RemoteTestCase):
 
     def test_the_next_send_of_the_same_tree_collects_the_run_and_pushes_nothing(self):
         commit = self.lose_the_connection_for_good()
-        # GitHub is back; the run passed. The next train has a new name but tests the same tree and request.
+        # GitHub is back; the run passed. The next send tests the same tree and request.
         self.gh_state({"view": [{**self.DONE, "headSha": commit}], "download": [results(PASSING_SUMMARY, PASSING_LOG)]})
-        result = self.send(train="t2")
+        result = self.send(attempt="t2")
         self.assertEqual((result["conclusion"], result["downloaded"], result["commit"]), ("success", True, commit))
         self.assertEqual((self.folder / "results-t2" / "run-summary.txt").read_text(), PASSING_SUMMARY)
         self.assertEqual(self.pushed_refs(), {"refs/heads/TestBuild": commit}, "nothing was pushed again")
@@ -532,7 +532,7 @@ class CollectingARecordedRunTests(RemoteTestCase):
         commit = self.lose_the_connection_for_good()
         failed = {**self.DONE, "conclusion": "failure", "headSha": commit}
         self.gh_state({"view": [failed], "download": [results(FAILING_SUMMARY, FAILING_LOG)]})
-        result = self.send(train="t2")
+        result = self.send(attempt="t2")
         self.assertEqual((result["conclusion"], result["downloaded"], result["collected"]), ("failure", True, True))
         self.assertEqual(self.pushed_refs(), {"refs/heads/TestBuild": commit})
 
@@ -545,18 +545,10 @@ class CollectingARecordedRunTests(RemoteTestCase):
         second = {**self.DONE, "conclusion": "failure", "attempt": 2, "headSha": commit}
         self.gh_state({"view": [second], "jobs": [[job(1, SHARD, "cancelled", 0)]],
                        "download": [results(FAILING_SUMMARY, FAILING_LOG)]})
-        result = self.send(train="t2")
+        result = self.send(attempt="t2")
         self.assertEqual([call for call in self.gh_calls() if call[:2] == ["run", "rerun"]], [])
         self.assertEqual((result["conclusion"], result["downloaded"], result["collected"]), ("failure", True, True))
         self.assertNotIn("rerun", result)
-
-    def test_each_use_of_a_record_is_counted(self):
-        commit = self.lose_the_connection_for_good()
-        key = github_run.request_key(self.repo, self.head, {**REQUEST})
-        self.gh_state({"view": [{**self.DONE, "headSha": commit}]})
-        for expected in (1, 2):
-            self.assertIsNotNone(github_run.recorded_run(self.pending, key))
-            self.assertEqual(github_run.read_record(self.pending)["tries"], expected)
 
     def test_a_failed_mail_update_leaves_the_previous_run_readable_throughout(self):
         """A helper and a later sender both need the same pending id if the disk fills during a mail update."""
@@ -575,13 +567,6 @@ class CollectingARecordedRunTests(RemoteTestCase):
         self.assertEqual(seen, [previous])
         self.assertEqual(github_run.read_record(self.pending), previous)
 
-    def test_a_record_is_used_at_most_max_collect_tries_times_and_then_the_tree_is_pushed(self):
-        commit = self.lose_the_connection_for_good()
-        key = github_run.request_key(self.repo, self.head, {**REQUEST})
-        self.gh_state({"view": [{**self.DONE, "headSha": commit}]})
-        used = [github_run.recorded_run(self.pending, key) for _ in range(github_run.MAX_COLLECT_TRIES + 1)]
-        self.assertEqual([run is not None for run in used], [True] * github_run.MAX_COLLECT_TRIES + [False])
-
     def test_a_finished_run_that_needs_no_rerun_is_collected_without_waiting_for_a_turn_in_line(self):
         """TL85: a send takes a turn in the line to push, or to watch a run that may still need its one re-run (_send). A
         run that has ended and can need none is collected at once, even while another sender holds the line for an hour."""
@@ -590,7 +575,7 @@ class CollectingARecordedRunTests(RemoteTestCase):
         lock = github_run.push_lock_path(self.repo)
         with github_run._push_ticket(lock, None, self.now + 60 * 60, "Test build: a hand-sent run"):
             before = self.now
-            result = self.send(train="t2")
+            result = self.send(attempt="t2")
         self.assertEqual(self.now, before, "the collection waited for a turn in the line")
         self.assertEqual((result["collected"], result["downloaded"]), (True, True))
 
@@ -599,13 +584,13 @@ class CollectingARecordedRunTests(RemoteTestCase):
         going = {"status": "in_progress", "conclusion": "", "url": "u", "headSha": commit}
         self.gh_state({"view": [going, {**self.DONE, "headSha": commit}],
                        "download": [results(PASSING_SUMMARY, PASSING_LOG)]})
-        self.assertTrue(self.send(train="t2")["downloaded"])
+        self.assertTrue(self.send(attempt="t2")["downloaded"])
         self.assertEqual(self.pushed_refs(), {"refs/heads/TestBuild": commit})
 
     def test_a_record_whose_request_differs_is_ignored_and_the_new_request_is_pushed(self):
         commit = self.lose_the_connection_for_good()
         self.gh_state({"list": [[STARTED]], "view": [self.DONE], "download": [results(PASSING_SUMMARY, PASSING_LOG)]})
-        result = self.send({"classes": ["FooTests", "BarTests"]}, train="t2")
+        result = self.send({"classes": ["FooTests", "BarTests"]}, attempt="t2")
         self.assertNotEqual(result["commit"], commit)
         self.assertEqual(self.pushed_refs(), {"refs/heads/TestBuild": result["commit"]})
 
@@ -613,7 +598,7 @@ class CollectingARecordedRunTests(RemoteTestCase):
         commit = self.lose_the_connection_for_good()
         self.head = self.commit("another.txt")
         self.gh_state({"list": [[STARTED]], "view": [self.DONE], "download": [results(PASSING_SUMMARY, PASSING_LOG)]})
-        result = self.send(train="t2")
+        result = self.send(attempt="t2")
         self.assertNotEqual(result["commit"], commit)
         self.assertEqual(self.pushed_refs(), {"refs/heads/TestBuild": result["commit"]})
 
@@ -623,30 +608,25 @@ class CollectingARecordedRunTests(RemoteTestCase):
                      {**self.DONE, "headSha": "0" * 40}):
             self.gh_state({"list": [[STARTED]], "view": [view, self.DONE],
                            "download": [results(PASSING_SUMMARY, PASSING_LOG)]})
-            result = self.send(train="t3")
+            result = self.send(attempt="t3")
             self.assertNotEqual(result["commit"], commit, view)
             # The record now holds the new run; put the old one back for the next round.
-            github_run.write_record(self.pending, {"run_id": 7001, "url": "u", "commit": commit, "tries": 0,
+            github_run.write_record(self.pending, {"run_id": 7001, "url": "u", "commit": commit,
                                                    **github_run.request_key(self.repo, self.head, {**REQUEST})})
 
-    def test_a_record_that_has_been_used_too_often_or_is_garbage_is_ignored(self):
-        commit = self.lose_the_connection_for_good()
-        record = github_run.read_record(self.pending)
-        github_run.write_record(self.pending, {**record, "tries": github_run.MAX_COLLECT_TRIES})
-        self.gh_state({"list": [[STARTED]], "view": [self.DONE], "download": [results(PASSING_SUMMARY, PASSING_LOG)]})
-        self.assertNotEqual(self.send(train="t2")["commit"], commit)
+    def test_a_damaged_record_is_ignored_outside_the_strict_list_check(self):
         self.pending.write_text("not json {")
         self.assertIsNone(github_run.read_record(self.pending))
         self.gh_state({"list": [[STARTED]], "view": [self.DONE], "download": [results(PASSING_SUMMARY, PASSING_LOG)]})
-        self.assertTrue(self.send(train="t3")["downloaded"])
+        self.assertTrue(self.send(attempt="t3")["downloaded"])
 
     def test_with_the_connection_still_lost_the_record_waits_and_nothing_is_pushed(self):
         commit = self.lose_the_connection_for_good()
         self.gh_state({"fail": "view"})
         with self.assertRaises(github_run.RemoteFailure):
-            self.send(train="t2")
+            self.send(attempt="t2")
         self.assertEqual(self.pushed_refs(), {"refs/heads/TestBuild": commit})
-        self.assertEqual(github_run.read_record(self.pending)["commit"], commit, "the record is kept for the next train")
+        self.assertEqual(github_run.read_record(self.pending)["commit"], commit, "the record is kept for the next send")
 
     def test_a_run_that_is_gone_is_ignored(self):
         self.lose_the_connection_for_good()
@@ -780,9 +760,9 @@ class PushTicketTests(RemoteTestCase):
             self.assertEqual(self.now, 5, "the next ticket should enter immediately")
         self.assertEqual(list(first.parent.iterdir()), [])
 
-    def test_run_remotely_names_the_train_to_the_sender_behind_it(self):
+    def test_run_remotely_names_the_run_to_the_sender_behind_it(self):
         """Observe the ticket during the idle check, before any transfer can happen."""
-        description = "Test build: train 1217-1800"
+        description = "Test build: list 1217-1800"
         messages = []
 
         def observe(minutes, progress=None):
@@ -938,16 +918,16 @@ class PushTicketTests(RemoteTestCase):
                                         "github_run.CLOCK.args == (time.CLOCK_UPTIME_RAW,))\n")
         self.assertEqual(clock.strip(), "True True")
 
-    def test_a_dead_train_watching_a_recorded_run_leaves_the_line(self):
+    def test_a_dead_sender_watching_a_recorded_run_leaves_the_line(self):
         """Exit mid-watch with no finally. A resumed run also needs protection through its last attempt."""
         self.in_another_process("""
 github_run.recorded_run = lambda *args: {"commit": "a" * 40, "url": "fake", "databaseId": 42}
 github_run.wait_for_run = lambda *args: os._exit(0)
-github_run.run_remotely(repo, "HEAD", {"train": "gate"}, repo, "gate", pending=repo / "pending", progress=lambda _: None)
+github_run.run_remotely(repo, "HEAD", {"areas": ["all"]}, repo, "gate", pending=repo / "pending", progress=lambda _: None)
 """)
         folder = self.repo / ".git" / (github_run.PUSH_LOCK_NAME + "-line")
         tickets = list(folder.glob("*.ticket"))
-        self.assertEqual(len(tickets), 1, "the train must still have its ticket while watching")
+        self.assertEqual(len(tickets), 1, "the sender must still have its ticket while watching")
         dead, = tickets
         self.assertEqual(json.loads(dead.read_text())["name"], "gate")
         with github_run.push_lock(self.repo, 0):
@@ -1080,27 +1060,27 @@ class PushLockTests(RemoteTestCase):
         github_run.push(self.repo, "b" * 40)
         self.assertEqual([event[0] for event in self.events], ["idle", "push", "seen", "idle", "push", "seen"])
 
-    def test_a_sender_waits_through_the_whole_turn_of_a_train_whose_lost_job_is_re_run(self):
+    def test_a_sender_waits_through_the_whole_turn_of_a_sender_whose_lost_job_is_re_run(self):
         """TL85: the sender ahead keeps its place in line through its watch, re-run included, so a sender behind it waits
-        that long for its turn. Gate B's train (December 18, 2026) held TestBuild 111 minutes in its first attempt, then
-        re-ran a lost iPhone job: here the train's watch ends after 170 minutes, and the sender behind it then pushes,
+        that long for its turn. Gate B (December 18, 2026) held TestBuild 111 minutes in its first attempt, then
+        re-ran a lost iPhone job: here the earlier sender's watch ends after 170 minutes, and the sender behind it then pushes,
         rather than giving up at the 142 minutes a sender waited in line before the watch was part of the turn."""
         self.shown.update({"a" * 40, "b" * 40})
-        train = contextlib.ExitStack()
-        self.addCleanup(train.close)
-        train.enter_context(github_run._send(self.repo, "a" * 40, github_run.IDLE_WAIT_MINUTES, None, "Test build: train",
+        earlier = contextlib.ExitStack()
+        self.addCleanup(earlier.close)
+        earlier.enter_context(github_run._send(self.repo, "a" * 40, github_run.IDLE_WAIT_MINUTES, None, "Test build: suite",
                                              limit_minutes=github_run.RUN_LIMIT_MINUTES))
         watch_ends = self.now + 170 * 60
 
         def pause(seconds):
-            """The pretend clock moves on, and the train's watch ends at its time."""
+            """The pretend clock moves on, and the earlier sender's watch ends at its time."""
             self.pause(seconds)
             if self.now >= watch_ends:
-                train.close()
+                earlier.close()
 
         self.patch_github(SLEEP=pause)
         github_run.push(self.repo, "b" * 40)
-        self.assertGreaterEqual(self.now, watch_ends, "the sender pushed while the train still watched its run")
+        self.assertGreaterEqual(self.now, watch_ends, "the sender pushed while the earlier sender still watched its run")
         self.assertEqual([event[0] for event in self.events], ["idle", "push", "seen"] * 2)
 
     def test_a_run_that_never_shows_is_given_about_ninety_seconds_then_said_plainly_and_the_lock_is_let_go(self):
@@ -1230,9 +1210,7 @@ class PushLockTests(RemoteTestCase):
         self.assertEqual(first[first.index("-R") + 1], "AERobertAI/TextMouth")
 
 
-# The github_run.py and lock_tickets.py from before TL85 (main at this commit), which the long-running train loop runs
-# until it restarts, and worktrees made before TL85 merged run beside this copy. A fixed commit, so these tests still
-# compare the two copies once main has this one.
+# A worktree on this older commit shares the push queue with the current sender.
 PRE_TL85 = "f7486c4b6c9ab58abe1df9d6b9053521598e68ee"
 # A sender of the copy in the folder argv[1], in a process of its own: it waits in the line of the repository argv[2] up
 # to argv[3] seconds, looking every 5 ms, and prints whether it had its turn.
@@ -1251,9 +1229,7 @@ except github_run.RemoteFailure:
 
 
 class OldCopyLineTests(RemoteTestCase):
-    """The copy from before TL85 and this one share TestBuild's line until the train loop restarts and the worktrees
-    merge main. An old sender takes no place of its own for its watch, but it must wait behind this copy's: else the old
-    train loop would push into the gap before a re-run of this copy's run, as on December 18 (TL85)."""
+    """An older sender must still wait through the gap before a re-run (TL85)."""
 
     def setUp(self):
         """The old copy in a folder of its own; the pushes, the checks, and GitHub are the base class's stand-ins."""
@@ -1275,7 +1251,7 @@ class OldCopyLineTests(RemoteTestCase):
                                str(wait_seconds)], capture_output=True, text=True, check=True, timeout=60).stdout.strip()
 
     def test_an_old_sender_waits_behind_this_copys_watch_and_goes_once_it_ends(self):
-        with github_run._send(self.repo, self.head, github_run.IDLE_WAIT_MINUTES, None, "Test build: train",
+        with github_run._send(self.repo, self.head, github_run.IDLE_WAIT_MINUTES, None, "Test build: suite",
                               limit_minutes=github_run.RUN_LIMIT_MINUTES):
             # The push lock is free and the push's ticket gone: only the watch's ticket holds the line now, as it must
             # in the gap between a failed attempt and its re-run, when GitHub lists no run.
@@ -1403,7 +1379,7 @@ class ReRunningLostJobsTests(RemoteTestCase):
         polls = []
         with contextlib.ExitStack() as waiting:
             def register_with_waiter(commit, progress):
-                """Queue a sender before the train hands its place to its watcher."""
+                """Queue a sender before the first sender hands its place to its watcher."""
                 self.waiter = waiting.enter_context(github_run._push_ticket(lock, None, 1e12, "later"))
                 return register(commit, progress)
 
@@ -1446,7 +1422,7 @@ class ReRunningLostJobsTests(RemoteTestCase):
         with self.assertRaisesRegex(github_run.RemoteFailure, "lost 1 job.* was not re-run: its place in the line"):
             self.run_it([job(1, IPHONE_1, "cancelled", 0)])
         self.assertEqual(self.reruns(), [])
-        # The train's state line must not say it re-ran a job it then did not re-run.
+        # The progress line must not say it re-ran a job it then did not re-run.
         self.assertFalse(any("re-running them once" in message for message in self.messages), self.messages)
 
     def test_a_lost_job_is_rerun_once_and_the_new_attempt_is_the_result(self):
@@ -1475,7 +1451,7 @@ class ReRunningLostJobsTests(RemoteTestCase):
         self.assertNotIn("rerun", result)
         self.assertEqual(result["conclusion"], "failure")
 
-    def test_a_job_cancelled_in_the_middle_of_its_steps_is_the_train_tools_own_limit_and_is_not_lost(self):
+    def test_a_job_cancelled_in_the_middle_of_its_steps_is_not_lost(self):
         result, _ = self.run_it([job(1, IPHONE_1, "cancelled", 12)], views=[self.DONE_1])
         self.assertEqual((self.reruns(), "rerun" in result), ([], False))
 
@@ -1582,7 +1558,7 @@ class ReRunningLostJobsTests(RemoteTestCase):
     def test_a_second_attempt_cancelled_by_a_push_is_judged_cancelled_without_asking_for_its_jobs(self):
         """TL85: gate B's second attempt was cancelled by a newer push. A cancelled run is never re-run, so none of its
         jobs counts as lost again, and its jobs are not asked for: a failed ask (GitHub lost, here) would end the send in a
-        RemoteFailure that hid the cancellation, and so the push that caused it, from the train's result."""
+        RemoteFailure that hid the cancellation, and so the push that caused it, from the sender's result."""
         original = github_run.gh_json
         asked = []
 

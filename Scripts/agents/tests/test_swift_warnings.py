@@ -1,4 +1,4 @@
-"""Tests of swift_warnings.py: the one rule make check, the build train, and the GitHub runner read build logs by (TL56).
+"""Tests of swift_warnings.py: the one rule make check, the standalone suite and the GitHub runner read build logs by (TL56).
 
 Run with: python3 -I -B -m unittest discover -s Scripts/agents/tests
 
@@ -85,7 +85,7 @@ class TheRuleTests(unittest.TestCase):
         self.assertEqual(swift_warnings.in_log(log(SETTINGS_WARNING), ["<unknown>"]), [SETTINGS_WARNING])
 
     def test_one_warning_under_two_spellings_of_the_checkout_counts_once(self):
-        # A train's worktree may be named by its path and by its real path; the first root that fits is left off.
+        # A worktree may be named by its path and by its real path; the first root that fits is left off.
         other = COMPILER_WARNING.replace(ROOT, "/private/reader/TextMouth")
         self.assertEqual(swift_warnings.in_log(log(COMPILER_WARNING, other), [ROOT, "/private/reader/TextMouth"]),
                          [COMPILER_WARNING[len(ROOT) + 1:]])

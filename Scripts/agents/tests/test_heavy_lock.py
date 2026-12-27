@@ -1,4 +1,4 @@
-"""Tests of heavy_lock.py: one heavy job at a time, with the build train first in line.
+"""Tests of heavy_lock.py: one heavy job at a time, with an optional priority caller.
 
 Run with: python3 -I -B -m unittest discover -s Scripts/agents/tests
 
@@ -315,38 +315,38 @@ heavy_lock._wait_for_resources = lambda *args: True
 
 
 class FirstInLineTests(SimulatedWaitCase):
-    """The build train's turn, which comes before every other caller's."""
+    """The priority caller's turn, which comes before every other caller's."""
 
     def test_a_caller_first_in_line_holds_off_others_even_from_a_free_lock(self):
         self.mark_first(self.live_pid(), time.time() + 60)
         told = []
         self.assertFalse(heavy_lock.acquire("a type-check", 0.15, told.append))
-        self.assertFalse(heavy_lock.LOCK.exists(), "no one but the train should take the lock while it waits")
-        self.assertEqual([record["name"] for record in told], ["build-train, first in line"])
+        self.assertFalse(heavy_lock.LOCK.exists(), "no one but the caller should take the lock while it waits")
+        self.assertEqual([record["name"] for record in told], ["priority-check, first in line"])
 
     def test_a_mark_whose_process_has_ended_counts_for_nothing(self):
         self.mark_first(self.ended_pid(), time.time() + 60)
         self.assertTrue(heavy_lock.acquire("a type-check", 0))
 
-    def test_a_mark_written_into_the_file_a_killed_train_left_still_counts(self):
-        """A train killed as it waited leaves its mark file, and the next train writes its mark into that file, which
-        keeps its first birth time: only the time of the last write tells the next train from a reused process ID."""
-        self.mark_first(self.ended_pid(), time.time() + 60, name="killed train")
+    def test_a_mark_written_into_the_file_a_killed_caller_left_still_counts(self):
+        """A caller killed as it waited leaves its mark file, and the next caller writes its mark into that file, which
+        keeps its first birth time: only the time of the last write tells the next caller from a reused process ID."""
+        self.mark_first(self.ended_pid(), time.time() + 60, name="killed caller")
         born = heavy_lock.FIRST.stat().st_birthtime
         pid = self.live_pid()
         self.mark_first(pid, time.time() + 60)
-        # The next train started an hour after the file was made, and wrote its mark a minute after it started.
+        # The next caller started an hour after the file was made, and wrote its mark a minute after it started.
         written = born + 3660
         os.utime(heavy_lock.FIRST, (written, written))
         self.stub(heavy_lock, "_started_at", lambda asked: born + 3600)
-        self.assertEqual((heavy_lock.first_in_line() or {}).get("pid"), pid, "the next train's mark was ignored")
-        self.assertFalse(heavy_lock.acquire("a type-check", 0.1), "the train's turn comes first")
+        self.assertEqual((heavy_lock.first_in_line() or {}).get("pid"), pid, "the next caller's mark was ignored")
+        self.assertFalse(heavy_lock.acquire("a type-check", 0.1), "the caller's turn comes first")
         # A process that started (beyond the margin) after the last write did not write the mark: the ID was reused.
         self.stub(heavy_lock, "_started_at", lambda asked: written + heavy_lock.WRITER_START_MARGIN_SECONDS + 1)
         self.assertIsNone(heavy_lock.first_in_line())
 
     def test_a_mark_whose_wait_has_ended_counts_for_nothing(self):
-        # A live process that took the ID of a train killed as it waited, say.
+        # A live process that took the ID of a caller killed as it waited, say.
         self.mark_first(self.live_pid(), time.time() - 1)
         self.assertTrue(heavy_lock.acquire("a type-check", 0))
 
@@ -359,17 +359,17 @@ class FirstInLineTests(SimulatedWaitCase):
             self.free_lock()
 
         self.later(0.15, look_then_free)
-        self.assertTrue(heavy_lock.acquire("build-train", 5, first=True))
-        self.assertEqual(seen["mark"]["name"], "build-train")
+        self.assertTrue(heavy_lock.acquire("priority-check", 5, first=True))
+        self.assertEqual(seen["mark"]["name"], "priority-check")
         self.assertEqual(seen["mark"]["pid"], os.getpid())
         self.assertGreater(seen["mark"]["until"], time.time(), "the mark should say when the wait ends")
         self.assertFalse(heavy_lock.FIRST.exists(), "the mark should go once the lock is taken")
-        self.assertEqual(heavy_lock.owner()["name"], "build-train")
+        self.assertEqual(heavy_lock.owner()["name"], "priority-check")
 
     def test_the_first_caller_removes_its_mark_when_it_gives_up(self):
         self.hold_lock(self.live_pid())
-        self.assertFalse(heavy_lock.acquire("build-train", 0.1, first=True))
-        self.assertFalse(heavy_lock.FIRST.exists(), "a train that gave up should hold no one back")
+        self.assertFalse(heavy_lock.acquire("priority-check", 0.1, first=True))
+        self.assertFalse(heavy_lock.FIRST.exists(), "a caller that gave up should hold no one back")
 
     def test_another_callers_mark_is_left_in_place(self):
         self.mark_first(self.live_pid(), time.time() + 60)
@@ -378,7 +378,7 @@ class FirstInLineTests(SimulatedWaitCase):
 
     def test_held_passes_first_on(self):
         self.hold_lock(self.live_pid())
-        with heavy_lock.held("build-train", 0.1, first=True) as taken:
+        with heavy_lock.held("priority-check", 0.1, first=True) as taken:
             self.assertFalse(taken)
         self.assertFalse(heavy_lock.FIRST.exists())
         self.assertEqual(heavy_lock.owner()["name"], "holder", "a lock not taken should not be released")
@@ -445,9 +445,9 @@ class LineTests(SimulatedWaitCase):
 
     def test_the_mark_first_in_line_goes_ahead_of_older_tickets(self):
         self.write_ticket(self.live_pid(), "older")
-        self.assertTrue(heavy_lock.acquire("build-train", 1, first=True))
-        self.assertEqual(heavy_lock.owner()["name"], "build-train")
-        self.assertEqual(len(self.tickets()), 1, "the train takes no ticket and leaves the others' alone")
+        self.assertTrue(heavy_lock.acquire("priority-check", 1, first=True))
+        self.assertEqual(heavy_lock.owner()["name"], "priority-check")
+        self.assertEqual(len(self.tickets()), 1, "the caller takes no ticket and leaves the others' alone")
 
     def test_a_waiter_that_times_out_leaves_no_ticket(self):
         self.hold_lock(self.live_pid())
@@ -527,7 +527,7 @@ class StatusTests(HeavyLockTestCase):
             self.write_ticket(self.live_pid(), "first", stamp=1)
             dead = self.write_ticket(self.ended_pid(), "gone", stamp=3)
             lines = heavy_lock.status_lines()
-        self.assertEqual(lines[1], f"first in line: build-train (process {pid})")
+        self.assertEqual(lines[1], f"first in line: priority-check (process {pid})")
         self.assertTrue(lines[2].startswith("line 1: first "), lines)
         self.assertTrue(lines[3].startswith("line 2: second "), lines)
         self.assertTrue(lines[4].startswith("line 3: newer copy "), lines)

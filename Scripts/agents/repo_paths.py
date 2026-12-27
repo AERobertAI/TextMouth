@@ -1,7 +1,7 @@
 """repo_paths.py: where the main checkout is, and where Claude Code keeps its files for it.
 
 The tools in Scripts/ share state that lives in the repository's main checkout and
-nowhere else: the heavy-work lock, the build train's queue and results, the message
+nowhere else: the heavy-work lock, the message
 board, and `build/orchestrator/`. A tool run from an agent's worktree, or from a copy
 of this repository, must still reach that one place. A path written into a script
 would tie it to one Mac, and the folder a script is in is the worktree's, not the main

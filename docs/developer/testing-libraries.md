@@ -1,5 +1,5 @@
 # Testing the libraries
-<!-- id: testing-libraries; keys: TextMouthModuleTests, host-free bundle, no test host, TextMouth scheme, library tests; src: project.yml, TextMouthModuleTests/HostFreeBundleTests.swift, Scripts/test/testkit.py, Scripts/test/run-area.py, Scripts/agents/test_bundles.py -->
+<!-- id: testing-libraries; keys: TextMouthModuleTests, host-free bundle, no test host, TextMouth scheme, library tests; src: project.yml, TextMouthModuleTests/HostFreeBundleTests.swift, Scripts/test/testkit.py, Scripts/test/run-area.py, Scripts/agents/test_bundles.py, Scripts/agents/bundles_beside.py -->
 
 Part of [TextMouth's documentation](../../README.md).
 
@@ -22,7 +22,8 @@ The Mac has two test bundles.
   A library is as it is before the app's launch ([the seams](../architecture/libraries.md#what-stays-in-the-apps-and-the-seams)): a braille translation fails as a missing helper does, and a test that needs one stays hosted.
 - **One run, two bundles.**
   The committed `TextMouth` scheme runs the hosted bundle first and the host-free one after it, each in its own process.
-  `Scripts/test/run-area.py` and the trains start one `xcodebuild` for both, print each bundle's result, and add the two `Executed` lines up (`Scripts/agents/test_bundles.py`).
+  For selected classes on GitHub the runner gives `Scripts/test/run-area.py` the option `--bundles-beside`, so both bundles can run together after a single build.
+  `Scripts/agents/test_bundles.py` adds up the two `Executed` lines.
   Without the scheme, xcodebuild makes one that tests only the bundles the app hosts.
 
 ## Where a test goes
@@ -31,7 +32,7 @@ The Mac has two test bundles.
 - **Host-free** when the class names no type of the app: it imports only libraries, with `@testable import TextMouthParsers` and the like (none of the bundle's files imports `TextMouth`), so it sees each library's internal declarations as well as its `package` ones.
   **Hosted** when it needs a type of the app, a seam, or the app's launch: a feed engine test, a view model test.
 - **The folder decides the bundle.**
-  `Scripts/test/testkit.py` reads a class's bundle from the folder of its file, so areas, `--classes`, and a train's request name classes alone.
+  `Scripts/test/testkit.py` reads a class's bundle from the folder of its file, so areas, `--classes`, and a test request name classes alone.
   A class name is in one bundle only: `run-area.py --unassigned` reports a name declared in both.
 - **A moved class keeps its name and its area.**
   Move it with `git mv`, replace `@testable import TextMouth` with the libraries it names, and run `make generate`; a class in `areas.conf` stays where it was listed.
