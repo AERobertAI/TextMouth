@@ -56,12 +56,31 @@ package final class TableExtraction: Sendable {
         flattened.withLock { $0 = true }
     }
 
-    /// The marker is part of the bytes, so Redo takes a snapshot even when
+    /// `markdown` after the lines that say how its tables read, if it has any.
+    /// They are part of the bytes, so Redo takes a snapshot even when
     /// everything else (notably the pipes of a Markdown table) is identical.
-    package func marked(_ markdown: String, mayContainPipeTables: Bool) -> String {
+    /// - Parameter isMarkdownFile: Whether the text is a Markdown file's own,
+    ///   whose tables name their columns in their header rows.
+    package func marked(_ markdown: String, mayContainPipeTables: Bool, isMarkdownFile: Bool = false) -> String {
         guard flattened.withLock({ $0 }) || (mayContainPipeTables && markdown.utf8.contains(UInt8(ascii: "|"))),
-              !markdown.hasPrefix(ContentMarkdown.tableMarker) else { return markdown }
-        return ContentMarkdown.tableMarker + markdown
+              ContentMarkdown.TableLines(of: markdown) == nil else { return markdown }
+        let lines = lines(isMarkdownFile: isMarkdownFile)
+        let marked = lines.text + markdown
+        // A text in which no cell has a name reads as it does with commas, and says so.
+        let saysNames = switch lines {
+        case .commas: false
+        case .markedNames: ColumnNameMark.isIn(markdown)
+        case .headerNames:
+            ContentMarkdown.parseMultiChapterMarkdown(marked, bookTitle: "", bookAuthor: "").chapters.contains { !$0.columnNames.isEmpty }
+        }
+        return saysNames ? marked : ContentMarkdown.TableLines.commas.text + markdown
+    }
+
+    /// How the tables of a text read that is parsed as it was extracted here,
+    /// with no content.md between: a Markdown file's own, when `isMarkdownFile`.
+    package func lines(isMarkdownFile: Bool = false) -> ContentMarkdown.TableLines {
+        guard namesColumns else { return .commas }
+        return isMarkdownFile ? .headerNames : .markedNames
     }
 }
 
@@ -476,16 +495,20 @@ package enum TableReading: String, Codable, Hashable, Sendable, CaseIterable {
     /// Each row's cells joined by a comma and a space, as the spreadsheet
     /// readers join them (`SheetBookWriter.cellSeparator`).
     case commas
-    /// A spreadsheet's cells each after its column's name, as in "Amount: 40
-    /// metres" (FR58, `SheetRowLines`): only a spreadsheet records it, and a
-    /// table of any other book would read as with `.commas`.
+    /// Each cell after its column's name, as in "Amount: 40 metres": a
+    /// spreadsheet's (FR58, `SheetRowLines`), and those of any other book
+    /// under a header that its file declares (FR25, `TableColumnNames`).
     case columnNames
 
-    /// The reading the content.md text `markdown` records for itself: commas
-    /// when it begins with the marker (`ContentMarkdown.tableMarker`), as an
-    /// extraction that read a table with commas writes it; nil otherwise.
+    /// The reading the content.md text `markdown` records for itself, by the
+    /// lines it begins with (`ContentMarkdown.TableLines`), as an extraction
+    /// that read a table with commas writes them; nil otherwise.
     package static func recorded(in markdown: String) -> TableReading? {
-        markdown.hasPrefix(ContentMarkdown.tableMarker) ? .commas : nil
+        switch ContentMarkdown.TableLines(of: markdown) {
+        case nil: nil
+        case .commas: .commas
+        case .markedNames, .headerNames: .columnNames
+        }
     }
 }
 
@@ -505,9 +528,61 @@ package enum ContentMarkdown {
     /// and adds no words when an older app reads it.
     package static let tableMarker = "<!-- TextMouth: table commas -->\n\n" // l10n: no (cache marker)
 
-    /// `markdown` without the marker it begins with, if it does.
+    /// How the tables of one copy of content.md read, by the lines it begins
+    /// with. All of them read with commas, and begin with `tableMarker`, so
+    /// that an older app reads the text with commas too; a second line says
+    /// where their columns' names are (FR25).
+    package enum TableLines: CaseIterable, Sendable {
+        /// The cells alone.
+        case commas
+        /// Each cell after the name that a mark beside it gives (`ColumnNameMark`).
+        case markedNames
+        /// Each cell after what its table's header row has over it: for a
+        /// Markdown file, whose text content.md holds just as it is written.
+        case headerNames
+
+        /// The lines.
+        package var text: String {
+            let commas = ContentMarkdown.tableMarker
+            return switch self {
+            case .commas: commas
+            case .markedNames: commas + "<!-- TextMouth: column names -->\n\n" // l10n: no (cache marker)
+            case .headerNames: commas + "<!-- TextMouth: column names from header rows -->\n\n" // l10n: no (cache marker)
+            }
+        }
+
+        /// The lines that `markdown` begins with; nil for a text without any.
+        package init?(of markdown: String) {
+            self.init(ofBytes: markdown.utf8)
+        }
+
+        /// The lines that a text begins with whose UTF-8 is `bytes`; nil for
+        /// one without any.
+        package init?(ofBytes bytes: some Collection<UInt8>) {
+            // Asked first, and alone where names are off: the others begin with it.
+            guard bytes.starts(with: ContentMarkdown.tableMarker.utf8) else { return nil }
+            self = Self.allCases.last { bytes.starts(with: $0.text.utf8) } ?? .commas
+        }
+
+        /// The lines that a text without any has lost, as someone may delete
+        /// them in Edit Text, when its book records that it reads as `reading`.
+        init(lostBy markdown: String, reading: TableReading) {
+            switch reading {
+            case .commas: self = .commas
+            case .columnNames: self = ColumnNameMark.isIn(markdown) ? .markedNames : .headerNames
+            }
+        }
+    }
+
+    /// `markdown`, a content.md, without the marks of columns' names in it, if
+    /// it says that it has any.
+    package static func withoutColumnNameMarks(_ markdown: String) -> String {
+        TableLines(of: markdown) == .markedNames ? ColumnNameMark.removed(from: markdown) : markdown
+    }
+
+    /// `markdown` without the lines about tables it begins with, if it does.
     package static func withoutTableMarker(_ markdown: String) -> String {
-        markdown.hasPrefix(tableMarker) ? String(markdown.dropFirst(tableMarker.count)) : markdown
+        TableLines(of: markdown).map { String(markdown.dropFirst($0.text.count)) } ?? markdown
     }
 
     /// The comment prefix used to separate chapters in the cached Markdown file.
@@ -536,12 +611,14 @@ package enum ContentMarkdown {
     ///   marker is the first line of the text Edit Text opens, so a listener
     ///   may well delete it, and their tables would be read with spaces
     ///   again. The text then has the marker in front, and the file stays as
-    ///   the listener saved it.
+    ///   the listener saved it. A text that has the marker is believed over
+    ///   the book, which another device may have had read again since.
     package static func cacheText(from bytes: Data, at url: URL, tables: TableReading?) throws -> String {
         guard let text = String(data: bytes, encoding: .utf8) else {
             throw CocoaError(.fileReadCorruptFile, userInfo: [NSURLErrorKey: url])
         }
-        return tables == nil || text.hasPrefix(tableMarker) ? text : tableMarker + text
+        guard let tables, TableLines(of: text) == nil else { return text }
+        return TableLines(lostBy: text, reading: tables).text + text
     }
 
     /// The text whose UTF-8 is `bytes`, byte for byte; nil when they are not
@@ -654,7 +731,7 @@ package enum ContentMarkdown {
         bookAuthor: String,
         contentIndex: BookContentIndex?
     ) -> ParsedChapters {
-        let usesTableCommas = markdown.hasPrefix(tableMarker)
+        let tables = TableLines(of: markdown)
         let sections = splitChapters(markdown)
         var refusedCount = 0
         var firstRefusal: RefusedChapter?
@@ -666,7 +743,7 @@ package enum ContentMarkdown {
         func chapter(of text: String, titled title: String, number: Int?) -> Chapter {
             do {
                 return try MarkdownDocParser.parseChapter(
-                    markdown: text, title: title, includeNavigationHeadings: true, usesTableCommas: usesTableCommas
+                    markdown: text, title: title, includeNavigationHeadings: true, tables: tables
                 )
             } catch {
                 // The parser refuses only what nests too deeply, but whatever it
@@ -676,7 +753,8 @@ package enum ContentMarkdown {
                 // Its words as written (B16): without the marker comments and
                 // the backslash escapes content.md adds, which the reader
                 // would otherwise show and speak, and Plain Text export write.
-                return Chapter(title: title, text: RawChapterLines.readingText(of: text), headings: [])
+                let lines = tables == .markedNames ? ColumnNameMark.removed(from: text) : text
+                return Chapter(title: title, text: RawChapterLines.readingText(of: lines), headings: [])
             }
         }
 
@@ -739,14 +817,13 @@ package enum ContentMarkdown {
         at index: Int,
         bookTitle: String
     ) throws -> (chapter: Chapter, structure: MarkdownStructure)? {
-        let usesTableCommas = markdown.hasPrefix(tableMarker)
+        let tables = TableLines(of: markdown)
         let sections = splitChapters(markdown)
         // A file without chapter markers is one chapter, the whole of it.
         let chapters = sections.isEmpty ? [(title: bookTitle, content: markdown)] : sections
         guard chapters.indices.contains(index) else { return nil }
         return try MarkdownDocParser.parseChapterWithStructure(
-            markdown: chapters[index].content, title: chapters[index].title, includeNavigationHeadings: true,
-            usesTableCommas: usesTableCommas
+            markdown: chapters[index].content, title: chapters[index].title, includeNavigationHeadings: true, tables: tables
         )
     }
 

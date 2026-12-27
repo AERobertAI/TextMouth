@@ -613,7 +613,7 @@ final class MarkdownTableReadingTests: XCTestCase {
     func testAPipeTableCellOfOnlyANoBreakSpaceAddsNoComma() throws {
         let pipes = "| Port | Space | Fee |\n| --- | --- | --- |\n| Alder Quay | &nbsp; | 4.2 |"
 
-        let chapter = try MarkdownDocParser.parseChapter(markdown: pipes, usesTableCommas: true)
+        let chapter = try MarkdownDocParser.parseChapter(markdown: pipes, tables: .commas)
 
         XCTAssertEqual(chapter.text, "Port, Space, Fee\n\nAlder Quay, 4.2")
     }

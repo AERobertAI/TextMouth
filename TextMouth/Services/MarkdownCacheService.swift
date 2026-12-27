@@ -590,7 +590,10 @@ enum MarkdownCacheService {
                 ? (markdown: markdown, wroteAny: false)
                 : PictureMarkdown.notingUndescribed(markdown, words: pictureNotes(includesPages: includesPages))
             let isTyped = book.format == .markdown || book.format == .docx
-            return (tables?.marked(noted.markdown, mayContainPipeTables: isTyped) ?? noted.markdown, noted.wroteAny)
+            let marked = tables?.marked(
+                noted.markdown, mayContainPipeTables: isTyped, isMarkdownFile: book.format == .markdown
+            )
+            return (marked ?? noted.markdown, noted.wroteAny)
         }
         let text = finished(result.markdown)
         result.markdown = text.markdown

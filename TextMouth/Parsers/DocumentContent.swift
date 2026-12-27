@@ -237,6 +237,11 @@ package struct Chapter {
     /// who wrote it (`PictureLine`). A picture that reads as nothing is not
     /// among them.
     package var pictures: [PictureLine]
+    /// Where the text says a column's name before a table's cell (FR25), its
+    /// colon and space included, in UTF-16 units and in reading order. Empty
+    /// for a text read without them. A spreadsheet's names (FR58) are not
+    /// here: its rows are kept both ways instead (`TableCellMap`).
+    package var columnNames: [Range<Int>]
 
     /// Character ranges for each heading within this chapter's text
     package var headingRanges: [(heading: Heading, range: Range<String.Index>)]
@@ -277,7 +282,8 @@ package struct Chapter {
         headings: [Heading] = [],
         headingRanges: [(heading: Heading, range: Range<String.Index>)] = [],
         pages: [PageBreak] = [],
-        pictures: [PictureLine] = []
+        pictures: [PictureLine] = [],
+        columnNames: [Range<Int>] = []
     ) {
         self.title = title
         self.text = text
@@ -285,6 +291,7 @@ package struct Chapter {
         self.headingRanges = headingRanges
         self.pages = pages
         self.pictures = pictures
+        self.columnNames = columnNames
     }
 }
 

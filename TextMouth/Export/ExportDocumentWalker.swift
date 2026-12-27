@@ -85,6 +85,10 @@ package enum ExportDocumentWalker {
         cancellation: BookExportCancellation? = nil,
         chapterReached: ExportChapterReport? = nil
     ) throws -> ExportDocument {
+        // A table is written with its own header, which names its columns; a
+        // row that is a paragraph has the names in its words. The marks of
+        // either (FR25) say nothing to a writer.
+        let markdown = ContentMarkdown.withoutColumnNameMarks(markdown)
         var sections = ContentMarkdown.splitChapters(markdown)
         // Whether the text has chapter markers: a refusal names a chapter only if it does.
         let hasChapters = !sections.isEmpty
