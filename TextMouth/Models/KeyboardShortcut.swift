@@ -596,6 +596,9 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
         .goToCurrentHeading: .headings,
     ].merging(goToViewActions.map { ($0, ShortcutScope.library) }) { own, _ in own }
 
+    /// The user-info flag for Shift beyond the binding's own modifiers.
+    static let shiftHeldKey = "shiftHeld"
+
     /// The notification to post when this action is triggered. A key
     /// equivalent's action (`isKeyEquivalent`) is never posted by the
     /// shortcut manager: its menu item or button acts on its key itself, and
