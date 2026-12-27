@@ -267,7 +267,7 @@ The Shortcuts tab, its announcements, the audio editor's hints, and config.json 
 Say or write a key through them rather than naming it again.
 
 ## VoiceOverAnnouncer
-<!-- id: voiceoverannouncer; keys: accessibility post, speech after sheet closes, VoiceOver speech, PhoneAnnouncementWait, whenDone; src: TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/Base/TextMouthRuntime.swift, TextMouth/Phone/PhoneLibraryRows.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Phone/PhoneBookInfoKind.swift, TextMouth/Platform/iOS/Views/Library/PhoneBookInfoSheet.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift -->
+<!-- id: voiceoverannouncer; keys: accessibility post, speech after sheet closes, VoiceOver speech, PhoneAnnouncementWait, whenDone; src: TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/Base/TextMouthRuntime.swift -->
 
 Test hosts record announcements (`TextMouthRuntime.hostsTestBundle`).
 Only the iPhone app running VoiceOver registers a wait before posting (`whenDone(saying:_:)` returns true).
@@ -276,15 +276,7 @@ Otherwise it returns false without a callback.
 Imports wait 5 seconds plus 0.15 per character, up to 60 seconds.
 [Reader sheets](platforms-phone-reader.md#going-to-a-result-and-the-phones-words) set their own limit.
 `announceAfterSheetCloses` and `AnnouncementAfterSheet` wait 0.6 seconds (`afterSheetDelay`) for VoiceOver to land.
-`SheetConfirmations` drops a confirmation when its window or screen closes, even across a reopening or an iPhone retry.
-The iPhone's New Folder confirms in the Library or Move sheet that asked.
-Sort confirms only while the same Library screen still shows that order.
-Book Information confirms a save while the Library or reader that opened it is still on screen.
-Kept Copies on the Mac and Export Interface Text on the iPhone capture the visit before asking where to save.
-Failures and removals still speak.
-Subscriptions, items left by Move, Move to Library… and Delete Download all use the delay.
-Unsubscribe, Delete Episode, Delete Feed and the downloads section's Cancel use `afterSheetCloses` too.
-Cancel first returns focus to the list (REV13 items 1 and 3).
+See [what VoiceOver says after a sheet closes](state/voiceover-landing.md#what-voiceover-says-after-a-sheet-closes) for the messages `SheetConfirmations` can drop.
 
 ## VoiceOver actions and sliders on macOS 27
 <!-- id: voiceover-actions-sliders; keys: voiceOverActions, VoiceOverAction, HintedSlider, custom actions, role description, macOS 27, AXIncrement; src: TextMouth/Views/VoiceOverActions.swift, TextMouth/Views/HintedSlider.swift -->
