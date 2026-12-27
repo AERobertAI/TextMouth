@@ -42,8 +42,11 @@ final class PhoneBookInfoKindTests: XCTestCase {
         var heard: [String] = []
         VoiceOverAnnouncer.poster = { line, _ in heard.append(line.message) }
         VoiceOverAnnouncer.results = AnnouncementResults(reports: { false }, playing: { false })
-        PhoneBookInfoSave.say("Earlier save", isCurrent: screen.stillOpen)
+        let earlier = screen.stillOpen
+        PhoneBookInfoSave.say("Earlier save", isCurrent: earlier)
         screen.close()
+        // Text and audio metadata are saved on the turn after dismissal.
+        PhoneBookInfoSave.say("Earlier save completed later", isCurrent: earlier)
         PhoneBookInfoSave.say("Current save", isCurrent: screen.stillOpen)
         let delivered = await eventually(timeout: 5) { heard.contains("Current save") }
         XCTAssertTrue(delivered)

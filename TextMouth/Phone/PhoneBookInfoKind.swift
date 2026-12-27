@@ -36,9 +36,9 @@ enum PhoneBookInfoSave {
     /// Keep both waits for VoiceOver to land, checking the originating
     /// screen again before each attempt to confirm the successful save.
     @MainActor
-    static func say(_ saved: String, isCurrent: @escaping @MainActor () -> Bool) {
+    static func say(_ saved: String, isCurrent: (@MainActor () -> Bool)?) {
         VoiceOverAnnouncer.afterSheetCloses {
-            PhoneAnnouncer.sayResult(saved, isCurrent: isCurrent)
+            PhoneAnnouncer.sayResult(saved) { isCurrent?() ?? true }
         }
     }
 }

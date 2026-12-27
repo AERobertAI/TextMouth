@@ -100,7 +100,7 @@ struct PhoneEditableBookInfoSheet: View {
 /// The title, author, and details every book has, saved as the Mac's simple
 /// Book Information sheet saves them.
 private struct PhoneSimpleBookInfo: View {
-    @Environment(\.bookInfoIsCurrent) private var canConfirm
+    @Environment(\.bookInfoConfirmations) private var confirmations
     let book: Book
     let library: LibraryViewModel
     /// The book's re-read rows, which the sheet owns.
@@ -144,8 +144,9 @@ private struct PhoneSimpleBookInfo: View {
         guard let edit else { return }
         let library = library
         let bookID = book.id
+        let canConfirm = confirmations?.stillOpen
         close()
-        DispatchQueue.main.async { [canConfirm] in
+        DispatchQueue.main.async {
             if library.updateBookMetadata(edit, of: bookID) != nil {
                 PhoneBookInfoSave.say(PhoneLibraryVocabulary.metadataUpdated, isCurrent: canConfirm)
             }
@@ -157,7 +158,7 @@ private struct PhoneSimpleBookInfo: View {
 /// to the library, and into the library's copy of the EPUB file as well when
 /// the last row's switch is on (FR90).
 private struct PhoneEPUBBookInfo: View {
-    @Environment(\.bookInfoIsCurrent) private var canConfirm
+    @Environment(\.bookInfoConfirmations) private var confirmations
     let book: Book
     let library: LibraryViewModel
     /// The book's re-read rows, which the sheet owns.
@@ -229,6 +230,7 @@ private struct PhoneEPUBBookInfo: View {
         )
         switch outcome {
         case .saved(let announcement):
+            let canConfirm = confirmations?.stillOpen
             close()
             PhoneBookInfoSave.say(announcement, isCurrent: canConfirm)
         case .refused(let message):
@@ -267,7 +269,7 @@ private struct PhoneEPUBWriteBack: View {
 /// An audiobook's fields and rows, saved as the Mac's metadata editor saves
 /// them, after the sheet has closed.
 private struct PhoneAudioBookInfo: View {
-    @Environment(\.bookInfoIsCurrent) private var canConfirm
+    @Environment(\.bookInfoConfirmations) private var confirmations
     let book: Book
     let library: LibraryViewModel
     /// The book's re-read rows, which the sheet owns.
@@ -321,8 +323,9 @@ private struct PhoneAudioBookInfo: View {
         let choice = transcript
         let library = library
         let bookID = book.id
+        let canConfirm = confirmations?.stillOpen
         close()
-        DispatchQueue.main.async { [canConfirm] in
+        DispatchQueue.main.async {
             choice.saveNarration()
             if library.updateBookMetadata(edit, of: bookID) != nil {
                 PhoneBookInfoSave.say(PhoneLibraryVocabulary.metadataUpdated, isCurrent: canConfirm)
@@ -400,7 +403,7 @@ private struct PhoneBookInfoForm<Fields: View>: View {
 
 extension EnvironmentValues {
     /// The screen beneath the editor can leave before VoiceOver lands.
-    @Entry var bookInfoIsCurrent: @MainActor () -> Bool = { true }
+    @Entry var bookInfoConfirmations: SheetConfirmations?
 
     /// The reader that Book Information is shown over, or nil.
     @Entry fileprivate var bookInfoReader: ReaderViewModel?

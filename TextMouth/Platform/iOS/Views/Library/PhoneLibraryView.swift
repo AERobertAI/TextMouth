@@ -695,7 +695,7 @@ struct PhoneLibraryView: View {
             // It says "Metadata updated" itself, once the save is done.
             if let book = library.bookByID(bookID) {
                 PhoneBookInfoSheet(book: book, library: library, info: bookInfo)
-                    .environment(\.bookInfoIsCurrent, confirmations.stillOpen)
+                    .environment(\.bookInfoConfirmations, confirmations)
             }
         case .folder(let request):
             folderSheet(request)

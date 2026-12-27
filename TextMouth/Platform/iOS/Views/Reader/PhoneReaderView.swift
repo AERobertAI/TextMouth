@@ -74,7 +74,7 @@ struct PhoneReaderView: View {
             .navigationBarTitleDisplayMode(.inline)
             .sheet(item: $sheet, onDismiss: sheetClosed) { shown in
                 sheetView(shown)
-                    .environment(\.bookInfoIsCurrent, confirmations.stillOpen)
+                    .environment(\.bookInfoConfirmations, confirmations)
             }
             .onDisappear(perform: confirmations.close)
             .phoneAlert(
