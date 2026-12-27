@@ -18,6 +18,9 @@ package struct DAISYAudioClip {
     /// Whether the SMIL file ends the clip where it begins, or before. One
     /// that ends at 0 has the times of a clip that plays on to its file's end.
     package var hasNoLength = false
+    /// A valid, explicit end at zero with a start at zero. A page link
+    /// can mark this as silence even where the next file starts at zero.
+    var isZeroMarker = false
 }
 
 extension DAISYAudioClip {
@@ -31,14 +34,17 @@ extension DAISYAudioClip {
         guard let src = attributes["src"], !src.isEmpty else { return nil }
         let begin = attributes["clipBegin"] ?? attributes["clip-begin"]
         let end = attributes["clipEnd"] ?? attributes["clip-end"]
+        let startTime = begin.flatMap(DAISYAudioSMILParser.timeValue)
+        let endTime = end.flatMap(DAISYAudioSMILParser.timeValue)
         self.init(
             file: src,
-            startTime: begin.map(DAISYAudioSMILParser.parseTime) ?? 0,
-            endTime: end.map(DAISYAudioSMILParser.parseTime) ?? 0,
+            startTime: startTime ?? 0,
+            endTime: endTime ?? 0,
             parID: parID
         )
         // An end without a number, such as an empty one, is no end.
-        hasNoLength = end?.contains(where: \.isNumber) == true && endTime <= startTime
+        hasNoLength = end?.contains(where: \.isNumber) == true && self.endTime <= self.startTime
+        isZeroMarker = (begin == nil || startTime == 0) && endTime == 0
     }
 }
 
@@ -60,11 +66,14 @@ package class DAISYAudioSMILParser: DAISYSAXParser {
     /// plays none.
     private var clipPositionsByID: [String: Int] = [:]
 
+    /// The IDs that actually play a zero marker. An empty element also
+    /// points at the next clip, but cannot make that clip silent.
+    fileprivate private(set) var zeroMarkerIDs: Set<String> = []
+
     /// The elements open at this point of the parse, innermost last: whether
-    /// each is a `par`, and where playback reaches it. The children of a
-    /// `par` play together, so each starts where the `par` does; the
-    /// children of any other element play one after another.
-    private var openElements: [(isPar: Bool, clipPosition: Int)] = []
+    /// each is a par, where playback reaches it, and which IDs play
+    /// together there. Other elements play their children in order.
+    private var openElements: [(isPar: Bool, clipPosition: Int, ids: [String])] = []
 
     /// The `par` elements open at this point of the parse, innermost last:
     /// where the clips read inside each begin in `audioClips`, and the
@@ -111,10 +120,17 @@ package class DAISYAudioSMILParser: DAISYSAXParser {
         } else {
             clipPosition = audioClips.count
         }
-        openElements.append((isPar: localName == "par", clipPosition: clipPosition))
+        var ids: [String] = []
         if let id = attributes["id"], !id.isEmpty, clipPositionsByID[id] == nil {
             clipPositionsByID[id] = clipPosition
+            // A text may precede its audio. Decide when their par closes.
+            if let parent = openElements.indices.last, openElements[parent].isPar {
+                openElements[parent].ids.append(id)
+            } else {
+                ids.append(id)
+            }
         }
+        openElements.append((isPar: localName == "par", clipPosition: clipPosition, ids: ids))
 
         // Track the ID of <par> and <seq> elements so audio clips know
         // which SMIL fragment they belong to
@@ -142,7 +158,11 @@ package class DAISYAudioSMILParser: DAISYSAXParser {
 
     package func parser(_ parser: XMLParser, didEndElement elementName: String,
                 namespaceURI: String?, qualifiedName: String?) {
-        guard openElements.popLast()?.isPar == true, let par = openPars.popLast() else { return }
+        guard let element = openElements.popLast() else { return }
+        if audioClips.indices.contains(element.clipPosition), audioClips[element.clipPosition].isZeroMarker {
+            zeroMarkerIDs.formUnion(element.ids)
+        }
+        guard element.isPar, let par = openPars.popLast() else { return }
         // A clip of a `par` inside this one has its own text already.
         for clip in par.firstClip..<audioClips.count where audioClips[clip].textSource.isEmpty {
             audioClips[clip].textSource = par.textSource
@@ -167,6 +187,12 @@ package class DAISYAudioSMILParser: DAISYSAXParser {
     /// Kept as a pure internal operation so timing syntax can be regression
     /// tested without constructing XML that obscures which value was parsed.
     package nonisolated static func parseTime(_ timeStr: String) -> Double {
+        timeValue(timeStr) ?? 0
+    }
+
+    /// Keep a real zero distinct from an unusable clock until the caller
+    /// knows whether this is a page marker or a phrase with an open end.
+    fileprivate nonisolated static func timeValue(_ timeStr: String) -> Double? {
         var cleaned = timeStr.trimmingCharacters(in: .whitespaces)
 
         // Strip DAISY 2.02 "npt=" prefix
@@ -194,7 +220,7 @@ package class DAISYAudioSMILParser: DAISYSAXParser {
 
         // Parse H:MM:SS.mmm format
         let parts = cleaned.components(separatedBy: ":")
-        if parts.count >= 2 {
+        if parts.count == 2 || parts.count == 3 {
             var hours: Double = 0
             var minutes: Double = 0
             var seconds: Double = 0
@@ -208,16 +234,19 @@ package class DAISYAudioSMILParser: DAISYSAXParser {
                 seconds = Double(parts[1]) ?? 0
             }
 
-            return placeInRecording(hours * 3600 + minutes * 60 + seconds)
+            let value = hours * 3600 + minutes * 60 + seconds
+            // Preserve the old reading of a partial clock but never
+            // infer explicit silence from a missing or damaged field.
+            if value == 0 && !parts.allSatisfy({ Double($0) == 0 }) { return nil }
+            return placeInRecording(value)
         }
 
-        return 0
+        return nil
     }
 
-    /// `seconds`, or 0 when no recording has such a place: it is negative,
-    /// infinite, or no number, and a manifest could not hold the last two.
-    private nonisolated static func placeInRecording(_ seconds: Double) -> Double {
-        seconds.isFinite && seconds > 0 ? seconds : 0
+    /// A recording has no negative, infinite or indeterminate time.
+    private nonisolated static func placeInRecording(_ seconds: Double) -> Double? {
+        seconds.isFinite && seconds >= 0 ? seconds : nil
     }
 }
 
@@ -282,15 +311,18 @@ package struct DAISYPlaybackSequence {
         /// Where the clip ends in its file, in seconds; 0 plays to the end
         /// of the file.
         package var endTime: Double
+        /// A printed page can mark silence with an explicit 0 to 0 clip,
+        /// distinct from a missing end ("play to the end of the file").
+        var hasNoLength = false
 
         /// Whether the clip plays anything: it plays to its file's end, or
         /// ends after it starts. A SMIL file can hold a clip of no length,
         /// as for an element read in no time.
-        package var playsSomething: Bool { endTime == 0 || endTime > startTime }
+        package var playsSomething: Bool { !hasNoLength && (endTime == 0 || endTime > startTime) }
     }
 
     /// The clips, in the order the book plays them.
-    package let clips: [Clip]
+    package private(set) var clips: [Clip]
     /// Where each SMIL file's clips begin in `clips`, by the file's path.
     private let firstClipOfFile: [String: Int]
     /// The parsed SMIL files, by path.
@@ -326,6 +358,65 @@ package struct DAISYPlaybackSequence {
         guard let first = firstClipOfFile[reference.smilPath],
               let parsed = parsedFiles[reference.smilPath] else { return nil }
         return first + (parsed.clipPosition(forFragment: reference.fragment) ?? 0)
+    }
+
+    /// Printed labels by the first phrase heard on each page. A page must
+    /// name a real SMIL element, with no heading's fallback to clip zero.
+    /// Do not open files just for a page. Only clips the book plays count.
+    mutating func markPages(
+        _ pages: [NCCPage], in navigationFile: String, archive: ArchiveFileProvider?
+    ) -> [Int: [String]] {
+        guard !pages.isEmpty else { return [:] }
+        // The archive reader accepts a different case or an older filename
+        // spelling. Map each ZIP member to its first use in playback once.
+        var playedNames: [String: String] = [:]
+        if let archive {
+            for (path, first) in firstClipOfFile {
+                guard let member = archive.memberPath(for: path) else { continue }
+                if let earlier = playedNames[member], firstClipOfFile[earlier, default: .max] <= first { continue }
+                playedNames[member] = path
+            }
+        }
+        /// An exact match takes precedence, even in a ZIP containing
+        /// two distinct SMIL files whose names differ only in case.
+        func playedPath(_ requested: String) -> String? {
+            if firstClipOfFile[requested] != nil { return requested }
+            guard let member = archive?.memberPath(for: requested) else { return nil }
+            return playedNames[member]
+        }
+        // Only a page pointing to an explicit zero-to-zero marker can
+        // turn it into silence. A zero end elsewhere still plays to the
+        // end of its track, as in a book with no page list.
+        var targets: [(start: Int, label: String)] = []
+        for (index, page) in pages.prefix(MarkdownPageMarker.maximumPagesPerBook).enumerated() {
+            let href = page.href.trimmingCharacters(in: .whitespacesAndNewlines)
+            let fragment = ParserUtilities.splitFragment(href).fragment
+            guard let requested = try? DAISYPackageInventory.packagePath(of: href, in: navigationFile),
+                  let path = playedPath(requested), let first = firstClipOfFile[path], let parsed = parsedFiles[path],
+                  let position = parsed.clipPosition(forFragment: fragment)
+            else { continue }
+            let start = first + position
+            if parsed.zeroMarkerIDs.contains(fragment), clips.indices.contains(start) {
+                clips[start].hasNoLength = true
+            }
+            targets.append((start, MarkdownPageMarker(label: page.label, ordinal: index + 1).label))
+        }
+        // A silent marker falls on the next audible phrase, even across a
+        // section or file boundary. Walk a run of silent clips only once,
+        // however many pages link to it and in whatever order.
+        var afterSilence: [Int: Int] = [:]
+        var next = clips.count
+        for index in clips.indices.reversed() {
+            if clips[index].playsSomething { next = index }
+            else { afterSilence[index] = next }
+        }
+        var labels: [Int: [String]] = [:]
+        for (start, label) in targets {
+            let heard = afterSilence[start] ?? start
+            guard heard < clips.count else { continue }
+            labels[heard, default: []].append(label)
+        }
+        return labels
     }
 
     /// What a reference of the book's navigation makes in its audio
@@ -407,11 +498,12 @@ package enum DAISYAudioConverter {
 
     /// Converts a DAISY book as `convertToAudioBook(from:version:toDirectory:)`
     /// does, and also reports the language its package gives, which the
-    /// import needs to name chapters from the audio (FMT63).
+    /// import needs to name chapters from the audio (FMT63). A nil folder
+    /// asks for just the sections of a book with printed pages (PG14).
     package static func convert(
         from provider: DAISYFileProvider,
         version: DAISYVersion,
-        toDirectory audioDir: URL
+        toDirectory audioDir: URL?
     ) throws -> DAISYAudioConversion {
         switch version {
         case .daisy3:
@@ -419,6 +511,29 @@ package enum DAISYAudioConverter {
         case .daisy202:
             return try convertDAISY202Audio(from: provider, toDirectory: audioDir)
         }
+    }
+
+    /// Reread a previously converted book's page map on the clock that
+    /// the older converter wrote, without extracting or opening its tracks.
+    /// Use the import's limits on the listing and declared sizes, but
+    /// require no free space for a second copy (PG14).
+    package static func pageSections(in source: URL) throws -> [AudioSegment] {
+        // Making a ZIP stand-in would unpack the whole recording.
+        guard OwnArchives.kind(ofFileAt: source) == nil else { return [] }
+        try UnlockedSources.refuseIfLocked(at: source)
+        let archive = try UnlockedSources.openArchive(at: source)
+        let limits = ArchiveLimits.current
+        try PackageGuard.admit(archive, limits: PackageLimits(
+            maximumEntries: limits.maximumEntries, maximumInflatedBytes: limits.audioArchiveExpansion
+        ))
+        let provider = try ArchiveFileProvider(wholeArchive: archive, holdingToDeclaredSizes: true)
+        let files = provider.listFiles()
+        let hasNCC = files.contains { DAISYParser.isNCCFileName(($0 as NSString).lastPathComponent) }
+        // A segmented ZIP need not be DAISY. Finish its one check even
+        // when it contains only a manifest and tracks.
+        guard hasNCC || files.contains(where: { $0.lowercased().hasSuffix(".ncx") }) else { return [] }
+        let result = try convert(from: provider, version: hasNCC ? .daisy202 : .daisy3, toDirectory: nil)
+        return result.manifest.segments ?? []
     }
 
     /// Detect whether a DAISY package has audio content
@@ -434,7 +549,7 @@ package enum DAISYAudioConverter {
 
     private static func convertDAISY3Audio(
         from provider: DAISYFileProvider,
-        toDirectory audioDir: URL
+        toDirectory audioDir: URL?
     ) throws -> DAISYAudioConversion {
         let allFiles = provider.listFiles()
 
@@ -448,7 +563,8 @@ package enum DAISYAudioConverter {
         guard let ncxPath = allFiles.first(where: { $0.lowercased().hasSuffix(".ncx") }) else {
             throw DAISYParserError.missingContent("No NCX file found")
         }
-        let navPoints = try DAISYNCXParser(path: ncxPath, in: provider).parse()
+        let ncx = try DAISYNCXParser(path: ncxPath, in: provider)
+        let navPoints = try ncx.parse()
 
         let (segments, phrases) = try sectionSegments(
             for: navPoints.map {
@@ -456,6 +572,7 @@ package enum DAISYAudioConverter {
                     title: $0.label, target: $0.contentSrc, in: ncxPath, level: $0.level, labelAudio: $0.labelAudio
                 )
             },
+            pages: ncx.pages, navigationFile: ncxPath,
             readingOrder: spineSMILPaths(of: opfResult, opfPath: opfPath),
             provider: provider,
             toDirectory: audioDir
@@ -486,7 +603,7 @@ package enum DAISYAudioConverter {
 
     private static func convertDAISY202Audio(
         from provider: DAISYFileProvider,
-        toDirectory audioDir: URL
+        toDirectory audioDir: URL?
     ) throws -> DAISYAudioConversion {
         let allFiles = provider.listFiles()
 
@@ -506,6 +623,7 @@ package enum DAISYAudioConverter {
             for: nccResult.headings.map {
                 DAISYNavigationReference(title: $0.text, target: $0.href, in: nccPath, level: $0.level)
             },
+            pages: nccResult.pages, navigationFile: nccPath,
             readingOrder: [],
             provider: provider,
             toDirectory: audioDir
@@ -547,10 +665,15 @@ package enum DAISYAudioConverter {
     ///   an audio file that a section plays and the book lacks (B189).
     package static func sectionSegments(
         for references: [DAISYNavigationReference],
+        pages: [NCCPage],
+        navigationFile: String,
         readingOrder: [String],
         provider: DAISYFileProvider,
-        toDirectory audioDir: URL
+        toDirectory audioDir: URL?
     ) throws -> ([AudioSegment], [EPUBNarration.Phrase]) {
+        // A rereading of the navigation alone is finished if the book
+        // lists no pages. The first import always needs the sections.
+        guard audioDir != nil || !pages.isEmpty else { return ([], []) }
         // Parse each SMIL file a heading starts in, once.
         var parsedFiles: [String: DAISYAudioSMILParser] = [:]
         var playable: [DAISYNavigationReference] = []
@@ -576,7 +699,16 @@ package enum DAISYAudioConverter {
             }
         }
 
-        let sequence = DAISYPlaybackSequence(playing: playbackOrder, parsedFiles: parsedFiles)
+        var sequence = DAISYPlaybackSequence(playing: playbackOrder, parsedFiles: parsedFiles)
+        let labels = sequence.markPages(pages, in: navigationFile, archive: provider as? ArchiveFileProvider)
+        // A new paged import can omit an explicit 0-to-0 marker. An
+        // earlier import played it to the file's end. Keep that recording
+        // intact on a rereading, with the label on the next real phrase.
+        // Keep the earlier behaviour too if no link resolved to a page.
+        let keepZeroEnds = audioDir == nil || labels.isEmpty
+        func plays(_ clip: DAISYPlaybackSequence.Clip) -> Bool {
+            clip.playsSomething || (keepZeroEnds && clip.endTime == 0)
+        }
         var copiedAudioFileNamesByPath: [String: String] = [:]
         var usedAudioFileNames: Set<String> = []
         // The files the package holds, which a name clip must name: a label's
@@ -626,10 +758,16 @@ package enum DAISYAudioConverter {
             case .opens(let later):
                 openingReferences[later, default: []].append(reference)
             case .section(let section):
-                // The section's clips as its SMIL files list them, a phrase
-                // of the narration each, before the joining.
-                let phrases = section.filter(\.playsSomething)
-                let clips = try joiningContinuousClips(phrases).map(copiedClip)
+                // Keep a page's original start inside the joined clip. Its
+                // file alone cannot tell us which visit to a track this is.
+                let first = sequence.position(of: reference)
+                var pageStarts: [AudioSegment.Page] = []
+                let clips = try joiningContinuousClips(section, including: plays) { phrase, joined in
+                    guard let first, let names = labels[first + phrase] else { return }
+                    for name in names {
+                        pageStarts.append(.init(label: name, clipIndex: joined, startTime: section[phrase].startTime))
+                    }
+                }.map(copiedClip)
                 // The clip that speaks the heading's name: its label's audio,
                 // or else the narrator's first phrase at the heading. Every
                 // heading's audio begins there: a DAISY 2.02 SMIL file begins
@@ -639,7 +777,7 @@ package enum DAISYAudioConverter {
                 // `par` can hold its whole section, minutes of phrases joined
                 // into one stretch, of which only the first phrase or two
                 // speak the heading.
-                let nameClip = try labelClip(of: reference) ?? phrases.first.map(copiedClip)
+                let nameClip = try labelClip(of: reference) ?? section.first(where: plays).map(copiedClip)
                 // A heading that opens the section is named by its label's
                 // audio alone: the narrator's first phrase at their shared
                 // place is the section's own heading's name clip.
@@ -661,10 +799,13 @@ package enum DAISYAudioConverter {
                     segment.headingsBefore[position].title = countedTitle(segment.headingsBefore[position].title)
                 }
                 segment.title = countedTitle(segment.title)
+                segment.pages = pageStarts
                 segments.append(segment)
             }
         }
 
+        // A rereading uses the tracks already in the book's package.
+        guard let audioDir else { return (segments, []) }
         // A track that isn't where the book says may still be found here by its
         // name, so only now is it known which the book lacks. The first of them
         // in the order of their paths is named, the same at every import.
@@ -750,9 +891,12 @@ package enum DAISYAudioConverter {
     /// phrase. A clip that plays to the end of its file continues into
     /// nothing. With an `overlap`, in seconds, a clip that starts no more than
     /// that before the one before it ends, and plays on past that end,
-    /// continues it too, and what the two share is heard once.
+    /// continues it too, and what the two share is heard once. For each
+    /// audible input clip, report its index and its place after joining.
     package static func joiningContinuousClips(
-        _ clips: [DAISYPlaybackSequence.Clip], overlappingUpTo overlap: TimeInterval = 0
+        _ clips: [DAISYPlaybackSequence.Clip], overlappingUpTo overlap: TimeInterval = 0,
+        including plays: (DAISYPlaybackSequence.Clip) -> Bool = { _ in true },
+        placing: (_ original: Int, _ joined: Int) -> Void = { _, _ in }
     ) -> [DAISYPlaybackSequence.Clip] {
         /// The longest overlap `clip` may have with `last` and continue it:
         /// more than the tolerance only when all of it was heard in `last`,
@@ -763,7 +907,7 @@ package enum DAISYAudioConverter {
         }
 
         var joined: [DAISYPlaybackSequence.Clip] = []
-        for clip in clips {
+        for (index, clip) in clips.enumerated() where plays(clip) {
             if var last = joined.last,
                last.audioPath == clip.audioPath,
                last.endTime != 0,
@@ -773,6 +917,7 @@ package enum DAISYAudioConverter {
             } else {
                 joined.append(clip)
             }
+            placing(index, joined.count - 1)
         }
         return joined
     }
@@ -810,7 +955,7 @@ package enum DAISYAudioConverter {
     private static func copyAudioFile(
         from sourcePath: String,
         provider: DAISYFileProvider,
-        toDirectory audioDir: URL,
+        toDirectory audioDir: URL?,
         fileNamesBySourcePath: inout [String: String],
         usedFileNames: inout Set<String>,
         fileManager fm: FileManager
@@ -826,7 +971,11 @@ package enum DAISYAudioConverter {
         usedFileNames.insert(fileName.lowercased())
         fileNamesBySourcePath[sourcePath] = fileName
 
-        try copyIfNeeded(sourcePath, from: provider, to: audioDir.appendingPathComponent(fileName), fileManager: fm)
+        // Even when rereading just the pages, give each track the same
+        // unique name as on import so we can check all the clips against it.
+        if let audioDir {
+            try copyIfNeeded(sourcePath, from: provider, to: audioDir.appendingPathComponent(fileName), fileManager: fm)
+        }
         return fileName
     }
 

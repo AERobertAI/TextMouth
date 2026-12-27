@@ -314,11 +314,6 @@ enum FeedDownloadProgressWording {
 
     // MARK: The Section's Controls
 
-    /// The Cancel button's title, beside the section's title.
-    static var cancelButtonTitle: String {
-        // Translators: Title of the feed downloads section's button that stops the feed downloads.
-        InterfaceText.line("common.cancel", "Cancel")
-    }
     /// What VoiceOver calls the Cancel button: the import overlay has a
     /// Cancel too, so the name says what it cancels.
     static var cancelButtonLabel: String {

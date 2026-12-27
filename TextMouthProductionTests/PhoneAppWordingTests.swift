@@ -10,27 +10,33 @@ final class PhoneAppWordingTests: XCTestCase {
 
         // The Mac's alert shows the shared words, so one definition serves both apps (FR34).
         XCTAssertTrue(macView.contains("libraryViewModel.errorTitle ?? LibraryWindowWording.errorTitle"))
-        XCTAssertTrue(macView.contains("Button(LibraryWindowWording.errorDismiss, role: .cancel)"))
+        XCTAssertTrue(macView.contains("Button(CommonWording.ok, role: .cancel)"))
         XCTAssertTrue(macView.contains("libraryViewModel.errorMessage ?? LibraryWindowWording.unknownError"))
         XCTAssertEqual(PhoneAppWording.errorTitle, LibraryWindowWording.errorTitle)
-        XCTAssertEqual(PhoneAppWording.errorDismiss, LibraryWindowWording.errorDismiss)
+        let phone = try Self.source("Platform/iOS/App/PhoneRootView.swift")
+        XCTAssertTrue(phone.contains("Button(CommonWording.ok, role: .cancel)"))
         XCTAssertEqual(PhoneAppWording.unknownError, LibraryWindowWording.unknownError)
         XCTAssertEqual(LibraryWindowWording.errorTitle, "Error")
-        XCTAssertEqual(LibraryWindowWording.errorDismiss, "OK")
+        XCTAssertEqual(CommonWording.ok, "OK")
         XCTAssertEqual(LibraryWindowWording.unknownError, "An unknown error occurred.")
     }
 
     /// Every phone sheet and question says one "Cancel", the Mac's word.
-    func testCancelIsTheMacsWord() {
-        XCTAssertEqual(PhoneAppWording.cancel, "Cancel")
-        XCTAssertEqual(PhoneAppWording.cancel, LibraryWindowWording.cancel)
+    func testCancelIsTheMacsWord() throws {
+        XCTAssertEqual(CommonWording.cancel, "Cancel")
+        let phone = try Self.source("Platform/iOS/Views/Import/PhoneNewFromTextSheet.swift")
+        XCTAssertTrue(phone.contains("Button(CommonWording.cancel, role: .cancel)"))
+        XCTAssertTrue(try Self.source("Views/ContentView.swift").contains("Button(CommonWording.cancel, role: .cancel)"))
     }
 
     /// Close and Save are the Mac's words, said once for every phone sheet.
-    func testCloseAndSaveAreTheMacsWords() {
-        XCTAssertEqual(PhoneAppWording.close, "Close")
-        XCTAssertEqual(PhoneAppWording.save, "Save")
-        XCTAssertEqual(PhoneAppWording.save, LibraryWindowWording.save)
+    func testCloseAndSaveAreTheMacsWords() throws {
+        XCTAssertEqual(CommonWording.close, "Close")
+        XCTAssertEqual(CommonWording.save, "Save")
+        let editor = try Self.source("Views/Settings/LibraryViewEditorSheet.swift")
+        XCTAssertTrue(editor.contains("Button(CommonWording.save, systemImage:"))
+        XCTAssertTrue(editor.contains("Button(CommonWording.save, action: onSave)"))
+        XCTAssertTrue(try Self.source("Platform/iOS/App/PhoneRootView.swift").contains("PhoneActionButton(title: CommonWording.close,"))
     }
 
     /// The Play button's words are PlaybackControlsView's, by its rule: Pause

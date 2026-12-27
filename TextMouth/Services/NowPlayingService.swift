@@ -575,7 +575,7 @@ final class NowPlayingService {
         self.suppressWindow = bluetoothDelay
 
         diagnostic(
-            "setup owner=\(shortOwnerID(ownerID)) label=\(diagnosticLabel ?? "none") "
+            "setup owner=\(ownerID.logTag) label=\(diagnosticLabel ?? "none") "
                 + "monitoring=\(bluetoothMonitoring) "
                 + "delay=\(formatted(bluetoothDelay)) integrations=\(installsSystemIntegrations)"
         )
@@ -591,7 +591,7 @@ final class NowPlayingService {
     /// a subsequent explicit Play targets the focused reader.
     func focus(ownerID: UUID) {
         guard handlersByOwner[ownerID] != nil else {
-            diagnostic("owner focus ignored owner=\(shortOwnerID(ownerID)) reason=unregistered")
+            diagnostic("owner focus ignored owner=\(ownerID.logTag) reason=unregistered")
             return
         }
         if focusedOwnerID != ownerID {
@@ -601,8 +601,8 @@ final class NowPlayingService {
         ownerRegistrationOrder.removeAll { $0 == ownerID }
         ownerRegistrationOrder.append(ownerID)
         diagnostic(
-            "owner focused owner=\(shortOwnerID(ownerID)) "
-                + "playing=\(shortOptionalOwnerID(playingOwnerID))"
+            "owner focused owner=\(ownerID.logTag) "
+                + "playing=\(playingOwnerID.logTag)"
         )
         activateRemoteCommandsIfNeeded()
     }
@@ -625,7 +625,7 @@ final class NowPlayingService {
     /// the one that started.
     func prepareForPlayback(ownerID: UUID) {
         guard let handlers = handlersByOwner[ownerID] else {
-            diagnostic("playback preparation ignored owner=\(shortOwnerID(ownerID)) reason=unregistered")
+            diagnostic("playback preparation ignored owner=\(ownerID.logTag) reason=unregistered")
             return
         }
 
@@ -637,8 +637,8 @@ final class NowPlayingService {
            previousOwnerID != ownerID,
            let previousHandlers = handlersByOwner[previousOwnerID] {
             diagnostic(
-                "exclusive pause previous=\(shortOwnerID(previousOwnerID)) "
-                    + "next=\(shortOwnerID(ownerID))"
+                "exclusive pause previous=\(previousOwnerID.logTag) "
+                    + "next=\(ownerID.logTag)"
             )
             playingOwnerID = nil
             previousHandlers.onPause()
@@ -653,8 +653,8 @@ final class NowPlayingService {
         }
         for (otherOwnerID, otherHandlers) in otherPlaying {
             diagnostic(
-                "exclusive pause other=\(shortOwnerID(otherOwnerID)) "
-                    + "next=\(shortOwnerID(ownerID))"
+                "exclusive pause other=\(otherOwnerID.logTag) "
+                    + "next=\(ownerID.logTag)"
             )
             otherHandlers.onPause()
         }
@@ -662,7 +662,7 @@ final class NowPlayingService {
         if handlers.isCurrentlyPlaying() {
             playingOwnerID = ownerID
         }
-        diagnostic("owner prepared owner=\(shortOwnerID(ownerID))")
+        diagnostic("owner prepared owner=\(ownerID.logTag)")
         activateRemoteCommandsIfNeeded()
     }
 
@@ -705,8 +705,8 @@ final class NowPlayingService {
         applyPhoneRemoteCommands()
         #endif
         diagnostic(
-            "owner unregistered owner=\(shortOwnerID(ownerID)) wasActive=\(wasActive) "
-                + "wasShown=\(wasShown) fallback=\(shortOptionalOwnerID(activeOwnerID))"
+            "owner unregistered owner=\(ownerID.logTag) wasActive=\(wasActive) "
+                + "wasShown=\(wasShown) fallback=\(activeOwnerID.logTag)"
         )
         // As in `clearNowPlaying(ownerID:)`, only this reader's own item is
         // taken down; the reader now active is shown unless it is.
@@ -1381,10 +1381,6 @@ final class NowPlayingService {
         writeSystemNowPlaying(nil)
     }
 
-    private func shortOptionalOwnerID(_ ownerID: UUID?) -> String {
-        ownerID.map(shortOwnerID) ?? "none"
-    }
-
     /// Gives `command` the handler that delivers `request`
     /// (`remoteCommandHandler(for:of:)`), and retains the opaque token
     /// returned by MediaPlayer so removal can target precisely the block
@@ -1649,7 +1645,7 @@ final class NowPlayingService {
         diagnostic(
             "suppression armed trigger=\(trigger) delay=\(formatted(suppressWindow)) "
                 + "deadline=\(suppressUntil.timeIntervalSince1970) playing=\(isPlaying) "
-                + "owner=\(activeOwnerID.map(shortOwnerID) ?? "none") action=\(action)"
+                + "owner=\(activeOwnerID.logTag) action=\(action)"
         )
         if isPlaying {
             activeHandlers?.onAudioRouteChangePause()
@@ -1667,7 +1663,7 @@ final class NowPlayingService {
         handlers.forEach { $0.onAudioRouteInvalidated() }
         diagnostic(
             "audio backends invalidated trigger=\(trigger) count=\(handlers.count) "
-                + "activeOwner=\(activeOwnerID.map(shortOwnerID) ?? "none")"
+                + "activeOwner=\(activeOwnerID.logTag)"
         )
     }
 
@@ -1861,14 +1857,10 @@ final class NowPlayingService {
         diagnostic(
             "command=\(command) suppressed=\(suppressed) "
                 + "playing=\(activeHandlers?.isCurrentlyPlaying() == true) "
-                + "target=\((targetOwnerID ?? activeOwnerID).map(shortOwnerID) ?? "none") "
-                + "focused=\(focusedOwnerID.map(shortOwnerID) ?? "none") "
-                + "playingOwner=\(playingOwnerID.map(shortOwnerID) ?? "none") action=\(action)"
+                + "target=\((targetOwnerID ?? activeOwnerID).logTag) "
+                + "focused=\(focusedOwnerID.logTag) "
+                + "playingOwner=\(playingOwnerID.logTag) action=\(action)"
         )
-    }
-
-    private func shortOwnerID(_ ownerID: UUID) -> String {
-        String(ownerID.uuidString.prefix(8))
     }
 
     private func formatted(_ interval: TimeInterval) -> String {
@@ -1905,7 +1897,7 @@ extension NowPlayingService {
     /// from its unit when it is the active reader.
     func installPhoneHandlers(_ handlers: PhoneHandlers, ownerID: UUID) {
         guard handlersByOwner[ownerID] != nil else {
-            diagnostic("phone handlers ignored owner=\(shortOwnerID(ownerID)) reason=unregistered")
+            diagnostic("phone handlers ignored owner=\(ownerID.logTag) reason=unregistered")
             return
         }
         phoneHandlersByOwner[ownerID] = handlers
@@ -2010,7 +2002,7 @@ extension NowPlayingService {
         if handlers.isCurrentlyPlaying() {
             playingOwnerID = ownerID
         }
-        diagnostic("interruption resume owner=\(shortOwnerID(ownerID)) playing=\(handlers.isCurrentlyPlaying())")
+        diagnostic("interruption resume owner=\(ownerID.logTag) playing=\(handlers.isCurrentlyPlaying())")
     }
 
     /// Accepts a command that arrived with no reader open: a Play, or the

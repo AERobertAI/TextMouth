@@ -228,7 +228,7 @@ final class RecordingService: ObservableObject {
             url = try RecordingTakeFiles.newTakeURL(startedAt: startedAt, in: takesFolder)
             startingTake = url
         } catch {
-            DiagnosticLog.event(.playback, "RECORDING_START_FAILED: the Recordings folder could not be made (\(RecordingCaptureFormat.describe(error)))")
+            DiagnosticLog.event(.playback, "RECORDING_START_FAILED: the Recordings folder could not be made (\(error.logSummary))")
             state = .failed(.couldNotStart(device.name), nil)
             return
         }
@@ -508,7 +508,7 @@ final class RecordingService: ObservableObject {
         if let capture = error as? RecordingCaptureError {
             return "\(capture)"
         }
-        return RecordingCaptureFormat.describe(error)
+        return error.logSummary
     }
 
     /// Seconds to one decimal place, for the debug log.

@@ -360,7 +360,7 @@ final class SheetKeysTests: XCTestCase {
             return manager.handleKeyEvent(try ShortcutKeyPresses.keyPress(of: .space), keyWindow: window, firstResponder: nil)
         }
 
-        XCTAssertTrue(try space(on: JumpInputValidator.cancelTitle))
+        XCTAssertTrue(try space(on: CommonWording.cancel))
         XCTAssertTrue(waitUntil(timeout: 10) { cancelled == 1 }, "Space didn't press Cancel")
         XCTAssertEqual(posted.names, [])
         XCTAssertTrue(try space(on: "Beside the panel"))

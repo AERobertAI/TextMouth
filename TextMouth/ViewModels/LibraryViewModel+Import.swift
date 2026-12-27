@@ -462,7 +462,7 @@ extension LibraryViewModel {
                         let pathExists = FileManager.default.fileExists(atPath: repaired.filePath)
                         DiagnosticLog.event(
                             .import,
-                            "TMB_RECONCILE: book=\(existing.id.uuidString.prefix(8)) "
+                            "TMB_RECONCILE: book=\(existing.id.logTag) "
                                 + "folder='\(existing.folderPath)'→'\(repaired.folderPath)' pathExists=\(pathExists)"
                         )
                     }

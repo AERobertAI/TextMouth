@@ -502,6 +502,7 @@ package enum AudioBookParser {
 
         var chapters: [Chapter] = []
         var filePaths: [String] = []
+        var remainingPages = MarkdownPageMarker.maximumPagesPerBook
 
         for (index, segment) in bounded.segments.enumerated() {
             // A section starts in its first clip's file.
@@ -518,11 +519,14 @@ package enum AudioBookParser {
 
             let placeholderLength = placeholderLength(for: max(1, duration))
             let placeholderText = String(repeating: " ", count: max(1, placeholderLength))
+            let pages = segment.pageBreaks(characterCount: placeholderLength, duration: duration, limit: remainingPages)
+            remainingPages -= pages.count
 
             chapters.append(Chapter(
                 title: segment.title,
                 text: placeholderText,
-                headings: Self.headings(of: segment, chapterIndex: index)
+                headings: Self.headings(of: segment, chapterIndex: index),
+                pages: pages
             ))
             filePaths.append(filePath)
         }

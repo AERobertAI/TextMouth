@@ -502,17 +502,22 @@ enum TextMouthPaths {
     /// inside the data directory, which must exist already (FR02): nothing
     /// is created outside it, and nothing while the library model has found
     /// it unavailable.
+    /// Set `followingLinks` to false for folder names from an outside
+    /// source, such as a feed title or a group in an OPML file.
     /// - Throws: `DataDirectoryUnavailableError` when the data directory is
     ///   missing or unavailable, or the file system's error.
-    static func ensureLibrarySubfolder(_ folderPath: String) throws {
+    static func ensureLibrarySubfolder(_ folderPath: String, followingLinks: Bool = true) throws {
         guard BookFolder.isValidLibraryPath(folderPath) else {
             throw CocoaError(.fileWriteInvalidFileName)
         }
         guard !folderPath.isEmpty else { return }
         let root = self.root
         try requireExistingDataDirectory(root)
-        let components = folderPath.split(separator: "/").map(String.init)
-        try createFolders([libraryFolderName] + components, inside: root)
+        // A name starting with a combining mark can turn a slash into
+        // part of a longer Character. The file system always splits on
+        // the slash byte. Visit every directory, including its link check.
+        let components = folderPath.utf8.split(separator: UInt8(ascii: "/")).map { String(decoding: $0, as: UTF8.self) }
+        try createFolders([libraryFolderName] + components, inside: root, followingLinks: followingLinks)
     }
 
     /// Creates the folders named by `components`, each inside the one
@@ -521,22 +526,24 @@ enum TextMouthPaths {
     /// this fail instead of reappearing, with nothing created above it. A
     /// folder already there, or made by another writer first, is kept; a
     /// file with a folder's name fails with the file system's reason.
-    private static func createFolders(_ components: [String], inside base: URL) throws {
+    private static func createFolders(_ components: [String], inside base: URL, followingLinks: Bool = true) throws {
         var folder = base
         for component in components {
             folder.appendPathComponent(component, isDirectory: true)
             do {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
-            } catch CocoaError.fileWriteFileExists where isExistingFolder(folder) {
-                // Already there.
+            } catch let error as CocoaError where error.code == .fileWriteFileExists {
+                // Check before descending, including a folder another
+                // process just made. A linked leaf is unsafe too, since
+                // a download could later be written through it.
+                if followingLinks {
+                    guard folder.isFolder else { throw error }
+                } else {
+                    var status = stat()
+                    guard lstat(folder.path, &status) == 0, status.st_mode & S_IFMT == S_IFDIR else { throw error }
+                }
             }
         }
-    }
-
-    /// Whether a folder, or a link to one, is at `url`.
-    private static func isExistingFolder(_ url: URL) -> Bool {
-        var isFolder: ObjCBool = false
-        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder) && isFolder.boolValue
     }
 
     /// Whether the data directory at `root` is the default location.
@@ -553,7 +560,7 @@ enum TextMouthPaths {
     /// Throws unless the data directory at `root` is an existing folder whose
     /// gate is open: the condition for creating anything inside it.
     private static func requireExistingDataDirectory(_ root: URL) throws {
-        guard !DataDirectoryGate.isClosed(root), isExistingFolder(root) else {
+        guard !DataDirectoryGate.isClosed(root), root.isFolder else {
             throw DataDirectoryUnavailableError(root: root)
         }
     }

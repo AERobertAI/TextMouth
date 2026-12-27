@@ -260,16 +260,6 @@ enum LibraryViewsSettingsWording {
         // Translators: Text of the Library tab of Settings, a list of the views the Library window offers (built-in views and the listener's own). What the question says Delete does, and what it keeps.
         InterfaceText.line("libraryViewsSettings.deleteMessage", "Its conditions and sort are deleted. The books, episodes, articles, and feeds it lists stay in the library, and a Library window showing it shows another view.")
     }
-    /// The question's button that deletes.
-    static var deleteButton: String {
-        // Translators: Text of the Library tab of Settings, a list of the views the Library window offers (built-in views and the listener's own). The question's button that deletes.
-        InterfaceText.line("common.delete", "Delete")
-    }
-    /// The button of either question that changes nothing.
-    static var cancelButton: String {
-        // Translators: Text of the Library tab of Settings, a list of the views the Library window offers (built-in views and the listener's own). The button of either question that changes nothing.
-        InterfaceText.line("common.cancel", "Cancel")
-    }
     /// What VoiceOver says once the view is deleted.
     static func deleted(name: String) -> String {
         // Translators: Text of the Library tab of Settings, a list of the views the Library window offers (built-in views and the listener's own). What VoiceOver says once the view is deleted. Placeholders in order: name.

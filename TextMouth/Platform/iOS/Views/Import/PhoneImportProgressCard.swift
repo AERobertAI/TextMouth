@@ -57,7 +57,7 @@ struct PhoneImportProgressCard: View {
                     .font(.subheadline)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Button(AddToLibraryWording.cancel) {
+            Button(CommonWording.cancel) {
                 copier.cancelImports()
             }
             .accessibilityLabel(ImportProgressWording.cancelButtonLabel)

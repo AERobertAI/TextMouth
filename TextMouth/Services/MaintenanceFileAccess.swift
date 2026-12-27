@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import TextMouthBase
 import TextMouthParsers
@@ -132,8 +133,7 @@ struct MaintenanceFileAccess: Sendable {
             repeat {
                 place.deleteLastPathComponent()
             } while place.path.count > 1 && Self.lookupFailure(at: place) == ENOENT
-            var isFolder: ObjCBool = false
-            return FileManager.default.fileExists(atPath: place.path, isDirectory: &isFolder) && isFolder.boolValue
+            return place.isFolder
         }
     }
 
@@ -232,9 +232,7 @@ struct MaintenanceFileAccess: Sendable {
         if isInCloud(url) {
             return url
         }
-        let isFolder = DatalessFiles.withoutDownloading {
-            (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
-        }
+        let isFolder = DatalessFiles.withoutDownloading { FolderContents.isFolder(url) }
         return isFolder ? firstItemInCloud(inside: url) : nil
     }
 
@@ -273,7 +271,7 @@ struct MaintenanceFileAccess: Sendable {
                     // call skips the next folder listed beside it, so a
                     // package whose contentIndex.json is listed before its
                     // audio folder would never have its tracks visited.
-                    if (try? item.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+                    if FolderContents.isFolder(item) {
                         items.skipDescendants()
                     }
                     continue
@@ -497,7 +495,7 @@ struct BookFileReading: Equatable, Sendable {
         func digest(check: () throws -> Void) throws -> String {
             switch self {
             case .one(let file):
-                return try ContentChecksum.md5Hash(of: file) { handle in
+                return try FileDigest.hex(of: file, using: Insecure.MD5.self) { handle in
                     try check()
                     return try handle.read(upToCount: FileDigest.chunkSize)
                 }

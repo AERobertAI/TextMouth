@@ -37,7 +37,7 @@ struct DataDirectoryMoveProgressView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            Button(DataDirectoryMoveWording.cancelTitle, action: move.cancel)
+            Button(CommonWording.cancel, action: move.cancel)
                 .keyboardShortcut(.cancelAction)
                 .disabled(!move.canCancel || move.isCancelRequested)
                 .accessibilityLabel(DataDirectoryMoveWording.cancelLabel)
@@ -59,10 +59,7 @@ struct DataDirectoryMoveSheet: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            Text(DataDirectoryMoveWording.title)
-                .font(.title2)
-                .fontWeight(.bold)
-                .accessibilityAddTraits(.isHeader)
+            Text(DataDirectoryMoveWording.title).sectionHeading(.title2, weight: .bold)
             Text(move.destinationText)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)

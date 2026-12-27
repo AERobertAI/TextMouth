@@ -47,9 +47,7 @@ struct BookExportSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(model.title)
-                .font(.title2)
-                .accessibilityAddTraits(.isHeader)
+            Text(model.title).sectionHeading(.title2)
 
             if model.offersSharing {
                 BookExportModePicker(model: model)
@@ -202,13 +200,13 @@ struct BookExportSheet: View {
         HStack {
             Spacer()
             if model.isExporting {
-                Button(BookExportWording.stopTitle) {
+                Button(CommonWording.stop) {
                     model.stop()
                 }
                 .keyboardShortcut(.cancelAction)
                 .accessibilityHint(model.isExportingSpeech ? SpeechExportWording.stopHint : BookExportWording.stopHint)
             } else {
-                Button(model.summary == nil ? BookExportWording.cancelTitle : BookExportWording.closeTitle) {
+                Button(model.summary == nil ? CommonWording.cancel : CommonWording.close) {
                     close()
                 }
                 .keyboardShortcut(.cancelAction)

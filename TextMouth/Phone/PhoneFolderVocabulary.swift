@@ -41,8 +41,6 @@ enum PhoneFolderVocabulary {
     static var newFolderName: String { LibrarySheetWording.newFolderNameLabel }
     /// What the sheet says while the folder is renamed.
     static var renamingFolder: String { LibrarySheetWording.renamingTheFolder }
-    /// The button that renames the folder.
-    static var rename: String { LibrarySheetWording.rename }
 
     // MARK: Move Folder (the Mac's `MoveFolderToParentSheet`)
 

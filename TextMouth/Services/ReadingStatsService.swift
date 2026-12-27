@@ -847,7 +847,6 @@ final class ReadingStatsService: ObservableObject {
                 PersistenceFailureCenter.shared.recordSuccess(.statistics)
             }
         } catch {
-            print("Failed to save reading stats: \(error)")
             PersistenceFailureCenter.shared.recordFailure(
                 .statistics,
                 path: url.path,

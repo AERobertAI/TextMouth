@@ -23,7 +23,7 @@ extension FileImportService {
     /// Whether `source` is a cue sheet's file (`CueSheet.isCueSheet`): a
     /// folder that happens to be named like one is not.
     static func isCueSheetFile(_ source: URL) -> Bool {
-        CueSheet.isCueSheet(source) && !isFolder(source)
+        CueSheet.isCueSheet(source) && !FolderContents.isFolder(source)
     }
 
     /// Imports the audio files the cue sheet `sheet` names as one audiobook
@@ -62,17 +62,9 @@ extension FileImportService {
             let bookTitle = arrangement.title ?? sheet.deletingPathExtension().lastPathComponent
             let author = arrangement.author ?? Book.unknownAuthor
             let hash = try folderHash(of: arrangement.files.map(\.path) + [sheet.lastPathComponent], in: folder)
-            let bookID = UUID()
-            let dateAdded = Date()
-
-            try run.begin(.preparingPackage)
-            let staging = try ImportStaging.makeEmpty(publishingTo: try destinationPackageURL(
-                title: bookTitle,
-                author: author,
-                dateAdded: dateAdded,
-                bookID: bookID,
-                folderPath: folderPath
-            ))
+            let (staging, bookID, dateAdded) = try beginStaging(
+                &run, title: bookTitle, author: author, folderPath: folderPath
+            )
             defer { staging.discard() }
 
             try run.begin(.copying, in: staging.directory)

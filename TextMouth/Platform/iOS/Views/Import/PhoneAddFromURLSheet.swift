@@ -101,7 +101,7 @@ struct PhoneAddFromURLSheet: View {
             .navigationTitle(AddFromURLWording.sheetTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                PhoneSheetButton(title: AddFromURLWording.cancel, action: leave)
+                PhoneSheetButton(title: CommonWording.cancel, action: leave)
             }
             // A fetch under way can't be swiped away: Cancel stops it.
             .interactiveDismissDisabled(model.isWorking)

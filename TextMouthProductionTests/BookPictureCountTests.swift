@@ -164,7 +164,7 @@ final class BookPictureCountTests: XCTestCase {
         let page = try book(.html, text: text)
         assertShown(count, in: LibraryBookInfoSheet(book: page, libraryViewModel: LibraryViewModel(initializeServices: false)))
         let epub = try book(.epub, text: text)
-        let editor = MetadataEditorView(metadata: epub.storedEPUBMetadata, isEPUB: true) { _, _, _ in .success(nil) }
+        let editor = EPUBMetadataEditor(metadata: epub.storedEPUBMetadata, canWriteToFile: true) { _, _, _ in .success(nil) }
         assertShown(count, in: editor.countingPictures(of: epub))
     }
 

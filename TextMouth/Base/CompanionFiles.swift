@@ -27,9 +27,7 @@ package enum CompanionFiles {
     /// Whether `url` is a file, or a link to one, that is on this device: not a folder, and not
     /// only in the cloud (never downloaded).
     package static func isFileHere(_ url: URL) -> Bool {
-        var isFolder: ObjCBool = false
-        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder) && !isFolder.boolValue
-            && !DatalessFiles.isDataless(url)
+        url.isExistingFile && !DatalessFiles.isDataless(url)
     }
 
     /// `name` as names are compared without regard to case: case-folded, as a disk that ignores

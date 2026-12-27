@@ -182,8 +182,7 @@ struct AudioEditComposition {
         do {
             try track.insertTimeRange(range, of: source, at: at)
         } catch {
-            let failure = error as NSError
-            throw AudioEditError.renderFailed("\(failure.domain) \(failure.code)")
+            throw AudioEditError.renderFailed(error.logSummary)
         }
     }
 }

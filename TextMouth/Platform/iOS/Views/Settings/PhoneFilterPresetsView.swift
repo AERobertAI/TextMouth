@@ -60,7 +60,7 @@ struct PhoneFilterPresetsView: View {
             .navigationTitle(Words.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                PhoneSheetButton(title: Words.doneButton) { dismiss() }
+                PhoneSheetButton(title: CommonWording.done) { dismiss() }
             }
         }
         .sheet(item: $draft, onDismiss: editorClosed) { draft in
@@ -68,7 +68,7 @@ struct PhoneFilterPresetsView: View {
         }
         // A preset the listener made is gone for good after this, so it asks first, as the text rules' reset does.
         .alert(Words.resetAllButton, isPresented: askingToReset) {
-            Button(Words.cancelButton, role: .cancel) {}
+            Button(CommonWording.cancel, role: .cancel) {}
             Button(Words.resetAllButton, role: .destructive) {
                 change {
                     try library.resetToDefaults()
@@ -285,8 +285,8 @@ struct PhoneFilterPresetEditor: View {
             .navigationTitle(draft.isNew ? Words.newTitle : Words.editTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                PhoneSheetButton(title: Words.cancelButton) { dismiss() }
-                PhoneSheetButton(title: Words.saveButton, action: saveAndClose)
+                PhoneSheetButton(title: CommonWording.cancel) { dismiss() }
+                PhoneSheetButton(title: CommonWording.save, action: saveAndClose)
             }
         }
     }

@@ -198,9 +198,9 @@ final class AudioEditorWindowController: NSObject, NSWindowDelegate {
         alert.alertStyle = .warning
         alert.messageText = AudioEditorWording.closeQuestion(book: model.bookTitle)
         alert.informativeText = explanation
-        alert.addButton(withTitle: AudioEditorWording.saveButton)
+        alert.addButton(withTitle: CommonWording.save)
         alert.addButton(withTitle: AudioEditorWording.discardButton)
-        alert.addEscapeButton(withTitle: AudioEditorWording.cancelButton)
+        alert.addEscapeButton(withTitle: CommonWording.cancel)
         return alert
     }
 

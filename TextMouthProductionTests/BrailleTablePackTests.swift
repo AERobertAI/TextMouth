@@ -376,24 +376,25 @@ final class BrailleTableUnpackerTests: XCTestCase {
 
     /// Eight unpackings of the same table started together leave whole files, all return, and the lock makes them one: each
     /// group is decoded once, by the first, and the others find the files there.
+    @MainActor
     func testEightUnpackingsHeldTogetherDecodeEachGroupOnce() throws {
         let counts = Counts()
         let unpacker = try unpacker(counts: counts)
-        let ready = DispatchSemaphore(value: 0), start = DispatchSemaphore(value: 0)
-        let finished = DispatchGroup()
+        let start = HeldThreads()
+        let finished = expectation(description: "each unpacking returned")
+        finished.expectedFulfillmentCount = 8
+        finished.assertForOverFulfill = false
         let failures = OSAllocatedUnfairLock<Int>(initialState: 0)
         for _ in 0..<8 {
-            finished.enter()
             DispatchQueue.global().async {
-                ready.signal()
-                _ = start.wait(timeout: .now() + 60)
+                start.hold(forAtMost: 60)
                 do { try unpacker.unpackedFolder(for: "wrap.tbl") } catch { failures.withLock { $0 += 1 } }
-                finished.leave()
+                finished.fulfill()
             }
         }
-        for _ in 0..<8 { XCTAssertEqual(ready.wait(timeout: .now() + 60), .success, "a thread did not start") }
-        for _ in 0..<8 { start.signal() }
-        XCTAssertEqual(finished.wait(timeout: .now() + 60), .success, "an unpacking did not return")
+        XCTAssertTrue(eventually(within: 60) { start.arrived == 8 }, "a thread did not start")
+        start.release(8)
+        wait(for: [finished], timeout: 60)
         XCTAssertEqual(failures.withLock { $0 }, 0)
         XCTAssertEqual(counts.decoded.withLock { $0.sorted() }, [0, 1], "a group was decoded more than once")
         let sample = BrailleTablePackBytes.sample()

@@ -26,3 +26,7 @@ That page has 12 bytes left under the 40,000-byte limit, so split it first, for 
 Watch the first re-run. An open upstream bug (actions/download-artifact#491) can hand the join an older artifact of the same name, so check that the result came from attempt 2. If it bites, the redesign is a name per attempt. Found by x27review.
 
 ## Comments
+
+### 2026-12-26, neon-triage, at efb3a92ad (main), 1 line
+
+Compared with the code on December 26, 2026 (0.6.14 and what has joined for 0.6.15), and not checked by anyone else. Done: `docs/developer/testing-github.md` was split (now 35,899 bytes, with iPhone jobs in `docs/developer/testing-iphone-jobs.md`), and `docs/developer/testing-tools.md` notes `rerun_lost_jobs`. Left: `docs/developer/testing-github.md` still does not describe `rerun_lost_jobs` or the summary line "Jobs lost to GitHub's runner shortage and re-run once".

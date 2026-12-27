@@ -220,7 +220,7 @@ struct LibraryIndexRecoverySheet: View {
         }
         .phoneSheetEscape { onContinue() }
         .alert(LibraryIndexRecoveryText.rebuildTitle, isPresented: $confirmingRebuild) {
-            Button(PhoneAppWording.cancel, role: .cancel) {}
+            Button(CommonWording.cancel, role: .cancel) {}
             Button(LibraryIndexRecoveryText.rebuildTitle, role: .destructive, action: onRebuild)
         } message: {
             Text(rebuildDescription)

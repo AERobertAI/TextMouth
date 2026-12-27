@@ -59,7 +59,7 @@ struct PhoneFolderSettingsSheet: View {
             .navigationTitle(FolderSettingsWording.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                PhoneSheetButton(title: FolderSettingsWording.done) { dismiss() }
+                PhoneSheetButton(title: CommonWording.done) { dismiss() }
             }
         }
         .phoneSheetEscape { dismiss() }

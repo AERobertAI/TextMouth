@@ -6,6 +6,20 @@ import TextMouthBase
 /// source-less menu commands follow the key window. During initial window
 /// attachment a missing host is accepted so the first command is not lost.
 enum WindowCommandRouting {
+    /// A reader command follows the source of a shortcut or the key window
+    /// for a menu item. Book Info opens an editor only from the reader itself.
+    /// While the reader is attaching, a named source cannot be its window yet.
+    @MainActor
+    static func accepts(_ notification: Notification, hostWindow: PlatformWindow?) -> Bool {
+        let source = notification.userInfo?["sourceWindow"] as? PlatformWindow // l10n: no (a user-info key)
+        if notification.name == .showBookInfo {
+            if let source { return source === hostWindow }
+            return hostWindow?.isKeyWindow ?? true
+        }
+        return shouldAccept(sourceWindow: source, hostWindow: hostWindow, keyWindow: PlatformApplication.keyWindow)
+    }
+
+    /// Library shortcuts match the window itself, without following sheets.
     static func shouldAccept(
         hasSourceWindow: Bool,
         sourceMatchesHost: Bool,
@@ -588,7 +602,7 @@ struct LibraryView: View {
                         isEditMode = true
                     }
                 } label: {
-                    Label(isEditMode ? LibraryListWording.done : LibraryListWording.edit, systemImage: isEditMode ? "checkmark.circle.fill" : "checkmark.circle")
+                    Label(isEditMode ? CommonWording.done : CommonWording.edit, systemImage: isEditMode ? "checkmark.circle.fill" : "checkmark.circle")
                 }
                 .accessibilityLabel(isEditMode ? LibraryListWording.exitEditMode : LibraryListWording.enterEditMode)
                 .accessibilityHint(Self.editModeButtonHint(isEditMode: isEditMode, selectedCount: selectedBooks.count))
@@ -896,7 +910,7 @@ struct LibraryView: View {
             Button(deleteEverythingWording.buttonTitle, role: .destructive) {
                 folderQuestion.asksAgain = true
             }
-            Button(LibraryWindowWording.cancel, role: .cancel) {
+            Button(CommonWording.cancel, role: .cancel) {
                 folderQuestion.end()
             }
         } message: {
@@ -912,7 +926,7 @@ struct LibraryView: View {
             Button(deleteEverythingWording.buttonTitle, role: .destructive) {
                 folderQuestion.deleteEverything(in: libraryViewModel)
             }
-            Button(LibraryWindowWording.cancel, role: .cancel) {
+            Button(CommonWording.cancel, role: .cancel) {
                 folderQuestion.end()
             }
         } message: {
@@ -1081,9 +1095,7 @@ struct LibraryView: View {
                         .truncationMode(.tail)
                     Spacer()
                     if let timeText = Self.continueTimeText(for: lastBook, wpm: speeds.wpm, defaultAudioSpeed: speeds.audio) {
-                        Text(timeText)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
+                        Text(timeText).secondaryCaption()
                     }
                 }
                 .padding(.horizontal)
@@ -2246,7 +2258,7 @@ struct LibraryView: View {
     }
 
     /// Shows Book Info for `book` once its metadata is read. EPUB and audio
-    /// books get the rich MetadataEditorView; other formats, and an EPUB
+    /// books get their own metadata editors. Other formats, and an EPUB
     /// that cannot be read, get the simple LibraryBookInfoSheet. The reading
     /// happens off the main thread and never downloads a book whose file is
     /// only in the cloud, whose editor shows what the library keeps (FR02).
@@ -2289,9 +2301,9 @@ struct LibraryView: View {
                 }
                 bookInfoWebRows(for: book)
                 // EPUB books get the rich metadata editor with publisher, date, etc.
-                MetadataEditorView(
+                EPUBMetadataEditor(
                     metadata: metadata,
-                    isEPUB: true,
+                    canWriteToFile: true,
                     editedByHand: book.fieldsEditedByHand,
                     onSave: { edited, opened, writeToFile in
                         // Writing an EPUB only in the cloud would download it
@@ -2326,7 +2338,7 @@ struct LibraryView: View {
                 }
                 bookInfoWebRows(for: book)
                 // Audio books get the rich metadata editor with album, genre, etc.
-                MetadataEditorView(
+                AudioMetadataEditor(
                     audioMetadata: metadata,
                     editedByHand: book.fieldsEditedByHand,
                     book: book,
@@ -2559,7 +2571,7 @@ private struct LibraryCloudWindowSupport: ViewModifier {
             // only place the refusal is said: nothing announces it besides
             // (#2094).
             .alert(refusal?.title ?? "", isPresented: isShowingRefusal, presenting: refusal) { _ in
-                Button(LibraryWindowWording.errorDismiss, role: .cancel) {}
+                Button(CommonWording.ok, role: .cancel) {}
             } message: { refusal in
                 Text(refusal.message)
             }
@@ -2659,18 +2671,6 @@ enum LibraryListWording {
     static var goUpOneFolderLevel: String {
         // Translators: Spoken label of the toolbar button that goes up to the folder that holds the folder shown.
         InterfaceText.line("libraryList.goUpOneFolderLevel", "Go up one folder level")
-    }
-
-    /// The edit mode toolbar button's title while edit mode is on.
-    static var done: String {
-        // Translators: Title of the toolbar button that leaves edit mode in the Library list, shown while edit mode is on.
-        InterfaceText.line("common.done", "Done")
-    }
-
-    /// The edit mode toolbar button's title while edit mode is off.
-    static var edit: String {
-        // Translators: Title of the toolbar button that enters edit mode in the Library list, for selecting several books.
-        InterfaceText.line("common.edit", "Edit")
     }
 
     /// What VoiceOver calls the button while edit mode is on.

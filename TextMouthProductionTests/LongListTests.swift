@@ -847,7 +847,7 @@ final class LongListTests: XCTestCase {
             XCTAssertEqual(edit.accessibilityLabel(), BookmarkCommand.editNote.buttonLabel(forBookmarkNumber: 701))
             XCTAssertTrue(edit.perform(kAXPressAction))
             XCTAssertTrue(waitUntil(timeout: 10) { clientElements(in: hostingView).contains { $0.role == "AXTextField" } })
-            let cancel = try XCTUnwrap(clientControls(in: hostingView).first { $0.label == BookmarkPanelView.cancelTitle })
+            let cancel = try XCTUnwrap(clientControls(in: hostingView).first { $0.label == CommonWording.cancel })
             XCTAssertTrue(cancel.perform(kAXPressAction))
 
             XCTAssertTrue(waitUntil(timeout: 10) { self.listView(in: hostingView)?.contents?.landingIndex == 700 })

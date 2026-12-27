@@ -144,7 +144,7 @@ enum RecordingEncoder {
             }
             _ = try FileManager.default.replaceItemAt(encoded, withItemAt: scratch)
         } catch {
-            DiagnosticLog.event(.import, "RECORDING_CHAPTERS_NOT_WRITTEN: \(chapters.count) marker(s), \(describe(error))")
+            DiagnosticLog.event(.import, "RECORDING_CHAPTERS_NOT_WRITTEN: \(chapters.count) marker(s), \(error.logSummary)")
         }
     }
 
@@ -173,7 +173,7 @@ enum RecordingEncoder {
         do {
             writer = try AVAssetWriter(outputURL: destination, fileType: .m4a)
         } catch {
-            throw RecordingEncodingError.encodingFailed(describe(error))
+            throw RecordingEncodingError.encodingFailed(error.logSummary)
         }
         let sampleRate = outputSampleRate(for: source.mSampleRate)
         var settings: [String: Any] = [
@@ -197,7 +197,7 @@ enum RecordingEncoder {
         }
         guard writer.startWriting() else {
             reader.cancelReading()
-            throw RecordingEncodingError.encodingFailed(writer.error.map(describe) ?? "the writer did not start") // l10n: no (debug log text)
+            throw RecordingEncodingError.encodingFailed(writer.error?.logSummary ?? "the writer did not start") // l10n: no (debug log text)
         }
         writer.startSession(atSourceTime: .zero)
         while let buffer = output.copyNextSampleBuffer() {
@@ -222,7 +222,7 @@ enum RecordingEncoder {
         input.markAsFinished()
         await writer.finishWriting()
         guard writer.status == .completed else {
-            throw RecordingEncodingError.encodingFailed(writer.error.map(describe) ?? "the file was not finished") // l10n: no (debug log text)
+            throw RecordingEncodingError.encodingFailed(writer.error?.logSummary ?? "the file was not finished") // l10n: no (debug log text)
         }
     }
 
@@ -234,11 +234,5 @@ enum RecordingEncoder {
         item.value = title as NSString
         item.extendedLanguageTag = "und"
         return item
-    }
-
-    /// An error as the debug log names it: domain and code only.
-    private static func describe(_ error: Error) -> String {
-        let nsError = error as NSError
-        return "\(nsError.domain) \(nsError.code)"
     }
 }

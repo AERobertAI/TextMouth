@@ -70,9 +70,7 @@ struct SubstitutionsSettingsView: View {
                 VStack(spacing: 8) {
                     Text(SubstitutionsWording.emptyHeading)
                         .foregroundColor(.secondary)
-                    Text(SubstitutionsWording.emptyHint)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text(SubstitutionsWording.emptyHint).secondaryCaption()
                 }
                 .padding()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -85,12 +83,9 @@ struct SubstitutionsSettingsView: View {
 
             HStack {
                 Text(Self.ruleCountText(rules: service.rules.count, enabled: service.rules.filter { $0.isEnabled }.count))
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                    .secondaryCaption()
                 Spacer()
-                Text(Self.reorderInstructions)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                Text(Self.reorderInstructions).secondaryCaption()
             }
             .padding(.horizontal)
             .padding(.vertical, 4)
@@ -105,7 +100,7 @@ struct SubstitutionsSettingsView: View {
             Button(SubstitutionsWording.resetButton, role: .destructive) {
                 service.resetToDefaults()
             }
-            Button(SubstitutionsWording.cancelTitle, role: .cancel) {}
+            Button(CommonWording.cancel, role: .cancel) {}
         } message: {
             Text(Self.resetConfirmationMessage(
                 ruleCount: service.rules.count,
@@ -119,7 +114,7 @@ struct SubstitutionsSettingsView: View {
             lexiconOutcome?.title ?? "",
             isPresented: Binding(get: { lexiconOutcome != nil }, set: { if !$0 { lexiconOutcome = nil } })
         ) {
-            Button(SubstitutionsWording.okTitle) { lexiconOutcome = nil }
+            Button(CommonWording.ok) { lexiconOutcome = nil }
         } message: {
             Text(lexiconOutcome?.message ?? "")
         }
@@ -353,10 +348,10 @@ enum SubstitutionRuleCommand: CaseIterable {
     /// VoiceOver action, and its context menu item.
     var title: String {
         switch self {
-        case .edit: return SubstitutionsWording.editTitle
+        case .edit: return CommonWording.edit
         case .moveUp: return SubstitutionsWording.moveUpTitle
         case .moveDown: return SubstitutionsWording.moveDownTitle
-        case .delete: return SubstitutionsWording.deleteTitle
+        case .delete: return CommonWording.delete
         }
     }
 
@@ -645,9 +640,7 @@ struct SubstitutionRuleEditorView: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            Text(SubstitutionsWording.editorTitle(isNew: isNew))
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(SubstitutionsWording.editorTitle(isNew: isNew)).sectionHeading()
 
             Form {
                 TextField(SubstitutionsWording.namePrompt, text: $rule.name)
@@ -661,7 +654,7 @@ struct SubstitutionRuleEditorView: View {
                 TextField(SubstitutionsWording.replacementPrompt, text: $rule.replacement)
                     .font(.system(.body, design: .monospaced))
                     .accessibilityLabel(SubstitutionsWording.replacementLabel)
-                    .accessibilityHint(Self.replacementHint)
+                    .accessibilityHint(SubstitutionsWording.replacementHint)
 
                 if let error = patternError {
                     Text(error)
@@ -708,12 +701,12 @@ struct SubstitutionRuleEditorView: View {
             }
 
             HStack {
-                Button(SubstitutionsWording.cancelTitle, action: onCancel)
+                Button(CommonWording.cancel, action: onCancel)
                     .keyboardShortcut(.escape, modifiers: [])
 
                 Spacer()
 
-                Button(isNew ? SubstitutionsWording.addTitle : SubstitutionsWording.saveTitle) {
+                Button(isNew ? SubstitutionsWording.addTitle : CommonWording.save) {
                     onSave(rule)
                 }
                 .keyboardShortcut(.return, modifiers: [])
@@ -736,15 +729,6 @@ struct SubstitutionRuleEditorView: View {
         guard !rule.pattern.isEmpty, !testInput.isEmpty else { return }
         testOutput = Self.testResult(of: rule, on: testInput)
     }
-
-    /// The replacement field's hint: how a regular expression's replacement
-    /// puts back what a group of its pattern matched. The replacement is an
-    /// `NSRegularExpression` template, which reads a dollar sign and a
-    /// group's number; a backslash there escapes the next character, so
-    /// "\1", which the hint said until TODO A10, gives a plain "1". The
-    /// dollar sign is named in words as well, since VoiceOver speaks "$1" as
-    /// "one dollar".
-    nonisolated static var replacementHint: String { SubstitutionsWording.replacementHint }
 
     /// What `rule` alone makes of `text`, as the Test button shows it.
     ///
@@ -809,16 +793,6 @@ enum SubstitutionsWording {
     static var resetButton: String {
         // Translators: Title of the button that goes ahead in the question asked before the Substitutions settings replace every rule with the defaults.
         InterfaceText.line("common.reset", "Reset")
-    }
-    /// A button that cancels.
-    static var cancelTitle: String {
-        // Translators: Title of a button that cancels, in the Substitutions settings' question and rule editor.
-        InterfaceText.line("common.cancel", "Cancel")
-    }
-    /// A button that dismisses an alert.
-    static var okTitle: String {
-        // Translators: Title of the button that dismisses the alert telling the result of importing or exporting pronunciation rules.
-        InterfaceText.line("common.ok", "OK")
     }
     /// What the list says while it holds no rule.
     static var emptyHeading: String {
@@ -894,11 +868,6 @@ enum SubstitutionsWording {
 
     // MARK: The Rule Commands
 
-    /// The Edit command's name.
-    static var editTitle: String {
-        // Translators: Name of the command that opens a substitution rule's editor: a row button's label and tooltip, a VoiceOver action, and a context menu item.
-        InterfaceText.line("common.edit", "Edit")
-    }
     /// The Move Up command's name.
     static var moveUpTitle: String {
         // Translators: Name of the command that moves a substitution rule up the list: a row button's label and tooltip, a VoiceOver action, and a context menu item.
@@ -908,11 +877,6 @@ enum SubstitutionsWording {
     static var moveDownTitle: String {
         // Translators: Name of the command that moves a substitution rule down the list: a row button's label and tooltip, a VoiceOver action, and a context menu item.
         InterfaceText.line("common.moveDown", "Move Down")
-    }
-    /// The Delete command's name.
-    static var deleteTitle: String {
-        // Translators: Name of the command that deletes a substitution rule: a row button's label and tooltip, a VoiceOver action, and a context menu item.
-        InterfaceText.line("common.delete", "Delete")
     }
 
     // MARK: A Rule's Row
@@ -1115,10 +1079,5 @@ enum SubstitutionsWording {
     static var addTitle: String {
         // Translators: Title of the button that adds a new substitution rule, in the rule editor.
         InterfaceText.line("common.add", "Add")
-    }
-    /// The button that saves an edited rule.
-    static var saveTitle: String {
-        // Translators: Title of the button that saves an edited substitution rule, in the rule editor.
-        InterfaceText.line("common.save", "Save")
     }
 }

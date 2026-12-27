@@ -39,14 +39,14 @@ struct PhoneFileEditorView: View {
             .navigationTitle(model.document.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                PhoneSheetButton(title: PhoneAppWording.cancel, isEnabled: !model.isSaving) { cancel() }
-                PhoneSheetButton(title: PhoneAppWording.save, isEnabled: !model.isSaving) { save() }
+                PhoneSheetButton(title: CommonWording.cancel, isEnabled: !model.isSaving) { cancel() }
+                PhoneSheetButton(title: CommonWording.save, isEnabled: !model.isSaving) { save() }
             }
             .alert(PhoneFileEditorWording.discardTitle, isPresented: .droppingRepeats(model, \.isAskingToDiscard)) {
                 Button(AudioEditorWording.discardButton, role: .destructive) {
                     Task { await model.discard() }
                 }
-                Button(PhoneAppWording.cancel, role: .cancel) {}
+                Button(CommonWording.cancel, role: .cancel) {}
             }
         }
         .phoneSheetEscape(perform: cancel)

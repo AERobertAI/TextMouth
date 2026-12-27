@@ -31,12 +31,6 @@ enum AddToLibraryWording {
         InterfaceText.line("addToLibrary.buttonHint", "Opens a sheet to open a book, import a folder, make a book from text, record audio, add a feed, or add from a web address")
     }
 
-    /// The sheet's Cancel button.
-    static var cancel: String {
-        // Translators: Title of the Cancel button of the Add to Library sheet, which closes it.
-        InterfaceText.line("common.cancel", "Cancel")
-    }
-
     /// What `choice` does, in one line: shown under its button and given as
     /// the button's hint. Open Book and Add Feed reuse the constants their
     /// old toolbar buttons used, so those words have one home.

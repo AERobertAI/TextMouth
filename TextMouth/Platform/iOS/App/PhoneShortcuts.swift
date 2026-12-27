@@ -90,10 +90,10 @@ struct PhoneShortcuts {
             keys += [ImportProgressWording.cancelButtonLabel, OggConversionWording.cancelButtonLabel].map { ($0, Self.stopProgress) }
         }
         if actions.contains(.searchLibrary) {
-            keys.append((ShortcutsSettingsWording.labeled(PhoneLibrarySearchVocabulary.title, LibrarySearchWording.stopButton), Self.stopProgress))
+            keys.append((ShortcutsSettingsWording.labeled(PhoneLibrarySearchVocabulary.title, CommonWording.stop), Self.stopProgress))
         }
         if actions.contains(.showBookInfo) {
-            keys.append((ShortcutsSettingsWording.labeled(PhoneLibraryVocabulary.bookInformation, PhoneAppWording.save), Self.saveBookInformation))
+            keys.append((ShortcutsSettingsWording.labeled(PhoneLibraryVocabulary.bookInformation, CommonWording.save), Self.saveBookInformation))
         }
         return keys
     }
@@ -272,7 +272,7 @@ final class PhoneShortcutHost: UIView {
         guard let shortcuts else { return nil }
         let action = shortcuts.entries(Self.manager).first { $0.1.stroke == PhoneShortcuts.stopProgress }?.0
         guard action != nil || shortcuts.cancelProgress?() != nil, !sheetKeepsItsKeys, acceptsKeys else { return nil }
-        guard let action else { return ReaderViewWording.cancelTitle }
+        guard let action else { return CommonWording.cancel }
         return shortcuts.handler(action) == nil ? nil : action.title
     }
 
@@ -433,7 +433,7 @@ private struct PhoneShortcutList: View {
             }
             .navigationTitle(SettingsWording.shortcutsTab)
             .toolbar {
-                PhoneSheetButton(title: PhoneAppWording.close) { dismiss() }
+                PhoneSheetButton(title: CommonWording.close) { dismiss() }
             }
             .phoneSheetEscape { dismiss() }
         }

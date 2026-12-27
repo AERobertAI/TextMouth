@@ -273,10 +273,8 @@ enum WatchedProcess {
     /// Whether `path` is an executable file, including a link to one.
     /// A searchable directory alone passes the executable check.
     static func canExecute(_ path: String) -> Bool {
-        var isDirectory: ObjCBool = false
-        return FileManager.default.isExecutableFile(atPath: path)
-            && FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory)
-            && !isDirectory.boolValue
+        FileManager.default.isExecutableFile(atPath: path)
+            && FolderContents.exists(atPath: path, asFolder: false)
     }
 
     /// The whole seconds `ulimit -t` is given for `seconds` of processor
@@ -650,14 +648,14 @@ enum WatchedProcess {
                     }
                     if failure == 0 { return [] }
                     if failure == EINTR || failure == EAGAIN { continue }
-                    throw POSIXError(POSIXErrorCode(rawValue: failure) ?? .EIO)
+                    throw POSIXError(errno: failure)
                 }
                 if ready == 0 {
                     // Nothing waits in the pipe: once the child has ended, nothing will.
                     if state.withLock({ $0.childEnded }) { return [] }
                     continue
                 }
-                if errno != EINTR { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+                if errno != EINTR { throw POSIXError(errno: errno) }
             }
         }
     }

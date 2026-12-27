@@ -1,5 +1,15 @@
 import Foundation
 
+extension UUID {
+    /// Eight characters identify a book or owner in the log without its name.
+    package nonisolated var logTag: String { String(uuidString.prefix(8)) }
+}
+
+extension Optional where Wrapped == UUID {
+    /// The same tag for an optional owner, including a handoff with none.
+    package nonisolated var logTag: String { self?.logTag ?? "none" }
+}
+
 /// TextMouth's one policy for its diagnostic logs: what a line may say,
 /// which lines are written, and how many (TODO Q07). Log lines go through
 /// here, to the sink each app installs at launch (`DiagnosticLogSink`, FR76):

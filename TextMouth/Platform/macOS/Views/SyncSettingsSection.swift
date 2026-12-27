@@ -38,17 +38,14 @@ struct SyncSettingsSection: View {
 
     var body: some View {
         Section {
-            Text(SyncWording.sectionSummary)
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Text(SyncWording.sectionSummary).secondaryCaption(wraps: true)
 
             // The status line and its details are one element, so VoiceOver
             // reads where sync stands in one go.
             VStack(alignment: .leading, spacing: 2) {
                 Text(statusSentence)
                 ForEach(Array(details.enumerated()), id: \.offset) { _, line in
-                    Text(line).font(.caption).foregroundColor(.secondary)
+                    Text(line).secondaryCaption()
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -58,7 +55,7 @@ struct SyncSettingsSection: View {
             // gives a section's modifiers to each of its rows, so the question could come up once for every row.
             .alertWithSafeKeys(
                 stopQuestion, isPresented: $confirmingStop,
-                cancel: StorageSettingsWording.cancelTitle, answer: Self.withoutEllipsis(SyncWording.stopTitle)
+                cancel: CommonWording.cancel, answer: Self.withoutEllipsis(SyncWording.stopTitle)
             ) { model.stop() }
             // The controls change when sync turns on or off; focus goes to the
             // status line, not to nothing.
@@ -153,7 +150,7 @@ struct SyncSettingsSection: View {
     /// the folder chosen to Set Up Sync or Join Sync Folder.
     private func choose(joining: Bool) {
         let panel = Self.panelSettings(joining: joining).makePanel()
-        let handle: (NSApplication.ModalResponse) -> Void = { response in
+        panel.present(on: NSApp.keyWindow) { response in
             guard response == .OK, let folder = panel.url else { return }
             isWorking = true
             // Set before the run starts, so a run that ends at once is heard.
@@ -167,11 +164,6 @@ struct SyncSettingsSection: View {
                     awaitingFirstRun = false
                 }
             }
-        }
-        if let window = NSApp.keyWindow {
-            panel.beginSheetModal(for: window, completionHandler: handle)
-        } else {
-            panel.begin(completionHandler: handle)
         }
     }
 }

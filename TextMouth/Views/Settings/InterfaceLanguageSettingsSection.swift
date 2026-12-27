@@ -35,9 +35,7 @@ struct InterfaceLanguageSettingsSection: View {
             .accessibilityHint(InterfaceLanguagePickerWording.hint)
 
             // Static text, so VoiceOver and a braille display can read it where it is.
-            Text(InterfaceLanguagePickerWording.launchNote)
-                .font(.caption)
-                .foregroundColor(.secondary)
+            Text(InterfaceLanguagePickerWording.launchNote).secondaryCaption()
 
             ownLinesRows
         } header: {
@@ -53,9 +51,7 @@ struct InterfaceLanguageSettingsSection: View {
         Text(summary.inUse)
         Text(summary.ignored)
         ForEach(Array(summary.details.enumerated()), id: \.offset) { _, sentence in
-            Text(sentence)
-                .font(.caption)
-                .foregroundColor(.secondary)
+            Text(sentence).secondaryCaption()
         }
         #if os(macOS)
         Button(InterfaceTextOverridesWording.editTitle) { Task { await InterfaceTextEditing.edit() } }

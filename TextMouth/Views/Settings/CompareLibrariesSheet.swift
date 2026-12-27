@@ -14,10 +14,7 @@ struct CompareLibrariesSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(LibraryComparisonWording.title)
-                .font(.title2)
-                .fontWeight(.bold)
-                .accessibilityAddTraits(.isHeader)
+            Text(LibraryComparisonWording.title).sectionHeading(.title2, weight: .bold)
 
             // The count, or what is under way: first, and what VoiceOver
             // lands on.
@@ -60,11 +57,11 @@ struct CompareLibrariesSheet: View {
                 .accessibilityHint(LibraryComparisonWording.copyHint)
                 Spacer()
                 if model.phase == .comparing {
-                    Button(LibraryComparisonWording.stopLabel) { model.stop() }
+                    Button(CommonWording.stop) { model.stop() }
                         .keyboardShortcut(.cancelAction)
                         .accessibilityHint(LibraryComparisonWording.stopHint)
                 } else {
-                    Button(LibraryComparisonWording.doneLabel) { dismiss() }
+                    Button(CommonWording.done) { dismiss() }
                         .keyboardShortcut(.defaultAction)
                         // Escape must reach Done even with the results list
                         // focused. While comparing it belongs to Stop.

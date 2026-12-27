@@ -51,9 +51,9 @@ struct ReaderConversionStrip: View {
     private var cancelButton: some View {
         let press = conversion.cancelAction(for: bookID, perform: cancel)
         #if os(iOS)
-        PhoneReaderKeyButton(title: ReaderViewWording.cancelTitle, shortcut: .phoneCancelButton, action: press)
+        PhoneReaderKeyButton(title: CommonWording.cancel, shortcut: .phoneCancelButton, action: press)
         #else
-        Button(ReaderViewWording.cancelTitle, action: press)
+        Button(CommonWording.cancel, action: press)
             .keyboardShortcut(.cancelAction)
         #endif
     }

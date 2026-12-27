@@ -651,7 +651,6 @@ final class TextSubstitutionService: ObservableObject {
             }
             SyncCenter.shared.libraryDidChange()
         } catch {
-            print("Failed to save substitutions: \(error)")
             PersistenceFailureCenter.shared.recordFailure(
                 .substitutions,
                 path: TextMouthPaths.substitutionsFile.path,

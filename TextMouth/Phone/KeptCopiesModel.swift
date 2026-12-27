@@ -18,7 +18,7 @@ final class KeptCopiesModel: ObservableObject {
         /// What follows from the answer.
         var message: String { isDeleting ? Words.noUndo : Words.replace }
         /// The button that does it.
-        var answer: String { isDeleting ? LibraryViewsSettingsWording.deleteButton : Words.putBack }
+        var answer: String { isDeleting ? CommonWording.delete : Words.putBack }
     }
 
     /// The book whose copies these are.

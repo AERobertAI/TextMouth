@@ -1,11 +1,13 @@
 import CryptoKit
 import Foundation
+import TextMouthBase
 
 /// The digest of a file, streamed (FR43's blobs are named by SHA-256, and
 /// every import fingerprints its file by MD5). One loop reads the file for
 /// both, so a read that fails does so as a Swift error, never as the
 /// Objective-C exception FileHandle's legacy readers raise when a disk is
 /// unplugged, a share drops, or a cloud download fails mid-read.
+/// The thrown error reaches the import's own report.
 package enum FileDigest {
     /// The sixteen lowercase ASCII hexadecimal digits, indexed by nibble value `0...15`.
     fileprivate static let hexDigits: [UInt8] = Array("0123456789abcdef".utf8)
@@ -25,9 +27,7 @@ package enum FileDigest {
         readingChunksWith readChunk: (FileHandle) throws -> Data?
     ) throws -> String {
         // A folder is refused with its own error before it is opened.
-        if (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
-            throw ContentFingerprintError.notARegularFile
-        }
+        if FolderContents.isFolder(url) { throw ContentFingerprintError.notARegularFile }
         let handle = try FileHandle(forReadingFrom: url)
         // A file only read from loses nothing if closing it fails, and the
         // legacy `closeFile()` would raise an exception there too.
