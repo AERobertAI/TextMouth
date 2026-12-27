@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// The local days that listening time is kept by (TODO C06).
 ///
@@ -42,9 +43,9 @@ struct ListeningDays: Sendable {
     func key(for date: Date) -> String {
         let day = calendar.dateComponents([.year, .month, .day], from: date)
         return [
-            Self.zeroPadded(day.year ?? 0, toWidth: 4),
-            Self.zeroPadded(day.month ?? 0, toWidth: 2),
-            Self.zeroPadded(day.day ?? 0, toWidth: 2),
+            (day.year ?? 0).zeroPadded(toDigits: 4),
+            (day.month ?? 0).zeroPadded(toDigits: 2),
+            (day.day ?? 0).zeroPadded(toDigits: 2),
         ].joined(separator: "-")
     }
 
@@ -107,13 +108,5 @@ struct ListeningDays: Sendable {
             day = dayBefore(day)
         }
         return (keys, calendar.startOfDay(for: earliestDay))
-    }
-
-    /// `value` in ASCII digits with leading zeros up to `width` digits.
-    /// `String(_:)` of an integer never uses a locale, so neither the
-    /// user's language nor their numbering system can change the digits.
-    private static func zeroPadded(_ value: Int, toWidth width: Int) -> String {
-        let digits = String(value)
-        return String(repeating: "0", count: max(0, width - digits.count)) + digits
     }
 }

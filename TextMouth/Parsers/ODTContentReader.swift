@@ -300,7 +300,7 @@ package final class ODTContentReader: ODTXMLReader {
         case "svg:title", "svg:desc":
             // The description belongs to the shape that holds it.
             if let finished = describing, finished.name == name, !anchored.isEmpty {
-                let words = finished.text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+                let words = finished.text.whitespaceCollapsed
                 if name == "svg:title" { anchored[anchored.count - 1].title = words } else { anchored[anchored.count - 1].description = words }
             }
             describing = nil

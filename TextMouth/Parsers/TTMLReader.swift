@@ -456,7 +456,7 @@ private struct TTMLClock {
     /// `text` as a number, when it is ASCII digits with at most one "." among
     /// them: no sign, no exponent.
     private static func number(_ text: Substring) -> Double? {
-        guard text.utf8.allSatisfy({ TimedTextMarkup.Byte.isDigit($0) || $0 == TimedTextMarkup.Byte.period }) else { return nil }
+        guard text.utf8.allSatisfy({ Ascii.isDigit($0) || $0 == TimedTextMarkup.Byte.period }) else { return nil }
         return Double(text)
     }
 }

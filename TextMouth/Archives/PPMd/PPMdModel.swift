@@ -27,6 +27,8 @@ extension RARBitReader: PPMdByteSource {}
 /// and 4, and 7z (FMT60), use the same model and differ only here, as
 /// 7-Zip's own `IPpmd7_RangeDec` says (C/Ppmd7.h; Igor Pavlov, public domain).
 package protocol PPMdRangeDecoder {
+    /// An unprimed decoder for a model whose first block has not arrived.
+    init()
     /// Where the code lies within `scale` equal parts of the range.
     mutating func currentCount(scale: UInt32) throws -> UInt32
     /// Narrows the range to the parts `low..<high` of the scale last asked
@@ -113,8 +115,8 @@ private struct RARPPMdEscapeEstimate {
 
     /// The estimate every context of one size class starts with.
     init(initial: UInt16) {
-        sum = initial << (PPMdModel.periodBits - 4)
-        shift = UInt8(PPMdModel.periodBits - 4)
+        sum = initial << (PPMd.periodBits - 4)
+        shift = UInt8(PPMd.periodBits - 4)
         count = 4
     }
 
@@ -129,7 +131,7 @@ private struct RARPPMdEscapeEstimate {
     /// Counts one symbol found without escaping, and doubles the sum's
     /// precision every few.
     mutating func update() {
-        guard shift < PPMdModel.periodBits else { return }
+        guard shift < PPMd.periodBits else { return }
         count &-= 1
         if count == 0 {
             sum = sum &+ sum
@@ -141,13 +143,8 @@ private struct RARPPMdEscapeEstimate {
 
 // MARK: - The model
 
-/// The PPMd variant H model: it predicts each byte from the bytes before it
-/// and decodes it with the range decoder (rardecode's `model`).
-///
-/// A context is a run of preceding bytes; its states are the bytes seen
-/// after it, with frequencies. Decoding tries the longest context and falls
-/// back ("escapes") to shorter ones, then teaches every context it passed.
-package struct PPMdModel {
+/// Constants and lookup tables shared by both range decoders.
+package enum PPMd {
     /// The largest model memory a stream may declare, in megabytes. One
     /// byte declares it, so 256 is also the most the format can say.
     package static let memoryLimitMegabytes = 256
@@ -158,16 +155,16 @@ package struct PPMdModel {
     fileprivate static let maxFrequency = 124
     fileprivate static let intBits = 7
     fileprivate static let periodBits = 7
-    private static let binaryScale = 1 << (intBits + periodBits)
+    fileprivate static let binaryScale = 1 << (intBits + periodBits)
 
     /// How fast a binary context's escape estimate starts, by its value.
-    private static let escapeExponents: [UInt8] = [25, 14, 9, 7, 5, 5, 4, 4, 4, 3, 3, 3, 2, 2, 2, 2]
+    fileprivate static let escapeExponents: [UInt8] = [25, 14, 9, 7, 5, 5, 4, 4, 4, 3, 3, 3, 2, 2, 2, 2]
     /// The starting escape probabilities of the binary contexts.
-    private static let initialBinaryEscapes: [Int] = [
+    fileprivate static let initialBinaryEscapes: [Int] = [
         0x3CDD, 0x1F3F, 0x59BF, 0x48F3, 0x64A1, 0x5ABC, 0x6632, 0x6051
     ]
     /// The escape-estimate row for a count of unmasked states, less one.
-    private static let countToEstimateRow: [Int] = {
+    fileprivate static let countToEstimateRow: [Int] = {
         var table = [Int](repeating: 0, count: 256)
         var row = 0
         var left = 0
@@ -184,14 +181,20 @@ package struct PPMdModel {
     }()
     /// The binary-estimate column offset for the suffix's state count, less
     /// one.
-    private static let countToBinaryColumn: [Int] = (0..<256).map { $0 < 2 ? 2 * $0 : ($0 < 11 ? 4 : 6) }
-    private static let estimateRows = 25
-    private static let estimateColumns = 16
-    private static let binaryRows = 128
-    private static let binaryColumns = 64
+    fileprivate static let countToBinaryColumn: [Int] = (0..<256).map { $0 < 2 ? 2 * $0 : ($0 < 11 ? 4 : 6) }
+    fileprivate static let estimateRows = 25, estimateColumns = 16
+    fileprivate static let binaryRows = 128, binaryColumns = 64
+}
 
-    /// The range decoder of the block being read.
-    private var coder: any PPMdRangeDecoder = RARRangeDecoder()
+/// The PPMd variant H model: it predicts each byte from the bytes before it
+/// and decodes it with the range decoder (rardecode's `model`).
+///
+/// A context is a run of preceding bytes; its states are the bytes seen
+/// after it, with frequencies. Decoding tries the longest context and falls
+/// back ("escapes") to shorter ones, then teaches every context it passed.
+package struct PPMdModel<Coder: PPMdRangeDecoder> {
+    /// Store the concrete coder so each symbol can be decoded without a protocol lookup.
+    private var coder = Coder()
     /// The memory; nil until a block sizes it or the first byte is asked for.
     private var allocator: PPMdAllocator?
     /// The bytes of memory the model holds now; 0 before any.
@@ -218,16 +221,16 @@ package struct PPMdModel {
     /// Which symbols the contexts already tried have ruled out.
     private var symbolMask = [UInt8](repeating: 0, count: 256)
     /// Escape probabilities of the binary contexts, 128 rows of 64.
-    private var binaryEstimates = [UInt16](repeating: 0, count: binaryRows * binaryColumns)
+    private var binaryEstimates = [UInt16](repeating: 0, count: PPMd.binaryRows * PPMd.binaryColumns)
     /// Escape estimates of the masked contexts, 25 rows of 16.
     private var escapeEstimates = [RARPPMdEscapeEstimate](
-        repeating: RARPPMdEscapeEstimate(initial: 0), count: estimateRows * estimateColumns
+        repeating: RARPPMdEscapeEstimate(initial: 0), count: PPMd.estimateRows * PPMd.estimateColumns
     )
     /// Scratch: the unmasked states of the context being decoded.
     private var unmasked = [Int](repeating: 0, count: 256)
 
     /// A model that accepts streams declaring up to `memoryLimit` megabytes.
-    package init(memoryLimitMegabytes memoryLimit: Int = PPMdModel.memoryLimitMegabytes) {
+    package init(memoryLimitMegabytes memoryLimit: Int = PPMd.memoryLimitMegabytes) {
         self.memoryLimit = memoryLimit
     }
 
@@ -239,7 +242,7 @@ package struct PPMdModel {
     /// anything is allocated.
     package mutating func start<Source: PPMdByteSource>(
         from source: inout Source, reset: Bool, maxOrder order: Int, megabytes declared: Int
-    ) throws {
+    ) throws where Coder == RARRangeDecoder {
         coder = try RARRangeDecoder(from: &source)
         guard reset else { return }
         guard declared >= 1, declared <= memoryLimit else {
@@ -251,7 +254,7 @@ package struct PPMdModel {
     /// Starts a 7z PPMd stream (FMT60), whose model is this one read
     /// through `coder`, 7z's own range decoder, already primed: sizes the
     /// memory in bytes, as 7z declares it. The caller bounds `memoryBytes`.
-    package mutating func start(coder: any PPMdRangeDecoder, maxOrder order: Int, memoryBytes: Int) throws {
+    package mutating func start(coder: Coder, maxOrder order: Int, memoryBytes: Int) throws {
         self.coder = coder
         try prepare(maxOrder: order, memoryBytes: memoryBytes)
     }
@@ -297,18 +300,18 @@ package struct PPMdModel {
             memory.setState(first + symbol, RARPPMdState(symbol: UInt8(symbol), frequency: 1, successor: 0))
         }
 
-        for row in 0..<Self.binaryRows {
-            for (column, escape) in Self.initialBinaryEscapes.enumerated() {
-                let value = UInt16(Self.binaryScale - escape / (row + 2))
-                for index in stride(from: column, to: Self.binaryColumns, by: Self.initialBinaryEscapes.count) {
-                    binaryEstimates[row * Self.binaryColumns + index] = value
+        for row in 0..<PPMd.binaryRows {
+            for (column, escape) in PPMd.initialBinaryEscapes.enumerated() {
+                let value = UInt16(PPMd.binaryScale - escape / (row + 2))
+                for index in stride(from: column, to: PPMd.binaryColumns, by: PPMd.initialBinaryEscapes.count) {
+                    binaryEstimates[row * PPMd.binaryColumns + index] = value
                 }
             }
         }
-        for row in 0..<Self.estimateRows {
+        for row in 0..<PPMd.estimateRows {
             let estimate = RARPPMdEscapeEstimate(initial: UInt16(5 * row + 10))
-            for column in 0..<Self.estimateColumns {
-                escapeEstimates[row * Self.estimateColumns + column] = estimate
+            for column in 0..<PPMd.estimateColumns {
+                escapeEstimates[row * PPMd.estimateColumns + column] = estimate
             }
         }
     }
@@ -318,7 +321,7 @@ package struct PPMdModel {
     /// Decodes the next byte (rardecode's `model.ReadByte`). Throws when
     /// the stream ends or cannot be a PPMd stream.
     package mutating func decodeByte<Source: PPMdByteSource>(from source: inout Source) throws -> UInt8 {
-        if allocator == nil { try allocate(bytes: Self.defaultMegabytes << 20) }
+        if allocator == nil { try allocate(bytes: PPMd.defaultMegabytes << 20) }
         // The allocator leaves the model while a byte is decoded, so its
         // heap is never copied; it comes back whatever happens.
         guard var memory = allocator else { throw RARError.damaged(.ppmModel) }
@@ -364,26 +367,26 @@ package struct PPMdModel {
         let state = context + 1
         let symbol = memory.symbol(state)
         let frequency = Int(memory.frequency(state))
-        guard frequency >= 1, frequency <= Self.binaryRows else { throw RARError.damaged(.ppmModel) }
+        guard frequency >= 1, frequency <= PPMd.binaryRows else { throw RARError.damaged(.ppmModel) }
 
         let suffixCount = memory.stateCount(memory.suffix(context))
-        var column = previousSuccess + Self.countToBinaryColumn[suffixCount - 1] + ((runLength >> 26) & 0x20)
+        var column = previousSuccess + PPMd.countToBinaryColumn[suffixCount - 1] + ((runLength >> 26) & 0x20)
         if previousSymbol >= 64 { column += 8 }
         if symbol >= 64 { column += 16 }
-        let index = (frequency - 1) * Self.binaryColumns + column
+        let index = (frequency - 1) * PPMd.binaryColumns + column
         let estimate = Int(binaryEstimates[index])
-        let mean = (estimate + (1 << (Self.periodBits - 2))) >> Self.periodBits
+        let mean = (estimate + (1 << (PPMd.periodBits - 2))) >> PPMd.periodBits
 
-        if try coder.decodeZeroBit(zeroCount: UInt32(estimate), scale: UInt32(Self.binaryScale), from: &source) {
+        if try coder.decodeZeroBit(zeroCount: UInt32(estimate), scale: UInt32(PPMd.binaryScale), from: &source) {
             if frequency < 128 { memory.setFrequency(state, UInt8(frequency + 1)) }
-            binaryEstimates[index] = UInt16(truncatingIfNeeded: estimate + (1 << Self.intBits) - mean)
+            binaryEstimates[index] = UInt16(truncatingIfNeeded: estimate + (1 << PPMd.intBits) - mean)
             previousSuccess = 1
             runLength += 1
             return state
         }
         let lowered = max(estimate - mean, 0)
         binaryEstimates[index] = UInt16(lowered)
-        initialEscape = Self.escapeExponents[min(lowered >> 10, Self.escapeExponents.count - 1)]
+        initialEscape = PPMd.escapeExponents[min(lowered >> 10, PPMd.escapeExponents.count - 1)]
         symbolMask[Int(symbol)] = escapeCount
         previousSuccess = 0
         return nil
@@ -444,7 +447,7 @@ package struct PPMdModel {
         if unmaskedCount < memory.stateCount(memory.suffix(context)) - stateCount { column += 1 }
         if Int(memory.summedFrequency(context)) < 11 * stateCount { column += 2 }
         if masked > unmaskedCount { column += 4 }
-        return Self.countToEstimateRow[unmaskedCount - 1] * Self.estimateColumns + column
+        return PPMd.countToEstimateRow[unmaskedCount - 1] * PPMd.estimateColumns + column
     }
 
     /// Decodes in a shorter context after an escape, among the states the
@@ -514,7 +517,7 @@ package struct PPMdModel {
     /// the limit, drops the states that reach zero, and returns where that
     /// state now is (rardecode's `rescale`).
     private mutating func rescale(_ context: Int, _ state: Int, _ memory: inout PPMdAllocator) throws -> Int {
-        guard Int(memory.frequency(state)) > Self.maxFrequency else { return state }
+        guard Int(memory.frequency(state)) > PPMd.maxFrequency else { return state }
         memory.setFrequency(state, memory.frequency(state) &+ 4)
         var (first, stateCount) = memory.states(context)
         var escapeFrequency = memory.summedFrequency(context) &+ 4
@@ -636,7 +639,7 @@ package struct PPMdModel {
         // The same symbol's state in the suffix context grows too.
         var suffixState: Int?
         let suffix = memory.suffix(minContext)
-        if Int(memory.frequency(state)) < Self.maxFrequency / 4, suffix > 0 {
+        if Int(memory.frequency(state)) < PPMd.maxFrequency / 4, suffix > 0 {
             let (first, stateCount) = memory.states(suffix)
             var found = first
             if stateCount > 1 {
@@ -647,7 +650,7 @@ package struct PPMdModel {
                     memory.swapStates(found - 1, found)
                     found -= 1
                 }
-                if Int(memory.frequency(found)) < Self.maxFrequency - 9 {
+                if Int(memory.frequency(found)) < PPMd.maxFrequency - 9 {
                     memory.setFrequency(found, memory.frequency(found) + 2)
                     memory.addToSummedFrequency(suffix, 2)
                 }
@@ -703,7 +706,7 @@ package struct PPMdModel {
             } else {
                 // The context's one state leaves it for a block of two.
                 var frequency = Int(memory.frequency(first))
-                frequency = frequency < Self.maxFrequency / 4 - 1 ? frequency * 2 : Self.maxFrequency - 4
+                frequency = frequency < PPMd.maxFrequency / 4 - 1 ? frequency * 2 : PPMd.maxFrequency - 4
                 memory.setFrequency(first, UInt8(frequency))
                 summed = UInt16(frequency + Int(initialEscape) + (minCount > 3 ? 1 : 0))
             }

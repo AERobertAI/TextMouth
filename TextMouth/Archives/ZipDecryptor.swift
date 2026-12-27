@@ -240,8 +240,8 @@ package enum ZipDecryptor {
         let start = Int(clamping: record.localHeaderOffset)
         guard record.compressedSize <= UInt64(archive.count), start >= 0, start <= archive.count - 30 else { throw Failure.damaged }
         let header = [UInt8](archive[(archive.startIndex + start)..<(archive.startIndex + start + 30)])
-        guard header.u32(0) == 0x0403_4B50 else { throw Failure.damaged }
-        let dataStart = start + 30 + Int(header.u16(26)) + Int(header.u16(28))
+        guard header.littleEndianWord32(at: 0) == 0x0403_4B50 else { throw Failure.damaged }
+        let dataStart = start + 30 + Int(header.littleEndianWord16(at: 26)) + Int(header.littleEndianWord16(at: 28))
         let end = dataStart + Int(record.compressedSize)
         guard end <= archive.count else { throw Failure.damaged }
         return archive.subdata(in: (archive.startIndex + dataStart)..<(archive.startIndex + end))
@@ -332,13 +332,13 @@ package enum ZipDecryptor {
     /// in counter mode with a little-endian counter starting at 1.
     private static func openAES(_ record: ZipDirectoryRecord, stored: Data, password: [UInt8]) throws -> PlainEntry? {
         guard let field = ZipCentralDirectory.extraField(0x9901, in: record.extra), field.count >= 7 else { throw Failure.damaged }
-        let vendorVersion = field.u16(0)
+        let vendorVersion = field.littleEndianWord16(at: 0)
         guard vendorVersion == 1 || vendorVersion == 2 else { throw Failure.unsupported }
         let strength = Int(field[4])
         guard (1...3).contains(strength) else { throw Failure.unsupported }
         let saltLength = [8, 12, 16][strength - 1]
         let keyLength = [16, 24, 32][strength - 1]
-        let realMethod = field.u16(5)
+        let realMethod = field.littleEndianWord16(at: 5)
         guard stored.count >= saltLength + 2 + 10 else { throw Failure.damaged }
 
         let bytes = [UInt8](stored)

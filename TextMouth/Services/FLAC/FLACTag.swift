@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 import TextMouthParsers
 
 /// The tags TextMouth writes in a FLAC file (FMT39): a Vorbis comment block,
@@ -34,7 +35,7 @@ struct FLACTag: Equatable, Sendable {
         add("ARTIST", artist ?? "") // l10n: no (the name of a tag)
         for tag in AudiobookTags.customTags(for: details) { add(tag.name, tag.value) }
         for (index, chapter) in chapters.prefix(Self.maximumChapters).enumerated() {
-            let name = "CHAPTER\(Self.padded(index + 1, to: 3))"
+            let name = "CHAPTER\((index + 1).zeroPadded(toDigits: 3))"
             add(name, Self.time(chapter.start))
             add("\(name)NAME", chapter.title)
         }
@@ -61,13 +62,7 @@ struct FLACTag: Equatable, Sendable {
     static func time(_ seconds: TimeInterval) -> String {
         let milliseconds = Int((max(0, seconds) * 1_000).rounded())
         let whole = milliseconds / 1_000
-        let parts = [whole / 3_600, whole / 60 % 60, whole % 60].map { padded($0, to: 2) }
-        return "\(parts.joined(separator: ":")).\(padded(milliseconds % 1_000, to: 3))"
-    }
-
-    /// `number` with zeros before it, up to `digits` digits.
-    private static func padded(_ number: Int, to digits: Int) -> String {
-        let text = String(number)
-        return String(repeating: "0", count: max(0, digits - text.count)) + text
+        let parts = [whole / 3_600, whole / 60 % 60, whole % 60].map { $0.zeroPadded(toDigits: 2) }
+        return "\(parts.joined(separator: ":")).\((milliseconds % 1_000).zeroPadded(toDigits: 3))"
     }
 }

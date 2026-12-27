@@ -67,8 +67,8 @@ package enum AIFFMarkerReader {
         defer { try? handle.close() }
         guard let fileEnd = try? handle.seekToEnd(),
               let header = handle.exactBytes(at: 0, count: formHeaderLength),
-              header.starts(with: Array("FORM".utf8)),
-              [Array("AIFF".utf8), Array("AIFC".utf8)].contains(Array(header[8..<12])) else { return nil }
+              header.holds("FORM"),
+              header.holds("AIFF", at: 8) || header.holds("AIFC", at: 8) else { return nil }
 
         var sampleRate: Double?
         // The MARK chunk's first bytes (`maxMarkChunkLength` at most) and

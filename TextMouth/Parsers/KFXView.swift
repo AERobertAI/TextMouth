@@ -1,39 +1,20 @@
 import Foundation
 
-/// A window onto a KFX container's bytes, every read of which is checked
-/// against the window. A KFX file is untrusted input: each offset, length,
-/// and count in it is read through here, so a field that points outside the
-/// data throws `MOBIError.damaged` (the one wording of a damaged Kindle book)
-/// instead of trapping on an index.
-///
-/// KFX integers are little-endian (KFX-FORMAT-NOTES-2026-11-05.md, part 4).
-/// The window shares the file's storage (arrays copy on write), so a part
-/// of the file is a range, never a copy.
-package struct KFXView {
-    /// The whole file, shared by every window onto it.
-    package let bytes: [UInt8]
-    /// The part of `bytes` this window shows.
+/// The Kindle readers share a file's storage across records and fragments.
+/// Every offset is relative to the current window, even inside a larger file.
+package struct ByteWindow<Storage: RandomAccessCollection & ContiguousBytes & Sendable>: Sendable
+where Storage.Element == UInt8, Storage.Index == Int {
+    /// A child keeps its parent's byte order and checked range of file indices.
+    private enum Order { case big, little }
+    package let bytes: Storage
     package let range: Range<Int>
-
-    /// A window onto all of `bytes`.
-    package init(_ bytes: [UInt8]) {
-        self.bytes = bytes
-        self.range = 0..<bytes.count
-    }
-
-    /// A window onto `range` of `bytes`, which the caller has checked.
-    private init(bytes: [UInt8], range: Range<Int>) {
-        self.bytes = bytes
-        self.range = range
-    }
+    private let order: Order
 
     /// How many bytes the window shows.
     package var count: Int { range.count }
 
-    /// Throws unless the `length` bytes from `offset` lie inside the window.
-    /// - Parameter what: Names the field read, for the error's detail.
+    /// Reject a field outside this window before adding any untrusted sizes.
     package func require(_ offset: Int, _ length: Int, _ what: String) throws {
-        // Written without adding, so no value from the file can overflow.
         guard offset >= 0, length >= 0, offset <= count, length <= count - offset else {
             throw MOBIError.damaged("\(what) lies outside the book's data")
         }
@@ -45,47 +26,64 @@ package struct KFXView {
         return Int(bytes[range.lowerBound + offset])
     }
 
-    /// The little-endian 16-bit number at `offset`.
+    /// The 16-bit number at `offset` in the book's byte order.
     package func uint16(_ offset: Int, _ what: String) throws -> Int {
-        Int(try unsigned(offset, 2, what))
+        Int(try unsigned(offset, UInt16.self, what))
     }
 
-    /// The little-endian 32-bit number at `offset`.
+    /// The 32-bit number at `offset` in the book's byte order.
     package func uint32(_ offset: Int, _ what: String) throws -> Int {
-        Int(try unsigned(offset, 4, what))
+        Int(try unsigned(offset, UInt32.self, what))
     }
 
-    /// The little-endian 64-bit number at `offset`, as an `Int`. A value
-    /// past `Int.max` is no offset or length any file holds, so it is
-    /// damage.
+    /// Read one complete field. Its first byte can be at any alignment.
+    private func unsigned<T: FixedWidthInteger & UnsignedInteger>(_ offset: Int, _ type: T.Type, _ what: String) throws -> T {
+        try require(offset, MemoryLayout<T>.size, what)
+        let start = range.lowerBound + offset
+        let value = bytes.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: start, as: type) }
+        return order == .big ? T(bigEndian: value) : T(littleEndian: value)
+    }
+
+    /// A window onto the `length` bytes from `offset`.
+    package func window(_ offset: Int, _ length: Int, _ what: String) throws -> Self {
+        try require(offset, length, what)
+        let start = range.lowerBound + offset
+        return Self(bytes: bytes, range: start..<(start + length), order: order)
+    }
+
+    /// Match a signature only when it fits entirely inside this window.
+    package func hasPrefix(_ magic: some Collection<UInt8>, at offset: Int) -> Bool {
+        let length = magic.count
+        guard (try? require(offset, length, "")) != nil else { return false }
+        let start = range.lowerBound + offset
+        return bytes[start..<(start + length)].elementsEqual(magic)
+    }
+}
+
+/// KFX fields are little-endian (KFX-FORMAT-NOTES-2026-11-05.md, part 4).
+package typealias KFXView = ByteWindow<[UInt8]>
+
+extension ByteWindow where Storage == [UInt8] {
+    /// A window onto the whole KFX container.
+    package init(_ bytes: [UInt8]) {
+        self.init(bytes: bytes, range: bytes.indices, order: .little)
+    }
+
+    /// A 64-bit offset or length past Int.max cannot refer to a file.
     package func uint64(_ offset: Int, _ what: String) throws -> Int {
-        let value = try unsigned(offset, 8, what)
+        let value = try unsigned(offset, UInt64.self, what)
         guard value <= UInt64(Int.max) else {
             throw MOBIError.damaged("\(what) is larger than any file")
         }
         return Int(value)
     }
+}
 
-    /// The little-endian unsigned number of `width` bytes (up to 8) at `offset`.
-    private func unsigned(_ offset: Int, _ width: Int, _ what: String) throws -> UInt64 {
-        try require(offset, width, what)
-        let start = range.lowerBound + offset
-        var value: UInt64 = 0
-        for index in (0..<width).reversed() { value = value << 8 | UInt64(bytes[start + index]) }
-        return value
-    }
-
-    /// A window onto the `length` bytes from `offset`.
-    package func slice(_ offset: Int, _ length: Int, _ what: String) throws -> KFXView {
-        try require(offset, length, what)
-        let start = range.lowerBound + offset
-        return KFXView(bytes: bytes, range: start..<(start + length))
-    }
-
-    /// Whether the bytes from `offset` begin with `magic`.
-    package func hasPrefix(_ magic: [UInt8], at offset: Int) -> Bool {
-        guard (try? require(offset, magic.count, "")) != nil else { return false }
-        let start = range.lowerBound + offset
-        return bytes[start..<(start + magic.count)].elementsEqual(magic)
+extension ByteWindow where Storage == Data {
+    /// MOBI records use big-endian fields. Keep a memory-mapped file intact,
+    /// rebasing only a slice whose first index would not match a byte offset.
+    package init(_ data: Data) {
+        let whole = data.startIndex == 0 ? data : Data(data)
+        self.init(bytes: whole, range: 0..<whole.count, order: .big)
     }
 }

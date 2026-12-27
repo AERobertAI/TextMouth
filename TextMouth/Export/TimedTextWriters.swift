@@ -217,18 +217,11 @@ enum CueTiming {
     /// two, apart by colons, then `fractionSeparator` and the milliseconds in
     /// three, as in "01:02:03.004".
     static func timestamp(_ milliseconds: Int, fractionSeparator: String) -> String {
-        let hours = padded(milliseconds / 3_600_000, toDigits: 2)
-        let minutes = padded(milliseconds / 60_000 % 60, toDigits: 2)
-        let seconds = padded(milliseconds / 1_000 % 60, toDigits: 2)
-        let thousandths = padded(milliseconds % 1_000, toDigits: 3)
+        let hours = (milliseconds / 3_600_000).zeroPadded(toDigits: 2)
+        let minutes = (milliseconds / 60_000 % 60).zeroPadded(toDigits: 2)
+        let seconds = (milliseconds / 1_000 % 60).zeroPadded(toDigits: 2)
+        let thousandths = (milliseconds % 1_000).zeroPadded(toDigits: 3)
         return "\(hours):\(minutes):\(seconds)\(fractionSeparator)\(thousandths)"
-    }
-
-    /// `number`, not below 0, in `count` digits or more: zeros before it
-    /// when it has fewer.
-    private static func padded(_ number: Int, toDigits count: Int) -> String {
-        let digits = String(number)
-        return String(repeating: "0", count: max(0, count - digits.count)) + digits
     }
 }
 

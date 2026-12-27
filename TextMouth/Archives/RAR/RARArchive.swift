@@ -524,7 +524,7 @@ package final class RARPackedPieces {
     /// The archive's volumes.
     private let volumes: [any ArchiveVolume]
     /// The AES key, and the IV of the next bytes to decrypt.
-    private var cipher: (key: [UInt8], iv: [UInt8])?
+    private var cipher: ArchiveCBC?
     /// The most bytes read from a volume at a time.
     private let chunkSize: Int
     /// The index in `blocks` of the next block to start.
@@ -534,14 +534,12 @@ package final class RARPackedPieces {
     private var left: Int64 = 0
     /// The index of the volume the cursor reads.
     private var currentVolume: Int?
-    /// Encrypted bytes short of a whole AES block, kept for the next piece.
-    private var carried: [UInt8] = []
 
     /// The data of `blocks` in `volumes`, decrypted with `cipher` when given.
     package init(blocks: [RARDataBlock], volumes: [any ArchiveVolume], cipher: (key: [UInt8], iv: [UInt8])?, chunkSize: Int) {
         self.blocks = blocks
         self.volumes = volumes
-        self.cipher = cipher
+        self.cipher = cipher.map { ArchiveCBC(key: $0.key, iv: $0.iv) }
         self.chunkSize = chunkSize
     }
 
@@ -566,14 +564,6 @@ package final class RARPackedPieces {
         let piece = try reading.read(Int(min(left, Int64(chunkSize))))
         cursor = reading
         left -= Int64(piece.count)
-        guard let (key, iv) = cipher else { return piece }
-        carried += piece
-        let whole = carried.count - carried.count % RARCrypto.blockSize
-        guard whole > 0 else { return [] }
-        let plain = try RARCrypto.decryptCBC(carried.prefix(whole), key: key, iv: iv)
-        // CBC chains on the encrypted bytes: the next piece's IV.
-        cipher = (key, Array(carried[(whole - RARCrypto.blockSize)..<whole]))
-        carried.removeFirst(whole)
-        return plain
+        return try cipher?.decrypt(piece) ?? piece
     }
 }
