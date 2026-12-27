@@ -541,6 +541,45 @@ final class FeedUIOPMLTests: XCTestCase {
         XCTAssertTrue(FileImportService.isSymbolicLink(link))
     }
 
+    /// A remote subscription can arrive between the first check and a
+    /// permanent redirect's answer. Neither address may create a new group.
+    func testRedirectRechecksBothAddressesBeforeMakingAGroup() async throws {
+        let world = try FeedTestWorld(self, label: "FeedUIOPMLRedirect")
+        await world.start()
+        for original in [true, false] {
+            let alias = original ? "/first" : "/second"
+            let target = alias + ".xml"
+            let gate = WorkGate()
+            gate.arm()
+            defer { gate.release() }
+            var held = StubResponse.feed(FeedXML.rss(title: "Dispatch", items: [Self.item]))
+            held.answerGate = gate
+            world.server.serve(alias, .redirect(301, to: world.server.url(target)))
+            world.server.serve(target, held)
+            let subscription = OPMLSubscription(
+                title: "Dispatch", feedURL: world.server.url(alias), siteURL: nil, folders: ["Unneeded"]
+            )
+            let model = OPMLImportModel(
+                fileName: "redirect.opml", subscriptions: [subscription], center: world.center,
+                parentPath: world.folder.path, announce: { _ in }
+            )
+            let task = try XCTUnwrap(model.start())
+            await waitFor("the redirected feed is being fetched") { gate.wasReached }
+            let kept = Feed(
+                feedURL: world.server.url(original ? alias : target),
+                folderID: world.bookFolder.id, subscribedDate: Date()
+            )
+            world.center.store.add(FeedRecord(feed: kept))
+            gate.release()
+            await task.value
+            XCTAssertEqual(model.summary?.alreadySubscribed, ["Dispatch"])
+            XCTAssertEqual(model.summary?.subscribed, [])
+            XCTAssertEqual(world.center.store.record(of: kept.id)?.feed.folderID, kept.folderID)
+            XCTAssertFalse(world.library.library.folders.contains { $0.name == "Unneeded" })
+        }
+        XCTAssertEqual(world.center.feeds.count, 2)
+    }
+
     /// An import subscribes to each feed in turn, each into a folder of its
     /// own inside the folder picked, leaves a feed subscribed already as it
     /// was, names the failures and the plain-http feeds, and says how it

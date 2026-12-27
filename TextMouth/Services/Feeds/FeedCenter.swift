@@ -786,7 +786,11 @@ final class FeedCenter: ObservableObject {
         }
         switch read {
         case .success(var record):
-            // Another subscription to the same feed may have finished meanwhile.
+            // Sync or another window can add either address while we wait
+            // for a permanent redirect. Check both before creating a group.
+            if record.feed.feedURL != url, let existing = subscribedFeed(at: url) {
+                throw Self.alreadyInTheLibrary(existing)
+            }
             if let existing = subscribedFeed(at: record.feed.feedURL) {
                 throw Self.alreadyInTheLibrary(existing)
             }
