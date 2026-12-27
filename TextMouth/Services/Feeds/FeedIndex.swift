@@ -223,7 +223,7 @@ enum FeedIndexFiles {
         var contents: [UUID: Contents] = [:]
         for name in names.sortedStably() {
             guard let feedID = FeedPaths.feedID(ofItemsFolderNamed: name),
-                  isFolder(feedsFolder.appendingPathComponent(name, isDirectory: true)) else { continue }
+                  feedsFolder.appendingPathComponent(name, isDirectory: true).isFolder else { continue }
             contents[feedID] = read(feedID: feedID, in: root, fromPackages: fromPackages, reader: reader)
         }
         return contents
@@ -376,12 +376,6 @@ enum FeedIndexFiles {
             in: .feeds,
             standIn: "the rows of feed \(feedID.uuidString) are read from its packages" // l10n: no (debug log text, which stays English)
         )
-    }
-
-    /// Whether a folder is at `url`.
-    private static func isFolder(_ url: URL) -> Bool {
-        var isDirectory: ObjCBool = false
-        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
     }
 
     // MARK: Placing Rows

@@ -431,8 +431,7 @@ actor FormattedBookFiles {
                 ArchiveFileProvider(archive: $0, holdingToDeclaredSizes: true)
             }
         case .daisy:
-            var isFolder: ObjCBool = false
-            if FileManager.default.fileExists(atPath: source.fileURL.path, isDirectory: &isFolder), isFolder.boolValue {
+            if source.fileURL.isFolder {
                 opened = DirectoryFileProvider(baseURL: source.fileURL)
             } else if (try? UnlockedSources.refuseIfLocked(at: source.fileURL, wholeArchive: false)) != nil,
                       let archive = try? UnlockedSources.openArchive(at: source.fileURL) {

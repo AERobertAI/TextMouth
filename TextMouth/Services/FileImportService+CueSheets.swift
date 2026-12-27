@@ -23,7 +23,7 @@ extension FileImportService {
     /// Whether `source` is a cue sheet's file (`CueSheet.isCueSheet`): a
     /// folder that happens to be named like one is not.
     static func isCueSheetFile(_ source: URL) -> Bool {
-        CueSheet.isCueSheet(source) && !isFolder(source)
+        CueSheet.isCueSheet(source) && !FolderContents.isFolder(source)
     }
 
     /// Imports the audio files the cue sheet `sheet` names as one audiobook

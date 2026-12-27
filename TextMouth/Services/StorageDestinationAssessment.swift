@@ -249,7 +249,7 @@ extension StorageDestinationAssessment {
             // The copy is staged and renamed into place in the folder that
             // holds the new location, which must be there and writable.
             let parent = destination.real.deletingLastPathComponent()
-            guard Self.isFolder(parent) else {
+            guard parent.isFolder else {
                 return (.refused(.parentMissing), nil)
             }
             guard Self.isWritable(parent) else {
@@ -272,13 +272,7 @@ extension StorageDestinationAssessment {
             guard names.contains("library.json"), names.contains(TextMouthPaths.libraryFolderName) else {
                 return false
             }
-            return Self.isFolder(destination.real.appendingPathComponent(TextMouthPaths.libraryFolderName, isDirectory: true))
-        }
-
-        /// Whether a folder, or a link to one, is at `url`.
-        private static func isFolder(_ url: URL) -> Bool {
-            var isFolder: ObjCBool = false
-            return FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder) && isFolder.boolValue
+            return destination.real.appendingPathComponent(TextMouthPaths.libraryFolderName, isDirectory: true).isFolder
         }
 
         /// Whether the chosen folder is the default location.

@@ -527,16 +527,10 @@ enum TextMouthPaths {
             folder.appendPathComponent(component, isDirectory: true)
             do {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
-            } catch CocoaError.fileWriteFileExists where isExistingFolder(folder) {
+            } catch CocoaError.fileWriteFileExists where folder.isFolder {
                 // Already there.
             }
         }
-    }
-
-    /// Whether a folder, or a link to one, is at `url`.
-    private static func isExistingFolder(_ url: URL) -> Bool {
-        var isFolder: ObjCBool = false
-        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder) && isFolder.boolValue
     }
 
     /// Whether the data directory at `root` is the default location.
@@ -553,7 +547,7 @@ enum TextMouthPaths {
     /// Throws unless the data directory at `root` is an existing folder whose
     /// gate is open: the condition for creating anything inside it.
     private static func requireExistingDataDirectory(_ root: URL) throws {
-        guard !DataDirectoryGate.isClosed(root), isExistingFolder(root) else {
+        guard !DataDirectoryGate.isClosed(root), root.isFolder else {
             throw DataDirectoryUnavailableError(root: root)
         }
     }

@@ -607,7 +607,7 @@ enum BookExportService {
     private static func audioItem(
         at file: URL, of book: Book, stem: String, isHere: Bool, access: MaintenanceFileAccess
     ) -> BookExportItem? {
-        if isHere, !isFolder(file) {
+        if isHere, !file.isFolder {
             let folder = file.deletingLastPathComponent()
             let track = AudioExportSource.Track(path: file.lastPathComponent, in: folder, name: file.lastPathComponent, title: book.title)
             let audio = audioCopy(track, in: folder)
@@ -698,7 +698,7 @@ enum BookExportService {
     private static func regularFiles(in folder: URL) throws -> [String] {
         try FileManager.default.subpathsOfDirectory(atPath: folder.path)
             .filter { path in
-                !path.split(separator: "/").contains { $0.hasPrefix(".") } && !isFolder(folder.appendingPathComponent(path))
+                !path.split(separator: "/").contains { $0.hasPrefix(".") } && !folder.appendingPathComponent(path).isFolder
             }
             .sortedStably { $0.localizedStandardCompare($1) == .orderedAscending }
     }
@@ -979,7 +979,7 @@ enum BookExportService {
             return nil
         }
         guard !listed.isEmpty else { return nil }
-        if listed.count == 1, let only = listed.first, !isFolder(book.bookFileURL) {
+        if listed.count == 1, let only = listed.first, !book.bookFileURL.isFolder {
             let ext = (only as NSString).pathExtension
             let file = copy(folder.appendingPathComponent(only), as: ext.isEmpty ? name : "\(name).\(ext)")
             return standaloneItem(.originalAudio, files: [file], access: access)
@@ -1038,7 +1038,7 @@ enum BookExportService {
         // A book of one file keeps one original, which is exported alone.
         // A book of tracks is exported as a folder, even for a single kept
         // original, so the folder tells which tracks it belongs to.
-        if listed.count == 1, let only = listed.first, !isFolder(book.bookFileURL) {
+        if listed.count == 1, let only = listed.first, !book.bookFileURL.isFolder {
             return standaloneItem(.originalFile, files: [copy(folder.appendingPathComponent(only), as: only)], access: access)
         }
         let files = listed.map { copy(folder.appendingPathComponent($0), as: $0) }
@@ -1100,7 +1100,7 @@ enum BookExportService {
             .filter { path in
                 DAISYPackageInventory.isBookPath(path)
                     && !ownFiles.contains(path)
-                    && !isFolder(package.appendingPathComponent(path))
+                    && !package.appendingPathComponent(path).isFolder
             }
             .sortedStably { $0.localizedStandardCompare($1) == .orderedAscending }
             .map { copy(package.appendingPathComponent($0), as: $0) }
@@ -1985,7 +1985,7 @@ enum BookExportService {
         copyContents: CopyContents = { _, _, copy in try copy() },
         closeFile: @escaping (_ descriptor: Int32) -> Int32 = { close($0) }
     ) throws {
-        guard isFolder(source) else {
+        guard source.isFolder else {
             _ = try makeFileCopy(from: source, at: target, closeFile: closeFile, copyContents: copyContents)
             return
         }
@@ -2374,12 +2374,6 @@ enum BookExportService {
         }
         let cut = visible.fileNamePrefix(within: maximumStemLength).trimmingCharacters(in: .whitespaces)
         return cut.isEmpty ? fallback : cut
-    }
-
-    /// Whether `url` is a folder, following a symbolic link to one.
-    static func isFolder(_ url: URL) -> Bool {
-        var isDirectory: ObjCBool = false
-        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
     }
 }
 

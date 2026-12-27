@@ -1145,10 +1145,7 @@ enum FileImportService {
     /// holds a symbolic link, so nothing copied from it can depend on files
     /// outside the package.
     static func checkPackageStructure(at packageURL: URL) throws {
-        var isDirectory: ObjCBool = false
-        guard packageURL.pathExtension.lowercased() == "tmb",
-              FileManager.default.fileExists(atPath: packageURL.path, isDirectory: &isDirectory),
-              isDirectory.boolValue else {
+        guard packageURL.pathExtension.lowercased() == "tmb", packageURL.isFolder else {
             throw TMBPackageImportError.invalidPackage("the selected item is not a .tmb directory")
         }
 
@@ -1190,11 +1187,9 @@ enum FileImportService {
             throw TMBPackageImportError.invalidPackage("the referenced content file is missing")
         }
 
-        var contentIsDirectory: ObjCBool = false
-        FileManager.default.fileExists(atPath: contentURL.path, isDirectory: &contentIsDirectory)
         // A folder is a folder of tracks unless it is an RTFD, a document
         // that happens to be a folder: that is checked below like a file.
-        if contentIsDirectory.boolValue && !isRTFDFolder(contentURL) {
+        if contentURL.isFolder && !isRTFDFolder(contentURL) {
             guard info.metadata.format.isAudio else {
                 throw TMBPackageImportError.invalidPackage("only audiobook content may be a directory")
             }
@@ -1425,7 +1420,7 @@ enum FileImportService {
     /// "books.tar.gz"), and starting as a gzip, bzip2, xz, or Zstandard
     /// stream does. A file only named so is imported, or refused, as itself.
     static func isCompressedFile(_ url: URL) -> Bool {
-        guard TarArchive.singleFileName(of: url.lastPathComponent) != nil, !isFolder(url),
+        guard TarArchive.singleFileName(of: url.lastPathComponent) != nil, !FolderContents.isFolder(url),
               let handle = try? FileHandle(forReadingFrom: url) else { return false }
         defer { try? handle.close() }
         let start = (try? handle.read(upToCount: StreamCompression.signatureLength)) ?? Data()
@@ -1575,7 +1570,7 @@ enum FileImportService {
             // folder, which this import neither copies nor checks as one
             // file: it is refused before anything is read, with how to get
             // the book out of its app.
-            if let kind = IWorkKind(format), isFolder(sourceURL) {
+            if let kind = IWorkKind(format), FolderContents.isFolder(sourceURL) {
                 throw IWorkUnreadableError(kind: kind)
             }
             // A folder named like a single-file format ("Guide.epub") whose
@@ -1585,7 +1580,7 @@ enum FileImportService {
             // folder is a book in are let through.
             // (A folder named like an eBraille file is the same: a real
             // eBraille folder was imported above, packed.)
-            if isFolder(sourceURL), !format.canBeKeptAsFolder || BrailleBookReader.isEBraille(sourceURL) {
+            if FolderContents.isFolder(sourceURL), !format.canBeKeptAsFolder || BrailleBookReader.isEBraille(sourceURL) {
                 throw unsupportedSourceError(for: sourceURL)
             }
 
@@ -1953,15 +1948,7 @@ enum FileImportService {
     /// top-level link is resolved for an import.
     static func resolvingLinkedFolder(_ url: URL) -> URL {
         let resolved = AudioBookParser.resolvingALinkedFolder(url)
-        return resolved != url && isFolder(resolved) ? resolved : url
-    }
-
-    /// Whether the item at `url` is a folder (a package such as an .rtfd
-    /// included). Internal so the cue sheet import tells a sheet's file from
-    /// a folder named like one (`isCueSheetFile(_:)`). Asked of
-    /// `FolderContents`.
-    static func isFolder(_ url: URL) -> Bool {
-        FolderContents.isFolder(url)
+        return resolved != url && FolderContents.isFolder(resolved) ? resolved : url
     }
 
     /// The paths, inside `folder`, of the regular files anywhere in it, by
@@ -2154,13 +2141,11 @@ enum FileImportService {
     /// folder of a book here: it is imported as a package, not as a file.
     private static func unsupportedSourceError(for source: URL) -> Error {
         let ext = source.pathExtension.lowercased()
-        var isDirectory: ObjCBool = false
         // A package folder of a refused format (an old Pages document is
         // one) is that document, not a folder of files: it is told as the
         // single file is, with its advice (FMT02).
         if ext != "tmb", RefusedFormatAdvice.advice(forExtension: ext) == nil,
-           FileManager.default.fileExists(atPath: source.path, isDirectory: &isDirectory),
-           isDirectory.boolValue {
+           source.isFolder {
             return FolderWithoutBookError(folderName: source.lastPathComponent, files: filesHeld(by: source))
         }
         if ext == "xml" {
@@ -2208,10 +2193,7 @@ enum FileImportService {
     static func isFolderOfTracks(_ linkOrFolder: URL) -> Bool {
         let source = resolvingLinkedFolder(linkOrFolder)
         guard source.pathExtension.lowercased() != "tmb", BookFormat.detect(from: source) == nil else { return false }
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: source.path, isDirectory: &isDirectory), isDirectory.boolValue else {
-            return false
-        }
+        guard source.isFolder else { return false }
         // The folder is searched for DAISY books only once it is known to hold audio.
         guard !((try? AudioBookParser.audioFiles(in: source, scan: .importing)) ?? []).isEmpty else { return false }
         return !holdsDAISYBookBeneath(source)
@@ -2371,9 +2353,7 @@ enum FileImportService {
     /// Whether `source` is a playlist file (`M3UPlaylist.isPlaylist`): a
     /// folder that happens to be named like one is not.
     static func isPlaylistFile(_ source: URL) -> Bool {
-        var isDirectory: ObjCBool = false
-        let isFolder = FileManager.default.fileExists(atPath: source.path, isDirectory: &isDirectory) && isDirectory.boolValue
-        return M3UPlaylist.isPlaylist(source) && !isFolder
+        M3UPlaylist.isPlaylist(source) && !source.isFolder
     }
 
     /// Imports the audio files the playlist `playlist` (M3U or M3U8) lists
@@ -3109,7 +3089,7 @@ enum FileImportService {
         var found = ImportCandidates()
         var extras: [URL] = []
         for case let url as URL in entries {
-            if (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+            if FolderContents.isFolder(url) {
                 if entries.skipFinderMetadataFolder(url, isDirectory: true) { continue }
                 // An RTFD is a folder that stands for one document, and a
                 // TextMouth package a folder holding one book with its
@@ -3177,7 +3157,7 @@ enum FileImportService {
     /// its record (`importSupportedFiles`). A plain file with that name is
     /// not one.
     static func isTMBPackageFolder(_ url: URL) -> Bool {
-        url.pathExtension.lowercased() == "tmb" && isFolder(url)
+        url.pathExtension.lowercased() == "tmb" && FolderContents.isFolder(url)
     }
 
     /// `PackageFileNames.liesInTMBPackage(_:)`.
@@ -3381,7 +3361,7 @@ enum FileImportService {
                 // contents. The same applies to a BARD ZIP, which may also
                 // hold a separate book beside the volumes (B261).
                 if package != nil || DAISYParser.isPackageEntryFile(fileURL)
-                    || (isFolder(fileURL) && DAISYParser.isDAISYDirectory(url: fileURL)) {
+                    || (FolderContents.isFolder(fileURL) && DAISYParser.isDAISYDirectory(url: fileURL)) {
                     skippedUnproven = true
                 } else if fileURL.pathExtension.lowercased() == "zip", BardBraillePackage.isPackageZip(url: fileURL) {
                     skippedUnproven = true
@@ -3593,11 +3573,7 @@ enum FileImportService {
     /// link nor a folder whose name merely begins like the data
     /// directory's (Library2 beside Library) can mislead it.
     static func reasonToKeepOriginal(at url: URL, dataDirectory: URL = TextMouthPaths.root) -> String? {
-        // `fileExists(atPath:isDirectory:)` follows a symbolic link, so a link
-        // to a folder counts as a folder, which is wanted.
-        var isDirectory: ObjCBool = false
-        if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory),
-           isDirectory.boolValue {
+        if url.isFolder {
             return "is a folder, which an import never deletes" // l10n: no (debug log)
         }
         let item = url.resolvingSymlinksInPath()
@@ -5008,7 +4984,7 @@ enum FileImportService {
 
             var unknownFolders: [URL] = []
             while let url = enumerator.nextObject() as? URL {
-                guard (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { continue }
+                guard FolderContents.isFolder(url) else { continue }
                 // A book's package, not a folder of the library.
                 if isManagedPackageName(url.lastPathComponent) {
                     enumerator.skipDescendants()
@@ -5143,7 +5119,7 @@ enum FileImportService {
             while let url = enumerator.nextObject() as? URL {
                 // Only look at .tmb directories
                 guard url.pathExtension == "tmb",
-                      (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+                      FolderContents.isFolder(url)
                 else { continue }
 
                 // Don't recurse into .tmb packages

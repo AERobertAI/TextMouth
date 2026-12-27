@@ -614,6 +614,20 @@ final class FolderSafetyTests: XCTestCase {
         return (library, shelf)
     }
 
+    /// A selected path can lead to a folder through a link. An import
+    /// walking the folder's contents must skip the link itself (R42).
+    func testFolderChecksDistinguishALinkFromItsDestination() throws {
+        let (library, shelf) = try makeUntrackedShelf()
+        let link = library.appendingPathComponent("Étage")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: shelf)
+        XCTAssertTrue(link.isFolder)
+        XCTAssertFalse(FolderContents.isFolder(link))
+        XCTAssertTrue(FolderContents.isFolder(shelf))
+        try FileManager.default.removeItem(at: shelf)
+        XCTAssertFalse(link.isFolder)
+        XCTAssertFalse(shelf.isFolder)
+    }
+
     /// A folder that can't be listed is not an empty one: it stays, with the book in it (B253).
     func testTheTidyingLeavesAFolderItCannotList() throws {
         let (library, shelf) = try makeUntrackedShelf()

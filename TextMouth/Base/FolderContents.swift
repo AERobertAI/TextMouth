@@ -1,5 +1,14 @@
 import Foundation
 
+extension URL {
+    /// Whether this path leads to a folder, following symbolic links. When
+    /// walking an import, use `FolderContents.isFolder(_:)` to skip links.
+    package nonisolated var isFolder: Bool {
+        var directory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: path, isDirectory: &directory) && directory.boolValue
+    }
+}
+
 /// What the file system says of an item without reading its content: whether it
 /// is a folder, whether it is an RTFD, and which regular files a folder holds.
 /// A file's stamp (`FileStamp`) and an import's checksum
@@ -8,7 +17,7 @@ import Foundation
 /// calls on to these.
 package enum FolderContents {
     /// Whether the item at `url` is a folder (a package such as an .rtfd
-    /// included).
+    /// included), without following a symbolic link at that name.
     package static func isFolder(_ url: URL) -> Bool {
         (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
     }

@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// The files that sit beside a KFX book on disk and belong to it: the folder
 /// Kindle's apps keep next to a book (`Book.sdr` beside `Book.kfx`), and the
@@ -40,7 +41,7 @@ package enum KFXSidecar {
 
         // The .sdr folder: Book.kfx and Book.sdr.
         let folder = parent.appendingPathComponent(base + ".sdr", isDirectory: true)
-        guard isPlainDirectory(folder, manager) else { return scan }
+        guard isPlainDirectory(folder) else { return scan }
 
         var visited = 0
         // Breadth first, so the files nearest the book come first.
@@ -56,7 +57,7 @@ package enum KFXSidecar {
                 // nothing else about a link is followed out of the folder.
                 if KFXSignature.isVoucherName(name) { scan.isProtected = true; continue }
                 guard !isSymbolicLink(item) else { continue }
-                if isPlainDirectory(item, manager) {
+                if isPlainDirectory(item) {
                     if depth < maximumDepth { queue.append((item, depth + 1)) }
                     continue
                 }
@@ -85,9 +86,8 @@ package enum KFXSidecar {
         !isSymbolicLink(url) && manager.fileExists(atPath: url.path)
     }
 
-    /// Whether `url` is a folder and not a link to one.
-    private static func isPlainDirectory(_ url: URL, _ manager: FileManager) -> Bool {
-        var isDirectory: ObjCBool = false
-        return !isSymbolicLink(url) && manager.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
+    /// Check the link itself before asking about its destination.
+    private static func isPlainDirectory(_ url: URL) -> Bool {
+        !isSymbolicLink(url) && url.isFolder
     }
 }

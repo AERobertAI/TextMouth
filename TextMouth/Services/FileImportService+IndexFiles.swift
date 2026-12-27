@@ -90,7 +90,7 @@ extension FileImportService {
         switch indexFileAction(for: url, onPhone: onPhone) {
         case .importAsFile:
             // Matching corrections have already been kept beside their audio.
-            if url.pathExtension.lowercased() == OwnAudioFormat.wavPack.companionExtension, !isFolder(url) {
+            if url.pathExtension.lowercased() == OwnAudioFormat.wavPack.companionExtension, !FolderContents.isFolder(url) {
                 return try ImportRun.perform(importing: url.lastPathComponent, observer: observer) { _ in
                     throw LoneWavPackCorrection()
                 }

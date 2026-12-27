@@ -250,18 +250,12 @@ struct ConflictCopyFinder: Sendable {
                 let child = folder.appendingPathComponent(name, isDirectory: true)
                 if name.hasSuffix(".tmb") {
                     found.append(child)
-                } else if depth < Self.deepestFolder, isFolder(child) {
+                } else if depth < Self.deepestFolder, child.isFolder {
                     found += packages(in: [child], depth: depth + 1)
                 }
             }
         }
         return found
-    }
-
-    /// Whether a folder, not a file, is at `url`.
-    private func isFolder(_ url: URL) -> Bool {
-        var isFolder: ObjCBool = false
-        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder) && isFolder.boolValue
     }
 
     // MARK: What a Copy Holds

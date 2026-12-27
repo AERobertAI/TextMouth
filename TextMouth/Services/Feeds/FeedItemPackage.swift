@@ -380,8 +380,7 @@ enum FeedItemPackage {
         let fileManager = FileManager.default
         for name in try listedEntryNames(of: holder) where !name.hasPrefix(".") {
             let together = holder.appendingPathComponent(name)
-            var isFolder: ObjCBool = false
-            if let package, fileManager.fileExists(atPath: together.path, isDirectory: &isFolder), isFolder.boolValue {
+            if let package, together.isFolder {
                 for entry in try listedEntryNames(of: together) where !entry.hasPrefix(".") {
                     let destination = package.appendingPathComponent(entry)
                     guard !MaintenanceFileAccess.hasItem(at: destination) else { continue }
