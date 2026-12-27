@@ -274,7 +274,8 @@ Retirement markers: books removed with Remove from Library Only.
   `confirm` also checks that sync stayed on or stayed off.
   A group keeping any rows must keep its only available copy.
   `BookFileReading.hasContent` checks downloads, RTFD text and tracks in an audio manifest.
-  A link outside the package could break on removal, so it counts for nothing.
+  Links outside the package can break on removal.
+  A sync pointer must name an owner of this package in the active store.
   A refusal removes nothing, names the group without files or says `RemovalText.libraryChanged`, and scans again.
 - ISBNs (`DuplicateISBNCache`): one that an EPUB's row lacks is read while the sheet is open, from the book's record when that is of the same file, or else from the file, off Swift's own threads (`OffMainWork`).
   A file in the cloud is not downloaded, and counts as skipped (`skippedInCloud`).

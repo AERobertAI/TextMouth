@@ -221,8 +221,8 @@ struct MaintenanceFileAccess: Sendable {
 
     /// Whether Download Now can bring `file`, which `fileInCloud(of:reading:)`
     /// found: with sync off, nothing brings one that only the sync has.
-    func canBeDownloaded(_ file: URL, syncIsOn: Bool = SyncActivity.isOn) -> Bool {
-        syncIsOn || isInCloud(file)
+    func canBeDownloaded(_ file: URL) -> Bool {
+        SyncActivity.isOn || isInCloud(file)
     }
 
     /// The item at `url` when it is in the cloud, or else the first item in
@@ -449,14 +449,28 @@ struct BookFileReading: Equatable, Sendable {
 
     /// A title, author or ISBN can outlive every file. Count files here or available through Download Now,
     /// without downloading or hashing them. A track folder holding only a manifest or cover is empty too.
-    static func hasContent(_ book: Book, syncIsOn: Bool = SyncActivity.isOn) -> Bool {
+    static func hasContent(
+        _ book: Book, syncIsOn: Bool = SyncActivity.isOn, storeID: UUID? = nil, in library: Library? = nil
+    ) -> Bool {
         DatalessFiles.withoutDownloading {
             guard !book.filePath.isEmpty else { return false }
             let access = MaintenanceFileAccess.live
-            if let away = access.fileInCloud(of: book, reading: .content) {
-                return access.canBeDownloaded(away, syncIsOn: syncIsOn)
-            }
             let source = book.bookFileURL
+            if let away = access.fileInCloud(of: book, reading: .content) {
+                // A dataless companion alone cannot bring back a missing book.
+                if access.isInCloud(away) { return access.presence(of: source) != .absent }
+                let package = book.tmbDirectory
+                if SyncPlaceholder.awaitsWebLoad(package) { return book.webSource != nil }
+                // A stale pointer can name a different store, a previous
+                // edition, or even the book about to be deleted. Only an
+                // owner of this same package can supply its files (B342).
+                guard syncIsOn, let pointer = StoreFetch.storedPointer(in: package),
+                      storeID == nil || pointer.storeID == storeID, !pointer.manifest.isEmpty,
+                      pointer.formatVersion == SyncFormats.currentVersion, pointer.recording?.isReplaced != true,
+                      pointer.files.isEmpty || pointer.files.contains(where: { $0.role == "content" && $0.size > 0 })
+                else { return false }
+                return pointer.bookID == book.id || library?.booksInPackage(of: book.id).contains { $0.id == pointer.bookID } == true
+            }
             // A link into the package being removed has the target's size
             // now, but would break as soon as that package went. Use the
             // same containment check as Remove, including linked parents.

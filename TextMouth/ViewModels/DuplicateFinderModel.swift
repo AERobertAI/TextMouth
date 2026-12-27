@@ -538,7 +538,7 @@ final class DuplicateFinderModel: ObservableObject {
             func hasFiles(selected: Bool) -> Bool {
                 group.books.contains { found in
                     guard bookIDs.contains(found.id) == selected, let row = library.bookByID(found.id) else { return false }
-                    return BookFileReading.hasContent(row, syncIsOn: syncIsOn)
+                    return BookFileReading.hasContent(row, syncIsOn: syncIsOn, storeID: SyncCenter.shared.storeID, in: library.library)
                 }
             }
             if !hasFiles(selected: false) && hasFiles(selected: true) {

@@ -1375,6 +1375,30 @@ extension PhoneLibraryEditTests {
         try checkKeepingDownload(removingDownload: false)
     }
 
+    /// An interrupted replacement can leave a pointer to the former
+    /// book. That download would not restore the file the row now names.
+    func testDuplicateFinderCannotKeepAnotherBooksDownload() throws {
+        let (store, book, other, host, finder) = try duplicateRemovalFixture(syncing: true)
+        let pointer = StorePointer(formatVersion: SyncFormats.currentVersion, storeID: UUID(),
+                                   bookID: book.id, manifest: "old", uploaded: nil, files: [])
+        try StoreFetch.write(pointer, in: other.tmbDirectory)
+        XCTAssertNotNil(MaintenanceFileAccess.live.fileInCloud(of: other, reading: .content))
+        // A different row can supply the same files only when the rows
+        // actually own one package and its pointer belongs to this store.
+        var owner = book
+        owner.tmbDirectoryName = other.tmbDirectoryName
+        let shared = Library(books: [owner, other])
+        XCTAssertTrue(BookFileReading.hasContent(other, syncIsOn: true, storeID: pointer.storeID, in: shared))
+        XCTAssertFalse(BookFileReading.hasContent(other, syncIsOn: true, storeID: UUID(), in: shared))
+        finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
+        finder.confirm(try XCTUnwrap(finder.pendingRemoval))
+
+        XCTAssertEqual(finder.removalOutcome, .failure(DuplicateFinderWording.noFilesToKeep(in: "Venice")))
+        XCTAssertEqual(host.library.books.map(\.id), [book.id, other.id])
+        XCTAssertTrue(try store.entries().isEmpty)
+        XCTAssertEqual(try Data(contentsOf: book.bookFileURL), Data("Edited text".utf8))
+    }
+
     /// The survivor loses its pointer while the question is open, then gets it back as at a sync (B173).
     /// The first answer must keep the only available copy. The second may remove it, without fetching a file.
     private func checkKeepingDownload(removingDownload: Bool) throws {
