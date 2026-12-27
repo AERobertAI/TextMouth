@@ -216,6 +216,11 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// VoiceOver lands on the page's focus (`PhoneFormattedFocusWatcher`).
     var pageTookFocus: () -> Void = {}
 
+    /// Told when a page has come in while VoiceOver is outside the text and
+    /// not on its way there. The iPhone tells VoiceOver of it, which would
+    /// otherwise pass over the text (`PhoneFormattedFocusWatcher`, B357).
+    var pageCameIn: () -> Void = {}
+
     /// Told when the page says that it has the keyboard: its window got the
     /// DOM's `focus`. WebKit tells a page of the keyboard later than AppKit
     /// tells VoiceOver, and until then has no answer for VoiceOver's question
@@ -1677,19 +1682,22 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
 
     /// Ends a load, ready or with a problem: gives the view the focus a
     /// command asked for while the page loaded, unless the person has moved
-    /// elsewhere since (`FormattedTextFollowPolicy.pendingFocusStands`), and
-    /// tells a waiting test.
+    /// elsewhere since (`FormattedTextFollowPolicy.pendingFocusStands`), tells
+    /// of the page (`pageCameIn`), and tells a waiting test.
     private func settled() {
+        // Whether a focus takes VoiceOver into the page, now or at the end of the presses.
+        let goesIn = focusWhenReady != nil && pendingFocusStands
         if let pending = focusWhenReady {
             // A newer skip still waiting for quiet decides where to go.
             // Keep the original keyboard holder until that decision.
-            if !pendingFocusStands {
+            if !goesIn {
                 focusWentElsewhere()
             } else if landing == nil {
                 focusWhenReady = nil
                 focus(pending.target)
             }
         }
+        if !goesIn, !focusIsInView(), problem != .cannotShow { pageCameIn() }
         onSettled?(isReady)
     }
 

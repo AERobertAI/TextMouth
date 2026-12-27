@@ -181,6 +181,11 @@ final class PhoneFormattedFocusWatcher {
         text.voiceOverIsElsewhere = { UIApplication.shared.applicationState != .active }
         text.doubleTapSeconds = FormattedTextFollowPolicy.doubleTapSeconds
         text.pageTookFocus = { [weak self] in self?.pageTookFocus() }
+        // VoiceOver keeps the elements it found as the screen opened, before
+        // the page was there, and WebKit doesn't tell it of a loaded page: a
+        // swipe passed over the whole text (B357). The notice names no
+        // element, so VoiceOver stays where it is.
+        text.pageCameIn = { UIAccessibility.post(notification: .layoutChanged, argument: nil) }
         // In the background the system suspends the page's process and may
         // end it; a page whose process ended there loads once the app is
         // active again.
