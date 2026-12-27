@@ -160,6 +160,7 @@ As the panel's field goes, VoiceOver takes itself to the window's toolbar: 101 o
   Where the keyboard has gone along, as to a button, nothing is asked.
   A text can't have the keyboard, which stays in the panel's field and takes VoiceOver along as that goes.
   So `closePanel` asks at once for what VoiceOver is on (`isOutside(_:in:)`, `keyboardIsInside(_:in:)`).
+  VoiceOver stayed on the text in 4 of 4, by Escape and by Return, on the group "Playback controls" in 6 of 6, and elsewhere in 23 of 23; 0.6.15 lost the text in 3 of 3 and the group in 2 of 2 (`panel-outside`, `panel-outside-4`).
 - VoiceOver lands on a text field's cell, and there alone SwiftUI puts the field's identifier, so `voiceOverLanded(on:)` notes that one too.
 
 ## VoiceOver in a web page
