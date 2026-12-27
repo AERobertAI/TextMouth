@@ -153,26 +153,22 @@ private final class FolderPathEquivalenceStore: @unchecked Sendable {
 
     /// The override when one is installed, otherwise the cached rule, if any.
     func storedRule(forDirectoryPath directoryPath: String) -> FolderPathEquivalence? {
-        lock.lock()
-        defer { lock.unlock() }
-        return override ?? rulesByDirectory[directoryPath]
+        lock.withLock { override ?? rulesByDirectory[directoryPath] }
     }
 
     /// Remembers the detected rule for a directory.
     func cache(_ rule: FolderPathEquivalence, forDirectoryPath directoryPath: String) {
-        lock.lock()
-        defer { lock.unlock() }
-        rulesByDirectory[directoryPath] = rule
+        lock.withLock { rulesByDirectory[directoryPath] = rule }
     }
 
     /// Installs `rule` as the override (nil removes it) and returns the
     /// override it replaced, so nested scopes restore correctly.
     func replaceOverride(with rule: FolderPathEquivalence?) -> FolderPathEquivalence? {
-        lock.lock()
-        defer { lock.unlock() }
-        let previous = override
-        override = rule
-        return previous
+        lock.withLock {
+            let previous = override
+            override = rule
+            return previous
+        }
     }
 }
 
