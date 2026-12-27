@@ -491,6 +491,18 @@ final class RichDocumentMarkupTests: XCTestCase {
         }
     }
 
+    /// A linked frame whose style of text is hidden, which is no style of a
+    /// frame's, keeps the words after it.
+    func testTheWordsAfterALinkedFrameAreRead() throws {
+        let frame = """
+            <draw:a xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="https://example.org/x" text:style-name="H">\
+            <draw:frame><draw:image/><svg:desc>Knot</svg:desc></draw:frame></draw:a>
+            """
+        let hidden = "<style:style style:name=\"H\" style:family=\"text\"><style:text-properties text:display=\"none\"/></style:style>"
+        try check([("OpenDocument", makeODT(body: openParagraph("Before\(frame)") + openParagraph("After"), automaticStyles: hidden))],
+                  readAs: "Before\n\n[![Knot](<>)](https://example.org/x)\n\nAfter")
+    }
+
     /// A link that goes on past the end of a paragraph is a link in each.
     func testALinkOverTwoParagraphsIsOneInEach() throws {
         let rich = #"{\field{\*\fldinst HYPERLINK "https://example.org/two"}{\fldrslt Splice\par Whipping}} and more\par"#

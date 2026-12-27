@@ -418,7 +418,8 @@ package final class ODTContentReader: ODTXMLReader {
     /// address lasts for the label, through any spans of its own. A malformed
     /// nested link can't replace the outer one.
     private func beginSpan(_ name: String, _ attributes: [String: String]) {
-        let style = sheet.properties(family: "text", name: attributes["text:style-name"])
+        // A frame has no style of text.
+        let style = sheet.properties(family: "text", name: name == "draw:a" ? nil : attributes["text:style-name"])
         // Text whose style hides it is not read.
         if style.hidden == true {
             writer.markHiddenText()
