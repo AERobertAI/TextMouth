@@ -28,9 +28,13 @@ import TextMouthParsers
 /// metadata and its state in each of them. A save of a book's state writes
 /// a new record from the book's row, and takes all three from the record it
 /// replaces (`Book.bookInfo(replacing:contentIndex:revisionFloor:)`).
+///
+/// The metadata and the state are boxed (`Boxed`): a record is mostly handed
+/// on, inside a dozen other types, and each would copy their eighty
+/// references one by one (R08).
 struct BookInfo: Codable, KeepsUnknownKeys {
-    var metadata: BookMetadata
-    var state: BookState
+    @Boxed var metadata: BookMetadata
+    @Boxed var state: BookState
     var bookmarks: [Bookmark]
     /// Versioned chapter/heading/statistics index. Kept per package rather than
     /// in library.json so startup does not decode every heading in the library.
