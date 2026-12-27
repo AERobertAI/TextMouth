@@ -186,6 +186,7 @@ It says which filters it runs when a chain asks for another.
 A filter given no value for an option it needs is refused, with the filter and the option named and what to give, as in "The equalizer filter needs its frequency: give a number from 0.0001 to 999999."
 A width that makes no usable filter at its frequency is refused too, as in "The equalizer filter's width can't be “5000”: give a narrower width, since this one makes no usable filter at 3000 Hz.".
 With ffmpeg installed (Homebrew's, MacPorts', or one on PATH), Use ffmpeg for filters, in the Audio Editing group and on by default, runs every filter ffmpeg has; the switch's help names where TextMouth found ffmpeg, and without one, a line says that it isn't installed.
+A filter has as long as the part you filter lasts, and a minute more; if TextMouth stops ffmpeg, the message says which limit it reached.
 The converter inside TextMouth has no filters, so the switch never involves it.
 The iPhone has no such switch and runs TextMouth's own filters only, since iOS lets an app start no other program.
 The switch covers filters only: importing WMA, Matroska, and the other formats only ffmpeg reads uses the converter inside TextMouth whatever it says (see [What TextMouth reads](reads-audiobooks.md)).

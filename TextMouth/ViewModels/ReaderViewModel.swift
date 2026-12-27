@@ -2244,18 +2244,8 @@ final class ReaderViewModel: ObservableObject {
         // However the refresh ends, the views hear of a change in what they
         // show, once, with every mirror in place.
         defer { announceShownStateIfChanged() }
-        guard let content = content,
-              !content.chapters.isEmpty else {
-            if displayChapterIndex != 0 { displayChapterIndex = 0 }
-            if displayCharacterOffset != 0 { displayCharacterOffset = 0 }
-            if !displayVisibleTextWindow.isEmpty { displayVisibleTextWindow = "" }
-            visibleTextWindowState = nil
-            return
-        }
-
         let resolvedChapterIndex = chapterIndex ?? currentChapterIndex
-        guard resolvedChapterIndex >= 0,
-              resolvedChapterIndex < content.chapters.count else {
+        guard let content, content.chapters.indices.contains(resolvedChapterIndex) else {
             if displayChapterIndex != 0 { displayChapterIndex = 0 }
             if displayCharacterOffset != 0 { displayCharacterOffset = 0 }
             if !displayVisibleTextWindow.isEmpty { displayVisibleTextWindow = "" }

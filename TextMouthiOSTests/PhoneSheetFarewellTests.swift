@@ -56,7 +56,7 @@ final class PhoneSheetFarewellTests: XCTestCase {
         media.updateNowPlayingInfo(ownerID: first, title: "Guide", author: "", isPlaying: true)
         reader.nowPlayingService.focus()
         let posts = VoiceOverAnnouncer.collectingAnnouncements {
-            XCTAssertEqual(media.dispatchPlayCommand(isSuppressed: false), .success)
+            XCTAssertEqual(media.dispatchNow(.play, isSuppressed: false), .success)
         }
         XCTAssertFalse(timer.isActive)
         XCTAssertEqual(posts.map(\.message), [SleepTimerHandOverWording.fadeEndedByTheMove])

@@ -14,7 +14,7 @@ An eBraille book's `EBrailleReader.markdown(of:table:)` writes both its cache an
 - Who may write it: MarkdownCacheService, which writes a new cache only after extraction succeeds and replaces the old one atomically (writeCache), and, through Edit Text, the user's own editor (see [Edited text](edited-text.md)).
   Before it replaces the content.md of a book being edited, writeCache asks BookTextEditSessions (permitTextRebuild(of:writing:)), and afterwards tells it what it wrote (textRebuilt(_:writing:fingerprint:)).
   MarkdownCacheService.generateCacheContent runs inside BookContentAnalysisService.load: when an import reads its new book, when a reader opens a book whose cache is missing or outdated, and when a stale cache is rebuilt.
-  MarkdownCacheService.generateCacheAnalyzeAndStamp runs for startup maintenance (extractMissingContentCaches, through TextCacheUpdateQueue), for Redo Text Extraction in Storage settings, and for the legacy migration.
+  MarkdownCacheService.generateReportedCacheAnalyzeAndStamp runs for startup maintenance (extractMissingContentCaches, through TextCacheUpdateQueue), for Redo Text Extraction in Storage settings, and for the legacy migration.
   TextCacheUpdateQueue runs ordinary EPUBs on two utility workers and everything else one at a time.
   Maintenance leaves a book whose files are in the cloud as it is (see [Maintenance in a cloud library](cloud-state.md)).
   The extraction a cache is written from parses each EPUB document once: EPUBParser converts a document to Markdown from the DOM its contents scan parsed, and again only when a contents page later in the book names a new destination in it.

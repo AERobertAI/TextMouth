@@ -234,7 +234,7 @@ final class OggHeaderReaderTests: XCTestCase {
         let comments = ["ARTIST=Odile Banerjee", "Performer=Ute Halvorsen", "PERFORMER=Benedikt Vandersloot", "GENRE=Audiobook",
                         "SERIES=Harbour Notices", "SERIES-PART=2"]
         for stream in [Builder.vorbisStream(comments: comments), Builder.opusStream(comments: comments)] {
-            let tags = try XCTUnwrap(parse(stream)).tags
+            let tags = try XCTUnwrap(parse(stream)).tags.book
             XCTAssertEqual(tags.artist, "Odile Banerjee")
             XCTAssertEqual(tags.details, NamedDetails(series: "Harbour Notices", number: "2", narrators: ["Ute Halvorsen", "Benedikt Vandersloot"]))
         }
@@ -480,7 +480,7 @@ final class OggHeaderReaderTests: XCTestCase {
                                                            afterStart: [skeletonPage()])), "opus \(opus)")
             XCTAssertEqual(skeleton, plain)
             XCTAssertEqual(skeleton.codec, opus ? .opus : .vorbis)
-            XCTAssertEqual(skeleton.tags.title, "Muxed")
+            XCTAssertEqual(skeleton.tags.book.title, "Muxed")
             XCTAssertEqual(skeleton.duration, 2.0, accuracy: 0.0001)
         }
     }
@@ -516,7 +516,7 @@ final class OggHeaderReaderTests: XCTestCase {
     func testASkeletonPageBetweenCommentPagesIsPassedOver() throws {
         for opus in [false, true] {
             let stream = multiplexed(opus: opus, leading: [fishead], betweenComment: [skeletonPage()])
-            XCTAssertEqual(try XCTUnwrap(parse(stream)).tags.title, "Muxed")
+            XCTAssertEqual(try XCTUnwrap(parse(stream)).tags.book.title, "Muxed")
         }
     }
 
@@ -654,7 +654,7 @@ final class OggHeaderReaderTests: XCTestCase {
         XCTAssertEqual(offset(stream), vorbisHour)
         let header = try XCTUnwrap(parse(stream))
         XCTAssertEqual(header.duration, Double(22_050 * 1_800 + 1_234) / 22_050, accuracy: 1e-9)
-        XCTAssertEqual(header.tags.title, "Cut")
+        XCTAssertEqual(header.tags.book.title, "Cut")
     }
 
     /// A stream whose first granule equals its own samples has offset 0 and
@@ -852,7 +852,7 @@ final class OggHeaderReaderTests: XCTestCase {
         let cutInAudio = Array(stream[0..<(audioStart + 5)])
         let header = try XCTUnwrap(OggHeaderReader.parse(head: cutInAudio, tail: stream))
         XCTAssertEqual(OggHeaderReader.streamStartOffset(inHead: cutInAudio), 0)
-        XCTAssertEqual(header.tags.title, "Cut")
+        XCTAssertEqual(header.tags.book.title, "Cut")
         XCTAssertEqual(header.duration, Double(vorbisHour + 44_100) / 22_050, accuracy: 1e-9)
 
         // A setup header of 1,000 bytes on pages of 510, cut inside its second page.
@@ -863,7 +863,7 @@ final class OggHeaderReaderTests: XCTestCase {
         let cutInSetup = Array(long[0..<(setupStart + 700)])
         let partial = try XCTUnwrap(OggHeaderReader.parse(head: cutInSetup, tail: long))
         XCTAssertEqual(OggHeaderReader.streamStartOffset(inHead: cutInSetup), 0)
-        XCTAssertEqual(partial.tags.title, "Cut")
+        XCTAssertEqual(partial.tags.book.title, "Cut")
     }
 
     /// Randomly made headers, packets, and granules, in pages with valid
@@ -992,12 +992,13 @@ final class OggHeaderTagTests: XCTestCase {
 
     func testAllFiveFields() throws {
         let tags = try tags(["TITLE=A Title", "ARTIST=An Artist", "ALBUM=An Album", "GENRE=Drama", "DATE=2020-05-01"])
-        XCTAssertEqual(tags, OggHeaderReader.Tags(title: "A Title", artist: "An Artist", album: "An Album",
-                                                  genre: "Drama", date: "2020-05-01"))
+        let book = OwnAudioTags(title: "A Title", artist: "An Artist", album: "An Album",
+                                genre: "Drama", date: "2020-05-01")
+        XCTAssertEqual(tags, OggHeaderReader.Tags(book: book))
     }
 
     func testNamesMatchInAnyCase() throws {
-        let tags = try tags(["title=Low", "ArTiSt=Mixed", "Album=Cap", "genre=lower", "Date=2001"])
+        let tags = try tags(["title=Low", "ArTiSt=Mixed", "Album=Cap", "genre=lower", "Date=2001"]).book
         XCTAssertEqual(tags.title, "Low")
         XCTAssertEqual(tags.artist, "Mixed")
         XCTAssertEqual(tags.album, "Cap")
@@ -1006,28 +1007,28 @@ final class OggHeaderTagTests: XCTestCase {
     }
 
     func testPerformerIsTheArtistWhenThereIsNoArtist() throws {
-        XCTAssertEqual(try tags(["PERFORMER=Reader"]).artist, "Reader")
-        XCTAssertEqual(try tags(["PERFORMER=Reader", "ARTIST=Author"]).artist, "Author")
-        XCTAssertEqual(try tags(["ARTIST=", "PERFORMER=Reader"]).artist, "Reader")
+        XCTAssertEqual(try tags(["PERFORMER=Reader"]).book.artist, "Reader")
+        XCTAssertEqual(try tags(["PERFORMER=Reader", "ARTIST=Author"]).book.artist, "Author")
+        XCTAssertEqual(try tags(["ARTIST=", "PERFORMER=Reader"]).book.artist, "Reader")
     }
 
     func testACommentWithNoEqualsSignIsSkipped() throws {
-        let tags = try tags(["JUST SOME TEXT", "TITLE=Kept"])
+        let tags = try tags(["JUST SOME TEXT", "TITLE=Kept"]).book
         XCTAssertEqual(tags.title, "Kept")
     }
 
     func testAnEmptyValueIsEmpty() throws {
-        let tags = try tags(["TITLE=", "ARTIST=Someone"])
+        let tags = try tags(["TITLE=", "ARTIST=Someone"]).book
         XCTAssertEqual(tags.title, "")
         XCTAssertEqual(tags.artist, "Someone")
     }
 
     func testTheFirstOfADuplicatedNameWins() throws {
-        XCTAssertEqual(try tags(["TITLE=First", "title=Second"]).title, "First")
+        XCTAssertEqual(try tags(["TITLE=First", "title=Second"]).book.title, "First")
     }
 
     func testValuesAreTrimmedAndKeepTheirUnicode() throws {
-        let tags = try tags(["TITLE=  Café 日本 \n", "ALBUM=a=b"])
+        let tags = try tags(["TITLE=  Café 日本 \n", "ALBUM=a=b"]).book
         XCTAssertEqual(tags.title, "Café 日本")
         XCTAssertEqual(tags.album, "a=b")      // only the first "=" splits
     }
@@ -1048,8 +1049,8 @@ final class OggHeaderTagTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(Builder.pages(carrying: packet, perPage: 255 * 2).count, pageCount)
             let stream = Builder.opusStream(commentPacket: packet, perPage: 255 * 2)
             let header = try XCTUnwrap(OggHeaderReader.parse(head: stream, tail: stream))
-            XCTAssertEqual(header.tags.title, title)
-            XCTAssertEqual(header.tags.artist, "Late")
+            XCTAssertEqual(header.tags.book.title, title)
+            XCTAssertEqual(header.tags.book.artist, "Late")
         }
     }
 
@@ -1063,7 +1064,7 @@ final class OggHeaderTagTests: XCTestCase {
         XCTAssertEqual(packet.count, 765)
         let stream = Builder.vorbisStream(commentPacket: packet, perPage: 255)
         let header = try XCTUnwrap(OggHeaderReader.parse(head: stream, tail: stream))
-        XCTAssertEqual(header.tags.title, title)
+        XCTAssertEqual(header.tags.book.title, title)
     }
 
     /// A page of another stream between the pages of the comment packet is passed over.
@@ -1077,7 +1078,7 @@ final class OggHeaderTagTests: XCTestCase {
             + comment[0] + other + comment.dropFirst().flatMap { $0 }
             + Builder.audioPages(serial: 1, firstSequence: 9, granule: 96_312).flatMap { $0 })
         let header = try XCTUnwrap(OggHeaderReader.parse(head: stream, tail: stream))
-        XCTAssertEqual(header.tags.title, "Muxed")
+        XCTAssertEqual(header.tags.book.title, "Muxed")
     }
 
     /// A page that should continue the comment packet but is not flagged as
@@ -1124,8 +1125,8 @@ final class OggHeaderTagTests: XCTestCase {
             + Builder.le(0xFFFF_FFFF, 4) + Array("ARTIST=Lost".utf8)
         let stream = Builder.opusStream(commentPacket: packet)
         let header = try XCTUnwrap(OggHeaderReader.parse(head: stream, tail: stream))
-        XCTAssertEqual(header.tags.title, "Kept")
-        XCTAssertEqual(header.tags.artist, "")
+        XCTAssertEqual(header.tags.book.title, "Kept")
+        XCTAssertEqual(header.tags.book.artist, "")
     }
 
     func testAVendorLengthOfFFFFFFFFGivesEmptyTags() throws {
@@ -1141,8 +1142,8 @@ final class OggHeaderTagTests: XCTestCase {
                                            declaredCount: 0xFFFF_FFFF)
         let stream = Builder.opusStream(commentPacket: packet)
         let header = try XCTUnwrap(OggHeaderReader.parse(head: stream, tail: stream))
-        XCTAssertEqual(header.tags.title, "One")
-        XCTAssertEqual(header.tags.album, "Two")
+        XCTAssertEqual(header.tags.book.title, "One")
+        XCTAssertEqual(header.tags.book.album, "Two")
     }
 
     /// Only the first 1,000 comments are read.
@@ -1150,7 +1151,7 @@ final class OggHeaderTagTests: XCTestCase {
         var comments = (0..<1_200).map { "X\($0)=v" }
         comments[999] = "ALBUM=Last Read"
         comments[1_000] = "TITLE=Too Late"
-        let tags = try tags(comments)
+        let tags = try tags(comments).book
         XCTAssertEqual(tags.album, "Last Read")
         XCTAssertEqual(tags.title, "")
     }
@@ -1322,8 +1323,8 @@ extension OggHeaderReaderTests {
         XCTAssertEqual(header.sampleRate, 22_050)
         XCTAssertEqual(header.bitsPerSample, 16)
         XCTAssertEqual(header.duration, 4.0, accuracy: 0.0001)
-        XCTAssertEqual(header.tags.title, "Three Tones")
-        XCTAssertEqual(header.tags.artist, "A Test Rig")
+        XCTAssertEqual(header.tags.book.title, "Three Tones")
+        XCTAssertEqual(header.tags.book.artist, "A Test Rig")
     }
 
     func testVorbisAndOpusStreamsHaveNoBitsPerSample() throws {
@@ -1388,7 +1389,7 @@ extension OggHeaderReaderTests {
         // The comment block is the last header packet; the stream does not count them.
         let id = Builder.flacID(headerCount: 0)
         let stream = Builder.flacStream(id: id, comments: ["TITLE=Counted by the last flag"])
-        XCTAssertEqual(try XCTUnwrap(parse(stream)).tags.title, "Counted by the last flag")
+        XCTAssertEqual(try XCTUnwrap(parse(stream)).tags.book.title, "Counted by the last flag")
     }
 
     func testBlocksBeforeAndAfterTheCommentsArePassedOver() throws {
@@ -1398,7 +1399,7 @@ extension OggHeaderReaderTests {
                        Builder.flacBlock(type: 1, last: true, body: [UInt8](repeating: 0, count: 40))]
         for count: UInt16 in [3, 0] {
             let stream = Builder.flacStream(id: Builder.flacID(headerCount: count), headers: headers)
-            XCTAssertEqual(try XCTUnwrap(parse(stream)).tags.artist, "Between Blocks", "count \(count)")
+            XCTAssertEqual(try XCTUnwrap(parse(stream)).tags.book.artist, "Between Blocks", "count \(count)")
         }
     }
 

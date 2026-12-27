@@ -1855,6 +1855,20 @@ final class BookTextEditTests: XCTestCase {
 
 // MARK: - Test Doubles
 
+extension PackageFileEditor {
+    /// End only sessions whose watchers this test installed.
+    func endAll() {
+        for bookID in files.watchedBookIDs {
+            end(bookID)
+        }
+    }
+
+    /// Deliver activation to the sandboxed editor alone.
+    func appBecameActive() {
+        files.appBecameActive()
+    }
+}
+
 /// What the test's editor was asked to do, and how it answers: the
 /// explanation, the app chooser, and the opener.
 @MainActor

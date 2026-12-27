@@ -28,12 +28,6 @@ import TextMouthParsers
 /// the first (`BraillePrintBlock.isContinuation`), as the braille page shows
 /// the change between them.
 package enum BrailleExportBlocks {
-    /// The blocks of `document` in reading order, their print without its
-    /// emphasis: the blocks of `printBlocks(of:)`.
-    package static func blocks(of document: ExportDocument) -> [BrailleBlock] {
-        printBlocks(of: document).map(\.block)
-    }
-
     /// The blocks of `document` in reading order, each with the emphasis of
     /// its print: its title heading first, when it has one, then each block
     /// of `document.blocks`.

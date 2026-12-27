@@ -1541,7 +1541,7 @@ final class PhoneSessionTests: XCTestCase {
         XCTAssertTrue(timer.isFadingOut)
 
         let recorder = recordingAnnouncements {
-            XCTAssertEqual(media.dispatchPlayCommand(isSuppressed: false), .success)
+            XCTAssertEqual(media.dispatchNow(.play, isSuppressed: false), .success)
             XCTAssertTrue(eventually(within: 30) { pair.first.hasClosed })
         }
         XCTAssertEqual(recorder.announcements.map(\.message), [SleepTimerHandOverWording.fadeEndedByTheMove])
