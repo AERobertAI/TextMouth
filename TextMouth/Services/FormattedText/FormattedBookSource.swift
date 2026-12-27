@@ -40,9 +40,9 @@ struct FormattedBookSource: Equatable, Sendable {
     var fileURL: URL
     /// The book, which names its map in the Caches folder.
     var bookID: UUID
-    /// The text encoding the book's record keeps for an HTML book, by name;
-    /// nil leaves the page's own declaration to say.
-    var charset: String?
+    /// How an HTML book's bytes are read aloud, so that its page shows the
+    /// same letters.
+    var encoding: TextFileDecoder.EncodingPolicy
 
     /// The source of `book`'s own documents, or nil for a book that has
     /// none to show: an audiobook, a book with a password, a book without a
@@ -55,7 +55,7 @@ struct FormattedBookSource: Equatable, Sendable {
         self.kind = kind
         fileURL = book.bookFileURL
         bookID = book.id
-        charset = book.format == .html ? book.textEncoding : nil
+        encoding = book.textEncodingRecord.policy
     }
 
     /// What holds the documents of a book of `format`; nil for a format
@@ -71,11 +71,11 @@ struct FormattedBookSource: Equatable, Sendable {
     }
 
     /// A source of the file or folder at `fileURL`.
-    init(kind: Kind, fileURL: URL, bookID: UUID = UUID(), charset: String? = nil) {
+    init(kind: Kind, fileURL: URL, bookID: UUID = UUID(), encoding: TextFileDecoder.EncodingPolicy = .fallback) {
         self.kind = kind
         self.fileURL = fileURL
         self.bookID = bookID
-        self.charset = charset
+        self.encoding = encoding
     }
 
     // MARK: The Path Rule
@@ -161,16 +161,23 @@ struct FormattedBookSource: Equatable, Sendable {
     /// or when it begins as XML does, so a self-closing tag and MathML read
     /// as the book wrote them; a document that is not well formed then
     /// fails to line up and is shown as TextMouth writes it.
-    static func contentType(forPath path: String, data: Data, kind: Kind, charset: String?) -> String {
+    static func contentType(forPath path: String, data: Data, kind: Kind) -> String {
         let fileExtension = (path as NSString).pathExtension.lowercased()
         switch fileExtension {
-        case "xhtml", "xht": return xhtmlType // l10n: no (file extensions)
-        case "html", "htm": // l10n: no (file extensions)
-            if kind == .epub || beginsAsXML(data) { return xhtmlType }
-            return charset.map { "text/html; charset=\($0)" } ?? "text/html" // l10n: no (a MIME type)
-        default:
-            return otherTypes[fileExtension] ?? "application/octet-stream" // l10n: no (a MIME type)
+        case "xhtml", "xht": return documentType(of: data, isXHTML: true) // l10n: no (file extensions)
+        case "html", "htm": return documentType(of: data, isXHTML: kind == .epub) // l10n: no (file extensions)
+        default: return otherTypes[fileExtension] ?? "application/octet-stream" // l10n: no (a MIME type)
         }
+    }
+
+    /// The content type of the document `data`, XHTML too when it begins as
+    /// XML does. Bytes that are valid UTF-8 are read aloud as UTF-8, whatever
+    /// they declare, so the type says it: WebKit goes by the document's
+    /// declaration otherwise, and takes one without any for Windows-1252, and
+    /// would show other letters than are spoken (B352).
+    static func documentType(of data: Data, isXHTML: Bool) -> String {
+        let type = isXHTML || beginsAsXML(data) ? xhtmlType : "text/html" // l10n: no (a MIME type)
+        return String(data: data, encoding: .utf8) == nil ? type : type + "; charset=utf-8" // l10n: no (a MIME type)
     }
 
     /// The content type of an XHTML document.
@@ -413,9 +420,10 @@ actor FormattedBookFiles {
             guard path == source.fileURL.lastPathComponent else { throw Refusal.noSuchFile }
             let limit = min(Int64(maximumBytes), DocumentByteLimit.current)
             do {
-                return try DocumentByteLimit.$current.withValue(limit) {
-                    resource(path, try DocumentByteLimit.contents(of: source.fileURL))
-                }
+                let data = try DocumentByteLimit.$current.withValue(limit) { try DocumentByteLimit.contents(of: source.fileURL) }
+                // The page has the letters the book is read aloud in.
+                let read = try TextFileDecoder.decode(data, fileName: path, format: .html, policy: source.encoding)
+                return resource(path, read.encoding == .utf8 ? data : Data(read.text.utf8))
             } catch is DocumentTooLargeError {
                 throw Refusal.tooLarge
             }
@@ -441,9 +449,7 @@ actor FormattedBookFiles {
     private func resource(_ path: String, _ data: Data) -> Resource {
         Resource(
             data: data,
-            contentType: FormattedBookSource.contentType(
-                forPath: path, data: data, kind: source.kind, charset: source.charset
-            )
+            contentType: FormattedBookSource.contentType(forPath: path, data: data, kind: source.kind)
         )
     }
 
@@ -499,8 +505,8 @@ actor FormattedBookFiles {
         return webAddresses
     }
 
-    /// A web archive's main page, read at first use: its bytes as Safari
-    /// saved them, with the type and encoding the archive names. Its
+    /// A web archive's main page, read at first use: with the type the
+    /// archive names, and the letters it is read aloud in. Its
     /// pictures and style sheets are kept with it, up to
     /// `maximumWebFileBytes`, each under the type the archive names;
     /// nothing else of the archive (its scripts, its frames) is read, and
@@ -516,15 +522,12 @@ actor FormattedBookFiles {
            let main = root["WebMainResource"] as? [String: Any], // l10n: no (a property list's key)
            let bytes = main["WebResourceData"] as? Data, // l10n: no (a property list's key)
            bytes.count <= Self.maximumDocumentBytes,
-           let type = Self.webPageType(main["WebResourceMIMEType"] as? String) { // l10n: no (a property list's key)
-            let charset = (main["WebResourceTextEncodingName"] as? String) // l10n: no (a property list's key)
-                .flatMap { $0.isEmpty ? nil : $0 }
-            let isXML = type == FormattedBookSource.xhtmlType || FormattedBookSource.beginsAsXML(bytes)
+           let type = Self.webPageType(main["WebResourceMIMEType"] as? String), // l10n: no (a property list's key)
+           let text = try? WebArchiveReader.text(of: main, bytes: bytes, isHTML: true, fileName: Self.webPageName) {
+            let read = Data(text.utf8)
             page = Resource(
-                data: bytes,
-                contentType: isXML
-                    ? FormattedBookSource.xhtmlType
-                    : charset.map { "text/html; charset=\($0)" } ?? "text/html" // l10n: no (a MIME type)
+                data: read,
+                contentType: FormattedBookSource.documentType(of: read, isXHTML: type == FormattedBookSource.xhtmlType)
             )
             webAddresses.base = main["WebResourceURL"] as? String ?? "" // l10n: no (a property list's key)
             var kept = 0
