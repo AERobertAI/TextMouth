@@ -319,6 +319,7 @@ So the reading position, bookmarks and skipped headings travel with the files th
 When `NarratedPlaces` moves a position or bookmark into the recording, it keeps its original numbers and words inside `audioPlace` (B272).
 They stay there even if the narrator left out the passage and the time is approximate.
 If another device's text wins, `SyncApplier` answers with that text place, whose words a reader can find again.
+Even when letter 101 became time 10.1 seconds, the other device takes the words with the unchanged number.
 Saving at rest keeps the original place, and listening on or going to a new place lets it go.
 A place first saved in the recording has no words to look for in a text and keeps its number.
 TextMouth 0.6.12 and earlier apply every place at once.

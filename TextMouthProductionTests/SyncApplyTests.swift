@@ -322,6 +322,59 @@ final class SyncApplyTests: XCTestCase {
 
     // MARK: A text and its recording (B250)
 
+    /// A time of 10.1 seconds and letter 101 have the same stored number.
+    /// If the other device already restored the words, take them with the
+    /// winning text even though its bookmark's name and date also match.
+    func testAReplyWithWordsAtTheSameNumberReplacesTheTime() throws {
+        var book = Fixtures.book()
+        let anchor = TextAnchor(before: "café", after: "matin", fraction: 0.5)
+        let word = Bookmark(number: 1, chapterIndex: 0, characterOffset: 101, label: "ticket", anchor: anchor)
+        var time = word
+        time.anchor = nil
+        time.audioPlace = .init(file: .init(book: "recording"), at: time.place, text: .init(at: word.place, anchor: anchor))
+        book.bookmarks = [time]
+        let key = SyncKey.bookmark(book: book.id, id: word.id)
+        // The conversion itself must have gone out even if the chapter,
+        // time and date stayed the same. Both forms are real projections.
+        var original = book
+        original.bookmarks = [word]
+        var audio = book
+        audio.format = .audio
+        let before = SyncProjection.of(Fixtures.library(books: [original]), contents: [:])
+        let after = SyncProjection.of(Fixtures.library(books: [audio]), contents: [:])
+        XCTAssertNotNil(SyncMerge.changes(from: before, to: after, atLaunch: false)[key])
+        XCTAssertNil(SyncMerge.changes(from: after, to: after, atLaunch: false)[key])
+        let reply = [
+            Fixtures.entry(.book(book.id, .content), SyncValueCoding.json(Fixtures.content(of: book)), wall: 2),
+            Fixtures.entry(key, SyncValueCoding.json(SyncBookmarkValue(word)), wall: 3),
+            Fixtures.entry(try XCTUnwrap(key.audioPlaceKey), .null, wall: 3)
+        ]
+        let result = apply(reply, to: Fixtures.library(books: [book]))
+        let received = try XCTUnwrap(result.library.books.first?.bookmarks.first)
+        XCTAssertEqual(received.anchor, anchor)
+        XCTAssertNil(received.audioPlace)
+        XCTAssertTrue(result.entriesToRecord.isEmpty)
+
+        // An older text had only a number. Its reply clears the companion
+        // explicitly. A legacy device sending just that number did not.
+        var bare = word
+        bare.anchor = nil
+        time.audioPlace?.text = .init(at: word.place, anchor: nil)
+        book.bookmarks = [time]
+        let legacy = [Fixtures.entry(key, SyncValueCoding.json(SyncBookmarkValue(bare)), wall: 3)]
+        let library = Fixtures.library(books: [book])
+        XCTAssertEqual(apply(legacy, to: library).library.books.first?.bookmarks, [time])
+        let clear = Fixtures.entry(try XCTUnwrap(key.audioPlaceKey), .null, wall: 3)
+        XCTAssertNil(apply(legacy + [clear], to: library).library.books.first?.bookmarks.first?.audioPlace)
+
+        // The reader has already found that word further into a revised
+        // text. A second delivery of this reply must leave it there.
+        var relocated = word
+        relocated.characterOffset = 164
+        book.bookmarks = [relocated]
+        XCTAssertEqual(apply(reply, to: Fixtures.library(books: [book])).library.books.first?.bookmarks, [relocated])
+    }
+
     /// A bookmark made while listening has never named a word in a text.
     /// Its recording mark alone is no reason to move or answer it (B272).
     func testNewAudioBookmarkHasNoFormerTextPlace() throws {

@@ -467,11 +467,12 @@ struct SyncProjection: Equatable, Sendable {
     /// A cut after a bookmark or a replacement can leave the time and
     /// date unchanged. Send the new file once so the other device won't
     /// later edit that time as if it still belonged to the old recording.
-    func changedRecording(of key: SyncKey, to value: JSONValue) -> Bool {
-        guard key.isSavedPlace, let mark = value["audioPlace"], let file = mark["file"],
-              let previous = values[key]?["audioPlace"] ?? key.audioPlaceKey.flatMap({ values[$0] }),
-              previous["at"] == mark["at"], let before = previous["file"] else { return false }
-        return before != file
+    fileprivate func changedRecording(of key: SyncKey, to value: JSONValue) -> Bool {
+        guard key.isSavedPlace, let mark = value["audioPlace"], let file = mark["file"] else { return false }
+        let previous = values[key]?["audioPlace"] ?? key.audioPlaceKey.flatMap { values[$0] }
+        // Only a conversion has a text place to send with a first mark.
+        guard let before = previous?["file"] else { return mark["text"] != nil }
+        return previous?["at"] == mark["at"] && before != file
     }
 
     /// Forgets the key a removal mark is for, and, for a book or a folder, all its keys.
