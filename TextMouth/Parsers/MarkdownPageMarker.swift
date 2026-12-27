@@ -239,7 +239,7 @@ package struct MarkdownPageMarker: Equatable, Sendable {
         // because both of its scalars are separators.
         let spaces = CharacterSet.whitespacesAndNewlines
         let trimmed = label.trimmingCharacters(in: spaces)
-        let result = trimmed.collapsingWhitespace { $0.unicodeScalars.allSatisfy(spaces.contains) }
+        let result = trimmed.collapsingWhitespace { $0.unicodeScalars.allSatisfy { spaces.contains($0) } }
         let unprefixed = withoutPagePrefix(result)
         return String(unprefixed.prefix(maximumLabelLength)).trimmingCharacters(in: .whitespacesAndNewlines)
     }

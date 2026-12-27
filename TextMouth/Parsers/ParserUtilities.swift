@@ -27,13 +27,31 @@ extension AVSpeechSynthesisVoice {
 
 extension StringProtocol {
     /// Trim both ends and make each run of whitespace one ordinary space.
+    @inlinable
     package var whitespaceCollapsed: String {
-        collapsingWhitespace(where: \.isWhitespace)
+        collapsingWhitespace { $0.isWhitespace }
     }
 
-    /// Some file formats decide for a whole character which scalars count as spaces.
+    /// Some file formats count a character as space only when all its scalars are.
+    /// Inline the test so even a long page label takes one pass and no array of words.
+    @inlinable @inline(__always)
     func collapsingWhitespace(where isWhitespace: (Character) -> Bool) -> String {
-        split(whereSeparator: isWhitespace).joined(separator: " ")
+        guard let first = firstIndex(where: isWhitespace) else { return String(self) }
+        var result = String(self[..<first])
+        // A separator belongs between words, never at either end.
+        var needsSpace = !result.isEmpty
+        for character in self[index(after: first)...] {
+            if isWhitespace(character) {
+                needsSpace = !result.isEmpty
+                continue
+            }
+            if needsSpace {
+                result.append(" ")
+                needsSpace = false
+            }
+            result.append(character)
+        }
+        return result
     }
 }
 
