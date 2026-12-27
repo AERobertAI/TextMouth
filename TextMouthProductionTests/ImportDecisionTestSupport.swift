@@ -101,13 +101,13 @@ extension XCTestCase {
     /// before this block runs. One main-queue turn also delivers any error
     /// the import posted asynchronously.
     @MainActor
-    func waitForQueuedImports(in model: LibraryViewModel) {
+    func waitForQueuedImports(in model: LibraryViewModel, timeout: TimeInterval = 60) {
         let done = expectation(description: "Queued imports and their main-queue updates finished")
         done.assertForOverFulfill = false
         model.importOperationQueue.enqueue {
             DispatchQueue.main.async { done.fulfill() }
         }
-        wait(for: [done], timeout: 60)
+        wait(for: [done], timeout: timeout)
     }
 
     /// Waits until what the last answer left to tell has been said
