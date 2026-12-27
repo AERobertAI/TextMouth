@@ -13,6 +13,13 @@ enum BookContentAnalysisService {
         case reading
         case maintenance(AudioEditActivity)
 
+        /// Opening a book may use a read-only map. The statistics pass
+        /// must be able to keep it together with the book's clock.
+        var writesPages: Bool {
+            if case .maintenance = self { return true }
+            return false
+        }
+
         /// A session may have begun while the page map was being read.
         func canProceed(for id: UUID) -> Bool {
             if case .maintenance(let activity) = self, activity.isBeingEdited(id) { return false }
@@ -804,7 +811,7 @@ enum BookContentAnalysisService {
         let folder = book.bookFileURL
         return DatalessFiles.withoutDownloading {
             guard !isDataless(folder), let location = AudioManifestLocation.find(in: folder),
-                  !isDataless(location.url), canRestorePages(of: book, at: location),
+                  !isDataless(location.url), canRestorePages(of: book, at: location, writing: recovery.writesPages),
                   OriginalFileStamp(of: location.url) != nil,
                   let data = try? Data(contentsOf: location.url),
                   var sections = try? AudioManifest.decoded(from: data).segments,
@@ -845,7 +852,7 @@ enum BookContentAnalysisService {
                 // Compare every clip, including its open end. A chapter
                 // title may have been edited or transcribed since import.
                 guard reread.map(\.clips) == sections.map(\.clips) else { return saved }
-                if case .maintenance = recovery {
+                if recovery.writesPages {
                     guard recovery.canProceed(for: book.id),
                           keepAudioPages(reread, in: location, replacing: data, of: book) else { return saved }
                 }
@@ -883,15 +890,15 @@ enum BookContentAnalysisService {
     }
 
     /// Compare from the library down, since the package itself can be a
-    /// symbolic link. A writable audio subfolder alone is not enough. The
-    /// matching index and record also need a writable package of this book.
-    private static func canRestorePages(of book: Book, at location: AudioManifestLocation) -> Bool {
+    /// symbolic link. To write, the matching index and record also need
+    /// a writable package. Opening a book can use the map in memory.
+    private static func canRestorePages(of book: Book, at location: AudioManifestLocation, writing: Bool) -> Bool {
         let package = book.tmbDirectory
         let folder = package.appendingPathComponent("audio", isDirectory: true)
         return !book.tmbDirectoryName.isEmpty && location.prefix.isEmpty
             && location.url.path == folder.appendingPathComponent(AudioManifest.fileName).path
             && LibraryViewModel.isOwn(location.url, of: book)
-            && FileManager.default.isWritableFile(atPath: package.path)
+            && (!writing || FileManager.default.isWritableFile(atPath: package.path))
             && book.ownStoredRecord() != nil
     }
 
@@ -905,7 +912,7 @@ enum BookContentAnalysisService {
         let boundary = BookManifestEditSessions.shared.boundary
         return boundary.perform(.contentAnalysis) { _ in
             let current = boundary.rebasedToCurrent(book)
-            guard canRestorePages(of: current, at: location),
+            guard canRestorePages(of: current, at: location, writing: true),
                   FileManager.default.isWritableFile(atPath: location.url.path),
                   let encoded = try? JSONEncoder().encode(sections.map(\.pages)),
                   let additions = try? JSONSerialization.jsonObject(with: encoded) as? [[Any]] else { return false }

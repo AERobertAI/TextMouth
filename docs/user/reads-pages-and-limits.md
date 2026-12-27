@@ -61,7 +61,8 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
   It adds the pages only if the audio file names and the start and end times of the passages match.
   It leaves files in the cloud until you download them.
   The check at launch runs in the background and leaves a book alone while you edit or convert its audio.
-  It needs a writable book package to save the pages.
+  If the book's package is read-only, you can still use the pages when you open the book.
+  TextMouth waits until it can write to the package to save them.
 - In a DAISY text book, the page numbers the book gives are not read aloud as "[Page 12]".
 - A DAISY 3 book of several DTBook files numbers a page that holds no words by its place in the whole book: 1, 2, then 3, 4.
 - The first launch of version 0.4.7 reads every DAISY book again, once, as the DAISY page reader changed (version 1.0.1), and your place follows its words.

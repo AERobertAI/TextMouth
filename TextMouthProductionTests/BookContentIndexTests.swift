@@ -937,6 +937,8 @@ final class BookContentIndexTests: XCTestCase {
         let result = try BookContentAnalysisService.load(book: book, audioPages: pageCheck)
         XCTAssertTrue(result.usedPersistedIndex)
         XCTAssertEqual(result.index.version, "1.0.0")
+        let opened = try BookContentAnalysisService.load(book: book, audioPages: .reading)
+        XCTAssertTrue(opened.content.pages.isEmpty)
         XCTAssertEqual(try Data(contentsOf: file), before)
     }
 
@@ -955,6 +957,14 @@ final class BookContentIndexTests: XCTestCase {
         XCTAssertEqual(result.index.version, "1.0.0")
         XCTAssertEqual(try Data(contentsOf: file), before)
         XCTAssertEqual(result.index.restoredAudioSegments()?.first?.title, "Sewing")
+
+        // Reading needs no write and still offers the printed pages.
+        let opened = try BookContentAnalysisService.load(book: book, audioPages: .reading)
+        XCTAssertTrue(opened.usedPersistedIndex)
+        XCTAssertEqual(opened.content.pages.breaks.map(\.label), ["iv", "84"])
+        XCTAssertEqual(opened.index, result.index)
+        XCTAssertEqual(try Data(contentsOf: file), before)
+        XCTAssertEqual(book.storedBookInfo()?.contentIndex, result.index)
     }
 
     /// A concurrent edit between matching the navigation and writing its
