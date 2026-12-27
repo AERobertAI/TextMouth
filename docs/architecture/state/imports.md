@@ -129,6 +129,7 @@ Import progress (FR10): what the import overlay shows, and what VoiceOver hears 
   An immediate one still goes out.
   Otherwise `announcement` groups simple successes into a count and removes repeated sentences.
 - A refused package is deleted only if it is the very directory this import made (`ImportedBook.packageIsOwnCopy`, checking captured directory identity, links, and library ownership).
+  For a ZIP, the archive, its volumes and every item in the staged package must still match when the batch ends.
 
 ## Files chosen together on the iPhone
 <!-- id: phone-import-companions; keys: PhoneImportCopyPlan, Open in, Files, playlist, CUE, WavPack, scratch; src: TextMouth/Phone/PhoneImportCopy.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/Phone/PhoneImportWording.swift, TextMouth/Phone/PhoneImportRefusal+App.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+CueSheets.swift, TextMouth/Services/FileImportService+IndexFiles.swift, TextMouth/Services/ImportFailure.swift, TextMouthProductionTests/PhoneImportCopyTests.swift -->

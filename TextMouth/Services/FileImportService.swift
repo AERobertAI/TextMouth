@@ -827,9 +827,43 @@ struct ZipImportResult {
     var tookOnlyPartOfABook = false
     /// The books that came in locked, to be asked about (FU10).
     var lockedBookIDs: Set<UUID> = []
-    /// The packages as published, including their identities before the
-    /// move. Only the handoff to the library needs them, for late refusals.
-    var publications: [ImportedBook] = []
+    /// A new copy keeps the identity of every item as staged. A package
+    /// taken back into the library has no such list and must always stay.
+    typealias Publication = (directory: FileIdentity, files: [String: BookExportService.ItemIdentity]?)
+    var publications: [UUID: Publication] = [:]
+
+    /// The library may refuse a book long after its package was published.
+    /// Keep anything that changed in the meantime, including a new file.
+    func refusedPackages(excluding accepted: Set<UUID>) -> [ImportedBook] {
+        books.compactMap { book in
+            guard !accepted.contains(book.id), let made = publications[book.id],
+                  FileIdentity(itemAt: book.tmbDirectory) == made.directory else { return nil }
+            if let files = made.files, Self.items(in: book.tmbDirectory) != files { return nil }
+            return ImportedBook(book: book, packageIsOwnCopy: made.files != nil, packageIdentity: made.directory)
+        }
+    }
+
+    /// Include hidden items and empty directories, without following
+    /// links or downloading files. An incomplete listing cannot prove
+    /// that deleting the package is safe.
+    fileprivate static func items(in folder: URL) -> [String: BookExportService.ItemIdentity]? {
+        DatalessFiles.withoutDownloading {
+            var items: [String: BookExportService.ItemIdentity] = [:]
+            var pending = [""]
+            while let prefix = pending.popLast() {
+                let path = folder.appendingPathComponent(prefix, isDirectory: true).path
+                guard let names = try? FileManager.default.contentsOfDirectory(atPath: path) else { return nil }
+                for name in names {
+                    let relative = prefix + name
+                    let url = folder.appendingPathComponent(relative, isDirectory: false)
+                    guard let item = BookExportService.ItemIdentity(ofItemAt: url),
+                          items.updateValue(item, forKey: relative) == nil else { return nil }
+                    if item.kind == S_IFDIR { pending.append(relative + "/") }
+                }
+            }
+            return items
+        }
+    }
 
     /// How many files failed to import, as the batch's end counts them. A
     /// cover or a transcript that stayed in the archive didn't fail.
@@ -2600,13 +2634,12 @@ enum FileImportService {
         try writeVerifiedRecord(of: book, contentIndex: content.index, into: staging.directory, feedLink: feedLink, replacing: replaced)
 
         try run.begin(.publishing, in: staging.directory)
-        let identity = FileIdentity(of: staging.directory)
         try publish(staging)
         // The tracks left out of a book of several (review9 finding 2), then
         // the transcripts not attached, as one message.
         return ImportedBook(
             book: book, report: content.report, notice: joinedNotices(run.audioNotice, transcriptNotice), lacksSound: run.lacksSound,
-            leftOutCompanion: transcriptNotice != nil, packageIsOwnCopy: true, packageIdentity: identity
+            leftOutCompanion: transcriptNotice != nil
         )
     }
 
@@ -3225,7 +3258,8 @@ enum FileImportService {
         }
     ) -> ZipImportResult {
         let total = supportedFiles.count
-        var publications: [ImportedBook] = []
+        var books: [Book] = []
+        var publications: [UUID: ZipImportResult.Publication] = [:]
         var failures: [ZipImportFailure] = []
         var incompleteBooks: [ZipImportFailure] = []
         var notices: [ImportedBookNotice] = []
@@ -3265,7 +3299,7 @@ enum FileImportService {
         /// even when cancellation stopped the batch at a later book.
         func result(cancellation: ZipImportCancellation? = nil) -> ZipImportResult {
             ZipImportResult(
-                books: publications.map(\.book),
+                books: books,
                 failures: failures + companions.leftOut,
                 notices: notices,
                 lacksSound: lacksSound,
@@ -3360,7 +3394,16 @@ enum FileImportService {
             do {
                 // Each step the import begins on the book's package is told
                 // as it begins.
-                let observer: ImportStepObserver = { step, _ in beganStep(step) }
+                var publication: ZipImportResult.Publication?
+                let observer: ImportStepObserver = { step, directory in
+                    beganStep(step)
+                    // Record only this archive's copies, before the directory
+                    // is renamed and visible to another program.
+                    if step == .publishing, let identity = FileIdentity(of: directory),
+                       let files = ZipImportResult.items(in: directory) {
+                        publication = (identity, files)
+                    }
+                }
                 let imported: ImportedBook
                 if let package {
                     // A package that could not be identified throws here,
@@ -3371,7 +3414,11 @@ enum FileImportService {
                 }
                 seenHashes.insert(imported.book.md5Hash)
                 seenBookIDs.insert(imported.book.id)
-                publications.append(imported)
+                books.append(imported.book)
+                if !imported.packageIsOwnCopy, let identity = imported.packageIdentity {
+                    publication = (identity, nil)
+                }
+                publications[imported.book.id] = publication
                 if imported.isLocked { lockedBookIDs.insert(imported.book.id) }
                 companions.note(beside: fileURL, cameIn: true)
                 // A second folder can hold the same recording and captions.

@@ -1,5 +1,4 @@
 import Foundation
-import TextMouthBase
 import TextMouthParsers
 
 // MARK: - Importing a Protected Book (FR41)
@@ -34,11 +33,10 @@ extension FileImportService {
         try run.begin(.savingRecord, in: staging.directory)
         try writeVerifiedRecord(of: book, contentIndex: index, into: staging.directory)
         try run.begin(.publishing, in: staging.directory)
-        let identity = FileIdentity(of: staging.directory)
         try staging.publish()
         // The check ran on the staged file. Before the first Library row
         // asks for its answer, move it to the published path too (FU10).
         ProtectionDetector.didMoveFile(from: staged.bookFileURL, to: book.bookFileURL)
-        return ImportedBook(book: book, isLocked: true, packageIsOwnCopy: true, packageIdentity: identity)
+        return ImportedBook(book: book, isLocked: true)
     }
 }

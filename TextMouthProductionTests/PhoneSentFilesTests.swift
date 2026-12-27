@@ -634,6 +634,39 @@ final class PhoneSentFilesTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: archive.path))
     }
 
+    /// Another program can write into a published package while the ZIP
+    /// is still importing other books. The directory still has the same
+    /// identity, but the archive can't put those new words back.
+    func testALateZIPRefusalKeepsChangesInsideThePublishedPackage() throws {
+        keepDeletionsOutOfTheTrash()
+        let model = try makeLibraryForImports()
+        let archive = try makeTemporaryZip(prefix: "Set", entries: ["One.txt": Data("First".utf8), "Two.txt": Data("Second".utf8)])
+        defer { try? FileManager.default.removeItem(at: archive) }
+        let request = ImportRequest().importing(archive)
+        let result = try FileImportService.importZip(from: archive)
+        defer {
+            for book in result.books { try? FileManager.default.removeItem(at: book.tmbDirectory) }
+        }
+        XCTAssertEqual(result.books.count, 2)
+        let edited = try XCTUnwrap(result.books.first)
+        let added = try XCTUnwrap(result.books.last).tmbDirectory.appendingPathComponent(".notes")
+        model.library = Library(books: try result.books.map { book in
+            try FileImportService.importText(
+                String(contentsOf: book.bookFileURL, encoding: .utf8), title: "Copy", author: "", fileName: "Copy.txt", toFolder: ""
+            ).book
+        })
+        XCTAssertEqual(model.library.books.map(\.md5Hash), result.books.map(\.md5Hash))
+        let words = Data("Words written since publication".utf8)
+        try words.write(to: edited.bookFileURL)
+        try words.write(to: added)
+
+        model.completeZIPImport(result, originalURL: archive, folderPath: "", request: request)
+
+        XCTAssertEqual(model.library.books.count, 2)
+        XCTAssertEqual(try Data(contentsOf: edited.bookFileURL), words)
+        XCTAssertEqual(try Data(contentsOf: added), words)
+    }
+
     /// If the original ZIP changed while the import ran, its unlisted
     /// package could now be the only copy of the previous text.
     func testAChangedArchiveDoesNotCostTheRefusedCopy() throws {

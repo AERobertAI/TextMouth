@@ -1218,7 +1218,7 @@ extension LibraryViewModel {
         // list (B284). Keep a sent archive just as we keep a chosen one.
         let lateDuplicates = result.books.count - acceptedBooks.count
         if lateDuplicates > 0 {
-            let refused = result.publications.filter { !acceptedIDs.contains($0.book.id) }
+            let refused = result.refusedPackages(excluding: acceptedIDs)
             putBackRefusedPackages(refused, originals: [(originalURL, request.originalStamp)] + request.laterOriginals)
         }
         // A skipped book may have gone since verification. The same row
