@@ -19,8 +19,8 @@ enum NarrationChoice {
         TextMouthRuntime.current.preferences.bool(forKey: key(id))
     }
 
-    /// Apply a saved edit to open readers too, including a reader behind
-    /// the Library's Book Information sheet.
+    /// Apply a choice to open readers too, including a reader behind the
+    /// Library's Book Settings.
     static func save(prefersText: Bool, for id: UUID) {
         let preferences = TextMouthRuntime.current.preferences
         if prefersText {
@@ -32,14 +32,11 @@ enum NarrationChoice {
     }
 }
 
-/// What a Book Information sheet's read-only Transcript detail holds: the
-/// line saying where the book's transcript came from, once it has been read.
+/// What Book Settings shows of a recording's transcript: the line saying where
+/// it came from, once it has been read, and the choice of Narrator or Text.
 ///
-/// Both audiobook sheets (the library's and reader's editor, and an
-/// episode's read-only sheet) own one, so the loading is written once and
-/// can be tested without drawing either sheet. The sheet calls `load(for:)`
-/// from its `.task(id:)` as it appears: the detail is absent until the read
-/// answers, and then appears in the sheet's scrolling list without moving
+/// The sheet calls `load(for:)` as it appears: the line is absent until the
+/// read answers, and then appears in the sheet's scrolling list without moving
 /// the sheet or the focus.
 @MainActor
 final class TranscriptBookInfoModel: ObservableObject {
@@ -54,17 +51,17 @@ final class TranscriptBookInfoModel: ObservableObject {
     /// Reads the line for a book.
     private let reader: Reader?
 
-    /// The picker edits a draft. Discarding the sheet changes nothing.
-    @Published var prefersText = false
+    /// Whether the text is read rather than the narrator played.
+    @Published private(set) var prefersText = false
     @Published private(set) var offersNarration = false
-    private var openedWithText = false
     private var bookID: UUID?
 
-    /// Only a choice changed in this sheet may replace one saved elsewhere.
-    func saveNarration() {
-        guard let bookID, offersNarration, prefersText != openedWithText else { return }
+    /// Reads the text, or plays the narrator, from now on. Only a choice made
+    /// here may replace one saved elsewhere.
+    func choose(prefersText: Bool) {
+        guard let bookID, offersNarration, prefersText != self.prefersText else { return }
+        self.prefersText = prefersText
         NarrationChoice.save(prefersText: prefersText, for: bookID)
-        openedWithText = prefersText
     }
 
     /// Check the actual pairing even on first import, before the reader has
@@ -117,21 +114,20 @@ final class TranscriptBookInfoModel: ObservableObject {
         line = detail
         if offers {
             bookID = book.id
-            openedWithText = NarrationChoice.prefersText(for: book.id)
-            prefersText = openedWithText
+            prefersText = NarrationChoice.prefersText(for: book.id)
             offersNarration = true
         }
     }
 }
 
-/// The two Book Information sheets share a native picker, including its
+/// Narrator or Text in Book Settings, on both apps a native picker with its
 /// keyboard behavior and spoken selection. Reuse the translated names.
 struct NarrationPicker: View {
     @ObservedObject var model: TranscriptBookInfoModel
 
     var body: some View {
         if model.offersNarration {
-            Picker(HTMLReadingWording.bookInfoLabel, selection: $model.prefersText) {
+            Picker(HTMLReadingWording.bookInfoLabel, selection: Binding(get: { model.prefersText }, set: { model.choose(prefersText: $0) })) {
                 Text(BookDetailsWording.narratorField).tag(false)
                 Text(TranscriptionWording.narrationText).tag(true)
             }

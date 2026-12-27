@@ -127,7 +127,7 @@ final class PlaybackScopeModel: ObservableObject {
         self.place = place
         self.library = library
         self.catalog = catalog
-        voices = Self.voices(in: catalog)
+        voices = VoiceOption.offered(by: catalog)
         globals = Self.globals(in: defaults)
         // Settings can stay open beside the sheet, and may save from any queue.
         NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification, object: defaults)
@@ -135,7 +135,7 @@ final class PlaybackScopeModel: ObservableObject {
             .map { _ in Self.globals(in: defaults) }
             .removeDuplicates()
             .assign(to: &$globals)
-        catalog.didList.map { Self.voices(in: catalog) }.assign(to: &$voices)
+        catalog.didList.map { VoiceOption.offered(by: catalog) }.assign(to: &$voices)
         catalog.loadIfNeeded()
     }
 
@@ -149,12 +149,6 @@ final class PlaybackScopeModel: ObservableObject {
             globals[slider.kind, default: PlaybackChoices()][keyPath: slider.choice] = slider.rule.storedValue(in: defaults)
         }
         return globals
-    }
-
-    /// The voices of `catalog` a place can be given: on the iPhone no Personal
-    /// Voice, which the app can't speak with there.
-    private static func voices(in catalog: VoiceCatalog) -> [VoiceOption] {
-        catalog.voices.map(VoiceOption.init).filter { !ThisDevice.isPhone || !$0.isPersonalVoice }
     }
 
     // MARK: - The Switches
@@ -277,11 +271,7 @@ final class PlaybackScopeModel: ObservableObject {
         if let voiceID, !voices.contains(where: { $0.identifier == voiceID }) {
             choices.append(LabeledChoice(id: voiceID, label: PlaybackScopeWording.missingVoice))
         }
-        let language = self.language
-        for voice in voices where voice.language.hasPrefix(language) || voice.identifier == voiceID {
-            choices.append(LabeledChoice(id: voice.identifier, label: voice.choiceLabel))
-        }
-        return choices
+        return choices + voices.of(language: language, keeping: voiceID).map { LabeledChoice(id: $0.identifier, label: $0.choiceLabel) }
     }
 
     // MARK: - Books With Settings of Their Own

@@ -261,7 +261,6 @@ final class PhoneReaderModel {
             textShownAs: reader.settingsViewModel.bookContentMode.shown(forAudiobook: reader.isAudioBook),
             textShownBy: reader.formattedTextScope ?? .chapter,
             readingListPlace: reader.readingListPlace,
-            hasReadOnlyBookInfo: PhoneBookInfoKind(of: reader.book) == .readOnly,
             liesInAPlace: !reader.playbackLayers.isEmpty,
             playbackOwner: reader.playbackOwner
         )

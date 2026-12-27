@@ -63,11 +63,8 @@ struct PhoneReaderSheetContent: View {
             PhoneBookmarksSheet(reader: reader, farewell: farewell, noteJumped: noteJumped)
         case .sleepTimer:
             PhoneSleepTimerSheet(reader: reader, farewell: farewell, playBook: playBook)
-        case .voice:
-            PhoneVoiceSheet(reader: reader, farewell: farewell, pauseBookForPreview: pauseBookForPreview)
         case .bookInfo:
-            // The Library's Book Info sheet, for the reader's book.
-            PhoneReaderBookInfo(reader: reader, library: library)
+            ReaderBookSettingsSheet(viewModel: reader, pauseBook: pauseBookForPreview)
         case .export:
             // The Library's Export sheet, for the reader's book as the
             // library's row holds it now (a rename or an edit keeps it

@@ -1007,6 +1007,7 @@ final class ReaderViewModel: ObservableObject {
         // on every way it can fail, for as long as it is open: the library's
         // registry says so (`bookIsOpenCheck`).
         libraryViewModel.registerOpenBook(book.id)
+        libraryViewModel.openReaders.add(self)
 
         // Restore reading position
         if let pos = book.readingPosition {
@@ -2740,6 +2741,7 @@ final class ReaderViewModel: ObservableObject {
         removeWorkingCopy()
         libraryViewModel.bookUpdates.unwatch(book.id)
         libraryViewModel.unregisterOpenBook(book.id)
+        libraryViewModel.openReaders.remove(self)
         // A finished book the reading list is to drop, which this reader held
         // on the list, leaves it now.
         releaseFinishedBookOnReadingList()

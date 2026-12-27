@@ -223,14 +223,19 @@ struct ReadingListSettingsSheet: View {
     }
 }
 
-/// What Folder Settings and Reading List Settings are drawn in on the Mac: the
-/// heading, the settings, and Done. Return and Escape both press Done: nothing
-/// in these sheets takes typing, and every choice is already saved.
+/// What Folder Settings, Reading List Settings, and Book Settings are drawn in
+/// on the Mac: the heading, the settings, and Done. Return and Escape both
+/// press Done: nothing in these sheets takes typing, and every choice is
+/// already saved.
 struct PlaceSettingsFrame<Content: View>: View {
     /// The sheet's title.
     let title: String
     /// What the settings are of, said as a heading; nil once that is gone.
     let heading: String?
+    /// How tall the sheet is; the settings scroll in it.
+    var height: CGFloat = 420
+    /// Whether work is under way that the sheet stays open for.
+    var isBusy = false
     /// Closes the sheet.
     let onDone: () -> Void
     /// The settings.
@@ -255,11 +260,12 @@ struct PlaceSettingsFrame<Content: View>: View {
                 // equivalent below, since a button carries one shortcut.
                 Button(CommonWording.done, action: onDone)
                     .keyboardShortcut(.defaultAction)
+                    .disabled(isBusy)
             }
         }
         .padding()
-        .frame(width: 480, height: 420)
+        .frame(width: 480, height: height)
         .navigationTitle(title)
-        .background(SilentKeyEquivalent(key: .escape, action: onDone))
+        .background(SilentKeyEquivalent(key: .escape, action: { if !isBusy { onDone() } }))
     }
 }

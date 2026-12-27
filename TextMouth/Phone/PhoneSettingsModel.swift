@@ -295,7 +295,7 @@ struct PhoneSettingsAdjustment: Sendable {
             hint: Words.defaultSpeedCaption.title,
             range: SettingsPolicy.wordsPerMinute.range,
             step: 25,
-            words: { PhoneVoiceVocabulary.speedValue(wordsPerMinute: $0) }
+            words: { SettingsWording.wordsPerMinuteValue(Int($0)) }
         )
     }
 
@@ -775,9 +775,9 @@ struct PhoneSettingsVoiceOffer {
     ///     first list arrives, an empty list means nothing, so the row still
     ///     opens, and its sheet fills as the list arrives.
     init(
-        current: PhoneVoiceOption?,
-        forLanguage: [PhoneVoiceOption],
-        installed: [PhoneVoiceOption],
+        current: VoiceOption?,
+        forLanguage: [VoiceOption],
+        installed: [VoiceOption],
         hasListed: Bool
     ) {
         let usableForLanguage = forLanguage.filter { !$0.isPersonalVoice }
@@ -789,7 +789,7 @@ struct PhoneSettingsVoiceOffer {
 
         choices = offered.map { PhoneChoice(id: $0.identifier, label: $0.choiceLabel) }
         canOpen = !hasNothingToOffer
-        rowValue = hasNothingToOffer ? PhoneVoiceWording.noVoices : current?.choiceLabel ?? ""
+        rowValue = hasNothingToOffer ? BookSettingsWording.noVoices : current?.choiceLabel ?? ""
     }
 }
 

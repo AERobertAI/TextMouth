@@ -110,18 +110,8 @@ enum PhoneReaderControls {
                 // with none picked opens the sheet.
                 actions: [.resetSleepTimer, .cancelSleepTimer]
             )
-        case .voice:
-            return voice(in: state)
         case .bookInfo:
-            return PhoneControlDescription(
-                label: PhoneLibraryVocabulary.bookInfo,
-                // As the Mac's reader button says it: "Show book information"
-                // for an episode or article in its feed, whose Book Info only
-                // shows (FU62), and "Edit book metadata" for a book the
-                // listener can edit.
-                hint: FeedItemBookInfoWording.readerButtonLabel(readOnly: state.hasReadOnlyBookInfo),
-                traits: .button
-            )
+            return PhoneControlDescription(label: BookSettingsWording.name, traits: .button)
         case .export:
             // The Mac's toolbar button's words: its spoken label, its drawn
             // title, and its hint.
@@ -229,25 +219,10 @@ enum PhoneReaderControls {
             ? AudioSpeed.spokenLabel(for: state.audioSpeed)
             : PhoneReaderVocabulary.wordsPerMinute(state.wordsPerMinute)
         return PhoneControlDescription(
-            label: isAudio ? BookSettingsWording.audioSpeedLabel : PhoneVoiceVocabulary.speedLabel,
+            label: isAudio ? BookSettingsWording.audioSpeedLabel : ReaderViewWording.speedTitle,
             value: state.liesInAPlace ? PlaybackScopeWording.said(speed, for: state.playbackOwner) : speed,
             hint: isAudio ? AudioSpeed.stepHint(AudioSpeed.coarseStep) : PhoneReaderWording.textSpeedHint,
             traits: .adjustable
-        )
-    }
-
-    // MARK: - Voice
-
-    /// Voice's words, the Mac's: "Voice" with the hint "Change voice for this
-    /// book" for a text book; "Audio Settings" for an audiobook, whose label
-    /// says it all.
-    private static func voice(in state: PhoneReaderState) -> PhoneControlDescription {
-        let label = BookSettingsWording.buttonTitle(isAudioBook: state.isAudioBook)
-        let macLabel = BookSettingsWording.buttonLabel(isAudioBook: state.isAudioBook)
-        return PhoneControlDescription(
-            label: label,
-            hint: macLabel == label ? "" : macLabel,
-            traits: .button
         )
     }
 

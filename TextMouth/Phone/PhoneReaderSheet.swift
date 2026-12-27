@@ -9,7 +9,6 @@ enum PhoneReaderSheet: String, Identifiable, CaseIterable, Sendable {
     case search
     case goTo
     case sleepTimer
-    case voice
     case bookInfo
     case export
     case navigationUnit
@@ -28,7 +27,7 @@ enum PhoneReaderSheet: String, Identifiable, CaseIterable, Sendable {
     }
 
     /// Whether closing the sheet by a key would lose what was done in it:
-    /// Book Info's edits, not yet saved, or an export under way.
+    /// details typed over Book Settings, not yet saved, or an export under way.
     var holdsWork: Bool { self == .bookInfo || self == .export }
 
     /// What this sheet, in front, does at the key for `asked`.

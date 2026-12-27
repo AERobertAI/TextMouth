@@ -2,17 +2,49 @@ import SwiftUI
 import TextMouthBase
 import TextMouthParsers
 
-/// One Book Information sheet around the format's own form sections.
-/// Cancel is the only way to close without saving. Keep the error beside
-/// the buttons so a failed write never costs the user their edits.
+#if os(macOS)
+/// Edit Details… of Book Settings on the Mac (FR112): the text fields the
+/// book's kind has. Each editor keeps what it opened with, so its save changes,
+/// and marks as edited by hand, only what the listener changed in it
+/// (`Book.MetadataEdit`), whatever the library made of the book meanwhile.
+struct BookDetailsEditor: View {
+    /// The settings the editor is opened from, which save what it edits.
+    let model: BookSettingsModel
+
+    var body: some View {
+        let book = model.book
+        switch model.info {
+        case .epub(let metadata, _):
+            EPUBMetadataEditor(
+                metadata: metadata, canWriteToFile: book.format == .epub, editedByHand: book.fieldsEditedByHand
+            ) { edited, opened, writeToFile in
+                model.save(edited, openedAs: opened, writingToFile: writeToFile)
+            }
+        case .audio(let metadata, _):
+            AudioMetadataEditor(audioMetadata: metadata, editedByHand: book.fieldsEditedByHand) { edited, opened in
+                model.save(edited, openedAs: opened)
+            }
+        case .simple:
+            SimpleDetailsEditor(book: book, library: model.library)
+        }
+    }
+}
+
+/// The sheet around the format's own fields. Cancel is the only way to close
+/// without saving. Keep the error beside the buttons so a failed write never
+/// costs the user their edits. As it closes, VoiceOver goes back to the button
+/// it was opened from.
 private struct MetadataEditorChrome<Fields: View>: View {
-    @Environment(\.keptCopies) private var keptCopies
     @Environment(\.dismiss) private var dismiss
 
     /// Read the field again at Save, even before the next redraw.
     @Binding var title: String
     let openedTitle: String
     let saveLabel: String
+    /// What is held with Return to save: nothing where each field is one line
+    /// that Return leaves alone.
+    var saveModifiers: EventModifiers = .command
+    var canSave = true
     @Binding var failureMessage: String?
     let onSave: (DismissAction) -> Void
     @ViewBuilder let fields: () -> Fields
@@ -23,7 +55,7 @@ private struct MetadataEditorChrome<Fields: View>: View {
             // one way to close without saving. A Close button here did the
             // same, so VoiceOver met two controls for it.
             HStack {
-                Text(MetadataEditorWording.sheetTitle).sectionHeading()
+                Text(BookSettingsWording.editDetails).sectionHeading()
                 Spacer()
             }
             .padding()
@@ -45,13 +77,15 @@ private struct MetadataEditorChrome<Fields: View>: View {
                     .keyboardShortcut(.escape, modifiers: [])
                 Spacer()
                 Button(CommonWording.save, action: save)
-                    .keyboardShortcut(.return, modifiers: .command)
+                    .keyboardShortcut(.return, modifiers: saveModifiers)
                     .accessibilityLabel(saveLabel)
+                    .disabled(!canSave)
             }
             .padding()
         }
-        .frame(width: 450, height: 640 + keptCopies.height)
-        .navigationTitle(MetadataEditorWording.navigationTitle(bookTitle: title))
+        .frame(width: 450, height: 480)
+        .navigationTitle(SentenceWording.labelled(BookSettingsWording.editDetails, title))
+        .background { VoiceOverFocus(returnsVoiceOverOnClose: true) }
     }
 
     /// Refuse an emptied title before either editor dismisses or changes the library.
@@ -84,6 +118,62 @@ private struct MetadataEditorLabels {
     }
 }
 
+// MARK: - Any Other Book
+
+/// The title, the author, and the details of a book whose file keeps none of its
+/// own: plain text, Markdown, a web page.
+struct SimpleDetailsEditor: View {
+    let book: Book
+    let library: LibraryViewModel
+    @State private var title: String
+    @State private var author: String
+    /// The book's series, its number there, and its narrator (FR110, FR114).
+    @State private var details: NamedDetails
+    /// What the sheet opened with, as Save stores it, for as long as it is open.
+    @State private var opened: Book.MetadataValues
+    private let labels: MetadataEditorLabels
+
+    /// The editor of `book` in `library`.
+    init(book: Book, library: LibraryViewModel) {
+        self.book = book
+        self.library = library
+        let details = book.namedDetails
+        _title = State(initialValue: book.title)
+        _author = State(initialValue: book.author)
+        _details = State(initialValue: details)
+        _opened = State(initialValue: SimpleBookDetails.values(title: book.title, author: book.author, details: details))
+        labels = MetadataEditorLabels(editedByHand: book.fieldsEditedByHand)
+    }
+
+    /// What Save gives the library, or nil while the title is blank.
+    private var edit: Book.MetadataEdit? {
+        SimpleBookDetails.edit(from: opened, title: title, author: author, details: details)
+    }
+
+    var body: some View {
+        MetadataEditorChrome(
+            title: $title, openedTitle: opened[.title] ?? "", saveLabel: CommonWording.save, saveModifiers: [],
+            canSave: edit != nil, failureMessage: .constant(nil), onSave: save
+        ) {
+            TextField(MetadataEditorWording.titleField, text: $title)
+                .accessibilityLabel(labels.fieldLabel(MetadataEditorWording.bookTitleLabel, for: .title))
+            TextField(MetadataEditorWording.authorField, text: $author)
+                .accessibilityLabel(labels.fieldLabel(LibrarySheetWording.bookAuthorLabel, for: .author))
+            labels.detailsFields($details, openedWith: opened, isAudiobook: book.format.isAudio)
+        }
+    }
+
+    /// Closes first, so that the library's change doesn't take the focus, and
+    /// then saves what the user changed here, and only that, to the row as it is
+    /// by then.
+    private func save(_ dismiss: DismissAction) {
+        guard let edit else { return }
+        let library = library, bookID = book.id
+        dismiss()
+        DispatchQueue.main.async { library.updateBookMetadata(edit, of: bookID) }
+    }
+}
+
 // MARK: - Audio
 
 /// The audiobook editor keeps the original and edited values in state.
@@ -93,21 +183,17 @@ struct AudioMetadataEditor: View {
     @State private var editedAudioMetadata: AudioMetadata
     @State private var openedAudioMetadata: AudioMetadata
     @State private var failureMessage: String?
-    @StateObject private var transcript = TranscriptBookInfoModel()
-    private let transcriptBook: Book?
     private let labels: MetadataEditorLabels
     private let onSave: (AudioMetadata, AudioMetadata) -> Void
 
-    /// Seed both copies once. Only a known book can supply a transcript.
+    /// Seed both copies once.
     init(
         audioMetadata: AudioMetadata,
         editedByHand: Set<Book.MetadataField> = [],
-        book: Book? = nil,
         onSave: @escaping (_ edited: AudioMetadata, _ opened: AudioMetadata) -> Void
     ) {
         _editedAudioMetadata = State(initialValue: audioMetadata)
         _openedAudioMetadata = State(initialValue: audioMetadata)
-        transcriptBook = book
         labels = MetadataEditorLabels(editedByHand: editedByHand)
         self.onSave = onSave
     }
@@ -118,10 +204,8 @@ struct AudioMetadataEditor: View {
             saveLabel: MetadataEditorWording.saveAudioLabel, failureMessage: $failureMessage,
             onSave: saveAudioAfterClosing
         ) {
-            audioEditableSection
-            audioReadOnlySection
+            audioFields
         }
-        .task(id: transcriptBook?.id) { await transcript.load(for: transcriptBook) }
         .clearingFailure($failureMessage, whenChanged: editedAudioMetadata.title)
     }
 
@@ -130,19 +214,15 @@ struct AudioMetadataEditor: View {
     private func saveAudioAfterClosing(_ dismiss: DismissAction) {
         let audioMeta = editedAudioMetadata
         let opened = openedAudioMetadata
-        let choice = transcript
         let saveAudio = onSave
         dismiss()
-        DispatchQueue.main.async {
-            choice.saveNarration()
-            saveAudio(audioMeta, opened)
-        }
+        DispatchQueue.main.async { saveAudio(audioMeta, opened) }
     }
 
-    /// Editable fields for audio books: title, artist, the details every
+    /// The fields of an audiobook: title, artist, the details every
     /// book may have, album, genre, year, each labeled "edited by hand" when
     /// the user typed it.
-    private var audioEditableSection: some View {
+    private var audioFields: some View {
         Section {
             TextField(MetadataEditorWording.titleField, text: $editedAudioMetadata.title)
                 .accessibilityLabel(labels.fieldLabel(MetadataEditorWording.bookTitleLabel, for: .title))
@@ -162,44 +242,6 @@ struct AudioMetadataEditor: View {
 
             TextField(MetadataEditorWording.yearField, text: $editedAudioMetadata.year)
                 .accessibilityLabel(labels.fieldLabel(MetadataEditorWording.yearField, for: .audioYear))
-
-            NarrationPicker(model: transcript)
-        } header: {
-            Text(MetadataEditorWording.editableHeading)
-                .accessibilityAddTraits(.isHeader)
-        }
-    }
-
-    /// Read-only fields for audio books: duration, file format
-    private var audioReadOnlySection: some View {
-        Section {
-            if !editedAudioMetadata.duration.isEmpty {
-                LabeledContent(MetadataEditorWording.durationRow) {
-                    Text(editedAudioMetadata.duration)
-                }
-                .accessibilityLabel(MetadataEditorWording.durationSpoken(editedAudioMetadata.duration))
-            }
-
-            if !editedAudioMetadata.fileFormat.isEmpty {
-                LabeledContent(MetadataEditorWording.formatRow) {
-                    Text(editedAudioMetadata.fileFormat)
-                }
-                .accessibilityLabel(MetadataEditorWording.formatSpoken(editedAudioMetadata.fileFormat))
-            }
-
-            // Where the transcript came from; the row appears once the
-            // package has been read, and only for a book that has one.
-            if let line = transcript.line {
-                LabeledContent(TranscriptionWording.bookInfoLabel) {
-                    Text(line)
-                }
-                .accessibilityLabel(TranscriptionWording.bookInfoSpokenDetail(line))
-            }
-
-            KeptCopiesRow()
-        } header: {
-            Text(MetadataEditorWording.readOnlyHeading)
-                .accessibilityAddTraits(.isHeader)
         }
     }
 }
@@ -240,8 +282,7 @@ struct EPUBMetadataEditor: View {
             saveLabel: EPUBMetadataSaveWording.saveButtonLabel(writesToFile: writesToFile),
             failureMessage: $failureMessage, onSave: saveEPUB
         ) {
-            epubEditableSection
-            epubReadOnlySection
+            epubFields
             epubWriteBackSection
         }
         .clearingFailure($failureMessage, whenChanged: Book.MetadataField.values(in: editedEPUBMetadata))
@@ -258,10 +299,10 @@ struct EPUBMetadataEditor: View {
         }
     }
 
-    /// Editable fields for EPUBs: title, author, the details every book may
+    /// The fields of an EPUB: title, author, the details every book may
     /// have, publisher, publication date, each labeled "edited by hand" when
     /// the user typed it.
-    private var epubEditableSection: some View {
+    private var epubFields: some View {
         Section {
             TextField(MetadataEditorWording.titleField, text: $editedEPUBMetadata.title)
                 .accessibilityLabel(labels.fieldLabel(MetadataEditorWording.bookTitleLabel, for: .title))
@@ -278,50 +319,6 @@ struct EPUBMetadataEditor: View {
 
             TextField(MetadataEditorWording.publicationDateField, text: $editedEPUBMetadata.publicationDate)
                 .accessibilityLabel(labels.fieldLabel(MetadataEditorWording.publicationDateLabel, for: .publicationDate))
-        } header: {
-            Text(MetadataEditorWording.editableHeading)
-                .accessibilityAddTraits(.isHeader)
-        }
-    }
-
-    /// Read-only fields for EPUBs: ISBN, language, identifier, EPUB version
-    private var epubReadOnlySection: some View {
-        Section {
-            if !editedEPUBMetadata.isbn.isEmpty {
-                LabeledContent(MetadataEditorWording.isbnRow) {
-                    Text(editedEPUBMetadata.isbn)
-                        .textSelection(.enabled)
-                }
-                .accessibilityLabel(MetadataEditorWording.isbnSpoken(editedEPUBMetadata.isbn))
-            }
-
-            if !editedEPUBMetadata.language.isEmpty {
-                LabeledContent(MetadataEditorWording.languageRow) {
-                    Text(editedEPUBMetadata.language)
-                }
-                .accessibilityLabel(MetadataEditorWording.languageSpoken(editedEPUBMetadata.language))
-            }
-
-            if !editedEPUBMetadata.identifier.isEmpty {
-                LabeledContent(MetadataEditorWording.identifierRow) {
-                    Text(editedEPUBMetadata.identifier)
-                        .textSelection(.enabled)
-                }
-                .accessibilityLabel(MetadataEditorWording.identifierSpoken(editedEPUBMetadata.identifier))
-            }
-
-            if !editedEPUBMetadata.epubVersion.isEmpty {
-                LabeledContent(MetadataEditorWording.epubVersionRow) {
-                    Text(editedEPUBMetadata.epubVersion)
-                }
-                .accessibilityLabel(MetadataEditorWording.epubVersionSpoken(editedEPUBMetadata.epubVersion))
-            }
-
-            BookPictureCountRow()
-            KeptCopiesRow()
-        } header: {
-            Text(MetadataEditorWording.readOnlyHeading)
-                .accessibilityAddTraits(.isHeader)
         }
     }
 
@@ -347,78 +344,89 @@ struct EPUBMetadataEditor: View {
     }
 }
 
+#endif
+
+/// What Save makes of the title, author, and details typed for a book whose file
+/// keeps none of its own, in both apps' editors.
+enum SimpleBookDetails {
+    /// `title`, `author`, and `details` as Save stores them: each less the
+    /// spaces around it.
+    static func values(title: String, author: String, details: NamedDetails = NamedDetails()) -> Book.MetadataValues {
+        var values = Book.MetadataField.values(in: details)
+        values[.title] = title
+        values[.author] = author
+        return values.mapValues { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+    }
+
+    /// What Save gives the library for the `title`, `author`, and `details`
+    /// typed in a sheet that opened with `opened`
+    /// (`values(title:author:details:)`): what was typed, less the spaces
+    /// around it, beside what the sheet opened with; or nil when the title is
+    /// blank: a book keeps a title, since the library shows and sorts it by
+    /// that, so Save is unavailable until one is typed. A title whose only
+    /// change is the spaces Save trims, as one taken from a file named
+    /// "Notes .txt" has, is no change, since what the sheet opened with is
+    /// trimmed the same way.
+    static func edit(
+        from opened: Book.MetadataValues, title: String, author: String, details: NamedDetails = NamedDetails()
+    ) -> Book.MetadataEdit? {
+        let saved = values(title: title, author: author, details: details)
+        guard let savedTitle = saved[.title], !savedTitle.isEmpty else { return nil }
+        return Book.MetadataEdit(opened: opened, saved: saved)
+    }
+}
+
 // MARK: - Wording
 
-/// The words the metadata editors and the library's Book Info sheet share.
+/// The words of a book's details, in Book Settings and in its Edit Details….
 enum MetadataEditorWording {
     // MARK: The sheet
 
-    /// The sheet's heading.
-    static var sheetTitle: String {
-        // Translators: Heading of the sheet in which the user edits a book's information (title, author and so on).
-        InterfaceText.line("common.bookInformation", "Book Information")
-    }
-    /// The sheet's navigation title.
-    static func navigationTitle(bookTitle: String) -> String {
-        // Translators: Navigation title of the book information sheet. %@ is the book's title.
-        InterfaceText.line("common.infoValue", "Info: \(bookTitle)")
-    }
     /// What VoiceOver says for Save in an audiobook's sheet.
     static var saveAudioLabel: String {
-        // Translators: What VoiceOver says for the Save button of an audiobook's book information sheet.
+        // Translators: What VoiceOver says for the Save button of Edit Details for an audiobook.
         InterfaceText.line("metadataEditor.saveAudioLabel", "Save metadata changes")
     }
-    /// The heading of the group of fields the user can change.
-    static var editableHeading: String {
-        // Translators: Heading of the group of fields of the book information sheet that the user can change.
-        InterfaceText.line("metadataEditor.editableHeading", "Editable")
-    }
-    /// The heading of the group of fields the user cannot change.
-    static var readOnlyHeading: String {
-        // Translators: Heading of the group of fields of the book information sheet that the user cannot change.
-        InterfaceText.line("metadataEditor.readOnlyHeading", "Read Only")
-    }
-
     // MARK: Editable fields: what the screen shows
 
     /// The title field's name.
     static var titleField: String {
-        // Translators: Name of the book information sheet's field for the book's title.
+        // Translators: Name of Edit Details' field for the book's title.
         InterfaceText.line("common.title", "Title")
     }
     /// The audiobook artist field's name.
     static var artistField: String {
-        // Translators: Name of the book information sheet's field for an audiobook's artist.
+        // Translators: Name of Edit Details' field for an audiobook's artist.
         InterfaceText.line("metadataEditor.artistField", "Artist")
     }
     /// The audiobook album field's name.
     static var albumField: String {
-        // Translators: Name of the book information sheet's field for an audiobook's album.
+        // Translators: Name of Edit Details' field for an audiobook's album.
         InterfaceText.line("metadataEditor.albumField", "Album")
     }
     /// The audiobook genre field's name, which VoiceOver also reads.
     static var genreField: String {
-        // Translators: Name of the book information sheet's field for an audiobook's genre; VoiceOver reads it as the field's label.
+        // Translators: Name of Edit Details' field for an audiobook's genre; VoiceOver reads it as the field's label.
         InterfaceText.line("metadataEditor.genreField", "Genre")
     }
     /// The audiobook year field's name, which VoiceOver also reads.
     static var yearField: String {
-        // Translators: Name of the book information sheet's field for an audiobook's year; VoiceOver reads it as the field's label.
+        // Translators: Name of Edit Details' field for an audiobook's year; VoiceOver reads it as the field's label.
         InterfaceText.line("metadataEditor.yearField", "Year")
     }
     /// The EPUB author field's name, which VoiceOver also reads.
     static var authorField: String {
-        // Translators: Name of the book information sheet's field for a book's author; VoiceOver reads it as the field's label.
+        // Translators: Name of Edit Details' field for a book's author; VoiceOver reads it as the field's label.
         InterfaceText.line("common.author", "Author")
     }
     /// The EPUB publisher field's name, which VoiceOver also reads.
     static var publisherField: String {
-        // Translators: Name of the book information sheet's field for a book's publisher; VoiceOver reads it as the field's label.
+        // Translators: Name of Edit Details' field for a book's publisher; VoiceOver reads it as the field's label.
         InterfaceText.line("metadataEditor.publisherField", "Publisher")
     }
     /// The EPUB publication date field's name.
     static var publicationDateField: String {
-        // Translators: Name of the book information sheet's field for a book's publication date.
+        // Translators: Name of Edit Details' field for a book's publication date.
         InterfaceText.line("metadataEditor.publicationDateField", "Publication Date")
     }
 
@@ -426,24 +434,24 @@ enum MetadataEditorWording {
 
     /// What VoiceOver says for the title field.
     static var bookTitleLabel: String {
-        // Translators: What VoiceOver says for the book information sheet's field for the book's title.
+        // Translators: What VoiceOver says for Edit Details' field for the book's title.
         InterfaceText.line("metadataEditor.bookTitleLabel", "Book title")
     }
     /// What VoiceOver says for an audiobook's artist field, which holds the
     /// book's author; the narrator has a line of their own
     /// (`BookDetailsWording.narratorField`).
     static var artistLabel: String {
-        // Translators: What VoiceOver says for the book information sheet's field for an audiobook's artist, who is its author. Another field holds its narrator.
+        // Translators: What VoiceOver says for Edit Details' field for an audiobook's artist, who is its author. Another field holds its narrator.
         InterfaceText.line("metadataEditor.artistOrAuthorLabel", "Artist or author")
     }
     /// What VoiceOver says for an audiobook's album field.
     static var albumLabel: String {
-        // Translators: What VoiceOver says for the book information sheet's field for an audiobook's album.
+        // Translators: What VoiceOver says for Edit Details' field for an audiobook's album.
         InterfaceText.line("metadataEditor.albumLabel", "Album name")
     }
     /// What VoiceOver says for an EPUB's publication date field.
     static var publicationDateLabel: String {
-        // Translators: What VoiceOver says for the book information sheet's field for a book's publication date.
+        // Translators: What VoiceOver says for Edit Details' field for a book's publication date.
         InterfaceText.line("metadataEditor.publicationDateLabel", "Publication date")
     }
 
@@ -451,64 +459,33 @@ enum MetadataEditorWording {
 
     /// The audiobook's duration row.
     static var durationRow: String {
-        // Translators: Name of the book information sheet's row that shows an audiobook's length.
+        // Translators: Name of Edit Details' row that shows an audiobook's length.
         InterfaceText.line("common.duration", "Duration")
     }
     /// The audiobook's file format row.
     static var formatRow: String {
-        // Translators: Name of the book information sheet's row that shows an audiobook's file format.
+        // Translators: Name of Edit Details' row that shows an audiobook's file format.
         InterfaceText.line("common.format", "Format")
     }
     /// The ISBN row.
     static var isbnRow: String {
-        // Translators: Name of the book information sheet's row that shows a book's ISBN, its international book number.
+        // Translators: Name of Edit Details' row that shows a book's ISBN, its international book number.
         InterfaceText.line("metadataEditor.isbnRow", "ISBN")
     }
     /// The language row.
     static var languageRow: String {
-        // Translators: Name of the book information sheet's row that shows the language a book is written in.
+        // Translators: Name of Edit Details' row that shows the language a book is written in.
         InterfaceText.line("common.language", "Language")
     }
     /// The identifier row.
     static var identifierRow: String {
-        // Translators: Name of the book information sheet's row that shows a book's identifier, a code that names it.
+        // Translators: Name of Edit Details' row that shows a book's identifier, a code that names it.
         InterfaceText.line("metadataEditor.identifierRow", "Identifier")
     }
     /// The EPUB version row.
     static var epubVersionRow: String {
-        // Translators: Name of the book information sheet's row that shows which version of the EPUB format the file uses.
+        // Translators: Name of Edit Details' row that shows which version of the EPUB format the file uses.
         InterfaceText.line("metadataEditor.epubVersionRow", "EPUB Version")
-    }
-
-    /// What VoiceOver says for the duration row.
-    static func durationSpoken(_ duration: String) -> String {
-        // Translators: What VoiceOver says for the book information sheet's duration row. %@ is the length, such as 9:41:07.
-        InterfaceText.line("metadataEditor.durationSpoken", "Duration: \(duration)")
-    }
-    /// What VoiceOver says for the file format row.
-    static func formatSpoken(_ format: String) -> String {
-        // Translators: What VoiceOver says for the book information sheet's file format row. %@ is the format, such as MP3.
-        InterfaceText.line("metadataEditor.formatSpoken", "File format: \(format)")
-    }
-    /// What VoiceOver says for the ISBN row.
-    static func isbnSpoken(_ isbn: String) -> String {
-        // Translators: What VoiceOver says for the book information sheet's ISBN row. %@ is the book's ISBN.
-        InterfaceText.line("common.isbnValue", "ISBN: \(isbn)")
-    }
-    /// What VoiceOver says for the language row.
-    static func languageSpoken(_ language: String) -> String {
-        // Translators: What VoiceOver says for the book information sheet's language row. %@ is the language code the book gives, such as en.
-        InterfaceText.line("metadataEditor.languageSpoken", "Language: \(language)")
-    }
-    /// What VoiceOver says for the identifier row.
-    static func identifierSpoken(_ identifier: String) -> String {
-        // Translators: What VoiceOver says for the book information sheet's identifier row. %@ is the book's identifier code.
-        InterfaceText.line("metadataEditor.identifierSpoken", "Identifier: \(identifier)")
-    }
-    /// What VoiceOver says for the EPUB version row.
-    static func epubVersionSpoken(_ version: String) -> String {
-        // Translators: What VoiceOver says for the book information sheet's EPUB version row. %@ is the version, such as 3.0.
-        InterfaceText.line("metadataEditor.epubVersionSpoken", "EPUB version: \(version)")
     }
 
     // MARK: Hand edits and refusals
@@ -526,7 +503,7 @@ enum MetadataEditorWording {
     /// edited by hand, has the field.
     static func fieldLabel(_ label: String, for field: Book.MetadataField, in typed: Set<Book.MetadataField>) -> String {
         guard typed.contains(field) else { return label }
-        // Translators: What VoiceOver says for a field of the book information sheet that the user edited by hand. %@ is the field's name, such as "Book title".
+        // Translators: What VoiceOver says for a field of Edit Details that the user edited by hand. %@ is the field's name, such as "Book title".
         return InterfaceText.line("metadataEditor.fieldLabel", "\(label), edited by hand")
     }
 

@@ -266,6 +266,8 @@ final class LibraryViewModel: ObservableObject {
     /// `unregisterOpenBook`: a book stays in `openBookIDs` until its last reader
     /// closes, since two windows may show one book.
     var openReaderCounts: [UUID: Int] = [:]
+    /// The readers themselves, for Book Settings in the Library (FR112).
+    let openReaders = OpenReaders()
     /// The books whose registration changed since `openBookIDs` last
     /// followed: it is published on the main queue's next turn, never while
     /// a reader is built inside SwiftUI's update (B22). Empty when none waits.

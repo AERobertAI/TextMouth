@@ -283,12 +283,13 @@ struct LibraryView: View {
     @State private var isEditMode = false
     /// Books selected via edit mode (persists through VoiceOver navigation)
     @State private var editSelection: Set<UUID> = []
-    @State private var bookInfoTarget: Book?
-    /// What the Book Info sheet shows for `bookInfoTarget`: read off the
+    /// The book whose Book Settings show.
+    @State private var bookSettingsTarget: Book?
+    /// What Book Settings show of `bookSettingsTarget`'s file: read off the
     /// main thread, and never downloaded for a book only in the cloud (FR02).
     @State private var bookInfo: LibraryBookInfo = .simple
-    /// The Book Info request still reading, so only the latest one presents
-    /// its sheet.
+    /// The request for Book Settings still reading, so only the latest one
+    /// presents its sheet.
     @State private var bookInfoRequest: UUID?
     /// The NSWindow hosting this library, for checking key window status on notifications
     @State private var hostWindow: PlatformWindow?
@@ -785,15 +786,17 @@ struct LibraryView: View {
                 )
             }
         }
-        .sheet(item: $bookInfoTarget) { book in
-            bookInfoSheet(for: book)
-                .offeringKeptCopies(of: book, in: libraryViewModel)
+        .sheet(item: $bookSettingsTarget) { book in
+            BookSettingsSheet(BookSettingsModel(
+                book: book, library: libraryViewModel, settings: settingsViewModel, info: bookInfo,
+                fromReadingList: showsReadingList
+            ))
         }
         .onReceive(NotificationCenter.default.publisher(for: .showBookInfo)) { notification in
             // Only open in the focused library window
             guard takesCommand(notification) else { return }
-            // Cmd+I: Book Info for the first selected book; Feed Info for a
-            // feed's row, or a feed's folder's; a folder has no sheet, so
+            // Cmd+I: Book Settings for the first selected book; Feed Settings for
+            // a feed's row, or a feed's folder's; a folder has no sheet, so
             // its row speaks its full information instead, as Speak Full
             // Info does (`LibraryInfoRow.infoCommand(feedInFolder:)`).
             switch selectedInfoRow?.infoCommand(feedInFolder: { feedFolders.feedID(inFolder: $0) }) {
@@ -2259,12 +2262,10 @@ struct LibraryView: View {
         }
     }
 
-    /// Shows Book Info for `book` once its metadata is read. EPUB and audio
-    /// books get their own metadata editors. Other formats, and an EPUB
-    /// that cannot be read, get the simple LibraryBookInfoSheet. The reading
-    /// happens off the main thread and never downloads a book whose file is
-    /// only in the cloud, whose editor shows what the library keeps (FR02).
-    /// A later request replaces one still reading.
+    /// Shows Book Settings for `book` once its file's details are read, off the
+    /// main thread and never by downloading a book whose file is only in the
+    /// cloud, for which the sheet shows what the library keeps (FR02). A later
+    /// request replaces one still reading.
     private func showBookInfo(for book: Book) {
         let request = UUID()
         bookInfoRequest = request
@@ -2273,114 +2274,8 @@ struct LibraryView: View {
             guard bookInfoRequest == request else { return }
             bookInfoRequest = nil
             bookInfo = info
-            bookInfoTarget = book
+            bookSettingsTarget = book
         }
-    }
-
-    /// The Book Info sheet for `book`, as `showBookInfo(for:)` read it:
-    /// read-only, with no editor, for an episode or article in its feed
-    /// (FR11, `Book.hasReadOnlyBookInfo`), and otherwise the editor its
-    /// format has.
-    @ViewBuilder
-    private func bookInfoSheet(for book: Book) -> some View {
-        if book.hasReadOnlyBookInfo {
-            FeedItemBookInfoSheet(book: book, info: bookInfo, feedTitle: libraryViewModel.feedTitle(of: book))
-        } else {
-            bookInfoEditor(for: book)
-        }
-    }
-
-    /// The Book Info editor for `book`, a book the listener can edit, as
-    /// `showBookInfo(for:)` read it: an EPUB's or an audiobook's metadata
-    /// editor, or the simple title and author sheet.
-    @ViewBuilder
-    private func bookInfoEditor(for book: Book) -> some View {
-        switch bookInfo {
-        case .epub(let metadata, let isCloudOnly):
-            VStack(spacing: 0) {
-                if isCloudOnly {
-                    bookInfoCloudOnlyNote
-                }
-                bookInfoWebRows(for: book)
-                // EPUB books get the rich metadata editor with publisher, date, etc.
-                EPUBMetadataEditor(
-                    metadata: metadata,
-                    canWriteToFile: true,
-                    editedByHand: book.fieldsEditedByHand,
-                    onSave: { edited, opened, writeToFile in
-                        // Writing an EPUB only in the cloud would download it
-                        // first while the interface waited, so the editor
-                        // stays open and says why instead.
-                        if let refusal = LibraryBookInfo.writeRefusal(
-                            isCloudOnly: isCloudOnly,
-                            writesToFile: writeToFile
-                        ) {
-                            VoiceOverAnnouncer.announce(refusal)
-                            return .failure(refusal)
-                        }
-                        // The library's copy of the EPUB is written first when
-                        // asked, and nothing changes if that fails: the editor
-                        // then stays open and shows why (TODO A09). VoiceOver
-                        // hears the outcome from the editor, which has focus.
-                        // Only what the user changed since the editor opened
-                        // is saved.
-                        let save = libraryViewModel.saveEPUBMetadata(
-                            edited, openedAs: opened, for: book, writingToFile: writeToFile
-                        )
-                        VoiceOverAnnouncer.announce(save.message)
-                        return save.outcome
-                    }
-                )
-                .countingPictures(of: book)
-            }
-        case .audio(let metadata, let isCloudOnly):
-            VStack(spacing: 0) {
-                if isCloudOnly {
-                    bookInfoCloudOnlyNote
-                }
-                bookInfoWebRows(for: book)
-                // Audio books get the rich metadata editor with album, genre, etc.
-                AudioMetadataEditor(
-                    audioMetadata: metadata,
-                    editedByHand: book.fieldsEditedByHand,
-                    book: book,
-                    onSave: { edited, opened in
-                        // Compared with what the editor opened with, which
-                        // shows the file's tags where the row keeps none,
-                        // so only what the user changed is saved and
-                        // recorded as edited by hand.
-                        libraryViewModel.updateBookMetadata(Book.MetadataEdit(opened: opened, saved: edited), of: book.id)
-                    }
-                )
-            }
-        case .simple:
-            // Plain text, markdown, HTML — simple title/author editor
-            LibraryBookInfoSheet(book: book, libraryViewModel: libraryViewModel)
-        }
-    }
-
-    /// The web address and Reload from Web of a book added from a web
-    /// address (FR67), above the metadata editor, which has no rows of
-    /// its own for them; nothing for any other book. An EPUB or an
-    /// audiobook has no Reading pop-up, so these are the address rows alone.
-    @ViewBuilder
-    private func bookInfoWebRows(for book: Book) -> some View {
-        if book.webSource != nil {
-            VStack(alignment: .leading, spacing: 8) {
-                BookWebRows(book: book, library: libraryViewModel)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding([.horizontal, .top])
-        }
-    }
-
-    /// Says, above the editor, that some details appear once the book is
-    /// downloaded, for a book whose file is only in the cloud (FR02).
-    private var bookInfoCloudOnlyNote: some View {
-        Label(LibraryBookInfo.cloudOnlyNote, systemImage: "cloud")
-            .font(.callout)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding([.horizontal, .top])
     }
 }
 

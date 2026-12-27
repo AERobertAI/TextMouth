@@ -39,11 +39,21 @@ private extension View {
 
 /// A slider, with its value above it and its caption, if it has one, below it
 /// for the eye. VoiceOver hears each of those once, from the slider itself.
-struct PhoneSliderRow: View {
+struct PhoneSliderRow<Mark: ViewModifier>: View {
     /// The setting's words, range, and steps.
     let adjustment: PhoneSettingsAdjustment
     /// The setting's value.
     let value: Binding<Double>
+    /// What the slider itself carries, as the mark of the control that
+    /// VoiceOver lands on. The row around it is no element.
+    let mark: Mark
+
+    /// The row of `adjustment`, whose slider carries `mark`.
+    init(adjustment: PhoneSettingsAdjustment, value: Binding<Double>, mark: Mark = EmptyModifier()) {
+        self.adjustment = adjustment
+        self.value = value
+        self.mark = mark
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -53,6 +63,7 @@ struct PhoneSliderRow: View {
                 Text(adjustment.label)
             }
             .adjustableSetting(adjustment, value: value)
+            .modifier(mark)
             if !adjustment.hint.isEmpty {
                 PhoneReadableCaption(adjustment.hint).accessibilityHidden(true)
             }

@@ -325,7 +325,7 @@ struct BookWebRows: View {
     }
 
     /// Whether `book` has any web row to show.
-    static func hasRows(for book: Book) -> Bool {
+    nonisolated static func hasRows(for book: Book) -> Bool {
         book.offersHTMLReadingChoice || book.webSource != nil
     }
 

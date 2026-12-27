@@ -694,10 +694,11 @@ struct PhoneLibraryView: View {
             // Each choice is saved as it is made; Done closes the sheet.
             PhoneReadingListOptionsSheet(library: library)
         case .bookInfo(let bookID):
-            // It says "Metadata updated" itself, once the save is done.
             if let book = library.bookByID(bookID) {
-                PhoneBookInfoSheet(book: book, library: library, info: bookInfo)
-                    .environment(\.bookInfoConfirmations, confirmations)
+                BookSettingsSheet(BookSettingsModel(
+                    book: book, library: library, settings: model.settings, info: bookInfo,
+                    fromReadingList: rows.location.keepsItsOwnOrder, pauseBook: { [session = model.session] in session.pauseBookForPreview() }
+                ))
             }
         case .folder(let request):
             folderSheet(request)
@@ -1515,9 +1516,8 @@ struct PhoneLibraryView: View {
         open(.folder(shown), from: .row(.folder(folderID)))
     }
 
-    /// Shows Book Info for `book` once what it shows is read, off the main
-    /// thread, as the Mac's Library reads it: an EPUB's or an audiobook's
-    /// metadata, or nothing more for any other book. A later request replaces
+    /// Shows Book Settings for `book` once its file's details are read, off the
+    /// main thread, as the Mac's Library reads them. A later request replaces
     /// one still reading.
     private func showBookInfo(for book: Book) {
         let request = UUID()

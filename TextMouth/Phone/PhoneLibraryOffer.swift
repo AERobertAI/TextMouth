@@ -200,7 +200,7 @@ enum PhoneLibraryOffer {
         isTranscribed: Bool = false,
         feedActions: [FeedItemAction] = []
     ) -> [Command] {
-        var commands = [Command(action: .bookInfo, title: PhoneLibraryVocabulary.bookInfo)]
+        var commands = [Command(action: .bookInfo, title: PhoneLibraryVocabulary.bookSettings)]
         // The Mac's own rule: a book is offered exactly one of the two, by
         // whether the reading list holds it.
         let inList: Set<UUID> = isInReadingList ? [book.id] : []

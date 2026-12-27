@@ -47,6 +47,13 @@ extension VoiceOption {
             isPersonalVoice: voice.voiceTraits.contains(.isPersonalVoice)
         )
     }
+
+    /// The voices of `catalog` that can be chosen: on the iPhone no Personal
+    /// Voice, which the app can't speak with there.
+    @MainActor
+    static func offered(by catalog: VoiceCatalog) -> [VoiceOption] {
+        catalog.voices.map(VoiceOption.init).filter { !ThisDevice.isPhone || !$0.isPersonalVoice }
+    }
 }
 
 extension [VoiceOption] {
@@ -60,5 +67,11 @@ extension [VoiceOption] {
     func languageChoices(naming name: (String) -> String = VoiceOption.languageName) -> [LabeledChoice<String>] {
         [LabeledChoice(id: "", label: ReaderViewWording.allLanguages)]
             + languageCodes.map { LabeledChoice(id: $0, label: name($0)) }
+    }
+
+    /// The voices of `language`, two letters or "" for every one, and always
+    /// the voice `identifier`, so that a control never stands on nothing.
+    func of(language: String, keeping identifier: String?) -> [VoiceOption] {
+        filter { $0.language.hasPrefix(language) || $0.identifier == identifier }
     }
 }
