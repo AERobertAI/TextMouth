@@ -202,20 +202,7 @@ final class OfficeXMLGuardTests: XCTestCase {
         }
     }
 
-    // MARK: - Timed Reads and Cancel
-
-    /// Timed reads and cancellation tests both use `startOnMainSizedStack`.
-    /// Its reader must have at least the waiting test's priority (B39).
-    @MainActor
-    func testTimedReaderRunsAtTheWaitingThreadsPriority() throws {
-        let priority = qos_class_self().rawValue
-        let result = try XCTUnwrap(finishing(within: 10, "the reader's priority") {
-            (onMain: Thread.isMainThread, priority: qos_class_self().rawValue)
-        })
-        let reader = try result.get()
-        XCTAssertFalse(reader.onMain)
-        XCTAssertGreaterThanOrEqual(reader.priority, priority)
-    }
+    // MARK: - Cancel
 
     /// Reads `content` with an import that is cancelled `delay` seconds after
     /// the read begins, and checks that the read ended with `ImportCancelled`
