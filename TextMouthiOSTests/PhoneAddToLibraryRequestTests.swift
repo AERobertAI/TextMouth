@@ -18,6 +18,11 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
 
         XCTAssertTrue(request.addsToReadingList)
         XCTAssertEqual(request.folderPath, "")
+
+        // A root-only fixture would also pass if the request forgot the folder.
+        let nested = PhoneAddToLibraryRequest(location: LibraryLocation(category: .readingList, folderPath: "Fiction/Plays"))
+        XCTAssertTrue(nested.addsToReadingList)
+        XCTAssertEqual(nested.folderPath, "Fiction/Plays")
     }
 
     /// Made over any other view, it does not, and its folder is the location's.
