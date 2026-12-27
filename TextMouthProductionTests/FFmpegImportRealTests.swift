@@ -60,6 +60,7 @@ final class FFmpegImportRealTests: XCTestCase {
             Expected(sample: "wmv/early.wmv", codec: "aac", chapters: ["early"], title: "early", author: Book.unknownAuthor),
             Expected(sample: "avi/tones-mp3.avi", codec: "aac", chapters: ["Three Tones"], title: "Three Tones", author: "TextMouth Test"),
             Expected(sample: "flv/tones-aac.flv", codec: "aac", chapters: ["Three Tones"], title: "Three Tones", author: "TextMouth Test"),
+            Expected(sample: "flv/early.flv", codec: "aac", chapters: ["early"], title: "early", author: Book.unknownAuthor),
             Expected(sample: "mkv/three-tones-flac.mkv", codec: "alac", chapters: threeTones, title: "Three Tones", author: "TextMouth Test"),
             Expected(sample: "mka/tones-5.1-ac3.mka", codec: "aac", channels: 2, chapters: threeTones, title: "Three Tones", author: "TextMouth Test"),
             // AAC in Matroska (FMT54): decoded and written again as AAC, as every lossy source is.
@@ -175,6 +176,24 @@ final class FFmpegImportRealTests: XCTestCase {
     /// continues that long. Holding the book to it refused all three seconds.
     func testAFilmWithThreeSecondsOfPictureAfterTheSound() async throws {
         try await checkSound("wmv/early.wmv", seconds: 3)
+    }
+
+    /// The sixth picture starts at 5.046 s and lasts a second, though
+    /// its packet has no duration. Without it the film really is short.
+    func testASlowFilmsLastPictureMustReachTheEnd() async throws {
+        let sample = "flv/early.flv"
+        try await checkSound(sample, seconds: 3)
+        let cut = try copyOfFormatSample(sample)
+        let original = try Data(contentsOf: cut)
+        // The final FLV tag holds one picture and its four-byte size.
+        let shorter = Data(original.dropLast(24))
+        try shorter.write(to: cut)
+        do {
+            _ = try await FFmpegAudioConverter.convert(cut, using: bundledFFmpegTool())
+            XCTFail("A film missing its last picture passed as having a silent ending")
+        } catch ImportAudioConverter.Failure.checkFailed {
+            XCTAssertEqual(try Data(contentsOf: cut), shorter)
+        }
     }
 
     /// The first timestamp is two seconds, the end six seconds. The file

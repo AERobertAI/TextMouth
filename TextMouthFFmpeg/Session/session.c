@@ -220,6 +220,9 @@ struct tmff_session {
        of the sound from a cut file by where the packets actually reach (FU124). */
     int64_t sound_end_us;
     int64_t picture_end_us;
+    /* Previous picture on the same track, in that track's own ticks. */
+    const AVStream *previous_picture_track;
+    int64_t previous_picture_start;
     /* Set by frame_buffer when the decoder asked for a frame past MAX_DECODED_SAMPLES. */
     int frame_too_large;
 
@@ -909,12 +912,32 @@ static void note_packet_end(tmff_session *session) {
         return;
     }
     const AVStream *stream = session->format->streams[packet->stream_index];
-    int64_t *latest = packet->stream_index == session->stream_index ? &session->sound_end_us
-        : stream->discard != AVDISCARD_ALL && is_picture_track(stream) ? &session->picture_end_us : NULL;
     const int64_t start = packet->pts == AV_NOPTS_VALUE ? packet->dts : packet->pts;
+    if (start == AV_NOPTS_VALUE) {
+        return;
+    }
+    int64_t duration = packet->duration > 0 ? packet->duration : 0;
+    int64_t *latest = &session->sound_end_us;
+    if (packet->stream_index != session->stream_index) {
+        if (stream->discard == AVDISCARD_ALL || !is_picture_track(stream)) {
+            return;
+        }
+        latest = &session->picture_end_us;
+        /* Slow pictures often have no packet duration. Count one frame
+           only if two timestamps on this track confirm the frame rate. */
+        const AVRational rate = stream->avg_frame_rate;
+        int64_t interval;
+        if (packet->duration == 0 && stream == session->previous_picture_track
+            && rate.num > 0 && rate.den > 0 && stream->time_base.num > 0 && stream->time_base.den > 0
+            && !__builtin_sub_overflow(start, session->previous_picture_start, &interval) && interval > 0
+            && interval == av_rescale_q(1, av_inv_q(rate), stream->time_base)) {
+            duration = interval;
+        }
+        session->previous_picture_track = stream;
+        session->previous_picture_start = start;
+    }
     int64_t end;
-    if (!latest || start == AV_NOPTS_VALUE
-        || __builtin_add_overflow(start, packet->duration > 0 ? packet->duration : 0, &end)) {
+    if (__builtin_add_overflow(start, duration, &end)) {
         return;
     }
     const int64_t us = ticks_to_us(end, stream->time_base);

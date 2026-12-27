@@ -31,6 +31,7 @@ final class FFmpegImportSnifferTests: XCTestCase {
             ("mkv/three-tones-flac.mkv", .matroska),
             ("avi/tones-mp3.avi", .avi),
             ("flv/tones-aac.flv", .flv),
+            ("flv/early.flv", .flv),
             ("rm/tones.ra", .realMedia),
             ("rm/timed.rm", .realMedia),
             ("mpc/tone.mpc", .musepack8),

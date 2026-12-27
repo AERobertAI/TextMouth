@@ -44,6 +44,7 @@ The rest of the audio import is in [Imports: audio](imports-audio.md).
   A track length that already measures the sound stays as given.
   The session asks for picture packets only when decoding ASF, FLV or a Matroska file with no sound track length.
   It uses only their timestamps.
+  When the final picture has no packet duration, the interval from the preceding picture counts if it agrees with the frame rate.
   In MPEG-4, 3GP and AVI the demuxer can skip the picture data.
   When only the picture reaches the stated end of a film with no separate sound length, `FFmpegReport.lengthToCheck` holds the conversion to the span of the sound packets.
   Even a small difference between the declared sound and picture lengths means the sound has its own length to check.
