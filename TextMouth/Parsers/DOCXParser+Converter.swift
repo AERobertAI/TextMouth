@@ -1449,12 +1449,17 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
             var escapedTarget = target
                 .replacingOccurrences(of: "(", with: "%28")
                 .replacingOccurrences(of: ")", with: "%29")
+            var labels = [text]
             if keepsLineBreaks {
                 // White space would end the address, and its marks would be read aloud
                 escapedTarget = escapedTarget.trimmingCharacters(in: .whitespacesAndNewlines)
                     .components(separatedBy: .whitespacesAndNewlines).joined(separator: "%20")
+                // A heading ends at a line break, which would cut a link in two, so there is one on each side of it
+                if paragraphHeadingLevel != nil {
+                    labels = text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+                }
             }
-            paragraph.line.appendFixed("[\(text)](\(escapedTarget))")
+            paragraph.line.appendFixed(labels.map { "[\($0)](\(escapedTarget))" }.joined(separator: "\n"))
         } else {
             // No URL found -- just emit the text
             paragraph.line.appendFixed(text)

@@ -440,6 +440,15 @@ final class RichDocumentMarkupTests: XCTestCase {
         }
     }
 
+    /// A link over the line break that ends a Word document's heading is a
+    /// link on each side of it, and none of its marks is read.
+    func testALinkOverABreakInAHeadingIsOneOnEachSide() throws {
+        let link = wordLink("r:id=\"rId5\"", "<w:r><w:t>Splice</w:t><w:br/><w:t>Whipping</w:t></w:r>")
+        let heading = "<w:p><w:pPr><w:outlineLvl w:val=\"0\"/></w:pPr>\(docxRun("On "))\(link)</w:p>"
+        try check([("Word document", docx(heading, links: ["rId5": "https://example.org/two"]))],
+                  readAs: "# On [Splice](https://example.org/two)\n\n[Whipping](https://example.org/two)")
+    }
+
     /// A line break before the words of a Word document's heading or item parts
     /// neither from its mark, and no number is read as a word. The text of
     /// before pages stays as it was.
