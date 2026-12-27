@@ -4228,8 +4228,12 @@ end_letter_signs(const widechar *cells, int start, int end, int n, int has_lette
 		int stop = may_begin ? signed_letters_end(cells, start, i, end) : i;
 		/* A letter sign can hold across a hyphen and a capital, as
 		   in "V-X". End it at the dash in "X-Ray--but" with a blank
-		   that place_own_cells takes back out (British 5.6.7). */
-		if (i >= start + 2 && cells[i - 1] == CELL_36 && cells[i - 2] == CELL_36) {
+		   that place_own_cells takes back out (British 5.6.7).
+		   The ⠰ that distinguishes ç from ¢ must end at the hyphen
+		   of "ç-like" too, unless the word is spelled out, "ç-l-l". */
+		int accented = i - start == 4 && cells[start] == CELL_56 && cells[start + 1] == CELL_4 &&
+				is_letter_cell(cells[start + 2]) && !is_spelled_word(cells, start + 2, end);
+		if (i >= start + 2 && cells[i - 1] == CELL_36 && (cells[i - 2] == CELL_36 || accented)) {
 			/* Spelled beside a dash (EBAE XIII §39), "his" and "was"
 			   take one cell from it in liblouis. The same gap keeps
 			   both cells and lets the word have an italic sign. */

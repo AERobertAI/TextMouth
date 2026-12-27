@@ -566,6 +566,16 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         try assertUnchanged([(",A@&;,B--;T", "A&B -- t"), ("POR;N4--X", "portion. -- it")])
     }
 
+    /// Keep the letter sign on an accented letter without carrying it
+    /// through the next word. A spelling still reads letter by letter.
+    func testAnAccentedLetterBeforeAHyphenKeepsTheNextWord() throws {
+        try assertFixed([
+            (";@C-L", "ç-like"), (";@C-*N", "ç-children"),
+            ("_+.A'_:;@C-L", ".a'ç-like"),
+        ])
+        try assertUnchanged([(";@C-;L", "ç-l"), (";@C-L-L", "ç-l-l"), ("A-;@C-L", "a-ç-l")])
+    }
+
     // MARK: - Ellipses
 
     /// The marks beside an ellipsis, which liblouis read as letters or as other marks (B219).
