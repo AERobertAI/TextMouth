@@ -499,6 +499,37 @@ final class WordDocumentLegacyTests: XCTestCase {
         XCTAssertEqual(try body([Paragraph("none", sprms: Builder.numbering(level: 0))], speaksNumbers: false), "<p>none</p>\n")
     }
 
+    /// A paragraph that only its style numbers, or a style that one is based on, is an item as one numbered by itself is
+    /// (DR21). A numbered heading is a heading, and a paragraph that takes the numbering off again is plain, as is one in a
+    /// style that does.
+    func testAParagraphThatItsStyleNumbersIsAListItem() throws {
+        let unnumbered = Builder.sprm(13, [0])
+        let paragraphs = [
+            Paragraph("Before you leave", style: 1), Paragraph("Fill the tank", style: 4), Paragraph("Check the oil", style: 5),
+            Paragraph("A dry rag", style: 6), Paragraph("Or ask someone", style: 4, sprms: unnumbered), Paragraph("Drive off", style: 7),
+        ]
+        /// The document's body, with numbers read as words or not.
+        func read(speaksNumbers: Bool) throws -> String {
+            try body(paragraphs, speaksNumbers: speaksNumbers) {
+                $0.styles[1]?.paragraphSprms = Builder.numbering(level: 1)
+                $0.styles += [
+                    Builder.Style(sti: 49, basedOn: 0, name: "List Number", paragraphSprms: Builder.numbering(after: ")")),
+                    Builder.Style(sti: 0xFFE, basedOn: 4, name: "Step"),
+                    Builder.Style(sti: 48, basedOn: 0, name: "List Bullet", paragraphSprms: Builder.numbering(format: 255, after: "o", level: 11)),
+                    Builder.Style(sti: 0xFFE, basedOn: 5, name: "Last step", paragraphSprms: unnumbered),
+                ]
+            }
+        }
+        let rest = "<ul>\n<li>A dry rag</li>\n</ul>\n<p>Or ask someone</p>\n<p>Drive off</p>\n"
+        XCTAssertEqual(
+            try read(speaksNumbers: false),
+            "<h1>Before you leave</h1>\n<ol>\n<li>Fill the tank</li>\n<li>Check the oil</li>\n</ol>\n" + rest
+        )
+        XCTAssertEqual(
+            try read(speaksNumbers: true), "<h1>1. Before you leave</h1>\n<p>1) Fill the tank</p>\n<p>2) Check the oil</p>\n" + rest
+        )
+    }
+
     // MARK: - What It Refuses
 
     func testAnEncryptedDocumentIsRefusedWithThePasswordSentence() throws {
