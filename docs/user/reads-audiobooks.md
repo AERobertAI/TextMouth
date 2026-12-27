@@ -12,7 +12,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - The title and author in a file's tags, a FLAC file's too, become the book's.
 
 ## Speed and pitch
-<!-- id: audiobook-speed-and-pitch; keys: Audio speed, Audio pitch, time-pitch, 93 ms, delay, FR81, AirPlay; status: incomplete; issues: FU47, FU50; src: TextMouth/Services/AudioPitch.swift, TextMouth/Services/AudioPitchTap.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift -->
+<!-- id: audiobook-speed-and-pitch; keys: Audio speed, Audio pitch, time-pitch, 93 ms, delay, FR81, AirPlay; status: incomplete; issues: FU47; src: TextMouth/Services/AudioPitch.swift, TextMouth/Services/AudioPitchTap.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift -->
 
 An audiobook's speed and its pitch are set apart.
 - Speed runs from 0.25 to 4 times in steps of 0.05, and pitch from 0.5 to 2 times in steps of 0.05.
@@ -30,14 +30,15 @@ What a pitch other than 1 costs (FU47):
 - The last 93 milliseconds of each file are never heard.
   A DAISY clip that does not run on into the next within 5 milliseconds loses its last 93 milliseconds too.
 - TextMouth does not make up for this delay.
+- The pause between two files of a book is about a quarter of a second longer.
+  If the next file takes time to load, the pause can be longer still, and its first words may play at their original pitch.
+- A change of speed leaves about a tenth of a second of silence.
 - If the Mac has no unit to shift pitch with, or one that can't take the recording's format, the book plays at its own pitch and the debug log says AUDIO_PITCH_BYPASSED (see [The diagnostic logs](library-logs.md)), and AUDIO_PITCH_FAULTS when part of its audio could not be shifted.
 - When you change the pitch from 1 just as a file starts, TextMouth waits until it can play at the new pitch.
   If the player says it is playing but its clock stops moving, TextMouth stops playback after about 8 to 10 seconds with "Playback stopped: the audio stopped responding.
   Press Play to try again; if it stops again, quit and reopen TextMouth."
 
 Not yet checked:
-- How much of a pause you hear at a changed pitch when you change speed or one MP3 or M4B file gives way to the next.
-  If the next file takes time to load, its first words may play at their original pitch.
 - Pitch over AirPlay, and across a switch between AirPods and the Mac, which may skip up to 93 milliseconds and add 93 of silence.
 
 ## Audio that TextMouth converts as it is imported
