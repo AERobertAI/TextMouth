@@ -100,7 +100,8 @@ Tests that act as a person does find what tests of the parts miss.
     Press such a key once with no field in use too: a command of the window alone passes only while one has the keyboard.
     `testEveryDefaultKeyReachesTheApp` presses every other default key with Command or Control of the iPhone's screens, over the list of shortcuts, and names those that the app never hears of.
     A new screen needs a test here, or in a class of its own, before it is called done.
-    A launch's first Command key goes through `typeCommandKey(_:in:)`: one that the system has too, such as Command-A, -B or -C, can otherwise go to the system instead of the app.
+    A launch's first Command key goes through `typeCommandKey(_:in:)`.
+    Before one that the system has too, such as Command-A, -B or -C, call `pressFirstCommandKey(in:)` right after the launch: iOS learns the app's keys only then, up to 0.8 seconds late, and [its home screen takes such a key](testing-iphone-jobs.md#which-process-took-a-key) until it has.
   - `CleanUpTranscriptUITests` (FR96) has Clean Up Transcript (Experimental)… over the reader: its order and audit, its rules, Escape from each, a typed rule applied and undone, and a cleanup that fails.
   - `LargeTextUITests`: see [LargeTextUITests](testing-iphone-audit.md#largetextuitests).
   - `SearchUITests` (see [SearchUITests](testing-iphone-audit.md#searchuitests)), and `LibrarySearchUITests` (4 tests, 3 typed): Search Library's button, its screen's order, a result opening its book and Back returning, Match Case, and the audit.
