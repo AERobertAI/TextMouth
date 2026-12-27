@@ -114,7 +114,8 @@ final class KeyboardChainTests: XCTestCase {
         @MainActor
         func focus(_ control: UIView, in container: UIView) {
             let element = UIAccessibilityElement(accessibilityContainer: container)
-            element.accessibilityFrame = UIAccessibility.convertToScreenCoordinates(control.bounds, in: control)
+            // UIAccessibility.convertToScreenCoordinates gives the bounds back as they are in this test host.
+            element.accessibilityFrame = control.convert(control.bounds, to: screen.coordinateSpace)
             XCTAssertTrue(VoiceOverLanding.containingView(of: element) === container)
             let frame = list.convert(element.accessibilityFrame, from: screen.coordinateSpace)
             XCTAssertFalse(frame.isEmpty, "Empty landing in \(control.bounds)")
