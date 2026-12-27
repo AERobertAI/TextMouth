@@ -145,12 +145,8 @@ enum FFmpegAudioConverter {
         /// - its container is `FFmpegContainer.ofAppleConverted(fileAt:)`'s;
         /// - AAC is written at the rate afconvert is given: the file's bytes
         ///   over its length (`ImportAudioConverter.target(for:bytes:)`);
-        /// - the .m4a carries no tags, as afconvert's carries none (measured
-        ///   on December 12, 2026, macOS 27.2: an Ogg file's title and artist
-        ///   are not in the .m4a afconvert writes); a book is named from its
-        ///   source before the conversion, on both;
-        /// - its chapters are those the Mac's conversion keeps
-        ///   (`chaptersTheMacKeeps(of:as:)`), not FFmpeg's reading.
+        /// - both apps add the source tags to the checked file and keep the
+        ///   chapters read by `ImportAudioConverter.convertedMetadata(of:as:)`.
         case afconvert
 
         /// The container the session reads the file at `source` as; nil
@@ -203,29 +199,6 @@ enum FFmpegAudioConverter {
             guard self == .afconvert, container == .caf,
                   let own = CAFMarkerReader.read(at: source)?.duration, own > 0 else { return reported }
             return own
-        }
-    }
-
-    /// The chapters the Mac's conversion keeps of the file at `source`, read
-    /// as `container`, which afconvert's recipe keeps on the iPhone: an Ogg
-    /// file's CHAPTER comments (`OggHeaderReader`), a CAF file's and an
-    /// AIFF or AIFF-C file's markers (`CAFMarkerReader`, DR29;
-    /// `AIFFMarkerReader`), which the Mac has from afinfo, and an MPEG-4
-    /// file's chapter track or Nero list (`NeroChapterReader.chaptersToKeep(of:)`).
-    /// Each is read from the file's own bytes, by hand. None for any other
-    /// container: afinfo lists no markers of them.
-    static func chaptersTheMacKeeps(of source: URL, as container: FFmpegContainer) -> [NeroChapterReader.Chapter] {
-        switch container {
-        case .ogg:
-            return OggHeaderReader.read(at: source)?.tags.chapters ?? []
-        case .caf:
-            return CAFMarkerReader.read(at: source).map { AudioMarkerList.chapters(of: $0.markers, sampleRate: $0.sampleRate) } ?? []
-        case .aiff:
-            return AIFFMarkerReader.read(at: source).map { AudioMarkerList.chapters(of: $0.markers, sampleRate: $0.sampleRate) } ?? []
-        case .mpeg4, .threeGPP:
-            return NeroChapterReader.chaptersToKeep(of: source)
-        default:
-            return []
         }
     }
 
@@ -851,7 +824,14 @@ enum FFmpegAudioConverter {
                 stated: container.statesItsLength ? stated : nil,
                 following: recipe, sizeAverage: sizeAverage
             )
-            let chapters = recipe == .afconvert ? chaptersTheMacKeeps(of: source, as: container) : report.chapterMarks
+            let chapters: [NeroChapterReader.Chapter]
+            if recipe == .afconvert {
+                let metadata = ImportAudioConverter.convertedMetadata(of: source, as: container)
+                ImportAudioConverter.keepTags(metadata.tags.filling(from: report.bookTags(in: container)), in: staged)
+                chapters = metadata.chapters
+            } else {
+                chapters = report.chapterMarks
+            }
             if keepingChapters, !chapters.isEmpty {
                 try await ImportAudioConverter.keepChapters(chapters, in: staged, lasting: lasts, from: name)
             }
@@ -937,7 +917,7 @@ enum FFmpegAudioConverter {
     /// `copy`, `recipe`, and `sizeAverage` are `convert`'s: the session
     /// reads `copy`, when there is one, in `source`'s place
     /// (`readableCopy(of:as:)`), and afconvert's recipe plans AAC from the
-    /// size's average and writes no tags (`Recipe.afconvert`).
+    /// size's average and adds tags only after the check (`Recipe.afconvert`).
     /// - Throws: as `convert` does; a writer's failure as
     ///   `ImportAudioConverter.Failure.notWritten`.
     private static func decode(
@@ -960,6 +940,7 @@ enum FFmpegAudioConverter {
             var stream = FFmpegHelperStream(reading: nextPiece)
             let report = try await stream.readReport()
             let target = try plan(for: report, fileName: name, sizeAverage: sizeAverage).target
+            // This recipe adds tags to a clone after the audio check. A tag error cannot fail the writer.
             let tags = recipe == .afconvert ? OwnAudioTags() : report.bookTags(in: container)
             do {
                 try await OwnAudioConverter.writeBlocks(

@@ -1603,6 +1603,7 @@ targets:
       - TextMouthModuleTests/ArchiveEntryNameTests.swift
       - TextMouthProductionTests/ArchiveListingTests.swift
       - TextMouthProductionTests/AudioEditTimelineTests.swift
+      - TextMouthProductionTests/AudioExportCoverTests.swift
       - TextMouthProductionTests/AudioPitchTapReading.swift
       - TextMouthProductionTests/AudioPitchTapTests.swift
       - TextMouthProductionTests/AudioSeekAndObserverTests.swift
