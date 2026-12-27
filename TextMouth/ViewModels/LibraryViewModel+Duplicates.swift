@@ -1256,7 +1256,7 @@ extension LibraryViewModel {
         guard !refused.isEmpty else { return }
         let canDiscard = originals.allSatisfy { original in
             guard let before = original.stamp, let now = OriginalFileStamp(of: original.url) else { return false }
-            return now.matches(before)
+            return now.stillHoldsArchive(before)
         }
         // A repair may have listed one under another ID, or a sync may
         // have listed a different revision of this ID. Check ownership

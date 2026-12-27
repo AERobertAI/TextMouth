@@ -63,11 +63,21 @@ package struct OriginalFileStamp: Codable, Equatable, Sendable {
     package let identity: FileIdentity
     /// Its size and modification time at that moment.
     package let stamp: FileStamp
+    /// A write can restore the modification time. Keep the status-change
+    /// time for the current import only, out of saved conversion journals.
+    private var statusChange: Int64?
+    private enum CodingKeys: String, CodingKey { case identity, stamp }
+
+    /// A saved stamp still compares equal to the one it was made from.
+    package static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.identity == rhs.identity && lhs.stamp == rhs.stamp
+    }
 
     /// A regular file only. An import never removes a folder.
     package init?(of url: URL) {
         guard let status = FileIdentity.status(of: url), status.st_mode & S_IFMT == S_IFREG else { return nil }
         identity = FileIdentity(status)
+        statusChange = FileStamp.nanoseconds(since1970: status.st_ctimespec)
         stamp = FileStamp(
             byteCount: Int64(status.st_size),
             modificationTimeNanoseconds: FileStamp.nanoseconds(since1970: status.st_mtimespec)
@@ -79,6 +89,12 @@ package struct OriginalFileStamp: Codable, Equatable, Sendable {
     package func matches(_ other: OriginalFileStamp) -> Bool {
         identity == other.identity && stamp.byteCount == other.stamp.byteCount
             && stamp.hasSameModificationTime(as: other.stamp)
+    }
+
+    /// A refused package can be the only copy of the old words. Discard
+    /// it only if even the archive's status is unchanged since extraction.
+    package func stillHoldsArchive(_ other: OriginalFileStamp) -> Bool {
+        self == other && statusChange != nil && statusChange == other.statusChange
     }
 
     /// Whether this file, seen now, is the one `noted` in a file that may

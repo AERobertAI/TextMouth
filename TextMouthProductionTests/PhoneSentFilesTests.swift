@@ -671,9 +671,18 @@ final class PhoneSentFilesTests: XCTestCase {
     /// package could now be the only copy of the previous text.
     func testAChangedArchiveDoesNotCostTheRefusedCopy() throws {
         keepDeletionsOutOfTheTrash()
+        try checkRefusalAfterArchiveChange(inPlace: false)
+        try checkRefusalAfterArchiveChange(inPlace: true)
+    }
+
+    /// An update can replace the archive or rewrite its bytes without
+    /// changing the file number, size or modification time.
+    private func checkRefusalAfterArchiveChange(inPlace: Bool) throws {
         let model = try makeLibraryForImports()
         let archive = try makeTemporaryZip(prefix: "List", entries: ["List.txt": Data("Original text".utf8)])
         defer { try? FileManager.default.removeItem(at: archive) }
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: archive.path)
         let request = ImportRequest().importing(archive)
         let result = try FileImportService.importZip(from: archive)
         let book = try XCTUnwrap(result.books.first)
@@ -682,7 +691,18 @@ final class PhoneSentFilesTests: XCTestCase {
             "Original text", title: "Copy", author: "", fileName: "Copy.txt", toFolder: ""
         ).book
         model.library = Library(books: [match])
-        try Data("A different file".utf8).write(to: archive, options: .atomic)
+        if inPlace {
+            let file = try FileHandle(forWritingTo: archive)
+            try file.write(contentsOf: Data("Revised".utf8))
+            try file.close()
+            try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: archive.path)
+            let before = try XCTUnwrap(request.originalStamp)
+            let now = try XCTUnwrap(OriginalFileStamp(of: archive))
+            XCTAssertTrue(now.matches(before), "The old deletion check has to accept this change")
+            XCTAssertEqual(try JSONDecoder().decode(OriginalFileStamp.self, from: JSONEncoder().encode(before)), before)
+        } else {
+            try Data("A different file".utf8).write(to: archive, options: .atomic)
+        }
 
         model.completeZIPImport(result, originalURL: archive, folderPath: "", request: request)
 
