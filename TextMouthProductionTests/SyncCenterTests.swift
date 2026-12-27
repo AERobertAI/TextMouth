@@ -808,8 +808,10 @@ final class SyncCenterTests: XCTestCase {
         world.host.whileRecording = { resumed = true }
         await world.center.recordNow()
         XCTAssertNil(boundary.heldFor)
-        if world.center.isRecordingScheduled { try await waitUntil { resumed } }
-        XCTAssertTrue(resumed)
+        // The scheduled task clears its wait before it opens the engine.
+        // Only the host's callback says that recording actually resumed.
+        try await waitUntil { resumed }
+        XCTAssertFalse(world.center.isRecordingScheduled)
     }
 
     /// While a merge is applied, a record is put off: the library's change then is the merge's, not the person's.
