@@ -168,12 +168,12 @@ Not yet checked:
   While one converts, the app's memory is watched as FFmpeg's is (see below), and a file that needs more is stopped with "Converting NAME was stopped because the app's memory grew by more than N MB while it ran."
 
 ## Formats only ffmpeg reads
-<!-- id: formats-only-ffmpeg-reads; keys: FFmpeg, WMA, Speex, Musepack, WebM, Matroska, converter; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Parsers/FFmpegContainer.swift, TextMouth/Services/FFmpegReport.swift, TextMouth/Models/FFmpegImportWording.swift; status: incomplete; issues: Q13, FU05 -->
+<!-- id: formats-only-ffmpeg-reads; keys: FFmpeg, WMA, Speex, Musepack, WebM, Matroska, converter; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Parsers/FFmpegContainer.swift, TextMouth/Services/FFmpegReport.swift, TextMouth/Models/FFmpegImportWording.swift; status: incomplete; issues: FU05 -->
 
 - TextMouth converts, as it is imported, the audio of these formats, which macOS cannot read, with the converter it carries inside the app, so nothing needs installing:
   - Windows Media Audio (.wma, .asf), and the sound of Windows Media video (.wmv);
   - Speex (.spx), also in an Ogg file named .ogg;
-  - Musepack (.mpc and .mp+), which TextMouth accepts but may fail to import;
+  - Musepack (.mpc and .mp+);
   - WebM and Matroska (.webm, .weba, .mka), and the sound of Matroska video (.mkv);
   - the sound of AVI (.avi) and Flash video (.flv);
   - RealAudio and RealMedia (.ra, .rm, .rmvb).
@@ -229,8 +229,7 @@ Not yet checked:
 ### On the iPhone
 <!-- id: ffmpeg-formats-on-iphone; keys: iPhone, FFmpeg, WMA, Matroska, memory, background, switching apps, Ogg; src: TextMouth/Platform/iOS/Services/FFmpegInProcessRun.swift, TextMouth/Services/InProcessEngine.swift, TextMouth/Services/RunningClock.swift, TextMouth/Phone/PhoneImportRefusal+App.swift, TextMouth/Phone/PhoneImportWording.swift, TextMouth/Models/FFmpegImportWording.swift -->
 
-- The iPhone imports every format above, with the same converter, built into the app, and each file becomes the same book as on the Mac: WMA and WMV, Matroska and WebM, AVI, Flash video, RealMedia, and Speex.
-  Musepack is accepted, with the limit named above.
+- The iPhone imports every format above, with the same converter, built into the app, and each file becomes the same book as on the Mac: WMA and WMV, Matroska and WebM, AVI, Flash video, RealMedia, Speex, and Musepack.
 - The iPhone checks for [copy protection](#formats-only-ffmpeg-reads) before it starts converting any of the files.
 - The converter's time limits count only the time TextMouth is running.
   Switching to another app in the middle of an import no longer stops it for taking too long.
