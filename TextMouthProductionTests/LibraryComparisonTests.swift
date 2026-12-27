@@ -227,6 +227,22 @@ final class LibraryComparisonTests: XCTestCase {
         ])
     }
 
+    /// Both orders use the first non-feed row here, even if the other copy renamed it.
+    func testReorderedListUsesFirstLibraryRowFromThisCopy() {
+        let first = book("Échos")
+        let second = book("Letters")
+        var episode = book("Episode", id: first.id)
+        episode.feedLink = FeedBookLink(feedID: UUID(), itemID: "one")
+        let here = Library(books: [episode, first, book("Repeat", id: first.id), second],
+                           readingList: ReadingList(bookIDs: [first.id, second.id]))
+        let there = Library(books: [book("Renamed", id: first.id), second],
+                            readingList: ReadingList(bookIDs: [second.id, first.id]))
+        let result = LibraryComparison.compare(this: copy(here), other: copy(there))
+        XCTAssertEqual(result.differences, [
+            .readingListOrderDiffers(thisTitles: ["Échos", "Letters"], otherTitles: ["Letters", "Échos"])
+        ])
+    }
+
     /// A list that names a book neither library holds still reads as a
     /// sentence.
     func testAReadingListBookNeitherLibraryHoldsIsNamedPlainly() {

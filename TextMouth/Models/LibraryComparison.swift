@@ -180,17 +180,17 @@ struct LibraryComparison: Equatable, Sendable {
 
     /// How many books only `side` holds.
     func booksOnlyIn(_ side: LibraryCopySide) -> Int {
-        differences.filter { if case .bookOnlyIn(side, _) = $0 { return true } else { return false } }.count
+        differences.count { if case .bookOnlyIn(side, _) = $0 { return true } else { return false } }
     }
 
     /// How many books whose place is newer in `side`'s copy.
     func newerPositions(in side: LibraryCopySide) -> Int {
-        differences.filter { if case .positionNewer(_, side, _, _) = $0 { return true } else { return false } }.count
+        differences.count { if case .positionNewer(_, side, _, _) = $0 { return true } else { return false } }
     }
 
     /// How many bookmarks only `side` holds.
     func bookmarksOnlyIn(_ side: LibraryCopySide) -> Int {
-        differences.filter { if case .bookmarkOnlyIn(side, _, _) = $0 { return true } else { return false } }.count
+        differences.count { if case .bookmarkOnlyIn(side, _, _) = $0 { return true } else { return false } }
     }
 }
 
@@ -202,9 +202,10 @@ extension LibraryComparison {
     /// by its own; a book's place is the newer of its row's and its
     /// record's within a copy, and then the newer of the copies'.
     static func compare(this: LibraryCopy, other: LibraryCopy) -> LibraryComparison {
-        let books = BookComparison(this: this, other: other)
-        var differences = books.differences
-        differences += ReadingListComparison(this: this, other: other).differences
+        let here = IndexedCopy(this)
+        let there = IndexedCopy(other)
+        var differences = BookComparison(this: here, other: there).differences
+        differences += ReadingListComparison(this: here, other: there).differences
         differences += folderDifferences(this: this.library, other: other.library)
         return LibraryComparison(
             differences: differences,
@@ -244,11 +245,24 @@ extension LibraryComparison {
 
 // MARK: Books, Places, and Bookmarks
 
+/// The book and reading list comparisons share the first library row for each ID.
+private struct IndexedCopy {
+    let copy: LibraryCopy
+    let books: [UUID: Book]
+
+    /// Ignore feed items even when one precedes a library book with the same ID.
+    init(_ copy: LibraryCopy) {
+        self.copy = copy
+        let rows = copy.library.books.lazy.filter { !$0.isFeedItem }
+        books = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+}
+
 /// The books of two copies compared: which each holds, their folders, their
 /// places, and their bookmarks.
 private struct BookComparison {
-    let this: LibraryCopy
-    let other: LibraryCopy
+    let this: IndexedCopy
+    let other: IndexedCopy
 
     /// A book as one copy holds it: the row, and the place and bookmarks
     /// the copy's row and record agree on.
@@ -256,45 +270,45 @@ private struct BookComparison {
         let book: Book
         let position: ReadingPosition?
         let bookmarks: [Bookmark]
-        /// The book with that place, so a percent is worked out as the
-        /// library's rows work it out.
-        var placed: Book {
-            var placed = book
-            placed.readingPosition = position
-            return placed
+
+        /// Only the pair under comparison needs its record and merged bookmarks.
+        init(_ row: Book, record: LibraryRecordFacts?) {
+            var shown = row
+            if shown.totalCharacterCount == nil, let count = record?.totalCharacterCount {
+                shown.totalCharacterCount = count
+            }
+            book = shown
+            position = BookComparison.newer(row.readingPosition, record?.position)
+            bookmarks = BookComparison.union(of: row.bookmarks, and: record?.bookmarks ?? [])
         }
     }
 
     /// The differences, books first, then places, then bookmarks, each
     /// group in the books' title order.
     var differences: [LibraryDifference] {
-        let thisHeld = Self.held(in: this)
-        let otherHeld = Self.held(in: other)
-        // Book IDs present in each copy's unreadable index rows (B97): when a
-        // copy still carries the book's ID in an unreadable row, the book is
-        // not missing from that copy—it simply couldn't be decoded to compare,
-        // and the unreadable-row note warns that differences may be missing.
-        let thisUnreadableIDs = Set(this.library.unreadableRows.compactMap(\.id))
-        let otherUnreadableIDs = Set(other.library.unreadableRows.compactMap(\.id))
-        let ordered = Self.inTitleOrder(Set(thisHeld.keys).union(otherHeld.keys), thisHeld, otherHeld)
+        // An unreadable index row still accounts for its book (B97).
+        let thisUnreadableIDs = Set(this.copy.library.unreadableRows.compactMap(\.id))
+        let otherUnreadableIDs = Set(other.copy.library.unreadableRows.compactMap(\.id))
         var books: [LibraryDifference] = []
         var places: [LibraryDifference] = []
         var bookmarks: [LibraryDifference] = []
-        for id in ordered {
-            switch (thisHeld[id], otherHeld[id]) {
+        for id in idsInTitleOrder {
+            switch (this.books[id], other.books[id]) {
             case (let here?, nil):
                 if !otherUnreadableIDs.contains(id) {
-                    books.append(.bookOnlyIn(.thisCopy, LibraryBookName(here.book)))
+                    books.append(.bookOnlyIn(.thisCopy, LibraryBookName(here)))
                 }
             case (nil, let there?):
                 if !thisUnreadableIDs.contains(id) {
-                    books.append(.bookOnlyIn(.otherCopy, LibraryBookName(there.book)))
+                    books.append(.bookOnlyIn(.otherCopy, LibraryBookName(there)))
                 }
-            case (let here?, let there?):
-                let name = LibraryBookName(here.book)
-                if here.book.folderPath != there.book.folderPath {
-                    books.append(.bookFiledDifferently(name, thisFolder: here.book.folderPath, otherFolder: there.book.folderPath))
+            case (let first?, let second?):
+                let name = LibraryBookName(first)
+                if first.folderPath != second.folderPath {
+                    books.append(.bookFiledDifferently(name, thisFolder: first.folderPath, otherFolder: second.folderPath))
                 }
+                let here = Held(first, record: this.copy.records[id])
+                let there = Held(second, record: other.copy.records[id])
                 places += Self.positionDifference(of: name, here, there)
                 bookmarks += Self.bookmarkDifferences(of: name, here, there)
             case (nil, nil):
@@ -304,30 +318,13 @@ private struct BookComparison {
         return books + places + bookmarks
     }
 
-    /// The books of `copy`'s library, by ID, with each one's place and
-    /// bookmarks as its row and its record, where one was read, agree on.
-    private static func held(in copy: LibraryCopy) -> [UUID: Held] {
-        var held: [UUID: Held] = [:]
-        for book in copy.library.libraryBooks where held[book.id] == nil {
-            var shown = book
-            let record = copy.records[book.id]
-            if shown.totalCharacterCount == nil { shown.totalCharacterCount = record?.totalCharacterCount }
-            held[book.id] = Held(
-                book: shown,
-                position: newer(book.readingPosition, record?.position),
-                bookmarks: union(of: book.bookmarks, and: record?.bookmarks ?? [])
-            )
-        }
-        return held
-    }
-
     /// The IDs in the order the books' titles read, the title of the book
     /// in `this` copy first, then ID text, so the order is the same on every
     /// run.
-    private static func inTitleOrder(_ ids: Set<UUID>, _ this: [UUID: Held], _ other: [UUID: Held]) -> [UUID] {
-        ids.sortedStably { first, second in
-            let firstTitle = (this[first] ?? other[first])?.book.title ?? ""
-            let secondTitle = (this[second] ?? other[second])?.book.title ?? ""
+    private var idsInTitleOrder: [UUID] {
+        Set(this.books.keys).union(other.books.keys).sortedStably { first, second in
+            let firstTitle = (this.books[first] ?? other.books[first])?.title ?? ""
+            let secondTitle = (this.books[second] ?? other.books[second])?.title ?? ""
             switch firstTitle.localizedStandardCompare(secondTitle) {
             case .orderedAscending: return true
             case .orderedDescending: return false
@@ -390,7 +387,7 @@ private struct BookComparison {
     /// `place` as the sentences say it, its percent worked out on the book
     /// as `held` holds it.
     private static func placeName(_ place: ReadingPosition, in held: Held) -> LibraryPlaceName {
-        var placed = held.placed
+        var placed = held.book
         placed.readingPosition = place
         return LibraryPlaceName(chapter: place.chapterIndex + 1, percent: placed.percentComplete.map { Int($0.rounded()) })
     }
@@ -430,23 +427,25 @@ private struct BookComparison {
 /// The reading lists of two copies compared: the books only one holds, the
 /// order of those both hold, and the options.
 private struct ReadingListComparison {
-    let this: LibraryCopy
-    let other: LibraryCopy
+    let this: IndexedCopy
+    let other: IndexedCopy
 
     /// The differences, books first, then the order, then the options.
     var differences: [LibraryDifference] {
-        let thisList = this.library.readingList
-        let otherList = other.library.readingList
+        let thisList = this.copy.library.readingList
+        let otherList = other.copy.library.readingList
+        let thisIDs = Set(thisList.bookIDs)
+        let otherIDs = Set(otherList.bookIDs)
         var found: [LibraryDifference] = []
-        for (place, id) in thisList.bookIDs.enumerated() where !otherList.contains(id) {
+        for (place, id) in thisList.bookIDs.enumerated() where !otherIDs.contains(id) {
             found.append(.readingListBookOnlyIn(.thisCopy, name(of: id), place: place + 1))
         }
-        for (place, id) in otherList.bookIDs.enumerated() where !thisList.contains(id) {
+        for (place, id) in otherList.bookIDs.enumerated() where !thisIDs.contains(id) {
             found.append(.readingListBookOnlyIn(.otherCopy, name(of: id), place: place + 1))
         }
         // The books both lists hold, in each list's order.
-        let thisShared = thisList.bookIDs.filter(otherList.contains)
-        let otherShared = otherList.bookIDs.filter(thisList.contains)
+        let thisShared = thisList.bookIDs.filter(otherIDs.contains)
+        let otherShared = otherList.bookIDs.filter(thisIDs.contains)
         if thisShared != otherShared {
             found.append(.readingListOrderDiffers(
                 thisTitles: thisShared.map { name(of: $0).title },
@@ -480,7 +479,7 @@ private struct ReadingListComparison {
     /// The name of the book `id`, from whichever copy holds it, or a stand-in
     /// when neither does.
     private func name(of id: UUID) -> LibraryBookName {
-        if let book = this.library.libraryBooks.first(where: { $0.id == id }) ?? other.library.libraryBooks.first(where: { $0.id == id }) {
+        if let book = this.books[id] ?? other.books[id] {
             return LibraryBookName(book)
         }
         return LibraryBookName(id: id, title: LibraryComparisonWording.unknownBookTitle)
