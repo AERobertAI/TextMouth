@@ -7,7 +7,7 @@ import TextMouthBase
 /// attachment a missing host is accepted so the first command is not lost.
 enum WindowCommandRouting {
     /// A reader command follows the source of a shortcut or the key window
-    /// for a menu item. Book Info opens an editor only from the reader itself.
+    /// for a menu item. Book Settings opens an editor only from the reader itself.
     /// While the reader is attaching, a named source cannot be its window yet.
     @MainActor
     static func accepts(_ notification: Notification, hostWindow: PlatformWindow?) -> Bool {
@@ -257,7 +257,7 @@ struct LibraryView: View {
     @State private var placeSettings: LibraryPlaceSettings?
     /// What speaks the selected row's information for Speak Info and Speak
     /// Full Info, Shift-Command-I and Shift-Command-I twice (I and I twice
-    /// until October 17, 2026), and for Book Info on a folder, which has no
+    /// until October 17, 2026), and for Book Settings on a folder, which has no
     /// sheet (October 7, 2026; FR12). Kept, not observed: it draws nothing.
     @State private var infoSpeaker = LibraryInfoSpeaker()
     @State private var showNewFolderSheet = false
@@ -1520,11 +1520,11 @@ struct LibraryView: View {
 
     /// Opens the folder of the feed a Feeds row shows, as a folder's row
     /// opens its folder, from the Folders view; a feed whose folder is gone
-    /// says so and opens its Feed Info, where another folder can be chosen
+    /// says so and opens its Feed Settings, where another folder can be chosen
     /// (FR03).
     private func openFeed(_ row: FeedRowContent) {
         guard let path = row.folderPath else {
-            // Feed Info is where another folder can be chosen.
+            // Feed Settings is where another folder can be chosen.
             announceToVoiceOver(FeedWording.folderMissing(title: row.title))
             performFeedAction(FeedAction(command: .feedInfo, feedID: row.id, title: FeedWording.feedInfoTitle))
             return
@@ -1613,7 +1613,7 @@ struct LibraryView: View {
     }
 
     /// What the rows' commands do, on this list's state as it is when they
-    /// run: open, Book Info, Select, Move to Folder, Move Up and Move Down,
+    /// run: open, Book Settings, Select, Move to Folder, Move Up and Move Down,
     /// the cloud commands, removal, Export, Edit Text, and the transcription
     /// commands (FR05).
     private var rowActions: LibraryBookRowActions {
@@ -1895,9 +1895,9 @@ struct LibraryView: View {
         )
     }
 
-    // MARK: - Speak Info and Book Info for the Selected Row
+    // MARK: - Speak Info and Book Settings for the Selected Row
 
-    /// The row Speak Info (Shift-Command-I) and Book Info (Command-I) act
+    /// The row Speak Info (Shift-Command-I) and Book Settings (Command-I) act
     /// on: the first selected row in the list's order, or the edit
     /// selection's first book (`selectedRow(editSelection:)`).
     private var selectedInfoRow: LibraryInfoRow? {
@@ -1955,7 +1955,7 @@ struct LibraryView: View {
         }
     }
 
-    /// Opens Feed Info for the feed `feedID`, as its row's command does
+    /// Opens Feed Settings for the feed `feedID`, as its row's command does
     /// (FR03).
     private func showFeedInfo(_ feedID: UUID) {
         performFeedAction(FeedAction(command: .feedInfo, feedID: feedID, title: FeedWording.feedInfoTitle))
@@ -1984,7 +1984,7 @@ struct LibraryView: View {
         .accessibilityHint(target.accessibilityHint)
     }
 
-    /// Opens the settings of `target`: Feed Info for a feed's folder, by the
+    /// Opens the settings of `target`: Feed Settings for a feed's folder, by the
     /// path Command-I takes, the Folder Settings sheet for a plain folder, or
     /// the Reading List's (FR23); with no target, says there is nothing to
     /// open (FR19).
@@ -2372,7 +2372,7 @@ private struct LibraryViewNavigationSupport: ViewModifier {
 
 // MARK: - Folder Settings Support (FR19)
 
-/// The settings sheet a Library window shows, beside a feed's Feed Info.
+/// The settings sheet a Library window shows, beside a feed's Feed Settings.
 enum LibraryPlaceSettings: Identifiable {
     /// Folder Settings, for a plain folder.
     case folder(FolderSettingsModel)

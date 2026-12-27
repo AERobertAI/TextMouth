@@ -45,7 +45,7 @@ struct FeedThresholdControl: View {
     let wording: FeedThresholdWording
     /// The value, the off value included.
     @Binding var value: Int
-    /// Whether the controls are unavailable, as while Feed Info follows the
+    /// Whether the controls are unavailable, as while Feed Settings follows the
     /// global setting.
     var isDisabled = false
 

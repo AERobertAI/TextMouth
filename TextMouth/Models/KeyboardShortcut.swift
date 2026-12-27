@@ -123,7 +123,7 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
     case addFromURL = "Add from URL…" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
     /// Reloads the selected book of the key Library window, or the key
     /// reader's book, from the web address it was added from (FR69): the
-    /// Book menu, a library row's menu, and Book Information offer it. It
+    /// Book menu, a library row's menu, and Book Settings offer it. It
     /// has no key until the user gives it one in Settings.
     case reloadFromWeb = "Reload from Web" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
     case selectAll = "Select All" // l10n: no (stored id: config.json and the record of edits keep it; `title` is shown)
@@ -353,8 +353,8 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
         case .speakDownloadProgress: return InterfaceText.line("shortcutAction.title.speakDownloadProgress", "Speak Download Progress")
         // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Opens the selected book in a reader.
         case .openSelectedBook: return InterfaceText.line("shortcutAction.title.openSelectedBook", "Open Selected Book")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Opens the selected book's information, such as title and author. Also the title of the menu command of the same name.
-        case .showBookInfo: return InterfaceText.line("common.bookInfo", "Book Info")
+        // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Opens everything about the selected book in one sheet: its voice and speed, its details, and its file. Also the title of the menu command of the same name. Title case.
+        case .showBookInfo: return InterfaceText.line("bookSettings.name", "Book Settings")
         // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Removes the selected books from the library.
         case .removeFromLibrary: return InterfaceText.line("shortcutAction.title.removeFromLibrary", "Remove from Library")
         // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Makes a new folder in the library. Also the title of the menu command of the same name.
@@ -365,7 +365,7 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
         case .moveToLibrary: return InterfaceText.line("shortcutAction.title.moveToLibrary", "Move to Library…")
         // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Opens a sheet that adds a book or a web page from its web address. Also the title of the menu command and of the choice of the Add to Library sheet. Ends with an ellipsis; URL stays as it is.
         case .addFromURL: return InterfaceText.line("shortcutAction.title.addFromURL", "Add from URL…")
-        // The command's one name, which Book Information's button has too (FR69).
+        // The command's one name, which Book Settings' button has too (FR69).
         case .reloadFromWeb: return WebSourceWording.reloadButton
         // Translators: Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Selects every row of the library list.
         case .selectAll: return InterfaceText.line("common.selectAll", "Select All")
@@ -2461,7 +2461,7 @@ extension ShortcutAction {
                 // Shift-Command-I, as the user chose on October 17: a
                 // letter pressed alone belongs to the Library list's
                 // letter navigation (it jumps to the first book of that
-                // letter), so Speak Info needs a modified key. Book Info
+                // letter), so Speak Info needs a modified key. Book Settings
                 // keeps Command-I, and the audio editor's Mark In has I
                 // in its own scope.
                 KeyBinding(key: "i", command: true, shift: true)

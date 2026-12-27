@@ -719,11 +719,11 @@ extension LibraryViewModel: SyncLibraryHost {
     /// - A book whose text was never read here (it came by sync and was never opened here) takes the
     ///   value in its row, and its record takes it as decided, so its first reading uses it, wherever
     ///   its file is.
-    /// - A book read here is read again with the value, as Book Information's own choice reads it
+    /// - A book read here is read again with the value, as Book Settings' own choice reads it
     ///   (`readTextAgain`), quietly: its places move with the text, a reader that has it open shows the
     ///   new text, and text TextMouth did not write is kept beside the new one, or, in a spreadsheet,
     ///   stays the book's text (`TextRereadChoice.leavesEditedText(of:)`). While its file is not on
-    ///   this device (its download freed), the value waits for the file, as Book Information's choice
+    ///   this device (its download freed), the value waits for the file, as Book Settings' choice
     ///   does: marking only the row's text outdated would let the record, which still describes that
     ///   text, bring the old reading back at the next launch.
     /// - An import's guess is no choice to read again for: a book read here keeps its own reading.

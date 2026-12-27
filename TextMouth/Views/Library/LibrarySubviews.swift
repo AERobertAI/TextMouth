@@ -210,12 +210,6 @@ enum LibrarySubviewWording {
         InterfaceText.line("common.open", "Open")
     }
 
-    /// The row's menu item that shows the book's information.
-    static var bookInfo: String {
-        // Translators: Menu item of a book's row that opens the sheet with the book's information.
-        InterfaceText.line("common.bookInfo", "Book Info")
-    }
-
     /// The row's menu item that starts edit mode with the book selected.
     static var select: String {
         // Translators: Menu item of a book's row that starts edit mode with the book selected.
@@ -1010,7 +1004,7 @@ struct LibraryManualMoves: Equatable {
 struct LibraryBookRowActions {
     /// Opens a book in its reader.
     let open: (Book) -> Void
-    /// Shows a book's Book Info.
+    /// Shows a book's Book Settings.
     let showInfo: (Book) -> Void
     /// Enters edit mode with a book selected.
     let select: (Book) -> Void
@@ -1221,7 +1215,7 @@ struct LibraryBookListRow: View, Equatable {
                 actions.open(book)
             }
             .menuKey(.openSelectedBook)
-            Button(LibrarySubviewWording.bookInfo) {
+            Button(BookSettingsWording.name) {
                 actions.showInfo(book)
             }
             .menuKey(.showBookInfo)

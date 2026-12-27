@@ -2,7 +2,7 @@ import SwiftUI
 import TextMouthBase
 import TextMouthParsers
 
-/// Feed Info… on the iPhone (FR53, phases F1 and F4), over the Mac's own
+/// Feed Settings… on the iPhone (FR53, phases F1 and F4), over the Mac's own
 /// `FeedInfoModel` and in the Mac's words: what the feed says of itself and
 /// how TextMouth keeps it, each a row VoiceOver reads as one element; its
 /// description; the folder its downloads go to; its two exceptions to the
@@ -343,7 +343,7 @@ struct PhoneFeedInfoSheet: View {
         )
     }
 
-    /// Does what the question `asked` asked about, once confirmed: Unsubscribe, or Delete Feed… (FR14). Feed Info asks about no item.
+    /// Does what the question `asked` asked about, once confirmed: Unsubscribe, or Delete Feed… (FR14). Feed Settings asks about no item.
     private func confirmed(_ asked: FeedConfirmation) {
         switch asked.kind {
         case .unsubscribe:

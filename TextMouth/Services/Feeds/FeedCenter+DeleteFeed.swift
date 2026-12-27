@@ -13,7 +13,7 @@ enum FeedFolderFate: Equatable, Sendable {
     /// Nothing else was in it, yet it could not be deleted: its path. Why is
     /// in the debug log; the folder stays, as an empty one of the library's.
     case notDeleted(path: String)
-    /// It was gone already, as for a feed whose folder Feed Info never
+    /// It was gone already, as for a feed whose folder Feed Settings never
     /// replaced.
     case none
 }

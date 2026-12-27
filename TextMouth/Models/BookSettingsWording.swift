@@ -121,7 +121,7 @@ enum BookSettingsWording {
     /// The sheet's Save to Global Settings button's title, for a text book
     /// and an audiobook alike (FR71).
     static var saveButtonTitle: String {
-        // Translators: Button of a text book's own settings sheet that saves its voice, speed and pitch as the settings for every book.
+        // Translators: Button of a text book's Book Settings that saves its voice, speed and pitch as the settings for every book.
         InterfaceText.line("bookSettings.saveButtonTitle", "Save to Global Settings")
     }
 
@@ -170,9 +170,9 @@ enum BookSettingsWording {
         pitchDefault: Double = AudioPitch.normal
     ) -> String {
         resetsToNormal(isAudioBook: isAudioBook, audioDefault: audioDefault, pitchDefault: pitchDefault)
-            // Translators: Button of an audiobook's own settings sheet that sets its speed and pitch back to normal.
+            // Translators: Button of an audiobook's Book Settings that sets its speed and pitch back to normal.
             ? InterfaceText.line("bookSettings.resetTitle.normalSpeedAndPitch", "Reset to Normal Speed and Pitch")
-            // Translators: Button of a book's own settings sheet that removes its own voice, speed and pitch, or an audiobook's own speed and pitch, once the speed or pitch for every audiobook is not the normal one.
+            // Translators: Button of Book Settings that removes the book's own voice, speed and pitch, or an audiobook's own speed and pitch, once the speed or pitch for every audiobook is not the normal one.
             : InterfaceText.line("bookSettings.resetButtonTitle.global", "Reset to Global Settings")
     }
 

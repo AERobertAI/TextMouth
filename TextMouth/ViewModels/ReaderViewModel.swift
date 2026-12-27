@@ -249,7 +249,7 @@ final class ReaderViewModel: ObservableObject {
     @Published var audioMetadata: AudioMetadata?
     /// Reads an EPUB's package metadata from its file, off the main thread,
     /// for a book whose row does not keep it (`showEPUBMetadata()`): the
-    /// read Book Info makes, which never downloads a file that is only in
+    /// read Book Settings makes, which never downloads a file that is only in
     /// the cloud (FR02). Tests replace it before the book loads, to count
     /// the reads or to hold one back.
     var readEPUBMetadata: @Sendable (URL) throws -> EPUBMetadata = LibraryBookInfoReader.system.readEPUBMetadata
@@ -2104,7 +2104,7 @@ final class ReaderViewModel: ObservableObject {
     /// (TODO P10). Nothing is shown when the reader has closed, when it
     /// shows metadata by then (its metadata editor saved an edit), or when
     /// the file cannot be read: the metadata editor then opens the library's
-    /// Book Info, as for any book without metadata of its own. A file only
+    /// Book Settings, as for any book without metadata of its own. A file only
     /// in the cloud is never downloaded for this: its read is refused at
     /// once, so nothing is shown or kept for it.
     private func readEPUBMetadataInBackground() {

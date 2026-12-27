@@ -832,7 +832,7 @@ enum ShortcutsSettingsWording {
 
     /// `recorded(_:for:takenFrom:nowWaitsBefore:)` for a key taken from
     /// any number of actions, every one named: "Command + O twice, recorded
-    /// for Book Info. Taken from Open Book…", or "… Taken from Play / Pause
+    /// for Book Settings. Taken from Open Book…", or "… Taken from Play / Pause
     /// and Where Am I?" when two actions lost a key to it.
     static func recorded(
         _ key: KeyBinding,

@@ -978,7 +978,7 @@ struct ReaderCloudMessageView: View {
     }
 }
 
-// MARK: - Book Info Bar
+// MARK: - Book Settings Bar
 
 /// The strip above the reader text showing progress, the page (PG03, for a
 /// book with pages, while the setting that shows it is on), time-remaining,
@@ -1257,7 +1257,7 @@ struct BookInfoBar: View {
 
 /// The words of the reader's own screen that no other wording type holds: the
 /// toolbar's buttons, the loading and failure views, the cloud views' buttons,
-/// the voice sheet's controls, and the status row.
+/// the voice's controls in Book Settings, and the status row.
 enum ReaderViewWording {
     // MARK: Loading and failing
 
@@ -1394,47 +1394,47 @@ enum ReaderViewWording {
     }
     /// What VoiceOver calls the language filter.
     static var languageFilterLabel: String {
-        // Translators: What VoiceOver calls the voice sheet's menu that limits the voices listed to one language.
+        // Translators: What VoiceOver calls Book Settings' menu that limits the voices listed to one language.
         InterfaceText.line("readerView.languageFilterLabel", "Voice language filter")
     }
     /// The voice menu's title, and the heading of its group.
     static var voiceTitle: String {
-        // Translators: Title of the voice sheet's menu of voices, and the heading of its group.
+        // Translators: Title of a menu of voices, and the heading of its group.
         InterfaceText.line("common.voice", "Voice")
     }
     /// What VoiceOver calls the voice menu.
     static var selectVoiceLabel: String {
-        // Translators: What VoiceOver calls the voice sheet's menu of voices.
+        // Translators: What VoiceOver calls Book Settings' menu of voices.
         InterfaceText.line("readerView.selectVoiceLabel", "Select voice for this book")
     }
     /// The preview button's title.
     static var previewTitle: String {
-        // Translators: Button of the voice sheet that speaks a sample in the chosen voice.
+        // Translators: Button of Book Settings that speaks a sample in the chosen voice.
         InterfaceText.line("common.previewVoice", "Preview Voice")
     }
     /// What VoiceOver calls the preview button.
     static var previewLabel: String {
-        // Translators: What VoiceOver calls the voice sheet's button that speaks a sample in the chosen voice.
+        // Translators: What VoiceOver calls Book Settings' button that speaks a sample in the chosen voice.
         InterfaceText.line("common.previewSelectedVoice", "Preview selected voice")
     }
     /// The speed caption for an audiobook: "Speed: 1.25x".
     static func speedShown(_ speed: String) -> String {
-        // Translators: Caption above an audiobook's speed slider in its own settings sheet. %@ is the speed, such as 1.25x.
+        // Translators: Caption above an audiobook's speed slider. %@ is the speed, such as 1.25x.
         InterfaceText.line("readerView.speedShown", "Speed: \(speed)")
     }
     /// The speed group's heading and the slider's VoiceOver label.
     static var speedTitle: String {
-        // Translators: Heading of the voice sheet's speed group, and what VoiceOver calls its speed slider.
+        // Translators: What VoiceOver calls the slider of a voice's speed, and the heading of its group.
         InterfaceText.line("common.speed", "Speed")
     }
     /// The pitch caption: "Pitch: 1.0".
     static func pitchShown(_ pitch: String) -> String {
-        // Translators: Caption above the pitch slider of a book's own settings sheet: the voice's pitch, or an audiobook's own. %@ is the pitch, such as 1.0x.
+        // Translators: Caption above a pitch slider: the voice's pitch, or an audiobook's own. %@ is the pitch, such as 1.0x.
         InterfaceText.line("readerView.pitchShown", "Pitch: \(pitch)")
     }
     /// The pitch group's heading, the slider's label, and what VoiceOver calls it.
     static var pitchTitle: String {
-        // Translators: Heading of the voice sheet's pitch group, and the label of its pitch slider.
+        // Translators: The label of the slider of a voice's pitch, and the heading of its group.
         InterfaceText.line("common.pitch", "Pitch")
     }
     /// What VoiceOver calls the end of book menu.
@@ -1444,7 +1444,7 @@ enum ReaderViewWording {
     }
     /// The button that removes the book's own end of book choice.
     static var useGlobalDefaultTitle: String {
-        // Translators: Button of the book's own settings sheet that removes its own end of book choice, so the setting for every book applies.
+        // Translators: Button of Book Settings that removes its own end of book choice, so the setting for every book applies.
         InterfaceText.line("readerView.useGlobalDefaultTitle", "Use Global Default")
     }
     /// What VoiceOver calls that button.

@@ -459,32 +459,32 @@ enum MetadataEditorWording {
 
     /// The audiobook's duration row.
     static var durationRow: String {
-        // Translators: Name of Edit Details' row that shows an audiobook's length.
+        // Translators: Name of Book Settings' row that shows an audiobook's length.
         InterfaceText.line("common.duration", "Duration")
     }
     /// The audiobook's file format row.
     static var formatRow: String {
-        // Translators: Name of Edit Details' row that shows an audiobook's file format.
+        // Translators: Name of Book Settings' row that shows an audiobook's file format.
         InterfaceText.line("common.format", "Format")
     }
     /// The ISBN row.
     static var isbnRow: String {
-        // Translators: Name of Edit Details' row that shows a book's ISBN, its international book number.
+        // Translators: Name of Book Settings' row that shows a book's ISBN, its international book number.
         InterfaceText.line("metadataEditor.isbnRow", "ISBN")
     }
     /// The language row.
     static var languageRow: String {
-        // Translators: Name of Edit Details' row that shows the language a book is written in.
+        // Translators: Name of Book Settings' row that shows the language a book is written in.
         InterfaceText.line("common.language", "Language")
     }
     /// The identifier row.
     static var identifierRow: String {
-        // Translators: Name of Edit Details' row that shows a book's identifier, a code that names it.
+        // Translators: Name of Book Settings' row that shows a book's identifier, a code that names it.
         InterfaceText.line("metadataEditor.identifierRow", "Identifier")
     }
     /// The EPUB version row.
     static var epubVersionRow: String {
-        // Translators: Name of Edit Details' row that shows which version of the EPUB format the file uses.
+        // Translators: Name of Book Settings' row that shows which version of the EPUB format the file uses.
         InterfaceText.line("metadataEditor.epubVersionRow", "EPUB Version")
     }
 

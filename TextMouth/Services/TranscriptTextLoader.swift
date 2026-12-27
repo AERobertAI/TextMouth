@@ -710,7 +710,7 @@ struct TranscriptAudioSecondLook {
     /// Where this device keeps what it found of the book's files.
     let memory: URL
 
-    /// Book Information and the reader must agree about a replacement
+    /// Book Settings and the reader must agree about a replacement
     /// track even when a restore kept the old file's size and date.
     init(for book: Book, audioChecks: URL = MachineLocalPaths.transcriptAudioChecks) {
         let url = TextMouthPaths.transcriptPath(in: book.tmbDirectory)

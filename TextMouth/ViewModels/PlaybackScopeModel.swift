@@ -2,7 +2,7 @@ import Combine
 import Foundation
 import TextMouthBase
 
-// PlaybackScopeModel.swift: what Feed Info, Folder Settings, and the Reading
+// PlaybackScopeModel.swift: what Feed Settings, Folder Settings, and the Reading
 // List's settings show and change of a place's own voice, speed, and pitch
 // (FR23), on both apps. `PlaybackScopeControls` draws it.
 

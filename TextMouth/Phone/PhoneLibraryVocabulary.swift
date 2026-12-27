@@ -53,11 +53,11 @@ enum PhoneLibraryVocabulary {
     static var authorField: String { MetadataEditorWording.authorField }
     /// The author field's spoken label, before "edited by hand".
     static var authorFieldLabel: String { LibrarySheetWording.bookAuthorLabel }
-    /// What VoiceOver says once Book Info is saved: the Mac's reader's own
+    /// What VoiceOver says once Edit Details is saved: the Mac's reader's own
     /// localized static, read here rather than copied (FR35).
     static var metadataUpdated: String { ReaderViewModel.metadataUpdatedAnnouncement }
 
-    // MARK: Book Info of an EPUB or an Audiobook (the Mac's two metadata editors)
+    // MARK: Edit Details of an EPUB or an Audiobook (the Mac's two metadata editors)
 
     /// An EPUB's publisher field, its visible name and spoken label.
     static var publisherField: String { MetadataEditorWording.publisherField }

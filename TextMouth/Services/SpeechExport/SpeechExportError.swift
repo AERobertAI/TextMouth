@@ -27,13 +27,6 @@ enum SpeechExportError: LocalizedError, Equatable {
     /// the book's headings changed after the dialog opened.
     case headingsChanged
 
-    /// The name of the Voice button in a book's reader, which the sentences
-    /// that send the listener there name, so the two agree in every language.
-    private static var voiceButtonName: String {
-        // Translators: The name of the Voice button in a book's reader, which opens the book's voice choices.
-        InterfaceText.line("common.voice", "Voice")
-    }
-
     var errorDescription: String? {
         description(onPhone: SpeechRefusalWording.runsOnPhone)
     }
@@ -44,11 +37,11 @@ enum SpeechExportError: LocalizedError, Equatable {
         switch self {
         case .personalVoice(let name):
             if onPhone {
-                // Translators: Why a spoken audio export was refused on the iPhone: the book's voice is a Personal Voice. %1$@ is the voice's name and %2$@ the name of the Voice button in the book's reader.
-                return InterfaceText.line("speechExportError.personalVoice.iphone", "“\(name)” is a Personal Voice, which the iPhone can't record to a file. Choose another voice with the \(Self.voiceButtonName) button in the reader, then export again.")
+                // Translators: Why a spoken audio export was refused on the iPhone: the book's voice is a Personal Voice. %1$@ is the voice's name and %2$@ the name of the reader's Book Settings button, where the voice is chosen.
+                return InterfaceText.line("speechExportError.personalVoice.iphone", "“\(name)” is a Personal Voice, which the iPhone can't record to a file. Choose another voice with the \(BookSettingsWording.name) button in the reader, then export again.")
             }
-            // Translators: Why a spoken audio export was refused: the book's voice is a Personal Voice. %1$@ is the voice's name and %2$@ the name of the Voice button in the book's reader.
-            return InterfaceText.line("speechExportError.personalVoice", "“\(name)” is a Personal Voice, which macOS can't record to a file. Choose another voice with the \(Self.voiceButtonName) button in the reader, then export again.")
+            // Translators: Why a spoken audio export was refused: the book's voice is a Personal Voice. %1$@ is the voice's name and %2$@ the name of the reader's Book Settings button, where the voice is chosen.
+            return InterfaceText.line("speechExportError.personalVoice", "“\(name)” is a Personal Voice, which macOS can't record to a file. Choose another voice with the \(BookSettingsWording.name) button in the reader, then export again.")
         case .noVoice:
             if onPhone {
                 // Translators: Why a spoken audio export was refused on the iPhone: no voice is installed. Settings, Accessibility, and Spoken Content are the names of iOS settings.

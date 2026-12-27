@@ -24,7 +24,7 @@ enum LibrarySortField: String, CaseIterable, Codable {
         case .title: return InterfaceText.line("common.title", "Title")
         // Translators: Name of a way to sort the books: by the author. Shown in the Sort menu, the library view editor, the window title, and in sort announcements.
         case .author: return InterfaceText.line("common.author", "Author")
-        // The word Book Information labels the series with.
+        // The word Book Settings labels the series with.
         case .series: return BookDetailsWording.seriesField
         // Translators: Name of a way to sort the books: by the date the book was added. Shown in the Sort menu, the library view editor, the window title, and in sort announcements.
         case .dateAdded: return InterfaceText.line("common.dateAdded", "Date Added")
@@ -516,7 +516,7 @@ final class LibraryViewModel: ObservableObject {
     /// braillecodes), kept in
     /// `textRereads`. What would rewrite such a book's text meanwhile waits
     /// for it, each asking `readingAgainRefusal(of:)`: a second re-read of
-    /// it, from either Book Information, Edit Text, Redo Text Extraction
+    /// it, from either Book Settings, Edit Text, Redo Text Extraction
     /// (review of October 24, finding 3), and Replace Existing.
     var booksBeingReadAgain: Set<UUID> {
         get { textRereads.bookIDs }

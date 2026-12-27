@@ -3,7 +3,7 @@ import TextMouthBase
 
 // MARK: - Editing a Package Document in Place (FR90)
 //
-// Book Info's "Also write to the library's copy of the EPUB file" puts the
+// Book Settings' "Also write to the library's copy of the EPUB file" puts the
 // title, author, publisher, and date a person typed into the book's package
 // document (its OPF file). A package document carries namespaces, prefixes,
 // comments, entities, attribute order, and its own spacing, and other

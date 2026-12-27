@@ -239,7 +239,7 @@ extension LibraryFeedsPresenter {
     }
 
     /// Deletes the feed `feedID` entirely, once confirmed (FR14,
-    /// `FeedCenter.deleteFeed(_:)`). Feed Info, should it show the feed,
+    /// `FeedCenter.deleteFeed(_:)`). Feed Settings, should it show the feed,
     /// closes first. VoiceOver hears what went once the question's alert
     /// has closed (REV13 item 1), naming what the packages kept for
     /// removed downloads held, as the question did (REV14 feeds 9); a

@@ -77,7 +77,7 @@ extension ReaderViewModel {
     /// - this reader has closed, or its window is gone or off screen: the
     ///   listener pressed Command-W between "Starting: <title>" and the
     ///   request, and the hand-over goes on as announced, in a new window;
-    /// - a sheet or an alert is open over the window (Edit Book Information,
+    /// - a sheet or an alert is open over the window (Edit Details,
     ///   Search in Book, the headings, the bookmarks, the sleep timer, the
     ///   voice, Export, an error), or a field is being typed in (Go to
     ///   Percent, Time, or Page): the switch would take them away, and the

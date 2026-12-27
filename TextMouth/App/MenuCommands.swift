@@ -476,8 +476,8 @@ struct LibraryCommands: Commands {
 
             // Speaks the selected book's, folder's, or feed's information
             // with the app's own voice, as Where Am I? speaks a position
-            // in a reader. Book Info (Command-I) is the Navigate menu's, and
-            // from a feed's row it opens Feed Info.
+            // in a reader. Book Settings (Command-I) is the Navigate menu's, and
+            // from a feed's row it opens Feed Settings.
             ShortcutMenuItem(.speakInfo, keys: keys)
 
             // The selected row's full summary (FR12, question 8),

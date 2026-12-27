@@ -52,7 +52,7 @@ extension FeedWording {
     // MARK: Counts
 
     /// A feed's items counted, as its row, its folder's summary bar, its
-    /// Feed Info, Speak Info, and entering its folder all say: its size
+    /// Feed Settings, Speak Info, and entering its folder all say: its size
     /// (`sizePhrase(_:)`), then the downloads, the new items, and the items
     /// not yet played (of articles, not yet read), "10 of 381 episodes
     /// listed, 3 downloaded, 1 downloading, 2 new, 5 unplayed", leaving out

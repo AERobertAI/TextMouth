@@ -4,7 +4,7 @@ import TextMouthParsers
 
 // MARK: - The Braille Code Pop-up's Model (FMT21)
 
-/// What Book Information's Braille Code pop-up shows and does for one
+/// What Book Settings' Braille Code pop-up shows and does for one
 /// braille book: the braille code (the table, `Book.brailleTable`) its text
 /// is translated to print by; the tables this TextMouth and this Mac offer,
 /// with that one selected; the confirmation another asks for; and the

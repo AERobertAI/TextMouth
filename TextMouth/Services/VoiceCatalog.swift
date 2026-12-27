@@ -10,7 +10,7 @@ import TextMouthBase
 /// every installed voice afresh on each call, 65 to 114 ms, since the system
 /// keeps no list. Settings listed them on the main thread at launch, before
 /// the first window, and again at every change of the voice language; the
-/// reader's voice sheet listed them twice each time its body ran, which
+/// reader's old voice sheet listed them twice each time its body ran, which
 /// during playback is eight times a second. The catalog lists them once,
 /// off the main thread, after the first Library window shows
 /// (`loadIfNeeded()`), and again only when the system says the installed

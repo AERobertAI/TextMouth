@@ -275,7 +275,7 @@ package struct BardBraillePackage {
     /// whose package cannot be read, or whose package names no table
     /// TextMouth has. The import then reads the book as it reads a plain BRF
     /// (the Braille setting's table, or the guess from the braille itself:
-    /// `BrailleTableGuess`), and Book Information shows the table it used.
+    /// `BrailleTableGuess`), and Book Settings shows the table it used.
     package static func importTable(forFileAt url: URL) -> String? {
         // A plain BRF or PEF is no package, and is never tried as an archive.
         guard isPackage(at: url) else { return nil }

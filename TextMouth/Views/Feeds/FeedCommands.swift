@@ -10,7 +10,7 @@ import TextMouthParsers
 enum FeedCommand: Hashable, Sendable {
     /// Check Feed: refreshes the feed now.
     case checkFeed
-    /// Feed Info…: shows what the feed says of itself, and its own settings.
+    /// Feed Settings…: shows what the feed says of itself, and its own settings.
     case feedInfo
     /// Mark All Played: marks every item played.
     case markAllPlayed
@@ -49,7 +49,7 @@ struct FeedAction: Identifiable, Equatable, Sendable {
 
     /// The shortcut action that runs the command on the selected feed, whose
     /// keys the command's menu item and VoiceOver action name (FR22): Book
-    /// Info's opens Feed Info on a feed's row. Nil for every other command,
+    /// Info's opens Feed Settings on a feed's row. Nil for every other command,
     /// which no key runs.
     var shortcut: ShortcutAction? {
         command == .feedInfo ? .showBookInfo : nil
@@ -58,8 +58,8 @@ struct FeedAction: Identifiable, Equatable, Sendable {
     /// The commands for the feed `feedID`, whose items are called `noun`, in
     /// menu order, by whether the listener `isSubscribed` to it (FR11,
     /// branch D, the listener's "subscribe / resubscribe toggling action in
-    /// the context menu for feeds"): Check Feed, Feed Info…, Mark All
-    /// Played, and Unsubscribe for a subscribed feed; Feed Info…, Mark All
+    /// the context menu for feeds"): Check Feed, Feed Settings…, Mark All
+    /// Played, and Unsubscribe for a subscribed feed; Feed Settings…, Mark All
     /// Played, and Resubscribe for an unsubscribed one, which is not
     /// checked; and, last for both, Delete Feed…, the one command that
     /// deletes a feed (FR14). Unsubscribe is "Unsubscribe…", asking first,
@@ -303,15 +303,13 @@ extension FeedWording {
         // Translators: Title of the command that checks a feed for new items now, in a feed's menu and among its VoiceOver actions. Title case.
         InterfaceText.line("feed.checkFeedTitle", "Check Feed")
     }
-    /// Feed Info's title.
+    /// Feed Settings' title.
     static var feedInfoTitle: String {
-        // Translators: Title of the command that shows a feed's information and its own settings, in a feed's menu and among its VoiceOver actions. The ellipsis says a sheet follows. Title case.
-        InterfaceText.line("feed.feedInfoTitle", "Feed Info…")
+        RemovalText.withEllipsis(feedInfoName)
     }
-    /// The name of the Feed Info sheet, as a sentence names it.
+    /// The name of the Feed Settings sheet, as a sentence names it.
     static var feedInfoName: String {
-        // Translators: The name of the Feed Info command or sheet, without its ellipsis, as a sentence names it. Title case.
-        InterfaceText.line("feed.feedInfoName", "Feed Info")
+        LibraryFolderSettingsWording.feedButtonTitle
     }
 
     /// Unsubscribe's title: "Unsubscribe…" when it asks first, as it would
@@ -968,9 +966,9 @@ extension FeedWording {
     // MARK: Deleting a Feed (FR14)
 
     /// Delete Feed…'s title, in a feed's menu, among its VoiceOver actions,
-    /// and in Feed Info: it asks first.
+    /// and in Feed Settings: it asks first.
     static var deleteFeedTitle: String {
-        // Translators: Title of the command that deletes a feed with its downloads, after a confirmation, in a feed's menu, among its VoiceOver actions, and in Feed Info. The ellipsis says a question follows. Title case.
+        // Translators: Title of the command that deletes a feed with its downloads, after a confirmation, in a feed's menu, among its VoiceOver actions, and in Feed Settings. The ellipsis says a question follows. Title case.
         InterfaceText.line("feed.deleteFeedTitle", "Delete Feed…")
     }
     /// The Delete Feed confirmation's button.
@@ -978,9 +976,9 @@ extension FeedWording {
         // Translators: Title of the button that confirms deleting a feed. Title case.
         InterfaceText.line("feed.deleteFeedButton", "Delete Feed")
     }
-    /// Delete Feed…'s spoken hint in Feed Info.
+    /// Delete Feed…'s spoken hint in Feed Settings.
     static var deleteFeedHint: String {
-        // Translators: VoiceOver hint of the Delete Feed button in Feed Info.
+        // Translators: VoiceOver hint of the Delete Feed button in Feed Settings.
         InterfaceText.line("feed.deleteFeedHint", "Asks first, then deletes this feed, its downloads, and what it kept of downloads you removed")
     }
 

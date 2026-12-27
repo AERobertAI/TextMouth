@@ -7,7 +7,7 @@ import TextMouthParsers
 
 /// Who asked for a reload of a book from its web address (FR69).
 enum WebReloadOrigin: Equatable, Sendable {
-    /// The listener: Reload from Web, in Book Information, a menu, or by
+    /// The listener: Reload from Web, in Book Settings, a menu, or by
     /// its key, or the opening of a book this device has yet to fetch.
     case listener
     /// TextMouth, on the book's own interval (`WebSource.reloadHours`):
@@ -19,7 +19,7 @@ enum WebReloadOrigin: Equatable, Sendable {
 
 /// What a reload of a book from its web address came to
 /// (`LibraryViewModel.reloadFromWeb(bookID:network:now:)`). Each message is
-/// a whole sentence, which Book Information shows and VoiceOver hears.
+/// a whole sentence, which Book Settings shows and VoiceOver hears.
 enum WebReloadOutcome: Equatable, Sendable {
     /// The web copy is the one the book holds.
     case unchanged(String)
@@ -75,9 +75,9 @@ extension LibraryViewModel {
     /// Runs Reload from Web for the book `bookID` as every menu runs it
     /// (the Book menu, a library row's menu, the iPhone's Book Actions, and
     /// the command's key): says that the address is being asked, reloads
-    /// the book as Book Information's button does, and says what it came
+    /// the book as Book Settings' button does, and says what it came
     /// to, once. A menu shows no question: a doubtful copy is given up, the
-    /// book stays, and the listener hears why and that Book Information's
+    /// book stays, and the listener hears why and that Book Settings'
     /// button asks. A book the command is not offered for
     /// (`Book.offersWebReload`), as when its key is pressed over one, says
     /// so and asks nothing of the network.
@@ -196,7 +196,7 @@ extension LibraryViewModel {
     /// page that holds a quarter of the book's words or less, or whose
     /// title reads as an error page's while the book's does not, replaces
     /// it only once the listener says so (`.asks`). The reason the copy was
-    /// kept is recorded for Book Information (`WebSource.lastProblem`).
+    /// kept is recorded for Book Settings (`WebSource.lastProblem`).
     ///
     /// A replacement is Replace Existing's (`replaceBook(_:with:whileOpenInReader:prepare:)`):
     /// the places move to the new text, an Edit Text change is kept beside
@@ -388,7 +388,7 @@ extension LibraryViewModel {
         }
         // A page that may not be the book's is asked about first.
         if download.isPage, let doubt = Self.doubt(about: fetched.page, replacing: book) {
-            // TextMouth's own reload asks nothing: the copy stays, and Book Information says why.
+            // TextMouth's own reload asks nothing: the copy stays, and Book Settings says why.
             guard origin == .listener else {
                 WebFetcher.discard(download)
                 return keepCopy(
@@ -553,7 +553,7 @@ extension LibraryViewModel {
     }
 
     /// Records that `book`'s copy was kept for `reason`, a sentence, in its
-    /// web record, for Book Information, and in the debug log, as
+    /// web record, for Book Settings, and in the debug log, as
     /// `logReason` in English; returns the outcome that says so, or the
     /// reason alone for a book with no copy here. A scheduled reload's
     /// failure is counted too, for the book's row

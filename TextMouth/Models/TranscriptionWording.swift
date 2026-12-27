@@ -235,9 +235,9 @@ enum TranscriptionWording {
 
     /// The sentence saying when and in which language recognition made a
     /// transcript: "Transcribed on October 4, 2026, in English (United
-    /// States)." The sheet's line and Book Information's both begin with it.
+    /// States)." The sheet's line and Book Settings' both begin with it.
     private static func transcribedOn(_ date: Date, languageName: String) -> String {
-        // Translators: Sentence in the Transcribe Audio sheet and Book Information saying when and in which language TextMouth made an audiobook's transcript. %1$@ is a date, such as "October 4, 2026"; %2$@ is the language's name.
+        // Translators: Sentence in the Transcribe Audio sheet and Book Settings saying when and in which language TextMouth made an audiobook's transcript. %1$@ is a date, such as "October 4, 2026"; %2$@ is the language's name.
         InterfaceText.line("transcription.transcribedOn", "Transcribed on \(day(date)), in \(languageName).")
     }
 
@@ -354,9 +354,9 @@ enum TranscriptionWording {
     }
 
     /// The sentence saying a book's transcript is a later TextMouth's, which
-    /// the sheet's line and Book Information's both begin with.
+    /// the sheet's line and Book Settings' both begin with.
     private static var laterVersionSentence: String {
-        // Translators: Sentence in the Transcribe Audio sheet and Book Information saying the book's transcript was written by a newer version of this app, which this version cannot read.
+        // Translators: Sentence in the Transcribe Audio sheet and Book Settings saying the book's transcript was written by a newer version of this app, which this version cannot read.
         InterfaceText.line("transcription.laterVersionSentence", "This book has a transcript made by a later version of TextMouth.")
     }
 
@@ -814,12 +814,12 @@ enum TranscriptionWording {
         return sentences
     }
 
-    // MARK: Book Information
+    // MARK: Book Settings
 
-    /// The label of the read-only detail in Book Information that says where
+    /// The label of the read-only detail in Book Settings that says where
     /// a book's transcript came from.
     static var bookInfoLabel: String {
-        // Translators: Label of the detail in Book Information that says where the book's transcript came from.
+        // Translators: Label of the detail in Book Settings that says where the book's transcript came from.
         InterfaceText.line("common.transcript", "Transcript")
     }
 
@@ -827,15 +827,15 @@ enum TranscriptionWording {
     /// `line`: "Transcript: Attached from “lecture.vtt” on October 30, 2026."
     /// (Details of the read-only sheet are spoken by `FeedInfoValue`.)
     static func bookInfoSpokenDetail(_ line: String) -> String {
-        // Translators: What VoiceOver says for a detail of Book Information. %1$@ is the detail's label; %2$@ is its value.
+        // Translators: What VoiceOver says for a detail of Book Settings. %1$@ is the detail's label; %2$@ is its value.
         InterfaceText.line("common.valueColonValue", "\(bookInfoLabel): \(line)")
     }
 
-    /// What Book Information's detail says of a book's transcript, from what
+    /// What Book Settings' detail says of a book's transcript, from what
     /// a read of it found: nil when the book has none the sheet could name
     /// (none, or one set aside as unusable, as the Transcribe Audio sheet
     /// counts them), and otherwise one line, with no word about
-    /// transcribing again, which Book Information does not offer.
+    /// transcribing again, which Book Settings does not offer.
     static func bookInfoLine(for lookup: TranscriptStore.Lookup) -> String? {
         switch lookup {
         case .missing, .unusable:
@@ -864,11 +864,11 @@ enum TranscriptionWording {
             sentences = [transcribedOn(transcript.createdAt, languageName: language)]
         }
         if let edited = transcript.editedAt {
-            // Translators: Sentence of Book Information's Transcript detail saying when the user edited the transcript. %@ is a date, such as "October 5, 2026".
+            // Translators: Sentence of Book Settings' Transcript detail saying when the user edited the transcript. %@ is a date, such as "October 5, 2026".
             sentences.append(InterfaceText.line("transcription.bookInfoLine.edited", "You edited it on \(day(edited))."))
         }
         if let cleaned = transcript.cleanedUp?.cleanedAt {
-            // Translators: Sentence of Book Information's Transcript detail saying when the user cleaned up the transcript. %@ is a date, such as "October 5, 2026".
+            // Translators: Sentence of Book Settings' Transcript detail saying when the user cleaned up the transcript. %@ is a date, such as "October 5, 2026".
             sentences.append(InterfaceText.line("transcription.bookInfoLine.cleaned", "You cleaned it up on \(day(cleaned))."))
         }
         return SentenceWording.joined(sentences)
@@ -879,7 +879,7 @@ enum TranscriptionWording {
     /// yet: "in the cloud", as the app says it of every cloud drive, not
     /// iCloud alone.
     private static var transcriptDetailsInCloud: String {
-        // Translators: Book Information's Transcript detail when the transcript file has not been downloaded from the cloud drive.
+        // Translators: Book Settings' Transcript detail when the transcript file has not been downloaded from the cloud drive.
         InterfaceText.line("transcription.transcriptDetailsInCloud", "The transcript is only in the cloud. Its details appear once the book is downloaded.")
     }
 

@@ -420,7 +420,7 @@ struct PhoneSettingsAdjustment: Sendable {
     static var feedNewestCount: PhoneSettingsAdjustment { feedNewestCount(noun: nil) }
 
     /// "How many of the newest" for a feed whose items are called `noun`, as
-    /// Feed Info says it (FR53, phase F4: "5 episodes"); nil words it for
+    /// Feed Settings says it (FR53, phase F4: "5 episodes"); nil words it for
     /// every feed, as Settings does.
     static func feedNewestCount(noun: FeedWording.ItemNoun?) -> PhoneSettingsAdjustment {
         PhoneSettingsAdjustment(
@@ -942,7 +942,7 @@ enum PhoneSettingsModel {
     /// The "List and download" row's choices: the Mac's three, each titled
     /// with the number in force, as the Mac's pop-up menu titles them
     /// ("Every item listed, newest 5 downloaded"). `noun` names one feed's
-    /// items, for Feed Info's own choice (FR53, phase F4: "Every episode
+    /// items, for Feed Settings' own choice (FR53, phase F4: "Every episode
     /// listed, newest 5 downloaded"); nil words them for every feed.
     static func feedItemPolicyChoices(newestCount: Int, noun: FeedWording.ItemNoun? = nil) -> [PhoneChoice<FeedItemPolicy.Choice>] {
         FeedItemPolicy.Choice.allCases.map { choice in

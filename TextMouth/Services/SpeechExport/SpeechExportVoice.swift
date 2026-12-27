@@ -110,7 +110,7 @@ struct SpeechExportVoiceSettings: Equatable, Sendable {
 struct SpeechExportVoiceInfo: Equatable, Sendable {
     /// The voice's identifier.
     let identifier: String
-    /// The voice's name, as Settings and the reader's Voice button show it.
+    /// The voice's name, as Settings and Book Settings show it.
     let name: String
     /// Whether the voice is a Personal Voice, one the user made of their own
     /// voice.

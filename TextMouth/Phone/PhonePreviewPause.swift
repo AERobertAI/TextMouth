@@ -1,7 +1,7 @@
 import Foundation
 
 /// Pauses the books that play while Preview Voice speaks, and plays them on
-/// after (the spec, "The Voice & Speed sheet" and Settings' Voice section),
+/// after (the spec, "The Voice & Speed sheet", now Book Settings, and Settings' Voice section),
 /// as Where Am I? does. Either of the session's two readers may be the one
 /// playing, so it takes every reader that could.
 ///

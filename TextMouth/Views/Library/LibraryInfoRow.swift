@@ -1,9 +1,9 @@
 import Foundation
 import TextMouthBase
 
-// MARK: - The Row Speak Info and Book Info Act On (October 7, 2026)
+// MARK: - The Row Speak Info and Book Settings Act On (October 7, 2026)
 
-/// The row of a Library window that Speak Info (Shift-Command-I), Book Info
+/// The row of a Library window that Speak Info (Shift-Command-I), Book Settings
 /// (Command-I), and Open Selected Book (Return) act on.
 enum LibraryInfoRow: Equatable {
     /// A book's row.
@@ -72,8 +72,8 @@ enum LibraryInfoRow: Equatable {
         return nil
     }
 
-    /// What Book Info (Command-I) does for this row: the Book Info sheet
-    /// for a book; Feed Info for a feed's row, or for a feed's folder,
+    /// What Book Settings (Command-I) does for this row: the Book Settings sheet
+    /// for a book; Feed Settings for a feed's row, or for a feed's folder,
     /// whose feed `feedInFolder` names by the folder's ID; and, for any
     /// other folder and for a feed's item not downloaded, which have no
     /// sheet, the full summary spoken, as Speak Full Info speaks it, the
@@ -92,12 +92,12 @@ enum LibraryInfoRow: Equatable {
     }
 }
 
-/// What Book Info (Command-I) does for the selected row
+/// What Book Settings (Command-I) does for the selected row
 /// (`LibraryInfoRow.infoCommand(feedInFolder:)`).
 enum LibraryInfoCommand: Equatable {
-    /// Opens the Book Info sheet for the book.
+    /// Opens the Book Settings sheet for the book.
     case bookInfo(Book)
-    /// Opens Feed Info for the feed with this ID.
+    /// Opens Feed Settings for the feed with this ID.
     case feedInfo(UUID)
     /// Speaks the row's full summary, as Speak Full Info does.
     case speakFullInfo
@@ -108,7 +108,7 @@ enum LibraryInfoCommand: Equatable {
 extension LibraryInfoSubject {
     /// The facts of `row` as the Library window shows them now. A feed's
     /// folder is its feed's: the row offers the feed's commands, and
-    /// Command-I opens its Feed Info, so Speak Info speaks the feed. The
+    /// Command-I opens its Feed Settings, so Speak Info speaks the feed. The
     /// file size, which only the full summary says, is measured only when
     /// `measuresFileSize`. A book `fromReadingList`, a row of the Reading
     /// List or a book read from it, has its time left at the list's speed.

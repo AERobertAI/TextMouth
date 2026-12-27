@@ -70,7 +70,7 @@ enum AddFromURLWording {
     }
 }
 
-/// The words of a book's web address in Book Information, of Reload, and of
+/// The words of a book's web address in Book Settings, of Reload, and of
 /// a fetch's own refusals (FR67).
 enum WebSourceWording {
 
@@ -102,17 +102,17 @@ enum WebSourceWording {
         return InterfaceText.line("webSource.noRoom", "There isn't enough free storage for this file (\(size)).")
     }
 
-    // MARK: Book Information
+    // MARK: Book Settings
 
     /// The label of the row that shows the address a book came from.
     static var addressRow: String {
-        // Translators: Label of the row of Book Information that shows the web address a book was added from. Title case.
+        // Translators: Label of the row of Book Settings that shows the web address a book was added from. Title case.
         InterfaceText.line("webSource.addressRow", "Web Address")
     }
 
     /// The button that reloads the book from its address.
     static var reloadButton: String {
-        // Translators: Button of Book Information for a book added from a web address: asks the address again and updates the book if it changed. Title case.
+        // Translators: Button of Book Settings for a book added from a web address: asks the address again and updates the book if it changed. Title case.
         InterfaceText.line("webSource.reloadButton", "Reload from Web")
     }
 
@@ -132,25 +132,25 @@ enum WebSourceWording {
 
     /// What Reload does, as its hint.
     static var reloadHint: String {
-        // Translators: VoiceOver hint of the Reload from Web button of Book Information.
+        // Translators: VoiceOver hint of the Reload from Web button of Book Settings.
         InterfaceText.line("webSource.reloadHint", "Asks the web address whether this book changed, and updates it if so.")
     }
 
-    /// What Book Information says while the address is asked.
+    /// What Book Settings says while the address is asked.
     static var working: String { FeedWording.checkingAddress }
 
     // MARK: The Reload Pop-Up (FR69)
 
-    /// The label of Book Information's Reload pop-up, which says how often
+    /// The label of Book Settings' Reload pop-up, which says how often
     /// TextMouth reloads the book by itself (`WebReloadChoice`).
     static var reloadScheduleLabel: String {
-        // Translators: Label of a pop-up button in Book Information for a book added from a web address: how often TextMouth reloads the book from its address by itself. Its choices are "Only when I ask", "Every hour", "Every 6 hours", "Every 12 hours", "Every 24 hours", and "Weekly". A noun, as in "Reload: Every 6 hours"; Title case.
+        // Translators: Label of a pop-up button in Book Settings for a book added from a web address: how often TextMouth reloads the book from its address by itself. Its choices are "Only when I ask", "Every hour", "Every 6 hours", "Every 12 hours", "Every 24 hours", and "Weekly". A noun, as in "Reload: Every 6 hours"; Title case.
         InterfaceText.line("webSource.reloadSchedule", "Reload")
     }
 
     /// The VoiceOver hint of the Reload pop-up.
     static var reloadScheduleHint: String {
-        // Translators: VoiceOver hint of the Reload pop-up button in Book Information, whose choices say how often TextMouth reloads a book from its web address by itself.
+        // Translators: VoiceOver hint of the Reload pop-up button in Book Settings, whose choices say how often TextMouth reloads a book from its web address by itself.
         InterfaceText.line("webSource.reloadScheduleHint", "How often TextMouth reloads the book from the web while it runs")
     }
 
@@ -159,17 +159,17 @@ enum WebSourceWording {
     static func reloadChoiceName(_ choice: WebReloadChoice) -> String {
         switch choice {
         case .onlyWhenAsked:
-            // Translators: The first choice, and the default, of the Reload pop-up button in Book Information: TextMouth reloads the book from its web address only when the listener asks.
+            // Translators: The first choice, and the default, of the Reload pop-up button in Book Settings: TextMouth reloads the book from its web address only when the listener asks.
             return InterfaceText.line("webSource.reloadOnlyWhenAsked", "Only when I ask")
         case .everyHour:
-            // Translators: A choice of the Reload pop-up button in Book Information: TextMouth reloads the book from its web address by itself once an hour.
+            // Translators: A choice of the Reload pop-up button in Book Settings: TextMouth reloads the book from its web address by itself once an hour.
             return InterfaceText.line("webSource.reloadEveryHour", "Every hour")
         case .every6Hours, .every12Hours, .every24Hours:
             let hours = CountWording.hours(choice.rawValue)
-            // Translators: A choice of the Reload pop-up button in Book Information: how often TextMouth reloads the book from its web address by itself. %@ is a number of hours with its unit, as "6 hours", "12 hours", or "24 hours".
+            // Translators: A choice of the Reload pop-up button in Book Settings: how often TextMouth reloads the book from its web address by itself. %@ is a number of hours with its unit, as "6 hours", "12 hours", or "24 hours".
             return InterfaceText.line("webSource.reloadEveryHours", "Every \(hours)")
         case .weekly:
-            // Translators: The last choice of the Reload pop-up button in Book Information: TextMouth reloads the book from its web address by itself once a week.
+            // Translators: The last choice of the Reload pop-up button in Book Settings: TextMouth reloads the book from its web address by itself once a week.
             return InterfaceText.line("webSource.reloadWeekly", "Weekly")
         }
     }
@@ -215,8 +215,8 @@ enum WebSourceWording {
     /// What follows a menu's reload that kept the book because the copy
     /// fetched is doubtful: where the listener can replace it all the same.
     static var askInBookInformation: String {
-        // Translators: Said after the Reload from Web menu command kept a book because the page fetched looks wrong: the listener can still replace it from the Book Information sheet, whose Reload from Web button asks first.
-        InterfaceText.line("webSource.askInBookInformation", "To replace it anyway, use Reload from Web in Book Information.")
+        // Translators: Said after the Reload from Web menu command kept a book because the page fetched looks wrong: the listener can still replace it from the Book Settings sheet, whose Reload from Web button asks first.
+        InterfaceText.line("webSource.askInBookSettings", "To replace it anyway, use Reload from Web in Book Settings.")
     }
 
     // MARK: What a Reload Came To
@@ -276,7 +276,7 @@ enum WebSourceWording {
     /// device, when nothing says that the page at its address is still the
     /// same one (FU111).
     static var mayBeAnotherPage: String {
-        // Translators: Message of the alert that asks before a web page is loaded into a book again, and Book Information's reason for not loading it: the book's own copy of the page was lost, and the page at its web address may be another page by now.
+        // Translators: Message of the alert that asks before a web page is loaded into a book again, and Book Settings' reason for not loading it: the book's own copy of the page was lost, and the page at its web address may be another page by now.
         InterfaceText.line("webSource.mayBeAnotherPage", "The book's page is no longer on this device, and the page at its address now has neither the same title nor the same text. It may be another page.")
     }
 
@@ -293,20 +293,20 @@ enum WebSourceWording {
     }
 }
 
-/// The words of reader mode and Book Information's Reading pop-up (FR67).
+/// The words of reader mode and Book Settings' Reading pop-up (FR67).
 /// The pop-up's confirmation and its re-read say what every re-read says
 /// in the encoding's words (`TextEncodingWording`).
 enum HTMLReadingWording {
-    /// The label of Book Information's pop-up that names how an HTML
+    /// The label of Book Settings' pop-up that names how an HTML
     /// book's page is read.
     static var bookInfoLabel: String {
-        // Translators: Label of the pop-up of Book Information that chooses how much of a web page is read: the article only, or the whole page. Title case.
+        // Translators: Label of the pop-up of Book Settings that chooses how much of a web page is read: the article only, or the whole page. Title case.
         InterfaceText.line("htmlReading.bookInfoLabel", "Reading")
     }
 
     /// What the pop-up does, as its hint.
     static var popUpHint: String {
-        // Translators: VoiceOver hint of the Reading pop-up of Book Information.
+        // Translators: VoiceOver hint of the Reading pop-up of Book Settings.
         InterfaceText.line("htmlReading.popUpHint", "Choose how much of the page is read. The book's file is read again.")
     }
 
@@ -314,18 +314,18 @@ enum HTMLReadingWording {
     static func name(of reading: HTMLReading) -> String {
         switch reading {
         case .article:
-            // Translators: Choice of the Reading pop-up of Book Information: reader mode, which reads only a web page's article, without its menus, sidebars, and comments.
+            // Translators: Choice of the Reading pop-up of Book Settings: reader mode, which reads only a web page's article, without its menus, sidebars, and comments.
             return InterfaceText.line("htmlReading.article", "Article only")
         case .wholePage:
-            // Translators: Choice of the Reading pop-up of Book Information: everything on the web page is read.
+            // Translators: Choice of the Reading pop-up of Book Settings: everything on the web page is read.
             return InterfaceText.line("htmlReading.wholePage", "Whole page")
         }
     }
 
-    /// What Book Information says under the pop-up of a book set to
+    /// What Book Settings says under the pop-up of a book set to
     /// Article only in whose page no article is found.
     static var noArticleNote: String {
-        // Translators: Note under the Reading pop-up of Book Information when the choice is Article only but the page holds no article TextMouth can find.
+        // Translators: Note under the Reading pop-up of Book Settings when the choice is Article only but the page holds no article TextMouth can find.
         InterfaceText.line("htmlReading.noArticleNote", "No article was found in this page, so the whole page is read.")
     }
 

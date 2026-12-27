@@ -3,7 +3,7 @@ import UIKit
 
 /// What each reader sheet shows: the reader's panels, each rebuilt for the
 /// phone over the reader's own functions and the Mac's words (the iPhone
-/// interface spec, from "The Bookmarks sheet" to "The Book Info sheet").
+/// interface spec, from "The Bookmarks sheet" to "The Book Settings sheet").
 ///
 /// It takes the reader as a plain value, never observed, so no sheet redraws
 /// as the book plays. The reader's screen presents it through
@@ -21,7 +21,7 @@ struct PhoneReaderSheetContent: View {
     /// Plays the reader's book for a sleep timer, once it has loaded
     /// (`PhoneReaderModel.playScreenBookUnlessUnderWay(ifItIs:)`).
     let playBook: @MainActor () -> Void
-    /// The library Book Info saves to.
+    /// The library Book Settings saves to.
     let library: LibraryViewModel
     /// Pauses the book that plays for the Voice sheet's Preview Voice
     /// (`PhoneSession.pauseBookForPreview`).

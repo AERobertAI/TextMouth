@@ -931,7 +931,7 @@ final class KeyboardShortcutManager: ObservableObject {
     /// `TextEditingKeys` lists delete, move, and select in its text,
     /// Command-Delete, Command-A, and the Command arrows among them. Every
     /// other key with Command or Control is an app shortcut and acts from a
-    /// field too, as Command-I's Book Info does, and Shift-Command-T, which
+    /// field too, as Command-I's Book Settings does, and Shift-Command-T, which
     /// closes the sleep timer's panel from its own minutes field.
     nonisolated static func shouldHandle(
         binding: KeyBinding,

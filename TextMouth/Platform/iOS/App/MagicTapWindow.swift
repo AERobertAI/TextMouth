@@ -541,7 +541,7 @@ struct PhoneKeyPresses {
         shortcut = OpeningShortcut(code: code, flags: flags)
     }
 
-    /// Only the first presentation may inherit the flags. Book Info
+    /// Only the first presentation may inherit the flags. Book Settings
     /// replaces its loading view while keeping that same controller.
     mutating func sheetAppeared(_ controller: UIViewController) {
         guard let opening = shortcut else { return }

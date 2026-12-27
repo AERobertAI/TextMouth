@@ -2,7 +2,7 @@ import Foundation
 import TextMouthBase
 import TextMouthParsers
 
-/// The Pictures line of Book Information (FR62): how many pictures a book has,
+/// The Pictures line of Book Settings (FR62): how many pictures a book has,
 /// and how many of them have no description. Decoration and ornaments, which
 /// the book's text leaves silent, are not counted.
 enum BookPictureCount {

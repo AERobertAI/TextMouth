@@ -716,11 +716,11 @@ final class LibraryCloudCommands {
         // The books whose keep this changes: not kept yet to keep, kept to
         // stop. VoiceOver hears only those, so a stop that removed no keep
         // says nothing it did not do. Every way to the choice, a row's
-        // command, the Library menu, and Book Information's checkbox, comes here.
+        // command, the Library menu, and Book Settings' checkbox, comes here.
         let before = KeptBooks.shared.syncedBookIDs
         let changed = books.filter { keeping ? !before.contains($0.id) : before.contains($0.id) }
         SyncCenter.shared.setKeep(keeping, for: books.map(\.id))
-        // The set follows at once, so the Book Information checkbox and the
+        // The set follows at once, so the Book Settings checkbox and the
         // rows read the new value as VoiceOver asks, before the sync's own
         // registers say so.
         KeptBooks.shared.noteSyncedChange(keeping: keeping, Set(books.map(\.id)))

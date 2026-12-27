@@ -560,7 +560,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// begins one. A file imported since then begins an empty record kept
     /// since the import (`HandEdits.noneSinceImport`, `FileImportService`).
     /// Every editor's save records the fields it changed
-    /// (`LibraryViewModel.updateBookMetadata`), Book Info says which
+    /// (`LibraryViewModel.updateBookMetadata`), Book Settings says which
     /// values are the user's own, and the launch metadata refresh never
     /// replaces a recorded field (`LibraryViewModel.refreshedValues(of:from:)`).
     /// Kept in the row and in the book's record; a reader's copy takes the
@@ -598,7 +598,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         _modify { makeUnique(); yield &storage.feedLink }
     }
     /// How this HTML book's page is read (FR67): reader mode's article, or
-    /// the whole page, as Book Information's Reading pop-up chose it or as
+    /// the whole page, as Book Settings' Reading pop-up chose it or as
     /// Add from URL… set it (`.article`). Nil for every book that records
     /// none, which reads the whole page, as every HTML book did before the
     /// choice (`standingHTMLReading`). A value that cannot be read, as a
@@ -694,7 +694,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// in place of the Braille setting's contracted Unified English table
     /// (`BrailleTableGuess`). Nil for every other book, every book imported
     /// before guesses were recorded, and one whose table the listener
-    /// chose; choosing a table in Book Information sets it nil for good. A
+    /// chose; choosing a table in Book Settings sets it nil for good. A
     /// value that cannot be read, as a later TextMouth's might be, is nil.
     var brailleTableOrigin: BrailleTableOrigin? {
         get { storage.brailleTableOrigin }
@@ -706,7 +706,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// as "ascii-na" for North American Braille ASCII, "ascii-eurobraille"
     /// for Eurobraille's six-dot code, or "unicode" for Unicode braille
     /// patterns: the code an import read the file with, or the one a re-read
-    /// in other braille file characters in Book Information read it with,
+    /// in other braille file characters in Book Settings read it with,
     /// which every later reading of the book uses. Nil for a book that
     /// records none: every braille book imported before codes were recorded,
     /// every PEF, and every book of another format; a braille book's nil is
@@ -744,7 +744,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// guesses were recorded, which are read as they always were. Kept in the
     /// row, the record, and the removal marker.
     ///
-    /// Since the listener can choose a book's encoding in Book Information
+    /// Since the listener can choose a book's encoding in Book Settings
     /// (encodingchoice), it holds the choice too, and `textEncodingSource`
     /// says who decided it: the two travel together (`textEncodingRecord`).
     var textEncoding: String? {
@@ -753,7 +753,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         _modify { makeUnique(); yield &storage.textEncoding }
     }
     /// Who decided `textEncoding` (encodingchoice): the listener's choice of
-    /// an encoding, or of Automatic, in Book Information; nil for the
+    /// an encoding, or of Automatic, in Book Settings; nil for the
     /// import (FMT16), which is every book the listener has not chosen for,
     /// so their rows and records are written exactly as before. A value that
     /// cannot be read, as a later TextMouth's might be, is nil. Kept in the
@@ -1518,7 +1518,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// or BRL file is read in (braillecodes), and the braille table its
     /// braille is translated to print by, with the version of this Mac's
     /// tables it was read under (FMT21), and how its tables (B26) and its
-    /// margins (DR16) are read, so the reader's Book Information shows a new
+    /// margins (DR16) are read, so the reader's Book Settings shows a new
     /// choice and any reading of the file the reader makes uses it.
     ///
     /// Everything else is the reader's own: its position and bookmarks, its
@@ -1665,7 +1665,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
               epubPublisher != nil, epubPublicationDate != nil, epubISBN != nil,
               epubLanguage != nil, epubIdentifier != nil, epubVersion != nil else { return nil }
         // Every field is there, so none of the defaults for a missing one,
-        // which Book Info shows for a book only in the cloud, applies.
+        // which Book Settings shows for a book only in the cloud, applies.
         return storedEPUBMetadata
     }
 
@@ -2263,8 +2263,8 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
 // MARK: - Hand Edits
 
 extension Book {
-    /// A field of a book's metadata the user can edit by hand: in the
-    /// library's Book Info sheet (the title and author), the EPUB metadata
+    /// A field of a book's metadata the user can edit by hand in Edit
+    /// Details: in the simple editor (the title and author), the EPUB metadata
     /// editor (the title, author, publisher, and publication date), or the
     /// audio metadata editor (the title, the author as the artist, and the
     /// album, genre, and year), and in all three the details every book may
@@ -2375,8 +2375,8 @@ extension Book {
     /// is absent.
     typealias MetadataValues = [MetadataField: String]
 
-    /// One save of a metadata editor (the Book Info sheet, or the EPUB or
-    /// the audio editor): the values of the fields the editor shows, as it
+    /// One save of a metadata editor (the simple one, or the EPUB's or an
+    /// audiobook's): the values of the fields the editor shows, as it
     /// opened with them and as the user saved them.
     ///
     /// The fields the user changed are told from what the editor opened

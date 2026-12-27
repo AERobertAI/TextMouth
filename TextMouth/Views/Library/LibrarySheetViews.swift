@@ -14,25 +14,25 @@ enum LibrarySheetWording {
 
     /// What VoiceOver says for the author field, before "edited by hand".
     static var bookAuthorLabel: String {
-        // Translators: What VoiceOver says for the book information sheet's field for the book's author.
+        // Translators: What VoiceOver says for Edit Details' field for the book's author.
         InterfaceText.line("librarySheet.bookAuthorLabel", "Book author")
     }
 
     /// The row that shows when the book was added.
     static var addedRow: String {
-        // Translators: Name of the book information sheet's row that shows the date the book was added to the library.
+        // Translators: Name of Book Settings' row that shows the date the book was added to the library.
         InterfaceText.line("librarySheet.addedRow", "Added")
     }
 
     /// The row that shows when the book was last opened.
     static var lastOpenedRow: String {
-        // Translators: Name of the book information sheet's row that shows the date the book was last opened.
+        // Translators: Name of Book Settings' row that shows the date the book was last opened.
         InterfaceText.line("common.lastOpened", "Last Opened")
     }
 
     /// The row that shows how many words the book has.
     static var wordCountRow: String {
-        // Translators: Name of the book information sheet's row that shows how many words the book has.
+        // Translators: Name of Book Settings' row that shows how many words the book has.
         InterfaceText.line("librarySheet.wordCountRow", "Word Count")
     }
 
@@ -209,7 +209,7 @@ enum LibrarySheetWording {
 
 // MARK: - Re-read Pop-ups (encodingchoice, braillecodes)
 
-/// One of Book Information's rows that names what a book's file is read
+/// One of Book Settings' rows that names what a book's file is read
 /// with and reads it again with another choice: a pop-up button of
 /// `model`'s items, with what the book is read with now selected and named,
 /// so the button shows, and VoiceOver reads, the value before `label`:
@@ -259,7 +259,7 @@ struct BookRereadPopUp<Model: BookRereadChoosing>: View {
 
 extension View {
     /// The confirmation asked before a book is read again with a choice of
-    /// one of Book Information's re-read rows, on the Mac and the iPhone
+    /// one of Book Settings' re-read rows, on the Mac and the iPhone
     /// alike: an alert while `model` holds a choice not yet confirmed
     /// (`BookRereadChoosing.pending`). Its title names the book and the
     /// choice ("Read “Ledger” again as Shift JIS (Japanese)?"), its message

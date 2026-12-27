@@ -65,7 +65,7 @@ final class TranscriptBookInfoModel: ObservableObject {
     }
 
     /// Check the actual pairing even on first import, before the reader has
-    /// written a transcript layer. Merely opening Book Information never
+    /// written a transcript layer. Merely opening Book Settings never
     /// rebuilds the cache or brings a book down from the cloud.
     nonisolated static func offersNarration(for book: Book, lookup: TranscriptStore.Lookup) -> Bool {
         guard book.format.isAudio, case .found(let transcript) = lookup,

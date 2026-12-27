@@ -171,7 +171,7 @@ enum BookSharedValues {
 
     /// How an HTML book or a web archive is read, by its raw value: `"article"` (reader mode) or
     /// `"wholePage"`. A book that records none is read whole and projects no key. A device that has
-    /// read the book reads it again with the other device's choice, as Book Information's Reading
+    /// read the book reads it again with the other device's choice, as Book Settings' Reading
     /// pop-up does.
     static let htmlReading = BookSharedValue(
         name: "htmlReading",

@@ -5,7 +5,7 @@ import TextMouthParsers
 
 // MARK: - The Reading Pop-up's Model (FR67)
 
-/// What Book Information's Reading pop-up shows and does for one HTML book
+/// What Book Settings' Reading pop-up shows and does for one HTML book
 /// or web archive (FR67): how its page is read now, reader mode's article
 /// alone or the whole page; the confirmation another reading asks for; and
 /// the re-read. It shares the Text Encoding pop-up's view, alert, and checks
@@ -147,7 +147,7 @@ final class HTMLReadingChoiceModel: ObservableObject, BookRereadChoosing {
 
 // MARK: - Reload's Model (FR67)
 
-/// What Book Information's Reload from Web button does for one book added
+/// What Book Settings' Reload from Web button does for one book added
 /// from a web address (FR67): the reload, what it came to, said and shown,
 /// and the question a doubtful copy asks before it replaces the book.
 @MainActor
@@ -156,7 +156,7 @@ final class WebReloadModel: ObservableObject {
     /// holds it now; nil for a book added any other way.
     var source: WebSource? {
         #if os(iOS)
-        // Book Information observes the library on the phone. Use the
+        // Book Settings observes the library on the phone. Use the
         // same current interval for the checkmark and the no-change test.
         library.bookByID(bookID)?.webSource
         #else
@@ -281,9 +281,9 @@ final class WebReloadModel: ObservableObject {
     }
 }
 
-// MARK: - Book Information's Web Rows (FR67)
+// MARK: - Book Settings' Web Rows (FR67)
 
-/// The rows Book Information shows for an HTML book or a book added from a
+/// The rows Book Settings shows for an HTML book or a book added from a
 /// web address (FR67), on the Mac and the iPhone alike, each a control or a
 /// line of text of its own for VoiceOver, in this order:
 /// - the Reading pop-up, for an HTML book or a web archive ("Article only,

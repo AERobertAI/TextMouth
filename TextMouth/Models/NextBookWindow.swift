@@ -6,7 +6,7 @@ import TextMouthBase
 /// list, and with Next and Previous in Folder (0.2.5). Each raw value is what
 /// config.json and a folder's or feed's options keep, in English whatever
 /// the interface's language; `title` is the choice's name in Settings'
-/// pop-up button and in Feed Info and Folder Settings, in the interface's
+/// pop-up button and in Feed Settings and Folder Settings, in the interface's
 /// language (FR35). The raw values were the names until the names were
 /// localized, which is why they read as English words.
 ///
@@ -24,16 +24,16 @@ enum NextBookWindow: String, CaseIterable, Codable, Sendable {
     /// did before 0.2.5.
     case newWindow = "A New Window" // l10n: no (stored id: config.json keeps it; `title` is shown)
 
-    /// The choice's name, as Settings' pop-up button, Feed Info, and Folder
+    /// The choice's name, as Settings' pop-up button, Feed Settings, and Folder
     /// Settings show and VoiceOver speaks it: today the same words as the raw
     /// value in English, read from the String Catalog in any other language.
     var title: String {
         switch self {
         case .thisWindow:
-            // Translators: A choice of the Open the next book in pop-up button (Settings, Playback; Feed Info; Folder Settings): the next book opens in the window already open, in place of the book there.
+            // Translators: A choice of the Open the next book in pop-up button (Settings, Playback; Feed Settings; Folder Settings): the next book opens in the window already open, in place of the book there.
             return InterfaceText.line("nextBookWindow.title.thisWindow", "This Window")
         case .newWindow:
-            // Translators: A choice of the Open the next book in pop-up button (Settings, Playback; Feed Info; Folder Settings): the next book opens in a window of its own, and this one stays.
+            // Translators: A choice of the Open the next book in pop-up button (Settings, Playback; Feed Settings; Folder Settings): the next book opens in a window of its own, and this one stays.
             return InterfaceText.line("nextBookWindow.title.newWindow", "A New Window")
         }
     }
@@ -169,7 +169,7 @@ enum NextBookWindowRule {
 }
 
 /// Every word the "Open the next book in" controls say and speak (0.2.5):
-/// Settings' pop-up button, and the one of Feed Info and Folder Settings.
+/// Settings' pop-up button, and the one of Feed Settings and Folder Settings.
 /// One place, so a test pins each string, since the listener hears them
 /// through VoiceOver and reads them in braille.
 ///
@@ -201,13 +201,13 @@ enum NextBookWindowWording {
     static func label(_ noun: ListeningOptionsWording.Noun) -> String {
         switch noun {
         case .episode:
-            // Translators: Label of the pop-up button in a podcast feed's Feed Info, choosing where the feed's next episode opens.
+            // Translators: Label of the pop-up button in a podcast feed's Feed Settings, choosing where the feed's next episode opens.
             return InterfaceText.line("nextBookWindow.label.episode", "Open the next episode in")
         case .article:
-            // Translators: Label of the pop-up button in a news feed's Feed Info, choosing where the feed's next article opens.
+            // Translators: Label of the pop-up button in a news feed's Feed Settings, choosing where the feed's next article opens.
             return InterfaceText.line("nextBookWindow.label.article", "Open the next article in")
         case .item:
-            // Translators: Label of the pop-up button in a feed's Feed Info, choosing where the feed's next item opens.
+            // Translators: Label of the pop-up button in a feed's Feed Settings, choosing where the feed's next item opens.
             return InterfaceText.line("nextBookWindow.label.item", "Open the next item in")
         case .book:
             return globalLabel
@@ -220,7 +220,7 @@ enum NextBookWindowWording {
     /// (This Window)".
     static func title(_ choice: NextBookWindow?, global: NextBookWindow) -> String {
         guard let choice else {
-            // Translators: A choice of the Open the next book in pop-up button in Feed Info and Folder Settings: do as Settings says. %@ is the name of the choice Settings has now, such as This Window.
+            // Translators: A choice of the Open the next book in pop-up button in Feed Settings and Folder Settings: do as Settings says. %@ is the name of the choice Settings has now, such as This Window.
             return InterfaceText.line("common.useTheGlobalSettingValue", "Use the global setting (\(global.title))")
         }
         return choice.title
@@ -239,13 +239,13 @@ enum NextBookWindowWording {
     private static func enabledHint(_ noun: ListeningOptionsWording.Noun) -> String {
         switch noun {
         case .episode:
-            // Translators: VoiceOver hint of the Open the next episode in pop-up button in a podcast feed's Feed Info.
+            // Translators: VoiceOver hint of the Open the next episode in pop-up button in a podcast feed's Feed Settings.
             return InterfaceText.line("nextBookWindow.enabledHint.episode", "Chooses where this feed's next episode opens.")
         case .article:
-            // Translators: VoiceOver hint of the Open the next article in pop-up button in a news feed's Feed Info.
+            // Translators: VoiceOver hint of the Open the next article in pop-up button in a news feed's Feed Settings.
             return InterfaceText.line("nextBookWindow.enabledHint.article", "Chooses where this feed's next article opens.")
         case .item:
-            // Translators: VoiceOver hint of the Open the next item in pop-up button in a feed's Feed Info.
+            // Translators: VoiceOver hint of the Open the next item in pop-up button in a feed's Feed Settings.
             return InterfaceText.line("nextBookWindow.enabledHint.item", "Chooses where this feed's next item opens.")
         case .book:
             // Translators: VoiceOver hint of the Open the next book in pop-up button in a folder's settings.
@@ -260,13 +260,13 @@ enum NextBookWindowWording {
     static func unavailableHint(_ noun: ListeningOptionsWording.Noun) -> String {
         switch noun {
         case .episode:
-            // Translators: VoiceOver hint of the dimmed Open the next episode in pop-up button in a podcast feed's Feed Info: when it can be used.
+            // Translators: VoiceOver hint of the dimmed Open the next episode in pop-up button in a podcast feed's Feed Settings: when it can be used.
             return InterfaceText.line("nextBookWindow.unavailableHint.episode", "Available only while this feed's episodes go on to another episode when one ends")
         case .article:
-            // Translators: VoiceOver hint of the dimmed Open the next article in pop-up button in a news feed's Feed Info: when it can be used.
+            // Translators: VoiceOver hint of the dimmed Open the next article in pop-up button in a news feed's Feed Settings: when it can be used.
             return InterfaceText.line("nextBookWindow.unavailableHint.article", "Available only while this feed's articles go on to another article when one ends")
         case .item:
-            // Translators: VoiceOver hint of the dimmed Open the next item in pop-up button in a feed's Feed Info: when it can be used.
+            // Translators: VoiceOver hint of the dimmed Open the next item in pop-up button in a feed's Feed Settings: when it can be used.
             return InterfaceText.line("nextBookWindow.unavailableHint.item", "Available only while this feed's items go on to another item when one ends")
         case .book:
             // Translators: VoiceOver hint of the dimmed Open the next book in pop-up button in a folder's settings: when it can be used.

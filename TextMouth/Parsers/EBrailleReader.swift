@@ -115,7 +115,7 @@ package enum EBrailleReader {
 
     /// The table an import reads the eBraille book at `url` with, from its
     /// package's braille systems (`EBrailleTableChoice`), and `.guessed` as
-    /// its origin when the braille itself decided it, which Book Information
+    /// its origin when the braille itself decided it, which Book Settings
     /// says. The book is walked only when a guess needs it.
     /// - Parameter settingTable: The Braille setting's table, for a package
     ///   that names no system.

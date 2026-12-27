@@ -27,7 +27,7 @@ enum PhoneLibrarySheet: Identifiable {
     case readingListOptions
     /// The local list of books still recoverable on this phone.
     case recentlyDeleted
-    /// The Book Info sheet of the book with this ID.
+    /// Book Settings of the book with this ID.
     case bookInfo(UUID)
     /// One of the folder sheets.
     case folder(PhoneLibraryFolderSheet)

@@ -2,9 +2,9 @@ import Foundation
 import TextMouthBase
 import TextMouthParsers
 
-// MARK: - Book Info Without Waiting (FR02)
+// MARK: - Book Settings Without Waiting (FR02)
 
-/// What the library's Book Info sheet shows for a book.
+/// What the library's Book Settings sheet shows for a book.
 enum LibraryBookInfo {
     /// The EPUB editor with `metadata`. When `isCloudOnly`, the EPUB was
     /// only in the cloud: the metadata is the library's own, and the sheet
@@ -18,7 +18,7 @@ enum LibraryBookInfo {
 
     /// What the sheet says while some details wait for a download.
     static var cloudOnlyNote: String {
-        // Translators: Note in Book Information when the book's file is only in the cloud, so the sheet shows the details the library keeps and the others wait for a download.
+        // Translators: Note in Book Settings when the book's file is only in the cloud, so the sheet shows the details the library keeps and the others wait for a download.
         InterfaceText.line("libraryBookInfo.cloudOnlyNote", "Some details appear once the book is downloaded.")
     }
 
@@ -37,15 +37,15 @@ enum LibraryBookInfo {
     static func writeRefusal(isCloudOnly: Bool, writesToFile: Bool) -> String? {
         guard isCloudOnly, writesToFile else { return nil }
         return SentenceWording.joined([
-            // Translators: First sentence of the message when Save in Book Information is refused because the book's EPUB file is only in the cloud, and writing to the file is on. EPUB is a format name.
+            // Translators: First sentence of the message when Save in Edit Details is refused because the book's EPUB file is only in the cloud, and writing to the file is on. EPUB is a format name.
             InterfaceText.line("libraryBookInfo.writeRefusal.downloaded", "The book's EPUB file is only in the cloud, so it can't be written until the book is downloaded."),
-            // Translators: Second sentence of the message when Save in Book Information is refused because the book's EPUB file is only in the cloud: what to do.
+            // Translators: Second sentence of the message when Save in Edit Details is refused because the book's EPUB file is only in the cloud: what to do.
             InterfaceText.line("libraryBookInfo.writeRefusal.download", "Turn off writing to the file, or download the book first."),
         ])
     }
 }
 
-/// Reads what Book Info shows, off the main thread, and never downloads a
+/// Reads what Book Settings shows, off the main thread, and never downloads a
 /// book whose file is only in the cloud (FR02): for that book it shows the
 /// metadata the library keeps. Tests replace each read.
 struct LibraryBookInfoReader: Sendable {
@@ -58,7 +58,7 @@ struct LibraryBookInfoReader: Sendable {
     var readEPUBMetadata: @Sendable (URL) throws -> EPUBMetadata
     /// Reads the metadata of the audio file at a URL.
     var readAudioMetadata: @Sendable (URL) async -> AudioMetadata
-    /// How long reading an audio file's tags may take before Book Info
+    /// How long reading an audio file's tags may take before Book Settings
     /// stops waiting and shows the metadata the library keeps. Tests pass a
     /// short one.
     var audioTagsTimeLimit: Duration = AsyncBridge.audioTagsTimeLimit
@@ -77,7 +77,7 @@ struct LibraryBookInfoReader: Sendable {
         readAudioMetadata: { await AudioPlaybackService.extractFullMetadata(from: $0) }
     )
 
-    /// What Book Info shows for `book`, with every look at its files and
+    /// What Book Settings shows for `book`, with every look at its files and
     /// every read of them made off the main thread. The library's own edits
     /// are laid over what the file says, as the editors expect.
     @MainActor
@@ -175,7 +175,7 @@ struct LibraryBookInfoReader: Sendable {
 }
 
 extension Book {
-    /// The EPUB metadata the library keeps for this book, which Book Info
+    /// The EPUB metadata the library keeps for this book, which Book Settings
     /// shows while the file is only in the cloud. A field the library keeps
     /// none of shows empty; a save that leaves it empty leaves it unknown
     /// (`Book.MetadataEdit`), so the file's value shows once the book is
@@ -194,7 +194,7 @@ extension Book {
         )
     }
 
-    /// The audio metadata the library keeps for this book, which Book Info
+    /// The audio metadata the library keeps for this book, which Book Settings
     /// shows while the file is only in the cloud: its names, its measured
     /// length, and its file's type. An album, genre, or year the library
     /// keeps none of shows empty; a save that leaves it empty leaves it

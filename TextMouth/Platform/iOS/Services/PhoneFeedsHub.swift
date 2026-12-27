@@ -41,7 +41,7 @@ final class PhoneFeedsHub {
     /// Each closing of Move to Library…'s sheet (FR53, phase F4), once it has gone: true when it moved what it was
     /// asked to, false when it was cancelled.
     let moveToLibrarySheetClosings = PassthroughSubject<Bool, Never>()
-    /// Each closing of Feed Info's sheet, once it has gone, which the root reports from the sheet's `onDismiss`: VoiceOver's
+    /// Each closing of Feed Settings' sheet, once it has gone, which the root reports from the sheet's `onDismiss`: VoiceOver's
     /// focus can then go back to the row or the Feed Settings button that opened it, on the Library screen that did.
     let feedInfoClosings = PassthroughSubject<Void, Never>()
     /// What the Move to Library… sheet now open, or closing, did, kept to say once it has closed; none while it has
@@ -376,9 +376,9 @@ final class PhoneFeedsHub {
         presenter.perform(action, in: context(in: library))
     }
 
-    // MARK: - Feed Info's Sheet
+    // MARK: - Feed Settings' Sheet
 
-    /// Whether Feed Info's sheet is open, or was opened by the command just run: a feed that has gone opens none, so there
+    /// Whether Feed Settings' sheet is open, or was opened by the command just run: a feed that has gone opens none, so there
     /// is no closing to wait for.
     var isShowingFeedInfo: Bool {
         presenter.feedInfo != nil

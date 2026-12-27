@@ -392,7 +392,7 @@ struct PhoneSettingsView: View {
 
     /// A stepper, showing its label and value, with its caption below for the
     /// eye. VoiceOver hears each of those once, from the stepper itself
-    /// (`PhoneStepperRow`, which Feed Info draws its numbers with too).
+    /// (`PhoneStepperRow`, which Feed Settings draws its numbers with too).
     private func stepperRow(
         _ adjustment: PhoneSettingsAdjustment,
         value: Binding<Double>,
@@ -501,8 +501,8 @@ struct PhoneSettingsView: View {
             rule: SettingsPolicy.feedDeleteDownloadsDaysAfterPlayed,
             value: noted(deletionDays.editing(settings.feedSetting(\.deleteDownloadsDaysAfterPlayed)))
         )
-        // The Mac's note under these settings, which names the two a feed may have of its own, in its Feed Info: true on
-        // the iPhone since phase F4 gave its Feed Info the feed's settings.
+        // The Mac's note under these settings, which names the two a feed may have of its own, in its Feed Settings: true on
+        // the iPhone since phase F4 gave its Feed Settings the feed's settings.
         readableCaption(FeedSettingsWording.perFeedNote)
         switchRow(.downloadFeedsOnCellular, isOn: downloadsFeedsOnCellular)
         switchRow(.feedAlert, isOn: noted(settings.feedSetting(\.refreshAlert)))
@@ -547,7 +547,7 @@ struct PhoneSettingsView: View {
 
     /// A feed number setting with an off value, as the phone draws the Mac's (`FeedThresholdControl`): the stepper for
     /// the number, dimmed while the setting is off, then the switch for its off value, which remembers the number it
-    /// turned off, and restores it (`PhoneThresholdRows`, which Feed Info draws a feed's own number with too).
+    /// turned off, and restores it (`PhoneThresholdRows`, which Feed Settings draws a feed's own number with too).
     private func thresholdRows(
         _ adjustment: PhoneSettingsAdjustment,
         off offSwitch: PhoneSettingsSwitch,

@@ -1,9 +1,9 @@
 import Combine
 import Foundation
 
-// MARK: - Book Information's Re-read Rows, for Both Apps (FR33, FR89)
+// MARK: - Book Settings' Re-read Rows, for Both Apps (FR33, FR89)
 
-/// Book Information's three re-read rows for one book, on the Mac and the
+/// Book Settings' three re-read rows for one book, on the Mac and the
 /// iPhone alike: the Braille Code pop-up (FMT21), the Braille File Characters
 /// pop-up (braillecodes), and the Text Encoding pop-up (encodingchoice), each
 /// with its own model, and what the sheet around them needs of all three
@@ -66,7 +66,7 @@ final class BookInfoRereadModel: ObservableObject {
 
     // MARK: Which Rows
 
-    /// The re-read rows Book Information shows for `book`, in the sheet's
+    /// The re-read rows Book Settings shows for `book`, in the sheet's
     /// order: Braille Code, Braille File Characters, Text Encoding. A book
     /// has the braille rows or the encoding's, never both, and most books
     /// have none. A braille book that is offered no choice (a feed's item)

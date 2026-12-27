@@ -318,7 +318,7 @@ struct LibraryWebReloadSupport: ViewModifier {
     let takesCommand: (Notification) -> Bool
 
     /// The one book selected, when it is one; the command acts on no
-    /// selection of several, as Book Info acts on one book.
+    /// selection of several, as Book Settings acts on one book.
     private var selectedBook: Book? {
         selectedBooks.count == 1 ? selectedBooks.first : nil
     }

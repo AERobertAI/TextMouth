@@ -249,7 +249,7 @@ final class InertFeedNotifier: FeedNotifying {
 ///
 /// It also says, through VoiceOver, when a change of the "List and
 /// download" choice or its number takes effect (FR11): ten seconds after
-/// the last change, wherever it was made (Settings, Feed Info, or
+/// the last change, wherever it was made (Settings, Feed Settings, or
 /// config.json), whichever window is in front by then.
 @MainActor
 final class FeedArrivals: ObservableObject {

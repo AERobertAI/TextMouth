@@ -493,7 +493,7 @@ extension LibraryViewModel {
     /// command that deletes it, as the listener asked on October 10 ("make
     /// sure its not duplicating another delete action or anything", FR14).
     /// A feed's folder that also holds books of the library's own, or
-    /// folders, as when Feed Info pointed the feed at a folder in use,
+    /// folders, as when Feed Settings pointed the feed at a folder in use,
     /// offers it too (REV14 feeds 7): its question names the feed, which
     /// stays, without a folder, whichever way the folder goes
     /// (`feedTitles(of:)`).

@@ -21,7 +21,7 @@ struct FeedNotice: Identifiable, Equatable {
 }
 
 /// What one Library window shows for the feeds (FR03): the Add Feed sheet,
-/// Feed Info, an item's description, the questions asked before a command
+/// Feed Settings, an item's description, the questions asked before a command
 /// that can't be undone, and the notices that follow the commands, which it
 /// also runs (`FeedCommandRunner.swift`). Each Library window has its own,
 /// made once and kept for the window's life; the window does not observe
@@ -33,7 +33,7 @@ final class LibraryFeedsPresenter: ObservableObject {
     @Published var addFeed: AddFeedModel?
     /// The notice shown in an alert, if any.
     @Published var notice: FeedNotice?
-    /// The Feed Info sheet's model while the sheet shows.
+    /// The Feed Settings sheet's model while the sheet shows.
     @Published var feedInfo: FeedInfoModel?
     /// What the Show Description… sheet shows, while it shows.
     @Published var itemDescription: FeedItemDescription?
@@ -124,7 +124,7 @@ final class LibraryFeedsPresenter: ObservableObject {
 /// A Library window's part in the feed reader (FR03): it takes the Library
 /// menu's feed commands (Add Feed…, Refresh All Feeds, Import OPML…, Export
 /// OPML…) when the window takes commands, and shows on the window the feed
-/// sheets (Add Feed, Feed Info, an item's description, Import OPML), the
+/// sheets (Add Feed, Feed Settings, an item's description, Import OPML), the
 /// questions before a command that can't be undone, the notices after the
 /// commands, and the alert after a refresh TextMouth made by itself brought
 /// new items, when this window takes it.
@@ -218,7 +218,7 @@ struct LibraryFeedsWindowSupport: ViewModifier {
             }
     }
 
-    /// The feed sheets: Import OPML, Add Feed, Feed Info, an item's
+    /// The feed sheets: Import OPML, Add Feed, Feed Settings, an item's
     /// description, and Move to Library… (FR11, branch D).
     private func withSheets(_ view: some View) -> some View {
         view
@@ -252,7 +252,7 @@ struct LibraryFeedsWindowSupport: ViewModifier {
                     model: model,
                     feedFolders: feedFolders,
                     requestUnsubscribe: { presenter.requestUnsubscribe(model.feedID, in: context) },
-                    // Confirmed in Feed Info's own alert: deletes only what
+                    // Confirmed in Feed Settings' own alert: deletes only what
                     // that question named (REV14 feeds 1).
                     onUnsubscribe: { confirmation in presenter.confirm(confirmation, in: context) },
                     onResubscribe: { presenter.resubscribe(model.feedID, in: context) },

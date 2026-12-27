@@ -91,15 +91,15 @@ enum SyncWording {
         InterfaceText.line("sync.stopKeepingCountTitle", "Stop Keeping \(number: count) Books on All Devices")
     }
 
-    /// The checkbox in Book Information, and a row's state.
+    /// The checkbox in Book Settings, and a row's state.
     static var keptState: String {
-        // Translators: Label of the Book Information checkbox, and the state a book's row speaks when its files are kept on every device that syncs.
+        // Translators: Label of the Book Settings checkbox, and the state a book's row speaks when its files are kept on every device that syncs.
         InterfaceText.line("sync.keptState", "Kept on all devices")
     }
 
-    /// The hint of the Book Information checkbox.
+    /// The hint of the Book Settings checkbox.
     static var keepHint: String {
-        // Translators: VoiceOver hint of the Kept on all devices checkbox in Book Information.
+        // Translators: VoiceOver hint of the Kept on all devices checkbox in Book Settings.
         InterfaceText.line("sync.keepHint", "Every device that syncs keeps this book's files, and downloads them when it can.")
     }
 
@@ -336,11 +336,11 @@ enum SyncWording {
     /// was kept beside it, with whose file is in use, and where to find the other one (FU104).
     static func keptBothFiles(bookTitle: String, usesOwnFile: Bool) -> String {
         if usesOwnFile {
-            // Translators: Said aloud when a sync finds that two of the listener's devices each changed a book's file before either had the other's change. The file of the device that says this is the book now, and the other device's was kept beside it. %@ is the book's title. Book Information and Kept Copies are screen names.
-            return InterfaceText.line("sync.bothFiles.ownInUse", "“\(bookTitle)” was changed on two devices at once. The file from this device is in use. The other one is in Book Information, under Kept Copies.")
+            // Translators: Said aloud when a sync finds that two of the listener's devices each changed a book's file before either had the other's change. The file of the device that says this is the book now, and the other device's was kept beside it. %@ is the book's title. Book Settings and Kept Copies are screen names.
+            return InterfaceText.line("sync.bothFiles.ownInUse.settings", "“\(bookTitle)” was changed on two devices at once. The file from this device is in use. The other one is in Book Settings, under Kept Copies.")
         }
-        // Translators: Said aloud when a sync finds that two of the listener's devices each changed a book's file before either had the other's change. The other device's file is the book now, and the one that the device that says this had was kept beside it. %@ is the book's title. Book Information and Kept Copies are screen names.
-        return InterfaceText.line("sync.bothFiles.otherInUse", "“\(bookTitle)” was changed on two devices at once. The other device's file is in use now. The one that was here is in Book Information, under Kept Copies.")
+        // Translators: Said aloud when a sync finds that two of the listener's devices each changed a book's file before either had the other's change. The other device's file is the book now, and the one that the device that says this had was kept beside it. %@ is the book's title. Book Settings and Kept Copies are screen names.
+        return InterfaceText.line("sync.bothFiles.otherInUse.settings", "“\(bookTitle)” was changed on two devices at once. The other device's file is in use now. The one that was here is in Book Settings, under Kept Copies.")
     }
 
     // MARK: - Rules changed on several devices (FR117)
@@ -360,7 +360,7 @@ enum SyncWording {
     /// Announced when a sync replaced text edited on this device with Edit Text, by text edited on another
     /// device or by a choice made there that read the book again, with where the earlier text was kept:
     /// "A change made on another device replaced the text of “Harbour Pilots”. A copy of the text was saved in
-    /// Book Information under Kept Copies."
+    /// Book Settings under Kept Copies."
     static func replacedEditedText(bookTitle: String) -> String {
         SentenceWording.joined([
             // Translators: Said aloud when a sync replaced the text of a book edited on this device with Edit Text, by text edited on another of the listener's devices or by a choice made there. %@ is the book's title. A sentence saying where the earlier text was kept follows.

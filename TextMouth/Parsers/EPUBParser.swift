@@ -402,7 +402,7 @@ package enum EPUBParser {
                 }
                 // Keep a scheme-marked identifier (without its prefix) unless
                 // it is a repeated-digit placeholder, so a publisher typo still
-                // appears in Book Information.
+                // appears in Book Settings.
                 let scheme = elem.attribute(forName: "scheme")?.stringValue ?? ""
                 let opfScheme = elem.attribute(forName: "opf:scheme")?.stringValue ?? ""
                 if (scheme.uppercased().contains("ISBN") || opfScheme.uppercased().contains("ISBN")),

@@ -3,7 +3,7 @@ import SwiftUI
 // PhoneSettingRows.swift: the rows a setting is drawn as on the iPhone, a
 // slider, a stepper, a switch, and a number with an off value, each one
 // element for VoiceOver, and the heading of a group of them. Settings draws
-// its sections from them, and Feed Info a feed's own settings (FR53, phase
+// its sections from them, and Feed Settings a feed's own settings (FR53, phase
 // F4), so both read the same way.
 
 /// The heading of one group of rows in a section that holds several, as

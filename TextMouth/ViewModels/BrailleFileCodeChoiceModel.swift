@@ -4,7 +4,7 @@ import TextMouthParsers
 
 // MARK: - The Braille File Characters Pop-up's Model (braillecodes)
 
-/// What Book Information's Braille File Characters pop-up shows and does for
+/// What Book Settings' Braille File Characters pop-up shows and does for
 /// one BRF or BRL braille book (braillecodes, research of October 25,
 /// section 8.3): the braille file characters its file is read with, as its
 /// record keeps them; the codes, with that one selected; the confirmation

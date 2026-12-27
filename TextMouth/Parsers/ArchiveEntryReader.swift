@@ -209,7 +209,7 @@ extension Archive {
 /// and 0.9.21 ends the listing there), or one that is encrypted. A reader
 /// meets the entries after it as missing, so an import took part of a book
 /// without a word. A rewrite loses them for good: `Archive.remove`, which
-/// Edit Book Info's save into an EPUB ends in, copies only the entries listed
+/// Edit Details' save into an EPUB ends in, copies only the entries listed
 /// and writes a directory of only those, so the saved file would hold
 /// nothing from that entry on.
 ///

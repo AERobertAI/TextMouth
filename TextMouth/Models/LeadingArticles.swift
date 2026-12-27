@@ -9,7 +9,7 @@ import TextMouthBase
 /// (TITLE-ARTICLES-RESEARCH-2026-11-13.md). config.json mirrors it as
 /// `leadingArticles`.
 ///
-/// It never changes a book's title. Book Information, a reader's window,
+/// It never changes a book's title. Book Settings, a reader's window,
 /// Now Playing, Export, and the files keep each title as it is written; the
 /// setting changes only how the Library's lists sort titles, show them, and
 /// find them by typing.
