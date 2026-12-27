@@ -302,8 +302,9 @@ struct FeedRecord: Codable, Equatable, Sendable {
     /// download put off, writes nothing.
     var durable: FeedRecord {
         var durable = self
-        for index in durable.items.indices where durable.items[index].state.isTransient {
-            durable.items[index].state = .notDownloaded
+        // Keep the original array when every item is already durable.
+        for index in items.indices where items[index].state.isTransient {
+            durable.items[index] = items[index].durable
         }
         return durable
     }

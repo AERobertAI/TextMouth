@@ -530,14 +530,18 @@ final class FeedStore: ObservableObject {
         for feedID in settlingWrites.keys { write(feedID) }
     }
 
-    /// Changes the item `itemID` of the feed `feedID` with `change`, as
-    /// `update(_:_:)` changes a record. Does nothing for an item the record
-    /// no longer keeps.
+    /// Publish only a changed item. Its feed's address and folder stay the same,
+    /// so neither the subscription lookup nor the other items need comparing.
     func updateItem(_ itemID: FeedItem.ID, of feedID: UUID, _ change: (inout FeedItem) -> Void) {
-        update(feedID) { record in
-            guard let index = record.index(of: itemID) else { return }
-            change(&record.items[index])
-        }
+        guard let index = records[feedID]?.index(of: itemID),
+              let before = records[feedID]?.items[index] else { return }
+        var item = before
+        change(&item)
+        // The closure can call back into the store. Never replace a different row.
+        guard item != before, records[feedID]?.items.indices.contains(index) == true,
+              records[feedID]?.items[index].id == itemID else { return }
+        records[feedID]?.items[index] = item
+        if item.durable != before.durable { write(feedID) }
     }
 
     // MARK: Writing
