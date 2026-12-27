@@ -718,7 +718,21 @@ extension StoreFetch {
         let (manifest, unheld) = whole.split(forVolumeOf: package, holding: pointer(for: whole))
         var mended = pointer(for: manifest)
         mended.unheld = unheld.isEmpty ? nil : unheld
-        if !here.own.isSubset(of: Self.marks(whole.files, own: true)) {
+        // TextMouth can also have been stopped as files of another version came in. Each is listed as what it is, as the
+        // update does itself. Else it would go up as a change made here, over the versions that followed that one.
+        var strays = here.own.union(here.others).subtracting(StoreBackup.travelingVersion(whole.files))
+        if !strays.isEmpty {
+            let line = try await [newest] + (storedManifest(named: newest, of: bookID).madeFrom ?? [])
+            var came = whole
+            came.files = try await readableManifests(named: line, of: bookID).flatMap(\.files).filter { file in
+                StoreBackup.travelingVersion([file]).contains { strays.remove($0) != nil }
+            }
+            // By the file, not its name, whose capitals that version can have changed.
+            let numbers = Set(came.files.compactMap { Self.fileNumber($0.path, in: package) })
+            mended.files.removeAll { Self.fileNumber($0.path, in: package).map(numbers.contains) == true }
+            mended.files += pointer(for: came).files
+        }
+        if !here.own.isSubset(of: Self.marks(mended.files.map(\.manifestEntry), own: true)) {
             mended.madeWithout = mended.versionsSoFar.filter { $0 != StoreManifest.beginning }
         }
         guard await mayReplace(), Self.isPointerDamaged(in: package) else { throw UpdateDeferred() }
@@ -769,9 +783,9 @@ extension StoreFetch {
     /// of its files does. The older ones there would then go up over the newer.
     ///
     /// Where no pointer lists the files (`isListed`), one of them can be left from an update that was stopped: the newest
-    /// version lacks it, and another has it. It would go up as a change made here. So a version that has such a file comes
-    /// first, and from that one the update goes on. And of two as near it is the later one, where the book's own files are
-    /// those of both: a file that a power cut damaged is most likely one that has just gone up (FU80).
+    /// version lacks it, and another has it. Taken for the newest, the package would never get the rest. So a version that
+    /// has such a file comes first, and from that one the update goes on. And of two as near it is the later one, where the
+    /// book's own files are those of both: a file that a power cut damaged is most likely one that has just gone up (FU80).
     private func versionHere(
         of bookID: UUID, newest: String, holding here: (own: Set<String>, others: Set<String>), isListed: Bool
     ) async throws -> String {
@@ -814,6 +828,13 @@ extension StoreFetch {
         let url = package.appendingPathComponent(path)
         if MaintenanceFileAccess.live.isGone(url) { return .missing }
         return .holding(sha256: try FileDigest.sha256(of: url))
+    }
+
+    /// Which file of its volume `path` in `package` leads to, or nil where there is none. On a volume that ignores capitals
+    /// two spellings lead to one.
+    private static func fileNumber(_ path: String, in package: URL) -> UInt64? {
+        let attributes = try? FileManager.default.attributesOfItem(atPath: package.appendingPathComponent(path).path)
+        return (attributes?[.systemFileNumber] as? NSNumber)?.uint64Value
     }
 
     /// Gives the file at `old` in `package` the name `new`, which differs in capitals only, and so each folder on its
@@ -990,10 +1011,7 @@ extension StoreFetch {
                 mayBeOlder: { path, digest in
                     try mayBeOlderDownload(package.appendingPathComponent(path), digest: digest, in: bookFolder)
                 },
-                fileNumber: { path in
-                    let attributes = try? FileManager.default.attributesOfItem(atPath: package.appendingPathComponent(path).path)
-                    return (attributes?[.systemFileNumber] as? NSNumber)?.uint64Value
-                },
+                fileNumber: { Self.fileNumber($0, in: package) },
                 shared: shared, told: told, added: { try Self.contentPaths(of: package, source: original) }
             ) { path in
                 if let found = looked[path] { return found }
