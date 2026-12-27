@@ -1300,6 +1300,14 @@ class FullSuiteTests(RunnerTestCase):
         self.assertNotIn("-internalize-at-link", " ".join(settings))
         self.assertNotIn("-configuration", runner.runner_arguments({"areas": [], "classes": [], "full": True}, []))
 
+    def test_the_mac_candidate_can_count_redraws_without_enabling_debug(self):
+        """ReadingListViewTests and the other window tests require positive draw counts even in Release."""
+        flag = "SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) TEXTMOUTH_COUNT_VIEW_BODIES"
+        self.write_request({"candidate": "mac"})
+        self.assertIn(flag, runner.runner_arguments(runner.read_request(self.request), []))
+        self.assertNotIn(flag, runner.runner_arguments({"full": True}, []))
+        self.assertNotIn(flag, runner.size_settings.testable())
+
     def test_the_candidate_cannot_start_a_full_link_on_a_development_mac(self):
         """Fail before any build or system settings. No test ever runs the command."""
         self.write_request({"candidate": "mac"})

@@ -205,7 +205,11 @@ def runner_arguments(request, skips):
     tree's test classes are read only when something is left out)."""
     chosen = selected_skips(request, skips)
     inventory = testkit.mac_test_classes(ROOT) if chosen else None
-    release = size_settings.testable(size_settings.FULL) if request.get("candidate") == "mac" else []
+    release = []
+    if request.get("candidate") == "mac":
+        release = size_settings.testable(size_settings.FULL)
+        # Only the hosted view tests need the counter. Keep all other Debug code out of Release.
+        release.append("SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) TEXTMOUTH_COUNT_VIEW_BODIES")
     return (release + time_limit_arguments(request) + parallel_arguments(request) + iteration_arguments(request)
             + skip_arguments(chosen, inventory))
 
