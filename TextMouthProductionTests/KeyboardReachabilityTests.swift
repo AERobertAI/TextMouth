@@ -84,10 +84,10 @@ final class KeyboardReachabilityTests: XCTestCase {
 
     // MARK: - Reading the Menu
 
-    /// One menu item of MenuCommands.swift: a `Button(` or a
-    /// `ShortcutMenuItem(`.
+    /// One menu item of MenuCommands.swift, written as a `Button`,
+    /// `menu.posting` or `ShortcutMenuItem`.
     struct MenuButton {
-        /// What stands between `Button(` and `) {`, exactly as written, or,
+        /// The title argument of a button, exactly as written, or,
         /// for a `ShortcutMenuItem(.addBookmark, …`, the title a button for
         /// its action would have, `ShortcutAction.addBookmark.title`.
         let argument: String
@@ -107,18 +107,16 @@ final class KeyboardReachabilityTests: XCTestCase {
     /// The menu items of `text`, and the lines of any it cannot read.
     ///
     /// The extraction rules, which a reformatted file must keep: a menu
-    /// command is a line that, trimmed, begins `Button(` and ends `) {`, the
-    /// argument being what stands between, or one that begins
-    /// `ShortcutMenuItem(.` with an action's name and ends `keys: keys)`. A
-    /// comment line (`//`) is skipped. A line that merely contains either
-    /// opening anywhere else, or an item whose arguments run onto a second
-    /// line, is reported as unreadable, so a change of style never lets a
-    /// command go unchecked.
+    /// command is a single line naming a button's title (with a closure or
+    /// a posted notification) or a shortcut action (`menu.posting` or
+    /// `ShortcutMenuItem`). A comment line (`//`) is skipped.
+    /// A command starting mid-line or running onto a second line is
+    /// unreadable, so a change of style never lets a command go unchecked.
     static func menuButtons(in text: String) -> (buttons: [MenuButton], unreadable: [Int]) {
         var buttons: [MenuButton] = []
         var unreadable: [Int] = []
         for (index, untrimmed) in text.components(separatedBy: "\n").enumerated()
-        where untrimmed.contains("Button(") || untrimmed.contains("ShortcutMenuItem(") {
+        where untrimmed.contains("Button(") || untrimmed.contains("ShortcutMenuItem(") || untrimmed.contains(".posting(") {
             let line = untrimmed.trimmingCharacters(in: .whitespaces)
             if line.hasPrefix("//") {
                 continue
@@ -134,10 +132,16 @@ final class KeyboardReachabilityTests: XCTestCase {
 
     /// The argument (`MenuButton.argument`) of the menu item the trimmed
     /// `line` makes, by `menuButtons(in:)`'s rules, or nil for a line in
-    /// neither form.
+    /// none of those forms.
     private static func menuItemArgument(in line: String) -> String? {
         if line.hasPrefix("Button("), line.hasSuffix(") {") {
             return String(line.dropFirst("Button(".count).dropLast(") {".count))
+        }
+        if line.hasPrefix("Button("), line.hasSuffix(")"), let notice = line.range(of: ", posting: .") {
+            return String(line[..<notice.lowerBound].dropFirst("Button(".count))
+        }
+        if line.hasPrefix("menu.posting(."), line.hasSuffix(")"), let notice = line.range(of: ", as: .") {
+            return "ShortcutAction.\(line[..<notice.lowerBound].dropFirst("menu.posting(.".count)).title"
         }
         guard line.hasPrefix("ShortcutMenuItem(."), line.hasSuffix(", keys: keys)") else { return nil }
         return "ShortcutAction.\(line.dropFirst("ShortcutMenuItem(.".count).prefix { $0 != "," }).title"
@@ -383,6 +387,10 @@ final class KeyboardReachabilityTests: XCTestCase {
                 // ShortcutMenuItem(.commentedOut, keys: keys)
             ShortcutMenuItem(action, keys: keys)
             ShortcutMenuItem(
+            menu.posting(.openBook, as: .openBookFile)
+            Button(LibraryCloudWording.removeDownloadTitle(count: 1, forSelection: false), posting: .removeDownload)
+            menu.posting(action, as: .openBookFile)
+            Button(FeedWording.importCommand, posting:
         """
         let (buttons, unreadable) = Self.menuButtons(in: text)
 
@@ -390,14 +398,15 @@ final class KeyboardReachabilityTests: XCTestCase {
             "ShortcutAction.openBook.title", "\"Play / Pause\"", "\"Move to Folder...\"",
             "ShortcutAction.addBookmark.rawValue", "FeedWording.importCommand",
             "ShortcutAction.nextHeading.title", "ShortcutAction.moveToFolder.title",
+            "ShortcutAction.openBook.title", "LibraryCloudWording.removeDownloadTitle(count: 1, forSelection: false)",
         ])
         XCTAssertEqual(
-            unreadable, [8, 9, 13, 14],
-            "a button whose argument runs on, a word ending in Button(, an item whose action is not named, and one that runs on"
+            unreadable, [8, 9, 13, 14, 17, 18],
+            "A split command, a word ending in Button( or an unnamed action must be reported."
         )
         XCTAssertEqual(buttons.map { Self.source(ofMenuButton: $0.argument) }, [
             .action(.openBook), .action(.togglePlayback), .action(.moveToFolder), .action(.addBookmark), .other,
-            .action(.nextHeading), .action(.moveToFolder),
+            .action(.nextHeading), .action(.moveToFolder), .action(.openBook), .other,
         ])
         XCTAssertEqual(Self.source(ofMenuButton: "\"Import Folder...\""), .action(.importDAISYFolder))
         XCTAssertEqual(Self.source(ofMenuButton: "\"play / pause\""), .other, "a literal must match an action's name letter for letter")
