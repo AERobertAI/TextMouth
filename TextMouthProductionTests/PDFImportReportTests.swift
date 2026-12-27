@@ -363,6 +363,7 @@ final class PDFImportReportTests: XCTestCase {
         XCTAssertTrue(PageReaderVersions.isDueForPages(book), book.pageReaderVersion ?? "no stamp")
         _ = try XCTUnwrap(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &book))
         XCTAssertFalse(PageReaderVersions.isDueForPages(book), book.pageReaderVersion ?? "no stamp")
+        XCTAssertEqual(try ReaderViewModel.readContent(of: book).missingFiles, .pagesNeedRedo, "Page 2 is still missing after the retry")
         XCTAssertTrue(try String(contentsOf: MarkdownCacheService.cacheURL(for: book), encoding: .utf8).contains("Page 4 of the notice"))
     }
 

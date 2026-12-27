@@ -471,7 +471,8 @@ enum PageReaderVersions {
     /// The stamp of `book` once its listener has left the text as it is, or
     /// there is nothing to offer: the reader of now, with the note of an earlier failure.
     static func stampLeavingText(of book: Book) -> String? {
-        notesFailure(book.pageReaderVersion) ? failedStamp(for: book.format) : current(for: book.format)
+        guard notesFailure(book.pageReaderVersion) else { return current(for: book.format) }
+        return failedStamp(for: book.format, keeping: book.pageReaderVersion)
     }
 
     /// The page readers whose changes a stored text tells of, each with the
@@ -579,6 +580,9 @@ enum PageReaderVersions {
     /// reader says so meanwhile (`leavesPagesUnread(_:)`).
     private static let pagesUnreadNote = "+pages-unread"
 
+    /// The text still lacks pages, but another launch won't read them (FU112).
+    private static let keptUnreadNote = "+unread-kept"
+
     /// The note of a page run that failed again, or of a book whose file
     /// could not be read for its pages at all: it is not read again for
     /// them until its format's page reader changes, or Redo Text Extraction
@@ -607,27 +611,28 @@ enum PageReaderVersions {
     ) -> String? {
         guard pageRunFailed, let current = current(for: format) else { return current(for: format) }
         let isLastTry = previous == current + failedOnceNote || previous == current + pagesUnreadNote
-        if isLastTry, stop?.worksAgain != false { return current + failedNote }
-        return current + (stop != nil && leavesPagesUnread ? pagesUnreadNote : failedOnceNote)
+        let unread = stop != nil && leavesPagesUnread
+        if isLastTry, stop?.worksAgain != false { return current + (unread ? keptUnreadNote : failedNote) }
+        return current + (unread ? pagesUnreadNote : failedOnceNote)
     }
 
     /// Whether `stamp` notes a failure after which the book is read once more.
     private static func isTriedAgain(_ stamp: String?) -> Bool {
-        stamp?.hasSuffix(failedOnceNote) == true || leavesPagesUnread(stamp)
+        stamp?.hasSuffix(failedOnceNote) == true || stamp?.hasSuffix(pagesUnreadNote) == true
     }
 
     /// Whether `stamp` says that text recognition stopped before it had read
-    /// every page of the book, whose text lacks them until a later launch.
+    /// every page of the book, even when automatic retries have ended.
     static func leavesPagesUnread(_ stamp: String?) -> Bool {
-        stamp?.hasSuffix(pagesUnreadNote) == true
+        stamp?.hasSuffix(pagesUnreadNote) == true || stamp?.hasSuffix(keptUnreadNote) == true
     }
 
     /// The stamp of a book of `format` whose file could not be read for its
     /// pages at all, being gone, or refused as it is (PG16, B79,
     /// `RereadFailure`): the current version, noting a failure that is not
-    /// tried again; nil for a format without pages.
-    static func failedStamp(for format: BookFormat) -> String? {
-        current(for: format).map { $0 + failedNote }
+    /// tried again. Keep a warning about the very text still on disk.
+    static func failedStamp(for format: BookFormat, keeping stamp: String? = nil) -> String? {
+        current(for: format).map { $0 + (leavesPagesUnread(stamp) ? keptUnreadNote : failedNote) }
     }
 
     /// A refused source must be checked for a new date even when only the cache format rose.
@@ -638,7 +643,7 @@ enum PageReaderVersions {
         let stamp = book.pageReaderVersion
         let isCurrent = notesSuccess(stamp)
             && stamp.map { reader(named: $0, of: book) } == version
-        return isCurrent || isDueForPages(book) ? failedStamp(for: book.format) : stamp
+        return isCurrent || isDueForPages(book) ? failedStamp(for: book.format, keeping: stamp) : stamp
     }
 
     /// Whether `stamp` notes a failure (`stamp(for:pageRunFailed:previous:)`).

@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// What the iPhone's reader shows while its book is got from the cloud (FR43): each of
 /// the four phases, in the iPhone's words, with the one button each offers. The view
@@ -7,6 +8,47 @@ import XCTest
 /// would otherwise have said "Loading <title>" for ever.
 final class PhoneReaderCloudPhaseTests: XCTestCase {
     private let started = Date(timeIntervalSince1970: 0)
+
+    /// The reader stays open as the next launch's reading again misses one
+    /// page. The other pages prove that recognition is running (FU112).
+    @MainActor
+    func testASecondFailureKeepsTheNoteWithoutPromisingAnotherLaunch() {
+        var stop = TextRecognitionStop(freeBytes: nil)
+        stop.worksAgain = true
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".pdf")
+        var book = Book(title: "Timetable", format: .pdf, filePath: file.path, md5Hash: "ferry")
+        book.pageReaderVersion = PageReaderVersions.stamp(
+            for: .pdf, pageRunFailed: true, previous: nil, stop: stop, leavesPagesUnread: true
+        )
+        let reader = ReaderViewModel(
+            book: book, libraryViewModel: LibraryViewModel(initializeServices: false),
+            settingsViewModel: SettingsViewModel(initializeServices: false)
+        )
+        defer { reader.close() }
+        reader.missingFiles = .pageTexts
+        XCTAssertTrue(PageReaderVersions.isDueForPages(book))
+        XCTAssertEqual(MissingBookFiles.pageNote(for: book), .pageTexts)
+        XCTAssertEqual(PageReaderVersions.refusalStamp(for: book), PageReaderVersions.stampLeavingText(of: book))
+        XCTAssertTrue(PageReaderVersions.leavesPagesUnread(PageReaderVersions.refusalStamp(for: book)))
+        let before = PhoneReaderSnapshot(of: reader)
+        let text = DocumentContent(title: book.title, author: book.author, chapters: [Chapter(title: "Monday", text: "At noon.")])
+        reader.book.pageReaderVersion = PageReaderVersions.stamp(
+            for: .pdf, pageRunFailed: true, previous: book.pageReaderVersion, stop: stop, leavesPagesUnread: true
+        )
+        reader.handleLibraryEvent(.textReplaced(bookID: book.id, content: text, movedPlaces: nil))
+
+        XCTAssertFalse(PageReaderVersions.isDueForPages(reader.book))
+        XCTAssertTrue(PageReaderVersions.leavesPagesUnread(reader.book.pageReaderVersion))
+        XCTAssertNotEqual(PhoneReaderSnapshot(of: reader), before)
+        XCTAssertEqual(
+            reader.savedTextNote,
+            "Some pages of this book haven't been read yet, because text recognition stopped working. "
+                + "Choose Redo Text Extraction to read the book's file again."
+        )
+        reader.book.pageReaderVersion = PageReaderVersions.current(for: .pdf)
+        reader.handleLibraryEvent(.textReplaced(bookID: book.id, content: text, movedPlaces: nil))
+        XCTAssertNil(reader.savedTextNote)
+    }
 
     /// Finder or Files restored the original while the reader held the saved
     /// text. No cloud state will change when sync is off (FU90).

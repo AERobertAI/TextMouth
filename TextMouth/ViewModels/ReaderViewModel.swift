@@ -1890,7 +1890,7 @@ final class ReaderViewModel: ObservableObject {
     private nonisolated static func missingFiles(of book: Book) -> MissingBookFiles? {
         guard !book.format.isAudio else { return nil }
         guard FileManager.default.fileExists(atPath: book.bookFileURL.path) else { return .file }
-        return PageReaderVersions.leavesPagesUnread(book.pageReaderVersion) ? .pageTexts : nil
+        return MissingBookFiles.pageNote(for: book)
     }
 
     /// Shows what a read of the book at `filePath` produced, or why it
