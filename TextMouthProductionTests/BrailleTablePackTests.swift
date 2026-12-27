@@ -126,6 +126,14 @@ final class BrailleTablePackTests: XCTestCase {
         try BrailleTablePack(data: BrailleTablePackBytes.sample().data())
     }
 
+    /// The builder pads to three digits. Longer numbers keep every digit,
+    /// and an invalid group must never name a real one.
+    func testGroupNumberSpelling() {
+        XCTAssertEqual(BrailleTablePack.groupBlobName(7), "g007")
+        XCTAssertEqual(BrailleTablePack.groupBlobName(1000), "g1000")
+        XCTAssertEqual(BrailleTablePack.groupBlobName(-1), "g0-1")
+    }
+
     /// The index lists every file with its place, includes, and header fields.
     func testTheIndexListsEveryFile() throws {
         let pack = try samplePack()
