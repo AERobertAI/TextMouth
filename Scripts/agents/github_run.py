@@ -1263,19 +1263,27 @@ def held_parts(destination, listed):
     return [entry["name"] for entry in listed if entry["name"] not in done]
 
 
-def evaluate_mail(destination, run_id, request, added_names, *, already_kept=(), now=None):
-    """Decides whether `added_names` (already inserted into `request`) should be mailed to `run_id` or kept for the next
-    run (TL108). Returns (MailDecision, active_macs, wanted_macs), or None when GitHub shows no list jobs yet."""
+def run_state(destination, run_id, request, now=None):
+    """How the run `run_id` of the list `request`, whose results come to `destination`, stands: (the list's parts, the names of
+    those done, the names of those at work, the ActiveMacs that the reckoning counts, how many jobs the run has, how many of
+    them still wait for a Mac). None while GitHub shows no list jobs yet."""
     jobs = jobs_of(run_id)
     if not any(shared_list.JOB_NAME.search(job.get("name", "")) for job in jobs):
         return None
     listed = shared_list.parts(request, most=None)
     marks = shared_list.marks_of(artifacts_of(run_id), listed)
-    state = shared_list.active_macs(jobs, marks, listed, WALL_TIME() if now is None else now)
+    macs, at_work, total, waiting = shared_list.active_macs(jobs, marks, listed, WALL_TIME() if now is None else now)
+    return listed, set(shared_list.results(destination)) | set(marks.done), at_work, macs, total, waiting
+
+
+def evaluate_mail(destination, run_id, request, added_names, *, already_kept=(), now=None):
+    """Decides whether `added_names` (already inserted into `request`) should be mailed to `run_id` or kept for the next
+    run (TL108). Returns (MailDecision, Macs that have begun and not ended, wanted_macs), or None when GitHub shows no list
+    jobs yet."""
+    state = run_state(destination, run_id, request, now)
     if state is None:
         return None
-    macs, at_work, total_jobs = state
-    done = set(shared_list.results(destination)) | set(marks.done)
+    listed, done, at_work, macs, total, queued = state
     added_set, kept_set = set(added_names), set(already_kept)
     waiting, added, before = [], [], None
     for part in listed:
@@ -1288,7 +1296,7 @@ def evaluate_mail(destination, run_id, request, added_names, *, already_kept=(),
     if not added:
         return None
     new_jobs = shared_list.job_count(request, [part for part in listed if part.name not in done])
-    return shared_list.mail_or_keep(macs, waiting, added, new_jobs, before=before), len(macs), total_jobs
+    return shared_list.mail_or_keep(macs, waiting, added, new_jobs, before=before), len(macs) - queued, total
 
 
 def add_parts(cwd, destination, entries, version=None, before=None, *, mail_now=False):

@@ -1006,6 +1006,15 @@ class MailOrKeepTests(MacListCase):
         self.assertTrue(any("mailed to the run:" in line and "5 of 5 Macs at work: about " in line
                             and "minutes if mailed vs " in line for line in logged), logged)
 
+    def test_a_job_that_still_waits_for_a_mac_is_not_counted_as_at_work(self):
+        jobs = self.five_jobs(active_count=1, now_minute=40)
+        jobs[1:] = [{**each, "status": "queued", "conclusion": None, "completed_at": None} for each in jobs[1:]]
+        self.seed_running([self.part("busy", 60)], jobs, [{"name": "mark-claim-busy.1.1.1.1", "created_at": stamp(5)}],
+                          now_minute=40)
+        request = {"list_jobs": 5, "list": [self.part("busy", 60), self.part("more", 15)]}
+        _, at_work, total = github_run.evaluate_mail(self.results, RUN["run_id"], request, ["more"])
+        self.assertEqual((at_work, total), (1, 5))
+
     def test_before_short_part_is_mailed_ahead_of_long_waiting_list(self):
         jobs = self.five_jobs(active_count=1, now_minute=130)
         initial = [self.part("busy", 60), *(self.part(f"w{i}", 60) for i in range(1, 7))]

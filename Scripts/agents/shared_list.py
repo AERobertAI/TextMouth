@@ -390,18 +390,28 @@ def marks_of(artifacts, listed):
     return Marks(frozenset(claim for _, claim in claims.values()), frozenset(done))
 
 
+def mac_state(job):
+    """How far the Mac of a list's `job`, as GitHub shows it, has come: "ended", "begun", or "waiting" for GitHub to give it one."""
+    if job.get("status") == "completed":
+        return "ended"
+    return "begun" if job.get("status") == "in_progress" else "waiting"
+
+
 def active_macs(jobs, marks, listed, now):
     """The Macs still alive in a run whose GitHub `jobs` and `marks` describe `listed` at `now` (seconds since 1970):
-    ([ActiveMac], at_work part names, total_jobs). Returns None when `jobs` lists no list job yet."""
+    ([ActiveMac], at_work part names, total_jobs, how many of the ActiveMacs are still waiting for a Mac).
+    Returns None when `jobs` lists no list job yet."""
     list_jobs = [(int(found[1]), job) for job in jobs if (found := JOB_NAME.search(job.get("name", "")))]
     if not list_jobs:
         return None
     minutes_by_name = {part.name: part.minutes for part in listed}
-    macs, at_work = [], []
+    macs, at_work, waiting = [], [], 0
     for number, job in sorted(list_jobs):
-        if job.get("status") == "completed":
+        state = mac_state(job)
+        if state == "ended":
             continue
-        if job.get("status") != "in_progress":
+        if state == "waiting":
+            waiting += 1
             macs.append(ActiveMac(0.0, float(LIST_MINUTES)))
             continue
         job_claims = [claim for claim in marks.claims if claim.job == number]
@@ -416,7 +426,7 @@ def active_macs(jobs, marks, listed, now):
         else:
             busy = 0.0
         macs.append(ActiveMac(busy, left))
-    return macs, at_work, len(list_jobs)
+    return macs, at_work, len(list_jobs), waiting
 
 
 def _run_once(workers, queue, *, first_build=0.0, start=0.0):
