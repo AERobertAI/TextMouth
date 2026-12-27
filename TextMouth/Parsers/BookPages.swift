@@ -34,7 +34,13 @@ package struct PageBreak: Equatable, Hashable, Sendable, KeepsUnknownKeysBesideS
     /// every break must be reachable on the chapter's playback clock.
     func isValidAudioPage(in characterCount: Int) -> Bool {
         chapterIndex == 0 && (0..<characterCount).contains(characterOffset)
-            && !label.isEmpty && label.count <= MarkdownPageMarker.maximumLabelLength
+            && Self.isAudioPageLabel(label)
+    }
+
+    /// Both the recording's manifest and the index can be edited by
+    /// hand. A blank label has no name to speak or type into Go to Page.
+    static func isAudioPageLabel(_ label: String) -> Bool {
+        label.count <= MarkdownPageMarker.maximumLabelLength && label.contains { !$0.isWhitespace }
     }
 
     /// Whether this page begins at or before a reading position. The last

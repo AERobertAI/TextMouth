@@ -138,19 +138,21 @@ package struct AudioSegment: Hashable, Sendable {
             defer { elapsed += clip.endTime - clip.startTime }
             return elapsed
         }
-        return pages.prefix(limit).compactMap { page in
-            guard clips.indices.contains(page.clipIndex), !page.label.isEmpty,
-                  page.label.count <= MarkdownPageMarker.maximumLabelLength else { return nil }
+        var breaks: [PageBreak] = []
+        for page in pages {
+            guard clips.indices.contains(page.clipIndex), PageBreak.isAudioPageLabel(page.label) else { continue }
             let clip = clips[page.clipIndex]
-            guard page.startTime >= clip.startTime, clip.endTime == 0 || page.startTime < clip.endTime else { return nil }
+            guard page.startTime >= clip.startTime, clip.endTime == 0 || page.startTime < clip.endTime else { continue }
             let time = starts[page.clipIndex] + (page.startTime - clip.startTime)
             guard time >= 0, time < duration, time < AudioBookParser.time(forCharacterOffset: BookContentIndex.maximumCharacterCount)
-            else { return nil }
+            else { continue }
             // Compensate for floating-point subtraction at an exact tenth.
             // A final partial tenth belongs to the last reachable position.
             let offset = min(characterCount - 1, AudioBookParser.characterOffset(forTime: time + 1e-9))
-            return PageBreak(label: page.label, characterOffset: offset)
+            breaks.append(PageBreak(label: page.label, characterOffset: offset))
+            if breaks.count == limit { break }
         }
+        return breaks
     }
 }
 
@@ -214,8 +216,14 @@ extension AudioSegment: Codable {
         headingsBefore = (try? container.decodeIfPresent([AudioSectionHeading].self, forKey: .headingsBefore)) ?? []
         bookTitle = try? container.decodeIfPresent(String.self, forKey: .bookTitle)
         goesBack = (try? container.decodeIfPresent(Bool.self, forKey: .goesBack)) ?? false
-        // A missing or unreadable optional page list costs no audio.
-        pages = (try? container.decodeIfPresent([Page].self, forKey: .pages)) ?? []
+        // Consume each entry before trying to read it, so a broken page
+        // loses only itself and cannot trap the decoder at that entry.
+        if var entries = try? container.nestedUnkeyedContainer(forKey: .pages) {
+            while !entries.isAtEnd, entries.currentIndex < MarkdownPageMarker.maximumPagesPerBook {
+                guard let entry = try? entries.superDecoder() else { break }
+                if let page = try? Page(from: entry) { pages.append(page) }
+            }
+        }
     }
 
     /// Write a section for manifest.json: its first clip as `file`,

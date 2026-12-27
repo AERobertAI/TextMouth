@@ -108,6 +108,22 @@ final class DAISYAudioFileTests: XCTestCase {
             PageBreak(label: "3", characterOffset: 1), PageBreak(label: "8", characterOffset: 11)
         ])
         XCTAssertEqual(section.pageBreaks(characterCount: 12, duration: 1.26, limit: 1).map(\.label), ["3"])
+        XCTAssertEqual(section.pageBreaks(characterCount: 12, duration: 1.26, limit: 2).map(\.label), ["3", "8"])
+    }
+
+    /// A bad line in a hand-edited manifest cannot hide a later page,
+    /// consume its place in the limit, or leave a blank spoken label.
+    func testManifestKeepsPagesAroundAnUnreadableEntry() throws {
+        let text = """
+        {"title":"Sewing","file":"one.mp3","startTime":0,"endTime":5,"pages":[
+          {"label":"iv","clipIndex":0,"startTime":0},null,{"label":"85","clipIndex":"0","startTime":1},
+          {"label":"  ","clipIndex":0,"startTime":1},{"label":"86","clipIndex":0,"startTime":2}
+        ]}
+        """
+        let section = try JSONDecoder().decode(AudioSegment.self, from: Data(text.utf8))
+        XCTAssertEqual(section.pageBreaks(characterCount: 50, duration: 5, limit: 2), [
+            PageBreak(label: "iv", characterOffset: 0), PageBreak(label: "86", characterOffset: 20)
+        ])
     }
 
     /// An old import can reread just the navigation. Check the resulting
