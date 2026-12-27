@@ -236,7 +236,7 @@ enum FeedIndexFiles {
     ///   leaves a file only in the cloud there (`SavedFile.readWithoutDownloading`,
     ///   as a feed's record is read); with `fromPackages`, as while the
     ///   library index is recovered, prefer the packages' latest records,
-    ///   keeping the index rows of packages whose records cannot be read;
+    ///   keeping the index rows of missing packages and unreadable records;
     /// - and a row for every package in its folder the index does not list,
     ///   read from the package's record, as a download whose save a crash cut
     ///   short leaves one.
@@ -367,6 +367,16 @@ enum FeedIndexFiles {
                 folderPath: "",
                 tmbDirectoryName: name
             ))
+        }
+        // A download whose entire package went away still has a place on
+        // the shelf. Keep that row through a rebuild, unless the download
+        // returned under another name. A removal marker above still wins.
+        if !recoveryRows.isEmpty {
+            let missing = Set(recoveryRows.keys).subtracting(names)
+            let restored = Set(rows.map(\.id))
+            for name in missing.sortedStably() where FeedItemPackage.isPackageName(name) && !keptRows.owns(tmbDirectoryName: name) {
+                rows += (recoveryRows[name] ?? []).filter { !restored.contains($0.id) }
+            }
         }
         return rows
     }

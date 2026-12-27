@@ -57,7 +57,8 @@ final class PhoneIndexRecoveryTests: XCTestCase {
         model.loadLibraryIndex()
         XCTAssertNotNil(model.bookByID(first.id))
         XCTAssertNil(model.bookByID(second.id))
-        let place = ReadingPosition(chapterIndex: 0, characterOffset: 8)
+        var place = ReadingPosition(chapterIndex: 0, characterOffset: 8)
+        place.lastUpdated = Date(timeIntervalSince1970: 1_780_000_000)
         model.updateBook(id: first.id) { $0.readingPosition = place }
 
         // Both indexes have arrived. The feed's earlier row must not undo the reading done in recovery.
@@ -71,17 +72,27 @@ final class PhoneIndexRecoveryTests: XCTestCase {
         XCTAssertEqual(model.bookByID(second.id)?.title, second.title)
         XCTAssertEqual(Set(model.library.books.map(\.id)), [first.id, second.id])
         XCTAssertTrue(LibraryPersistenceService.saveAndWait(model.library))
-        XCTAssertEqual(Set(FeedIndexFiles.read(feedID: feed, in: root).rows.map(\.id)), [first.id, second.id])
+        let restored = FeedIndexFiles.read(feedID: feed, in: root).rows
+        XCTAssertEqual(Set(restored.map(\.id)), [first.id, second.id])
 
-        // Rebuild also writes the feeds' indexes. A second damaged library index must not cost the feed
-        // the episode whose file is here but whose own record still cannot be read.
+        // Rebuild also writes the feeds' indexes. Keep the unreadable
+        // second package and the place of a download that went away.
+        var away = try episode("Overnight")
+        away.readingPosition = place
+        try FileManager.default.removeItem(at: away.bookFileURL.deletingLastPathComponent())
+        let withPlace = FeedIndex(feedID: feed, books: restored + [away])
+        try FeedIndexFiles.encoded(withPlace).write(to: FeedPaths.indexFile(of: feed, in: root))
         try sandbox.stage(.truncated, at: sandbox.indexURL)
         let reopened = LibraryViewModel(initializeServices: false)
         reopened.loadLibraryIndex()
         XCTAssertNotNil(reopened.indexRecovery)
+        XCTAssertNil(reopened.bookByID(away.id))
+        XCTAssertEqual(reopened.library.feedShelf.rows.first { $0.id == away.id }?.readingPosition, place)
         reopened.rebuildLibraryIndex()
         XCTAssertNil(reopened.indexRecovery)
-        XCTAssertEqual(Set(FeedIndexFiles.read(feedID: feed, in: root).rows.map(\.id)), [first.id, second.id])
+        let saved = FeedIndexFiles.read(feedID: feed, in: root).rows
+        XCTAssertEqual(Set(saved.map(\.id)), [first.id, second.id, away.id])
+        XCTAssertEqual(saved.first { $0.id == away.id }?.readingPosition, place)
     }
 
     /// Another download of the same episode may have a new book ID. Its earlier row stays out, even if the

@@ -114,7 +114,8 @@ Its rows come from the packages' records, no writer writes it while TextMouth ru
 The startup repair (migrateOldBooksIfNeeded) shelves every feed item's row first (Library.shelveFeedItems()), since its repairs reconcile the library's own books with the Library folder.
 And at its end joinFeedItems(journaled:access:skips:) takes the newer positions the checkpoint journal names from their records for every shelf row, and moves the rows whose files are here, or in the cloud, to books.
 A library.json row sharing a joining row's ID gives way to the feed item's, whose package is the one here, and a shelf row sharing a book's ID that stays is dropped.
-Recovery prefers package records and keeps the feed index rows of unreadable packages and newer versions.
+Recovery prefers package records and keeps the feed index rows of missing or unreadable packages and newer versions.
+An episode without its download keeps its place on the shelf through a rebuild.
 On Try Again or the directory's return, `feedItems(of:over:)` keeps each session episode and reads missing ones from the feed index.
 Once the feed engine's records load (moveFeedDownloadsOnceRecordsLoad()), LibraryViewModel+FeedItemMove.swift moves the downloads made before FR11 that a feed's record names as downloaded (FeedItemState.bookID), subscribed to or not, into their feeds' folders.
 It does so through moveDownloadsIntoTheirFeeds(records:), holding the storage work as moving books between folders does.
