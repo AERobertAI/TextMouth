@@ -225,6 +225,7 @@ extension UnlockFailure {
         // Collections ask separately. Here a RAR is always a comic.
         case .missingVolume: PageImageWording.splitArchive
         case .unusableName: ArchiveStandInWording.unusableName
+        case .readFailed: SevenZipWording.readFailed
         case .damaged, .notProtected: ProtectionWording.damaged
         }
     }

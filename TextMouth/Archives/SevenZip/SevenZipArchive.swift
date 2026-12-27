@@ -48,7 +48,7 @@ package final class SevenZipArchive {
 
     /// Opens the archive in the file at `url`, and lists it.
     package convenience init(fileAt url: URL, password: String? = nil) throws {
-        try self.init(volume: ArchiveFileVolume(url: url), password: password)
+        try self.init(volume: Self.reading { try ArchiveFileVolume(url: url) }, password: password)
     }
 
     /// Opens the archive in `volume`, and lists it.
@@ -110,13 +110,13 @@ package final class SevenZipArchive {
         headersAreEncrypted = wasEncrypted
     }
 
-    /// Runs `body`, which reads the file, and reports a read that fails as
-    /// a file cut short.
-    private static func reading<Value>(_ body: () throws -> Value) throws -> Value {
+    /// Only wrap the file's own reads, never the consumer's writes. A
+    /// short read returns fewer bytes and the caller reports truncation.
+    static func reading<Value>(_ body: () throws -> Value) throws -> Value {
         do {
             return try body()
-        } catch {
-            throw SevenZipError.truncated
+        } catch where error is CocoaError || error is POSIXError {
+            throw SevenZipError.readFailed(error as NSError)
         }
     }
 

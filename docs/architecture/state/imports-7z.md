@@ -10,6 +10,8 @@ Its tests are the `sevenzip` area of `Scripts/test/areas.conf`: the container, t
 <!-- id: sevenzip-container-coders; keys: SevenZipHeader, SevenZipFolderReader, folder, coder, packed header, encoded header, CRC32, solid; src: TextMouth/Archives/SevenZip/SevenZipArchive.swift, TextMouth/Archives/SevenZip/SevenZipHeader.swift, TextMouth/Archives/SevenZip/SevenZipStreams.swift, TextMouth/Archives/SevenZip/SevenZipError.swift -->
 
 - `SevenZipArchive` opens an archive by reading its header and none of the data, and unpacks a member on request.
+  A file system error when opening the archive, reading headers or reading packed bytes is `SevenZipError.readFailed`.
+  It stops the whole import and can be tried again, while a stream that ends early is still `truncated`.
   A header packed inside another (up to 4 deep) is unpacked first, and a header that is encrypted needs the password to open.
 - A folder is a chain of coders over packed streams.
   Each stage pulls from the one before it (`SevenZipStream`), so a folder is decoded as its bytes are asked for and never held whole; a solid folder is decoded once, and a member is skipped by reading past it.

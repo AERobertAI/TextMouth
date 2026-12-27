@@ -14,6 +14,42 @@ final class ArchiveBudgetTests: XCTestCase {
 
     // MARK: - Limits
 
+    /// A failed read is temporary, whether it happens in the header or
+    /// later in the packed bytes. A real end of file still means damage.
+    func testASevenZipReadFailureNamesTheArchiveAndCanBeRetried() throws {
+        /// A source whose length is known but whose reads fail.
+        struct Unavailable: ArchiveVolume {
+            let byteCount: Int64 = 100
+
+            /// Only the file system fails. No malformed bytes are involved.
+            func bytes(at offset: Int64, count: Int) throws -> [UInt8] { throw CocoaError(.fileReadNoPermission) }
+        }
+        let source = Unavailable()
+        let stream = SevenZipPackStream(volume: source, offset: 32, size: 1)
+        let reads: [() throws -> Void] = [{ _ = try SevenZipArchive(volume: source) }, { _ = try stream.read() }]
+        for read in reads {
+            XCTAssertThrowsError(try read()) { error in
+                XCTAssertTrue(error.localizedDescription.contains("7z"))
+                XCTAssertTrue(error.localizedDescription.contains(CocoaError(.fileReadNoPermission).localizedDescription))
+                XCTAssertFalse(ReaderRefusal.isLasting(error))
+                XCTAssertFalse(ReaderRefusal.canMeanMissing(error))
+                if let failure = error as? SevenZipError {
+                    XCTAssertEqual(UnlockFailure(archive: failure).words, SevenZipWording.readFailed)
+                } else {
+                    XCTFail("A 7z read failed without a 7z refusal")
+                }
+            }
+        }
+        let cut = SevenZipPackStream(volume: ArchiveMemoryVolume(data: []), offset: 0, size: 1)
+        XCTAssertThrowsError(try cut.read()) { XCTAssertEqual($0 as? SevenZipError, .truncated) }
+        let missing = try makeSandboxDirectory("missing-7z").appendingPathComponent("absent.7z")
+        XCTAssertThrowsError(try SevenZipArchive(fileAt: missing)) { error in
+            XCTAssertTrue(ReaderRefusal.canMeanMissing(error))
+            XCTAssertFalse(ReaderRefusal.isLasting(error))
+            XCTAssertTrue(error.localizedDescription.contains("7z"))
+        }
+    }
+
     /// RAR can list a name too long for a ZIP record. The temporary ZIP
     /// cannot represent it, even though another copy would read the same.
     func testANameTheTemporaryZIPCannotHoldIsNotDamage() throws {

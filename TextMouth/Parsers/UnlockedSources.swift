@@ -222,6 +222,8 @@ package enum UnlockFailure: Error, Equatable, SelfDescribingCase {
     case missingVolume
     /// A file name cannot be represented in the plain copy.
     case unusableName
+    /// The 7z archive could not be read from its storage.
+    case readFailed
     /// The file is damaged.
     case damaged
     /// The file has no password.
@@ -239,6 +241,7 @@ package enum UnlockFailure: Error, Equatable, SelfDescribingCase {
         case .tooLarge: self = .tooLarge
         case .missingVolume: self = .missingVolume
         case .unusableName: self = .unusableName
+        case .readFailed: self = .readFailed
         case .damaged: self = .damaged
         }
     }
@@ -493,6 +496,7 @@ extension UnlockFailure {
         case .tooLarge: return "tooLarge"  // l10n: no (log text)
         case .missingVolume: return "missingVolume"  // l10n: no (log text)
         case .unusableName: return "unusableName"  // l10n: no (log text)
+        case .readFailed: return "readFailed"  // l10n: no (log text)
         case .damaged: return "damaged"  // l10n: no (log text)
         case .notProtected: return "notProtected"  // l10n: no (log text)
         case .wrongPasswordOrDamaged: return "wrongPasswordOrDamaged"  // l10n: no (log text)

@@ -44,6 +44,8 @@ package enum OwnArchiveRefusal: Equatable {
     case missingVolume
     /// The temporary ZIP cannot store a member's name.
     case unusableName
+    /// The file system could not supply the archive's bytes.
+    case readFailed
 }
 
 /// The error of a reader of such archives: each format has its own, with
@@ -325,6 +327,7 @@ extension SevenZipError: OwnArchiveError {
     package var refusal: OwnArchiveRefusal {
         switch self {
         case .notSevenZip, .damaged, .truncated, .checksumMismatch: return .damaged
+        case .readFailed: return .readFailed
         case .passwordRequired: return .passwordRequired
         case .wrongPasswordOrDamaged: return .wrongPasswordOrDamaged
         case .unsupported: return .unsupported
@@ -376,6 +379,8 @@ extension SevenZipError: LocalizedError, LogDescribing {
         switch self {
         case .notSevenZip, .damaged, .truncated, .checksumMismatch:
             return SevenZipWording.damaged
+        case .readFailed(let error):
+            return SentenceWording.joined([SevenZipWording.readFailed, error.localizedDescription])
         case .passwordRequired:
             return SevenZipWording.passwordProtected
         case .wrongPasswordOrDamaged:
@@ -402,6 +407,12 @@ extension SevenZipError: LocalizedError, LogDescribing {
 
 /// The sentences of a 7z archive's refusals.
 package enum SevenZipWording {
+    /// A failure to read the file can pass without a new copy.
+    package static var readFailed: String {
+        // Translators: TextMouth could not open or read a 7z archive. The file system's explanation may follow.
+        InterfaceText.line("sevenZip.readFailed", "TextMouth couldn't read the 7z archive.")
+    }
+
     /// A 7z archive that does not hold together.
     package static var damaged: String {
         // Translators: Why a 7z archive (or a comic in one) could not be opened: its file is damaged or cut short. 7z is a format's name.

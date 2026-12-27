@@ -124,6 +124,7 @@ TextMouth reads 7z archives (.7z) and .cb7 comics, with its own reader (see [Thi
   Deflate64 is among them; so are Shrink, Implode, Brotli, LZ4, and the PowerPC, IA-64, ARM Thumb, SPARC, and RISC-V filters.
   An archive laid out in another way is refused with "The 7z archive is packed in a way TextMouth can't read."
 - An archive that is damaged or cut short is refused with "The 7z archive is damaged or incomplete."
+  If the device can't read the file, TextMouth says it couldn't read the 7z archive and you can try again.
   A file whose bytes fail the archive's own checksum is not shown, and a Zstandard member whose frame fails its own checksum is damage too.
   A Zstandard member that needs a dictionary, or was packed by Zstandard 0.7 or older, is refused in the sentences of [tar's Zstandard files](#tar-archives-and-compressed-files).
 - An archive too large is refused with "The 7z archive is too large for TextMouth to open."

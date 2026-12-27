@@ -11,6 +11,8 @@ import TextMouthBase
 package enum SevenZipError: Error, Equatable, SelfDescribingCase {
     /// The file does not start with the 7z signature.
     case notSevenZip
+    /// The archive could not be opened or read from its storage.
+    case readFailed(NSError)
     /// The archive's bytes contradict the format; `Damage` says where, for
     /// the debug log and for tests.
     case damaged(Damage)
@@ -131,6 +133,7 @@ extension SevenZipError {
         case .unsupported(let what): return "unsupported(\(String(reflecting: what)))"  // l10n: no (log text)
         case .tooLarge(let limit): return "tooLarge(\(String(reflecting: limit)))"  // l10n: no (log text)
         case .unusableName: return "unusableName"  // l10n: no (log text)
+        case .readFailed(let error): return "readFailed(\(error.logSummary))"  // l10n: no (log text)
         }
     }
 }

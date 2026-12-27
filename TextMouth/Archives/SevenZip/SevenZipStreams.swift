@@ -108,7 +108,9 @@ package final class SevenZipPackStream: SevenZipStream {
 
     package func read() throws -> [UInt8] {
         guard left > 0 else { return [] }
-        let piece = try volume.bytes(at: offset, count: Int(min(left, Int64(sevenZipChunkSize))))
+        let piece = try SevenZipArchive.reading {
+            try volume.bytes(at: offset, count: Int(min(left, Int64(sevenZipChunkSize))))
+        }
         // The file ends inside the stream.
         guard !piece.isEmpty else { throw SevenZipError.truncated }
         offset += Int64(piece.count)
