@@ -187,6 +187,7 @@ A hosted test must silence speech before it hands over any text.
   It counts a key, command, or text nothing took in `keysNoViewTook`, and a close it cannot make in `closesRefused`, and plays nothing; its own handling comes first, so Escape still closes a popover.
   `real-alert-sound` fails a plain `NSWindow(` or `NSPanel(` in a file that sends keys, or one given a view.
   A window the app makes, or one given a window controller, still plays it, as do a key reaching a greyed-out menu item and AppKit's own refusals (a number field rejecting its entry, a find with no match).
+  A run on GitHub fails when a test played it, and names the test (`Scripts/agents/alert_sounds.py`), unless the test stands behind `TestMachine.skipUnlessGitHubRunner`: there a sound is meant, and the user never hears it.
 - The speech engine's own calls: `SpeechEngineQueueTests` give an engine `StandInSpeechEngineHardware`, the real engine but for a start that can wait as a stuck output does.
   Each test waits for the engine's queue before it ends, so no call runs or logs during a later test (see [the engine's queue](media-playback-engine-queue.md#tests-of-the-engines-queue)).
   `settle(_:)` and `installSilentRenderedAudio(of:in:)`, in `SpeechEngineTestSupport.swift`, are the hosted tests' way to wait for that queue and to give speech silent rendered audio.
