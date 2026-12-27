@@ -228,7 +228,8 @@ actor SyncEngine {
         // they traveled is no fresh choice.
         let joinsSharedValues = outbox.device.hasRecordedSharedValues != true
         var localOnly: [SyncEntry] = []
-        let outgoing = pairs.compactMap { pair -> SyncEntry? in
+        var companions: [SyncEntry] = []
+        var outgoing = pairs.compactMap { pair -> SyncEntry? in
             let time = now()
             let stamp: SyncStamp
             if let reserved = pair.reserved {
@@ -246,7 +247,7 @@ actor SyncEngine {
                     held: updatingBaseline ? baseline.values[pair.key] : previous?.value, recorded: clock.next(at: time), now: time
                 )
             }
-            let entry = SyncEntry(key: pair.key, value: pair.value, stamp: stamp, byHand: pair.byHand)
+            let entry = SyncEntry(key: pair.key, value: pair.key.wireValue(pair.value), stamp: stamp, byHand: pair.byHand)
             // An undated value can tie the original joining stamp. Device
             // ID, text order or a stale hand-edit flag would then decide.
             // Remember it locally for comparison until the winners land.
@@ -254,8 +255,14 @@ actor SyncEngine {
                 localOnly.append(entry)
                 return nil
             }
+            // One stamp for a bookmark and the recording it came from.
+            // Clear the latter when the bookmark goes or becomes text.
+            if let key = pair.key.audioPlaceKey, pair.value["audioPlace"] != nil || registers.entries[key] != nil {
+                companions.append(SyncEntry(key: key, value: pair.value["audioPlace"] ?? .null, stamp: stamp, byHand: false))
+            }
             return entry
         }
+        outgoing += companions
         let seq = outgoing.isEmpty ? nil : try outbox.append(outgoing)
         // The outbox file is on disk: the registers and the baseline take the entries in memory at once, before any
         // save that may fail, so a snapshot made after a failed save still holds them (a snapshot that left them out
@@ -814,11 +821,12 @@ actor SyncEngine {
 
     /// What the merged registers do to `library`.
     func application(
-        for library: Library, feeds: [Feed]? = nil, rules: SyncRuleFiles = SyncRuleFiles(), voices: Set<String>?
+        for library: Library, feeds: [Feed]? = nil, rules: SyncRuleFiles = SyncRuleFiles(), voices: Set<String>?,
+        audioEdition: @escaping @Sendable (Book) -> AudioEditPlaces.Edition? = { AudioEditHistoryStore.edition(of: $0) }
     ) -> SyncApplication {
         SyncMerge.apply(
             registers, to: library, feeds: feeds, rules: rules, voices: voices, held: heldContents(),
-            awaitingConfirmation: heldBookIDs
+            awaitingConfirmation: heldBookIDs, audioEdition: audioEdition
         )
     }
 
@@ -844,7 +852,8 @@ actor SyncEngine {
         // A host that deferred the folder change still holds the original
         // row. Publishing the fold now would forget it in the baseline.
         let marks = application.entriesToRecord.filter { key, _ in
-            key.folderID == nil || keys.contains(key)
+            // The host can have refused a place the listener changed during the merge.
+            (key.folderID == nil && !key.isSavedPlace) || keys.contains(key)
         }.sorted(byKey: \.key)
         try append(marks.map { key, value in
             PendingChange(key: key, value: value, byHand: false, answers: latestStamp(answeredBy: key))

@@ -837,6 +837,73 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertFalse(StoreFetch.isMissingFiles(removedElsewhere))
     }
 
+    /// Neither an edit nor a sync can replace the recording under an open
+    /// reader. On reopening after each one the next save must name the
+    /// render that is actually playing, or a peer applies the cut twice (B213).
+    func testNextListeningNamesTheEditedTrackHereAndAfterSync() async throws {
+        let root = try makeSandboxDirectory("listening-after-sync")
+        let folder = root.appendingPathComponent("Talks")
+        for name in ["a.wav", "b.wav"] {
+            try ToneWriting.writeWAVE([.silence(3)], to: folder.appendingPathComponent(name), sampleRate: 8_000)
+        }
+        let original = try FileImportService.importAudioFolderWithReport(from: folder, toFolder: folderPath).book
+        model.library = Library(books: [original])
+        let drive = SyncTestDrive(root: root.appendingPathComponent("Drive"))
+        let store = SyncFolder(root: drive.root, access: drive)
+        let backup = StoreBackup(folder: store, storeID: UUID(), staging: root.appendingPathComponent("Staging"))
+        let first = try backup.back(up: original.tmbDirectory, bookID: original.id)
+        try backup.markUploaded(package: original.tmbDirectory, bookID: original.id, result: first)
+        var peer = original
+        peer.tmbDirectoryName = "Other.tmb"
+        peer.nameFile(in: peer.tmbDirectory)
+        try FileManager.default.copyItem(at: original.tmbDirectory, to: peer.tmbDirectory)
+
+        // Read and save through the same opening path as the listener.
+        func listen(in book: Book, at offset: Int) async throws -> AudioEditPlaces.Mark {
+            let reader = ReaderViewModel(book: book, libraryViewModel: model,
+                                         settingsViewModel: SettingsViewModel(initializeServices: false),
+                                         autoplayRequests: ReaderAutoplayRequests())
+            defer { reader.close() }
+            let loaded = await eventually(timeout: 10) { !reader.isLoading }
+            XCTAssertTrue(loaded)
+            XCTAssertTrue(model.isBookBusyForSync(book.id))
+            XCTAssertTrue(model.audioEditActivity.isOpenInReader(book.id))
+            reader.currentCharacterOffset = offset
+            reader.savePosition()
+            let mark = try XCTUnwrap(model.bookByID(book.id)?.readingPosition?.audioPlace)
+            XCTAssertEqual(mark.at, .init(chapter: 0, offset: offset))
+            XCTAssertEqual(mark.file.track, "a.wav")
+            return mark
+        }
+        let previous = try await listen(in: original, at: 17)
+        XCTAssertNil(previous.file.render)
+        do {
+            let editor = try await AudioEditSession.open(bookID: original.id, audioFile: "audio/a.wav", in: model)
+            defer { editor.close() }
+            try await editor.perform(.trimStart(to: 1))
+            _ = try await editor.save()
+        }
+        let edited = try XCTUnwrap(model.bookByID(original.id))
+        let local = try await listen(in: edited, at: 12)
+        XCTAssertEqual(local.file.render, try FileDigest.sha256(of: edited.bookFileURL.appendingPathComponent("a.wav")))
+        let version = try backup.back(up: edited.tmbDirectory, bookID: edited.id)
+
+        // The other device still has the old track open. The download
+        // waits for the close, just as SyncCenter.mayReplaceFiles requires.
+        LibraryPersistenceService.flushPendingSave()
+        model.library = Library(books: [peer])
+        let before = try await listen(in: peer, at: 19)
+        XCTAssertEqual(before.file, previous.file)
+        XCTAssertFalse(model.isBookBusyForSync(peer.id))
+        let fetch = StoreFetch(folder: store, storeID: backup.storeID, staging: backup.staging)
+        let outcome = try await fetch.update(package: peer.tmbDirectory, to: version.manifestName, takesDerivedText: true)
+        XCTAssertTrue(outcome.changedContent)
+        model.syncDidUpdateContent(bookID: peer.id, content: SyncContent(manifest: version.manifestName, of: edited), outcome: outcome)
+        let received = try await listen(in: XCTUnwrap(model.bookByID(peer.id)), at: 14)
+        XCTAssertEqual(received.file, local.file)
+        XCTAssertEqual(try AudioEditHistoryStore.edition(of: XCTUnwrap(model.bookByID(peer.id)))?.moved(received), received)
+    }
+
     /// The old package really goes away after the answer. All three
     /// original export choices must still point at the retained bytes.
     func testReplacementKeepsOriginalAudioWithoutItsHistory() throws {

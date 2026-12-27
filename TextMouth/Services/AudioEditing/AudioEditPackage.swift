@@ -11,6 +11,7 @@ import TextMouthParsers
 ///         original-take.caf                 a recording's original, while the policy keeps it
 ///         audioEdits/
 ///             edits.json                    the edit lists (`AudioEditHistory`)
+///             places.json                   routes between saved recordings
 ///             originals/<Title>.m4b         an imported file's original, while the policy keeps it
 ///             originals/audio/Disc 2/03.mp3 the original of one track of a book of several
 ///             takes/<ID>.caf                the replacement audio of punch-ins
@@ -44,6 +45,12 @@ enum AudioEditPackage {
     /// The history's file in the package at `package`.
     static func historyURL(in package: URL) -> URL {
         folder(in: package).appendingPathComponent(historyFileName)
+    }
+
+    /// Older editors rewrite edits.json without members they don't know.
+    /// A separate package file survives that rewrite and travels with the sound.
+    static func routesURL(in package: URL) -> URL {
+        folder(in: package).appendingPathComponent("places.json")
     }
 
     /// The takes' folder, as a path inside the package.
@@ -350,5 +357,61 @@ enum AudioEditPackage {
         }
         StoreFetch.noteDeleted(removed, in: package)
         return removed.count
+    }
+}
+
+extension AudioEditHistoryStore {
+    /// Keep the exact route before clearing the stopped-save note. The lock
+    /// for edits.json covers this write too. A retry after a stop is harmless.
+    static func keepRoute(of save: AudioEditUnfinishedSave, in package: URL, bookFile: String, bookHash: String) throws {
+        guard let move = save.move, let old = move.bookHash, !old.isEmpty, !bookHash.isEmpty else { return }
+        let from: AudioEditPlaces.File, to: AudioEditPlaces.File
+        if let track = AudioEditPlaces.Track.changed(from: save.before.path, to: save.after.path, in: bookFile) {
+            from = .init(book: old, track: track.before,
+                         render: save.before.renderedAt == nil ? nil : save.before.checksum)
+            to = .init(book: bookHash, track: track.after, render: save.after.checksum)
+        } else {
+            from = .init(book: old)
+            to = .init(book: bookHash)
+        }
+        guard from != to else { return }
+        var changes = try routes(in: package)
+        let change = AudioEditPlaces.Change(from: from, to: to, route: move.route)
+        guard changes.last != change else { return }
+        changes.append(change)
+        try SavedFile.write(JSONEncoder().encode(changes), to: AudioEditPackage.routesURL(in: package))
+    }
+
+    /// A missing list means no saved routes. Never write over a list that
+    /// is unreadable or still in the cloud.
+    static func routes(in package: URL) throws -> [AudioEditPlaces.Change] {
+        switch SavedFile.read(AudioEditPackage.routesURL(in: package), using: SavedFile.readWithoutDownloading) {
+        case .missing: return []
+        case .contents(let bytes): return try JSONDecoder().decode([AudioEditPlaces.Change].self, from: bytes)
+        case .inCloud: throw AudioEditError.historyInCloud
+        case .unreadable(let why): throw AudioEditError.historyUnusable(why)
+        }
+    }
+
+    /// Read saved times and track names only, never the audio. The reader
+    /// already has the layout. A merge needs it only for a different file
+    /// or a track that may have moved in the manifest.
+    static func edition(of book: Book, index: BookContentIndex? = nil) -> AudioEditPlaces.Edition? {
+        guard book.format.isAudio, !book.tmbDirectoryName.isEmpty else { return nil }
+        return DatalessFiles.withoutDownloading {
+            guard let layout = index ?? book.storedBookInfo()?.contentIndex,
+                  layout.kind == .audio, layout.audioLayout != .segmented else { return nil }
+            let package = book.tmbDirectory
+            var renders: [String: String] = [:]
+            if layout.audioLayout == .multiFile {
+                let folder = book.fileInPackage + "/"
+                guard case .found(let history, _) = read(fromPackage: package, bookFile: book.fileInPackage) else { return nil }
+                for list in history.files where list.audioFile.hasPrefix(folder) && list.lastRenderedAt != nil {
+                    renders[String(list.audioFile.dropFirst(folder.count))] = list.file.checksum
+                }
+            }
+            guard let changes = try? routes(in: package) else { return nil }
+            return AudioEditPlaces.Edition(book: book.md5Hash, index: layout, changes: changes, renders: renders)
+        }
     }
 }

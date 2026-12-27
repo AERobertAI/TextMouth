@@ -278,6 +278,25 @@ A place's voice, speed, and pitch for one kind of playback travel as one value, 
 An updated device learns the ones it ignored before from the others' next snapshot (100 change files or a day).
 Nothing syncs while `maySyncNow` is false: storage work held, the library unavailable or recovering, or its data directory moving.
 
+### Places in edited recordings
+<!-- id: library-sync-edited-recordings; keys: B213, positions, bookmarks, edited audio, track order, audioPlace; src: TextMouth/Models/AudioEditPlaces.swift, TextMouth/Models/TrackPlaces.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Models/Sync/SyncValueCoding.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/ViewModels/ReaderViewModel+SavedPlaces.swift -->
+
+The reader saves `audioPlace` with a position or bookmark in a single file or a folder of tracks (B213).
+It names the book's checksum and the start of the chapter in a single file, or the track's relative name and its last render in a folder.
+The merge and the opening reader follow [the routes a save keeps](audio-edits.md#rendering-the-edited-audio) only as far as the recording here.
+They cancel a cut and its undo before moving the time, so a bookmark inside the restored passage stays at the right word.
+A device still waiting for that recording keeps its place until the files arrive.
+A change to the transcript or cover can wait while a place in the recording here lands at once.
+Matching coordinates and marks need no further read of the package.
+An answer giving the time in the new file is stamped just after the entry it answers.
+For a change of track order each device keeps its own chapter number in its baseline.
+
+TextMouth 0.6.11 through 0.6.14 keep an unknown key of a reading position and leave it out of comparisons.
+They would send a bookmark back if it had an extra key, so its mark goes in a separate `bookValue` under the bookmark's ID, with the book's ID in the name and the bookmark's stamp.
+An older device can rename a bookmark without changing that mark.
+A mark whose numbers have changed no longer applies.
+A place saved without a mark still travels by chapter and offset alone.
+
 ### Places of a book that became a recording
 <!-- id: library-sync-places-of-other-kind; keys: B250, FU83, booksOfOtherKind, isOfOtherFiles, placesInWords, syncPlacesInRecording, booksAwaitingUpload, text to audio; src: TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/Services/NarratedPlaces.swift -->
 

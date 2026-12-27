@@ -242,7 +242,8 @@ extension LibraryViewModel {
             along: saved.render.leftUnfinished == nil ? timeRoute : noted?.route,
             from: saved.previousLayout,
             to: analysis,
-            track: Self.track(saved.render.replacedFile ?? file, savedAs: saved.render.audioFile, in: place),
+            track: AudioEditPlaces.Track.changed(from: saved.render.replacedFile ?? file, to: saved.render.audioFile, in: place.bookFile),
+            checksum: saved.render.checksum,
             noted: noted
         )
         let updated = library.books[row]
@@ -370,7 +371,9 @@ extension LibraryViewModel {
         // A track written under a new name leaves the old file beside it
         // until the book's record names the new one (`finishSave`):
         // the reading passes it over, or the track would be listed twice.
-        let replacedTrack = render.replacedFile.flatMap { track($0, savedAs: render.audioFile, in: place)?.before }
+        let replacedTrack = render.replacedFile.flatMap {
+            AudioEditPlaces.Track.changed(from: $0, to: render.audioFile, in: place.bookFile)?.before
+        }
         let analysis = try BookContentAnalysisService.analyzeAudio(
             book: analyzed,
             url: bookURL,
@@ -472,6 +475,7 @@ extension LibraryViewModel {
         from previous: BookContentIndex?,
         to current: BookContentIndex,
         track: AudioEditPlaces.Track?,
+        checksum: String?,
         noted: AudioEditPlaces.Move?
     ) {
         let book = library.books[row]
@@ -484,6 +488,8 @@ extension LibraryViewModel {
             )
             return
         }
+        var renders: [String: String] = [:]
+        if let track { renders[track.after] = checksum }
         let moved = AudioEditPlaces.follow(
             route,
             bookmarks: book.bookmarks,
@@ -491,20 +497,11 @@ extension LibraryViewModel {
             track: track,
             from: previous,
             to: current,
-            noted: noted
+            noted: noted,
+            edition: .init(book: book.md5Hash, index: current, renders: renders)
         )
         library.books[row].bookmarks = moved.bookmarks
         library.books[row].readingPosition = moved.position
-    }
-
-    /// The track saved as `savedAs`, from `file` (both paths inside the
-    /// package), as a book of several tracks names it inside its folder of
-    /// tracks; nil for a book of one file, which `file` is when it is the
-    /// book's own.
-    nonisolated static func track(_ file: String, savedAs: String, in place: AudioBookPlace) -> AudioEditPlaces.Track? {
-        let folder = place.bookFile + "/"
-        guard file != place.bookFile, file.hasPrefix(folder), savedAs.hasPrefix(folder) else { return nil }
-        return AudioEditPlaces.Track(before: String(file.dropFirst(folder.count)), after: String(savedAs.dropFirst(folder.count)))
     }
 
     /// Finishes the save that `render` is of, once `book`'s record describes
@@ -537,7 +534,9 @@ extension LibraryViewModel {
                     }
                 }
                 do {
-                    try AudioEditHistoryStore.finishSave(of: render.audioFile, inPackage: package, bookFile: place.bookFile)
+                    try AudioEditHistoryStore.finishSave(
+                        of: render.audioFile, inPackage: package, bookFile: place.bookFile, bookHash: book.md5Hash
+                    )
                 } catch {
                     let failure = error as NSError
                     DiagnosticLog.event(

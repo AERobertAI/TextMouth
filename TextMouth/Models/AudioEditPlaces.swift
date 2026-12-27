@@ -29,6 +29,13 @@ enum AudioEditPlaces {
         let before: String
         /// Its path after it: "Disc 2/03.m4a".
         let after: String
+
+        /// The two names relative to a book's folder, or nil for one file.
+        static func changed(from file: String, to savedAs: String, in bookFile: String) -> Track? {
+            let folder = bookFile + "/"
+            guard file.hasPrefix(folder), savedAs.hasPrefix(folder) else { return nil }
+            return Track(before: String(file.dropFirst(folder.count)), after: String(savedAs.dropFirst(folder.count)))
+        }
     }
 
     /// A place: a chapter, and a character offset in it.
@@ -39,6 +46,145 @@ enum AudioEditPlaces {
         let offset: Int
     }
 
+    /// The checksum in the row names a single file. For a folder that checksum
+    /// stays the same through edits, so also name the track and its last render.
+    /// A track name is always relative. It is compared, never opened.
+    struct File: Codable, Hashable, Sendable {
+        let book: String
+        var track: String?
+        var render: String?
+    }
+
+    /// A place carries its own coordinates too. An older app may keep this
+    /// field when editing the numbers, in which case it no longer describes them.
+    /// In a file with chapters, start + offset is time on the whole file.
+    struct Mark: Codable, Hashable, Sendable {
+        let file: File
+        var at: Place
+        var start: Int?
+    }
+
+    /// One successful save. The edit list alone cannot reconstruct a route
+    /// after an undo discarded a branch, or tell how long a filter made a clip.
+    struct Change: Codable, Hashable, Sendable {
+        let from: File
+        let to: File
+        let route: AudioEditorTimeMap.Route
+    }
+
+    /// One recording as the reader hears it. Look up each track and each
+    /// saved edit once for all the places of the book, off the main thread.
+    struct Edition: Sendable {
+        let book: String
+        let index: BookContentIndex
+        private let chapters: [String: Int]
+        private let renders: [String: String]
+        private var following: [File: Change]
+
+        /// Only an unbroken path ending at a file we have can move a place.
+        init(book: String, index: BookContentIndex, changes: [Change] = [], renders: [String: String] = [:]) {
+            self.book = book
+            self.index = index
+            self.renders = renders
+            chapters = TrackPlaces.chapters(in: index)
+            following = Dictionary(changes.map { ($0.from, $0) }, uniquingKeysWith: { _, latest in latest })
+        }
+
+        /// Identify the file playing at the given place. A manifest of
+        /// sections can play one clip repeatedly, so a track name won't do.
+        func mark(at place: Place) -> Mark? {
+            guard !book.isEmpty, index.chapters.indices.contains(place.chapter), place.offset >= 0 else { return nil }
+            switch index.audioLayout {
+            case .singleFile:
+                let start = index.chapterStartOffset(place.chapter)
+                return Mark(file: File(book: book), at: place, start: start == 0 ? nil : start)
+            case .multiFile:
+                guard let track = index.chapters[place.chapter].audioFilePath, chapters[track] == place.chapter else { return nil }
+                return Mark(file: File(book: book, track: track, render: renders[track]), at: place)
+            default:
+                return nil
+            }
+        }
+
+        /// A rearrangement changes chapter numbers only. Reuse the render
+        /// identities for subsequent saves without touching the package.
+        func rearranged(_ index: BookContentIndex) -> Edition {
+            Edition(book: book, index: index, renders: renders)
+        }
+
+        /// Once the reader has moved the saved places it needs only the
+        /// layout to name new ones. Don't keep an editor's whole history.
+        var forSaving: Edition {
+            var copy = self
+            copy.following = [:]
+            return copy
+        }
+
+        /// A fresh download can have the other device's places before its
+        /// files. Reconcile once, before the reader clamps to chapter ends.
+        func opening(_ saved: PlaceRelocator.Places) -> PlaceRelocator.Places {
+            var here = saved
+            if let position = saved.position, let mark = position.audioPlace, mark.at == position.place,
+               let now = moved(mark), now != mark {
+                here.position = position.followingSound(to: now.at, in: index, mark: now)
+            }
+            here.bookmarks = saved.bookmarks.map { bookmark in
+                guard let mark = bookmark.audioPlace, mark.at == bookmark.place,
+                      let now = moved(mark), now != mark else { return bookmark }
+                var copy = bookmark
+                copy.chapterIndex = now.at.chapter
+                copy.characterOffset = now.at.offset
+                copy.audioPlace = now
+                return copy
+            }
+            return here
+        }
+
+        /// Follow only completed renders, never an editor's unsaved changes.
+        /// No date guesses the direction. The file we have may be the older
+        /// one, or a different replacement with no connection to this edit.
+        func moved(_ mark: Mark) -> Mark? {
+            var file = mark.file
+            let start = mark.start ?? 0
+            guard start >= 0, mark.at.chapter >= 0, mark.at.offset >= 0, start <= Int.max - mark.at.offset else { return nil }
+            var route = AudioEditorTimeMap.Route()
+            var seen = Set<File>()
+            while !holds(file) {
+                guard seen.insert(file).inserted, let change = following[file] else { return nil }
+                // Cancel an edit and its undo before moving the time. A
+                // cut would otherwise send every place in it to the join,
+                // even after a later save put the whole passage back.
+                for crossing in change.route.undone {
+                    guard route.undo(crossing) else { return nil }
+                }
+                for crossing in change.route.made { route.make(crossing) }
+                file = change.to
+            }
+            let time = route.map(seconds(start + mark.at.offset))
+            let at: Place
+            if let track = file.track {
+                guard let chapter = chapters[track], index.chapters.indices.contains(chapter) else { return nil }
+                // A mere rearrangement leaves even a position at the end alone.
+                let last = max(0, index.chapters[chapter].characterCount - 1)
+                at = Place(chapter: chapter, offset: route.isEmpty ? mark.at.offset : min(characters(time), last))
+            } else {
+                guard !seen.isEmpty else { return mark }
+                let location = index.location(forGlobalOffset: characters(time))
+                at = Place(chapter: location.chapterIndex, offset: location.localOffset)
+            }
+            return self.mark(at: at)
+        }
+
+        /// Match the actual audio, including an unchanged track of an edited book.
+        private func holds(_ file: File) -> Bool {
+            guard file.book == book else { return false }
+            if let track = file.track {
+                return index.audioLayout == .multiFile && chapters[track] != nil && renders[track] == file.render
+            }
+            return index.audioLayout == .singleFile
+        }
+    }
+
     /// What a save is about to do to a book's places, which the edit list
     /// notes with the save (`AudioEditUnfinishedSave`): should TextMouth end
     /// before the library knows of the new audio, whoever finishes the save
@@ -46,6 +192,8 @@ enum AudioEditPlaces {
     /// longer where it was has followed the sound already, here or on another
     /// device, or the listener has set it since, on the new sound.
     struct Move: Codable, Hashable, Sendable {
+        /// The old name in the library, while the render still knows it.
+        let bookHash: String?
         /// How the save moves the sound.
         let route: AudioEditorTimeMap.Route
         /// Where each bookmark was before the save, by its identity.
@@ -55,6 +203,7 @@ enum AudioEditPlaces {
 
         /// The move of the places of `book`, as they are now, along `route`.
         init(of book: Book, along route: AudioEditorTimeMap.Route) {
+            bookHash = book.md5Hash
             self.route = route
             bookmarks = Dictionary(book.bookmarks.map { ($0.id.uuidString, $0.place) }, uniquingKeysWith: { first, _ in first })
             position = book.readingPosition?.place
@@ -78,35 +227,39 @@ enum AudioEditPlaces {
         track: Track?,
         from previous: BookContentIndex,
         to current: BookContentIndex,
-        noted: Move? = nil
+        noted: Move? = nil,
+        edition: Edition? = nil
     ) -> (bookmarks: [Bookmark], position: ReadingPosition?) {
+        // A place before the cut keeps its date but belongs to the new file
+        // too. Other tracks keep the render they had before this save.
+        func updated(_ old: Mark?, at moved: Place) -> Mark? {
+            guard let mark = edition?.mark(at: moved) else { return nil }
+            if let track, mark.file.track != track.after {
+                guard var old, old.file.track == mark.file.track else { return nil }
+                old.at = moved
+                return old
+            }
+            return mark
+        }
         let movedBookmarks = bookmarks.map { bookmark -> Bookmark in
             let place = bookmark.place
             guard noted.map({ $0.bookmarks[bookmark.id.uuidString] == place }) ?? true,
-                  let moved = move(place, along: route, track: track, from: previous, to: current), moved != place else {
+                  let moved = move(place, along: route, track: track, from: previous, to: current) else {
                 return bookmark
             }
             var copy = bookmark
             copy.chapterIndex = moved.chapter
             copy.characterOffset = moved.offset
+            copy.audioPlace = updated(bookmark.audioPlace, at: moved)
             return copy
         }
         let movedPosition = position.map { position -> ReadingPosition in
             let place = position.place
             guard noted.map({ $0.position == place }) ?? true,
-                  let moved = move(place, along: route, track: track, from: previous, to: current), moved != place else {
+                  let moved = move(place, along: route, track: track, from: previous, to: current) else {
                 return position
             }
-            var copy = position
-            copy.chapterIndex = moved.chapter
-            copy.characterOffset = moved.offset
-            // The offset across the whole book, which the library's time
-            // left is worked out from, when the position kept one.
-            copy.globalCharacterOffset = position.globalCharacterOffset.map { _ in
-                current.chapterStartOffset(moved.chapter) + moved.offset
-            }
-            copy.lastUpdated = position.dateOnceMoved
-            return copy
+            return position.followingSound(to: moved, in: current, mark: updated(position.audioPlace, at: moved))
         }
         return (movedBookmarks, movedPosition)
     }
@@ -164,16 +317,32 @@ enum AudioEditPlaces {
     /// time in seconds.
     private static func characters(_ seconds: TimeInterval) -> Int {
         guard seconds.isFinite, seconds > 0 else { return 0 }
-        return Int((seconds * ReaderViewModel.audioCharsPerSecond).rounded())
+        let count = (seconds * ReaderViewModel.audioCharsPerSecond).rounded()
+        return count < Double(Int.max) ? Int(count) : Int.max
     }
 }
 
-private extension Bookmark {
+extension Bookmark {
     /// Where the bookmark is.
     var place: AudioEditPlaces.Place { .init(chapter: chapterIndex, offset: characterOffset) }
 }
 
-private extension ReadingPosition {
+extension ReadingPosition {
     /// Where the position is.
     var place: AudioEditPlaces.Place { .init(chapter: chapterIndex, offset: characterOffset) }
+
+    /// The editor and sync agree on the clock, even when a cut before
+    /// this chapter changes only the book's remaining-time estimate.
+    func followingSound(to moved: AudioEditPlaces.Place, in index: BookContentIndex, mark: AudioEditPlaces.Mark?) -> Self {
+        var copy = self
+        copy.audioPlace = mark
+        copy.chapterIndex = moved.chapter
+        copy.characterOffset = moved.offset
+        if globalCharacterOffset != nil {
+            let (global, overflow) = index.chapterStartOffset(moved.chapter).addingReportingOverflow(moved.offset)
+            if !overflow { copy.globalCharacterOffset = global }
+        }
+        if moved != place { copy.lastUpdated = dateOnceMoved }
+        return copy
+    }
 }

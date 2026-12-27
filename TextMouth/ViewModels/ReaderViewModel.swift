@@ -427,6 +427,8 @@ final class ReaderViewModel: ObservableObject {
 
     /// For multi-file audio books (ZIP import): file paths for each chapter
     var audioChapterFiles: [String] = []
+    /// Names the files under the reader's cursor without reading the disk on a checkpoint.
+    var audioEdition: AudioEditPlaces.Edition?
 
     /// For segmented audio (DAISY): the clips each chapter plays. When
     /// non-empty, chapter i plays `audioSegments[i].clips` one after
@@ -1623,6 +1625,8 @@ final class ReaderViewModel: ObservableObject {
         /// load read the book from it, and the reader takes it first of all
         /// (`takeNewerRecordedState(_:)`). Nil when the row's stood.
         var recordedState: Book.ReadingState? = nil
+        /// The saved routes, loaded with the recording on the background queue.
+        var audioEdition: AudioEditPlaces.Edition?
         /// What a text book was read without, from the text TextMouth saved
         /// from its file (FR115); nil when its files are here.
         var missingFiles: MissingBookFiles? = nil
@@ -1873,6 +1877,7 @@ final class ReaderViewModel: ObservableObject {
             transcriptWithheld: transcriptWithheld,
             manifestLook: manifestLook,
             recordedState: recordedState,
+            audioEdition: AudioEditHistoryStore.edition(of: book, index: index),
             missingFiles: missingFiles(of: book)
         )
     }
@@ -1948,6 +1953,7 @@ final class ReaderViewModel: ObservableObject {
         if case .adopted(let edit)? = loaded.manifestLook {
             takeMovedTrackPlaces(edit.movedPlaces)
         }
+        takeAudioEdition(loaded.audioEdition)
 
         // Bring the saved place into the book as loaded: its chapters and
         // their lengths can change when the book is imported again or its
@@ -2585,6 +2591,7 @@ final class ReaderViewModel: ObservableObject {
     /// saved before is dated now.
     private func durablePosition() -> ReadingPosition {
         var position = makeCurrentReadingPosition()
+        position.audioPlace = audioEdition?.mark(at: position.place)
         if restsAtSavedPlace, let savedDate = lastSavedPlaceDate {
             position.lastUpdated = savedDate
         } else {

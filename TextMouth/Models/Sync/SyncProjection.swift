@@ -498,7 +498,7 @@ extension SyncProjection: Codable {
 
     /// Writes the baseline in a fixed order.
     func encode(to encoder: Encoder) throws {
-        let pairs = values.sorted { $0.key.text < $1.key.text }.map { Stored.Pair(key: $0.key, value: $0.value) }
+        let pairs = values.sorted { $0.key.text < $1.key.text }.map { Stored.Pair(key: $0.key, value: $0.key.wireValue($0.value)) }
         let stored = Stored(
             values: SyncOwnList(known: pairs, later: laterValues),
             byHand: SyncOwnList(known: byHand.sorted { $0.text < $1.text }, later: laterByHand)
@@ -767,6 +767,7 @@ extension SyncValueCoding {
         case .bookmark:
             guard case .object(var members) = value else { return value }
             members["anchor"] = nil
+            members["audioPlace"] = nil
             return .object(members)
         case .book(_, .skippedHeadings):
             guard case .object(var members) = value else { return value }

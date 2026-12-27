@@ -624,17 +624,19 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
         chapterIndex: Int,
         characterOffset: Int,
         label: String = "",
-        anchor: TextAnchor? = nil
+        anchor: TextAnchor? = nil,
+        audioPlace: AudioEditPlaces.Mark? = nil
     ) {
         guard let index = books.firstIndex(where: { $0.id == bookID }) else { return }
         let nextNumber = (books[index].bookmarks.map { $0.number }.max() ?? 0) + 1
-        let bookmark = Bookmark(
+        var bookmark = Bookmark(
             number: nextNumber,
             chapterIndex: chapterIndex,
             characterOffset: characterOffset,
             label: label,
             anchor: anchor
         )
+        bookmark.audioPlace = audioPlace
         books[index].bookmarks.append(bookmark)
     }
 

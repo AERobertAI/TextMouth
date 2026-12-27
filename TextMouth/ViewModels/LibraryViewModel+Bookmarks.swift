@@ -12,14 +12,15 @@ extension LibraryViewModel {
         chapterIndex: Int,
         characterOffset: Int,
         label: String = "",
-        anchor: TextAnchor? = nil
+        anchor: TextAnchor? = nil,
+        audioPlace: AudioEditPlaces.Mark? = nil
     ) {
         library.addBookmark(
             bookID: bookID,
             chapterIndex: chapterIndex,
             characterOffset: characterOffset,
             label: label,
-            anchor: anchor
+            anchor: anchor, audioPlace: audioPlace
         )
         save()
         if let book = library.books.first(where: { $0.id == bookID }) {

@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+import TextMouthBase
 
 /// What a merged state does to a library (FR43): details, places, bookmarks,
 /// folders, removals, new books, and the reading list.
@@ -244,6 +245,58 @@ final class SyncApplyTests: XCTestCase {
         value.label = "new"
         let application = apply([Fixtures.entry(.bookmark(book: book.id, id: bookmark.id), SyncValueCoding.json(value), wall: 5)], to: Fixtures.library(books: [book]))
         XCTAssertEqual(application.library.books.first?.bookmarks.first?.label, "new")
+    }
+
+    /// A time that is already in the shorter file must never be used on the
+    /// uncut recording, even if the change file gets here first (B213).
+    func testPlaceInAnEditWaitsForItsAudio() throws {
+        var here = Fixtures.book(format: .audio, md5: "uncut")
+        here.readingPosition = ReadingPosition(characterOffset: 120)
+        var there = here
+        there.md5Hash = "cut"
+        let position = SyncKey.book(here.id, .position)
+        let held = Fixtures.content(of: here, manifest: "before")
+        let cut = Fixtures.content(of: there, manifest: "after")
+        let place = Fixtures.entry(position, .object([
+            "chapterIndex": .integer(0), "characterOffset": .integer(370),
+            "lastUpdated": .string("2026-01-01T00:00:00Z"),
+            "audioPlace": .object([
+                "file": .object(["book": .string("cut")]), "at": .object(["chapter": .integer(0), "offset": .integer(370)])
+            ])
+        ]), wall: 2)
+        let winners = Fixtures.registers([place, Fixtures.entry(.book(here.id, .content), SyncValueCoding.json(cut), wall: 2)])
+        let waiting = SyncMerge.apply(winners, to: Fixtures.library(books: [here]), voices: nil, held: [here.id: held])
+        XCTAssertEqual(waiting.library.books.first?.readingPosition, here.readingPosition)
+        XCTAssertFalse(waiting.appliedKeys.contains(position))
+        XCTAssertTrue(waiting.booksAwaitingFiles.contains(here.id))
+        let landed = SyncMerge.apply(winners, to: Fixtures.library(books: [there]), voices: nil, held: [here.id: cut])
+        XCTAssertEqual(landed.library.books.first?.readingPosition?.characterOffset, 370)
+        XCTAssertTrue(landed.appliedKeys.contains(position))
+    }
+
+    /// A 0.6.11–14 rename leaves the companion alone. A different number
+    /// no longer belongs to it, and neither does a deletion (B213).
+    func testLegacyBookmarkRenameMoveAndRemovalWithAMark() throws {
+        let book = Fixtures.book(format: .audio, md5: "song")
+        let library = Fixtures.library(books: [book])
+        var bookmark = Bookmark(number: 1, chapterIndex: 0, characterOffset: 20, label: "new name")
+        let key = SyncKey.bookmark(book: book.id, id: bookmark.id)
+        let mark = AudioEditPlaces.Mark(file: .init(book: book.md5Hash), at: bookmark.place)
+        let other = Fixtures.entry(try XCTUnwrap(key.audioPlaceKey), SyncValueCoding.json(mark), wall: 2)
+        // The older app knows only the ordinary bookmark fields.
+        func merge(_ value: JSONValue, removingBook: Bool = false) -> SyncApplication {
+            var entries = [other, Fixtures.entry(key, value, wall: 3)]
+            if removingBook { entries.append(Fixtures.entry(.book(book.id, .presence), .null, wall: 1)) }
+            return SyncMerge.apply(Fixtures.registers(entries), to: library, voices: nil)
+        }
+        let renamed = merge(SyncValueCoding.json(SyncBookmarkValue(bookmark)))
+        XCTAssertEqual(renamed.library.books.first?.bookmarks.first?.audioPlace, mark)
+        XCTAssertTrue(renamed.entriesToRecord.isEmpty)
+        bookmark.characterOffset = 40
+        let moved = merge(SyncValueCoding.json(SyncBookmarkValue(bookmark)))
+        XCTAssertEqual(moved.library.books.first?.bookmarks.first?.characterOffset, 40)
+        XCTAssertNil(moved.library.books.first?.bookmarks.first?.audioPlace)
+        XCTAssertEqual(merge(.null, removingBook: true).booksToRemove, [book.id])
     }
 
     // MARK: A text and its recording (B250)

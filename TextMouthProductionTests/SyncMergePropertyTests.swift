@@ -209,7 +209,10 @@ private struct SyncHistory {
 
         /// Deliver a snapshot, optionally quitting either side of the
         /// host apply. A restart always records the library it found.
-        mutating func receive(_ entries: [SyncEntry], time: TimeInterval, quitRead: Bool = false, quitApply: Bool = false) async throws {
+        mutating func receive(
+            _ entries: [SyncEntry], time: TimeInterval, quitRead: Bool = false, quitApply: Bool = false,
+            edition: AudioEditPlaces.Edition? = nil
+        ) async throws {
             var winners = files.loadRegisters()
             winners.merge(entries)
             var clock = files.loadClock(device: identity.installID)
@@ -218,7 +221,7 @@ private struct SyncHistory {
             try files.saveClock(clock)
             try reopen(time)
             if quitRead { try await record() }
-            let application = await engine.application(for: library, voices: nil)
+            let application = await engine.application(for: library, voices: nil, audioEdition: { _ in edition })
             library = application.library
             library.books += application.booksToAdd.map(\.book)
             for id in application.booksToRemove { library.removeBook(id: id) }
@@ -963,6 +966,208 @@ extension SyncMergePropertyTests {
 // MARK: - An audiobook's bookmarks, moved with the sound
 
 extension SyncMergePropertyTests {
+    /// A cover or transcript may have to wait while a book is open. A
+    /// position and bookmark on the sound here land at once. Only a change
+    /// of recording must wait, even if we could use an earlier cut (B213).
+    func testPendingPackageDoesNotHoldUpListeningOnTheSameRecording() throws {
+        for tracks in [false, true] {
+            var book = Fixtures.book(format: .audio, md5: "here")
+            book.readingPosition = ReadingPosition(characterOffset: 4)
+            let held = Fixtures.content(of: book, manifest: "held")
+            let pending = Fixtures.content(of: book, manifest: "transcript")
+            let chapter = Chapter(title: "", text: String(repeating: " ", count: 100), headings: [])
+            let index = BookContentIndex.build(fromChapters: [chapter, chapter], format: .audio,
+                                               audioFilePaths: tracks ? ["a.wav", "b.wav"] : nil)
+            let earlier = AudioEditPlaces.File(book: tracks ? "here" : "before", track: tracks ? "a.wav" : nil)
+            let file = AudioEditPlaces.File(book: "here", track: tracks ? "a.wav" : nil, render: tracks ? "cut" : nil)
+            let change = AudioEditPlaces.Change(from: earlier, to: file, route: .init())
+            let edition = AudioEditPlaces.Edition(book: "here", index: index, changes: [change], renders: ["a.wav": "cut"])
+            var calls = 0
+            let position = SyncKey.book(book.id, .position)
+            let bookmark = SyncKey.bookmark(book: book.id, id: UUID())
+            let companion = try XCTUnwrap(bookmark.audioPlaceKey)
+            // The same numbers can name two different recordings.
+            func merge(_ source: AudioEditPlaces.File, into library: Library, holding: SyncContent) -> SyncApplication {
+                var place = ReadingPosition(characterOffset: 37)
+                place.lastUpdated = Date(timeIntervalSince1970: 50)
+                let mark = AudioEditPlaces.Mark(file: source, at: place.place)
+                place.audioPlace = mark
+                let note = Bookmark(number: 1, chapterIndex: 0, characterOffset: 37, dateCreated: place.lastUpdated)
+                let entries = [
+                    Fixtures.entry(.book(book.id, .content), SyncValueCoding.json(pending), wall: 2),
+                    Fixtures.entry(position, SyncValueCoding.json(place), wall: 2),
+                    Fixtures.entry(bookmark, SyncValueCoding.json(SyncBookmarkValue(note)), wall: 2),
+                    Fixtures.entry(companion, SyncValueCoding.json(mark), wall: 2)
+                ]
+                return SyncMerge.apply(Fixtures.registers(entries), to: library, voices: nil, held: [book.id: holding]) { _ in
+                    calls += 1
+                    return edition
+                }
+            }
+            let library = Fixtures.library(books: [book])
+            let landed = merge(file, into: library, holding: held)
+            XCTAssertEqual(landed.library.books.first?.readingPosition?.characterOffset, 37)
+            XCTAssertEqual(landed.library.books.first?.bookmarks.first?.audioPlace?.file, file)
+            XCTAssertTrue(landed.booksAwaitingFiles.isEmpty)
+            XCTAssertEqual(calls, tracks ? 1 : 0, "Look up all the book's places together")
+            calls = 0
+            let again = merge(file, into: landed.library, holding: pending)
+            XCTAssertEqual(again.library, landed.library)
+            XCTAssertEqual(calls, 0, "An unchanged book must not open its package at every sync")
+            let waiting = merge(earlier, into: library, holding: held)
+            XCTAssertEqual(waiting.library, library)
+            XCTAssertTrue(waiting.booksAwaitingFiles.contains(book.id))
+            XCTAssertFalse(waiting.appliedKeys.contains(position))
+            XCTAssertFalse(waiting.appliedKeys.contains(bookmark))
+            XCTAssertTrue(waiting.entriesToRecord.isEmpty)
+        }
+    }
+
+    /// The phone reads on while the Mac cuts ten seconds. A later sync of
+    /// either device must neither undo the reading nor apply the cut twice.
+    func testLaterListeningAndNewBookmarkFollowACut() async throws {
+        let root = try makeSandboxDirectory("sync-listen-on")
+        let book = SyncTestFixtures.book(format: .audio, md5: "original")
+        let old = SyncTestFixtures.library(books: [book])
+        var phone = try SyncHistory.Device(1, root: root, library: old, time: 1_000)
+        var mac = try SyncHistory.Device(2, root: root, library: old, time: 1_000)
+        try await phone.record()
+        try await mac.receive(phone.entries, time: 1_010)
+        let entry = AudioEditEntry(id: UUID(), madeAt: Date(), edit: .cut(AudioTimeRange(start: 10, end: 20)))
+        var route = AudioEditorTimeMap.Route()
+        route.make(.init(entry, before: 100, after: 90))
+        let cut = AudioEditPlaces.Change(from: .init(book: "original"), to: .init(book: "shorter"), route: route)
+        let chapter = Chapter(title: "", text: String(repeating: " ", count: 900), headings: [])
+        let index = BookContentIndex.build(fromChapters: [chapter], format: .audio)
+        let edition = AudioEditPlaces.Edition(book: "shorter", index: index, changes: [cut])
+        mac.library.edit(book.id) { $0.md5Hash = "shorter" }
+        phone.library.edit(book.id) { row in
+            var place = ReadingPosition(characterOffset: 620, globalCharacterOffset: 620)
+            place.lastUpdated = Date(timeIntervalSince1970: 1_020)
+            place.audioPlace = .init(file: cut.from, at: .init(chapter: 0, offset: 620))
+            row.readingPosition = place
+            var mark = Bookmark(number: 1, chapterIndex: 0, characterOffset: 160, label: "note", dateCreated: place.lastUpdated)
+            mark.audioPlace = .init(file: cut.from, at: .init(chapter: 0, offset: 160))
+            row.bookmarks = [mark]
+        }
+        try phone.reopen(1_025)
+        try await phone.record()
+        let id = try XCTUnwrap(phone.library.books.first?.bookmarks.first?.id)
+        let mark = try XCTUnwrap(phone.entries.first { $0.key == .bookmark(book: book.id, id: id) })
+        XCTAssertNil(mark.value["audioPlace"], "An extra member is a change to a 0.6.11 bookmark")
+        let companion = try XCTUnwrap(mark.key.audioPlaceKey)
+        XCTAssertEqual(SyncKey(text: companion.text), companion)
+        XCTAssertEqual(phone.entries.first { $0.key == companion }?.stamp, mark.stamp)
+        try await mac.receive(phone.entries, time: 1_030, edition: edition)
+        let moved = try XCTUnwrap(mac.library.books.first)
+        XCTAssertEqual(moved.readingPosition?.characterOffset, 520)
+        XCTAssertEqual(moved.readingPosition?.globalCharacterOffset, 520)
+        XCTAssertEqual(moved.readingPosition?.lastUpdated, Date(timeIntervalSince1970: 1_021))
+        XCTAssertEqual(moved.bookmarks.first?.characterOffset, 100, "Inside a cut goes to the join")
+        XCTAssertEqual(moved.bookmarks.first?.label, "note")
+        // The corrected number must wait on the phone while it still plays the old file.
+        try await phone.receive(mac.entries, time: 1_040)
+        XCTAssertEqual(phone.library.books.first?.readingPosition?.characterOffset, 620)
+        XCTAssertEqual(phone.library.books.first?.bookmarks.first?.characterOffset, 160)
+        phone.library.edit(book.id) { $0.md5Hash = "shorter" }
+        try await phone.receive(mac.entries, time: 1_050, edition: edition)
+        let steady = mac.entries
+        try await mac.receive(phone.entries, time: 1_060, edition: edition)
+        XCTAssertEqual(phone.library.books.first?.readingPosition, moved.readingPosition)
+        XCTAssertEqual(phone.library.books.first?.bookmarks, moved.bookmarks)
+        XCTAssertEqual(SyncTestFixtures.registers(mac.entries), SyncTestFixtures.registers(steady))
+    }
+
+    /// Two devices can play the very same track under different chapter
+    /// numbers. Neither may answer the other with its own numbering (B213).
+    func testListeningAfterARearrangementUsesTheTrackOnce() throws {
+        let book = Fixtures.book(format: .audio, md5: "folder")
+        let chapter = Chapter(title: "", text: String(repeating: " ", count: 100), headings: [])
+        // Only the manifest changes. The second track moves to the start.
+        func layout(_ paths: [String]) -> BookContentIndex {
+            BookContentIndex.build(fromChapters: [chapter, chapter], format: .audio, audioFilePaths: paths)
+        }
+        let old = layout(["one.mp3", "two.mp3"])
+        let new = layout(["two.mp3", "one.mp3"])
+        let there = AudioEditPlaces.Edition(book: book.md5Hash, index: old)
+        let here = there.rearranged(new)
+        var position = ReadingPosition(chapterIndex: 1, characterOffset: 21, globalCharacterOffset: 121)
+        position.lastUpdated = Date(timeIntervalSince1970: 100)
+        position.audioPlace = try XCTUnwrap(there.mark(at: position.place))
+        var bookmark = Bookmark(number: 1, chapterIndex: 1, characterOffset: 21, dateCreated: position.lastUpdated)
+        bookmark.audioPlace = position.audioPlace
+        let key = SyncKey.bookmark(book: book.id, id: bookmark.id)
+        let other = try XCTUnwrap(key.audioPlaceKey)
+        let value = SyncValueCoding.json(SyncBookmarkValue(bookmark))
+        let entries = [
+            Fixtures.entry(.book(book.id, .position), SyncValueCoding.json(position), wall: 1),
+            Fixtures.entry(key, key.wireValue(value), wall: 2),
+            Fixtures.entry(other, SyncValueCoding.json(bookmark.audioPlace), wall: 2)
+        ]
+        let winners = Fixtures.registers(entries)
+        let applied = SyncMerge.apply(winners, to: Fixtures.library(books: [book]), voices: nil, audioEdition: { _ in here })
+        let row = try XCTUnwrap(applied.library.books.first)
+        XCTAssertEqual(row.readingPosition?.place, .init(chapter: 0, offset: 21))
+        XCTAssertEqual(row.readingPosition?.globalCharacterOffset, 21)
+        XCTAssertEqual(row.bookmarks.first?.place, row.readingPosition?.place)
+        XCTAssertTrue(applied.entriesToRecord.isEmpty)
+        XCTAssertEqual(TrackPlaces.moved(row.relocatablePlaces, from: old, to: new), row.relocatablePlaces)
+        let earlier = PlaceRelocator.Places(position: position, bookmarks: [bookmark])
+        XCTAssertEqual(TrackPlaces.moved(earlier, from: old, to: new), row.relocatablePlaces)
+        XCTAssertEqual(here.opening(earlier), row.relocatablePlaces)
+        let again = SyncMerge.apply(winners, to: applied.library, voices: nil, audioEdition: { _ in here })
+        XCTAssertEqual(again.library, applied.library)
+        XCTAssertTrue(again.entriesToRecord.isEmpty)
+    }
+
+    /// A late place from a later chapter names time on the entire file.
+    /// Stop at the file in hand, even where an undo leads back to it.
+    func testAPlaceCrossesOnlyTheSavesBetweenTheTwoFiles() throws {
+        let chapter = Chapter(title: "", text: String(repeating: " ", count: 100), headings: [])
+        let before = BookContentIndex.build(fromChapters: [chapter, chapter], format: .audio)
+        let book = AudioEditPlaces.Edition(book: "a", index: before)
+        let original = try XCTUnwrap(book.mark(at: .init(chapter: 1, offset: 20)))
+        let edit = AudioEditEntry(id: UUID(), madeAt: Date(), edit: .cut(AudioTimeRange(start: 0, end: 5)))
+        var route = AudioEditorTimeMap.Route()
+        route.make(.init(edit, before: 20, after: 15))
+        let first = AudioEditPlaces.Change(from: original.file, to: .init(book: "b"), route: route)
+        let second = AudioEditPlaces.Change(from: first.to, to: .init(book: "c"), route: route)
+        let after = BookContentIndex.build(fromChapters: [chapter], format: .audio)
+        let current = AudioEditPlaces.Edition(book: "c", index: after, changes: [first, second])
+        let now = try XCTUnwrap(current.moved(original))
+        XCTAssertEqual(now.at, .init(chapter: 0, offset: 20))
+        XCTAssertEqual(current.moved(now), now)
+        XCTAssertNil(book.moved(now))
+        let loop = AudioEditPlaces.Change(from: first.to, to: first.from, route: route)
+        let separate = AudioEditPlaces.Edition(book: "c", index: after, changes: [first, loop])
+        XCTAssertNil(separate.moved(original))
+        XCTAssertEqual(separate.moved(now), now)
+    }
+
+    /// A bookmark in an interval cut out and then restored is already
+    /// right in the restored sound. Going to the cut's join even once
+    /// loses the time inside it. This covers a new file name too (B213).
+    func testALateBookmarkInsideAnUndoneCutKeepsItsExactTime() throws {
+        let chapter = Chapter(text: String(repeating: " ", count: 100))
+        let index = BookContentIndex.build(fromChapters: [chapter], format: .audio, audioFilePaths: ["two.m4a"])
+        let old = AudioEditPlaces.File(book: "folder", track: "two.flac")
+        let cut = AudioEditPlaces.File(book: "folder", track: "two.m4a", render: "shorter")
+        let restored = AudioEditPlaces.File(book: "folder", track: "two.m4a", render: "whole")
+        let entry = AudioEditEntry(id: UUID(), madeAt: Date(), edit: .cut(AudioTimeRange(start: 2, end: 5)))
+        let crossing = AudioEditorTimeMap.Crossing(entry, before: 10, after: 7)
+        var first = AudioEditorTimeMap.Route(), second = AudioEditorTimeMap.Route()
+        first.make(crossing)
+        XCTAssertTrue(second.undo(crossing))
+        let edition = AudioEditPlaces.Edition(book: "folder", index: index, changes: [
+            .init(from: old, to: cut, route: first), .init(from: cut, to: restored, route: second)
+        ], renders: ["two.m4a": "whole"])
+        let inside = AudioEditPlaces.Place(chapter: 0, offset: 36)
+        let late = try XCTUnwrap(edition.moved(.init(file: old, at: inside)))
+        XCTAssertEqual(late.at, inside)
+        XCTAssertEqual(late.file, restored)
+        XCTAssertEqual(edition.moved(.init(file: cut, at: inside))?.at.offset, 66)
+    }
+
     /// What the listener does with a bookmark on one device while the other's edit of the audio moves it.
     private enum MeanwhileElsewhere: CaseIterable { case nothing, deleted, renamed }
 

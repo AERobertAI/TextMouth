@@ -69,6 +69,13 @@ With version 0.6.12 or earlier on either device, a device that had already sent 
 A changed book follows the usual [connection setting](#when-sync-runs), and a library restored from a backup takes the recorded version instead of putting an old one back.
 An older TextMouth on another device reads the book's record as before but has no part in this.
 
+### Your place when a recording changes
+<!-- id: sync-places-recording; keys: recording, bookmarks, Replace Existing, track order, B213, B250; src: TextMouth/Models/AudioEditPlaces.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Services/NarratedPlaces.swift -->
+
+If you keep listening while another device cuts part of a recording or changes the order of its tracks, your place and new bookmarks follow the sound.
+A place in a part you cut goes to the join.
+Use version 0.6.16 or later on both devices for this.
+
 A text can become a recording, as when Replace Existing puts a narrated EPUB in its place, or a recording a text.
 What you save in the book then goes to the other devices together with the new file.
 On a device that still has the text, you can read on until the recording comes: your place and bookmarks go to where the recording reads their words.
@@ -76,6 +83,9 @@ A device with version 0.6.12 or earlier may not find them.
 A place in a recording can't be found in a text: when a text comes in the recording's place, a reading position or bookmark that you had just saved on another device can be at the wrong place.
 
 Replace Existing also works with sync off, for a book that isn't downloaded there too: the new copy goes to the other devices once sync is on again.
+
+### How each device reads a book
+<!-- id: sync-reading-choices; keys: encoding choice, braille table, original audio, reload from web; src: TextMouth/Models/Sync/BookSharedValues.swift, TextMouth/Services/Sync/SyncCenter.swift -->
 
 How a book is read travels as your choice.
 A book new to a device is read there as you chose, and a book that device has read is read again with your choice.

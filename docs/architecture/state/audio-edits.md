@@ -64,7 +64,7 @@ From the list to sound: previewing, saving, and exporting edited audio.
   It writes with AVAssetWriter in one pass, no further than the edits' length, so a compressed take that ends them adds none of its last packet's padding, and MP3 with the LAME built in.
   The decoded floats are handed to MP3Encoder buffer by buffer (AudioEditRenderer.renderMP3, along an MP3Route), or, should LAME fail to start, rendered to float PCM and encoded by an installed ffmpeg (FFmpeg.encodeMP3).
   The AVAssetWriter path and LAME's share readStretches.
-- Who may write it: AudioEditSession, on the main actor, is the edit session the editor window's model works through (the editor window, below).
+- Who may write it: AudioEditSession, on the main actor, works with or without the editor window (below).
   It changes the list only through the history store, off the main thread, checking each edit against the audio first (AudioEditError.editDoesNotFit, whose English reason is for the log), and holds a use of its book while it is open.
   LibraryViewModel.saveAudioEdits refuses a book open in a reader and runs AudioEditBookRender as storage work (StorageWork.audioEditing) under a use of the book.
   Under the history's lock, an imported file never rendered into has its original kept first, a clone, unless the policy keeps none.
@@ -78,8 +78,8 @@ From the list to sound: previewing, saving, and exporting edited audio.
   The save (saveAudioEdits) reads the chapters as the reader lays them over the file before the render (BookContentAnalysisService.load), and moves each place through that layout, along the route, and through the new one.
   A place is a time on the whole file in a book of one file, or on its track in a book of several, where only the saved track's places move.
   A moved position is dated one second after its reading (`ReadingPosition.dateOnceMoved`), so it wins over older copies of itself and loses to any later reading (B197).
+  Before clearing the save note, `AudioEditHistoryStore.finishSave` keeps the route and both checksums in `audioEdits/places.json` so [other devices can follow the sound](library-sync.md#places-in-edited-recordings) even after the undo list changes (B213).
   Without a route, nothing moves, and an AUDIO_EDITS_SAVED line says why.
-  Everything here works without a window.
 - How others observe it: the book's row and record take its new file, fingerprint, length, chapters, and index, with an AUDIO_EDITS_SAVED line; the reading text kept for it is dropped, and a transcript made of the old audio no longer matches its fingerprints, so it is stale.
   AudioEditSession.export writes the edits as they stand, saved or not, to a new file in an AudioExportFormat, MP3 among them without ffmpeg, leaving the book's file alone.
 

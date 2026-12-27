@@ -94,6 +94,8 @@ struct SyncBookmarkValue: Codable, Equatable, Sendable {
     var label: String
     var dateCreated: Date
     var anchor: TextAnchor?
+    /// Internal to the projection. SyncEngine splits it off before writing any change file.
+    var audioPlace: AudioEditPlaces.Mark?
 
     /// The value of `bookmark`.
     init(_ bookmark: Bookmark) {
@@ -102,14 +104,35 @@ struct SyncBookmarkValue: Codable, Equatable, Sendable {
         label = bookmark.label
         dateCreated = bookmark.dateCreated
         anchor = bookmark.anchor
+        audioPlace = bookmark.audioPlace?.at == bookmark.place ? bookmark.audioPlace : nil
     }
 
     /// The bookmark this value makes, numbered `number`.
     func bookmark(id: UUID, number: Int) -> Bookmark {
-        Bookmark(
+        var mark = Bookmark(
             id: id, number: number, chapterIndex: chapterIndex, characterOffset: characterOffset,
             label: label, dateCreated: dateCreated, anchor: anchor
         )
+        mark.audioPlace = audioPlace
+        return mark
+    }
+}
+
+extension SyncKey {
+    /// 0.6.11 compares every bookmark member except the text anchor. Use
+    /// a value it preserves without applying or answering it. File it under
+    /// the bookmark's own ID. A later deletion leaves a book value behind
+    /// on older devices, where it could otherwise bring a removed book back.
+    var audioPlaceKey: SyncKey? {
+        guard case .bookmark(let book, let id) = self else { return nil }
+        return .bookValue(id, name: "audioPlace" + book.uuidString.replacingOccurrences(of: "-", with: "").lowercased())
+    }
+
+    /// No marker belongs in an older reader's bookmark, even in the baseline.
+    func wireValue(_ value: JSONValue) -> JSONValue {
+        guard case .bookmark = self, case .object(var fields) = value, fields["audioPlace"] != nil else { return value }
+        fields["audioPlace"] = nil
+        return .object(fields)
     }
 }
 
