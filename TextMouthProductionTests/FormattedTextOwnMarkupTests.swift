@@ -380,11 +380,13 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
         guard await host.load(place(0)) else { return }
 
         let inTheBook = ["OEBPS/images/dot.png", "OEBPS/cover.xhtml", "OEBPS/missing.xhtml#x"]
-        let heard = try await recordingAnnouncementsWhileAwaiting {
-            for address in inTheBook.map({ "textmouth-page://book/own/\($0)" }) + ["textmouth-page://book/secret", "file:///etc/hosts"] {
+        let heard = await recordingAnnouncementsAsHeardWhileAwaiting { recorder in
+            // The two outside the book come first: a word about them would
+            // be heard before the last of the others.
+            for address in ["textmouth-page://book/secret", "file:///etc/hosts"] + inTheBook.map({ "textmouth-page://book/own/\($0)" }) {
                 host.coordinator.linkPressed(URL(string: address))
             }
-            try await Task.sleep(nanoseconds: 300_000_000)
+            _ = await host.wait { recorder.announcements.count >= inTheBook.count }
         }
         XCTAssertEqual(
             heard.announcements.map(\.message), inTheBook.map { _ in BookContentWording.linkLeadsNowhere }
@@ -840,10 +842,10 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
         let host = try makeOneDocumentBook()
         defer { host.takeDown() }
         guard await host.load(place(0, chapter: 2)) else { return }
-        let heard = try await recordingAnnouncementsWhileAwaiting {
+        let heard = await recordingAnnouncementsAsHeardWhileAwaiting { recorder in
             await host.script("document.getElementById('lost').click(); return true")
-            // The page is asked twice more: its answers come in order.
-            try await Task.sleep(nanoseconds: 300_000_000)
+            _ = await host.wait { !recorder.announcements.isEmpty }
+            // Anything the page still had to answer comes before this.
             _ = await answer(host, "return document.title")
         }
         XCTAssertEqual(heard.announcements.map(\.message), [BookContentWording.linkLeadsNowhere])
