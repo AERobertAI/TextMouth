@@ -181,44 +181,26 @@ package struct PronunciationLexicon: Equatable {
     /// The lexicon's XML, as UTF-8 bytes, with `language` as its
     /// `xml:lang`, which PLS requires.
     package func xmlData(language: String = "en") -> Data {
+        // PLS escapes both kinds of quote, even outside attributes.
+        func escaped(_ text: String) -> String {
+            XMLEscaping.omittingForbidden(text, escapingQuotes: true)
+        }
+
         var xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" // l10n: no (generated markup, not interface text)
         xml += "<lexicon version=\"1.0\" xmlns=\"http://www.w3.org/2005/01/pronunciation-lexicon\" "
-        xml += "alphabet=\"ipa\" xml:lang=\"\(Self.escaped(language))\">\n"
+        xml += "alphabet=\"ipa\" xml:lang=\"\(escaped(language))\">\n"
         for lexeme in lexemes {
             xml += "  <lexeme>\n"
             for grapheme in lexeme.graphemes {
-                xml += "    <grapheme>\(Self.escaped(grapheme))</grapheme>\n"
+                xml += "    <grapheme>\(escaped(grapheme))</grapheme>\n"
             }
             for alias in lexeme.aliases {
-                xml += "    <alias>\(Self.escaped(alias))</alias>\n"
+                xml += "    <alias>\(escaped(alias))</alias>\n"
             }
             xml += "  </lexeme>\n"
         }
         xml += "</lexicon>\n"
         return Data(xml.utf8)
-    }
-
-    /// `text` safe inside XML text or an attribute: the five markup
-    /// characters escaped, and the control characters XML 1.0 forbids dropped.
-    package static func escaped(_ text: String) -> String {
-        var result = ""
-        for scalar in text.unicodeScalars {
-            switch scalar {
-            case "&": result += "&amp;"
-            case "<": result += "&lt;"
-            case ">": result += "&gt;"
-            case "\"": result += "&quot;"
-            case "'": result += "&apos;"
-            case "\t", "\n", "\r": result.unicodeScalars.append(scalar)
-            default:
-                // XML 1.0 allows U+0020 up to U+D7FF, U+E000 to U+FFFD, and
-                // the planes above U+FFFF; a Swift scalar is never a surrogate.
-                if scalar.value >= 0x20, scalar.value != 0xFFFE, scalar.value != 0xFFFF {
-                    result.unicodeScalars.append(scalar)
-                }
-            }
-        }
-        return result
     }
 }
 

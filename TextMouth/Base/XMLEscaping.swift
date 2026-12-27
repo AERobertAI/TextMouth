@@ -2,12 +2,8 @@ import Foundation
 
 // MARK: - Escaping Text for XML (FMT18)
 
-/// Escapes text for XML, which every writer of XML shares: HTML now, and
-/// EPUB and braille's PEF later. A book's text comes from files that are
-/// untrusted (content.md from a PDF or a text file can hold a form feed),
-/// and one forbidden character, or one `&` left bare, makes a whole page
-/// unreadable to an XML parser, so a writer puts nothing into its markup
-/// that has not passed through here.
+/// The XML writers share the same rules for character references. Readers
+/// building HTML on the way to Markdown can keep characters XML forbids.
 package enum XMLEscaping {
     /// `text` made safe for the content of an element: `&` as `&amp;`, `<`
     /// as `&lt;`, and `>` as `&gt;`, and every character XML 1.0 forbids
@@ -16,7 +12,7 @@ package enum XMLEscaping {
     /// apart ("page", a form feed, "Start" is "page Start"). Line feeds,
     /// tabs, and carriage returns are kept as they are.
     package static func text(_ text: String) -> String {
-        escape(text, replacing: textReplacements)
+        escape(text, as: .text)
     }
 
     /// `text` made safe for the value of an attribute written in double
@@ -24,7 +20,7 @@ package enum XMLEscaping {
     /// and carriage return as `&#9;`, `&#10;`, and `&#13;` (a parser would
     /// otherwise read each of them as a space).
     package static func attribute(_ text: String) -> String {
-        escape(text, replacing: attributeReplacements)
+        escape(text, as: .attribute)
     }
 
     /// `text` made safe for markup that is read by an HTML or an XML parser,
@@ -33,14 +29,14 @@ package enum XMLEscaping {
     /// `&quot;`. Not for an attribute whose line breaks must read back
     /// (`attribute(_:)`, which writes them as character references).
     package static func markup(_ text: String) -> String {
-        escape(text, replacing: markupReplacements)
+        escape(text, as: .markup)
     }
 
     /// `text` with only what XML 1.0 forbids dealt with, as `text(_:)` deals
     /// with it, and nothing escaped: for a writer that tidies a name before it
     /// escapes it.
     package static func cleaned(_ text: String) -> String {
-        escape(text, replacing: [:])
+        escape(text, as: .cleaned)
     }
 
     /// `text` made safe for the content of an element an HTML parser reads,
@@ -54,7 +50,7 @@ package enum XMLEscaping {
     /// Nothing is left out, so this is not for XML, which forbids what it
     /// keeps.
     package static func lengthKeepingHTML(_ text: String) -> String {
-        escape(text, replacing: lengthKeepingReplacements, droppingForbidden: false)
+        escape(text, as: .lengthKeepingHTML)
     }
 
     /// Whether `text` has a character a person can see or hear (one that
@@ -73,36 +69,44 @@ package enum XMLEscaping {
         scalar.properties.isWhitespace || scalar.properties.generalCategory == .format
     }
 
+    /// PEF metadata and pronunciation lexicons omit even forbidden white
+    /// space. The lexicon also escapes both kinds of quote in every field.
+    package static func omittingForbidden(_ text: String, escapingQuotes: Bool) -> String {
+        escape(text, as: escapingQuotes ? .bothQuotes : .text, preservingWordBreaks: false)
+    }
+
+    /// Plain text on its way to an HTML parser. Keep controls as supplied
+    /// and escape double quotes only for text that can go into an attribute.
+    @inlinable
+    package static func html(_ text: some StringProtocol, escapingQuotes: Bool) -> String {
+        var result = ""
+        result.reserveCapacity(text.utf8.count)
+        for scalar in text.unicodeScalars {
+            appendHTML(scalar, to: &result, escapingQuotes: escapingQuotes)
+        }
+        return result
+    }
+
+    /// The common references, also for readers interleaving tags and text
+    /// one scalar at a time. Appending to the String keeps long runs of
+    /// ampersands linear even when each expands to several scalars.
+    @inlinable
+    package static func appendHTML(_ scalar: Unicode.Scalar, to result: inout String, escapingQuotes: Bool) {
+        switch scalar {
+        case "&": result += "&amp;"
+        case "<": result += "&lt;"
+        case ">": result += "&gt;"
+        case "\"" where escapingQuotes: result += "&quot;"
+        default: result.unicodeScalars.append(scalar)
+        }
+    }
+
     // MARK: Private
 
-    /// What `text(_:)` writes in place of the characters it escapes.
-    private static let textReplacements: [Unicode.Scalar: String] = [
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-    ]
-
-    /// What `markup(_:)` writes in place of the characters it escapes: those
-    /// of `text(_:)` and the quote.
-    private static let markupReplacements: [Unicode.Scalar: String] = textReplacements.merging([
-        "\"": "&quot;",
-    ]) { _, new in new }
-
-    /// What `attribute(_:)` writes in place of the characters it escapes:
-    /// those of `text(_:)` and the quote and the three white-space scalars.
-    private static let attributeReplacements: [Unicode.Scalar: String] = textReplacements.merging([
-        "\"": "&quot;",
-        "\t": "&#9;",
-        "\n": "&#10;",
-        "\r": "&#13;",
-    ]) { _, new in new }
-
-    /// What `lengthKeepingHTML(_:)` writes in place of the characters it
-    /// escapes: those of `text(_:)`, the carriage return, and NUL.
-    private static let lengthKeepingReplacements: [Unicode.Scalar: String] = textReplacements.merging([
-        "\r": "&#13;",
-        "\u{0}": "\u{FFFD}",
-    ]) { _, new in new }
+    /// The context determines the extra references a writer needs.
+    private enum Form {
+        case text, markup, bothQuotes, attribute, cleaned, lengthKeepingHTML
+    }
 
     /// Whether XML 1.0 forbids `scalar` in a document: U+0000 to U+0008,
     /// U+000B, U+000C, U+000E to U+001F, U+FFFE, and U+FFFF. (A Swift string
@@ -116,36 +120,27 @@ package enum XMLEscaping {
         }
     }
 
-    /// `text` with each scalar in `replacements` written as its
-    /// replacement, and each forbidden scalar left out, or written as a
-    /// space when it is white space (vertical tab and form feed). It walks scalars,
-    /// not characters, because one Character can hold "\r\n" whole, and an
-    /// emoji must pass through in one piece. With `droppingForbidden` false,
-    /// what XML forbids is kept, or replaced, like any other scalar: the one
-    /// mode that keeps lengths asks for that.
-    private static func escape(
-        _ text: String,
-        replacing replacements: [Unicode.Scalar: String],
-        droppingForbidden: Bool = true
-    ) -> String {
-        var result = String.UnicodeScalarView()
+    /// Walk scalars so a CR LF pair is two references in an attribute
+    /// and a combining accent never hides a markup character.
+    private static func escape(_ text: String, as form: Form, preservingWordBreaks: Bool = true) -> String {
+        let quotes = form == .markup || form == .attribute || form == .bothQuotes
+        var result = ""
+        result.reserveCapacity(text.utf8.count)
         for scalar in text.unicodeScalars {
-            if droppingForbidden, isForbidden(scalar) {
-                // White space XML cannot hold still keeps two words apart.
-                if scalar.properties.isWhitespace {
-                    result.append(" ")
-                }
+            if form != .lengthKeepingHTML, isForbidden(scalar) {
+                if preservingWordBreaks, scalar.properties.isWhitespace { result += " " }
                 continue
             }
-            if let replacement = replacements[scalar] {
-                // One scalar at a time: `append(contentsOf:)` on a scalar view
-                // copies the whole result for each call, so a text of many
-                // ampersands took time that grew with the square of its length.
-                for part in replacement.unicodeScalars { result.append(part) }
-            } else {
-                result.append(scalar)
+            switch scalar {
+            case "\t" where form == .attribute: result += "&#9;"
+            case "\n" where form == .attribute: result += "&#10;"
+            case "\r" where form == .attribute || form == .lengthKeepingHTML: result += "&#13;"
+            case "\u{0}" where form == .lengthKeepingHTML: result += "\u{FFFD}"
+            case "'" where form == .bothQuotes: result += "&apos;"
+            case _ where form == .cleaned: result.unicodeScalars.append(scalar)
+            default: appendHTML(scalar, to: &result, escapingQuotes: quotes)
             }
         }
-        return String(result)
+        return result
     }
 }
