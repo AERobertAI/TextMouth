@@ -4661,6 +4661,9 @@ enum FileImportService {
                 )
                 let packageName = TextMouthPaths.ownTMBName(of: book, in: parent, besides: book.tmbDirectoryName)
                 let destination = parent.appendingPathComponent(packageName, isDirectory: true)
+                var repaired = book
+                repaired.tmbDirectoryName = packageName
+                forgetDerivedContent(of: &repaired)
                 switch access.presence(of: destination) {
                 case .absent:
                     break
@@ -4670,10 +4673,9 @@ enum FileImportService {
                     // takes it, when the record in it names the book.
                     if let made = try? orphanedBook(in: destination, libraryDirectory: libraryDirectory, access: access)?.book,
                        made.id == book.id,
-                       !edited || isUnchangedVolume(made, in: destination, of: book, access: access) {
-                        library.books[index].filePath = made.filePath
-                        library.books[index].tmbDirectoryName = packageName
-                        forgetDerivedContent(of: &library.books[index])
+                       !edited || isUnchangedVolume(made, in: destination, of: repaired, access: access) {
+                        repaired.filePath = made.filePath
+                        library.books[index] = repaired
                         separated += 1
                     }
                     continue
@@ -4690,8 +4692,6 @@ enum FileImportService {
                     try fm.createDirectory(at: parent, withIntermediateDirectories: true)
                     try fm.copyItem(at: sharedPackage, to: staging)
 
-                    var repaired = book
-                    repaired.tmbDirectoryName = packageName
                     let sourceURL = URL(fileURLWithPath: book.filePath).standardizedFileURL
                     let sharedPath = sharedPackage.standardizedFileURL.path + "/"
                     if sourceURL.path.hasPrefix(sharedPath) {
@@ -4704,8 +4704,6 @@ enum FileImportService {
                         }
                         repaired.filePath = copiedSource.path
                     }
-                    forgetDerivedContent(of: &repaired)
-
                     let copiedCache = TextMouthPaths.contentMarkdownPath(in: staging)
                     if fm.fileExists(atPath: copiedCache.path) {
                         try fm.removeItem(at: copiedCache)
@@ -4762,12 +4760,26 @@ enum FileImportService {
     }
 
     /// After a stop the copy can have changed independently. Adopt only
-    /// the unchanged second volume. Leave any new text or places alone.
+    /// the unchanged second volume. Compare the whole record as saved,
+    /// including settings, places and any keys this version cannot read.
     private static func isUnchangedVolume(_ copy: Book, in package: URL, of book: Book, access: MaintenanceFileAccess) -> Bool {
-        guard copy.format == book.format, copy.editedText == nil, copy.relocatablePlaces == book.relocatablePlaces,
-              copy.bookFileURL.lastPathComponent == book.bookFileURL.lastPathComponent,
+        let record = TextMouthPaths.bookInfoPath(in: package)
+        guard copy.bookFileURL.lastPathComponent == book.bookFileURL.lastPathComponent,
               !isSymbolicLink(package), !isSymbolicLink(copy.bookFileURL), access.itemInCloud(package) == nil,
-              access.isGone(TextMouthPaths.contentMarkdownPath(in: package)) else { return false }
+              access.isGone(TextMouthPaths.contentMarkdownPath(in: package)),
+              access.isGone(TextMouthPaths.contentIndexPath(in: package)), access.isGone(EditedTextTravel.url(in: package)),
+              !isSymbolicLink(record), let data = try? access.read(record, { try Data(contentsOf: record) }),
+              data == (try? book.makeBookInfo().encodedRecord()) else { return false }
+        // The split copied the original pointer, if any. A later sync
+        // that has taken over the copy can have changed its files too.
+        let original = book.bookFileURL.deletingLastPathComponent()
+        let pointer = package.appendingPathComponent(StorePointer.fileName)
+        if access.isGone(original.appendingPathComponent(StorePointer.fileName)) {
+            guard access.isGone(pointer) else { return false }
+        } else {
+            guard !isSymbolicLink(pointer), let held = StoreFetch.storedPointer(in: original),
+                  held == StoreFetch.storedPointer(in: package) else { return false }
+        }
         return DatalessFiles.withoutDownloading {
             FileManager.default.contentsEqual(atPath: copy.filePath, andPath: book.filePath)
         }
@@ -4793,14 +4805,16 @@ enum FileImportService {
               record.metadata.originalFileName == owner.bookFileURL.lastPathComponent,
               let edit = owner.editedText, record.state.editedText?.cacheDigest == edit.cacheDigest,
               other.editedText == nil, other.unreadableFields.isEmpty, other.relocatablePlaces == PlaceRelocator.Places(),
-              !isSymbolicLink(package), access.isGone(EditedTextTravel.url(in: package)),
+              !isSymbolicLink(package), !isSymbolicLink(TextMouthPaths.bookInfoPath(in: package)),
+              access.isGone(EditedTextTravel.url(in: package)),
               let first = source(of: owner), let second = source(of: other), first != second,
               !isSymbolicLink(text), let cache = OriginalFileStamp(of: text), cache.identity != first, cache.identity != second,
               (try? access.read(text) { try access.hasher.digestOfFile(text) }) == edit.cacheDigest else { return false }
         // The original keeps its pointer. The normal B328 handover gives
         // the published copy its own on sync, including after a restart.
-        if access.isGone(package.appendingPathComponent(StorePointer.fileName)) { return true }
-        guard let pointer = StoreFetch.storedPointer(in: package) else { return false }
+        let file = package.appendingPathComponent(StorePointer.fileName)
+        if access.isGone(file) { return true }
+        guard !isSymbolicLink(file), let pointer = StoreFetch.storedPointer(in: package) else { return false }
         return pointer.bookID == owner.id && pointer.arriving == nil && pointer.recording == nil
     }
 

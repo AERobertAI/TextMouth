@@ -18,7 +18,7 @@ For two volumes with distinct source files, the edited volume can keep the packa
 A traveling edit or an unreadable, busy or conflicting sync pointer keeps them together.
 The original stays intact, including its pointer.
 The new package gets its own record before the move into place.
-After a stop, launch checks the second volume's bytes, places and text before using the copy, and the next sync can [hand it over](#with-sync-on).
+After a stop, launch checks the second volume's file, whole record, text and sync pointer before using the copy, and the next sync can [hand it over](#with-sync-on).
 
 So two rows can go on sharing a package, and every command below allows for it.
 They may name the same file in it or two different ones.

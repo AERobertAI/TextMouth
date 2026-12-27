@@ -303,9 +303,27 @@ final class SharedPackageMigrationTests: XCTestCase {
             XCTAssertEqual(try BookInfo.load(from: package).metadata.bookID, owner.id)
             XCTAssertEqual(StoreFetch.storedPointer(in: package)?.bookID, owner.id)
         }
+        let moved = try XCTUnwrap(library.books.first { $0.id == guest.id })
+        let destination = moved.bookFileURL.deletingLastPathComponent()
+        // A different setting or a new pointer in the published package
+        // also rules out replay, even with the same book and source bytes.
+        var changed = moved
+        changed.localWPM = 275
+        try changed.makeBookInfo().save(to: destination)
+        library = Library(books: [guest, owner])
+        XCTAssertEqual(FileImportService.separateSharedTMBPackages(library: &library, libraryDirectory: root), 0)
+        XCTAssertEqual(library.books, [guest, owner])
+        XCTAssertEqual(try BookInfo.load(from: destination).state.localWPM, 275)
+        try moved.makeBookInfo().save(to: destination)
+        var changedPointer = pointer
+        changedPointer.bookID = UUID()
+        try StoreFetch.write(changedPointer, in: destination)
+        XCTAssertEqual(FileImportService.separateSharedTMBPackages(library: &library, libraryDirectory: root), 0)
+        XCTAssertEqual(StoreFetch.storedPointer(in: destination)?.bookID, changedPointer.bookID)
+        try StoreFetch.write(pointer, in: destination)
+
         // A matching ID and file name are not proof the two files are
         // still copies when the launch returns to an old index.
-        let moved = try XCTUnwrap(library.books.first { $0.id == guest.id })
         try Data("Altered copy".utf8).write(to: moved.bookFileURL, options: .atomic)
         library = Library(books: [guest, owner])
         XCTAssertEqual(FileImportService.separateSharedTMBPackages(library: &library, libraryDirectory: root), 0)
