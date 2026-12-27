@@ -384,8 +384,12 @@ package struct BritishBraille {
         // A dash already ends the capitals (5.2.3). Keep its cells
         // together, including after an apostrophe in "IT'S—but".
         guard !isInCapitals, cell(index - 1) != Cell.hyphen, ![Cell.blank, Cell.hyphen, Cell.capital].contains(next) else { return false }
-        // After a letter ⠠ begins "ation" or "ally".
-        let last = cells[word.lowerBound..<index].indices.last { cells[$0] == Cell.capital && ($0 == 0 || !Cell.isUpper(cells[$0 - 1])) }
+        // After a letter ⠠ can begin "ation" or "ally", but ⠠⠄
+        // already ends capitals. A second one made "BBC's-it" read
+        // "BBC's-x" (5.2.2).
+        let last = cells[word.lowerBound..<index].indices.last {
+            cells[$0] == Cell.capital && (cell($0 + 1) == Cell.dot3 || !Cell.isUpper(cell($0 - 1)))
+        }
         return last.map { $0 > word.lowerBound && $0 + 1 < index && cells[$0 - 1] == Cell.capital } ?? false
     }
 

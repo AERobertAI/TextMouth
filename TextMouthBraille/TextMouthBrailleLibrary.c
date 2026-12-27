@@ -6290,18 +6290,21 @@ put_word_beside_apostrophe(int rules, const widechar *print, int count, const tr
 	int last = word.next;
 	int sign = word.start;
 	int in_capitals = capitals->start <= word.i && word.i < capitals->end;
+	int ends_capitals;
 	/* A whole word in capitals can have the same contraction,
 	   "AS'LL". Leave capitals shared across words to put_capitals. */
 	if (in_capitals && (capitals->start != word.i || capitals->end != word.next)) return 0;
 	/* The words before the first apostrophe and after the last one. */
 	while (first < word.next && !is_apostrophe(print[first])) first++;
 	while (last > word.i && !is_apostrophe(print[last - 1])) last--;
+	/* British 5.2.12 allows BBC's and BBC'S to be written alike.
+	   End the capitals before a small s (5.2.2–3) where a contraction
+	   or a dash would make it a capital, including after signed CD. */
+	ends_capitals = rules == RULES_BRITISH && first + 2 == word.next && print[first + 1] == 's' && word.start < word.end &&
+			is_in_capitals(t->chars, word.start + (t->chars[word.start] == CELL_56), word.end);
 	while (sign < word.end && t->chars[sign] == CELL_6) sign++;
 	if (first - word.i > 1 && sign < word.end && is_upper_sign(t->chars[sign]) &&
 			(first == word.next ? sign + 1 == word.end && first < count && print[first] == '\'' : sign + 1 < word.end && t->chars[sign + 1] == CELL_3)) {
-		/* Capitals reach across an apostrophe (British 5.2.2–3).
-		   End them before a small s, to tell "YOU's" from "YOU'S". */
-		int ends_capitals = rules == RULES_BRITISH && sign == word.start + 2 && first + 2 == word.next && print[first + 1] == 's';
 		/* British 8.2.3 leaves rare colloquial forms in letters. "as'll"
 		   and "z'll" would otherwise both be ⠵⠄⠇⠇. A letter before 's
 		   has its own sign, so "more's" can keep its contraction. */
@@ -6318,6 +6321,15 @@ put_word_beside_apostrophe(int rules, const widechar *print, int count, const tr
 			word.start = sign + 1;
 			put_capitals(print, t, word, capitals, -1, out);
 		} else put_cells(out, t->chars, sign + 1, word.end);
+		return 1;
+	}
+	/* A letter sign before a compound such as "CD's-it" would
+	   then reach over its hyphen and leave "it" as x. */
+	if (ends_capitals && word.next < count && is_print_dash(print[word.next]) &&
+			(t->chars[word.start] != CELL_56 || !is_compound_hyphen(print, word.next, count)) &&
+			spells(t->chars, word.end - 2, word.end, "'s")) {
+		put_cells(out, t->chars, word.start, word.end - 2);
+		put_letters(out, ",''s");
 		return 1;
 	}
 	if (in_capitals) return 0;

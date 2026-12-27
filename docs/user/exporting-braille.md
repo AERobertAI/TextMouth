@@ -19,7 +19,7 @@ Before a dash it spells out "his" and "was", whose shorter signs there would rea
 In capitals, "AS'LL" and "MORE'S" keep their words as they do in lowercase.
 In British braille three typed hyphens make one dash, so "them---eh" comes back without an extra "com".
 The dash in "his --there" keeps its two cells even with a space on only one side.
-The letters i and o beside a dash stay lowercase.
+The letters i and o beside a dash stay lowercase, as does the s in "CD's—it".
 In American braille the pound sign, § and ¶, and the marks inside a word such as "a.m.", have their own cells.
 Contracted British braille keeps its short forms inside longer words, as in "greatest", where its rules let it.
 It spells out "as" in "as'll", which older exports wrote the same way as "z'll".

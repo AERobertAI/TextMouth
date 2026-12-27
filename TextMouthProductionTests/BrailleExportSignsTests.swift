@@ -1133,6 +1133,18 @@ final class BrailleExportSignsTests: XCTestCase {
             // capitals of "YOU" (5.2.2–3). Keep a letter sign in 'al.
             ("YOU's", ",,Y\\,''S"), ("YOU'S", ",,Y'S"), ("but'al", "BUT';AL"),
         ], british)
+        // British 5.2.12 allows the case of the s to be shown.
+        // The letter sign for CD at a dash used to make both CD'S.
+        try assertWrites([
+            ("CD's—it", ";,,CD,''S--X"), ("CD'S—it", ";,,CD'S--X"),
+            ("CD's——he", ";,,CD,''S----HE"), ("BBC's—ch", ",,BBC,''S--CH"),
+        ], british, readsAs: ["CD's -- it", "CD'S -- it", "CD's --  -- he", "BBC's -- ch"])
+        // The reader must not give a hyphen another terminator.
+        // It would leave the word "it" as the letter x.
+        try assertWrites([("BBC's-it", ",,BBC,''S-X"), ("ABC's-ch", ",,ABC,''S-CH")], british)
+        // Where a letter sign holds to the hyphen, as in CD,
+        // keep the two cases alike (5.2.12) to keep the word "it".
+        try assertWrites([("CD's-it", ";,,CD'S-X"), ("CD'S-it", ";,,CD'S-X")], british, readsAs: ["CD'S-it", "CD'S-it"])
     }
 
     /// "The letter sign is placed before a letter or letters to distinguish between the letter meaning and a number, a word, a
