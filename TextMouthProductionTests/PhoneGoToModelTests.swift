@@ -31,9 +31,9 @@ final class PhoneGoToModelTests: XCTestCase {
 
     // MARK: Fields and focus
 
-    /// The shared reader and the phone's Go To sheet change only the
-    /// names. The source is absent, so a switch cannot rely on a reread.
-    func testBraillePageNamesChangeWithoutMovingAPlaceOrBookmark() throws {
+    /// A stopped reader with a private configuration and media coordinator.
+    /// Its content comes from the test. There is no source file to reread.
+    private func makeReader() -> ReaderViewModel {
         let store = makeSandboxedPreferences("print-page-names")
         let settings = SettingsViewModel(initializeServices: false, userDefaults: store)
         let library = LibraryViewModel(initializeServices: false)
@@ -41,9 +41,22 @@ final class PhoneGoToModelTests: XCTestCase {
         book.readingPosition = ReadingPosition(characterOffset: 7)
         book.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 12, label: "Third", anchor: nil)]
         library.library = Library(books: [book])
-        let reader = ReaderViewModel(book: book, libraryViewModel: library, settingsViewModel: settings)
+        let reader = ReaderViewModel(
+            book: book, libraryViewModel: library, settingsViewModel: settings,
+            notificationCenter: NotificationCenter(), nowPlaying: NowPlayingService(installsSystemIntegrations: false)
+        )
         reader.silenceSpeechForTesting()
+        return reader
+    }
+
+    /// The shared reader and the phone's Go To sheet change only the names.
+    func testBraillePageNamesChangeWithoutMovingAPlaceOrBookmark() throws {
+        let reader = makeReader()
         defer { reader.close() }
+        let settings = reader.settingsViewModel
+        let book = reader.book
+        XCTAssertEqual(book.readingPosition?.characterOffset, 7)
+        XCTAssertEqual(book.bookmarks.first?.characterOffset, 12)
         let chapter = try MarkdownDocParser.parseChapter(
             markdown: "<!-- page: p1 -->\n\nOne.<!-- page: 1 --><!-- print page: 47 --> Two.<!-- page: 2 --><!-- print page: a47 --> Three.",
             includeNavigationHeadings: true
