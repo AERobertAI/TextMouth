@@ -166,23 +166,23 @@ The words read aloud are the same as in plain text, and the highlight follows th
   With Play from VoiceOver's place on, Play then reads from where VoiceOver landed.
   Go Back brings the text and VoiceOver back to the link (see [Go Back](#go-back)).
 - A link to a web or mail address asks first, as in TextMouth's own page.
-- Words the book's style would hide are shown when they are read aloud.
-- VoiceOver can read the words TextMouth speaks even if the book marked them as hidden from screen readers.
+- TextMouth shows the words it speaks and makes them available to VoiceOver even if the book hides them.
 - Form fields, buttons, sound, video, and frames in a book's page are not shown, and nothing in the page runs or loads from outside the book.
-- Use the book's style, in the Playback tab's Formatted Text group and on by default, turns the publisher's fonts, colors, and layout off when you uncheck it: the page keeps its pictures and tables, in the system's font and colors.
+- Use the book's style starts checked under Playback, Formatted Text.
+  Uncheck it for the system font and colors while keeping pictures and tables.
   In Dark Mode the book's page keeps the book's colors, which are usually dark text on a light page.
 
 TextMouth's own page of the chapter shows instead, with nothing said, when:
-- the book's page doesn't match the chapter's words well enough: at least 85% of the chapter's words must be found in it, which a chapter whose text was edited may not reach;
+- fewer than 85% of the chapter's words match the page, as can happen after an edit;
 - the chapter has no words, such as a cover page that is one picture;
 - the chapter is longer than about 200,000 characters, so it keeps its Previous part and Next part buttons;
 - the book's page is larger than 2 MB, is missing, or is only in the cloud;
 - a web archive holds a page of plain text.
-For a DAISY 2.02 book with several documents, TextMouth follows the book's reading order and shows its own page if it cannot tell which document goes with the chapter.
+For DAISY 2.02, TextMouth follows the book's reading order and uses its own page if it cannot match a document to a chapter.
 A DAISY 3 book, a braille book, and every other format show TextMouth's own page, as before.
 
 Limits today (FU55):
-- In a book whose chapters share one page, such as an HTML book, a web archive of several chapters, or a DAISY 2.02 book, a link to a place in another chapter, such as a footnote at the end of the book, does nothing.
+- When chapters share a page in HTML, a web archive or DAISY 2.02, links to another chapter on that page do nothing.
 - The first time an EPUB is shown this way, TextMouth reads the whole book to pair its chapters with its pages, as an import does, and keeps the pairing in the Caches folder (see [Folders of this Mac's own](this-macs-folders.md#formatted-documents-cache)).
 - VoiceOver has not been heard in a book's own page.
 

@@ -74,7 +74,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#a-books-ow
   `finishOwnPage` logs `FORMATTED_ALIGNMENT`, and for a good score calls `setupAligned`, which takes the wait style out.
 - The page then has no HTML of TextMouth's: `chapter` holds only the alignment's blocks, each with its stretch of the reading text, and the speech is followed through them as before.
 - `refuseOwnPage(why:)` logs `FORMATTED_ALIGNMENT: chapter=N generated=WHY`, remembers the chapter's text in `ownRefused`, and loads TextMouth's page of the chapter.
-  `WHY` is one fixed word: `document` (no map, an oversized web archive page, or no address), `load` (the load failed: the file is missing, only in the cloud, or over 2 MB), `script` (`prepare` gave no answer), `score` (the words lined up poorly), `setup` (`setupAligned` failed), `page`, or `process`.
+  `WHY` can be `document` (no map, an oversized web archive page, or no address), `load` (file missing, only in the cloud, or over 2 MB), `script` (`prepare` gave no answer), `score` (poor alignment), `setup` (`setupAligned` failed), `page`, or `process`.
   `page` is a page shown alone with none of the document's words, and refuses only that page.
   `process` is a document whose web process ended again before its reload was ready: TextMouth's lighter page takes its place, and only that page's process ending too leaves the chapter unshown.
 - A failed load of a book's document is no bug, unlike one of TextMouth's pages: it logs no `FORMATTED_LOAD_FAILED`.

@@ -30,7 +30,6 @@ Part of [TextMouth's documentation](../../README.md).
 - A finding is accepted only when the app cannot change it, or when it is proven false.
   An `Accepted` value matches the audit's type and the element's label (exactly, or by its start when `labelIsPrefix`), and, for some, Apple's own short description of the finding.
   It is kept with the results, with its reason.
-  For Dynamic Type and clipped text the runner also prints `AUDIT_SIZE` with the screen, attempt, finding and frame, so a repeated warning can be identified from the log alone.
   Those that several tests meet are in `TextMouthUITestCase`, in the groups below and the next section; one that a single test meets is declared in that test, as Search in Book's is (see SearchUITests, below).
   - **Parts iOS draws:**
     - `searchField`: the clipped-text finding on "Search books", because the system's search field clips its placeholder at the largest text sizes, and VoiceOver and braille read it whole.
@@ -69,6 +68,7 @@ Part of [TextMouth's documentation](../../README.md).
 ### Measured text and repeated attempts
 <!-- id: measured-text-attempts; keys: acceptingMeasuredText, measuredTextReason, attempts, findingKey, phoneCaption, flaky audit; src: TextMouthiOSUITests/TextMouthUITestCase.swift, TextMouthiOSUITests/LargeTextUITests.swift, TextMouth/Platform/iOS/Views/PhoneTextStyle.swift, TextMouthiOSUITests/ScreenOrderUITests.swift -->
 
+- For Dynamic Type and clipped text the runner prints `AUDIT_SIZE` with the screen, attempt, finding and frame, so a repeated warning can be identified from the log alone.
 - `testSettingsHoldsAtTheLargestText` uses these two `audit` options: its clipped-text and Dynamic Type findings named a different caption or switch label in each failing train, on texts the screenshots show whole.
   The Headings sheet's audit uses the second alone: one run named all four rows of its list, which every run before had passed.
 - **`acceptingMeasuredText`** accepts such a finding on a static text when `measuredTextReason` measures its frame right against its words, at the frame's width.

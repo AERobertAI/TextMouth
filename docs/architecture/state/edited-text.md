@@ -15,6 +15,8 @@ The user edits it in an editor of their own (Edit Text in Default Editor and Edi
   Edit Text and Edit Manifest skip reading only a regular APFS file whose size and precise fractional date match (`FileFingerprint.rulesOutEdit(with:at:)`).
   For whole seconds, clamped or uncertain dates and RTFD folders they compare digests, including the source when checking an edit to content.md.
   A session also holds the edit the last check refused, and a copy a rebuild under way kept.
+  For a text book, the check releases the decoded Markdown after parsing and the old copy's bytes before comparing words.
+  It keeps the submitted bytes for a refusal or for the next edit's copy.
   BookTextEditor.shared, on the main actor, starts sessions, for a text book or an audiobook whose package holds a transcript (looked for off the main thread), and for no book that is being read again in another encoding (LibraryViewModel.readingAgainRefusal(of:), asked again after its dialogs).
   It watches each content.md with the app's shared FileEventWatcher (see [The config.json mirror](preferences.md#the-configjson-mirror)), which checks 0.75 seconds after the last change, follows a file an editor's save replaces, and listens to no file only in the cloud, and says what happened.
   A session ends when its book leaves the library (a check that finds no row, as for a feed episode whose download was deleted, announces BookTextEditWording.stoppedBookGone once: endBecauseBookIsGone).
@@ -36,8 +38,6 @@ The user edits it in an editor of their own (Edit Text in Default Editor and Edi
 - Who may write it: the user's editor.
   Checks run on the sessions' serial queue, as storage work (StorageBoundary.perform(.contentAnalysis)): when content.md settles, when TextMouth becomes active, and before a reader reads the book.
   A check takes an edit when content.md changed and the source did not: it parses it, saves the new index with new fingerprints at the current cache format (LibraryPersistenceService.saveContentAnalysis), and drops the book's kept reading text.
-  For a text book the check releases the decoded Markdown after parsing and the old copy's bytes before comparing words.
-  It keeps the submitted bytes for a refusal or for the next edit's copy.
   A transcribed audiobook's edit is taken into its transcript instead (TranscriptStore.takeEdit): TranscriptEditing.apply lays the parsed chapters over the transcript's sentences (TranscriptEditAlignment).
   Each sentence takes the words that stand for it and keeps its time, a changed one drops its words' timings (TranscriptSentence.rewrite(as:)), and one whose every word went is removed.
   The file transcript.json is written with editedAt, and the audio index's layer is saved with that transcript.json as its source and the user's content.md, with only its time lines refreshed, as its cache, so no load writes the text again over the edit.

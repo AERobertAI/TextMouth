@@ -276,7 +276,8 @@ So nothing is said of an EPUB that lost pictures and nothing else.
 
 - The iPhone refuses a document older than Word 6 with "“Notes” is a Word document older than Word 6, which TextMouth on iPhone can't read.
   Add it on your Mac, then send the book here."
-- When a file identifies itself as both Word 6 and Word 97 or later, the iPhone says, for example, "“Notes” lists two different versions of Word. Add it on your Mac, then send the book here."
+- When a file identifies itself as both Word 6 and Word 97 or later, the iPhone says, for example, "“Notes” lists two different versions of Word.
+  Add it on your Mac, then send the book here."
 - The Mac tries these documents with Apple's textutil, a program iOS can't run.
 - Rich text, rich text with attachments, Word 6 to Word 2003 documents, OpenDocument text, and Word 2003 XML are read there, as on the Mac.
 - A Word 6 or Word 95 document is told from a Word 97-2003 one by its own bytes.
