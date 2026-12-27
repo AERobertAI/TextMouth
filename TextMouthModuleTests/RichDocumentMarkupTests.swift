@@ -657,7 +657,7 @@ final class RichDocumentMarkupTests: XCTestCase {
         for (before, after) in [("Tie", "twice"), ("Tie ", "twice"), ("Tie", " twice"), ("Tie<text:s/>", "twice"), ("Tie", "<text:span>twice</text:span>")] {
             XCTAssertTrue(try read(before, after).contains("Tie twice\n\n![A reef knot](<>)"), before + "|" + after)
         }
-        XCTAssertTrue(try read("Tie", ", then").contains("Tie, then\n"))
+        XCTAssertTrue(try read("Tie", ", then").contains("Tie\\, then\n"))
         XCTAssertTrue(try read("Tie", "<text:line-break/>twice").contains("Tie  \ntwice\n"))
         XCTAssertTrue(try read("Bow", "line", anchor: "char").contains("Bowline\n"))
     }
