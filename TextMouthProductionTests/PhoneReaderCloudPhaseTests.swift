@@ -10,6 +10,27 @@ import XCTest
 final class PhoneReaderCloudPhaseTests: XCTestCase {
     private let started = Date(timeIntervalSince1970: 0)
 
+    /// One stopped reader with its own application notifications and
+    /// download state. Nothing asks the system to speak or fetch a file.
+    @MainActor
+    private struct ReaderFixture {
+        let book: Book
+        let center = NotificationCenter()
+        let storage = FakeBookCloudStorage()
+        let states = BookCloudStates()
+
+        /// Set the note and text directly in each test, without opening a book.
+        fileprivate func makeReader() -> ReaderViewModel {
+            let reader = ReaderViewModel(
+                book: book, libraryViewModel: LibraryViewModel(initializeServices: false),
+                settingsViewModel: SettingsViewModel(initializeServices: false), notificationCenter: center,
+                cloud: ReaderCloudServices(storage: storage, states: states)
+            )
+            reader.silenceSpeechForTesting()
+            return reader
+        }
+    }
+
     /// An edit of a partial scan rules out an automatic re-read as soon as
     /// the library takes it, even before the next launch settles its stamp.
     @MainActor
@@ -19,10 +40,7 @@ final class PhoneReaderCloudPhaseTests: XCTestCase {
         book.pageReaderVersion = PageReaderVersions.stamp(
             for: .pdf, pageRunFailed: true, previous: nil, stop: TextRecognitionStop(freeBytes: nil), leavesPagesUnread: true
         )
-        let reader = ReaderViewModel(
-            book: book, libraryViewModel: LibraryViewModel(initializeServices: false),
-            settingsViewModel: SettingsViewModel(initializeServices: false)
-        )
+        let reader = ReaderFixture(book: book).makeReader()
         defer { reader.close() }
         reader.missingFiles = MissingBookFiles.pageNote(for: book)
         XCTAssertEqual(reader.missingFiles, .pageTexts)
@@ -46,10 +64,7 @@ final class PhoneReaderCloudPhaseTests: XCTestCase {
         book.pageReaderVersion = PageReaderVersions.stamp(
             for: .pdf, pageRunFailed: true, previous: nil, stop: stop, leavesPagesUnread: true
         )
-        let reader = ReaderViewModel(
-            book: book, libraryViewModel: LibraryViewModel(initializeServices: false),
-            settingsViewModel: SettingsViewModel(initializeServices: false)
-        )
+        let reader = ReaderFixture(book: book).makeReader()
         defer { reader.close() }
         reader.missingFiles = .pageTexts
         XCTAssertTrue(PageReaderVersions.isDueForPages(book))
@@ -95,15 +110,10 @@ final class PhoneReaderCloudPhaseTests: XCTestCase {
     private func checkReturn(of note: MissingBookFiles) async throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".txt")
         let book = Book(title: "Timetable", format: .txt, filePath: file.path, md5Hash: "ferry")
-        let center = NotificationCenter()
-        let storage = FakeBookCloudStorage()
-        let states = BookCloudStates()
+        let fixture = ReaderFixture(book: book)
+        let states = fixture.states
         if note == .undownloadedFile { states.record(.downloadFailed("Offline"), for: book.id) }
-        let reader = ReaderViewModel(
-            book: book, libraryViewModel: LibraryViewModel(initializeServices: false),
-            settingsViewModel: SettingsViewModel(initializeServices: false), notificationCenter: center,
-            cloud: ReaderCloudServices(storage: storage, states: states)
-        )
+        let reader = fixture.makeReader()
         defer { reader.close() }
         reader.currentCharacterOffset = 4
         reader.missingFiles = note
@@ -122,11 +132,11 @@ final class PhoneReaderCloudPhaseTests: XCTestCase {
         let changed = expectation(description: "The file was found")
         let watch = reader.$missingFiles.dropFirst().prefix(1).sink { _ in changed.fulfill() }
         defer { watch.cancel() }
-        center.post(name: PlatformApplication.didBecomeActiveNotification, object: nil)
+        fixture.center.post(name: PlatformApplication.didBecomeActiveNotification, object: nil)
         await fulfillment(of: [changed], timeout: 5)
         XCTAssertNil(reader.savedTextNote)
         XCTAssertEqual(reader.currentCharacterOffset, 4)
-        XCTAssertTrue(storage.downloadsStarted.isEmpty)
+        XCTAssertTrue(fixture.storage.downloadsStarted.isEmpty)
     }
 
     private func content(_ phase: ReaderCloudPhase, provider: CloudProvider? = .iCloudDrive) -> PhoneReaderCloudPhaseContent {
