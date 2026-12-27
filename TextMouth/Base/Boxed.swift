@@ -67,9 +67,9 @@ public struct Boxed<Value: Sendable>: Sendable {
 }
 
 extension Boxed: Equatable where Value: Equatable {
-    /// Whether the values are equal, which two that share a box are.
+    /// Compare the values even in a shared box. A floating-point NaN is unequal to itself.
     @inlinable public static func == (lhs: Boxed, rhs: Boxed) -> Bool {
-        lhs.box === rhs.box || lhs.wrappedValue == rhs.wrappedValue
+        lhs.wrappedValue == rhs.wrappedValue
     }
 }
 

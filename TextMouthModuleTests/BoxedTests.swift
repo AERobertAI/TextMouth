@@ -90,6 +90,13 @@ final class BoxedTests: XCTestCase {
         XCTAssertNotEqual(first, second)
     }
 
+    /// A shared box must still ask the value. A floating-point NaN is unequal even to a copy of itself.
+    func testSharingABoxDoesNotMakeNaNEqual() {
+        let first = Boxed(wrappedValue: Double.nan)
+        let copy = first
+        XCTAssertNotEqual(first, copy)
+    }
+
     // MARK: - Stored JSON
 
     /// The JSON of a type with boxed properties is the plain type's, byte for byte, by a coder with a date strategy
