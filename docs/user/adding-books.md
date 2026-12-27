@@ -198,7 +198,8 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 - It must have the book's name, with its extension changed (Harbour.apnx beside Harbour.azw3).
 - On the Mac, the book chosen alone finds its .apnx file beside it.
 - On the iPhone, pick both files in Files: a book picked alone can't reach its .apnx file, since Files lets TextMouth open only the files you pick.
-  The case of the letters in the .apnx file's name doesn't matter (harbour.APNX with Harbour.azw3 works): TextMouth keeps it under the book's name.
+  In the same folder, harbour.APNX goes with Harbour.azw3 even when the case differs.
+  A book with the same name in a different folder stays separate.
 - An .apnx file chosen without its book is refused: "Unsupported file format: .apnx".
 - When an .apnx file can't be read, the book is imported without its page numbers, and an alert says so and names the file.
 

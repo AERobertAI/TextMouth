@@ -71,7 +71,7 @@ The format: BookFormat.mobi (raw value "mobi", displayName "Kindle Book (MOBI)",
 A build from 0.2.1 on keeps a library that holds one and leaves that book out (UnreadableLibraryRow, V03); an older build cannot decode the index.
 Info.plist makes it a document type at Alternate rank and imports the type com.textmouth.mobi (public.data, with the MIME types application/x-mobipocket-ebook and application/vnd.amazon.ebook), which FileImportService.supportedTypes offers in Open Book.
 TextutilInputFormat has no case for it, so it never reaches textutil.
-`PageReaderVersions.current(for: .mobi)` is "1.1.4"; [the page reader's version](page-markers.md#the-page-readers-version) says which books each change reads again.
+`PageReaderVersions.current(for: .mobi)` is "1.1.5" and [the page reader's version](page-markers.md#the-page-readers-version) says which books each change reads again.
 The KF8 reader came with 0.4.2 at "1.0.0" and the chapter and soft hyphen rules with 0.4.3 at "1.1.0".
 A change is for .azw3, .azw and .prc books too.
 Before 0.4.2 it had no page reader.
@@ -212,7 +212,7 @@ KindlePageFile reads the .apnx file the Kindle keeps beside a book (DR13), from 
 - A page file chosen with its book is dropped from the list of items to import (`CompanionFiles.droppingCompanionsChosenWithTheirFiles`, shared with the transcript pairing), its path compared case-folded (`CompanionFiles.caseFolded`); one chosen alone is refused as an unsupported format.
 - The Mac looks beside a book chosen alone, which may make macOS ask once for Downloads, Documents, or Desktop; an import TextMouth makes itself reads from its own folders.
 - The iPhone's copier puts the first page file picked with a book in the book's scratch folder (`PhoneImportCopyPlan.copyPlaces`); a book picked alone can't reach its page file, since the picker grants only the files picked.
-  - It pairs the two by their names case-folded (`KindlePageFile.pairing`), as a disk that ignores case compares them: lowercasing parts ΟΔΟΣ from Οδος and STRASSE from straße, which a Mac's disk takes for one name.
+  - It pairs the two within one source folder by their case-folded names (`KindlePageFile.chosenPageFiles`), so ΟΔΟΣ and Οδος match, as do STRASSE and straße.
   - It copies that page file as the book's name with .apnx (FU53), since the book's import looks only for that spelling or .APNX and the iPhone's disk tells case apart.
   - A further page file for the book has a folder of its own and keeps its name, as one picked alone does, so it meets no other copy and is refused as on the Mac.
 - PageReaderVersions is not raised: no package held a page file before DR13, so a re-read of an existing book changes nothing.

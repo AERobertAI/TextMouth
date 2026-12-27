@@ -173,18 +173,27 @@ package struct KindlePageFile: Equatable, Sendable {
             companionOf: { BookFormat.detect(from: $0) == .mobi ? companion(of: $0) : nil })
     }
 
-    /// How the item named `name` pairs a page file with its Kindle book: its name without the
-    /// extension, case-folded as a disk that ignores case compares names
-    /// (`CompanionFiles.caseFolded(_:)`), and whether it is the page file (by its extension) or
-    /// the book (named as a MOBI book is, `BookFormat.mobi`); nil for any other item. A page file
-    /// and a book with one `stem` belong together, as they would on a Mac's disk.
-    package static func pairing(ofItemNamed name: String) -> (stem: String, isPageFile: Bool)? {
-        // A name, not a path: `isDirectory` spares a look at the disk for a folder of that name.
-        let url = URL(fileURLWithPath: name, isDirectory: false)
-        let ending = url.pathExtension.lowercased()
-        let isPageFile = ending == fileExtension
-        guard isPageFile || BookFormat.mobi.fileExtensions.contains(ending) else { return nil }
-        return (CompanionFiles.caseFolded(url.deletingPathExtension().lastPathComponent), isPageFile)
+    /// The first chosen page file for the first book of each name, by
+    /// index in the selection. No file need have downloaded when the
+    /// iPhone decides which scratch copies will share a folder.
+    package static func chosenPageFiles(forItemsNamed names: [String], source: (Int) -> URL?) -> [Int: Int] {
+        guard names.contains(where: { ($0 as NSString).pathExtension.lowercased() == fileExtension }) else { return [:] }
+        var books: [CompanionFiles.SelectionKey: Int] = [:]
+        var files: [CompanionFiles.SelectionKey: Int] = [:]
+        for (index, name) in names.enumerated() {
+            let item = URL(fileURLWithPath: name, isDirectory: false)
+            let ending = item.pathExtension.lowercased()
+            guard ending == fileExtension || BookFormat.mobi.fileExtensions.contains(ending) else { continue }
+            let key = CompanionFiles.SelectionKey(item, in: source(index)?.deletingLastPathComponent())
+            if ending == fileExtension {
+                if files[key] == nil { files[key] = index }
+            } else if books[key] == nil {
+                books[key] = index
+            }
+        }
+        var matches: [Int: Int] = [:]
+        for (key, index) in files { matches[index] = books[key] }
+        return matches
     }
 
     // MARK: Pages in the Reading Text

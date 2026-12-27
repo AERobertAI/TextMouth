@@ -30,44 +30,29 @@ enum PhoneImportCopyPlan {
     /// import makes from it.
     static let roomFactor: Int64 = 2
 
-    /// A companion and its book must reach the shared importer as neighbors.
-    /// Kindle and audio files with the same name have independent companions.
-    private struct Pair: Hashable {
-        let stem: String
-        let audio: Bool
-        var parent: String? = nil
-    }
-
     /// Share the first matching book's folder with one companion of each
     /// extension. Additional copies keep their own folders and cannot overwrite
     /// each other. WebVTT preference is decided by TranscriptPairing as on Mac.
     static func folderSharing(forItemsNamed names: [String], source: (Int) -> URL? = { _ in nil }) -> [Int] {
+        typealias Pair = CompanionFiles.SelectionKey
         var books: [Pair: Int] = [:]
         var companions: [Pair: [String: Int]] = [:]
         var firstTrack: [String: Int] = [:]
         var wavPacks: [Pair: Int] = [:]
         let correction = OwnAudioFormat.wavPack.companionExtension
         for (index, name) in names.enumerated() {
-            let pair: Pair
-            let companion: String?
-            if let kindle = KindlePageFile.pairing(ofItemNamed: name) {
-                pair = Pair(stem: kindle.stem, audio: false)
-                companion = kindle.isPageFile ? KindlePageFile.fileExtension : nil
-            } else {
-                let url = URL(fileURLWithPath: name, isDirectory: false)
-                let ext = url.pathExtension.lowercased()
-                let caption = TimedTextFormat.cueFileFormat(forExtension: ext)
-                guard caption != nil || ext == correction || BookFormat.audio.fileExtensions.contains(ext) else { continue }
-                // Preserve the source parent before each copy gets its own
-                // UUID. Otherwise different folders' 01 files can pair.
-                let parent = source(index)?.deletingLastPathComponent().standardizedFileURL.path
-                pair = Pair(stem: CompanionFiles.caseFolded(url.deletingPathExtension().lastPathComponent), audio: true, parent: parent)
-                companion = caption != nil || ext == correction ? ext : nil
-                if OwnAudioFormat.wavPack.fileExtensions.contains(ext), wavPacks[pair] == nil {
-                    wavPacks[pair] = index
-                }
-                if companion == nil, let parent, firstTrack[parent] == nil { firstTrack[parent] = index }
+            let url = URL(fileURLWithPath: name, isDirectory: false)
+            let ext = url.pathExtension.lowercased()
+            let caption = TimedTextFormat.cueFileFormat(forExtension: ext)
+            guard caption != nil || ext == correction || BookFormat.audio.fileExtensions.contains(ext) else { continue }
+            // Preserve the source parent before each copy gets its own
+            // UUID. Otherwise different folders' 01 files can pair.
+            let pair = Pair(url, in: source(index)?.deletingLastPathComponent())
+            let companion = caption != nil || ext == correction ? ext : nil
+            if OwnAudioFormat.wavPack.fileExtensions.contains(ext), wavPacks[pair] == nil {
+                wavPacks[pair] = index
             }
+            if companion == nil, let parent = pair.parent, firstTrack[parent] == nil { firstTrack[parent] = index }
             if let companion {
                 if companions[pair]?[companion] == nil { companions[pair, default: [:]][companion] = index }
             } else if books[pair] == nil {
@@ -75,6 +60,7 @@ enum PhoneImportCopyPlan {
             }
         }
         var folders = Array(names.indices)
+        for (index, book) in KindlePageFile.chosenPageFiles(forItemsNamed: names, source: source) { folders[index] = book }
         for (index, volume) in volumePlaces(forItemsNamed: names, source: source) { folders[index] = volume.first }
         for (pair, files) in companions {
             // Keep an unmatched caption beside selected audio too, under

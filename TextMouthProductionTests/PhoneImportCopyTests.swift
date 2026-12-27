@@ -39,6 +39,18 @@ final class PhoneImportCopyTests: XCTestCase {
         )
     }
 
+    /// Two editions can have the same name in different folders. A page
+    /// file in a third folder belongs to neither book, nor to nearby audio.
+    func testKindlePageFilesStayWithTheirOwnEditions() {
+        let files = ["Old/Quay.azw3", "New/quay.APNX", "Third/Quay.apnx", "New/Quay.mobi", "Old/Quay.apnx", "Third/Track.mp3"]
+            .map { URL(fileURLWithPath: "/Users/reader/" + $0, isDirectory: false) }
+        let places = PhoneImportCopyPlan.copyPlaces(forItemsNamed: files.map(\.lastPathComponent)) {
+            files.indices.contains($0) ? files[$0] : nil
+        }
+        XCTAssertEqual(places.map(\.folder), [0, 3, 2, 3, 0, 5])
+        XCTAssertEqual(places.map(\.name), ["Quay.azw3", "Quay.apnx", "Quay.apnx", "Quay.mobi", "Quay.apnx", "Track.mp3"])
+    }
+
     /// A page file picked with its book is copied as the book's name with `.apnx`, whatever the
     /// case of its own name and extension, so the book's import finds it (FU53).
     func testAPageFileIsCopiedUnderItsBooksName() {
