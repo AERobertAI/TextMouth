@@ -107,17 +107,13 @@ Not checked: a route change such as an AirPods switch (read as restarting the un
   `ToneWriting` writes the WAVE tones and `AudioPitchTapReading.swift` reads them into memory with the asset reader (FU49).
   The iPhone may unprepare the tap only after a read has returned, so both tests that read the counts the unprepare publishes, the rendering's and the seek's, wait for it.
   They pass on GitHub, on the Mac and the iPhone.
-- For FU50 the same reader checks a three-second recording in MP3 and M4B at 44.1 kHz, first without a mix and then at pitch 1.5.
-  The tones change from 440 to 660 to 880 Hz without a pause.
-  The test checks the pitch at both ends and in the middle, and counts the quiet frames at the two ends together.
-  This measures the silence in the audio alone, independent of how long a player takes to change files.
+- For FU50 the same reader checks three seconds of 440, 660 and 880 Hz tones in MP3 and M4B at 44.1 kHz.
+  It measures each tone and counts the quiet frames at both ends together, first without a mix and then at pitch 1.5.
 - On GitHub's Mac, `AudioPitchPlaybackTests` queues two copies of each recording at pitch 1, at 1.5, and at 1.5 with the second mix due to join 0.4 seconds late.
   The player is muted at volume zero before it starts.
-  At a pitch, the Debug tap counts quiet frames in the input and output, then returns silence.
-  The log lines beginning `FU50` give the wait between the two files' clocks, the time the mix joined, and the first fetch and quiet intervals of each tap.
-  The clock wait is the elapsed time less the recording that ran between readings, one in each file.
-  In the steady middle tone of the second file the test doubles the speed.
-  It reports the time taken over half the distance on the file's clock, along with any reset or break in the tone.
+  The Debug tap counts quiet frames in the input and output, then returns silence.
+  The `FU50` log gives the time the mix joined, the first fetch, resets and quiet intervals of each tap.
+  It subtracts the playing time from the elapsed time across the change of file and again when the test doubles the speed during the second file's middle tone.
 - Eight `AudioPitchPlaybackTests` play silent files through the player and count what the tap's own callback did: a play through, a play held until the tap joins, the next file, a seek, a pause and a resume, speed 2, a pitch set while playing, and a player let go of as stuck.
   Two pin the player's clock, which a tap before the player's effects held: it moves after a play, and runs on once a tap set while playing has joined.
   They run on GitHub too; none can catch a wrong pitch (FU47).
