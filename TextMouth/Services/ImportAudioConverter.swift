@@ -809,7 +809,7 @@ enum ImportAudioConverter {
         return [
             "-f", "caff", "-d", "LEI\(downmixBitDepth(for: target))@\(Int(target.sampleRate))", // l10n: no (afconvert's arguments)
             "-c", String(maximumChannels), "--mix",
-        ] + (assumed.map { ["-l", $0.coreAudioName, "-l", "Stereo"] } ?? []) + [input.path, output.path]
+        ] + (assumed.map { ["-l", $0.coreAudioName, "-l", "Stereo"] } ?? []) + [input.path, output.path] // l10n: no (afconvert's arguments)
     }
 
     // MARK: - The Converting Process
