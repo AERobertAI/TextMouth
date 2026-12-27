@@ -14,6 +14,13 @@ extension LibraryViewModel {
 
     // MARK: - Folder Operations
 
+    /// A sheet can outlive the parent it offered. A directory left on disk
+    /// cannot stand in for a folder the library no longer lists.
+    private func refusalForMissingParent(_ path: String) -> OperationOutcome? {
+        guard !path.isEmpty, library.existingFolder(equivalentTo: path) == nil else { return nil }
+        return .failure(MoveToLibraryError.folderMissing.localizedDescription)
+    }
+
     /// Create a folder. A refused name (reserved, or equivalent to a folder
     /// already at that location on this volume) is explained with a message
     /// that names the conflict.
@@ -26,6 +33,7 @@ extension LibraryViewModel {
     /// directory that cannot be created fails with the file system's reason;
     /// either way the library is unchanged.
     func createFolderReturningOutcome(name: String, parentPath: String) -> OperationOutcome {
+        if let refusal = refusalForMissingParent(parentPath) { return refusal }
         do {
             try createFolderReturningFolder(name: name, parentPath: parentPath)
             return .success(nil)
@@ -381,6 +389,7 @@ extension LibraryViewModel {
     /// all move is rolled back. The packages move off the main actor
     /// (`performLibraryTransition`, PERF14).
     func moveFolderReturningOutcome(_ folder: BookFolder, toParent newParentPath: String) async -> OperationOutcome {
+        if let refusal = refusalForMissingParent(newParentPath) { return refusal }
         var proposed = library
         do {
             try proposed.moveFolderThrowing(id: folder.id, toParentPath: newParentPath)

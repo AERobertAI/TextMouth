@@ -276,7 +276,7 @@ A new book joins by `Library.addBook`, which refuses an `md5Hash` this device ha
 A book's voice that this device lacks isn't applied (`availableVoiceIDs`).
 A place's voice, speed, and pitch for one kind of playback travel as one value, so the later change wins whole, a voice missing here included.
 An updated device learns the ones it ignored before from the others' next snapshot (100 change files or a day).
-Nothing syncs while `maySyncNow` is false: storage work held, the library unavailable or recovering, or its data directory moving.
+While `maySyncNow` is false, sync waits without polling for a storage hold or move to end, or for `libraryWasReadAgain()` when the library returns or recovery ends.
 
 ### Places of a book that became a recording
 <!-- id: library-sync-places-of-other-kind; keys: B250, FU83, booksOfOtherKind, isOfOtherFiles, placesInWords, syncPlacesInRecording, booksAwaitingUpload, text to audio; src: TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/Services/NarratedPlaces.swift -->

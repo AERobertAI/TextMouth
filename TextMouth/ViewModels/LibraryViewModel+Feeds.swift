@@ -65,16 +65,11 @@ extension LibraryViewModel: FeedLibraryHost {
         Dictionary(library.folders.lazy.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
-    /// Each feed's folder path, by feed ID, for the folder conditions of a
-    /// Library view that lists episodes or articles, which are in their
-    /// feeds' folders: every feed whose folder is in the library, the first
-    /// kept should two share an ID.
+    /// Folder conditions and searches put each episode or article in its feed's
+    /// current folder. The records are already keyed by feed ID, with no title sort.
     func feedFolderPathsByFeedID() -> [UUID: String] {
         let folders = libraryFoldersByID()
-        let pairs = feeds.feeds.compactMap { feed in
-            folders[feed.folderID].map { (feed.id, $0.fullPath) }
-        }
-        return Dictionary(pairs, uniquingKeysWith: { first, _ in first })
+        return feeds.store.records.compactMapValues { folders[$0.feed.folderID]?.fullPath }
     }
 
     /// The book `bookID`, when the library lists it: found through the

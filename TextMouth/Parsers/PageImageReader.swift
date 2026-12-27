@@ -219,6 +219,13 @@ package enum PageImageReader {
         var diagnostics = PDFExtractionDiagnostics(
             pages: diagnoses, ocrUnavailableReason: unavailableReason, medium: .pictures, recognitionStop: stops.stop
         )
+        if earlierMarkdown != nil {
+            try diagnostics.checkLastPageStop { number in
+                let outcome = try autoreleasepool { try read(pageAt: number - 1, of: book, with: recognizer, scripts: &scripts) }
+                guard case .read(let words) = outcome else { return false }
+                return !words.isEmpty
+            }
+        }
         guard pages.contains(where: \.hasText) else {
             throw refusal(of: book, diagnostics: diagnostics, firstUnreadable: firstUnreadable,
                           firstRecognitionFailure: firstRecognitionFailure)

@@ -99,6 +99,8 @@ enum DuplicateReplacement {
         /// A file the replacement carries over, or the package that lists
         /// them, is only in the cloud.
         case filesInCloud(title: String)
+        /// A single book cannot keep two different original recordings.
+        case differentTakes(title: String)
         /// Another operation holds the library's storage work, as a folder
         /// edit moving its books' packages does: the replacement would move
         /// and remove packages under it (ST04 review, finding 5).
@@ -122,6 +124,8 @@ enum DuplicateReplacement {
             switch self {
             case .readingAgain(let sentence), .copyNotReadAgain(let sentence):
                 return sentence
+            case .differentTakes(let title):
+                return DuplicateCopyWording.differentTakes(bookTitle: title)
             case .inUse(let use, let title):
                 return use.refusal(
                     of: RemovalText.quoted(title),
@@ -977,7 +981,7 @@ enum DuplicateReplacement {
                 if covered { continue }
                 // A recording has exactly one original-take slot. Refuse
                 // conflicting takes so the listener can keep both books.
-                guard !isTake else { throw CocoaError(.fileWriteFileExists) }
+                guard !isTake else { throw Refusal.differentTakes(title: book.title) }
                 copies.append((path, path + "/" + UUID().uuidString))
             }
             return copies
