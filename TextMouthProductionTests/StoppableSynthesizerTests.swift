@@ -1,4 +1,5 @@
 import AVFoundation
+import SwiftUI
 import XCTest
 @testable import TextMouth
 
@@ -93,6 +94,8 @@ final class StoppableSynthesizerTests: XCTestCase {
         XCTAssertEqual(stopped.stops, 2, "the stopped utterance's start was not stopped")
         XCTAssertEqual(fresh.stops, 0, "the live utterance was stopped")
         XCTAssertEqual(ears.heard, ["start second"])
+        report(.cancel, of: first, on: stopped)
+        report(.finish, of: second, on: fresh)
     }
 
     /// A stop with nothing speaking sends none, and the next utterance goes to
@@ -116,6 +119,56 @@ final class StoppableSynthesizerTests: XCTestCase {
         XCTAssertEqual(system.stops, 0, "a stop was sent with nothing to stop")
         XCTAssertEqual(systems.made.count, 1, "a fresh synthesizer was made with nothing stopped")
         XCTAssertEqual(system.handed, [first, second])
+        report(.finish, of: second, on: system)
+    }
+
+    /// Both voice pickers reuse their preview between presses. An
+    /// unsolicited cancel must retire just that system synthesizer.
+    func testASecondPreviewAfterASystemCancelUsesAFreshSynthesizer() throws {
+        let systems = SilentSystemSynthesizers()
+        let preview = StoppableSynthesizer(makingSystemSynthesizersWith: systems.make)
+        let ears = OwnerEars()
+        preview.delegate = ears
+        let first = Self.utterance("first")
+        let next = Self.utterance("next")
+        preview.speak(first)
+        let cancelled = try XCTUnwrap(systems.made.first)
+        report(.cancel, of: first, on: cancelled)
+        XCTAssertNil(preview._currentSystemSynthesizerForTesting)
+        XCTAssertNil(cancelled.delegate)
+        preview.speak(next)
+        let fresh = try XCTUnwrap(systems.made.last)
+        XCTAssertFalse(fresh === cancelled, "The system cancelled this voice. It may never speak again.")
+        report(.finish, of: next, on: fresh)
+        XCTAssertEqual(ears.heard, ["cancel first", "finish next"])
+    }
+
+    /// Hold both the view and its sample speaker across a window close,
+    /// as SwiftUI can. Neither deinitialization can stand in for a stop.
+    func testClosingSettingsStopsAPreviewEvenIfTheWindowIsKept() throws {
+        let systems = SilentSystemSynthesizers()
+        let preview = StoppableSynthesizer(makingSystemSynthesizersWith: systems.make)
+        let settings = SettingsViewModel(
+            notificationCenter: NotificationCenter(), initializeServices: false,
+            userDefaults: makeSandboxedPreferences("SilentSettingsPreview"),
+            voiceCatalog: VoiceCatalog(notificationCenter: NotificationCenter(), listVoices: { [] })
+        )
+        let size = SettingsView.windowSize
+        let view = VoiceSettingsView(previewSynthesizer: preview)
+            .environmentObject(settings)
+            .formStyle(.grouped)
+            .frame(width: size.width, height: size.height)
+        let (window, host) = hostOffscreen(view, size: size)
+        let words = Self.utterance("sample")
+        preview.speak(words)
+        let system = try XCTUnwrap(systems.made.first)
+        system.takesStops = true
+        XCTAssertEqual(system.stops, 0)
+        window.close()
+        withExtendedLifetime((window, host, preview)) {
+            XCTAssertEqual(system.stops, 1, "The preview was left speaking in a closed Settings window")
+            report(.cancel, of: words, on: system)
+        }
     }
 
     /// A stop the synthesizer takes, of an utterance that has started, says

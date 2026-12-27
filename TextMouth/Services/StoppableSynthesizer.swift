@@ -51,6 +51,10 @@ final class SynthesizerKeeper: NSObject, AVSpeechSynthesizerDelegate, @unchecked
     /// owner let go of: the owner, while it lives.
     weak var owner: (any AVSpeechSynthesizerDelegate)?
 
+    /// A preview can have no owner listening for reports. Let its speaker
+    /// retire a system-cancelled synthesizer even then, before the next press.
+    var onSystemCancel: ((AVSpeechSynthesizer) -> Void)?
+
     /// An utterance handed to one of the keeper's synthesizers, whose end
     /// that synthesizer has not reported.
     private struct Handed {
@@ -339,6 +343,7 @@ final class SynthesizerKeeper: NSObject, AVSpeechSynthesizerDelegate, @unchecked
                 handed.removeAll { $0.synthesizer === synthesizer && $0.isStopped }
             } else {
                 handed.removeAll { $0.synthesizer === synthesizer }
+                if !wasLetGo { onSystemCancel?(synthesizer) }
             }
         }
         if wasLetGo || current !== synthesizer { detachIfIdle(synthesizer) }
@@ -406,6 +411,11 @@ final class StoppableSynthesizer: LibraryInfoSynthesizing {
     /// app's own by default. None is made before the first utterance.
     init(makingSystemSynthesizersWith make: @escaping () -> AVSpeechSynthesizer = { AVSpeechSynthesizer() }) {
         makeSystemSynthesizer = make
+        keeper.onSystemCancel = { [weak self] cancelled in
+            guard self?.current === cancelled else { return }
+            cancelled.delegate = nil
+            self?.current = nil
+        }
     }
 
     /// Told what the system synthesizer reports, as its delegate would be;
@@ -446,7 +456,8 @@ final class StoppableSynthesizer: LibraryInfoSynthesizing {
     }
 
     /// The system synthesizer the next utterance goes to, nil before the
-    /// first and after a stop; tests on GitHub's runners watch it speak.
+    /// first, after a stop or after a system cancellation. Tests on
+    /// GitHub's runners watch it speak.
     var _currentSystemSynthesizerForTesting: AVSpeechSynthesizer? { current }
 
     /// The keeper, which tests follow past this synthesizer's end.

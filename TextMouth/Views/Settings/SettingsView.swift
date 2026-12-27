@@ -160,9 +160,8 @@ struct VoiceSettingsView: View {
     @EnvironmentObject var settingsViewModel: SettingsViewModel
     /// Speaks Preview Voice's sample: a `StoppableSynthesizer` (FU38), so a
     /// second press while the first has yet to start speaks the second at
-    /// once, never after the first, and a preview still speaking when the
-    /// view is freed stops.
-    @State private var previewSynthesizer = StoppableSynthesizer()
+    /// once, never after the first. A test supplies a silent one.
+    @State var previewSynthesizer = StoppableSynthesizer()
 
     var body: some View {
         Form {
@@ -258,10 +257,19 @@ struct VoiceSettingsView: View {
         // The pickers offer the shared voice list (TODO PERF07), which the
         // first Library window has asked for; ask too, should this come first.
         .onAppear { settingsViewModel.voiceCatalog.loadIfNeeded() }
+        // SwiftUI can keep the window and its tab alive after closing it.
+        .background(WindowAccessor(onWindowFound: { _ in }, onWindowWillClose: stopPreview))
+        .onDisappear(perform: stopPreview)
     }
 
-    private func previewVoice() {
+    /// Stop the sample when leaving Voice or starting another preview.
+    private func stopPreview() {
         previewSynthesizer.stopSpeaking(at: .immediate)
+    }
+
+    /// Speak the sample with this tab's current voice, speed and pitch.
+    private func previewVoice() {
+        stopPreview()
         let utterance = AVSpeechUtterance(string: "Hello! This is TextMouth, ready to read for you.")
         utterance.voice = settingsViewModel.selectedVoice
         utterance.rate = SpeechService.rateForWPM(settingsViewModel.wordsPerMinute)

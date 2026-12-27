@@ -44,4 +44,5 @@ When an owner goes away, the keeper retains itself and the synthesizer while it 
 Even when a worker frees `SpeechService`, the keeper stops speech and the timers and rendered audio stop on the main thread.
 A finish racing an accepted stop can leave later utterances on the keeper's list with no more reports to clear them (FU70).
 The keeper clears its delegate on an idle synthesizer when the owner goes away or replaces it, and on a busy one when it has no more reports to give.
-On the Mac, a voice preview can reuse a synthesizer the system cancelled, and closing Settings sends no explicit stop.
+After a system cancellation, the next preview uses a fresh synthesizer even when the voice picker has no delegate of its own.
+The Mac stops the sample when the Voice tab disappears or its Settings window closes, even if SwiftUI keeps the window.
