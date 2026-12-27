@@ -262,7 +262,7 @@ final class PhoneShortcutKeysTests: XCTestCase {
     func testTheReadersBookActionsKnowTheActionsThatRunThem() {
         XCTAssertEqual(
             PhoneReaderControl.bookActionItems.map { PhoneShortcuts.shortcut(for: $0) },
-            [.searchInBook, .showSleepTimer, nil, .showBookInfo, nil]
+            [.searchInBook, .showSleepTimer, .showBookInfo, nil]
         )
         let keyed = PhoneBookActionCommand.allCases.filter { PhoneShortcuts.shortcut(for: $0) != nil }
         XCTAssertEqual(keyed, [.goToSpokenPassage, .moveToLibrary, .reloadFromWeb])
