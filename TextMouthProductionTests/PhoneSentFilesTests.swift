@@ -278,15 +278,17 @@ final class PhoneSentFilesTests: XCTestCase {
     /// didn't name: alone each could only fail again. Nothing else comes along.
     func testAFileTriedAgainBringsWhatItsImportNeeds() throws {
         let files = try receive("Radio.m3u", "01.mp3", "02.mp3", "Dune.epub", "Shelf.part1.rar", "Shelf.part2.rar")
-        try Data("01.mp3\n02.mp3\n".utf8).write(to: files[0])
+        guard files.count == 6 else { return XCTFail("Expected six files in the Inbox") }
+        let playlist = files[0], book = files[3], firstVolume = files[4]
+        try Data("01.mp3\n02.mp3\n".utf8).write(to: playlist)
         for (tried, sent) in [
-            (files[0], ["01.mp3", "02.mp3", "Radio.m3u"]),
-            (files[3], ["Dune.epub"]),
-            (files[4], ["Shelf.part1.rar", "Shelf.part2.rar"]),
+            (playlist, ["01.mp3", "02.mp3", "Radio.m3u"]),
+            (book, ["Dune.epub"]),
+            (firstVolume, ["Shelf.part1.rar", "Shelf.part2.rar"]),
         ] {
             XCTAssertEqual(names(PhoneSentFiles.withCompanions([tried], in: inbox).files), sent)
         }
-        XCTAssertEqual(PhoneSentFiles.withCompanions([files[3]], in: nil).files, [files[3]])
+        XCTAssertEqual(PhoneSentFiles.withCompanions([book], in: nil).files, [book])
     }
 
     /// The list for Settings has every file and folder of the Inbox, by name, with the bytes it takes: a hidden file too,
