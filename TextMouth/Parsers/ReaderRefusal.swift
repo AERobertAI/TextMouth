@@ -67,7 +67,8 @@ package enum ReaderRefusal {
         case DAISYParserError.invalidArchive, DAISYParserError.notDAISYBook, DAISYParserError.parseError,
              DAISYParserError.malformedXML, DAISYParserError.unsafeXML:
             return true
-        case DOCXParserError.invalidArchive, DOCXParserError.missingEntry, DOCXParserError.malformedXML, DOCXParserError.unsafeXML:
+        case DOCXParserError.invalidArchive, DOCXParserError.missingEntry, DOCXParserError.malformedXML,
+             DOCXParserError.wrongChecksum, DOCXParserError.unsafeXML:
             return true
         case EBrailleRefusal.notAZIPArchive, EBrailleRefusal.missingPackageDocument, EBrailleRefusal.noBraille:
             return true

@@ -10,7 +10,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - TextMouth reads DAISY books, versions 2.02 and 3, from the book's folder or a ZIP holding the book.
   On the Mac you can also open the navigation file (ncc.html or ncc.htm) or the package file (.opf) in the book's folder.
   On the iPhone, opening just the navigation file asks you to choose the folder with Import Folder… instead.
-- If TextMouth can't unpack a text, SMIL or audio file of the book, or an audio file doesn't match the ZIP's checksum, it refuses the book.
+- If TextMouth can't unpack a text, SMIL or audio file of the book, or the text or audio doesn't match the ZIP's checksum, it refuses the book.
   It names the file, as in "The file “text.html” in this book is damaged or incomplete: its compressed data could not be decoded.
   Get a fresh copy of the book, then import it again."
 - A talking book in a ZIP can have [printed pages](reads-pages-and-limits.md#pages-in-daisy-books) even without a text file.
@@ -128,7 +128,8 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - A centered line, or a centered run of lines, is a level-1 heading.
 - A line at cell 5 is a level-2 heading, and a line at cell 7 is level 3.
 - Paragraphs and list items are found from their indents (see Lists and divided words, below).
-- Page numbers are left out of the text, so they are never spoken.
+- Page numbers are left out of the text you hear as the book plays.
+  When moving by page you can [hear print numbers instead](settings-braille.md#use-print-page-numbers-in-braille-books).
   A Roman numeral that ends the top line is a page number too, and is left out.
   One with no letter sign, as in UEB, counts only where the pages around it are numbered so, since "I" may be a word.
   Where each number stands depends on the book's layout.

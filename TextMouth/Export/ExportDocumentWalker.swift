@@ -604,6 +604,7 @@ private struct Walk {
     private mutating func blocks(ofHTML rawHTML: String, atLevel level: Int, nesting: Int, listDepth: Int) throws -> [ExportBlock] {
         if !isReadingRestOfMarkerLine, let (markers, rest) = MarkdownMarker.leading(of: rawHTML) {
             var made = markers.compactMap { place(of: $0) }.compactMap(Self.block(ofPlace:))
+            guard !rest.isEmpty else { return made }
             isReadingRestOfMarkerLine = true
             defer { isReadingRestOfMarkerLine = false }
             made += try MarkdownTree.read(String(rest), within: limits, insideLevel: level) { document in
@@ -636,9 +637,9 @@ private struct Walk {
             targetCount += 1
             let level = min(max(annotation.level, 1), 6)
             run.navigationTarget = ExportNavigationTarget(level: level, text: annotation.text, id: "target_\(targetCount)")
-        case .picture:
-            // A picture's marker marks no place: the picture's words are
-            // exported as the image's alternative text, where they stand.
+        case .printPage, .picture:
+            // A braille page's second name and a picture's description
+            // mark no additional place.
             return nil
         }
         return run

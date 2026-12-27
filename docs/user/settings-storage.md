@@ -81,6 +81,8 @@ An original goes with its book's package, so export it first if you will delete 
 On the Mac, the Storage tab's Removal Behavior group has two checkboxes, both on by default:
 
 - Confirm before removing a book asks first, and offers Remove from Library Only, which keeps the files.
+  If you select books and feed downloads together, the question counts them separately.
+  Remove from Library Only leaves the downloads open and lets their audio conversions finish.
   When it is off, removing a book deletes its files at once, as the next checkbox says.
 - Move to Trash instead of deleting sends a deleted book's files to the Trash.
   When it is off, they are deleted permanently and cannot be recovered.
@@ -130,7 +132,7 @@ Each page opens at its top.
 Before the first scan, the sheet says "Check the criteria above, then Scan for Duplicates."
 
 ### Removing the copies you select
-<!-- id: find-duplicate-books-removing; keys: remove duplicates, every copy selected, library changed, sync, confirm before removing; status: incomplete; issues: FU86; src: TextMouth/ViewModels/DuplicateFinderModel.swift, TextMouth/Views/Settings/DuplicateFinderView.swift, TextMouth/Models/RemovalWording.swift -->
+<!-- id: find-duplicate-books-removing; keys: remove duplicates, every copy selected, library changed, sync, confirm before removing; src: TextMouth/ViewModels/DuplicateFinderModel.swift, TextMouth/Views/Settings/DuplicateFinderView.swift, TextMouth/Models/RemovalWording.swift -->
 
 The books you check, on every page, are moved to the Trash or deleted together, as Removal Behavior says, after asking when it says to.
 The Mac's button for it comes with a scan's results, and is dimmed while no book is checked.
@@ -138,6 +140,10 @@ On the Mac with confirmation off, the selected books go at once, even if you che
 When TextMouth asks, the question begins with any group in which you checked every book, as in "You selected every book in the group “Atlas”, so none of them stays in your library."
 While sync is on, it also says "Sync is on, so what you remove here is also deleted on your other devices."
 If you confirm a warning that you selected every copy in a group, the whole group leaves your library.
+If you leave a copy unchecked, TextMouth checks that you can still read or download a copy after removal.
+If the only files you have or can download would go, nothing is removed and TextMouth names the group.
+If a book is incomplete, this also protects the tracks, braille volumes or edited text you still have.
+If every copy has already lost its files, you can still remove the rows.
 
 Neither app removes anything when the list you chose from is no longer right:
 
@@ -149,6 +155,8 @@ Neither app removes anything when the list you chose from is no longer right:
 
 You hear "The library changed.
 Check your selection and try again.", and a new scan shows what is left.
+On the Mac, TextMouth checks the list even when you have turned off the question.
+If sync changes while TextMouth is asking, you can check which devices will lose the books before you try again.
 On the Mac after a removal, the list shows the page now holding the group that headed the page you were on.
 
 ### Find Duplicate Books on the iPhone

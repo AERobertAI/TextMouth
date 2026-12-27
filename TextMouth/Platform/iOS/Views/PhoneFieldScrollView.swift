@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Scrolls a panel that has a text field, on the iPhone, where SwiftUI's own
 /// `ScrollView` can freeze the app for good (B145).
@@ -18,6 +19,8 @@ struct PhoneFieldScrollView<Content: View>: View {
     /// The panel, one view and so one row: all of it exists even where it is
     /// scrolled off the screen, its buttons' keyboard shortcuts too.
     @ViewBuilder let content: Content
+    /// A view in this row identifies the panel's own list, even over another sheet.
+    @State private var row = PhoneButtonPlace()
 
     var body: some View {
         List {
@@ -25,6 +28,7 @@ struct PhoneFieldScrollView<Content: View>: View {
                 // In a list, a tap on a row presses every button in it that
                 // has no style of its own.
                 .buttonStyle(.borderless)
+                .background(PhoneButtonPlaceReader(place: row))
                 .listRowInsets(EdgeInsets())
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
@@ -32,5 +36,21 @@ struct PhoneFieldScrollView<Content: View>: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .environment(\.defaultMinListRowHeight, 0)
+        .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.elementFocusedNotification)) { notice in
+            revealControl(in: notice)
+        }
+    }
+
+    /// UIKit sees one tall row. Scroll just the control VoiceOver has
+    /// already reached, leaving both VoiceOver and keyboard focus alone.
+    private func revealControl(in notice: Notification) {
+        guard let element = notice.userInfo?[UIAccessibility.focusedElementUserInfoKey] as? NSObject,
+              let view = VoiceOverLanding.containingView(of: element),
+              let anchor = row.view, let screen = anchor.window?.windowScene?.screen,
+              let list = sequence(first: anchor, next: { $0.superview }).first(where: { $0 is UIScrollView }) as? UIScrollView,
+              view.isDescendant(of: list) else { return }
+        let frame = list.convert(element.accessibilityFrame, from: screen.coordinateSpace)
+        guard !frame.isEmpty, !frame.isInfinite else { return }
+        list.scrollRectToVisible(frame, animated: false)
     }
 }

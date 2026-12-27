@@ -135,7 +135,7 @@ final class SpreadsheetSwitchTests: CloudMaintenanceTestCase {
             XCTAssertEqual(
                 SpreadsheetWording.outcome(names: false, changed: 1, kept: 0, waiting: 2),
                 "1 spreadsheet no longer says its column names. "
-                    + "2 spreadsheets couldn't be read now. TextMouth tries them again the next time it opens."
+                    + "2 spreadsheets couldn't be read now. The next time TextMouth opens, it will try again."
             )
             XCTAssertEqual(
                 SpreadsheetWording.outcome(names: true, changed: 0, kept: 1, waiting: 0),
@@ -206,7 +206,7 @@ final class SpreadsheetSwitchTests: CloudMaintenanceTestCase {
         XCTAssertEqual(said, [
             "1 spreadsheet now says its column names. "
                 + "2 spreadsheets stay as they were, because you edited their text or they have a password. "
-                + "1 spreadsheet couldn't be read now. TextMouth tries it again the next time it opens.",
+                + "1 spreadsheet couldn't be read now. The next time TextMouth opens, it will try again.",
         ])
         try assertReads(here, in: model, .columnNames)
         try assertReads(away, in: model, .commas)
@@ -235,7 +235,7 @@ final class SpreadsheetSwitchTests: CloudMaintenanceTestCase {
 
         let said = await follow(store, turnedTo: true, in: model, access: cloud.access)
 
-        XCTAssertEqual(said, ["3 spreadsheets couldn't be read now. TextMouth tries them again the next time it opens."])
+        XCTAssertEqual(said, ["3 spreadsheets couldn't be read now. The next time TextMouth opens, it will try again."])
         XCTAssertEqual(Set(SpreadsheetPreferences.progress.read(from: store).waiting), [damaged.id, gone.id, away.id])
 
         _ = await follow(store, in: model, atLaunch: true, access: cloud.access)

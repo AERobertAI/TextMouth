@@ -110,7 +110,8 @@ struct ReadingTextCache: Sendable {
     /// changes; a file of another layout is never read.
     /// 2: each chapter's pages (PG01).
     /// 3: each chapter's pictures (`PictureLine`).
-    static let formatVersion: UInt32 = 3
+    /// 4: a braille page's optional print name (FR68).
+    static let formatVersion: UInt32 = 4
 
     /// The extension of a book's file.
     static let fileExtension = "readingtext"
@@ -485,19 +486,21 @@ struct ReadingTextCache: Sendable {
     /// chapter, in UTF-16 units.
     private struct PageEntry: Codable {
         var label: String
+        var printLabel: String?
         var chapterIndex: Int
         var characterOffset: Int
 
         /// The entry for `page`.
         init(_ page: PageBreak) {
             label = page.label
+            printLabel = page.printLabel
             chapterIndex = page.chapterIndex
             characterOffset = page.characterOffset
         }
 
         /// The page this entry describes.
         var page: PageBreak {
-            PageBreak(label: label, chapterIndex: chapterIndex, characterOffset: characterOffset)
+            PageBreak(label: label, chapterIndex: chapterIndex, characterOffset: characterOffset, printLabel: printLabel)
         }
     }
 }

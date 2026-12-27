@@ -15,24 +15,6 @@ import XCTest
 /// with its production parser.
 final class DOCXStructureTests: XCTestCase {
 
-    /// Valid XML can still hold changed words. Check the recorded checksum
-    /// before reading it, allowing writers that leave the field empty.
-    func testAChangedDocumentPartIsRefusedEvenWhenItsXMLParses() throws {
-        let url = try makeDOCXPackage(document: docxDocumentXML(docxParagraph(docxRun("Pier nine"))))
-        let part = DOCXParser.Part.document
-        try setRecordedChecksum(of: part, in: url, to: 0)
-        XCTAssertTrue(try DOCXParser.extractMarkdown(from: url).contains("Pier nine"))
-
-        try setRecordedChecksum(of: part, in: url, to: 1)
-        XCTAssertThrowsError(try DOCXParser.extractMarkdown(from: url)) { error in
-            guard case let .malformedXML(file, reason)? = error as? DOCXParserError else {
-                return XCTFail("Expected damage to \(part), got \(error)")
-            }
-            XCTAssertEqual(file, part)
-            XCTAssertTrue(reason.contains("checksum"), reason)
-        }
-    }
-
     // MARK: - List Level Identity
 
     /// A definition may list its levels in any order and leave some out.

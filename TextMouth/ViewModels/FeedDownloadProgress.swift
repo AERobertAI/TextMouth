@@ -265,10 +265,7 @@ final class FeedDownloadProgress: ObservableObject {
     /// Tells the time: the system's clock in the app, a test's own clock in
     /// a test.
     private let now: @MainActor () -> Date
-    /// The highest quarter of the run's downloads reached so far, 1 for the
-    /// first: each is announced once, or passes silently while the run is
-    /// still short.
-    private var quarterReached = 0
+    private var quarters = QuarterTracker()
     /// The run's last download done, by its title, and whether it failed,
     /// which the end of a run of one names.
     private var lastDone: (title: String, failed: Bool)?
@@ -360,7 +357,7 @@ final class FeedDownloadProgress: ObservableObject {
     /// Shows nothing more, and says nothing: TextMouth quits, and each
     /// download keeps its place for the next launch.
     func clear() {
-        quarterReached = 0
+        quarters = QuarterTracker()
         lastDone = nil
         runBeganByItself = nil
         startAnnounced = false
@@ -398,7 +395,7 @@ final class FeedDownloadProgress: ObservableObject {
         } else if wasRunning, !next.isRunning {
             ending = endAnnouncement(for: next)
             next.resetRun()
-            quarterReached = 0
+            quarters = QuarterTracker()
             lastDone = nil
             runBeganByItself = nil
             startAnnounced = false
@@ -420,11 +417,8 @@ final class FeedDownloadProgress: ObservableObject {
     /// end is announced on its own.
     private func announceQuarter(at date: Date) {
         let total = state.total
-        guard state.isRunning, total > 0 else { return }
-        let quarter = state.done * 4 / total
-        guard quarter > quarterReached else { return }
-        quarterReached = quarter
-        guard quarter < 4, !state.isCancelling, hasRunLong(state, at: date) else { return }
+        guard state.isRunning, quarters.reach(state.done, of: total) != nil,
+              !state.isCancelling, hasRunLong(state, at: date) else { return }
         // A quarter heard says more than the run's start would.
         startAnnounced = true
         VoiceOverAnnouncer.announceProgress(

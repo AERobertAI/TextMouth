@@ -1,5 +1,24 @@
 import Foundation
 
+/// Each store chooses its file's exact layout. Return fresh coders so a decoder's
+/// per-file information, such as the unknown-key scan, stays with that read.
+package enum StoredJSON {
+    /// Use the store's spacing, key order and slash escaping. Only some files use ISO dates.
+    package static func encoder(_ formatting: JSONEncoder.OutputFormatting, isoDates: Bool = false) -> JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = formatting
+        if isoDates { encoder.dateEncodingStrategy = .iso8601 }
+        return encoder
+    }
+
+    /// Read the date representation chosen by the writer.
+    package static func decoder(isoDates: Bool) -> JSONDecoder {
+        let decoder = JSONDecoder()
+        if isoDates { decoder.dateDecodingStrategy = .iso8601 }
+        return decoder
+    }
+}
+
 /// A JSON value kept exactly as read, so a row this TextMouth cannot read is
 /// written back as it was (V03): a book a later TextMouth added in a format
 /// this one does not know stays in library.json untouched. V04 may reuse it

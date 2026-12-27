@@ -362,7 +362,8 @@ final class NarratedPlacesTests: XCTestCase {
         XCTAssertEqual(replaced.skippedHeadingIDs, [crossing.id])
         XCTAssertEqual(replaced.waitingSkippedHeadings?.map(\.label), ["A Note on Bells"])
         XCTAssertEqual(
-            preparation.putNear.sentence, "TextMouth couldn't find where to skip “A Note on Bells” in the recording."
+            preparation.putNear.sentence,
+            "TextMouth will play any recorded parts of “A Note on Bells”. It couldn't find where to skip them."
         )
         XCTAssertEqual(moved.places.skippedHeadings.map(\.id), [crossing.id])
         XCTAssertEqual(moved.places.waitingSkippedHeadings.map(\.label), ["A\u{a0}\r\nNote\u{a0}\r\non\u{a0}\r\nBells"])
@@ -479,7 +480,8 @@ final class NarratedPlacesTests: XCTestCase {
         ), wording.message)
         XCTAssertEqual(
             ImportDecisionChoiceWording.replaceExisting(keeping: wording.replacingKeeps).hint,
-            "Moves your reading position and bookmarks into the recording, estimating times if needed."
+            "Replaces the copy in your library with the recording. "
+                + "Your reading position and bookmarks move to matching words or estimated times."
         )
     }
 }

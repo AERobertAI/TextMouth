@@ -297,6 +297,7 @@ final class BrailleLayoutPrintPageTests: XCTestCase {
         XCTAssertEqual(continued.blocks, facing.map(\.block))
         XCTAssertEqual(numbers.count, 28)
         XCTAssertEqual(numbers.last, "AA#AJJJ-#AJJJA")
+        XCTAssertEqual(continued.pages.last?.printPageLabel, "aa1000-10001")
     }
 
     /// Plain words at the margin and a few hyphens before a letter do
@@ -326,6 +327,7 @@ final class BrailleLayoutPrintPageTests: XCTestCase {
         let read = try readBoth(BrailleLayout.pages(of: blocks, format: format), format: format)
         XCTAssertEqual(read.blocks, blocks.map(\.block))
         XCTAssertEqual(read.pages.compactMap(\.printPageNumber).map(brailleASCII), ["I-II", ";V"])
+        XCTAssertEqual(read.pages.compactMap(\.printPageLabel), ["i-ii", "v"])
         XCTAssertEqual(read.pages.flatMap(\.printPageChanges).map(brailleASCII), ["III-IV", "VI"])
     }
 
@@ -341,6 +343,7 @@ final class BrailleLayoutPrintPageTests: XCTestCase {
         XCTAssertEqual(numbers.dropFirst(6).first, "FIX")
         XCTAssertEqual(numbers.dropFirst(19).first, "SIX")
         XCTAssertEqual(numbers.last, "ZZIX")
+        XCTAssertEqual(read.pages.last?.printPageLabel, "zzix")
     }
 
     /// Sample i–v and av of §1.11.8a. The continuation makes the v

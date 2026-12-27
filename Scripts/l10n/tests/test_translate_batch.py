@@ -743,6 +743,15 @@ class ApplyTextChecksTests(ApplyCase):
         self.assert_refused("%lld books", french, "the one form: missing placeholder number 1", language="fr")
         self.assert_written("%lld books", {**french, "one": "%lld livre"}, language="fr")
 
+    def test_exact_forms_in_arabic_and_hebrew_may_leave_out_the_number(self):
+        arabic = {"zero": "لا كتب", "one": "كتاب واحد", "two": "كتابان",
+                  "few": "%lld كتب", "many": "%lld كتابًا", "other": "%lld كتاب"}
+        hebrew = {"one": "ספר אחד", "two": "שני ספרים", "other": "%lld ספרים"}
+        self.assert_written("%lld books", arabic, language="ar")
+        self.assert_written("%lld books", hebrew, language="he")
+        self.assert_refused("%lld books", {**arabic, "few": "كتب"}, "the few form: missing placeholder number 1", language="ar")
+        self.assert_refused("%lld books", {**hebrew, "other": "ספרים"}, "the other form: missing placeholder number 1", language="he")
+
     # ---- a machine write over a reviewed form ----
 
     def reviewed_plural(self):

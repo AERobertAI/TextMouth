@@ -38,6 +38,35 @@ final class FormattedTextFollowingTests: XCTestCase {
         _ = await host.coordinator.scriptState()
     }
 
+    /// Changing how the braille pages are called must leave VoiceOver
+    /// where it was. The visible number and the page break's name agree.
+    func testPrintPageNamesChangeInPlaceUnderVoiceOver() async throws {
+        let chapter = Chapter(text: "One.\n\nTwo.", pages: [
+            PageBreak(label: "1", characterOffset: 0, printLabel: "47"),
+            PageBreak(label: "2", characterOffset: 6),
+        ])
+        let host = FormattedTextHost(chapters: [chapter])
+        defer { host.takeDown() }
+        guard await host.load(place(0)) else { return }
+        host.focusIsInView = true
+        await moveVoiceOver(toBlock: 1, in: host)
+        let focus = await focused(in: host)
+        XCTAssertEqual(focus, "b1")
+
+        for usePrint in [true, false] {
+            host.coordinator.reader?.usesPrintPageNumbers = { usePrint }
+            host.coordinator.settingsChanged()
+            let labels = await host.script("""
+                return Array.from(document.querySelectorAll('[role="doc-pagebreak"]'),
+                  page => [page.getAttribute('aria-label'), page.textContent])
+                """) as? [[String]]
+            XCTAssertEqual(labels, [usePrint ? ["Page 47", "47"] : ["Page 1", "1"], ["Page 2", "2"]])
+            let now = await focused(in: host)
+            XCTAssertEqual(now, focus)
+            XCTAssertEqual(host.settled.count, 1, "The page was reloaded")
+        }
+    }
+
     // MARK: - Highlight Each Word
 
     /// With Highlight each word off the sentence alone is painted; turning

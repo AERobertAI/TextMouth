@@ -182,7 +182,7 @@ extension UnknownKeys: Hashable {
 
 /// A coding key that can name any member of a JSON object, for reading and
 /// writing members whose names are not known in advance.
-package struct AnyCodingKey: CodingKey {
+package struct AnyCodingKey: CodingKey, Equatable {
     package let stringValue: String
 
     /// Members are named by text, never by position.

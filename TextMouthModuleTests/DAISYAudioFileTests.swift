@@ -222,22 +222,6 @@ final class DAISYAudioFileTests: XCTestCase {
 
     // MARK: - Finding a Track
 
-    /// A damaged direction to a track can still be valid XML.
-    func testAChangedSMILFileIsRefusedBeforeItCanChooseAnotherTrack() throws {
-        let path = "livre.smil"
-        let zip = try makeTemporaryZip(prefix: "DAISYChecksum", entries: Self.navigation(.daisy3).mapValues { Data($0.utf8) })
-        defer { try? FileManager.default.removeItem(at: zip) }
-        try setRecordedChecksum(of: path, in: zip, to: 1)
-        let provider = try ArchiveFileProvider(wholeArchive: Archive(url: zip, accessMode: .read))
-        XCTAssertThrowsError(try provider.readFile(at: path)) { error in
-            guard case let .malformedXML(file, reason)? = error as? DAISYParserError else {
-                return XCTFail("Expected damage to \(path), got \(error)")
-            }
-            XCTAssertEqual(file, path)
-            XCTAssertTrue(reason.contains("checksum"), reason)
-        }
-    }
-
     /// A book whose tracks have accents in their names converts whole, however
     /// its archive stores them (B188).
     func testTracksWithAccentsAreCopied() throws {

@@ -406,6 +406,7 @@ final class LibrarySessionLease {
             } catch CocoaError.fileWriteFileExists {
                 // The folder is there already.
             }
+            let encoder = StoredJSON.encoder([.prettyPrinted, .sortedKeys], isoDates: true)
             try SavedFile.write(encoder.encode(record), to: file(of: macID, in: root))
             return true
         } catch {
@@ -452,7 +453,8 @@ final class LibrarySessionLease {
     /// Another Mac's lease at `file`: its record when it can be read here,
     /// or, for a file only in the cloud, its modification date and no name.
     nonisolated private static func lease(at file: URL) -> (computerName: String, lastActive: Date)? {
-        if let data = try? Data(contentsOf: file), let record = try? decoder.decode(Record.self, from: data) {
+        if let data = try? Data(contentsOf: file),
+           let record = try? StoredJSON.decoder(isoDates: true).decode(Record.self, from: data) {
             return (record.computerName, record.lastActive)
         }
         guard let modified = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate else {
@@ -465,21 +467,6 @@ final class LibrarySessionLease {
     nonisolated static var anotherMac: String {
         // Translators: What the warning that TextMouth is open on another Mac calls that Mac when its name can't be read yet. It sits where the Mac's name would go, inside curly quotes, so it has no capital letter.
         InterfaceText.line("librarySessionLease.anotherMac", "another Mac")
-    }
-
-    /// Writes a record as people can read it.
-    nonisolated private static var encoder: JSONEncoder {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return encoder
-    }
-
-    /// Reads a record as `encoder` writes it.
-    nonisolated private static var decoder: JSONDecoder {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return decoder
     }
 
     // MARK: The Warning

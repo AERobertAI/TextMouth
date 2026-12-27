@@ -1123,7 +1123,9 @@ package enum EPUBParser {
         do {
             // The package guard admitted the book by the sizes its archive
             // records (`PackageGuard`), so no member is read past its own.
-            return try ArchiveEntryReader.checkedData(entry, in: archive, holdingToDeclaredSize: true)
+            let (data, checksum) = try ArchiveEntryReader.read(entry, in: archive, holdingToDeclaredSize: true)
+            guard entry.matches(checksum) else { throw Archive.ArchiveError.invalidCRC32 }
+            return data
         } catch let overflow as ArchiveEntryOverflow {
             reason = overflow.reason
         } catch {

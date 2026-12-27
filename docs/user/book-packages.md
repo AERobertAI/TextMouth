@@ -181,7 +181,7 @@ The first launch of version 0.6.11 reads every plain text book again once more, 
 ### Braille books read again
 <!-- id: braille-books-read-again; keys: braille page reader, 1.5.1, divided words, lists, numbers, capitals, British braille, copy of old text; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift -->
 
-Every braille book is read again once more at the first launch with a newer braille page reader, and so gains what that reader finds:
+At the first launch with a newer braille page reader, TextMouth checks which books need reading again.
 
 - 1.2.0 names a book's pages by the braille page numbers it shows where its layout puts them, and gives a page whose number the book left off the number its place gives it;
 - 1.3.0 reads
@@ -192,7 +192,12 @@ Every braille book is read again once more at the first launch with a newer brai
 - 1.5.0 reads raised and lowered numbers, signs of arithmetic, and words beside a slash in British braille, and in contracted American and British braille longer words that hold a short form, such as "aftermath" and "armchair", and the hyphen before a name, as in "-John", which read as "com";
 - 1.5.1 reads short words and endings in contracted Hungarian braille, such as "kicsi", and in contracted American and British braille stammered words, such as "Fr-Frieda", and the word after a letter and a dash, as in "vitamin C—that".
 
-A book that 1.5.0 read in any other kind of braille is not read again, since 1.5.1 would read it the same.
+- 1.6.0 keeps [print page numbers](settings-braille.md#use-print-page-numbers-in-braille-books) alongside braille page numbers.
+
+A BRF or PEF with pages is read again once to pick up the print numbers.
+An eBraille book or a book without pages that needs no new words skips that reading.
+TextMouth keeps text you have edited, so an earlier edit without print numbers keeps its braille names.
+Switching page names never reads a book again.
 A book's places follow their words, and in a contracted British book last read before 1.3.0, where one word in five changes, a place may land a few words off.
 A book read again keeps no copy of its old text, unless that text is from before version 0.2.2 and differs from the new.
 

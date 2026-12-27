@@ -8,22 +8,6 @@ import XCTest
 /// sheets. Each test builds the objects it reads (`IWorkFixture`).
 final class IWorkTextTests: XCTestCase {
 
-    /// A changed text may still be a valid object. Only the ZIP checksum
-    /// distinguishes this file from the same document with no checksum.
-    func testAChangedObjectFileIsRefusedEvenWhenItsObjectsParse() throws {
-        let file = try makeIWorkDocument(named: "Notice.pages", objects: [
-            IWorkFixture.pagesDocument(body: 100), IWorkFixture.storage(100, "Pier nine")
-        ])
-        let part = "Index/Document.iwa"
-        try setRecordedChecksum(of: part, in: file, to: 0)
-        XCTAssertNoThrow(try IWorkPackage.contents(of: file))
-
-        try setRecordedChecksum(of: part, in: file, to: 1)
-        XCTAssertThrowsError(try IWorkPackage.contents(of: file)) { error in
-            XCTAssertEqual(error as? IWorkDamage, .malformed)
-        }
-    }
-
     // MARK: - Helpers
 
     /// What a Pages document reads as whose body is `body` (object 100),

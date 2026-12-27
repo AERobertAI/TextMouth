@@ -98,7 +98,7 @@ package enum RTFDocumentReader {
     /// - Throws: `TextutilConverter.Failure.unreadable` when the package
     ///   holds no `TXT.rtf`, or holds a link in its place: a link could
     ///   point anywhere on the disk.
-    private static func documentFile(at url: URL, as format: TextutilInputFormat) throws -> URL {
+    package static func documentFile(at url: URL, as format: TextutilInputFormat) throws -> URL {
         guard format == .rtfd, url.isFolder else { return url }
         // The name is matched without regard to case, as the file system
         // may be case-sensitive.
