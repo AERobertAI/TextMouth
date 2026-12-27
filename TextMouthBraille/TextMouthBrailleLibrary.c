@@ -2003,8 +2003,10 @@ add_to_part(word_part *part, const widechar *cells, int start, int i, int contra
 		memset(part, 0, sizeof *part);
 	} else if (cells[i] == CELL_56 && part->letters == 0) {
 		part->letter_sign = 1;
-	} else if ((contracted ? is_upper_sign(cells[i]) : is_letter_cell(cells[i])) && before != CELL_4) {
-		/* A cell after ⠈ is part of a sign, such as liblouis's "+" ⠈⠬. */
+	} else if ((contracted ? is_upper_sign(cells[i]) : is_letter_cell(cells[i])) &&
+			(before != CELL_4 || (part->letter_sign && is_letter_cell(cells[i])))) {
+		/* A cell after ⠈ is part of a sign, such as liblouis's "+" ⠈⠬,
+		   unless a letter sign identifies an accented letter. */
 		int is_vowel = is_one_of(cells[i], "aeiouy");
 		part->letters++;
 		part->consonants += is_letter_cell(cells[i]) && !is_vowel;
@@ -2065,6 +2067,9 @@ symbol_beside_number(const widechar *cells, int i, int end, int n, int after_num
 	int number = i;
 	int is_after = after_number && (is_money || (has_dot_4 && cell == CELL_35)) &&
 			!(last + 1 < end && is_upper_sign(cells[last + 1]));
+	/* An explicit letter sign makes ⠈ an accent even beside a
+	   number. Compare ".aç1" with ".a¢1", as in is_lone_symbol. */
+	if (is_money && i > 0 && cells[i - 1] == CELL_56) return 0;
 	while (has_cells(cells, number, end, section, 2)) number += 2;
 	if (number > i) {
 		int is_roman = number + 2 < end && cells[number] == CELL_6 && cells[number + 1] == CELL_6;
