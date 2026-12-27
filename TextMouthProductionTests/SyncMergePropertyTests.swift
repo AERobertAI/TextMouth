@@ -1266,6 +1266,33 @@ extension SyncMergePropertyTests {
         XCTAssertEqual(AudioEditPlaces.move(valid, along: .init(), track: nil, from: layout, to: layout), valid)
     }
 
+    /// A linked route file can supply another book's edits. A linked
+    /// folder could also put the new route into that book (B213).
+    func testSavedRoutesStayInsideTheirBook() throws {
+        let root = try makeSandboxDirectory("linked-routes")
+        let files = FileManager.default
+        let other = root.appendingPathComponent("other.tmb")
+        let outside = AudioEditPackage.routesURL(in: other)
+        try files.createDirectory(at: AudioEditPackage.folder(in: other), withIntermediateDirectories: true)
+        let empty = Data("[]".utf8)
+        try empty.write(to: outside)
+        let move = AudioEditPlaces.Move(of: Fixtures.book(format: .audio, md5: "old"), along: .init())
+        let save = AudioEditUnfinishedSave(before: .init(path: "un.wav"), after: .init(path: "un.wav"), move: move)
+        for folder in [true, false] {
+            let package = root.appendingPathComponent(folder ? "folder.tmb" : "file.tmb")
+            let link = folder ? AudioEditPackage.folder(in: package) : AudioEditPackage.routesURL(in: package)
+            try files.createDirectory(at: link.deletingLastPathComponent(), withIntermediateDirectories: true)
+            XCTAssertEqual(try AudioEditHistoryStore.routes(in: package), [])
+            try files.createSymbolicLink(at: link, withDestinationURL: folder ? AudioEditPackage.folder(in: other) : outside)
+            XCTAssertThrowsError(try AudioEditHistoryStore.routes(in: package)) { error in
+                XCTAssertEqual(error as? AudioEditError, .fileOutsidePackage)
+            }
+            XCTAssertThrowsError(try AudioEditHistoryStore.keepRoute(of: save, in: package, bookFile: "un.wav", bookHash: "new"))
+            XCTAssertEqual(try Data(contentsOf: outside), empty)
+            XCTAssertTrue(FileImportService.isSymbolicLink(link))
+        }
+    }
+
     /// A stopped 0.6.14 save names both tracks but lacks the old book
     /// checksum. Keep the cut for late places in a folder. For a single
     /// file the missing checksum would require guessing the source.

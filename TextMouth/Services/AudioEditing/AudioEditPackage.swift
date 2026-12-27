@@ -397,7 +397,12 @@ extension AudioEditHistoryStore {
     /// A missing list means no saved routes. Never write over a list that
     /// is unreadable or still in the cloud.
     static func routes(in package: URL) throws -> [AudioEditPlaces.Change] {
-        switch SavedFile.read(AudioEditPackage.routesURL(in: package), using: SavedFile.readWithoutDownloading) {
+        // This read also precedes every append. A linked folder would
+        // redirect the write, and a linked file would be replaced.
+        let file = AudioEditPackage.routesURL(in: package)
+        guard !FileImportService.isSymbolicLink(AudioEditPackage.folder(in: package)),
+              !FileImportService.isSymbolicLink(file) else { throw AudioEditError.fileOutsidePackage }
+        switch SavedFile.read(file, using: SavedFile.readWithoutDownloading) {
         case .missing: return []
         case .contents(let bytes): return try JSONDecoder().decode([AudioEditPlaces.Change].self, from: bytes)
         case .inCloud: throw AudioEditError.historyInCloud
