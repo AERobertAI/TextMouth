@@ -73,7 +73,7 @@ final class LibraryFeedsPresenter: ObservableObject {
     }
 
     /// The feed subscribed to through the Add Feed sheet that just closed,
-    /// which `addFeedDidClose(in:)` then tells the listener about.
+    /// which `addFeedDidClose(in:center:canConfirm:)` then tells the listener about.
     private(set) var justSubscribed: Feed?
 
     /// Opens the Add Feed sheet subscribing through `center`, its feed's
@@ -86,7 +86,7 @@ final class LibraryFeedsPresenter: ObservableObject {
     }
 
     /// Closes the Add Feed sheet once its subscription is made, keeping the
-    /// feed for `addFeedDidClose(in:)`.
+    /// feed for `addFeedDidClose(in:center:canConfirm:)`.
     func addFeedSubscribed(_ feed: Feed) {
         justSubscribed = feed
         addFeed = nil
@@ -103,7 +103,9 @@ final class LibraryFeedsPresenter: ObservableObject {
     /// plain http shows its warning once, which says the subscription was
     /// made; any other is announced, a moment later, once VoiceOver has
     /// settled back on the library.
-    func addFeedDidClose(in window: PlatformWindow?, center: FeedCenter) {
+    func addFeedDidClose(
+        in window: PlatformWindow?, center: FeedCenter, canConfirm: @escaping @MainActor () -> Bool = { true }
+    ) {
         guard let feed = justSubscribed else { return }
         justSubscribed = nil
         // The record as the engine keeps it now, read when the feed was.
@@ -113,7 +115,7 @@ final class LibraryFeedsPresenter: ObservableObject {
             return
         }
         let message = FeedWording.subscribed(title: current.title, counts: center.counts(of: feed.id))
-        VoiceOverAnnouncer.announceAfterSheetCloses(message, from: window)
+        VoiceOverAnnouncer.announceAfterSheetCloses(message, from: window, isCurrent: canConfirm)
     }
 }
 
@@ -135,6 +137,8 @@ struct LibraryFeedsWindowSupport: ViewModifier {
     let library: LibraryViewModel
     /// The window, once known.
     let hostWindow: PlatformWindow?
+    /// A successful subscription belongs to this visit to the Library.
+    let canConfirm: @MainActor () -> Bool
     /// The folder the window shows ("" for the top level), and whether it
     /// shows folders at all, which decide where Add Feed first offers to
     /// put a feed's folder.
@@ -230,7 +234,7 @@ struct LibraryFeedsWindowSupport: ViewModifier {
                 )
             }
             .sheet(item: $presenter.addFeed, onDismiss: {
-                presenter.addFeedDidClose(in: hostWindow, center: feedFolders.center)
+                presenter.addFeedDidClose(in: hostWindow, center: feedFolders.center, canConfirm: canConfirm)
             }, content: { model in
                 AddFeedSheet(
                     model: model,

@@ -9,6 +9,24 @@ import XCTest
 /// them is spoken by VoiceOver on the machine running the suite.
 @MainActor
 final class VoiceOverAnnouncerTests: XCTestCase {
+    /// Closing Settings must leave other windows alone. An immediate
+    /// reopening can confirm a new change without reviving the old one.
+    func testClosingOneWindowDropsOnlyItsPendingConfirmations() {
+        let settings = SheetConfirmations()
+        let library = SheetConfirmations()
+        let heard = AnnouncementCapture()
+        defer { heard.stop() }
+        settings.say("Old reset")
+        library.say("Folder created")
+        VoiceOverAnnouncer.announceAfterSheetCloses("Failed", from: nil)
+        VoiceOverAnnouncer.announceAfterSheetCloses("Removed", from: nil)
+        settings.close()
+        settings.say("New reset")
+        XCTAssertTrue(heard.messages.isEmpty)
+        XCTAssertTrue(waitUntil { heard.messages.contains("New reset") })
+        XCTAssertEqual(heard.messages, ["Folder created", "Failed", "Removed", "New reset"])
+    }
+
     /// With no window or priority, an announcement is high priority and the
     /// poster is left to choose the key window, then the main window.
     func testAnnounceDefaultsToHighPriorityWithoutPreferredWindow() throws {

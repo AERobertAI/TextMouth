@@ -304,10 +304,17 @@ final class FeedUIAddFeedTests: XCTestCase {
         }
 
         presenter.addFeedSubscribed(feed)
-        presenter.addFeedDidClose(in: nil, center: world.center)
+        // A Library window can close and reopen before the first
+        // confirmation is due. Only the new visit should speak.
+        let screen = SheetConfirmations()
+        presenter.addFeedDidClose(in: nil, center: world.center, canConfirm: screen.stillOpen)
+        screen.close()
+        presenter.addFeedSubscribed(feed)
+        presenter.addFeedDidClose(in: nil, center: world.center, canConfirm: screen.stillOpen)
 
         XCTAssertNil(presenter.notice)
-        await waitFor("the subscription is announced") { !subscriptionAnnouncements().isEmpty }
+        VoiceOverAnnouncer.announceAfterSheetCloses("After both subscriptions", from: nil)
+        await waitFor("both delayed subscriptions") { announcements.messages.contains("After both subscriptions") }
         XCTAssertEqual(subscriptionAnnouncements(), ["Subscribed to Closed Wire: 2 episodes."])
     }
 

@@ -33,6 +33,7 @@ struct KeptCopiesOffering: ViewModifier {
 struct KeptCopiesSheet: View {
     typealias Words = KeptCopyWording
     @StateObject private var model: KeptCopiesModel
+    @State private var confirmations = SheetConfirmations()
     @Environment(\.dismiss) private var dismiss
 
     init(book: Book, library: LibraryViewModel) {
@@ -64,6 +65,8 @@ struct KeptCopiesSheet: View {
         // As the list closes, VoiceOver goes back to the button it was opened from, as on the iPhone (the user's answer to
         // question 17). No control here is marked, so nothing is asked as the list opens.
         .background { VoiceOverFocus(returnsVoiceOverOnClose: true) }
+        .background(confirmations.windowObserver)
+        .onDisappear(perform: confirmations.close)
         .task {
             await model.reload()
             // The last copy went since the row was drawn. After a deletion here, the list stays open.
@@ -106,9 +109,9 @@ struct KeptCopiesSheet: View {
     /// Asks for a folder, and copies the files of `copy` there.
     private func export(_ copy: KeptCopiesModel.Copy) {
         let panel = BookExportModel.makeDestinationPanel(startingIn: BookExportModel.defaultDestination).makePanel()
-        panel.present(on: NSApp.keyWindow) { [model] response in
+        panel.present(on: NSApp.keyWindow) { [model, confirmations] response in
             guard response == .OK, let folder = panel.url else { return }
-            Self.say(in: model) { await model.export(copy, to: folder) }
+            Self.say(in: model, confirmingIn: confirmations) { await model.export(copy, to: folder) }
         }
     }
 
@@ -119,10 +122,16 @@ struct KeptCopiesSheet: View {
     /// landing back in the list would cut off words said at once (REV11 F6), so they wait for it, as the iPhone's do.
     /// - Returns: The work, for a test to wait for.
     @discardableResult
-    static func say(in model: KeptCopiesModel, _ command: @escaping @MainActor () async -> String?) -> Task<Void, Never> {
-        Task {
+    static func say(
+        in model: KeptCopiesModel, confirmingIn sheet: SheetConfirmations? = nil,
+        _ command: @escaping @MainActor () async -> String?
+    ) -> Task<Void, Never> {
+        // Only an export's success is a plain confirmation. Put Back can
+        // warn about losing a transcript, and Delete reports a removal.
+        let stillOpen = sheet?.stillOpen ?? { true }
+        return Task {
             if let said = await command() {
-                VoiceOverAnnouncer.announceAfterSheetCloses(said, from: nil)
+                VoiceOverAnnouncer.announceAfterSheetCloses(said, from: sheet?.window, isCurrent: stillOpen)
             } else if let problem = model.problem {
                 VoiceOverAnnouncer.announceAfterSheetCloses(problem, from: nil)
                 await model.reload()

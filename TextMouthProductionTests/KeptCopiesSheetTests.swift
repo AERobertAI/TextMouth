@@ -93,10 +93,12 @@ final class KeptCopiesSheetTests: XCTestCase {
         let saved = VoiceOverAnnouncer.poster
         defer { VoiceOverAnnouncer.poster = saved }
 
-        // A result first, then a refusal, which the sheet shows too.
-        let commands: [(said: String, run: @MainActor () async -> String?)] = [
-            ("Deleted the copy.", { "Deleted the copy." }),
-            (BookExportWording.destinationInLibrary, { await model.export(row, to: TextMouthPaths.root) }),
+        // Close the list before an export can be confirmed. A deletion
+        // and a refusal must still be heard.
+        let screen = SheetConfirmations()
+        let commands: [(said: String, owner: SheetConfirmations?, run: @MainActor () async -> String?)] = [
+            ("Deleted the copy.", nil, { "Deleted the copy." }),
+            (BookExportWording.destinationInLibrary, screen, { await model.export(row, to: TextMouthPaths.root) }),
         ]
         for command in commands {
             var heard: [String] = []
@@ -106,7 +108,10 @@ final class KeptCopiesSheetTests: XCTestCase {
                 heard.append(line.message)
                 spoke.fulfill()
             }
-            await KeptCopiesSheet.say(in: model, command.run).value
+            await KeptCopiesSheet.say(in: model, confirmingIn: screen) { "Exported" }.value
+            let result = KeptCopiesSheet.say(in: model, confirmingIn: command.owner, command.run)
+            screen.close()
+            await result.value
             XCTAssertEqual(heard, [], "Said while the question was still closing")
             await fulfillment(of: [spoke], timeout: 10)
             XCTAssertEqual(heard, [command.said])

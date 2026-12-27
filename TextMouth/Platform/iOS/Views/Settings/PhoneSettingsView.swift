@@ -74,6 +74,7 @@ struct PhoneSettingsView: View {
     @State private var interfaceTextExport: InterfaceTextExportDocument?
     /// Whether the file exporter is up.
     @State private var isExportingInterfaceText = false
+    @State private var confirmations = SheetConfirmations()
     /// Whether the alert saying the interface text could not be exported is up.
     @State private var exportFailed = false
     /// Why iOS runs no feed refresh in the background, as the Feeds section says it, or nil for nothing: read again at each
@@ -196,7 +197,10 @@ struct PhoneSettingsView: View {
         .onAppear { settings.voiceCatalog.loadIfNeeded() }
         // A preview speaking as the screen goes stops, and the book it paused
         // resumes, rather than staying paused for a preview nobody hears out.
-        .onDisappear { preview?.stop() }
+        .onDisappear {
+            confirmations.close()
+            preview?.stop()
+        }
         .onReceive(PhoneFeedBackgroundRefresh.refusalNoteChanges) { _ in backgroundRefreshNote = PhoneFeedBackgroundRefresh.refusalNote }
         .sheet(item: $openRow, onDismiss: returnFocusToLastOpenedRow) { row in
             sheet(for: row)
@@ -814,7 +818,7 @@ struct PhoneSettingsView: View {
         interfaceTextExport = nil
         switch outcome {
         case .exported(let fileName):
-            VoiceOverAnnouncer.announceAfterSheetCloses(InterfaceTextOverridesWording.exported(fileName: fileName), from: nil)
+            confirmations.say(InterfaceTextOverridesWording.exported(fileName: fileName))
         case .cancelled:
             break
         case .failed(let reason):
