@@ -503,6 +503,10 @@ final class LibraryViewModel: ObservableObject {
     /// Only the address request is cancellable. Drop its handle before a
     /// finished download can ask a question or start replacing a book.
     @Published var webDownloads: [UUID: Task<WebFetchResult, Error>] = [:]
+    /// One reload per book, including the work before and after the
+    /// cancellable transfer. An alert holds its turn only while it lives.
+    var reloadingWebBooks: Set<UUID> = []
+    let webReloadQuestions = NSHashTable<WebReloadQuestion>.weakObjects()
     /// The books whose traveling edit this TextMouth could not take as their text in this run of
     /// the app (FU26, `syncReconcileEditedTexts`), so no sync writes their text again for nothing.
     var editedTextsRefused: Set<UUID> = []

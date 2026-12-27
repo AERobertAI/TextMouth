@@ -479,6 +479,55 @@ final class WebReloadTests: CloudMaintenanceTestCase {
 
     // MARK: - Reload: Changed
 
+    /// Cancel Download goes away when the transfer ends. The book must
+    /// still turn away a second reload while the first copy is importing.
+    func testASecondReloadWaitsThroughImport() async throws {
+        let path = "/harbour/ferry"
+        let changed = page(WebTestPages.article(about: "the return voyage"), headers: ["ETag": "\"v2\""])
+        server.serve(path, page(WebTestPages.article()), changed, StubResponse(status: 304))
+        let model = makeLibrary()
+        let book = try await addPage(path, to: model)
+        let gate = WorkGate()
+        gate.arm()
+        let queue = model.importOperationQueue
+        queue.stepObserver = { step, _ in if step == .copying { gate.pass() } }
+        defer { queue.stepObserver = nil }
+        let first = Task { await model.reloadFromWeb(bookID: book.id, network: self.network) }
+        await waitFor("the changed copy begins importing") { gate.wasReached }
+        XCTAssertNil(model.cancelWebDownload(for: book.id))
+        let second = await model.reloadFromWeb(bookID: book.id, network: network, origin: .scheduled)
+        gate.release()
+        let result = await first.value
+        XCTAssertEqual(second, .kept(""))
+        XCTAssertEqual(server.requests(to: path).count, 2, "only Add and the first reload should ask")
+        guard case .updated = result else { return XCTFail("the first reload did not finish: \(result)") }
+        let again = await model.reloadFromWeb(bookID: book.id, network: network)
+        XCTAssertEqual(again, .unchanged(WebSourceWording.unchanged(bookTitle: book.title)))
+    }
+
+    /// The response carries the old schedule. It cannot put an hourly
+    /// reload back after the listener asked for manual reloads.
+    func testClearingAScheduleDuringDownloadKeepsItCleared() async throws {
+        let gate = WorkGate()
+        gate.arm()
+        var changed = page(WebTestPages.article(about: "the return voyage"))
+        changed.answerGate = gate
+        server.serve("/harbour/ferry", page(WebTestPages.article()), changed)
+        let model = makeLibrary()
+        let book = try await addPage("/harbour/ferry", to: model)
+        let settings = WebReloadModel(book: book, library: model, network: network, announce: { _ in })
+        settings.setReloadChoice(.everyHour)
+        let first = Task { await model.reloadFromWeb(bookID: book.id, network: self.network, origin: .scheduled) }
+        await waitFor("the hourly request arrives") { gate.wasReached }
+        settings.setReloadChoice(.onlyWhenAsked)
+        gate.release()
+        let result = await first.value
+        XCTAssertEqual(result, .kept(""))
+        let after = try current(book, in: model)
+        XCTAssertNil(after.webSource?.reloadHours)
+        XCTAssertEqual(after.tmbDirectoryName, book.tmbDirectoryName)
+    }
+
     /// A changed page replaces the book's copy under the same ID, read as
     /// the book was read, and the web record says when it changed.
     func testAChangedPageReplacesTheCopy() async throws {

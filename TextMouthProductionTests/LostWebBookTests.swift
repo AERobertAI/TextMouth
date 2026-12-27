@@ -340,9 +340,9 @@ final class LostWebBookTests: XCTestCase {
 
         try withHostedView(Text("The page").modifier(WebReloadQuestionAlert(reload: reload)), until: { _ in true }) { hostingView in
             try assertOnlyTheAnswerActs("Replace", to: title, over: hostingView, isDone: { reload.message != nil }) {
-                reload.question = WebReloadQuestion(
-                    bookID: book.id, download: page, title: title, message: WebSourceWording.confirmMessage, safeAnswer: WebSourceWording.keepButton
-                )
+                let question = WebReloadQuestion(book: book, download: page, message: WebSourceWording.confirmMessage)
+                reload.library.webReloadQuestions.add(question)
+                reload.question = question
             }
         }
         XCTAssertNil(reload.question)
@@ -478,6 +478,50 @@ final class LostWebBookTests: XCTestCase {
     }
 
     // MARK: Stopping a download
+
+    /// The scheduled reload must leave a waiting question to its listener.
+    /// A later answer cannot take a copy after its source changed.
+    func testAQuestionHoldsJustItsBookUntilAnswered() async throws {
+        let model = try makeLibrary(), first = try addBook(to: model)
+        let other = try addBook(to: model, named: "Return.html", holding: Self.page(news: Self.news).body)
+        model.updateBook(id: first.id) { $0.webSource?.etag = nil }
+        OnePageServer.page.value = Self.signIn
+        guard case .asks(let question) = await model.reloadFromWeb(bookID: first.id, network: network) else {
+            return XCTFail("the sign-in page should wait for an answer")
+        }
+        let second = await model.reloadFromWeb(bookID: first.id, network: network, origin: .scheduled)
+        XCTAssertEqual(second, .kept(""))
+        XCTAssertEqual(OnePageServer.validators.value.count, 1)
+        let free = await model.reloadFromWeb(bookID: other.id, network: network)
+        XCTAssertEqual(free, .unchanged(WebSourceWording.unchanged(bookTitle: other.title)))
+
+        // Clearing the interval while the question waited must survive.
+        model.updateBook(id: first.id) { $0.webSource?.reloadHours = nil }
+        let answered = await model.finishReload(question, replacing: true)
+        XCTAssertEqual(answered, .kept(WebSourceWording.changedWhileReloading(bookTitle: first.title)))
+        XCTAssertEqual(try row(first, in: model).md5Hash, first.md5Hash)
+        XCTAssertNil(try row(first, in: model).webSource?.reloadHours)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: question.download.folder.path))
+        OnePageServer.page.value = Self.page()
+        let again = await model.reloadFromWeb(bookID: first.id, network: network)
+        XCTAssertEqual(again, .unchanged(WebSourceWording.unchanged(bookTitle: first.title)))
+    }
+
+    /// A Book Information sheet can go away without answering its
+    /// question. No other owner should then keep the book busy.
+    func testClosingAnUnansweredQuestionLetsTheBookReloadAgain() async throws {
+        let model = try makeLibrary(), book = try addBook(to: model)
+        model.updateBook(id: book.id) { $0.webSource?.etag = nil }
+        OnePageServer.page.value = Self.signIn
+        let sheet = WebReloadModel(book: book, library: model, network: network, announce: { _ in })
+        await sheet.reload()
+        XCTAssertNotNil(sheet.question)
+        sheet.question = nil
+        OnePageServer.page.value = Self.page()
+        let again = await model.reloadFromWeb(bookID: book.id, network: network)
+        XCTAssertEqual(again, .unchanged(WebSourceWording.unchanged(bookTitle: book.title)))
+        XCTAssertEqual(OnePageServer.validators.value.count, 2)
+    }
 
     /// A page the server starts sending and never finishes.
     private func holdPageOpen() {

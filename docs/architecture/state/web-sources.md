@@ -66,7 +66,9 @@ Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
 
 - Book Information's Web Address row and Reload from Web button (`BookWebRows`, on the Mac and the iPhone) call `LibraryViewModel.reloadFromWeb`.
   It sends the validators the book holds (If-None-Match, If-Modified-Since), and a 304, or a copy with the same digest, is "hasn't changed".
-- `LibraryViewModel.webDownloads` holds one request per book until the reply is taken.
+- `LibraryViewModel.reloadingWebBooks` reserves one reload per book through import and replacement.
+  A pending question keeps its turn through a weak reference in `webReloadQuestions`, until answered or dismissed.
+  `webDownloads` holds the cancellable request until the reply is taken.
   The same button becomes Cancel Download, and repeating the menu command also stops the request, even on a scheduled reload.
   Cancel discards a late reply and leaves the book's web record alone (`LostWebBookTests`).
 - A reload never replaces the copy with an error: any status but a success, a failed connection, and a file of another kind (a sign-in page, a moved file) keep the book and record why in `lastProblem`.
