@@ -711,6 +711,7 @@ enum AudioEditRenderer {
         try? FileManager.default.removeItem(at: destination)
         try await ffmpeg.encodeMP3(
             intermediate,
+            duration: timeline.duration,
             to: destination,
             bitRate: settings.bitRate ?? AudioRenderSettings.bitRatePerChannel,
             sampleRate: settings.sampleRate,

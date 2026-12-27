@@ -37,6 +37,18 @@ final class WatchedProcessStreamingTests: XCTestCase {
         XCTAssertEqual(try read.get().count, 3_000_000)
     }
 
+    /// Errors longer than a pipe drain completely, keeping only their
+    /// beginning. The child's standard output and exit status stay separate.
+    func testLongRefusalDoesNotBlockTheChild() async throws {
+        let output = try makeSandboxDirectory("LongRefusal").appendingPathComponent("output")
+        let (outcome, errors) = try await WatchedProcess.runWatched(
+            shell, arguments: ["-c", "echo ignored; printf x >&2; head -c 3000000 /dev/zero >&2 && exit 7"],
+            watching: output, captureErrors: true, limits: limits(TestMachine.allowed(30))
+        )
+        XCTAssertEqual(outcome, .exited(status: 7))
+        XCTAssertEqual(errors, Data("x".utf8) + Data(count: 65_535))
+    }
+
     /// A child that cannot start ends the read at once, with nothing read:
     /// the pipe's write end is closed for it.
     func testAChildThatCannotStartEndsTheReadAtOnce() async throws {

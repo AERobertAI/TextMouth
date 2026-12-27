@@ -231,6 +231,9 @@ final class AudioFilterTests: XCTestCase {
             FFmpeg(executable: onPath)
         )
         XCTAssertEqual(FFmpeg.locate(in: [onPath.path], environment: [:]), FFmpeg(executable: onPath))
+        let link = folder.appendingPathComponent("linked")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: onPath)
+        XCTAssertEqual(FFmpeg.locate(in: [folder.path, link.path], environment: [:]), FFmpeg(executable: link))
         XCTAssertNil(FFmpeg.locate(in: [notExecutable.path], environment: ["PATH": "/nowhere"]))
         XCTAssertEqual(FFmpeg.standardLocations, ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/opt/local/bin/ffmpeg"])
     }
@@ -272,13 +275,14 @@ final class AudioFilterTests: XCTestCase {
     func testFFmpegsRefusalIsReportedInItsOwnWords() async throws {
         let folder = try AudioTestFixtures.makeTemporaryDirectory()
         addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let output = folder.appendingPathComponent("refused.caf")
         let stub = try writeStub(in: folder, body: """
             echo "[AVFilterGraph @ 0x600003b0c000] No such filter: 'warble'" >&2
             echo "Error initializing complex filters." >&2
             exit 1
             """)
         do {
-            try await FFmpeg(executable: stub).run(["-i", "x"])
+            try await FFmpeg(executable: stub).run(["-i", "x"], watching: output, duration: 1)
             XCTFail("a failing ffmpeg succeeded")
         } catch {
             XCTAssertEqual(error as? AudioFilterError, .ffmpegFailed("No such filter: 'warble' Error initializing complex filters."))
@@ -288,7 +292,7 @@ final class AudioFilterTests: XCTestCase {
             )
         }
         do {
-            try await FFmpeg(executable: folder.appendingPathComponent("missing")).run([])
+            try await FFmpeg(executable: folder.appendingPathComponent("missing")).run([], watching: output, duration: 1)
             XCTFail("a missing ffmpeg ran")
         } catch {
             XCTAssertEqual(error as? AudioFilterError, .ffmpegMissing)
@@ -332,11 +336,13 @@ final class AudioFilterTests: XCTestCase {
         let folder = try AudioTestFixtures.makeTemporaryDirectory()
         addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
         let input = folder.appendingPathComponent("speech.caf")
-        try AudioTestFixtures.writeTones([
+        let speech: [AudioTestFixtures.Tone] = [
             .silence(0.6), .init(seconds: 1.2, frequency: 300, amplitude: 0.3), .silence(1.8),
             .init(seconds: 1, frequency: 50, amplitude: 0.3), .init(seconds: 1, frequency: 3_000, amplitude: 0.2),
             .silence(0.3), .init(seconds: 1.4, frequency: 300, amplitude: 0.6), .silence(0.9),
-        ], to: input, sampleRate: Self.rate)
+        ]
+        try AudioTestFixtures.writeTones(speech, to: input, sampleRate: Self.rate)
+        let speechDuration = speech.reduce(0) { $0 + $1.seconds }
         let steady = folder.appendingPathComponent("steady.caf")
         try AudioTestFixtures.writeTones([.init(seconds: 10, frequency: 300, amplitude: 0.1)], to: steady, sampleRate: Self.rate)
         let presets = await MainActor.run { AudioFilterPresetLibrary.standard }
@@ -346,7 +352,10 @@ final class AudioFilterTests: XCTestCase {
             let ours = folder.appendingPathComponent("ours.caf")
             let theirs = folder.appendingPathComponent("theirs.caf")
             try AudioFilterRunner.run(try AudioFilterChain.parse(preset.chain).builtInFilters(), input: source, output: ours, scratch: folder)
-            try await ffmpeg.filter(source, chain: preset.chain, to: theirs, sampleRate: Self.rate, channels: 1)
+            try await ffmpeg.filter(
+                source, duration: source == steady ? 10 : speechDuration, chain: preset.chain,
+                to: theirs, sampleRate: Self.rate, channels: 1
+            )
 
             let ourSamples = try AudioTestFixtures.floatSamples(of: ours)
             let theirSamples = try AudioTestFixtures.floatSamples(of: theirs)

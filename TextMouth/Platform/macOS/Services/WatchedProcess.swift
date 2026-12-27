@@ -12,9 +12,8 @@ import TextMouthBase
 /// Four times a second (`Limits.pollInterval`) the watchdog kills the child, with SIGKILL, when
 /// it has run longer than allowed, its resident memory has passed the limit,
 /// the file it writes has not grown for too long, or that file has grown
-/// past its cap. The child's standard
-/// input, output, and errors are closed (the null device), so nothing it
-/// prints can fill a pipe and stall it.
+/// past its cap. The child's standard input, output and errors go to the
+/// null device unless captured. Each pipe drains while the child runs.
 ///
 /// Four more guards keep a runaway child from outliving its watcher:
 /// - the kernel itself ends the child (SIGXCPU) when it has used its CPU
@@ -229,12 +228,13 @@ enum WatchedProcess {
 
     // MARK: - Running
 
-    /// Whether `url` is a file this process may execute (a directory is not).
-    private static func canExecute(_ url: URL) -> Bool {
+    /// Whether `path` is an executable file, including a link to one.
+    /// A searchable directory alone passes the executable check.
+    static func canExecute(_ path: String) -> Bool {
         var isDirectory: ObjCBool = false
-        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory)
+        return FileManager.default.isExecutableFile(atPath: path)
+            && FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory)
             && !isDirectory.boolValue
-            && FileManager.default.isExecutableFile(atPath: url.path)
     }
 
     /// The whole seconds `ulimit -t` is given for `seconds` of processor
@@ -274,9 +274,9 @@ enum WatchedProcess {
         uptime: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     ) async throws -> Outcome {
         try await runWatched(
-            executable, arguments: arguments, output: output, standardOutput: nil,
-            outputIsProgress: true, limits: limits, residentMemory: residentMemory, uptime: uptime
-        )
+            executable, arguments: arguments, watching: output, limits: limits,
+            residentMemory: residentMemory, uptime: uptime
+        ).outcome
     }
 
     /// Runs `executable` as `run` does, and keeps what the child prints
@@ -324,9 +324,9 @@ enum WatchedProcess {
         var cappedLimits = limits
         cappedLimits.maximumOutputBytes = min(limits.maximumOutputBytes ?? .max, Int64(maximumOutputBytes))
         let outcome = try await runWatched(
-            executable, arguments: arguments, output: file, standardOutput: handle,
-            outputIsProgress: false, limits: cappedLimits, residentMemory: residentMemory, uptime: uptime
-        )
+            executable, arguments: arguments, watching: file, standardOutput: handle,
+            limits: cappedLimits, residentMemory: residentMemory, uptime: uptime
+        ).outcome
         return (outcome, firstBytes(of: file, upTo: maximumOutputBytes))
     }
 
@@ -342,40 +342,46 @@ enum WatchedProcess {
         return (try? reader.read(upToCount: count)) ?? Data()
     }
 
-    /// The core of `run` and `runCapturingOutput`: starts the child on a
-    /// background queue, under `limits`, with the cancellation handler.
-    /// `standardOutput`, when given, takes the null device's place for the
-    /// child's standard output. `outputIsProgress` says whether the watched
-    /// file's growth resets the stall clock.
-    private static func runWatched(
+    /// Runs the child under the watchdog. Growth of its output file resets
+    /// the stall clock, except when that file captures standard output.
+    /// Optionally keeps the first 64 KiB of standard error for a refusal.
+    static func runWatched(
         _ executable: URL,
         arguments: [String],
-        output: URL,
-        standardOutput: FileHandle?,
-        outputIsProgress: Bool,
+        watching output: URL,
+        standardOutput: FileHandle? = nil,
+        captureErrors: Bool = false,
         limits: Limits,
-        residentMemory: @escaping @Sendable (pid_t) -> Int64?,
-        uptime: @escaping @Sendable () -> TimeInterval
-    ) async throws -> Outcome {
+        residentMemory: @escaping @Sendable (pid_t) -> Int64? = WatchedProcess.residentMemory(of:),
+        uptime: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+    ) async throws -> (outcome: Outcome, errors: Data) {
         try Task.checkCancellation()
-        // The child's pid and the cancellation flag, shared with the handler.
+        let pipe = captureErrors ? Pipe() : nil
+        let reader = pipe.map { PipeReader($0.fileHandleForReading) }
+        let writeEnd = pipe?.fileHandleForWriting
         let gate = ChildGate()
-        let ending: Ending = await withTaskCancellationHandler {
-            await withCheckedContinuation { continuation in
-                DispatchQueue.global(qos: .utility).async {
-                    continuation.resume(returning: watch(
+        return try await withTaskCancellationHandler {
+            async let ended: Ending = withCheckedContinuation { continuation in
+                DispatchQueue.global(qos: captureErrors ? .userInitiated : .utility).async {
+                    let ending = watch(
                         executable, arguments: arguments, output: output,
-                        standardOutput: standardOutput, closingAfterLaunch: nil, progress: nil,
-                        outputIsProgress: outputIsProgress, limits: limits,
+                        standardOutput: standardOutput, standardError: writeEnd,
+                        closingAfterLaunch: writeEnd, progress: nil,
+                        outputIsProgress: standardOutput == nil, limits: limits,
                         residentMemory: residentMemory, uptime: uptime, gate: gate
-                    ))
+                    )
+                    reader?.childEnded()
+                    continuation.resume(returning: ending)
                 }
             }
+            let errors = await reader?.readErrors() ?? Data()
+            let ending = await ended
+            try Task.checkCancellation()
+            return (ending.outcome, errors)
         } onCancel: {
             gate.cancel()
+            reader?.childEnded()
         }
-        try Task.checkCancellation()
-        return ending.outcome
     }
 
     /// Starts the child and watches it until it ends or is killed; blocks
@@ -387,7 +393,7 @@ enum WatchedProcess {
     ///
     /// - Parameters:
     ///   - closingAfterLaunch: this process's copy of a pipe's write end that
-    ///     `standardOutput` is, closed here exactly once, as soon as the child
+    ///     captures output or errors, closed exactly once, as soon as the child
     ///     holds its own (or when it never starts), so that the pipe's reader
     ///     sees its end when the child's ends.
     ///   - progress: what the stall clock follows, when given (the bytes read
@@ -399,6 +405,7 @@ enum WatchedProcess {
         arguments: [String],
         output: URL?,
         standardOutput: FileHandle?,
+        standardError: FileHandle? = nil,
         closingAfterLaunch: FileHandle?,
         progress: (@Sendable () -> Int64)?,
         outputIsProgress: Bool,
@@ -408,7 +415,7 @@ enum WatchedProcess {
         gate: ChildGate
     ) -> Ending {
         // A tool that cannot run, or a task cancelled already, starts nothing.
-        guard canExecute(executable), !gate.isCancelled else {
+        guard canExecute(executable.path), !gate.isCancelled else {
             try? closingAfterLaunch?.close()
             return Ending(outcome: .couldNotStart)
         }
@@ -422,7 +429,7 @@ enum WatchedProcess {
         ] + arguments
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = standardOutput ?? FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
+        process.standardError = standardError ?? FileHandle.nullDevice
         // Signalled as the child ends, so the loop below wakes at once.
         let ended = DispatchSemaphore(value: 0)
         process.terminationHandler = { _ in ended.signal() }
@@ -507,11 +514,11 @@ enum WatchedProcess {
 
     // MARK: - Reading a child's output while it runs
 
-    /// The reading end of the pipe a child run by `runStreaming` writes its
-    /// standard output to (FMT50: the FFmpeg helper's stream of samples,
+    /// The reading end of a child's pipe for its errors or its standard
+    /// output (FMT50: the FFmpeg helper's stream of samples,
     /// which can be gigabytes, so it is never written to a file). It reads on
     /// a queue of its own, never on Swift's cooperative threads, and counts
-    /// what it reads, which the watchdog's stall clock follows.
+    /// what it reads, which the stall clock follows for standard output.
     ///
     /// Its reads end at the pipe's end (every writer gone), and also once the
     /// child has ended and nothing is left to read, or the run was stopped:
@@ -545,6 +552,19 @@ enum WatchedProcess {
         /// nothing more, reads give the end.
         func childEnded() {
             state.withLock { $0.childEnded = true }
+        }
+
+        /// Keep the start of a refusal. Drain the rest so a long diagnostic
+        /// cannot block the child. Once it exits, no other writer can keep
+        /// the reader here beyond the cap.
+        fileprivate func readErrors() async -> Data {
+            let limit = 64 * 1_024
+            var errors = Data()
+            while errors.count < limit || !state.withLock({ $0.childEnded }) {
+                guard let bytes = try? await read(upTo: limit), !bytes.isEmpty else { break }
+                errors.append(contentsOf: bytes.prefix(limit - errors.count))
+            }
+            return errors
         }
 
         /// The next bytes in the pipe, at most `count` (at least 1); empty at
