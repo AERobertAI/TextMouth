@@ -4,9 +4,8 @@ import TextMouthBase
 // MARK: - Writing the HTML
 
 /// Writes the HTML document of a Rich Text Format document that was read
-/// (FMT47), in the form `OwnDocumentReaders` describes: `h1` to `h6`, `p`,
-/// `em` and `strong`, `ul`, `ol`, and `li`, `table`, `tr`, and `td`, every
-/// text escaped, and, when pages are wanted, the empty page-break spans
+/// (FMT47), in the form `OwnDocumentReaders` describes, every text escaped,
+/// and, when pages are wanted, with the empty page-break spans
 /// `TextutilPageBreaks` writes into textutil's.
 package enum RTFHTMLWriter {
 
