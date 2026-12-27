@@ -266,6 +266,7 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
     func testASheetTakesTheKeysItNames() throws {
         try requireSound("Sending two sheets' keyboard shortcuts")
         let app = try launchIntoTheReader(environment: ShortcutKeyNamesUITests.keyboard)
+        pressFirstCommandKey(in: app)
         let elements = try openReaderSheet("Bookmarks", titled: "Bookmarks", waitingFor: "Done", in: app)
         XCTAssertTrue(
             elements.contains { $0.label.contains("Command + B adds a bookmark at the current position.") },
@@ -273,7 +274,7 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         )
         keepScreenshot(of: app, named: "Empty Bookmarks list with its key")
         try waitUntilStill(app)
-        typeCommandKey("b", in: app)
+        app.typeKey("b", modifierFlags: .command)
         XCTAssertTrue(
             button(beginning: "Bookmark 1", in: app).appears(within: Self.patience), "Command-B added no bookmark:\n\(app.debugDescription)"
         )
@@ -644,6 +645,7 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
     func testCommandBInASheetAsksBeforeRemovingANote() throws {
         try requireSound("Typing a bookmark's note")
         let app = try launchIntoTheReader()
+        pressFirstCommandKey(in: app)
         _ = try openReaderSheet("Bookmarks", titled: "Bookmarks", waitingFor: "Done", in: app)
         tap(app.navigationBars["Bookmarks"].buttons["Add Bookmark"], until: app.textFields["Bookmark note"], in: app, what: "Add Bookmark")
         try type("Ask Tomasz", into: app.textFields["Bookmark note"], named: "note", in: app)
@@ -652,7 +654,7 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         XCTAssertTrue(row.appears(within: Self.patience), "No bookmark was added:\n\(app.debugDescription)")
 
         try waitUntilStill(app)
-        typeCommandKey("b", in: app)
+        app.typeKey("b", modifierFlags: .command)
         let question = app.alerts["Remove Bookmark 1?"]
         XCTAssertTrue(question.appears(within: Self.patience), "Command-B asked nothing:\n\(app.debugDescription)")
         keepScreenshot(of: app, named: "Removing a bookmark with a note by its key")
