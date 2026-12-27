@@ -61,7 +61,8 @@ final class PhoneImportBranchTests: XCTestCase {
         XCTAssertFalse(cases.contains("case convertedAudio"), "a refusal is still a format's")
         let converter = try Self.source("Services/FFmpegAudioConverter.swift")
         let thrown = try XCTUnwrap(
-            converter.range(of: "return PhoneImportRefusal.undecodedSound(fileName: fileName)"), "the refusal of undecoded sound is gone")
+            converter.range(of: "return PhoneImportRefusal.undecodedSound(fileName: source.lastPathComponent)"),
+            "the refusal of undecoded sound is gone")
         XCTAssertTrue(Self.isInsideIOSBranch(thrown, of: converter), "the Mac could throw the phone's refusal")
         let condition = "if case .soundNotDecoded? = error as? Failure, container.isAppleConverted {"
         XCTAssertTrue(converter.contains(condition), "the refusal is no longer for the afconvert formats' undecoded sound alone")

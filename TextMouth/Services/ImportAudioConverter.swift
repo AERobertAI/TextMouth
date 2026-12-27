@@ -186,7 +186,7 @@ enum ImportAudioConverter {
         /// written as an .m4a, for `reason` (an error's domain and code).
         case notWritten(fileName: String, reason: String)
         /// The file is valid, but its samples are of a form no decoder reads (`AudioSampleForm`, B15), and the
-        /// converter failed on it: it is not damaged.
+        /// converter failed on it, or nothing opened it: it is not damaged.
         case unsupportedSamples(fileName: String, form: AudioSampleForm)
 
         var errorDescription: String? {
@@ -986,7 +986,7 @@ enum ImportAudioConverter {
         } else {
             described = try await inspect(source, using: tool.info)
         }
-        guard let info = described else { throw Failure.unreadable(fileName: name) }
+        guard let info = described else { throw unsupportedSamples(of: source) ?? Failure.unreadable(fileName: name) }
         #endif
         // A header can state any sample rate. One that is no number, or past
         // the most a cap counts, is a damaged header, refused as an
@@ -1063,6 +1063,17 @@ enum ImportAudioConverter {
         guard case .processFailed(_, let status)? = error as? Failure, status > 0,
               let form = info.sampleForm, !form.isDecodable else { return error }
         return Failure.unsupportedSamples(fileName: fileName, form: form)
+    }
+
+    /// `Failure.unsupportedSamples` for `source`, a file that nothing opened or no decoder reads, when it is a CAF
+    /// file whose own `desc` chunk names a form the decoders do not read (`AudioSampleForm.isDecodable`); nil for
+    /// any other file. Core Audio opens no CAF file of 8-bit or 128-bit floating-point numbers, so afinfo describes
+    /// none, and the iPhone has no afinfo (FU58).
+    static func unsupportedSamples(of source: URL) -> Failure? {
+        // The look at the file's first bytes also passes over one that is only in the cloud, or is no regular file.
+        guard FFmpegContainer.ofAppleConverted(fileAt: source) == .caf,
+              let form = CAFMarkerReader.read(at: source)?.sampleForm, !form.isDecodable else { return nil }
+        return .unsupportedSamples(fileName: source.lastPathComponent, form: form)
     }
 
     /// Writes `staged` from `source`, described by `info`, as `target`. A

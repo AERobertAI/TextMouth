@@ -758,7 +758,8 @@ enum FFmpegAudioConverter {
     /// (`Recipe.statedLength(of:as:reported:)`). A file of such
     /// a format whose sound is in a codec FFmpeg does not decode, and Apple's
     /// converter does, is refused on the iPhone with the next step
-    /// (`PhoneImportRefusal.undecodedSound`).
+    /// (`PhoneImportRefusal.undecodedSound`), and a CAF file of samples
+    /// neither decodes by their form, as on the Mac.
     /// - Throws: `Failure`, `ImportAudioConverter.Failure` (a kill, a failed
     ///   run, a failed check, a name, a writer's failure), on the iPhone
     ///   `PhoneImportRefusal`, or `CancellationError`.
@@ -788,7 +789,7 @@ enum FFmpegAudioConverter {
         do {
             report = try await probe(source, readingCopy: copy, as: container, kind: kind, using: tool)
         } catch {
-            throw onlyAMacDecodes(error, of: container, fileName: name)
+            throw onlyAMacDecodes(error, of: container, source: source)
         }
         let bytesBefore = ImportAudioConverter.fileSize(of: source)
         // A length the file's size cannot hold is no length (as afinfo's is
@@ -840,7 +841,7 @@ enum FFmpegAudioConverter {
             }
         } catch {
             try? FileManager.default.removeItem(at: staged)
-            throw onlyAMacDecodes(error, of: container, fileName: name)
+            throw onlyAMacDecodes(error, of: container, source: source)
         }
         // Windows Media can have time with no packet to decode. Keep the
         // source and tell the listener even if every packet was readable.
@@ -1061,20 +1062,23 @@ enum FFmpegAudioConverter {
         return (target, lasts, losses, isShort)
     }
 
-    /// `error`, a failure of the conversion of the file named `fileName`,
-    /// read as `container`; or, on the iPhone, in place of "its sound is in a
+    /// `error`, a failure of the conversion of the file `source`, read as
+    /// `container`; or, on the iPhone, in place of "its sound is in a
     /// kind of audio TextMouth does not read" (`Failure.soundNotDecoded`) for
     /// a file of one of the containers the Mac hands to afconvert
     /// (`FFmpegContainer.isAppleConverted`), the refusal that adds the next
     /// step (`PhoneImportRefusal.undecodedSound`, FMT55): Apple's converter
     /// decodes codecs FFmpeg does not (CAF's "apac" and "dvi8" among them),
-    /// so a Mac can make the book. Ogg is not one of those containers: the
-    /// Mac decodes no Ogg codec the iPhone does not. The Mac never refuses
-    /// so: its helper is given no such container.
-    private static func onlyAMacDecodes(_ error: any Error, of container: FFmpegContainer, fileName: String) -> any Error {
+    /// so a Mac can make the book. It can't of a CAF file whose samples no
+    /// decoder reads, which is told in the Mac's own words
+    /// (`ImportAudioConverter.unsupportedSamples(of:)`, FU58). Ogg is not one
+    /// of those containers: the Mac decodes no Ogg codec the iPhone does not.
+    /// The Mac never refuses so: its helper is given no such container.
+    private static func onlyAMacDecodes(_ error: any Error, of container: FFmpegContainer, source: URL) -> any Error {
         #if os(iOS)
         if case .soundNotDecoded? = error as? Failure, container.isAppleConverted {
-            return PhoneImportRefusal.undecodedSound(fileName: fileName)
+            if let refusal = ImportAudioConverter.unsupportedSamples(of: source) { return refusal }
+            return PhoneImportRefusal.undecodedSound(fileName: source.lastPathComponent)
         }
         #endif
         return error

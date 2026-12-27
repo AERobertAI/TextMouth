@@ -9,8 +9,9 @@ import TextMouthBase
 /// and still hold them in a form no decoder of the Mac or the iPhone reads: a
 /// WAVE or CAF file of 64-bit integers, for one. Such a file is not damaged,
 /// so the import must not say it is. The form comes from the file's own
-/// description (`AudioStreamBasicDescription`, or what `afinfo` prints of it),
-/// but is named only after a decode has failed (`AudioMediaProbe`, the
+/// description (`AudioStreamBasicDescription`, what `afinfo` prints of it, or
+/// a CAF file's `desc` chunk, `CAFMarkerReader.Contents.sampleForm`), but is
+/// named only after a decode has failed (`AudioMediaProbe`, the
 /// converter): a Mac that decodes a form the table below refuses is never
 /// refused by it, and a damaged file, whose decode fails for any form, is told
 /// as damaged unless its description names a form the table refuses.
@@ -22,9 +23,10 @@ import TextMouthBase
 /// but 32 and 64 bits (a 16-bit and a 24-bit float), and both read the others:
 /// 8, 12, 16, 20, 24, and 32-bit integers (an odd depth is stored at the next
 /// one up, `AudioRenderSettings.readableDepth(bits:isFloat:)`), and 32 and
-/// 64-bit floats. A 128-bit or an 8-bit float CAF file does not open as audio
-/// at all, so it is refused by the opening, not by its form. Integers of fewer
-/// than 8 bits were not tried, and are not in the table.
+/// 64-bit floats. Core Audio opens no CAF file of 8-bit or 128-bit floats at
+/// all, and the FFmpeg in the iPhone's app decodes none of the forms the table
+/// refuses (FU58): of those the CAF file's own chunk names the form. Integers
+/// of fewer than 8 bits were not tried, and are not in the table.
 package struct AudioSampleForm: Equatable, Sendable, CustomDebugStringConvertible {
     /// The bits in one sample, as the file's description gives them.
     package let bits: Int
@@ -41,9 +43,10 @@ package struct AudioSampleForm: Equatable, Sendable, CustomDebugStringConvertibl
     package static let decodableIntegerBits = 8...32
     /// The depths of floating-point samples the decoders read.
     package static let decodableFloatBits: Set<Int> = [32, 64]
-    /// The deepest sample any file's description is believed to give; a
-    /// larger depth is a damaged description, not a form.
-    package static let deepestBelievedBits = 64
+    /// The deepest sample any file's description is believed to give, that of
+    /// a quadruple-precision float; a larger depth is a damaged description,
+    /// not a form.
+    package static let deepestBelievedBits = 128
 
     /// The form of `bits`-bit samples, floating-point or integer, as a test
     /// or a caller that has checked the depth already states it.

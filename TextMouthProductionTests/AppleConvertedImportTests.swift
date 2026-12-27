@@ -486,6 +486,51 @@ final class AppleConvertedImportTests: XCTestCase {
         XCTAssertEqual(namesOfFiles(in: folder), tracks.keys.sorted())
     }
 
+    // MARK: - Samples No Decoder Reads
+
+    /// A CAF file of samples that neither app's decoders read is refused on
+    /// both by the form its own bytes name, and nothing is left beside it
+    /// (FU58): Core Audio doesn't open one of 8-bit or 128-bit floating-point
+    /// numbers, so the Mac could only say that it can't be read, and the
+    /// iPhone sent its listener to the Mac.
+    func testSamplesNoDecoderReadsAreRefusedByTheirFormOnBoth() async throws {
+        let tool = try converter()
+        let forms = [8, 16, 24, 128].map { AudioSampleForm(bits: $0, isFloat: true) }
+            + [40, 48, 64, 128].map { AudioSampleForm(bits: $0, isFloat: false) }
+        for form in forms {
+            let folder = try makeSandboxDirectory("apple-converted-undecodable")
+            let source = try AppleConvertedSamples.silentCAF(bits: form.bits, isFloat: form.isFloat, in: folder)
+            do {
+                _ = try await ImportAudioConverter.convert(source, using: tool)
+                XCTFail("\(form): converted")
+            } catch {
+                XCTAssertEqual(
+                    error as? ImportAudioConverter.Failure, .unsupportedSamples(fileName: "Canal Survey.caf", form: form),
+                    "\(form): \(error)")
+            }
+            XCTAssertEqual(namesOfFiles(in: folder), ["Canal Survey.caf"], "\(form)")
+        }
+    }
+
+    /// Importing such a file says why and what to do, in the same words on
+    /// both apps, and adds nothing to the library.
+    func testImportingSamplesNoDecoderReadsSaysTheSameOnBoth() throws {
+        let source = try AppleConvertedSamples.silentCAF(
+            bits: 8, isFloat: true, in: try makeSandboxDirectory("apple-converted-undecodable-import"))
+        let libraryBefore = namesOfFiles(in: TextMouthPaths.libraryDir)
+        XCTAssertThrowsError(try FFmpegAudioConverter.$tool.withValue(try bundledFFmpegTool()) {
+            try FileImportService.importFileWithReport(from: source)
+        }) { error in
+            XCTAssertEqual(
+                (error as? ImportFailure)?.errorDescription,
+                "Could not import “Canal Survey.caf”. Converting its audio failed: "
+                    + "“Canal Survey.caf” uses 8-bit floating-point samples, which TextMouth can't play. "
+                    + "Convert it to 16-bit or 24-bit integer samples, then import it again."
+            )
+        }
+        XCTAssertEqual(namesOfFiles(in: TextMouthPaths.libraryDir), libraryBefore)
+    }
+
     // MARK: - No Audio
 
     /// A file named for one of these formats whose bytes are of no audio is

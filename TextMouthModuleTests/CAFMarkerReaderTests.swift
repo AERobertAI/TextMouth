@@ -28,11 +28,15 @@ final class CAFMarkerReaderTests: XCTestCase {
             Array("caff".utf8) + big(version) + big(UInt16(0))
         }
 
-        /// A `desc` chunk of 16-bit mono PCM unless told otherwise.
-        static func description(rate: Double = 8_000, bytesPerPacket: UInt32 = 2, framesPerPacket: UInt32 = 1) -> [UInt8] {
+        /// A `desc` chunk of 16-bit mono PCM unless told otherwise. Of the
+        /// codec's `flags`, 1 says floating-point and 2 little-endian.
+        static func description(
+            rate: Double = 8_000, bytesPerPacket: UInt32 = 2, framesPerPacket: UInt32 = 1,
+            codec: String = "lpcm", flags: UInt32 = 2, channels: UInt32 = 1, bits: UInt32 = 16
+        ) -> [UInt8] {
             chunk("desc", joinedBytes(
-                big(rate.bitPattern), Array("lpcm".utf8), big(UInt32(2)),
-                big(bytesPerPacket), big(framesPerPacket), big(UInt32(1)), big(UInt32(16))
+                big(rate.bitPattern), Array(codec.utf8), big(flags),
+                big(bytesPerPacket), big(framesPerPacket), big(channels), big(bits)
             ))
         }
 
@@ -89,6 +93,27 @@ final class CAFMarkerReaderTests: XCTestCase {
 
     /// Two seconds of 16-bit mono audio at 8,000 frames a second.
     private let twoSeconds = 32_000
+
+    // MARK: - The Form of the Samples
+
+    /// The `desc` chunk names the form of linear PCM's samples, whichever
+    /// byte comes first, those that no decoder reads too; none is named for
+    /// coded audio, and none from a depth that its frame can't hold or that
+    /// no file has.
+    func testTheDescriptionNamesTheFormOfTheSamples() throws {
+        func form(_ bits: UInt32, bytes: UInt32, flags: UInt32, channels: UInt32 = 1, codec: String = "lpcm") throws -> AudioSampleForm? {
+            let description = CAF.description(bytesPerPacket: bytes, codec: codec, flags: flags, channels: channels, bits: bits)
+            return try XCTUnwrap(CAFMarkerReader.read(at: write(CAF.file(description, CAF.data(bytes: twoSeconds))))).sampleForm
+        }
+        XCTAssertEqual(try form(16, bytes: 2, flags: 2), AudioSampleForm(bits: 16, isFloat: false))
+        XCTAssertEqual(try form(64, bytes: 16, flags: 0, channels: 2), AudioSampleForm(bits: 64, isFloat: false))
+        XCTAssertEqual(try form(8, bytes: 1, flags: 1), AudioSampleForm(bits: 8, isFloat: true))
+        XCTAssertEqual(try form(128, bytes: 16, flags: 3), AudioSampleForm(bits: 128, isFloat: true))
+        XCTAssertNil(try form(16, bytes: 2, flags: 0, codec: "alac"), "coded audio")
+        XCTAssertNil(try form(128, bytes: 16, flags: 1, channels: 2), "two channels of 128 bits need 32 bytes")
+        XCTAssertNil(try form(0, bytes: 2, flags: 1))
+        XCTAssertNil(try form(.max, bytes: .max, flags: 1, channels: .max))
+    }
 
     // MARK: - Reading Markers
 

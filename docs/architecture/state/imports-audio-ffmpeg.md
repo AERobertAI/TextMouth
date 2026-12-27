@@ -150,6 +150,7 @@ The iPhone starts no afinfo and no afconvert, so its import converts their forma
   - A raw stream's estimated length can move the AAC rate one standard step.
 - **Refusals:** a file of no audio is `Failure.unreadable`, as where afinfo cannot read it.
   A codec FFmpeg lacks in one of these containers ("apac" and "dvi8" in CAF) is `PhoneImportRefusal.undecodedSound`; Ogg keeps FFmpeg's own sentence, since the Mac decodes no Ogg codec the iPhone lacks.
+  A CAF of samples no Mac decodes either is `Failure.unsupportedSamples`, as there (`ImportAudioConverter.unsupportedSamples(of:)`).
 
 ### Tests of the audio the Mac hands to afconvert
 <!-- id: tests-apple-converted-audio; keys: FMT55, AppleConvertedImportTests, AppleConvertedContainerTests, AppleConvertedInAppTests, AIFFMarkerReaderTests, same book, damaged copy; src: TextMouthProductionTests/AppleConvertedImportTests.swift, TextMouthProductionTests/AppleConvertedContainerTests.swift, TextMouthProductionTests/AppleConvertedSamples.swift, TextMouthiOSTests/AppleConvertedInAppTests.swift, TextMouthModuleTests/AIFFMarkerReaderTests.swift, TextMouthProductionTests/IOSInfoPlistTests.swift, TextMouthProductionTests/PhoneImportBranchTests.swift -->

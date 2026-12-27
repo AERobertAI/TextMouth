@@ -2,9 +2,9 @@ import Foundation
 
 /// Samples the tests of FMT55 build, which the repository's own lack: an
 /// AIFF-C file and a CAF file with markers, a CAF file whose sound is in a
-/// codec TextMouth's FFmpeg does not decode, CAF files of many channels, a
-/// CAF file with the chunks of an HE-AAC file, and damaged copies of a
-/// sample.
+/// codec TextMouth's FFmpeg does not decode, CAF files of many channels and
+/// of samples no decoder reads, a CAF file with the chunks of an HE-AAC file,
+/// and damaged copies of a sample.
 /// Each is built by hand from its format's specification, with no Core Audio
 /// call, so the iPhone's unit bundle shares the file.
 enum AppleConvertedSamples {
@@ -27,15 +27,15 @@ enum AppleConvertedSamples {
     /// (`cafSampleRate` unless given) in the codec `format`, with packets of
     /// `bytesPerPacket` bytes (0: each its own size) and `framesPerPacket`
     /// frames, `bits` bits a sample, and `channels` channels (one unless
-    /// given).
+    /// given). Linear PCM is big-endian, of whole numbers unless `isFloat`.
     private static func cafStart(
         format: String, bytesPerPacket: UInt32, framesPerPacket: UInt32, bits: UInt32, rate: Double = cafSampleRate,
-        channels: UInt32 = 1
+        channels: UInt32 = 1, isFloat: Bool = false
     ) -> [UInt8] {
-        // "caff", version 1, no flags; then the rate, the codec, no format flags (big-endian
-        // whole numbers, for linear PCM), the packet's bytes and frames, the channels, and the bits.
+        // "caff", version 1, no flags; then the rate, the codec, its flags (1: floating-point),
+        // the packet's bytes and frames, the channels, and the bits.
         let description = joinedBytes(
-            big(rate.bitPattern), Array(format.utf8), big(UInt32(0)),
+            big(rate.bitPattern), Array(format.utf8), big(UInt32(isFloat ? 1 : 0)),
             big(bytesPerPacket), big(framesPerPacket), big(channels), big(bits)
         )
         return joinedBytes(Array("caff".utf8), big(UInt16(1)), big(UInt16(0)), cafChunk("desc", description))
@@ -122,6 +122,17 @@ enum AppleConvertedSamples {
         let start = cafStart(
             format: "lpcm", bytesPerPacket: UInt32(2 * channels), framesPerPacket: 1, bits: 16, channels: UInt32(channels))
         return try write(start + (chunk ?? []) + cafData(samples), named: "\(name).caf", in: folder)
+    }
+
+    /// "Canal Survey.caf" in `folder`: a second of silence at `cafSampleRate`
+    /// in samples of `bits` bits, whole or floating-point numbers, of any
+    /// depth: the file says what it holds, whether or not a decoder reads it.
+    static func silentCAF(bits: Int, isFloat: Bool, in folder: URL) throws -> URL {
+        let bytesPerFrame = (bits + 7) / 8
+        let start = cafStart(
+            format: "lpcm", bytesPerPacket: UInt32(bytesPerFrame), framesPerPacket: 1, bits: UInt32(bits), isFloat: isFloat)
+        let samples = [UInt8](repeating: 0, count: Int(cafSampleRate) * bytesPerFrame)
+        return try write(start + cafData(samples), named: "Canal Survey.caf", in: folder)
     }
 
     /// "Clip.caf" in `folder`: a CAF file that says its sound is Apple's

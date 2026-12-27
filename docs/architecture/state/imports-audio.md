@@ -74,8 +74,8 @@ The probe waits for it 60 seconds at most (decodeDeadline), then marks the job a
 The deadline calls none of the check's readers (cancelReading() must not run beside copyNextSampleBuffer(), B55): the check sees the mark between its calls, cancels its own reader, and answers nil.
 The deadline holds the job weakly, so a check that answers frees the asset and track at once.
 A decode that fails at the opening is told as damage, unless the track's own description names a form of samples the decoders do not read (AudioSampleForm.isDecodable, B15): then the problem is .unsupportedSamples.
-The form is looked at only after the decode has failed, and only for linear PCM, so a Mac that decodes a form never refuses it, and a description that is not believed (a depth past 64 bits, or a frame too small for its channels) leaves the file to the damage checks.
-The table was decided by test on macOS 26: integers of 8, 12, 16, 20, 24, and 32 bits and floats of 32 and 64 bits read; integers of 33, 40, 48, and 64 bits and floats of 16 and 24 bits are refused.
+The form is looked at only after the decode has failed, and only for linear PCM, so a Mac that decodes a form never refuses it, and a description that is not believed (a depth past 128 bits, or a frame too small for its channels) leaves the file to the damage checks.
+The table was decided by test on macOS 26: integers of 8, 12, 16, 20, 24, and 32 bits and floats of 32 and 64 bits read; integers of 33, 40, 48, and 64 bits and floats of 16 and 24 bits are refused, and no CAF of 8-bit or 128-bit floats opens.
 AudioMediaProblem.sentence(file:container:) says it with AudioSampleFormWording.refusal, where the other problems complete the damage sentence.
 The sentence is "“Talk.wav” uses 64-bit integer samples, which TextMouth can't play.
   Convert it to 16-bit or 24-bit integer samples, then import it again.", and a float says "16-bit floating-point".
@@ -94,7 +94,7 @@ So for three to eight channels downmixArguments names the usual layout, `-l MPEG
 Apple's normalized mix puts the centre in both channels about 10.7 dB down for PCM and 13.7 dB down for AC-3, measured on macOS 26.3.1.
 
 ## What watches a conversion
-<!-- id: what-watches-conversion; keys: watchdog, time limit, output cap, stall, afconvert limits, afinfo limits, lying header, converted file check; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/AudioFileInfo.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Parsers/AudioSampleForm.swift -->
+<!-- id: what-watches-conversion; keys: watchdog, time limit, output cap, stall, afconvert limits, afinfo limits, lying header, converted file check; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/AudioFileInfo.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Parsers/AudioSampleForm.swift, TextMouth/Parsers/CAFMarkerReader.swift -->
 
 What watches a conversion: afconvert gets
 
@@ -110,6 +110,7 @@ It believes a length only up to a year and only as far as the file's bits at the
 A file it cannot read is Failure.unreadable.
 AudioFileInfo.sampleForm names the form of linear PCM from afinfo's bit_depth and data_type (only "integer" or "float"), with max_packet_size and interleaved to check the frame holds the channels.
 When afconvert itself ends with a status above zero on a source whose form no decoder reads, ImportAudioConverter.convert throws Failure.unsupportedSamples (the same sentence) in place of "the converter ended with code N"; a kill or a failure to start keeps its own failure.
+It throws the same for a CAF that afinfo doesn't open whose own `desc` chunk names such a form (unsupportedSamples(of:), CAFMarkerReader.Contents.sampleForm), 8-bit and 128-bit floats among them.
 AUDIO_CONVERSION_KILLED and AUDIO_INFO_KILLED are storage events.
 The converted file is written under "`.<UUID>.audio-conversion.m4a`", checked by AudioMediaProbe, and only then named.
 Past 0.2 seconds short (`soundLengthError`) it counts as decoded in part and logs AUDIO_CONVERTED_SHORT; past a second and half a percent (`allowedLengthError(for:)`) it is refused (B266).

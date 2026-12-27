@@ -38,6 +38,10 @@ package enum CAFMarkerReader {
         package let unstatedPacketCount: PacketCount?
         /// Text from the file's information chunk, for the converted file's tags.
         package var tags = OwnAudioTags()
+        /// How the samples are stored, from the `desc` chunk; nil for coded
+        /// audio, and for a description that names no form
+        /// (`AudioSampleForm.init(bits:isFloat:bytesPerFrame:channels:interleaved:)`).
+        package let sampleForm: AudioSampleForm?
 
         /// The audio's length in seconds, or 0 when it isn't known (a length
         /// `NeroChapterReader.bookChapters(from:fileDuration:)` makes no
@@ -102,6 +106,9 @@ package enum CAFMarkerReader {
         static let file = fourCharacterCode("caff")
     }
 
+    /// The codec of the `desc` chunk that is none: linear PCM.
+    private static let linearPCM = fourCharacterCode("lpcm")
+
     // MARK: - Reading a file
 
     /// Whether `url`'s extension (in any case) names a CAF file.
@@ -121,6 +128,7 @@ package enum CAFMarkerReader {
               BigEndianBytes.uint32(header, at: 0) == ChunkType.file, BigEndianBytes.uint16(header, at: 4) == 1 else { return nil }
 
         var sampleRate: Double?
+        var sampleForm: AudioSampleForm?
         var bytesPerPacket: UInt32 = 0
         var framesPerPacket: UInt32 = 0
         var validFrames: Int64?
@@ -157,6 +165,7 @@ package enum CAFMarkerReader {
                 let rate = Double(bitPattern: BigEndianBytes.uint64(chunk, at: 0))
                 guard rate.isFinite, rate > 0 else { return nil }
                 sampleRate = rate
+                sampleForm = self.sampleForm(inDescription: chunk)
                 bytesPerPacket = BigEndianBytes.uint32(chunk, at: 16)
                 framesPerPacket = BigEndianBytes.uint32(chunk, at: 20)
             case ChunkType.packetTable:
@@ -208,10 +217,23 @@ package enum CAFMarkerReader {
                 offset: statedPackets.offset, packets: Int64(clamping: audioBytes / UInt64(bytesPerPacket)))
         }
         return Contents(sampleRate: sampleRate, frames: frames, markers: markers, unstatedPacketCount: unstatedPacketCount,
-                        tags: tags ?? OwnAudioTags())
+                        tags: tags ?? OwnAudioTags(), sampleForm: sampleForm)
     }
 
     // MARK: - Reading the chunks
+
+    /// The form of the samples `chunk`, a `desc` chunk's `descriptionLength`
+    /// bytes, describes, or nil when they are coded or it names no form. The
+    /// lowest of the codec's flags says that linear PCM is floating-point
+    /// (CAF specification, Audio Description chunk), and a packet of it is
+    /// one frame.
+    private static func sampleForm(inDescription chunk: [UInt8]) -> AudioSampleForm? {
+        guard BigEndianBytes.uint32(chunk, at: 8) == linearPCM else { return nil }
+        return AudioSampleForm(
+            bits: Int(BigEndianBytes.uint32(chunk, at: 28)), isFloat: BigEndianBytes.uint32(chunk, at: 12) & 1 == 1,
+            bytesPerFrame: Int(BigEndianBytes.uint32(chunk, at: 16)), channels: Int(BigEndianBytes.uint32(chunk, at: 24))
+        )
+    }
 
     /// A big-endian count, then zero-terminated UTF-8 key and value pairs (CAF specification, Information
     /// chunk). A missing terminator ends the list. Bound the number of entries and the text kept from each.

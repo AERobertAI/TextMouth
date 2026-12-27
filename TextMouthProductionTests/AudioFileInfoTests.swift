@@ -186,7 +186,7 @@ final class AudioFileInfoTests: XCTestCase {
         XCTAssertNil(coded.sampleForm, "a lossless codec has no form of its own")
     }
 
-    /// A depth is believed only when it is at most 64 bits and the track's
+    /// A depth is believed only when it is at most 128 bits and the track's
     /// packet (a frame, for linear PCM) holds that many bits in every
     /// channel; otherwise no form is named and the file is left to the damage
     /// checks.
@@ -204,7 +204,7 @@ final class AudioFileInfoTests: XCTestCase {
         XCTAssertEqual(try form("16", packet: "2", channels: "2", interleaved: false), AudioSampleForm(bits: 16, isFloat: false))
         XCTAssertNil(try form("48", packet: "2"), "a 16-bit frame under a depth corrupted to 48")
         XCTAssertNil(try form("16", packet: "2", channels: "2"), "two interleaved channels need four bytes")
-        XCTAssertNil(try form("128", packet: "16"), "deeper than 64 bits")
+        XCTAssertNil(try form("136", packet: "17"), "deeper than 128 bits")
         XCTAssertNil(try form("4294967295", packet: nil))
     }
 
