@@ -1537,8 +1537,10 @@ class Collector:
         if not waiting:
             return
         # With nothing queued and all that waits as the addition: "mailed" is the Macs at hand going on, "kept" is their end with
-        # the parts at work and then a new run.
-        decision = shared_list.mail_or_keep(macs, [], waiting, shared_list.job_count(request, unfinished))
+        # the parts at work and then a new run. That one is counted with one Mac fewer than it asks for, since GitHub has just had
+        # too few: so four Macs at hand are never given up for five hoped for.
+        hoped = max(1, shared_list.job_count(request, unfinished) - 1)
+        decision = shared_list.mail_or_keep(macs, [], waiting, hoped)
         stay, anew = decision.mailed_minutes, decision.kept_minutes
         # Asked last, since it takes a request for each job that failed: did a job end because GitHub had no Mac for it?
         if stay - anew < shared_list.END_GAIN_MINUTES or not failed_jobs(run_id, None)[0]:

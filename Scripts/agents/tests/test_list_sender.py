@@ -32,7 +32,7 @@ class EndRunTests(remote_case.RemoteTestCase):
     """TL112: a run that got one Mac of five is ended after the part at work, so that all five are asked for again.
 
     The case is that of December 27, 2026, with 15 parts of an hour: one job in progress since minute 10 and at p01 since minute 12,
-    four that failed with no runner. At minute 25 the one Mac would need 417 minutes for all, a new run 237."""
+    four that failed with no runner. At minute 25 the one Mac would need 477 minutes for all, a new run, counted with four Macs, 297."""
 
     NAMES = [f"p{number:02}" for number in range(1, 16)]
 
@@ -49,9 +49,9 @@ class EndRunTests(remote_case.RemoteTestCase):
         self.start_run(7001)
         self.marks("claim-p01.1.1.1.1")
 
-    def part(self, name):
-        """A part of an hour."""
-        return {"name": name, "kind": "practice", "minutes": 60, "request": {"seconds": 1}}
+    def part(self, name, minutes=60):
+        """A part of an hour, or of `minutes`."""
+        return {"name": name, "kind": "practice", "minutes": minutes, "request": {"seconds": 1}}
 
     def stamp(self, minute):
         """The time `minute` minutes into the run, as GitHub writes it."""
@@ -115,7 +115,7 @@ class EndRunTests(remote_case.RemoteTestCase):
         self.poll(sender)
         self.assertEqual(self.tip(), first)
         self.assertEqual([line for line in self.said if line.startswith("ending")], [
-            "ending this run after the parts at work, p01 (1 of 5 Macs at work: about 237 minutes in a new run vs 417 with these); "
+            "ending this run after the parts at work, p01 (1 of 5 Macs at work: about 297 minutes in a new run vs 477 with these); "
             "parts added now wait for the next run"])
         # The Mac takes it, and begins nothing else.
         self.assertEqual(github_run.shared_list.from_letter(letter, 7001, self.request["list"]), [self.request["list"][0]])
@@ -157,6 +157,18 @@ class EndRunTests(remote_case.RemoteTestCase):
         self.poll()
         self.assertEqual(self.names(), self.NAMES)
         self.assertFalse(any(line.startswith("ending") for line in self.said), self.said)
+
+    def test_four_macs_at_hand_are_not_given_up_for_five_hoped_for(self):
+        # Each is at a part of 200 minutes, after which its time holds two more of an hour, so that two of the ten wait for a next
+        # run in any case. Five new Macs would be an hour sooner, four no minute.
+        self.request = {"list_jobs": 5, "list": [*(self.part(f"long{number}", 200) for number in range(1, 5)),
+                                                 *(self.part(name) for name in self.NAMES[:10])]}
+        github_run.write_list(self.results, {"request": self.request})
+        self.start_run(7001)
+        self.jobs(*[("in_progress", None, f"mac-{number}") for number in (2, 3, 4)], ("completed", "failure", ""))
+        self.marks(*(f"claim-long{number}.1.{number}.1.1" for number in range(1, 5)))
+        self.assert_nothing_sent()
+        self.assertEqual(self.said, [])
 
     def test_a_run_is_not_ended_again_before_a_part_that_began_later_is_done(self):
         self.poll()
