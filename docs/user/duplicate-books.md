@@ -85,7 +85,8 @@ Replace Existing makes the new copy the same book as the existing one, under the
   - Export copies them out (see [Exporting books](exporting-books.md)).
   - They stay as long as the book: the setting Original audio doesn't delete them.
   - Where the new copy has other originals of its own, the existing copy's go into a folder beside them, with letters and digits for its name.
-  - When the two copies hold different original takes, nothing is replaced, and the reason says only that a file of that name already exists.
+  - If the copies have different original takes, TextMouth stops and tells you why.
+    Choose Keep Both to keep both books with their own takes.
     Choose Keep Both to keep the two recordings.
 
 ### Places in a text book
