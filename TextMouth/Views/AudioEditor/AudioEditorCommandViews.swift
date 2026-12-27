@@ -197,7 +197,7 @@ struct AudioEditorPromptSheet: View {
             }
             HStack {
                 Spacer()
-                Button(AudioEditorWording.cancelButton, action: cancel)
+                Button(CommonWording.cancel, action: cancel)
                     #if os(iOS)
                     .keyboardShortcut(.phoneCancelButton)
                     #else

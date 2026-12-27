@@ -105,7 +105,7 @@ struct SubstitutionsSettingsView: View {
             Button(SubstitutionsWording.resetButton, role: .destructive) {
                 service.resetToDefaults()
             }
-            Button(SubstitutionsWording.cancelTitle, role: .cancel) {}
+            Button(CommonWording.cancel, role: .cancel) {}
         } message: {
             Text(Self.resetConfirmationMessage(
                 ruleCount: service.rules.count,
@@ -119,7 +119,7 @@ struct SubstitutionsSettingsView: View {
             lexiconOutcome?.title ?? "",
             isPresented: Binding(get: { lexiconOutcome != nil }, set: { if !$0 { lexiconOutcome = nil } })
         ) {
-            Button(SubstitutionsWording.okTitle) { lexiconOutcome = nil }
+            Button(CommonWording.ok) { lexiconOutcome = nil }
         } message: {
             Text(lexiconOutcome?.message ?? "")
         }
@@ -708,12 +708,12 @@ struct SubstitutionRuleEditorView: View {
             }
 
             HStack {
-                Button(SubstitutionsWording.cancelTitle, action: onCancel)
+                Button(CommonWording.cancel, action: onCancel)
                     .keyboardShortcut(.escape, modifiers: [])
 
                 Spacer()
 
-                Button(isNew ? SubstitutionsWording.addTitle : SubstitutionsWording.saveTitle) {
+                Button(isNew ? SubstitutionsWording.addTitle : CommonWording.save) {
                     onSave(rule)
                 }
                 .keyboardShortcut(.return, modifiers: [])
@@ -809,16 +809,6 @@ enum SubstitutionsWording {
     static var resetButton: String {
         // Translators: Title of the button that goes ahead in the question asked before the Substitutions settings replace every rule with the defaults.
         InterfaceText.line("common.reset", "Reset")
-    }
-    /// A button that cancels.
-    static var cancelTitle: String {
-        // Translators: Title of a button that cancels, in the Substitutions settings' question and rule editor.
-        InterfaceText.line("common.cancel", "Cancel")
-    }
-    /// A button that dismisses an alert.
-    static var okTitle: String {
-        // Translators: Title of the button that dismisses the alert telling the result of importing or exporting pronunciation rules.
-        InterfaceText.line("common.ok", "OK")
     }
     /// What the list says while it holds no rule.
     static var emptyHeading: String {
@@ -1105,10 +1095,5 @@ enum SubstitutionsWording {
     static var addTitle: String {
         // Translators: Title of the button that adds a new substitution rule, in the rule editor.
         InterfaceText.line("common.add", "Add")
-    }
-    /// The button that saves an edited rule.
-    static var saveTitle: String {
-        // Translators: Title of the button that saves an edited substitution rule, in the rule editor.
-        InterfaceText.line("common.save", "Save")
     }
 }

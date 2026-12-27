@@ -79,7 +79,7 @@ struct LibrarySearchWindowView: View {
                     .accessibilityHint(LibrarySearchWording.regexHint)
                 Spacer()
                 // Escape, as Search in Book's Back to Book has it.
-                Button(LibrarySearchWording.closeButton, action: close)
+                Button(CommonWording.close, action: close)
                     .keyboardShortcut(.escape, modifiers: [])
                     .accessibilityHint(LibrarySearchWording.closeHint)
             }

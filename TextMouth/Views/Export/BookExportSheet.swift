@@ -208,7 +208,7 @@ struct BookExportSheet: View {
                 .keyboardShortcut(.cancelAction)
                 .accessibilityHint(model.isExportingSpeech ? SpeechExportWording.stopHint : BookExportWording.stopHint)
             } else {
-                Button(model.summary == nil ? BookExportWording.cancelTitle : BookExportWording.closeTitle) {
+                Button(model.summary == nil ? CommonWording.cancel : CommonWording.close) {
                     close()
                 }
                 .keyboardShortcut(.cancelAction)

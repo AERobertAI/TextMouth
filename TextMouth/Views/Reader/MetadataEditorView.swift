@@ -151,10 +151,10 @@ struct MetadataEditorView: View {
             }
 
             HStack {
-                Button(MetadataEditorWording.cancelTitle) { dismiss() }
+                Button(CommonWording.cancel) { dismiss() }
                     .keyboardShortcut(.escape, modifiers: [])
                 Spacer()
-                Button(MetadataEditorWording.saveTitle, action: save)
+                Button(CommonWording.save, action: save)
                     .keyboardShortcut(.return, modifiers: .command)
                     .accessibilityLabel(saveButtonAccessibilityLabel)
             }
@@ -406,16 +406,6 @@ enum MetadataEditorWording {
     static func navigationTitle(bookTitle: String) -> String {
         // Translators: Navigation title of the book information sheet. %@ is the book's title.
         InterfaceText.line("common.infoValue", "Info: \(bookTitle)")
-    }
-    /// The button that closes the sheet without saving.
-    static var cancelTitle: String {
-        // Translators: Button of the book information sheet that closes it without saving.
-        InterfaceText.line("common.cancel", "Cancel")
-    }
-    /// The button that saves the edits.
-    static var saveTitle: String {
-        // Translators: Button of the book information sheet that saves the edits.
-        InterfaceText.line("common.save", "Save")
     }
     /// What VoiceOver says for Save in an audiobook's sheet.
     static var saveAudioLabel: String {

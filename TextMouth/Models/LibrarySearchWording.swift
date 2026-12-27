@@ -132,12 +132,6 @@ enum LibrarySearchWording {
         InterfaceText.line("librarySearch.matchesRotor", "Matches")
     }
 
-    /// The Close button's title.
-    static var closeButton: String {
-        // Translators: Title of the button that closes the Search Library window.
-        InterfaceText.line("common.close", "Close")
-    }
-
     /// The Close button's hint.
     static var closeHint: String {
         // Translators: VoiceOver hint of the Close button of the Search Library window. Search Library is the window's name.

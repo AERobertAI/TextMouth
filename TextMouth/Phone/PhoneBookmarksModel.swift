@@ -31,10 +31,6 @@ enum PhoneBookmarksVocabulary {
     static var noteLabel: String { BookmarkPanelView.noteLabel }
     /// The Add sheet's button that adds the bookmark.
     static var add: String { BookmarkPanelView.addTitle }
-    /// The note sheets' button that leaves without a change.
-    static var cancel: String { BookmarkPanelView.cancelTitle }
-    /// The Edit sheet's button that keeps the note.
-    static var save: String { BookmarkPanelView.saveTitle }
 
     /// The Edit sheet's title, as in "Edit Bookmark 3".
     static func editTitle(number: Int) -> String {

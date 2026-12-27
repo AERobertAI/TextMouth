@@ -102,7 +102,7 @@ struct AddToLibrarySheet: View {
 
             HStack {
                 Spacer()
-                Button(AddToLibraryWording.cancel) { model.cancel() }
+                Button(CommonWording.cancel) { model.cancel() }
                     .keyboardShortcut(.cancelAction)
             }
         }

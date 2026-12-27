@@ -286,7 +286,7 @@ struct BookmarkPanelView: View {
             noteField(Self.addNoteField)
 
             HStack {
-                Button(Self.cancelTitle) {
+                Button(CommonWording.cancel) {
                     noteText = ""
                     mode = .list
                     requestFocus(Self.focusTarget(after: .cancelAdd, in: viewModel))
@@ -319,7 +319,7 @@ struct BookmarkPanelView: View {
             noteField(Self.editNoteField)
 
             HStack {
-                Button(Self.cancelTitle) {
+                Button(CommonWording.cancel) {
                     mode = .list
                     requestFocus(Self.focusTarget(after: .edit(bookmark.id), in: viewModel))
                 }
@@ -327,7 +327,7 @@ struct BookmarkPanelView: View {
 
                 Spacer()
 
-                Button(Self.saveTitle) {
+                Button(CommonWording.save) {
                     let target = Self.saveNote(noteText, for: bookmark, in: viewModel)
                     mode = .list
                     requestFocus(target)
@@ -407,22 +407,10 @@ extension BookmarkPanelView {
         InterfaceText.line("bookmarkPanelView.noteLabel", "Bookmark note")
     }
 
-    /// The button that leaves the Add or Edit panel without a change.
-    nonisolated static var cancelTitle: String {
-        // Translators: Button that leaves a sheet, panel, or question without making its change, such as the panel for adding a bookmark or editing its note.
-        InterfaceText.line("common.cancel", "Cancel")
-    }
-
     /// The Add panel's button that adds the bookmark.
     nonisolated static var addTitle: String {
         // Translators: Button of the panel for adding a bookmark: adds it, with the note written.
         InterfaceText.line("common.add", "Add")
-    }
-
-    /// The Edit panel's button that keeps the note.
-    nonisolated static var saveTitle: String {
-        // Translators: Button that keeps what was typed or changed in a sheet and closes it, such as a bookmark's note, a book's information, or a library view's name.
-        InterfaceText.line("common.save", "Save")
     }
 
     /// The Edit panel's heading, as in "Edit Bookmark 3".

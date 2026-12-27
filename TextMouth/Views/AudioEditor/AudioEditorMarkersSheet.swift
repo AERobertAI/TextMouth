@@ -56,7 +56,7 @@ struct AudioEditorMarkersSheet: View {
             .frame(minHeight: 300)
             HStack {
                 Spacer()
-                Button(AudioEditorWording.closeButton) { model.sheet = nil }
+                Button(CommonWording.close) { model.sheet = nil }
                     .keyboardShortcut(Self.closeShortcut(whileRenaming: isRenaming))
                     .modifier(InitialVoiceOverFocusModifier(
                         isTarget: model.markers.isEmpty && model.chapters.isEmpty && model.pauses.isEmpty
@@ -290,7 +290,7 @@ struct AudioEditorRenameRow: View {
                 .accessibilityLabel(AudioEditorWording.rowButton(label, subject))
             Button(AudioEditorWording.saveNameButton, action: save)
                 .keyboardShortcut(.defaultAction)
-            Button(AudioEditorWording.cancelButton, action: cancel)
+            Button(CommonWording.cancel, action: cancel)
                 #if os(iOS)
                 .keyboardShortcut(.phoneCancelButton)
                 #else

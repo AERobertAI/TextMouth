@@ -446,7 +446,7 @@ struct AddFeedSheet: View {
     /// are shown.
     private var buttons: some View {
         HStack {
-            Button(FeedWording.cancelTitle) {
+            Button(CommonWording.cancel) {
                 model.cancel()
                 onCancel()
             }

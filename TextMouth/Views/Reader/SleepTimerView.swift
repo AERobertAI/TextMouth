@@ -95,7 +95,7 @@ struct SleepTimerView: View {
 
                 Spacer()
 
-                Button(Self.closeTitle) { closeSheet() }
+                Button(CommonWording.close) { closeSheet() }
                     .keyboardShortcut(.cancelAction)
                     .accessibilityHint(Self.closeHint)
             }
@@ -325,12 +325,6 @@ struct SleepTimerView: View {
     nonisolated static var title: String {
         // Translators: The name of the sleep timer, wherever it is named: the title of its sheet over a book's reader (read by VoiceOver as its heading), the reader's Sleep Timer toolbar button, and the heading of its defaults in Settings.
         InterfaceText.line("common.sleepTimer", "Sleep Timer")
-    }
-
-    /// The button that closes the sheet.
-    nonisolated static var closeTitle: String {
-        // Translators: Button that closes a sheet or window and returns to what is under it, such as the sleep timer sheet over a book's reader, a feed's information sheet, or the reader's own sheets.
-        InterfaceText.line("common.close", "Close")
     }
 
     /// What VoiceOver says the Close button does: the result, which its

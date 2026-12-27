@@ -78,7 +78,7 @@ struct KeptCopiesSheet: View {
         .alertWithSafeKeys(
             model.question?.title ?? "", message: model.question?.message ?? "",
             isPresented: Binding(get: { model.question != nil }, set: { if !$0 { model.question = nil } }),
-            cancel: LibraryWindowWording.cancel, answer: model.question?.answer ?? "", isDestructive: model.question?.isDeleting ?? false
+            cancel: CommonWording.cancel, answer: model.question?.answer ?? "", isDestructive: model.question?.isDeleting ?? false
         ) { [model, request = model.question] in
             if let request { Self.say(in: model) { await model.carryOut(request) } }
         }

@@ -57,7 +57,7 @@ private struct PhoneViewsList: View {
             .navigationTitle(Words.sectionHeader)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                PhoneSheetButton(title: PhoneAppWording.close) { dismiss() }
+                PhoneSheetButton(title: CommonWording.close) { dismiss() }
             }
             .phoneSheetEscape { dismiss() }
             .fullScreenCover(item: $editor, onDismiss: editorClosed) { draft in
@@ -73,7 +73,7 @@ private struct PhoneViewsList: View {
                 Button(deleting ? CommonWording.delete : Words.restoreButton, role: deleting ? .destructive : nil) {
                     if let words = request.confirm(in: actions) { PhoneViewTarget.announce(words, in: store) }
                 }
-                Button(Words.cancelButton, role: .cancel) { request.cancel() }
+                Button(CommonWording.cancel, role: .cancel) { request.cancel() }
             } message: { request in
                 Text(request.operation == .delete ? Words.phoneDeleteMessage : Words.restoreMessage)
             }

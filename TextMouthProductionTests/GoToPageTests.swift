@@ -729,7 +729,7 @@ final class GoToPageTests: XCTestCase {
     /// asked for again from the open field; asked for from anywhere else, it
     /// doesn't.
     func testThePagePanelAskedForFromTheTextGoesBackIntoIt() throws {
-        for (button, place) in [(JumpInputValidator.jumpTitle, "0:100"), (JumpInputValidator.cancelTitle, "0:120")] {
+        for (button, place) in [(JumpInputValidator.jumpTitle, "0:100"), (CommonWording.cancel, "0:120")] {
             for isInText in [true, false] {
                 let reader = makePagedReader(pages: [0, 100].map { PageBreak(label: "\($0)", chapterIndex: 0, characterOffset: $0) })
                 defer { reader.close() }

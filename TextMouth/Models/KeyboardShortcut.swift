@@ -493,8 +493,7 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
         case .editorApplyFilter: return InterfaceText.line("shortcutAction.title.editorApplyFilter", "Apply Filter…")
         // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Records new audio over the selection.
         case .editorPunchIn: return InterfaceText.line("shortcutAction.title.editorPunchIn", "Punch In")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Saves the edited audio.
-        case .editorSave: return InterfaceText.line("common.save", "Save")
+        case .editorSave: return CommonWording.save
         // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Exports the audio to a file.
         case .editorExport: return InterfaceText.line("common.export", "Export…")
         // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Throws away all edits and goes back to the original audio.
@@ -1231,8 +1230,7 @@ extension KeyBinding {
         case "Select All": return InterfaceText.line("common.selectAll", "Select All") // l10n: no (English id)
         // Translators: Name of the application menu's Quit command, in a sentence saying why a keyboard shortcut cannot take its key.
         case "Quit TextMouth": return InterfaceText.line("common.quitTextmouth", "Quit TextMouth") // l10n: no (English id)
-        // Translators: Name of the File menu's Close command, which closes the window, in a sentence saying why a keyboard shortcut cannot take its key.
-        case "Close": return InterfaceText.line("common.close", "Close") // l10n: no (English id)
+        case "Close": return CommonWording.close // l10n: no (English id)
         // Translators: Name of the File menu's Close All command, which closes every window, in a sentence saying why a keyboard shortcut cannot take its key.
         case "Close All": return InterfaceText.line("keyBinding.localizedSystemCommand.close", "Close All") // l10n: no (English id)
         // Translators: Name of the application menu's Settings command, in a sentence saying why a keyboard shortcut cannot take its key.

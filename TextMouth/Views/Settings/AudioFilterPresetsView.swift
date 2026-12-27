@@ -78,17 +78,6 @@ enum AudioFilterPresetsWording {
         InterfaceText.line("audioFilterPresets.chainHint", "Filters in ffmpeg's syntax, separated by commas; options follow an equals sign, separated by colons.")
     }
 
-    /// The editor's buttons.
-    static var saveButton: String {
-        // Translators: Button that saves what a sheet or window edited, such as a filter preset or the audio editor's edits.
-        InterfaceText.line("common.save", "Save")
-    }
-
-    static var cancelButton: String {
-        // Translators: Button that closes a sheet or dialog without making its change.
-        InterfaceText.line("common.cancel", "Cancel")
-    }
-
     /// A preset's row, as VoiceOver reads it: its name, its chain, and
     /// whether it is a premade one changed.
     static func row(_ preset: AudioFilterPreset, isChangedPremade: Bool) -> String {
@@ -364,7 +353,7 @@ struct AudioFilterPresetsView: View {
             AudioFilterPresetsWording.resetAllButton,
             message: AudioFilterPresetsWording.resetAllHint,
             isPresented: $isAskingToReset,
-            cancel: AudioFilterPresetsWording.cancelButton,
+            cancel: CommonWording.cancel,
             answer: AudioFilterPresetsWording.resetAllButton
         ) {
             change {
@@ -545,9 +534,9 @@ struct AudioFilterPresetEditor: View {
             }
             HStack {
                 Spacer()
-                Button(AudioFilterPresetsWording.cancelButton, action: cancel)
+                Button(CommonWording.cancel, action: cancel)
                     .keyboardShortcut(.cancelAction)
-                Button(AudioFilterPresetsWording.saveButton) {
+                Button(CommonWording.save) {
                     problem = save(AudioFilterPresetDraft(id: draft.id, name: name, chain: chain, isNew: draft.isNew)) ?? ""
                 }
                 .keyboardShortcut(.defaultAction)

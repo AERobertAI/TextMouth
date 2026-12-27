@@ -610,7 +610,7 @@ struct TranscriptionPresentation: ViewModifier {
                         await presenter.deleteConfirmed(request)
                     }
                 }
-                Button(TranscriptionWording.cancelTitle, role: .cancel) {}
+                Button(CommonWording.cancel, role: .cancel) {}
             } message: { request in
                 Text(TranscriptionWording.deleteConfirmationMessage(isEdited: request.isEdited))
             }
@@ -626,7 +626,7 @@ struct TranscriptionPresentation: ViewModifier {
                         await presenter.replaceConfirmed(request)
                     }
                 }
-                Button(TranscriptionWording.cancelTitle, role: .cancel) {}
+                Button(CommonWording.cancel, role: .cancel) {}
             } message: { request in
                 Text(TranscriptionWording.replaceConfirmationMessage(
                     fileName: request.fileName,
@@ -639,7 +639,7 @@ struct TranscriptionPresentation: ViewModifier {
                 isPresented: isShowing(\.notice),
                 presenting: presenter.notice
             ) { _ in
-                Button(TranscriptionWording.okTitle, role: .cancel) {}
+                Button(CommonWording.ok, role: .cancel) {}
             } message: { notice in
                 Text(notice.message)
             }

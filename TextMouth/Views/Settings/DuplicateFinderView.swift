@@ -632,12 +632,6 @@ enum DuplicateFinderWording {
         // Translators: VoiceOver hint of the Scan for Duplicates button of Find Duplicate Books.
         InterfaceText.line("duplicateFinder.scanHint", "Searches the entire library for books matching the selected criteria")
     }
-
-    /// The button of the removal's confirmation that keeps the books.
-    static var cancelTitle: String {
-        // Translators: Title of the button that cancels the removal of the duplicate books selected, in its confirmation.
-        InterfaceText.line("common.cancel", "Cancel")
-    }
 }
 
 /// The line saying which of a scan's groups the sheet shows, with the
@@ -807,7 +801,7 @@ struct DuplicateFinderView: View {
             Button(removal.wording.buttonTitle, role: .destructive) {
                 finder.confirm(removal)
             }
-            Button(DuplicateFinderWording.cancelTitle, role: .cancel) {}
+            Button(CommonWording.cancel, role: .cancel) {}
         } message: { removal in
             Text(removal.question)
         }

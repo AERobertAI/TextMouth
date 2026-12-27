@@ -70,7 +70,7 @@ struct LibraryViewsSettingsView: View {
                     delete(view)
                 }
             }
-            Button(Wording.cancelButton, role: .cancel) {}
+            Button(CommonWording.cancel, role: .cancel) {}
         } message: {
             Text(Wording.deleteMessage)
         }
@@ -83,7 +83,7 @@ struct LibraryViewsSettingsView: View {
                     restore(view)
                 }
             }
-            Button(Wording.cancelButton, role: .cancel) {}
+            Button(CommonWording.cancel, role: .cancel) {}
         } message: {
             Text(Wording.restoreMessage)
         }

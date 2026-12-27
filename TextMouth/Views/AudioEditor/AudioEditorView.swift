@@ -63,7 +63,7 @@ struct AudioEditorView: View {
             Button(AudioEditorWording.revertButton, role: .destructive) {
                 Task { await model.revertToOriginal() }
             }
-            Button(AudioEditorWording.cancelButton, role: .cancel) {}
+            Button(CommonWording.cancel, role: .cancel) {}
         } message: {
             Text(AudioEditorWording.revertExplanation(model.session.list.cursor, markers: model.markers.count))
         }

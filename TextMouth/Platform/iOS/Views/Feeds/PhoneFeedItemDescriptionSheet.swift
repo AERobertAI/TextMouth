@@ -33,7 +33,7 @@ struct PhoneFeedItemDescriptionSheet: View {
             .navigationTitle(description.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                PhoneSheetButton(title: FeedWording.closeTitle, action: onClose)
+                PhoneSheetButton(title: CommonWording.close, action: onClose)
             }
         }
     }

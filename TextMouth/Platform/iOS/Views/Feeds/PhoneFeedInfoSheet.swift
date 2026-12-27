@@ -128,7 +128,7 @@ struct PhoneFeedInfoSheet: View {
                 Button(asked.confirmTitle, role: .destructive) {
                     confirmed(asked)
                 }
-                Button(FeedWording.cancelTitle, role: .cancel) {}
+                Button(CommonWording.cancel, role: .cancel) {}
             } message: { asked in
                 Text(asked.message)
             }

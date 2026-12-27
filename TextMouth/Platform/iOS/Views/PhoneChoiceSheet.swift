@@ -138,7 +138,7 @@ struct PhoneChoiceSheet<ID: Hashable>: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                PhoneSheetButton(title: PhoneAppWording.cancel) { dismiss() }
+                PhoneSheetButton(title: CommonWording.cancel) { dismiss() }
             }
         }
     }

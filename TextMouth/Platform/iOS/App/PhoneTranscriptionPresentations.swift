@@ -41,14 +41,14 @@ struct PhoneTranscriptionPresentations: ViewModifier {
                     Button(TranscriptionWording.deleteButtonTitle, role: .destructive) {
                         Task { await presenter.deleteConfirmed(request) }
                     }
-                    Button(TranscriptionWording.cancelTitle, role: .cancel) {}
+                    Button(CommonWording.cancel, role: .cancel) {}
                 case .replacement(let request):
                     Button(TranscriptionWording.replaceButtonTitle, role: .destructive) {
                         Task { await presenter.replaceConfirmed(request) }
                     }
-                    Button(TranscriptionWording.cancelTitle, role: .cancel) {}
+                    Button(CommonWording.cancel, role: .cancel) {}
                 case .notice:
-                    Button(TranscriptionWording.okTitle, role: .cancel) {}
+                    Button(CommonWording.ok, role: .cancel) {}
                 }
             } message: { shown in
                 Text(shown.message)

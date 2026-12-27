@@ -313,7 +313,7 @@ struct FeedInfoSheet: View {
             Button(confirmation.confirmTitle, role: .destructive) {
                 confirmed(confirmation)
             }
-            Button(FeedWording.cancelTitle, role: .cancel) {}
+            Button(CommonWording.cancel, role: .cancel) {}
         } message: { confirmation in
             Text(confirmation.message)
         }
@@ -655,7 +655,7 @@ struct FeedItemDescriptionSheet: View {
                 // Return presses Close: nothing in the sheet takes typing.
                 // A button carries one shortcut, so Escape closes through
                 // the key equivalent below instead.
-                Button(FeedWording.closeTitle, action: onClose)
+                Button(CommonWording.close, action: onClose)
                     .keyboardShortcut(.defaultAction)
             }
         }
@@ -683,21 +683,6 @@ extension FeedWording {
     /// The unsubscription date's label in Feed Info (FR11, branch D).
     static var unsubscribedLabel: String { unsubscribedNote }
 
-    /// The OK button of an alert that only informs.
-    static var okTitle: String {
-        // Translators: Button that closes an alert that only informs. Title case.
-        InterfaceText.line("common.ok", "OK")
-    }
-    /// The Cancel button of a confirmation.
-    static var cancelTitle: String {
-        // Translators: Button that closes a sheet or dialog without doing what it offered.
-        InterfaceText.line("common.cancel", "Cancel")
-    }
-    /// The Close button of a sheet that only shows something.
-    static var closeTitle: String {
-        // Translators: Button that closes a sheet, such as the sleep timer sheet over a book's reader.
-        InterfaceText.line("common.close", "Close")
-    }
     /// Unsubscribe's spoken hint in Feed Info (FR11, branch D): it asks
     /// first only when it would delete the places kept for removed
     /// downloads (FR14).

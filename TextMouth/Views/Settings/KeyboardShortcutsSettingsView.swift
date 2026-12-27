@@ -57,7 +57,7 @@ struct KeyboardShortcutsSettingsView: View {
             Button(ShortcutsSettingsWording.resetAllConfirm, role: .destructive) {
                 Self.resetEveryShortcut(shortcutManager)
             }
-            Button(ShortcutsSettingsWording.resetAllCancel, role: .cancel) {}
+            Button(CommonWording.cancel, role: .cancel) {}
         } message: {
             Text(ShortcutsSettingsWording.resetAllAlertMessage)
         }
@@ -524,12 +524,6 @@ enum ShortcutsSettingsWording {
     static var resetAllConfirm: String {
         // Translators: Button of an alert that confirms resetting every keyboard shortcut to its default.
         InterfaceText.line("common.reset", "Reset")
-    }
-
-    /// The alert's button that leaves the shortcuts as they are.
-    static var resetAllCancel: String {
-        // Translators: Button that closes a sheet or answers a question without doing or changing anything.
-        InterfaceText.line("common.cancel", "Cancel")
     }
 
     /// The alert's message: what is lost.

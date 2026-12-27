@@ -58,7 +58,7 @@ struct SyncSettingsSection: View {
             // gives a section's modifiers to each of its rows, so the question could come up once for every row.
             .alertWithSafeKeys(
                 stopQuestion, isPresented: $confirmingStop,
-                cancel: StorageSettingsWording.cancelTitle, answer: Self.withoutEllipsis(SyncWording.stopTitle)
+                cancel: CommonWording.cancel, answer: Self.withoutEllipsis(SyncWording.stopTitle)
             ) { model.stop() }
             // The controls change when sync turns on or off; focus goes to the
             // status line, not to nothing.

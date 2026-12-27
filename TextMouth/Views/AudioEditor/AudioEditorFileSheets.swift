@@ -87,7 +87,7 @@ struct AudioEditorExportSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
-                Button(AudioEditorWording.cancelButton) { model.sheet = nil }
+                Button(CommonWording.cancel) { model.sheet = nil }
                     #if os(iOS)
                     .keyboardShortcut(.phoneCancelButton)
                     #else
@@ -246,7 +246,7 @@ struct AudioEditorInfoSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
-                Button(AudioEditorWording.closeButton) { model.sheet = nil }
+                Button(CommonWording.close) { model.sheet = nil }
                     #if os(iOS)
                     .keyboardShortcut(.phoneCancelButton)
                     #else

@@ -137,7 +137,7 @@ struct PhoneBookmarksSheet: View {
                 presenting: removing
             ) { question in
                 Button(PhoneBookmarksWording.removeButton, role: .destructive) { delete(question) }
-                Button(PhoneBookmarksVocabulary.cancel, role: .cancel) {}
+                Button(CommonWording.cancel, role: .cancel) {}
             } message: { question in
                 Text(question.bookmark.label)
             }
@@ -276,7 +276,7 @@ struct PhoneBookmarksSheet: View {
                 field: PhoneBookmarksVocabulary.editNoteField,
                 hint: nil,
                 startingNote: bookmark.label,
-                doneTitle: PhoneBookmarksVocabulary.save,
+                doneTitle: CommonWording.save,
                 onCancel: { focusAfterNoteSheet = Focus(model.focus(after: .edit(bookmark.id))) },
                 onDone: { note in save(note: note, for: bookmark) }
             )
@@ -371,7 +371,7 @@ private struct PhoneBookmarkNoteSheet: View {
                     .openingControl($fieldHasVoiceOver)
                     .accessibilityLabel(PhoneBookmarksVocabulary.noteLabel)
                     .accessibilityHint(hint ?? "")
-                Button(PhoneBookmarksVocabulary.cancel, action: cancel)
+                Button(CommonWording.cancel, action: cancel)
                 Button(doneTitle, action: finish)
             }
             .voiceOverLands(on: $fieldHasVoiceOver)

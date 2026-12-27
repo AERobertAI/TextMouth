@@ -71,7 +71,7 @@ struct PhoneOPMLImportSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if !model.hasEnded {
-                    PhoneSheetButton(title: FeedWording.cancelTitle, action: leave)
+                    PhoneSheetButton(title: CommonWording.cancel, action: leave)
                 }
             }
             // An import under way can't be swiped away: Cancel stops it.

@@ -106,7 +106,7 @@ private struct PhoneKeptCopies: View {
             .alert(model.question?.title ?? "", isPresented: .droppingRepeats(
                 get: { model.question != nil }, set: { if !$0 { model.question = nil } }
             ), presenting: model.question) { request in
-                Button(PhoneAppWording.cancel, role: .cancel) {}
+                Button(CommonWording.cancel, role: .cancel) {}
                 Button(request.answer, role: request.isDeleting ? .destructive : nil) { perform(request) }
             } message: { request in
                 Text(request.message)
@@ -114,7 +114,7 @@ private struct PhoneKeptCopies: View {
             .alert(PhoneAppWording.errorTitle, isPresented: .droppingRepeats(
                 get: { model.problem != nil }, set: { if !$0 { model.problem = nil } }
             )) {
-                Button(PhoneAppWording.errorDismiss, role: .cancel) { Task { await reload(returningTo: pressed) } }
+                Button(CommonWording.ok, role: .cancel) { Task { await reload(returningTo: pressed) } }
             } message: { Text(model.problem ?? "") }
             .sheet(isPresented: $sharing, onDismiss: finishSharing) {
                 PhoneShareSheet(files: shareFiles) { sharing = false }

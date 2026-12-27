@@ -896,7 +896,7 @@ struct LibraryView: View {
             Button(deleteEverythingWording.buttonTitle, role: .destructive) {
                 folderQuestion.asksAgain = true
             }
-            Button(LibraryWindowWording.cancel, role: .cancel) {
+            Button(CommonWording.cancel, role: .cancel) {
                 folderQuestion.end()
             }
         } message: {
@@ -912,7 +912,7 @@ struct LibraryView: View {
             Button(deleteEverythingWording.buttonTitle, role: .destructive) {
                 folderQuestion.deleteEverything(in: libraryViewModel)
             }
-            Button(LibraryWindowWording.cancel, role: .cancel) {
+            Button(CommonWording.cancel, role: .cancel) {
                 folderQuestion.end()
             }
         } message: {
@@ -2559,7 +2559,7 @@ private struct LibraryCloudWindowSupport: ViewModifier {
             // only place the refusal is said: nothing announces it besides
             // (#2094).
             .alert(refusal?.title ?? "", isPresented: isShowingRefusal, presenting: refusal) { _ in
-                Button(LibraryWindowWording.errorDismiss, role: .cancel) {}
+                Button(CommonWording.ok, role: .cancel) {}
             } message: { refusal in
                 Text(refusal.message)
             }

@@ -65,7 +65,7 @@ struct PhoneShortcutSettings: View {
                 manager.resetPhoneShortcuts(Self.actions)
                 VoiceOverAnnouncer.announceAfterSheetCloses(Words.resetDone, from: nil)
             }
-            Button(Words.resetAllCancel, role: .cancel) {}
+            Button(CommonWording.cancel, role: .cancel) {}
         } message: {
             Text(Words.resetAllAlertMessage)
         }

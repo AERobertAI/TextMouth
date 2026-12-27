@@ -82,7 +82,7 @@ struct AudioEditorFilterSheet: View {
                 }
                 .disabled(preset == nil || model.isWorking)
                 Spacer()
-                Button(AudioEditorWording.cancelButton) {
+                Button(CommonWording.cancel) {
                     model.endFilterPreview()
                     model.sheet = nil
                 }

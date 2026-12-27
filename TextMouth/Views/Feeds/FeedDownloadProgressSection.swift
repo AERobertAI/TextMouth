@@ -47,7 +47,7 @@ struct FeedDownloadProgressSection: View {
                 // No Escape key: the section stays while the listener uses
                 // the list, where Escape has other work. Dimmed once pressed,
                 // while a download already being added finishes.
-                Button(FeedDownloadProgressWording.cancelButtonTitle, action: onCancel)
+                Button(CommonWording.cancel, action: onCancel)
                     .disabled(state.isCancelling)
                     .accessibilityLabel(FeedDownloadProgressWording.cancelButtonLabel)
                     .accessibilityHint(cancelHint)

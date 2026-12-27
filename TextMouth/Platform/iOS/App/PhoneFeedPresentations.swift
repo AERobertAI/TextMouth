@@ -92,7 +92,7 @@ struct PhoneFeedPresentations: ViewModifier {
     private func withAlerts(_ view: some View) -> some View {
         view
             .phoneAlert(presenter.notice?.title ?? "", isPresented: isShowingNotice, presenting: presenter.notice) { _ in
-                Button(FeedWording.okTitle, role: .cancel) {}
+                Button(CommonWording.ok, role: .cancel) {}
             } message: { notice in
                 Text(notice.message)
             }
@@ -101,7 +101,7 @@ struct PhoneFeedPresentations: ViewModifier {
                 Button(asked.confirmTitle, role: .destructive) {
                     presenter.confirm(asked, in: context)
                 }
-                Button(FeedWording.cancelTitle, role: .cancel) {}
+                Button(CommonWording.cancel, role: .cancel) {}
             } message: { asked in
                 Text(asked.message)
             }

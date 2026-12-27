@@ -73,16 +73,16 @@ struct PhoneTranscriptCleanupSheet: View {
     private var bar: some ToolbarContent {
         switch model.phase {
         case .checking, .ready, .working:
-            PhoneSheetButton(title: TranscriptCleanupWording.cancelTitle, hint: TranscriptCleanupWording.cancelHint, isEnabled: model.isIdle) {
+            PhoneSheetButton(title: CommonWording.cancel, hint: TranscriptCleanupWording.cancelHint, isEnabled: model.isIdle) {
                 model.close()
             }
             PhoneSheetButton(title: CommonWording.apply, hint: TranscriptCleanupWording.applyHint, isEnabled: model.canApply) {
                 Task { await model.apply() }
             }
         case .unavailable:
-            PhoneSheetButton(title: TranscriptCleanupWording.okTitle) { model.close() }
+            PhoneSheetButton(title: CommonWording.ok) { model.close() }
         case .failed:
-            PhoneSheetButton(title: TranscriptCleanupWording.closeTitle) { model.close() }
+            PhoneSheetButton(title: CommonWording.close) { model.close() }
         }
     }
 

@@ -666,31 +666,21 @@ enum RecordingWording {
     /// What the question explains while recording.
     static var closeWhileRecordingExplanation: String {
         // Translators: Explanation under the question asked when the Record window is closed while recording. %1$@, %2$@, and %3$@ are the titles of the question's three buttons: the one that stops and saves, the one that deletes the recording, and the one that keeps recording.
-        InterfaceText.line("recording.closeWhileRecordingExplanation", "Closing ends the recording. \(stopAndSaveButton) saves it as an audiobook, \(discardButton) deletes it, and \(cancelButton) keeps recording.")
+        InterfaceText.line("recording.closeWhileRecordingExplanation", "Closing ends the recording. \(stopAndSaveButton) saves it as an audiobook, \(discardButton) deletes it, and \(CommonWording.cancel) keeps recording.")
     }
     /// What the question explains for a recording that could not be saved.
     static var closeWithUnsavedExplanation: String {
         // Translators: Explanation under the question asked when the Record window is closed with a recording that could not be saved. %1$@, %2$@, and %3$@ are the titles of the question's three buttons: the one that saves, the one that deletes the recording, and the one that keeps the window open.
-        InterfaceText.line("recording.closeWithUnsavedExplanation", "This recording isn't saved. \(saveButton) tries again, \(discardButton) deletes it, and \(cancelButton) keeps the window open.")
+        InterfaceText.line("recording.closeWithUnsavedExplanation", "This recording isn't saved. \(CommonWording.save) tries again, \(discardButton) deletes it, and \(CommonWording.cancel) keeps the window open.")
     }
     /// The first, default button while recording.
     static var stopAndSaveButton: String {
         // Translators: Title of the question's default button when the Record window is closed while recording: it stops the recording and saves it.
         InterfaceText.line("recording.stopAndSaveButton", "Stop and Save")
     }
-    /// The first, default button for a recording that could not be saved.
-    static var saveButton: String {
-        // Translators: Title of the question's default button when the Record window is closed with a recording that could not be saved: it tries to save it again.
-        InterfaceText.line("common.save", "Save")
-    }
     /// The button that deletes the recording.
     static var discardButton: String {
         // Translators: Title of the question's button that deletes the recording, when the Record window is closed.
         InterfaceText.line("common.discard", "Discard")
-    }
-    /// The button that keeps the window open; it answers Escape.
-    static var cancelButton: String {
-        // Translators: Title of the question's button that keeps the Record window open; it answers the Escape key.
-        InterfaceText.line("common.cancel", "Cancel")
     }
 }

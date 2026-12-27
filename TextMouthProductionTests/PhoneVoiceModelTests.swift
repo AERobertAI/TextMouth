@@ -178,7 +178,7 @@ final class PhoneVoiceVocabularyTests: XCTestCase {
             (PhoneVoiceVocabulary.endOfBookTitle, ReaderViewWording.endOfBookTitle, "Picker(ReaderViewWording.endOfBookTitle"),
             (PhoneVoiceVocabulary.endOfBookLabel, ReaderViewWording.endOfBookLabel, ".accessibilityLabel(ReaderViewWording.endOfBookLabel)"),
             (PhoneVoiceVocabulary.useGlobalDefault, ReaderViewWording.useGlobalDefaultTitle, "Button(ReaderViewWording.useGlobalDefaultTitle)"),
-            (PhoneAppWording.close, ReaderViewWording.closeTitle, "Button(ReaderViewWording.closeTitle)"),
+            (CommonWording.close, ReaderViewWording.closeTitle, "Button(ReaderViewWording.closeTitle)"),
             (PhoneVoiceVocabulary.voiceChoice(name: "Samantha", quality: "Enhanced"),
              ReaderViewWording.voiceSpoken(name: "Samantha", quality: "Enhanced"),
              ".accessibilityLabel(ReaderViewWording.voiceSpoken(name: voice.name, quality: voiceQualityLabel(voice)))"),

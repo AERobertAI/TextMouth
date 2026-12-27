@@ -120,7 +120,7 @@ final class AudioEditorWindowTests: XCTestCase {
         checkVoiceOverStarts(on: AudioEditorWording.presetLabel, in: AudioEditorFilterSheet(model: model))
         let noPresets = try emptyPresetLibrary()
         XCTAssertTrue(noPresets.presets.isEmpty)
-        checkVoiceOverStarts(on: AudioEditorWording.cancelButton, in: AudioEditorFilterSheet(model: model, presets: noPresets))
+        checkVoiceOverStarts(on: CommonWording.cancel, in: AudioEditorFilterSheet(model: model, presets: noPresets))
         checkVoiceOverStarts(on: AudioEditorWording.formatLabel, in: AudioEditorExportSheet(model: model))
         checkVoiceOverStarts(on: AudioEditorWording.policyLabel, in: AudioEditorInfoSheet(model: model))
         model.progress = AudioEditorProgress(title: AudioEditorWording.savingTitle, detail: "", fraction: 0.5)
@@ -128,7 +128,7 @@ final class AudioEditorWindowTests: XCTestCase {
 
         // Its preview never loaded, the audio has no pauses found yet.
         XCTAssertTrue(model.markers.isEmpty && model.chapters.isEmpty && model.pauses.isEmpty)
-        checkVoiceOverStarts(on: AudioEditorWording.closeButton, in: AudioEditorMarkersSheet(model: model))
+        checkVoiceOverStarts(on: CommonWording.close, in: AudioEditorMarkersSheet(model: model))
         model.addMarker()
         let marker = try XCTUnwrap(model.orderedMarkers.first)
         checkVoiceOverStarts(

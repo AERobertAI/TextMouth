@@ -55,7 +55,7 @@ struct TranscriptionSheet: View {
             Text(reason)
                 .fixedSize(horizontal: false, vertical: true)
             buttonRow {
-                closingButton(TranscriptionWording.okTitle, target: .ok)
+                closingButton(CommonWording.ok, target: .ok)
             }
         case .ready:
             readyLines
@@ -72,7 +72,7 @@ struct TranscriptionSheet: View {
             Text(reason)
                 .fixedSize(horizontal: false, vertical: true)
             buttonRow {
-                closingButton(TranscriptionWording.closeTitle, target: .close)
+                closingButton(CommonWording.close, target: .close)
             }
         }
     }
@@ -188,7 +188,7 @@ struct TranscriptionSheet: View {
 
     /// Cancel: closes the sheet without transcribing.
     private var cancelButton: some View {
-        Button(TranscriptionWording.cancelTitle) {
+        Button(CommonWording.cancel) {
             model.close()
         }
         .keyboardShortcut(.cancelAction)
@@ -209,7 +209,7 @@ struct TranscriptionSheet: View {
 
     /// Cancel while the book is transcribed: stops the transcription.
     private var stopButton: some View {
-        Button(TranscriptionWording.cancelTitle) {
+        Button(CommonWording.cancel) {
             model.cancelTranscription()
         }
         .keyboardShortcut(.cancelAction)

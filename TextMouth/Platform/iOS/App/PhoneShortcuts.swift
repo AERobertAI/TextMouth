@@ -93,7 +93,7 @@ struct PhoneShortcuts {
             keys.append((ShortcutsSettingsWording.labeled(PhoneLibrarySearchVocabulary.title, CommonWording.stop), Self.stopProgress))
         }
         if actions.contains(.showBookInfo) {
-            keys.append((ShortcutsSettingsWording.labeled(PhoneLibraryVocabulary.bookInformation, PhoneAppWording.save), Self.saveBookInformation))
+            keys.append((ShortcutsSettingsWording.labeled(PhoneLibraryVocabulary.bookInformation, CommonWording.save), Self.saveBookInformation))
         }
         return keys
     }
@@ -433,7 +433,7 @@ private struct PhoneShortcutList: View {
             }
             .navigationTitle(SettingsWording.shortcutsTab)
             .toolbar {
-                PhoneSheetButton(title: PhoneAppWording.close) { dismiss() }
+                PhoneSheetButton(title: CommonWording.close) { dismiss() }
             }
             .phoneSheetEscape { dismiss() }
         }

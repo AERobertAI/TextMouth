@@ -37,7 +37,7 @@ struct DataDirectoryMoveProgressView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            Button(DataDirectoryMoveWording.cancelTitle, action: move.cancel)
+            Button(CommonWording.cancel, action: move.cancel)
                 .keyboardShortcut(.cancelAction)
                 .disabled(!move.canCancel || move.isCancelRequested)
                 .accessibilityLabel(DataDirectoryMoveWording.cancelLabel)

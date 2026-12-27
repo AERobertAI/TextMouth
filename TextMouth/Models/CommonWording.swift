@@ -32,4 +32,24 @@ enum CommonWording {
         // Translators: Command to stop playback, recording or work in progress. Also the Stop key and the choice to stop when a book ends.
         InterfaceText.line("common.stop", "Stop")
     }
+
+    static var save: String {
+        // Translators: Command that saves a recording, a file or changes made in an editor.
+        InterfaceText.line("common.save", "Save")
+    }
+
+    static var ok: String {
+        // Translators: Button that acknowledges an alert and closes it.
+        InterfaceText.line("common.ok", "OK")
+    }
+
+    static var close: String {
+        // Translators: Command that closes a window, sheet or panel.
+        InterfaceText.line("common.close", "Close")
+    }
+
+    static var cancel: String {
+        // Translators: Button that dismisses a question without proceeding, cancels an operation or leaves a sheet without saving.
+        InterfaceText.line("common.cancel", "Cancel")
+    }
 }

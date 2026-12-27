@@ -71,8 +71,8 @@ struct PhoneTextRuleEditorView: View {
             .navigationTitle(Words.editorTitle(isNew: isNew))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                PhoneSheetButton(title: Words.cancelTitle) { dismiss() }
-                PhoneSheetButton(title: isNew ? Words.addTitle : Words.saveTitle, isEnabled: rule.canBeSaved) {
+                PhoneSheetButton(title: CommonWording.cancel) { dismiss() }
+                PhoneSheetButton(title: isNew ? Words.addTitle : CommonWording.save, isEnabled: rule.canBeSaved) {
                     onSave(rule)
                     dismiss()
                 }

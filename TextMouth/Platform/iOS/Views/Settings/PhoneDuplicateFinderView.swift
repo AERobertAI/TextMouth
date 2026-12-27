@@ -105,7 +105,7 @@ struct PhoneDuplicateFinderView: View {
             isPresented: isAsking,
             presenting: finder.pendingRemoval
         ) { removal in
-            Button(Words.cancelTitle, role: .cancel) {}
+            Button(CommonWording.cancel, role: .cancel) {}
             Button(RecentlyDeletedWording.remove, role: .destructive) { delete(removal) }
         } message: { removal in
             Text(removal.question)

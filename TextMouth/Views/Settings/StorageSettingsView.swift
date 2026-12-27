@@ -356,10 +356,6 @@ enum StorageSettingsWording {
     }
 
     // MARK: The Alerts
-    static var cancelTitle: String {
-        // Translators: Button of a confirmation in Storage settings that changes nothing.
-        InterfaceText.line("common.cancel", "Cancel")
-    }
     static var rebuildButtonTitle: String {
         // Translators: Button of the Rebuild Directory confirmation that rebuilds the directory.
         InterfaceText.line("storageSettings.rebuildButtonTitle", "Rebuild")
@@ -726,7 +722,7 @@ struct StorageSettingsView: View {
             Button(StorageSettingsWording.rebuildButtonTitle) {
                 start(.rebuild)
             }
-            Button(StorageSettingsWording.cancelTitle, role: .cancel) {}
+            Button(CommonWording.cancel, role: .cancel) {}
         } message: {
             Text(StorageSettingsWording.rebuildMessage)
         }
@@ -734,7 +730,7 @@ struct StorageSettingsView: View {
             Button(StorageSettingsWording.resetAndMoveTitle) {
                 start(.resetToDefault)
             }
-            Button(StorageSettingsWording.cancelTitle, role: .cancel) {}
+            Button(CommonWording.cancel, role: .cancel) {}
         } message: {
             Text(StorageSettingsWording.resetMessage(from: TextMouthPaths.rootPath, to: TextMouthPaths.defaultRoot.path))
         }
@@ -751,7 +747,7 @@ struct StorageSettingsView: View {
             Button(confirmation.button) {
                 carryOut(confirmation.action)
             }
-            Button(StorageSettingsWording.cancelTitle, role: .cancel) {}
+            Button(CommonWording.cancel, role: .cancel) {}
         } message: { confirmation in
             Text(confirmation.message)
         }
@@ -1216,7 +1212,7 @@ struct StorageExtractionRows: View {
             Button(StorageSettingsWording.reExtractAllTitle) {
                 redoTextExtraction()
             }
-            Button(StorageSettingsWording.cancelTitle, role: .cancel) {}
+            Button(CommonWording.cancel, role: .cancel) {}
         } message: {
             Text(StorageSettingsWording.redoMessage(editedBooks: editedBooks))
         }

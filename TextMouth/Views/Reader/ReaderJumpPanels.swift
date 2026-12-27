@@ -129,12 +129,6 @@ enum JumpInputValidator {
         InterfaceText.line("jumpInputValidator.jumpTitle", "Jump")
     }
 
-    /// The cancel button's title.
-    static var cancelTitle: String {
-        // Translators: Button of a jump panel (Go to Percent, Time or Page) that closes it without jumping.
-        InterfaceText.line("common.cancel", "Cancel")
-    }
-
     /// What VoiceOver says for a refusal shown under a jump field.
     static func errorSpoken(_ message: String) -> String {
         // Translators: What VoiceOver says for the refusal shown under a jump panel's field. %@ is the refusal's sentence.
@@ -396,7 +390,7 @@ struct JumpFieldPanel: View {
                     .accessibilityHint(hint)
                 Button(JumpInputValidator.jumpTitle, action: take)
                     .keyboardShortcut(.defaultAction)
-                Button(JumpInputValidator.cancelTitle, action: onCancel)
+                Button(CommonWording.cancel, action: onCancel)
                     .keyboardShortcut(.cancelAction)
                 Spacer()
             }

@@ -284,7 +284,7 @@ struct AddFromURLSheet: View {
             }
 
             HStack {
-                Button(AddFromURLWording.cancel) {
+                Button(CommonWording.cancel) {
                     model.cancel()
                     onCancel()
                 }

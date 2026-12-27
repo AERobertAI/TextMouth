@@ -495,19 +495,6 @@ extension BookExportWording {
         InterfaceText.line("bookExport.stopHint", "Stops the export. The file being made is not kept.")
     }
 
-    /// The button that closes the dialog without exporting.
-    static var cancelTitle: String {
-        // Translators: The button in the Export dialog that closes it without exporting.
-        InterfaceText.line("common.cancel", "Cancel")
-    }
-
-    /// The button that closes the dialog after an export that did not do
-    /// everything asked, whose words stay in it.
-    static var closeTitle: String {
-        // Translators: The button in the Export dialog that closes it after an export that did not do everything asked.
-        InterfaceText.line("common.close", "Close")
-    }
-
     /// The progress of an export under way: "Exporting 3 of 40 items…", or
     /// "Exporting…" before it has counted them.
     static func progress(done: Int, total: Int) -> String {

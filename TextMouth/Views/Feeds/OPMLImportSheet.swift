@@ -302,7 +302,7 @@ struct OPMLImportSheet: View {
 
             HStack {
                 if model.summary == nil {
-                    Button(FeedWording.cancelTitle) {
+                    Button(CommonWording.cancel) {
                         model.stop()
                         onClose()
                     }

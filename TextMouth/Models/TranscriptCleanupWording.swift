@@ -166,9 +166,6 @@ enum TranscriptCleanupWording {
         // Translators: Button of the Clean Up Transcript sheet that opens the rules file in the user's text editor.
         InterfaceText.line("transcriptCleanup.editRulesTitle", "Edit Rules…")
     }
-    static var cancelTitle: String { TranscriptionWording.cancelTitle }
-    static var okTitle: String { TranscriptionWording.okTitle }
-    static var closeTitle: String { TranscriptionWording.closeTitle }
 
     /// What each button does.
     static var applyHint: String {

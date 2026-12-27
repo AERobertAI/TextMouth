@@ -816,7 +816,7 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
 
     /// Cancel and Save, pressed as VoiceOver presses them, do the same.
     func testCancelAndSaveReturnVoiceOverFocusToTheEditedRow() throws {
-        try assertFinishingAnEditTargetsItsRow(by: [BookmarkPanelView.cancelTitle, BookmarkPanelView.saveTitle]) { title, hostingView in
+        try assertFinishingAnEditTargetsItsRow(by: [CommonWording.cancel, CommonWording.save]) { title, hostingView in
             try pressButton(named: title, in: hostingView)
         }
     }
@@ -832,7 +832,7 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
 
         try recordingAnnouncements {
             try withRenderedPanel(for: reader) { hostingView in
-                for (title, row) in [(BookmarkPanelView.cancelTitle, nil), (BookmarkPanelView.addTitle, 2)] as [(String, Int?)] {
+                for (title, row) in [(CommonWording.cancel, nil), (BookmarkPanelView.addTitle, 2)] as [(String, Int?)] {
                     try pressButton(named: BookmarkPanelView.addBookmarkTitle, in: hostingView)
                     waitForTheNoteField(in: hostingView)
                     try pressButton(named: title, in: hostingView)

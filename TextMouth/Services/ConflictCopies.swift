@@ -383,11 +383,6 @@ enum ConflictCopyWording {
         // Translators: Title of the alert that reports conflicting copies of the library's files, set aside by a sync service.
         InterfaceText.line("conflictCopy.alertTitle", "Conflicting Copies Found")
     }
-    /// The alert's button that closes it, the default.
-    static var okTitle: String {
-        // Translators: Button that closes an alert and changes nothing.
-        InterfaceText.line("common.ok", "OK")
-    }
     /// The alert's button that shows the first copy's folder in Finder.
     static var showTitle: String {
         // Translators: Button that shows a file or folder in the Finder.

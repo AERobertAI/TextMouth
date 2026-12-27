@@ -416,7 +416,7 @@ struct LibraryBookInfoSheet: View {
             }
 
             HStack {
-                Button(LibraryWindowWording.cancel) {
+                Button(CommonWording.cancel) {
                     dismiss()
                 }
                 .keyboardShortcut(.escape, modifiers: [])
@@ -426,7 +426,7 @@ struct LibraryBookInfoSheet: View {
 
                 Spacer()
 
-                Button(LibraryWindowWording.save) {
+                Button(CommonWording.save) {
                     // Capture state before dismissing
                     guard let edit else { return }
                     let vm = libraryViewModel
@@ -567,7 +567,7 @@ extension View {
             Button(TextEncodingWording.confirmButton) {
                 Task { await model.confirm(confirmation.option) }
             }
-            Button(LibraryWindowWording.cancel, role: .cancel) {
+            Button(CommonWording.cancel, role: .cancel) {
                 model.cancel()
             }
         } message: { confirmation in
@@ -767,7 +767,7 @@ struct NewFolderSheet: View {
             OperationFailureNotice(message: failureMessage)
 
             HStack {
-                Button(LibraryWindowWording.cancel, action: onCancel)
+                Button(CommonWording.cancel, action: onCancel)
                     .keyboardShortcut(.escape, modifiers: [])
                 Spacer()
                 Button(LibrarySheetWording.create) {
@@ -1173,7 +1173,7 @@ struct MoveFolderSheet: View {
             }
 
             HStack {
-                Button(LibraryWindowWording.cancel, action: onCancel)
+                Button(CommonWording.cancel, action: onCancel)
                     // Escape closes the sheet, except while the new
                     // folder's fields are shown, when it closes them first
                     // (their Cancel New Folder) and a second Escape closes
@@ -1310,7 +1310,7 @@ struct RenameFolderSheet: View {
             }
 
             HStack {
-                Button(LibraryWindowWording.cancel, action: onCancel)
+                Button(CommonWording.cancel, action: onCancel)
                     .keyboardShortcut(.escape, modifiers: [])
                 Spacer()
                 Button(CommonWording.rename) {
@@ -1385,7 +1385,7 @@ struct MoveFolderToParentSheet: View {
             }
 
             HStack {
-                Button(LibraryWindowWording.cancel, action: onCancel)
+                Button(CommonWording.cancel, action: onCancel)
                     .keyboardShortcut(.escape, modifiers: [])
                 Spacer()
                 Button(LibrarySheetWording.move) {
@@ -1467,7 +1467,7 @@ struct DeleteFolderMoveContentsSheet: View {
             }
 
             HStack {
-                Button(LibraryWindowWording.cancel, action: onCancel)
+                Button(CommonWording.cancel, action: onCancel)
                     .keyboardShortcut(.escape, modifiers: [])
                 Spacer()
                 Button(LibrarySheetWording.moveContentsAndDelete) {

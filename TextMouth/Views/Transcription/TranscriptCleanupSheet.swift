@@ -59,7 +59,7 @@ struct TranscriptCleanupSheet: View {
             Text(reason)
                 .fixedSize(horizontal: false, vertical: true)
             buttonRow {
-                closingButton(TranscriptCleanupWording.okTitle, target: .ok)
+                closingButton(CommonWording.ok, target: .ok)
             }
         case .ready, .working:
             readyLines
@@ -81,7 +81,7 @@ struct TranscriptCleanupSheet: View {
             Text(reason)
                 .fixedSize(horizontal: false, vertical: true)
             buttonRow {
-                closingButton(TranscriptCleanupWording.closeTitle, target: .close)
+                closingButton(CommonWording.close, target: .close)
             }
         }
     }
@@ -176,7 +176,7 @@ struct TranscriptCleanupSheet: View {
 
     /// Cancel: closes the sheet without changing the transcript.
     private var cancelButton: some View {
-        Button(TranscriptCleanupWording.cancelTitle) {
+        Button(CommonWording.cancel) {
             model.close()
         }
         .keyboardShortcut(.cancelAction)

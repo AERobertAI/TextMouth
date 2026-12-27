@@ -94,7 +94,7 @@ struct PhoneRecordSheet: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     // A take starting, ending, or being saved is waited out.
-                    PhoneSheetButton(title: PhoneAppWording.close, isEnabled: !model.isSettling) { close() }
+                    PhoneSheetButton(title: CommonWording.close, isEnabled: !model.isSettling) { close() }
                 }
                 // A take is never lost to a swipe: Close asks first.
                 .interactiveDismissDisabled(model.closeNeed != .nothing || model.isSettling)
@@ -451,7 +451,7 @@ struct PhoneRecordSheet: View {
                 if model.closeNeed == .nothing { onClose() }
             }
         }
-        Button(RecordingWording.cancelButton, role: .cancel) {}
+        Button(CommonWording.cancel, role: .cancel) {}
     }
 }
 
