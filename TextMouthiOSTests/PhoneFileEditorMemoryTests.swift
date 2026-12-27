@@ -38,7 +38,9 @@ import XCTest
 /// `PHONE_EDITOR_PEAK textkit=2 text=… open=… edit=… save=… peak=… factor=… seconds=…/…/…`:
 /// the most the footprint rose above where the run began by the end of each
 /// step, the whole run's peak and what that is for each byte of text, and
-/// the seconds each step took.
+/// the seconds each step took. In steps=…, each name gives the bytes still
+/// held and the step's peak above the same start. Compare edit with drained
+/// to see how much the editing turn lets go before Save (FU131).
 ///
 /// The budget applies to the largest supported text in the editor's own
 /// text system. The other sizes and the other text system still exercise
@@ -74,6 +76,7 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
         var edit: UInt64 = 0
         var save: UInt64?
         var seconds: [Double] = []
+        var steps: [String] = []
 
         /// The whole run's peak.
         var peak: UInt64 { save ?? edit }
@@ -323,7 +326,7 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
         view.scrollRangeToVisible(view.selectedRange)
         view.layoutIfNeeded()
         // A dispatch turn can precede UIKit's frame. Wait for a display
-        // update and any scrolling it started, with the samplers running.
+        // update and any scrolling it started, with the sampler running.
         let frame = DisplayUpdate()
         let link = CADisplayLink(target: frame, selector: #selector(DisplayUpdate.tick))
         link.add(to: .main, forMode: .common)
@@ -357,7 +360,7 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
         let seconds = measured.seconds.map { String(format: "%.2f", $0) }.joined(separator: "/")
         return "PHONE_EDITOR_PEAK textkit=\(usingTextKit2 ? 2 : 1) text=\(textBytes) open=\(measured.open) edit=\(measured.edit) "
             + "save=\(measured.save.map(String.init) ?? "skipped") peak=\(measured.peak) "
-            + "factor=\(String(format: "%.2f", factor)) seconds=\(seconds)"
+            + "factor=\(String(format: "%.2f", factor)) seconds=\(seconds) steps=\(measured.steps.joined(separator: ","))"
     }
 
     // MARK: - One Run
@@ -381,15 +384,19 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
         var measured = Measurement()
 
         // What the fixture and earlier runs left free goes back to the system, so each peak is measured from where
-        // this run began. Three samplers begin together and end one after each step, so each step's figure is the
-        // most the footprint rose from the run's beginning to that step's end.
+        // this run began. One thread samples from before opening until after the view goes away.
         malloc_zone_pressure_relief(nil, 0)
-        let untilOpened = FootprintSampler()
-        let untilEdited = FootprintSampler()
-        let untilSaved = FootprintSampler()
-        [untilOpened, untilEdited, untilSaved].forEach { $0.start() }
-        // A thrown error must not leave any sampler spinning.
-        defer { [untilOpened, untilEdited, untilSaved].forEach { _ = $0.stop() } }
+        let sampler = FootprintSampler()
+        sampler.start()
+        defer { _ = sampler.stop() }
+
+        /// Note one step's figures without losing any peak seen before it.
+        @discardableResult
+        func note(_ step: StaticString) -> UInt64 {
+            let reading = sampler.checkpoint()
+            measured.steps.append("\(step):\(reading.now)/\(reading.step)")
+            return reading.peak
+        }
         var stepBegan = ProcessInfo.processInfo.systemUptime
         /// Ends a step: notes its seconds, and begins the next.
         func endStep() {
@@ -400,7 +407,8 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
 
         // The run's text view, looked at once the run is over (see the end).
         weak var shownView: UITextView?
-        try autoreleasepool {
+        /// Keep the document and view alive across the editing and saving turns.
+        func run() throws {
             // Open.
             let bytes = try Data(contentsOf: cacheURL)
             let limit = jump == nil ? Int.max : PhoneFileEditorLimits.largestTextBytes
@@ -417,35 +425,35 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
             host.addSubview(view)
             window?.isHidden = false
             view.layoutIfNeeded()
-            measured.open = untilOpened.stop()
+            measured.open = note("open")
             endStep()
 
-            // Edit: a sentence at the start of a paragraph in the middle, and one at the end.
-            let whole = text as NSString
-            let middle = whole.range(of: "\n\nThe pilot", options: [], range: NSRange(location: whole.length / 2, length: whole.length - whole.length / 2))
-            Self.type(Self.typed, at: middle.location == NSNotFound ? whole.length : middle.location + 2, into: view)
-            view.layoutIfNeeded()
-            let end: Int
-            if let jump {
-                end = try reachTheEnd(by: jump, in: view)
-            } else {
-                // Keep the historical comparison for the unused text system
-                // and the oversized book. Neither can occur in the editor.
-                end = view.textStorage.length
-                view.scrollRangeToVisible(NSRange(location: max(0, end - 1), length: min(1, end)))
+            // The app gets Save on a later turn. Let UIKit's temporary
+            // objects from typing and scrolling go, with the view still up.
+            try autoreleasepool {
+                let whole = text as NSString
+                let middle = whole.range(of: "\n\nThe pilot", options: [], range: NSRange(location: whole.length / 2, length: whole.length - whole.length / 2))
+                Self.type(Self.typed, at: middle.location == NSNotFound ? whole.length : middle.location + 2, into: view)
+                view.layoutIfNeeded()
+                let end: Int
+                if let jump {
+                    end = try reachTheEnd(by: jump, in: view)
+                } else {
+                    // The unused text system and the oversized comparison only.
+                    end = view.textStorage.length
+                    view.scrollRangeToVisible(NSRange(location: max(0, end - 1), length: min(1, end)))
+                }
+                note("jump")
+                Self.type(Self.typed, at: end, into: view)
+                view.layoutIfNeeded()
+                drafts.keepNow(view.text, openedDigest: PhoneFileEditorDrafts.digest(of: text), for: .bookText(book.id))
+                note("edit")
             }
-            Self.type(Self.typed, at: end, into: view)
-            view.layoutIfNeeded()
-            // The unsaved text is kept as the editor keeps it when TextMouth goes to the background.
-            drafts.keepNow(view.text, openedDigest: PhoneFileEditorDrafts.digest(of: text), for: .bookText(book.id))
-            measured.edit = untilEdited.stop()
+            measured.edit = note("drained")
             endStep()
 
             // Save, with the view still holding the text.
-            guard saving else {
-                _ = untilSaved.stop()
-                return
-            }
+            guard saving else { return }
             let edited: String = view.text
             XCTAssertNotEqual(edited, text, "nothing was typed into the text view")
             XCTAssertEqual(edited.utf8.count, text.utf8.count + 2 * Self.typed.utf8.count)
@@ -456,20 +464,22 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
             defer { sessions.end(book.id) }
             _ = try PhoneBookTextEditing.write(Data(edited.utf8), asTextOf: book, sessions: sessions,
                                                restoring: nil, over: bytes)
+            note("write")
             // As the session checks a save: the bytes taken are kept aside for the next edit to move the places from.
             let checked = BookTextEditSessions.check(
                 book, against: baseline, access: .live, readingTexts: readingTexts, keepingTextAside: true, placesFrom: oldText
             )
             guard case .adopted(let taken) = checked.found else {
-                _ = untilSaved.stop()
                 throw NotTaken(found: "\(checked.found)")
             }
             defer { taken.textAside?.discard() }
             // For supported jumps keep sampling through release too. Q68
             // caught delayed layout only once the view was going away.
-            if jump == nil { measured.save = untilSaved.stop() }
+            measured.save = note("taken")
             endStep()
         }
+        // A refused or failed save must also wait for its view to go away.
+        let result = Result { try autoreleasepool(invoking: run) }
         // Nothing of the run outlives it. The scroll's animation holds the view and its whole text until the run loop
         // turns; then UIKit ends it and lays out the text the scroll passed (all of it with TextKit 1), and lets the
         // view go a turn later. Left to a later test, that work held its first turn of the run loop for up to 42
@@ -479,7 +489,8 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
             eventually(within: 120) { shownView == nil },
             "The run's text view outlived the run: something still holds it, and its text, and will work on it later"
         )
-        if jump != nil, saving { measured.save = untilSaved.stop() }
+        try result.get()
+        if jump != nil, saving { measured.save = note("released") }
         return measured
     }
 
