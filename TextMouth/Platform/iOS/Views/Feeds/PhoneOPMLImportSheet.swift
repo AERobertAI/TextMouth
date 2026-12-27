@@ -123,7 +123,7 @@ struct PhoneOPMLImportSheet: View {
 
     /// Import, dimmed while the import runs, and Done once it has ended: one button, so focus stays on it.
     private var actionButton: some View {
-        PhoneActionButton(title: model.hasEnded ? FeedWording.doneTitle : FeedWording.importButton) {
+        PhoneActionButton(title: model.hasEnded ? CommonWording.done : FeedWording.importButton) {
             if model.hasEnded {
                 leave()
             } else {

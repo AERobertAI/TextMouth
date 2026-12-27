@@ -187,7 +187,7 @@ struct TranscriptCleanupSheet: View {
 
     /// Apply: makes the changes listed.
     private var applyButton: some View {
-        Button(TranscriptCleanupWording.applyTitle) {
+        Button(CommonWording.apply) {
             Task { await model.apply() }
         }
         .keyboardShortcut(.defaultAction)

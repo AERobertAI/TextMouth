@@ -1288,7 +1288,7 @@ struct PhoneLibraryView: View {
         case .toggleEditMode:
             return {
                 rows.toggleEditing()
-                PhoneAnnouncer.say(rows.editBar?.count ?? LibraryListWording.done)
+                PhoneAnnouncer.say(rows.editBar?.count ?? CommonWording.done)
             }
         case .goBack, .navigateUpLevel:
             guard isFolderScreen else { return nil }

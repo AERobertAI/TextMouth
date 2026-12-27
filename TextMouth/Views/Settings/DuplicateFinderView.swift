@@ -609,12 +609,6 @@ enum DuplicateFinderWording {
         InterfaceText.line("duplicateFinder.navigationTitle", "Find Duplicates")
     }
 
-    /// The button that closes the sheet.
-    static var doneTitle: String {
-        // Translators: Title of the button that closes the Find Duplicate Books sheet.
-        InterfaceText.line("common.done", "Done")
-    }
-
     /// The line over the match criteria's checkboxes.
     static var criteriaHeading: String {
         // Translators: The line over the checkboxes of Find Duplicate Books that choose how books are matched. Checked criteria must all match together.
@@ -702,7 +696,7 @@ struct DuplicateFinderView: View {
                     .font(.headline)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button(DuplicateFinderWording.doneTitle) { dismiss() }
+                Button(CommonWording.done) { dismiss() }
                     .keyboardShortcut(.escape, modifiers: [])
             }
             .padding()

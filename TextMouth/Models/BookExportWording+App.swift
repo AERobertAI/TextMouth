@@ -489,11 +489,7 @@ extension BookExportWording {
         InterfaceText.line("bookExport.shareFolderFailed", "Couldn't prepare the files to share.")
     }
 
-    /// The button that stops an export under way, and its hint.
-    static var stopTitle: String {
-        // Translators: The button in the Export dialog that stops an export under way.
-        InterfaceText.line("common.stop", "Stop")
-    }
+    /// What the Stop button does to an export under way.
     static var stopHint: String {
         // Translators: The hint of the Stop button in the Export dialog.
         InterfaceText.line("bookExport.stopHint", "Stops the export. The file being made is not kept.")

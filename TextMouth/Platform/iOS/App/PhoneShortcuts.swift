@@ -90,7 +90,7 @@ struct PhoneShortcuts {
             keys += [ImportProgressWording.cancelButtonLabel, OggConversionWording.cancelButtonLabel].map { ($0, Self.stopProgress) }
         }
         if actions.contains(.searchLibrary) {
-            keys.append((ShortcutsSettingsWording.labeled(PhoneLibrarySearchVocabulary.title, LibrarySearchWording.stopButton), Self.stopProgress))
+            keys.append((ShortcutsSettingsWording.labeled(PhoneLibrarySearchVocabulary.title, CommonWording.stop), Self.stopProgress))
         }
         if actions.contains(.showBookInfo) {
             keys.append((ShortcutsSettingsWording.labeled(PhoneLibraryVocabulary.bookInformation, PhoneAppWording.save), Self.saveBookInformation))

@@ -319,7 +319,7 @@ struct OPMLImportSheet: View {
                     .disabled(model.isRunning)
                 } else {
                     Spacer()
-                    Button(FeedWording.doneTitle, action: onClose)
+                    Button(CommonWording.done, action: onClose)
                         .keyboardShortcut(.defaultAction)
                         // Only the summary has Done. Earlier Escape belongs
                         // to Cancel New Folder or the import's Cancel.

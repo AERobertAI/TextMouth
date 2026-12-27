@@ -56,8 +56,7 @@ enum EndOfBookBehavior: String, CaseIterable, Codable {
     var title: String {
         switch self {
         case .stop:
-            // Translators: A choice of the When a Book Ends picker: the book stops at its end, finished. Play then says it is finished.
-            return InterfaceText.line("common.stop", "Stop")
+            return CommonWording.stop
         case .stopAndPlayStartsOver:
             // Translators: A choice of the When a Book Ends picker: the book stops at its end, finished, and Play then starts it again from the beginning.
             return InterfaceText.line("endOfBookBehavior.title.stopAndPlayStartsOver", "Stop, and Play Starts Over")

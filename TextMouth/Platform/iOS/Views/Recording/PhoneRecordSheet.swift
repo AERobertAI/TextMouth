@@ -250,7 +250,7 @@ struct PhoneRecordSheet: View {
             .accessibilityHint(primary.hint, naming: primary.action)
             .disabled(!primary.isEnabled)
 
-            PhoneActionButton(title: RecordingWording.stopTitle) {
+            PhoneActionButton(title: CommonWording.stop) {
                 Task { await model.stop() }
             }
             .accessibilityHint(RecordingWording.stopHint(key: nil), naming: .recordingStop)

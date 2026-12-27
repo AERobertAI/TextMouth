@@ -168,12 +168,6 @@ enum LibrarySheetWording {
         InterfaceText.line("librarySheet.renameFolderTitle", "Rename Folder")
     }
 
-    /// The button that renames the folder.
-    static var rename: String {
-        // Translators: Button that gives the folder the new name.
-        InterfaceText.line("common.rename", "Rename")
-    }
-
     /// What the sheet says while the folder is renamed.
     static var renamingTheFolder: String {
         // Translators: Status shown and spoken in the Rename Folder sheet while the folder's books' packages move to the new name. The three dots mean it is in progress.
@@ -1319,7 +1313,7 @@ struct RenameFolderSheet: View {
                 Button(LibraryWindowWording.cancel, action: onCancel)
                     .keyboardShortcut(.escape, modifiers: [])
                 Spacer()
-                Button(LibrarySheetWording.rename) {
+                Button(CommonWording.rename) {
                     OperationFailureNotice.run(onRename, isWorking: $isWorking, failureMessage: $failureMessage)
                 }
                 .keyboardShortcut(.return, modifiers: [])

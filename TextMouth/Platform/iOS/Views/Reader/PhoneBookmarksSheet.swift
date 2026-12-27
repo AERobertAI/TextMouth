@@ -118,7 +118,7 @@ struct PhoneBookmarksSheet: View {
             .toolbar {
                 // In this order, so VoiceOver reads the title, then Done, then
                 // Add Bookmark.
-                PhoneSheetButton(title: PhoneBookmarksVocabulary.done) { dismiss() }
+                PhoneSheetButton(title: CommonWording.done) { dismiss() }
                 ToolbarItem(placement: PhoneSheetButtonPlacement.placement) {
                     Button {
                         // The place is taken now, not at Add.

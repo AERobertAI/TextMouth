@@ -113,8 +113,8 @@ struct AudioEditorMarkersSheet: View {
         } else {
             row(label, subject: subject, commands: [
                 RowCommand(AudioEditorWording.goToButton) { model.goToMarker(marker.id) },
-                RowCommand(AudioEditorWording.renameButton) { startRenaming(marker) },
-                RowCommand(AudioEditorWording.deleteButton, isDestructive: true) { model.deleteMarker(marker.id) },
+                RowCommand(CommonWording.rename) { startRenaming(marker) },
+                RowCommand(CommonWording.delete, isDestructive: true) { model.deleteMarker(marker.id) },
             ])
         }
     }
@@ -152,7 +152,7 @@ struct AudioEditorMarkersSheet: View {
         } else {
             row(label, subject: subject, commands: [
                 RowCommand(AudioEditorWording.goToButton) { model.goToChapter(index) },
-                RowCommand(AudioEditorWording.renameButton) { startRenamingChapter(at: start, title: title) },
+                RowCommand(CommonWording.rename) { startRenamingChapter(at: start, title: title) },
                 RowCommand(AudioEditorWording.removeButton, isDestructive: true) { removeChapter(at: start, title: title) },
             ])
         }

@@ -298,7 +298,7 @@ struct FeedInfoSheet: View {
                 // While they are shown, Done gives Escape up, so only their
                 // Cancel New Folder takes it, as the Move sheet's Cancel
                 // does, and a second Escape presses Done (REV13 app 5).
-                Button(FeedWording.doneTitle, action: onDone)
+                Button(CommonWording.done, action: onDone)
                     // A removed feed takes its picker with it. Done must
                     // still work even if New Folder was open at the time.
                     .keyboardShortcut(isMakingFolder && model.feed != nil ? nil : KeyboardShortcut.cancelAction)
@@ -683,11 +683,6 @@ extension FeedWording {
     /// The unsubscription date's label in Feed Info (FR11, branch D).
     static var unsubscribedLabel: String { unsubscribedNote }
 
-    /// The Done button of a sheet that keeps every change as it is made.
-    static var doneTitle: String {
-        // Translators: Title of the button that closes a sheet whose changes were already kept, such as Feed Info. Title case.
-        InterfaceText.line("common.done", "Done")
-    }
     /// The OK button of an alert that only informs.
     static var okTitle: String {
         // Translators: Button that closes an alert that only informs. Title case.

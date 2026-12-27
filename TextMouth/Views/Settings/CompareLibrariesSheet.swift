@@ -60,11 +60,11 @@ struct CompareLibrariesSheet: View {
                 .accessibilityHint(LibraryComparisonWording.copyHint)
                 Spacer()
                 if model.phase == .comparing {
-                    Button(LibraryComparisonWording.stopLabel) { model.stop() }
+                    Button(CommonWording.stop) { model.stop() }
                         .keyboardShortcut(.cancelAction)
                         .accessibilityHint(LibraryComparisonWording.stopHint)
                 } else {
-                    Button(LibraryComparisonWording.doneLabel) { dismiss() }
+                    Button(CommonWording.done) { dismiss() }
                         .keyboardShortcut(.defaultAction)
                         // Escape must reach Done even with the results list
                         // focused. While comparing it belongs to Stop.

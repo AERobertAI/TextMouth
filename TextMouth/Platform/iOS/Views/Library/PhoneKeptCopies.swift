@@ -100,7 +100,7 @@ private struct PhoneKeptCopies: View {
                         .accessibilityFocused($focus, equals: .title)
                         .accessibilityIdentifier(Self.titleIdentifier)
                 }
-                PhoneSheetButton(title: FeedItemBookInfoWording.done, isEnabled: !model.isWorking) { dismiss() }
+                PhoneSheetButton(title: CommonWording.done, isEnabled: !model.isWorking) { dismiss() }
             }
             .task { await reload() }
             .alert(model.question?.title ?? "", isPresented: .droppingRepeats(

@@ -86,7 +86,7 @@ struct AudioEditorView: View {
                 .editorSelectChapter, .editorSelectAll, .editorClearSelection, .editorSpeakSelection,
                 .editorPlaySelection, .editorAddMarker, .editorShowMarkers,
             ]),
-            AudioEditorCommandList(heading: AudioEditorWording.editHeading, actions: [
+            AudioEditorCommandList(heading: CommonWording.edit, actions: [
                 .editorUndo, .editorRedo, .editorCut, .editorCopy, .editorPaste, .editorTrimToSelection,
                 .editorInsertSilence, .editorInsertChapter, .editorApplyFilter, .editorPunchIn,
             ]),

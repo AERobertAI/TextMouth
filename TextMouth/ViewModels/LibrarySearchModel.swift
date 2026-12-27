@@ -296,7 +296,7 @@ final class LibrarySearchModel: ObservableObject {
     /// Command-period remains Stop for a local search and cancels a
     /// requested transfer without closing the search.
     var stopTitle: String {
-        cloudProgress == nil ? LibrarySearchWording.stopButton : AddToLibraryWording.cancel
+        cloudProgress == nil ? CommonWording.stop : AddToLibraryWording.cancel
     }
 
     /// A scoped field must not promise to search every book. The

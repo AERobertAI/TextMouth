@@ -189,12 +189,6 @@ enum LibrarySearchWording {
         InterfaceText.line("librarySearch.stopped", "Stopped after \(searched.interfaceFormatted()) of \(CountWording.books(total)):")
     }
 
-    /// The Stop button's title, shown while a search runs.
-    static var stopButton: String {
-        // Translators: Title of the button that stops a running search in the Search Library window.
-        InterfaceText.line("common.stop", "Stop")
-    }
-
     /// The Stop button's hint.
     static var stopHint: String {
         // Translators: VoiceOver hint of the Stop button of the Search Library window.

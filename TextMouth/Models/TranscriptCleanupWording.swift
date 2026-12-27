@@ -158,10 +158,6 @@ enum TranscriptCleanupWording {
     }
 
     /// The sheet's buttons.
-    static var applyTitle: String {
-        // Translators: Button of the Clean Up Transcript sheet that makes the corrections in the transcript.
-        InterfaceText.line("common.apply", "Apply")
-    }
     static var undoTitle: String {
         // Translators: Button of the Clean Up Transcript sheet that puts back the transcript from before the last cleanup.
         InterfaceText.line("transcriptCleanup.undoTitle", "Undo Cleanup")

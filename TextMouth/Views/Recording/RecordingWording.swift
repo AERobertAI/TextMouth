@@ -121,11 +121,6 @@ enum RecordingWording {
         // Translators: Title of the button in the Record window that continues a paused recording.
         InterfaceText.line("recording.resumeTitle", "Resume")
     }
-    /// The Stop button's title.
-    static var stopTitle: String {
-        // Translators: Title of the button in the Record window that stops recording and saves it.
-        InterfaceText.line("common.stop", "Stop")
-    }
 
     /// The Record button's hint, naming the microphone it records from and
     /// `key`, its shortcut in force (`withShortcut(_:_:)`).

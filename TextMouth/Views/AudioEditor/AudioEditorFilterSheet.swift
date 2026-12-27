@@ -93,7 +93,7 @@ struct AudioEditorFilterSheet: View {
                 #endif
                 // With no preset to list there is no pop-up to start on.
                 .modifier(InitialVoiceOverFocusModifier(isTarget: presets.presets.isEmpty))
-                Button(AudioEditorWording.applyButton) {
+                Button(CommonWording.apply) {
                     guard let preset else { return }
                     Task { await model.chooseApply(preset, to: target) }
                 }

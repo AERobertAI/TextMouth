@@ -56,7 +56,7 @@ struct KeptCopiesSheet: View {
             if model.isWorking { SheetWorkIndicator(label: Words.working) }
             HStack {
                 Spacer()
-                Button(FeedItemBookInfoWording.done) { dismiss() }
+                Button(CommonWording.done) { dismiss() }
                     .keyboardShortcut(.cancelAction)
                     .disabled(model.isWorking)
             }

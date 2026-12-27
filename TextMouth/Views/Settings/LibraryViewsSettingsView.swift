@@ -65,7 +65,7 @@ struct LibraryViewsSettingsView: View {
             pendingDelete.map { Wording.deleteTitle(name: $0.name) } ?? "",
             isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } })
         ) {
-            Button(Wording.deleteButton, role: .destructive) {
+            Button(CommonWording.delete, role: .destructive) {
                 if let view = pendingDelete {
                     delete(view)
                 }

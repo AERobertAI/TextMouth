@@ -60,7 +60,7 @@ struct PhoneFilterPresetsView: View {
             .navigationTitle(Words.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                PhoneSheetButton(title: Words.doneButton) { dismiss() }
+                PhoneSheetButton(title: CommonWording.done) { dismiss() }
             }
         }
         .sheet(item: $draft, onDismiss: editorClosed) { draft in

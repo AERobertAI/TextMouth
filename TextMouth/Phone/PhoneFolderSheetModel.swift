@@ -254,7 +254,7 @@ final class PhoneFolderSheetModel: ObservableObject {
     var confirmTitle: String {
         switch task {
         case .newFolder, .newFolderForMove: return PhoneFolderVocabulary.create
-        case .renameFolder: return PhoneFolderVocabulary.rename
+        case .renameFolder: return CommonWording.rename
         case .moveFolder, .moveBooks, .moveToLibrary: return PhoneFolderVocabulary.move
         case .deleteFolder: return PhoneFolderVocabulary.moveContentsAndDelete
         }

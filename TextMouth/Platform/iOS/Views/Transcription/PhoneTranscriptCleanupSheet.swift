@@ -76,7 +76,7 @@ struct PhoneTranscriptCleanupSheet: View {
             PhoneSheetButton(title: TranscriptCleanupWording.cancelTitle, hint: TranscriptCleanupWording.cancelHint, isEnabled: model.isIdle) {
                 model.close()
             }
-            PhoneSheetButton(title: TranscriptCleanupWording.applyTitle, hint: TranscriptCleanupWording.applyHint, isEnabled: model.canApply) {
+            PhoneSheetButton(title: CommonWording.apply, hint: TranscriptCleanupWording.applyHint, isEnabled: model.canApply) {
                 Task { await model.apply() }
             }
         case .unavailable:

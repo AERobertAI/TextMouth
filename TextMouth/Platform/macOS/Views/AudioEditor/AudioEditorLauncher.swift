@@ -81,7 +81,7 @@ enum AudioEditorAlerts {
         }
         popUp.setAccessibilityLabel(AudioEditorWording.trackLabel)
         alert.accessoryView = popUp
-        alert.addButton(withTitle: AudioEditorWording.editButton)
+        alert.addButton(withTitle: CommonWording.edit)
         alert.addEscapeButton(withTitle: AudioEditorWording.cancelButton)
         alert.window.initialFirstResponder = popUp
         guard await run(alert, on: window) == .alertFirstButtonReturn else { return nil }

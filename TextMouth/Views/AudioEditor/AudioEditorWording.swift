@@ -82,12 +82,6 @@ enum AudioEditorWording {
         InterfaceText.line("audioEditor.trackLabel", "Track")
     }
 
-    /// The button that opens the editor on the track chosen.
-    static var editButton: String {
-        // Translators: Button of the track question that opens the audio editor on the track chosen, and the heading of the audio editor's editing buttons.
-        InterfaceText.line("common.edit", "Edit")
-    }
-
     /// Every dialog's Cancel button.
     static var cancelButton: String {
         // Translators: Button that closes a sheet or dialog without making its change.
@@ -562,18 +556,6 @@ enum AudioEditorWording {
         InterfaceText.line("common.select", "Select")
     }
 
-    /// The button that names a marker.
-    static var renameButton: String {
-        // Translators: Button of a marker's row in the audio editor's list that gives the marker a name.
-        InterfaceText.line("common.rename", "Rename")
-    }
-
-    /// The button that deletes a marker.
-    static var deleteButton: String {
-        // Translators: Button of a marker's row in the audio editor's list that deletes the marker.
-        InterfaceText.line("common.delete", "Delete")
-    }
-
     /// The button that closes a list.
     static var closeButton: String {
         // Translators: Button that closes a sheet, such as the audio editor's list of markers.
@@ -989,12 +971,6 @@ enum AudioEditorWording {
     static var stopPreviewButton: String {
         // Translators: Button of the audio editor's Apply Filter sheet that stops the preview.
         InterfaceText.line("audioEditor.stopPreviewButton", "Stop Preview")
-    }
-
-    /// The button that applies the filter.
-    static var applyButton: String {
-        // Translators: Button of the audio editor's Apply Filter sheet that applies the filter.
-        InterfaceText.line("common.apply", "Apply")
     }
 
     /// Shown when there are no presets.
@@ -1492,12 +1468,6 @@ enum AudioEditorWording {
     static var selectHeading: String {
         // Translators: Heading of the audio editor's buttons for the selection and the markers.
         InterfaceText.line("audioEditor.selectHeading", "Select and Mark")
-    }
-
-    /// The heading of the editing buttons.
-    static var editHeading: String {
-        // Translators: Button of the track question that opens the audio editor on the track chosen, and the heading of the audio editor's editing buttons.
-        InterfaceText.line("common.edit", "Edit")
     }
 
     /// The heading of the saving buttons.

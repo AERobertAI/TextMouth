@@ -44,12 +44,6 @@ enum AudioFilterPresetsWording {
         InterfaceText.line("audioFilterPresets.resetAllHint", "Puts back TextMouth's premade presets, removing the ones you added.")
     }
 
-    /// The button that closes the sheet.
-    static var doneButton: String {
-        // Translators: Button that closes a sheet, such as the filter presets sheet.
-        InterfaceText.line("common.done", "Done")
-    }
-
     /// Shown when there are no presets.
     static var noPresets: String {
         // Translators: Shown in the filter presets sheet when the list is empty.
@@ -189,8 +183,7 @@ enum AudioFilterPresetCommand: CaseIterable {
     var title: String {
         switch self {
         case .edit:
-            // Translators: Name of a filter preset's Edit button, also its VoiceOver action and context menu item.
-            return InterfaceText.line("common.edit", "Edit")
+            return CommonWording.edit
         case .reset:
             // Translators: Name of a premade filter preset's Reset button, also its VoiceOver action and context menu item: puts the preset back as it came.
             return InterfaceText.line("common.reset", "Reset")
@@ -201,8 +194,7 @@ enum AudioFilterPresetCommand: CaseIterable {
             // Translators: Name of a filter preset's Move Down button, also its VoiceOver action and context menu item.
             return InterfaceText.line("common.moveDown", "Move Down")
         case .delete:
-            // Translators: Name of a filter preset's Delete button, also its VoiceOver action and context menu item.
-            return InterfaceText.line("common.delete", "Delete")
+            return CommonWording.delete
         }
     }
 
@@ -356,7 +348,7 @@ struct AudioFilterPresetsView: View {
             }
             HStack {
                 Spacer()
-                Button(AudioFilterPresetsWording.doneButton, action: close)
+                Button(CommonWording.done, action: close)
                     .keyboardShortcut(.cancelAction)
             }
         }

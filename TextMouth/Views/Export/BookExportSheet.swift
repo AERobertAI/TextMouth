@@ -202,7 +202,7 @@ struct BookExportSheet: View {
         HStack {
             Spacer()
             if model.isExporting {
-                Button(BookExportWording.stopTitle) {
+                Button(CommonWording.stop) {
                     model.stop()
                 }
                 .keyboardShortcut(.cancelAction)

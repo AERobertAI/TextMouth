@@ -353,10 +353,10 @@ enum SubstitutionRuleCommand: CaseIterable {
     /// VoiceOver action, and its context menu item.
     var title: String {
         switch self {
-        case .edit: return SubstitutionsWording.editTitle
+        case .edit: return CommonWording.edit
         case .moveUp: return SubstitutionsWording.moveUpTitle
         case .moveDown: return SubstitutionsWording.moveDownTitle
-        case .delete: return SubstitutionsWording.deleteTitle
+        case .delete: return CommonWording.delete
         }
     }
 
@@ -894,11 +894,6 @@ enum SubstitutionsWording {
 
     // MARK: The Rule Commands
 
-    /// The Edit command's name.
-    static var editTitle: String {
-        // Translators: Name of the command that opens a substitution rule's editor: a row button's label and tooltip, a VoiceOver action, and a context menu item.
-        InterfaceText.line("common.edit", "Edit")
-    }
     /// The Move Up command's name.
     static var moveUpTitle: String {
         // Translators: Name of the command that moves a substitution rule up the list: a row button's label and tooltip, a VoiceOver action, and a context menu item.
@@ -908,11 +903,6 @@ enum SubstitutionsWording {
     static var moveDownTitle: String {
         // Translators: Name of the command that moves a substitution rule down the list: a row button's label and tooltip, a VoiceOver action, and a context menu item.
         InterfaceText.line("common.moveDown", "Move Down")
-    }
-    /// The Delete command's name.
-    static var deleteTitle: String {
-        // Translators: Name of the command that deletes a substitution rule: a row button's label and tooltip, a VoiceOver action, and a context menu item.
-        InterfaceText.line("common.delete", "Delete")
     }
 
     // MARK: A Rule's Row

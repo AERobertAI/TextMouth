@@ -588,7 +588,7 @@ struct LibraryView: View {
                         isEditMode = true
                     }
                 } label: {
-                    Label(isEditMode ? LibraryListWording.done : LibraryListWording.edit, systemImage: isEditMode ? "checkmark.circle.fill" : "checkmark.circle")
+                    Label(isEditMode ? CommonWording.done : CommonWording.edit, systemImage: isEditMode ? "checkmark.circle.fill" : "checkmark.circle")
                 }
                 .accessibilityLabel(isEditMode ? LibraryListWording.exitEditMode : LibraryListWording.enterEditMode)
                 .accessibilityHint(Self.editModeButtonHint(isEditMode: isEditMode, selectedCount: selectedBooks.count))
@@ -2659,18 +2659,6 @@ enum LibraryListWording {
     static var goUpOneFolderLevel: String {
         // Translators: Spoken label of the toolbar button that goes up to the folder that holds the folder shown.
         InterfaceText.line("libraryList.goUpOneFolderLevel", "Go up one folder level")
-    }
-
-    /// The edit mode toolbar button's title while edit mode is on.
-    static var done: String {
-        // Translators: Title of the toolbar button that leaves edit mode in the Library list, shown while edit mode is on.
-        InterfaceText.line("common.done", "Done")
-    }
-
-    /// The edit mode toolbar button's title while edit mode is off.
-    static var edit: String {
-        // Translators: Title of the toolbar button that enters edit mode in the Library list, for selecting several books.
-        InterfaceText.line("common.edit", "Edit")
     }
 
     /// What VoiceOver calls the button while edit mode is on.

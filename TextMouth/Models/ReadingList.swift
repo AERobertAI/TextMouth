@@ -119,8 +119,7 @@ struct ReadingList: Codable, Equatable, Sendable, KeepsUnknownKeysBesideSynthesi
                 // Translators: A choice of the Reading List's When a book ends pop-up button: when a book opened from the list ends, play the book above it in the list.
                 return InterfaceText.line("common.playTheBookAbove", "Play the book above")
             case .stop:
-                // Translators: A choice of the Reading List's When a book ends pop-up button: when a book opened from the list ends, stop there.
-                return InterfaceText.line("common.stop", "Stop")
+                return CommonWording.stop
             }
         }
 

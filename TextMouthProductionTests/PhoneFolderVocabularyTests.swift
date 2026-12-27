@@ -46,8 +46,9 @@ final class PhoneFolderVocabularyTests: XCTestCase {
                    as: ".accessibilityLabel(LibrarySheetWording.newFolderNameLabel)")
         assertWord(PhoneFolderVocabulary.renamingFolder, LibrarySheetWording.renamingTheFolder, shownIn: mac,
                    as: "SheetWorkIndicator(label: LibrarySheetWording.renamingTheFolder)")
-        assertWord(PhoneFolderVocabulary.rename, LibrarySheetWording.rename, shownIn: mac,
-                   as: "Button(LibrarySheetWording.rename) {")
+        let phone = try Self.source("Phone/PhoneFolderSheetModel.swift")
+        XCTAssertTrue(phone.contains("case .renameFolder: return CommonWording.rename"))
+        XCTAssertTrue(mac.contains("Button(CommonWording.rename) {"))
     }
 
     /// Move Folder's words are the Mac's `MoveFolderToParentSheet`'s, its

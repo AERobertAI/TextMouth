@@ -70,7 +70,7 @@ private struct PhoneViewsList: View {
             }
             .alert(questionTitle, isPresented: $asking, presenting: question) { request in
                 let deleting = request.operation == .delete
-                Button(deleting ? Words.deleteButton : Words.restoreButton, role: deleting ? .destructive : nil) {
+                Button(deleting ? CommonWording.delete : Words.restoreButton, role: deleting ? .destructive : nil) {
                     if let words = request.confirm(in: actions) { PhoneViewTarget.announce(words, in: store) }
                 }
                 Button(Words.cancelButton, role: .cancel) { request.cancel() }

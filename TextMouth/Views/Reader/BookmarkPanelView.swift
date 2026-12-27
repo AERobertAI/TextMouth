@@ -158,7 +158,7 @@ struct BookmarkPanelView: View {
                     takesKeyboard: { if mode == .list { addButtonFocused = true } }
                 ))
 
-                Button(Self.doneTitle) { dismiss() }
+                Button(CommonWording.done) { dismiss() }
                     .keyboardShortcut(.escape, modifiers: [])
             }
             .padding()
@@ -381,12 +381,6 @@ extension BookmarkPanelView {
     nonisolated static var addBookmarkHint: String {
         // Translators: VoiceOver hint of the Bookmarks list's Add Bookmark button: it opens the step where an optional note is written, then the bookmark is added where the book is being read.
         InterfaceText.line("bookmarkPanelView.addBookmarkHint", "Asks for an optional note, then marks the reading position.")
-    }
-
-    /// The button that closes the panel.
-    nonisolated static var doneTitle: String {
-        // Translators: Button that finishes with a sheet or list and closes it, keeping what was done, such as the Bookmarks list over a book's reader, a feed's information, the OPML import, or the duplicate finder.
-        InterfaceText.line("common.done", "Done")
     }
 
     /// What the panel says while the book has no bookmark.
@@ -642,8 +636,7 @@ enum BookmarkCommand: CaseIterable {
             // Translators: A command on a bookmark of the Bookmarks list, as a button beside its row, a VoiceOver action, and a context menu item: edits the bookmark's note.
             return InterfaceText.line("bookmarkCommand.title.editNote", "Edit Note")
         case .delete:
-            // Translators: A command on a bookmark of the Bookmarks list, as a button beside its row, a VoiceOver action, and a context menu item: deletes the bookmark.
-            return InterfaceText.line("common.delete", "Delete")
+            return CommonWording.delete
         }
     }
 

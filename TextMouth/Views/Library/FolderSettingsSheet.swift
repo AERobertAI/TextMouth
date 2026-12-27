@@ -285,7 +285,7 @@ struct PlaceSettingsFrame<Content: View>: View {
                 Spacer()
                 // Return presses Done; Escape reaches it through the key
                 // equivalent below, since a button carries one shortcut.
-                Button(FolderSettingsWording.done, action: onDone)
+                Button(CommonWording.done, action: onDone)
                     .keyboardShortcut(.defaultAction)
             }
         }

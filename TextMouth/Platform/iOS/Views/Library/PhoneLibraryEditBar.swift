@@ -9,7 +9,7 @@ extension PhoneLibraryView {
             searchFieldFocused = false
             rows.toggleEditing()
         } label: {
-            Label(editing ? LibraryListWording.done : LibraryListWording.edit,
+            Label(editing ? CommonWording.done : CommonWording.edit,
                   systemImage: editing ? "checkmark.circle.fill" : "checkmark.circle")
         }
         .accessibilityLabel(bar?.counted(LibraryListWording.exitEditMode) ?? LibraryListWording.enterEditMode)

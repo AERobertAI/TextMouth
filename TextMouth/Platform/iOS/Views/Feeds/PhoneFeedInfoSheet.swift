@@ -122,7 +122,7 @@ struct PhoneFeedInfoSheet: View {
             .navigationTitle(model.feed?.title ?? FeedWording.feedInfoTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                PhoneSheetButton(title: FeedWording.doneTitle, action: onDone)
+                PhoneSheetButton(title: CommonWording.done, action: onDone)
             }
             .alert(confirmation?.title ?? "", isPresented: isConfirming, presenting: confirmation) { asked in
                 Button(asked.confirmTitle, role: .destructive) {

@@ -140810,7 +140810,7 @@
       }
     },
     "common.apply" : {
-      "comment" : "Button of the Clean Up Transcript sheet that makes the corrections in the transcript.\nButton of the audio editor's Apply Filter sheet that applies the filter.",
+      "comment" : "Button that applies the chosen changes or corrections.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -150134,7 +150134,7 @@
       }
     },
     "common.delete" : {
-      "comment" : "A command on a bookmark of the Bookmarks list, as a button beside its row, a VoiceOver action, and a context menu item: deletes the bookmark.\nButton of a marker's row in the audio editor's list that deletes the marker.\nName of a filter preset's Delete button, also its VoiceOver action and context menu item.\nName of the command that deletes a substitution rule: a row button's label and tooltip, a VoiceOver action, and a context menu item.\nText of the Library tab of Settings, a list of the views the Library window offers (built-in views and the listener's own). The question's button that deletes.",
+      "comment" : "Command that deletes the chosen item or confirms its deletion.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -150914,7 +150914,7 @@
       }
     },
     "common.done" : {
-      "comment" : "Button that closes a sheet, such as the filter presets sheet.\nButton that closes the Compare Libraries sheet.\nButton that finishes with a sheet or list and closes it, keeping what was done, such as the Bookmarks list over a book's reader, a feed's information, the OPML import, or the duplicate finder.\nText of the Folder Settings sheet, which shows one library folder's facts and its listening options. The title of the button that closes the sheet.\nTitle of the button that closes a sheet whose changes were already kept, such as Feed Info. Title case.\nTitle of the button that closes the Find Duplicate Books sheet.\nTitle of the toolbar button that leaves edit mode in the Library list, shown while edit mode is on.",
+      "comment" : "Button that closes a sheet or ends editing when no separate Save is needed.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -152318,7 +152318,7 @@
       }
     },
     "common.edit" : {
-      "comment" : "Button of the track question that opens the audio editor on the track chosen, and the heading of the audio editor's editing buttons.\nName of a filter preset's Edit button, also its VoiceOver action and context menu item.\nName of the command that opens a substitution rule's editor: a row button's label and tooltip, a VoiceOver action, and a context menu item.\nTitle of the toolbar button that enters edit mode in the Library list, for selecting several books.",
+      "comment" : "Command or heading for editing the chosen item.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -163586,7 +163586,7 @@
       }
     },
     "common.rename" : {
-      "comment" : "Button of a marker's row in the audio editor's list that gives the marker a name.\nButton that gives the folder the new name.",
+      "comment" : "Button that gives a folder or other item a new name.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -167330,7 +167330,7 @@
       }
     },
     "common.stop" : {
-      "comment" : "A choice of the Reading List's When a book ends pop-up button: when a book opened from the list ends, stop there.\nA choice of the When a Book Ends picker: the book stops at its end, finished. Play then says it is finished.\nA choice of the pop-up button that sets what happens when an item ends: stop when it ends.\nButton of the Compare Libraries sheet that stops the comparison.\nName of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as \"Command + Stop\".\nName of a keyboard shortcut action, listed in Settings in the Record window group and read by VoiceOver. Stops the recording.\nName of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Stops playback in the audio editor.\nThe button in the Export dialog that stops an export under way.\nTitle of the button in the Record window that stops recording and saves it.\nTitle of the button that stops a running search in the Search Library window.",
+      "comment" : "Command to stop playback, recording or work in progress. Also the Stop key and the choice to stop when a book ends.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {

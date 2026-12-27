@@ -129,7 +129,6 @@ final class PhoneBookmarksVocabularyTests: XCTestCase {
         )
         let words: [(phone: String, mac: String, english: String, shownAs: String)] = [
             (PhoneBookmarksVocabulary.title, BookmarkPanelView.title, "Bookmarks", "Text(Self.title)"),
-            (PhoneBookmarksVocabulary.done, BookmarkPanelView.doneTitle, "Done", "Button(Self.doneTitle)"),
             (PhoneBookmarksVocabulary.addBookmark, BookmarkPanelView.addBookmarkTitle,
              "Add Bookmark", "Label(Self.addBookmarkTitle, systemImage: \"plus\")"),
             (PhoneBookmarksVocabulary.addBookmark, BookmarkPanelView.addBookmarkTitle,
@@ -157,6 +156,9 @@ final class PhoneBookmarksVocabularyTests: XCTestCase {
             XCTAssertEqual(word.mac, word.english, "The Mac's \(word.shownAs) changed its English")
             XCTAssertTrue(macView.contains(word.shownAs), "The Mac's Bookmarks sheet no longer shows \(word.shownAs)")
         }
+        // The common commands have one definition. Check each sheet's use of it.
+        XCTAssertEqual(CommonWording.done, "Done")
+        XCTAssertTrue(macView.contains("Button(CommonWording.done)"))
     }
 
     /// The reader's own alert and the UIKit alert over a sheet must both
@@ -188,6 +190,7 @@ final class PhoneBookmarksVocabularyTests: XCTestCase {
         let sheet = try source("Platform/iOS/Views/Reader/PhoneBookmarksSheet.swift")
         XCTAssertFalse(sheet.contains("PhoneAppWording"), "The Bookmarks sheet still says an English word of PhoneAppWording")
         XCTAssertFalse(sheet.contains("PhoneReaderWording.remove"), "The Bookmarks sheet still says the reader's copy of Remove")
+        XCTAssertTrue(sheet.contains("PhoneSheetButton(title: CommonWording.done)"))
         XCTAssertEqual(sheet.components(separatedBy: "PhoneBookmarksVocabulary.cancel").count - 1, 2, "Cancel in the question and the note sheet")
         XCTAssertTrue(sheet.contains("doneTitle: PhoneBookmarksVocabulary.save"))
         XCTAssertTrue(sheet.contains("Button(PhoneBookmarksWording.removeButton, role: .destructive)"))

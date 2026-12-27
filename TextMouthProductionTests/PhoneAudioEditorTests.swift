@@ -262,7 +262,7 @@ final class PhoneAudioEditorTests: XCTestCase {
     func testAGroupsButtonsAreInRowsInOrder() async throws {
         let harness = try await openRamp(seconds: 2)
         let groups = PhoneAudioEditorButtons.groups(for: harness.model)
-        let edit = try XCTUnwrap(groups.first { $0.heading == AudioEditorWording.editHeading })
+        let edit = try XCTUnwrap(groups.first { $0.heading == CommonWording.edit })
         let file = try XCTUnwrap(groups.last)
 
         XCTAssertEqual(edit.rows(of: 2).map(\.count), [2, 2, 2, 2, 2])

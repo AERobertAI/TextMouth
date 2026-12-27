@@ -230,7 +230,7 @@ struct PhoneSkipSettingsSheet: View {
             }
             .navigationTitle(row.title)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { PhoneSheetButton(title: PhoneBookmarksVocabulary.done) { dismiss() } }
+            .toolbar { PhoneSheetButton(title: CommonWording.done) { dismiss() } }
             .phoneSheetEscape { dismiss() }
         }
     }

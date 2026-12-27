@@ -97,7 +97,7 @@ struct PhoneDuplicateFinderView: View {
             .navigationTitle(Words.sheetTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                PhoneSheetButton(title: Words.doneTitle) { dismiss() }
+                PhoneSheetButton(title: CommonWording.done) { dismiss() }
             }
         }
         .alert(

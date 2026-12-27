@@ -416,15 +416,13 @@ enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
         case .recordingRecord: return InterfaceText.line("common.record", "Record")
         // Translators: Name of a keyboard shortcut action, listed in Settings in the Record window group and read by VoiceOver. Pauses the recording, or resumes a paused one.
         case .recordingPauseOrResume: return InterfaceText.line("shortcutAction.title.recordingPauseOrResume", "Pause or Resume")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the Record window group and read by VoiceOver. Stops the recording.
-        case .recordingStop: return InterfaceText.line("common.stop", "Stop")
+        case .recordingStop: return CommonWording.stop
         // Named as the audio editor's command of the same name is, in that command's own catalog line, so the two
         // never drift apart; the Shortcuts tab tells them apart by their groups (FR60).
         case .recordingAddMarker: return ShortcutAction.editorAddMarker.title
         // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Starts or pauses playback in the audio editor.
         case .editorPlayPause: return InterfaceText.line("shortcutAction.playPause", "Play / Pause")
-        // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Stops playback in the audio editor.
-        case .editorStop: return InterfaceText.line("common.stop", "Stop")
+        case .editorStop: return CommonWording.stop
         // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Moves back one second.
         case .editorSkipBack: return InterfaceText.line("shortcutAction.title.editorSkipBack", "Back One Second")
         // Translators: Name of a keyboard shortcut action, listed in Settings in the audio editor group and read by VoiceOver. Moves forward one second.
@@ -1732,8 +1730,7 @@ extension KeyBinding {
         case "Break": return InterfaceText.line("keyBinding.localizedKeyWords.break", "Break") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
         // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Reset".
         case "Reset": return InterfaceText.line("keyBinding.localizedKeyWords.reset", "Reset") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
-        // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Stop".
-        case "Stop": return InterfaceText.line("common.stop", "Stop") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
+        case "Stop": return CommonWording.stop // l10n: no (English id of the key's name: `KeyName.words` is spoken)
         // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + Menu".
         case "Menu": return InterfaceText.line("keyBinding.localizedKeyWords.menu", "Menu") // l10n: no (English id of the key's name: `KeyName.words` is spoken)
         // Translators: Name of a key of the keyboard, spoken by VoiceOver and shown in braille in a keyboard shortcut such as "Command + User".
