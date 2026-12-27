@@ -108,7 +108,7 @@ struct PhoneLibraryView: View {
     @State private var rowsWhenSheetOpened: [PhoneRowID] = []
     /// What VoiceOver says once the sheet has closed.
     @State private var afterSheet: (@MainActor () -> Void)?
-    /// New Folder and Sort confirm only while this screen is here.
+    /// New Folder, Sort and Book Information confirm only while this screen is here.
     @State private var confirmations = SheetConfirmations()
     /// Whether the export card appeared as the sheet now closing closed (`PhoneExportCardFocus`): its dismissal then focuses
     /// the card.
@@ -695,6 +695,7 @@ struct PhoneLibraryView: View {
             // It says "Metadata updated" itself, once the save is done.
             if let book = library.bookByID(bookID) {
                 PhoneBookInfoSheet(book: book, library: library, info: bookInfo)
+                    .environment(\.bookInfoIsCurrent, confirmations.stillOpen)
             }
         case .folder(let request):
             folderSheet(request)
