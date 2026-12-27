@@ -6,6 +6,31 @@ import XCTest
 /// opens. The voice is only a stand-in for the replies. Nothing speaks.
 @MainActor
 final class LateVoiceTests: XCTestCase {
+    /// The service that was already open must take a late fallback, both
+    /// with no saved choice and when that choice is reported missing late.
+    func testSpeechTakesLateUSEnglishWithoutAskingForAMissingVoiceAgain() async throws {
+        let voice = try OfflineRenderProbe.compactVoice()
+        let fallback = VoiceLookup.Question.language("en-US")
+        for saved in [nil, "missing.voice"] {
+            let service = GatedVoiceService(naming: voice)
+            defer { service.answer() }
+            let lookup = VoiceLookup(deadline: 0) { question in
+                let reply = service.ask(question)
+                return question == fallback ? reply : nil
+            }
+            let defaults = self.makeSandboxedPreferences("LateEnglish")
+            defaults.set(saved, forKey: "selectedVoiceID")
+            let speech = makeSilentSpeech(defaults: defaults, lookup: lookup)
+            XCTAssertNil(speech.currentVoice)
+            service.answer()
+            let applied = await eventually(timeout: 5) { speech.currentVoice === voice }
+            XCTAssertTrue(applied, "No fallback for \(String(describing: saved)) after \(service.questions)")
+            let expected = saved.map { [VoiceLookup.Question.identifier($0)] } ?? []
+            XCTAssertEqual(service.questions, expected + [fallback])
+            XCTAssertEqual(defaults.string(forKey: "selectedVoiceID"), saved)
+        }
+    }
+
     /// A catalog listing can answer before a held identifier lookup. Speech
     /// must not wait for the held thread, even if it will return no voice.
     func testTheCatalogCanAnswerForTheSavedVoiceWhileTheServiceIsHeld() async throws {
@@ -30,7 +55,9 @@ final class LateVoiceTests: XCTestCase {
         catalog.listNow()
         service.answer()
         // Give a duplicate listing's notice a chance to reach the main queue.
-        await withCheckedContinuation { next in DispatchQueue.main.async { next.resume() } }
+        await withCheckedContinuation { (next: CheckedContinuation<Void, Never>) in
+            DispatchQueue.main.async { next.resume() }
+        }
         XCTAssertEqual(notices, 1, "Only a newly answered question needs a notice")
     }
 }

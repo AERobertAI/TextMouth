@@ -457,6 +457,7 @@ final class VoiceCatalogTests: XCTestCase {
         await fulfillment(of: [toldLate], timeout: 10)
         let later = SpeechService(userDefaults: defaults, voiceLookup: lookup)
 
+        XCTAssertEqual(speech.currentVoice?.identifier, usEnglish.identifier, "the reader already open missed US English")
         XCTAssertEqual(later.currentVoice?.identifier, usEnglish.identifier, "speech made after the late answer did not take US English")
         XCTAssertEqual(service.questions, [fallback], "speech made after the late answer asked the service again")
     }
@@ -489,8 +490,10 @@ final class VoiceCatalogTests: XCTestCase {
         XCTAssertTrue(asked, "speech asked the service \(service.questions), not for the saved voice alone")
 
         service.answer()
-        // Two seconds for a notice to come on the main queue and for speech to ask again on it; neither may happen.
-        let askedAgain = await eventually(within: 2) { notices.withLock { $0 } > 0 || service.questions.count > 1 }
+        // A missing saved voice gets one different question, for US English.
+        // Neither missing answer may start a cycle of repeated questions.
+        let fallback = VoiceLookup.Question.language(SpeechService.fallbackVoiceLanguage)
+        let askedAgain = await eventually(within: 2) { notices.withLock { $0 } > 0 || service.questions.count > 2 }
 
         XCTAssertFalse(
             askedAgain,
@@ -501,11 +504,11 @@ final class VoiceCatalogTests: XCTestCase {
             return XCTFail("the lookup still waits for a question the service has answered")
         }
         XCTAssertNil(found, "the lookup found a voice the service never named")
-        XCTAssertEqual(service.questions, [question, question], "a question the service named no voice for was not asked again")
+        XCTAssertEqual(service.questions, [question, fallback, question], "Only an explicit lookup should retry the saved voice")
     }
 
     /// A late answer gives a book its own voice again: on the lookup's notice
-    /// speech takes the saved voice (`SpeechService.applySavedVoice()`), and
+    /// speech takes the saved voice (`SpeechService.takeLateVoice()`), and
     /// the reader then gives the book its own, which takes priority, as after
     /// a change in Settings. So a book whose voice the service had not named
     /// as its reader opened is read in it once the service names it. Without

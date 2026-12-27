@@ -1205,10 +1205,10 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         NotificationCenter.default.publisher(for: .speechSettingsChanged)
             .sink { [weak self] _ in self?.reloadSettings() }
             .store(in: &settingsCancellables)
-        // The speech service named a voice after the lookup stopped waiting
-        // for it: the saved voice, it may be, which speech takes now.
+        // Only use answers already known. An unrelated reply must not
+        // start another slow lookup for a missing saved voice.
         NotificationCenter.default.publisher(for: VoiceLookup.answeredLateNotification, object: voiceLookup)
-            .sink { [weak self] _ in self?.applySavedVoice() }
+            .sink { [weak self] _ in self?.takeLateVoice() }
             .store(in: &settingsCancellables)
     }
 
@@ -1220,11 +1220,12 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// so the system's default voice speaks, and the reader opens at once
     /// instead of waiting on the main thread (the iPhone tests of train
     /// 1201-0330 waited 2 minutes 20 seconds). The saved voice is taken when
-    /// the service names it (`applySavedVoice()`, on the lookup's
+    /// the service names it (`takeLateVoice()`, on the lookup's
     /// `answeredLateNotification`).
     private func takeStartingVoice() {
+        let fallback = VoiceLookup.Question.language(Self.fallbackVoiceLanguage)
         if let voiceID = userDefaults.string(forKey: "selectedVoiceID") {
-            switch voiceLookup.voice(.identifier(voiceID)) {
+            switch voiceLookup.voice(.identifier(voiceID), lateFallback: fallback) {
             case .answered(let voice):
                 currentVoice = voice
             case .waitingForTheService:
@@ -1233,7 +1234,18 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
             }
         }
         if currentVoice == nil {
-            currentVoice = voiceLookup.answeredVoice(.language(Self.fallbackVoiceLanguage))
+            currentVoice = voiceLookup.answeredVoice(fallback)
+        }
+    }
+
+    /// A fallback can fill an empty choice, never replace a voice the
+    /// listener or the book has chosen in the meantime.
+    private func takeLateVoice() {
+        if let saved = userDefaults.string(forKey: "selectedVoiceID"),
+           let voice = voiceLookup.knownVoice(.identifier(saved)) {
+            if voice.identifier != currentVoice?.identifier { currentVoice = voice }
+        } else if currentVoice == nil, let voice = voiceLookup.knownVoice(.language(Self.fallbackVoiceLanguage)) {
+            currentVoice = voice
         }
     }
 
