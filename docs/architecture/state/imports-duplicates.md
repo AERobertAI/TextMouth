@@ -32,7 +32,7 @@ Import questions.
   A duplicate's question says what Replace Existing keeps (ST04).
   ImportDecisionWording.duplicateMessage adds, after the choice, replacingKeepsSentence(existing:new:), which chooses by ReplacementKeeps and never promises what DuplicateReplacement.carriedBook drops:
   - replacingKeepsTextSentence or replacingKeepsAudioSentence for two copies of one kind;
-  - replacingWithNarrationSentence when the new copy is a recording of the words the old one is read aloud from, as a narrated EPUB is (DuplicateBook.narratesExisting, FU83); and
+  - `replacingWithNarrationSentence` or `replacingRecordingSentence` for a text and its narration in either order (`DuplicateBook.isNarratedPair`, FU83 and FU111), and
   - replacingAcrossKindsSentence for any other two copies of which one is an audiobook (BookFormat.isAudio) and the other is not, which says "played from its recording" and "read aloud from its text" rather than "not an audiobook", so that it is true of a DAISY book too.
 
   Then replacedCopySentence(movesToTrash:filesStay:) follows the Trash setting (RemovalPreferences.movesToTrash):
@@ -40,7 +40,7 @@ Import questions.
   - with it off it is RemovalMode.deletePermanently's files clause; and
   - whatever the setting, it says that the files stay when another book uses them (allFilesStay(removing:)), as removeReplacedPackage(of:) then leaves them.
 
-  The choice's hint is ImportDecisionChoiceWording.replaceExisting(keeping:), which across kinds promises only the folder and the place on the reading list, and for a recording of the old copy's words the reading position and bookmarks too.
+  The hint (`ImportDecisionChoiceWording.replaceExisting(keeping:)`) promises to move places between a text and its narration in both directions.
   The words say what Replace Existing does (replacing a duplicate, below).
 
 ### Import questions on the Mac
@@ -102,7 +102,7 @@ Replacing a duplicate (ST04): what Replace Existing does with the two copies of 
 The new copy, which its import has already published in a package of its own, takes the place in the library of the copy the library holds, as that same book.
 
 ### What the new copy keeps
-<!-- id: what-new-copy-keeps; keys: bookmarks, settings per book, metadata edits, chapters, audiobook, carry over, relocate; src: TextMouth/Services/DuplicateReplacement.swift, TextMouth/Services/NarratedPlaces.swift, TextMouth/Models/Book.swift, TextMouth/Models/Book+OwnSettings.swift, TextMouth/Models/PlaceRelocator.swift, TextMouth/Models/PlaceClock.swift, TextMouth/Models/TrackPlaces.swift, TextMouth/Archives/ZipCentralDirectory.swift -->
+<!-- id: what-new-copy-keeps; keys: bookmarks, settings per book, metadata edits, chapters, audiobook, carry over, relocate; src: TextMouth/Parsers/TranscriptTextIndex.swift, TextMouthProductionTests/NarratedPlacesTests.swift, TextMouth/Services/DuplicateReplacement.swift, TextMouth/Services/NarratedPlaces.swift, TextMouth/Models/Book.swift, TextMouth/Models/Book+OwnSettings.swift, TextMouth/Models/PlaceRelocator.swift, TextMouth/Models/PlaceClock.swift, TextMouth/Models/TrackPlaces.swift, TextMouth/Archives/ZipCentralDirectory.swift -->
 
 Owner: the library's row of the replaced copy, which the new copy takes over under the same ID.
 DuplicateReplacement (Services/DuplicateReplacement.swift) decides what the new copy keeps (carriedBook(replacing:with:places:location:)):
@@ -123,8 +123,13 @@ An audiobook's places count time in its recording (P08) and follow the new chapt
 
 An old track whose accented name was misread before B188 first gets its right name (`rightPaths(of:)`), so its places and its transcript follow it.
 
-A copy of the other kind keeps only the ID, the place in the library, and the hand-edited metadata, since a text's places and speed mean nothing to a recording.
-A narrated EPUB in place of the same book read from its text keeps the places too (NarratedPlaces, FU83): each goes to the time where the recording reads its words, and one whose words it doesn't read goes to the nearest place it does, so none is dropped.
+A recording and a text keep the ID, the place in the library and the hand-edited metadata.
+They also keep the saved places if both came from the same file or the recording has its publisher's timed words (`NarratedPlaces.canFollow`).
+For a recording in place of text, each place goes to the time where the recording reads its words, or near them (FU83).
+For text in place of a recording, `movedToText` looks for saved words, then the sentence at the saved time, using the same sentence lookup as Where Am I and one `PlaceRelocator` for the book.
+A time without a match goes to the same share of the text.
+Bookmarks that coincide move apart to word starts, and an ambiguous heading waits without skipping a section.
+If the recording loses its timed words after the question promised to keep places and nothing else proves a match, `finishReplacing` undoes the preparation (FU111).
 The listener is told which could only be put near (`NarratedPlaces.PutNear`), and when the places can't be worked out (`NarratedPlaces.NotMoved`), nothing is replaced.
 Everything else is the new copy's: its file and text, what reading them measured, its title and author where the user edited neither, and where it came from.
 The new copy's package record keeps the import's own ID until the library commits the new row, so a stop before then never leaves two records naming one book.

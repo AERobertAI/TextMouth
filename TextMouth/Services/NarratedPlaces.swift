@@ -12,7 +12,7 @@ import TextMouthParsers
 /// that no words can place goes to the same share of the recording: a bookmark and its note are never dropped. When not even
 /// that can be worked out, nothing is moved and the replacement is refused (`NotMoved`), so the old copy stays as it is.
 ///
-/// An audiobook's places count time and hold no words (P08), so a moved place lets go of its own.
+/// When text replaces the recording, the sentence at a saved time gives back the words to find in the text (FU111).
 enum NarratedPlaces {
     /// What a recording reads, and when.
     struct Narration {
@@ -26,13 +26,15 @@ enum NarratedPlaces {
     /// Why a replacement could not move the old copy's places to the recording: nothing was replaced, and the question
     /// stays.
     struct NotMoved: LocalizedError, Equatable {
+        /// The destination of the places that could not move.
+        var inText = false
         /// Leave both copies untouched and say why the move failed.
-        var errorDescription: String? { NarratedPlacesWording.notMoved }
+        var errorDescription: String? { inText ? NarratedPlacesWording.notMovedToText : NarratedPlacesWording.notMoved }
     }
 
-    /// The old copy's places as the recording keeps them.
+    /// The old copy's places in the new copy.
     struct Moved {
-        /// The places, each a time.
+        /// The places, each a time or a place in the text.
         var places: PlaceRelocator.Places
         /// Those that couldn't be matched exactly.
         var putNear = PutNear()
@@ -48,6 +50,8 @@ enum NarratedPlaces {
         var bookmarkNumbers: [Int] = []
         /// The words of the skipped headings that wait, in the book's order.
         var waitingHeadings: [String] = []
+        /// Whether to name estimates in the text instead of times in the recording.
+        var inText = false
 
         /// What the listener hears, or nil when every place is at its own words and every skip has its heading. Bookmarks
         /// are named by their numbers, as a note may be long or empty.
@@ -56,13 +60,24 @@ enum NarratedPlaces {
 
     // MARK: The Recording
 
-    /// Whether `copy` is a recording of the words `existing` is read aloud from, so that its places can be found there: the
-    /// new copy's transcript is its publisher's narration, or both copies are one file, which TextMouth once read as text
-    /// and now plays, as a picture book whose narration reads no words.
+    /// The two copies are a recording and its text, in either order. The
+    /// publisher supplied the timed words, or both came from the same bytes,
+    /// as with a picture book whose recording reads no words.
     static func canFollow(from existing: Book, to copy: Book) -> Bool {
-        guard !existing.format.isAudio, copy.format.isAudio else { return false }
-        return TranscriptStore.provenance(in: copy.tmbDirectory)?.source?.knownOrigin == .narration
-            || (!copy.md5Hash.isEmpty && copy.md5Hash == existing.md5Hash)
+        guard existing.format.isAudio != copy.format.isAudio else { return false }
+        let recording = existing.format.isAudio ? existing : copy
+        return (!copy.md5Hash.isEmpty && copy.md5Hash == existing.md5Hash)
+            || TranscriptStore.provenance(in: recording.tmbDirectory)?.source?.knownOrigin == .narration
+    }
+
+    /// Lay out the timed words once, in the same chapters the reader uses.
+    private static func timedWords(
+        of book: Book, transcript: Transcript, recording: BookContentIndex
+    ) -> TranscriptTextBuilder.Text? {
+        TranscriptTextBuilder.text(
+            of: TranscriptTextBuilder.chapters(of: transcript, over: recording, bookFileName: book.bookFileURL.lastPathComponent),
+            bookTitle: book.title, bookAuthor: book.author
+        )
     }
 
     /// The narration in the package of `copy`, just imported. Writes nothing: the reader writes the text when it first
@@ -74,11 +89,7 @@ enum NarratedPlaces {
         }
         guard TranscriptStore.hasTranscript(of: copy) else { return Narration(recording: recording, words: nil) }
         guard case .found(let transcript) = TranscriptStore.read(from: copy.tmbDirectory),
-              let words = TranscriptTextBuilder.text(
-                  of: TranscriptTextBuilder.chapters(of: transcript, over: recording, bookFileName: copy.bookFileURL.lastPathComponent),
-                  bookTitle: copy.title,
-                  bookAuthor: copy.author
-              ) else { throw NotMoved() }
+              let words = timedWords(of: copy, transcript: transcript, recording: recording) else { throw NotMoved() }
         return Narration(recording: recording, words: words)
     }
 
@@ -200,10 +211,7 @@ enum NarratedPlaces {
         let byChapter = Dictionary(grouping: bookmarks.indices) { places[$0].chapterIndex }
         for (chapter, numbers) in byChapter {
             // As they are heard; those of one sentence as they stand in the text.
-            let inOrder = numbers.sorted {
-                (places[$0].characterOffset, bookmarks[$0].chapterIndex, bookmarks[$0].characterOffset, $0)
-                    < (places[$1].characterOffset, bookmarks[$1].chapterIndex, bookmarks[$1].characterOffset, $1)
-            }
+            let inOrder = ordered(numbers, of: bookmarks) { places[$0].characterOffset }
             let offsets = keptApart(inOrder.map { places[$0].characterOffset }, chapterLength: recording.chapters[chapter].characterCount)
             for (number, offset) in zip(inOrder, offsets) {
                 moved[number].chapterIndex = chapter
@@ -212,6 +220,15 @@ enum NarratedPlaces {
             }
         }
         return moved
+    }
+
+    /// Sort a chapter's marks by their new place, breaking ties by where
+    /// they were originally saved, then by their order in the list.
+    private static func ordered(_ indices: [Int], of marks: [Bookmark], offset: (Int) -> Int) -> [Int] {
+        indices.sorted {
+            (offset($0), marks[$0].chapterIndex, marks[$0].characterOffset, $0)
+                < (offset($1), marks[$1].chapterIndex, marks[$1].characterOffset, $1)
+        }
     }
 
     /// `offsets`, which ascend, each moved on as little as sets it apart from the one before, and back where that would
@@ -242,6 +259,147 @@ enum NarratedPlaces {
         moved.characterOffset = heading.characterOffset
         moved.anchor = nil
         return moved
+    }
+
+    // MARK: From the recording to its text
+
+    /// Convert the old clock to words before the package is moved. Keep
+    /// notes and their IDs in place. With no words to match, use the same
+    /// share of the book and say which places needed that estimate.
+    static func movedToText(
+        placesOf book: Book, recording: @autoclosure () -> BookContentIndex?,
+        transcript: Transcript?, text: @autoclosure () -> DocumentContent?
+    ) throws -> Moved {
+        var moved = book.relocatablePlaces
+        var report = PutNear(inText: true)
+        guard moved.position != nil || !moved.bookmarks.isEmpty || !moved.skippedHeadings.isEmpty
+            || !moved.waitingSkippedHeadings.isEmpty else { return Moved(places: moved, putNear: report) }
+        guard let text = text() else { throw NotMoved(inText: true) }
+        let words = BookWords(content: text)
+        guard words.totalLength > 0 else { throw NotMoved(inText: true) }
+        // The old package can have arrived from another device. Ignore a
+        // damaged clock even if its transcript can still be decoded.
+        let recording = recording().flatMap { $0.isValid(for: book.format, audioBaseURL: nil) ? $0 : nil }
+        let clock = recording.map(PlaceClock.recording)
+        let timed: TranscriptTextBuilder.Text?
+        if let transcript, let recording {
+            guard let read = timedWords(of: book, transcript: transcript, recording: recording) else {
+                throw NotMoved(inText: true)
+            }
+            timed = read
+        } else {
+            timed = nil
+        }
+        // Line the texts up once. This keeps repeated phrases with the
+        // paragraphs around them even when the text has extra chapters.
+        let search = PlaceRelocator(
+            old: BookWords(texts: timed?.chapters.map(\.text) ?? []), new: words,
+            oldHeadings: [], newHeadings: []
+        )
+
+        /// A place can keep words of its own, even of a passage left out of
+        /// the recording. Otherwise use the sentence Where Am I would quote.
+        func find(_ at: TextPlace, anchor: TextAnchor?, isPosition: Bool = false) throws -> (place: TextPlace, estimated: Bool) {
+            if let anchor {
+                let found = search.relocate(anchor, savedAt: at)
+                if found.finding.matchesWords { return (found.place, false) }
+            }
+            // A reading never begun stays at the start. A bookmark in the
+            // first sentence can follow it past new introductory matter.
+            let atStart = at == TextPlace(chapter: 0, offset: 0)
+            if atStart && isPosition { return (at, false) }
+            guard let clock, clock.length.isFinite, clock.length > 0,
+                  let recording, recording.chapters.indices.contains(at.chapter) else {
+                throw NotMoved(inText: true)
+            }
+            if at.chapter == clock.end.chapterIndex, at.offset >= clock.end.characterOffset {
+                return (words.endPlace, false)
+            }
+            let milliseconds = Transcript.milliseconds(AudioBookParser.time(forCharacterOffset: at.offset))
+            if let timed, timed.sentences.indices.contains(at.chapter),
+               let sentence = TranscriptText.sentence(atMilliseconds: milliseconds, among: timed.sentences[at.chapter]) {
+                let found = search.relocate(nil, savedAt: TextPlace(chapter: at.chapter, offset: sentence.characterOffset))
+                if found.finding.matchesWords { return (found.place, false) }
+            }
+            if atStart { return (at, false) }
+            let share = clock.time(chapterIndex: at.chapter, characterOffset: at.offset) / clock.length
+            var near = words.place(atGlobalOffset: Int(share * Double(words.totalLength)))
+            near.offset = ReaderViewModel.snappedWordStart(in: words.texts[near.chapter], at: near.offset)
+            return (near, true)
+        }
+
+        if var position = moved.position {
+            let target = try find(position.textPlace, anchor: position.anchor, isPosition: true)
+            position.chapterIndex = target.place.chapter
+            position.characterOffset = target.place.offset
+            position.headingIndex = nil
+            position.globalCharacterOffset = words.globalOffset(of: target.place)
+            position.lastUpdated = position.dateOnceMoved
+            position.anchor = TextAnchor(capturingAt: target.place, in: words)
+            moved.position = position
+            report.hasPosition = target.estimated
+        }
+        let targets = try moved.bookmarks.map { try find($0.textPlace, anchor: $0.anchor) }
+        let apart = distinctWords(for: moved.bookmarks, at: targets.map(\.place), in: words)
+        for (index, place) in apart.enumerated() {
+            moved.bookmarks[index].chapterIndex = place.chapter
+            moved.bookmarks[index].characterOffset = place.offset
+            moved.bookmarks[index].anchor = TextAnchor(capturingAt: place, in: words)
+            if targets[index].estimated || targets[index].place != place {
+                report.bookmarkNumbers.append(moved.bookmarks[index].number)
+            }
+        }
+        moveSkips(in: &moved, to: text.allHeadings, words: words, report: &report)
+        return Moved(places: moved, putNear: report)
+    }
+
+    /// A recording can omit a section. A waiting skip only returns to a
+    /// heading whose original words still stand. A guess never skips.
+    private static func moveSkips(in moved: inout PlaceRelocator.Places, to headings: [Heading], words: BookWords, report: inout PutNear) {
+        guard !moved.skippedHeadings.isEmpty || !moved.waitingSkippedHeadings.isEmpty else { return }
+        let byName = Dictionary(grouping: headings) { $0.text.whitespaceCollapsed }
+        let saved = moved.skippedHeadings
+        let waiting = moved.waitingSkippedHeadings
+        moved.skippedHeadings = []
+        moved.waitingSkippedHeadings = []
+        for skip in waiting {
+            if PlaceRelocator.standingHeading(of: skip, among: headings, in: words.texts, requiringWords: true) != nil {
+                moved.skippedHeadings.append(skip)
+            } else {
+                moved.waitingSkippedHeadings.append(skip)
+            }
+        }
+        for skip in saved {
+            let label = skip.label.whitespaceCollapsed
+            guard !label.isEmpty, let matches = byName[label], matches.count == 1, let heading = matches.first else {
+                moved.waitingSkippedHeadings.append(skip)
+                report.waitingHeadings.append(label)
+                continue
+            }
+            let start = TextPlace(chapter: heading.chapterIndex, offset: heading.characterOffset)
+            var found = SkippedHeading(heading, anchor: TextAnchor(capturingAt: start, in: words))
+            found.unknownKeys = skip.unknownKeys
+            if !moved.skippedHeadings.contains(where: { $0.id == found.id }) { moved.skippedHeadings.append(found) }
+        }
+    }
+
+    /// Bookmarks saved at different times during one sentence need separate
+    /// stops for Next Bookmark. Use word starts so no character is split.
+    private static func distinctWords(for marks: [Bookmark], at places: [TextPlace], in words: BookWords) -> [TextPlace] {
+        guard Set(places).count < places.count else { return places }
+        var distinct = places
+        for (chapter, indices) in Dictionary(grouping: places.indices, by: { places[$0].chapter }) {
+            guard Set(indices.map { places[$0].offset }).count < indices.count else { continue }
+            let first = words.chapterFirstWords[chapter]
+            let count = words.chapterFirstWords[chapter + 1] - first
+            guard count > 0 else { continue }
+            let inOrder = ordered(indices, of: marks) { places[$0].offset }
+            let offsets = inOrder.map { min(words.word(at: places[$0]) - first, count - 1) }
+            for (index, offset) in zip(inOrder, keptApart(offsets, chapterLength: count)) {
+                if words.word(at: places[index]) != first + offset { distinct[index] = words.start(ofWord: first + offset) }
+            }
+        }
+        return distinct
     }
 
     // MARK: Finding
@@ -341,10 +499,8 @@ enum NarratedPlaces {
                 return Spot(place: heard, fit: .startOfBook)
             case .unchanged where isLast:
                 return Spot(place: heard, fit: .endOfBook)
-            case .unchanged, .foundBySavedWords, .movedByTheDiff(.linedUp), .movedByTheDiff(.followedMovedText):
-                return Spot(place: heard, fit: .itsWords)
-            case .movedByTheDiff, .followedItsCell, .guessed:
-                return Spot(place: heard, fit: .nearest)
+            default:
+                return Spot(place: heard, fit: finding.matchesWords ? .itsWords : .nearest)
             }
         }
 
@@ -361,6 +517,18 @@ enum NarratedPlaces {
                 throw NotMoved()
             }
             return Spot(place: clock.place(atTime: clock.length * share), fit: share >= 1 ? .endOfBook : .nearest)
+        }
+    }
+}
+
+private extension PlaceRelocator.Finding {
+    /// Only the same words justify a move without an estimate warning.
+    var matchesWords: Bool {
+        switch self {
+        case .unchanged, .foundBySavedWords, .movedByTheDiff(.linedUp), .movedByTheDiff(.followedMovedText):
+            return true
+        case .movedByTheDiff, .followedItsCell, .guessed:
+            return false
         }
     }
 }
@@ -383,19 +551,36 @@ private enum NarratedPlacesWording {
         InterfaceText.line("narratedPlaces.notMoved", "TextMouth couldn't find your saved places in the recording. Both copies are unchanged.")
     }
 
+    /// A missing text or recording index prevented a safe move.
+    static var notMovedToText: String {
+        // Translators: Why replacing a recording with its text stopped. Neither copy was changed.
+        InterfaceText.line("narratedPlaces.notMovedToText", "TextMouth couldn't find your saved places in the text. Both copies are unchanged.")
+    }
+
     /// Tell the listener which places are approximate and which previously skipped headings need attention.
     static func report(_ moved: NarratedPlaces.PutNear) -> String? {
         var sentences: [String] = []
-        if moved.hasPosition {
+        if moved.hasPosition && moved.inText {
+            // Translators: A saved time could only be matched to an approximate place in the new text.
+            sentences.append(InterfaceText.line("narratedPlaces.positionInText", "Your reading position in the text is approximate."))
+        } else if moved.hasPosition {
             // Translators: After Replace Existing moved the reading position from text to an estimated time in the recording. The words may be missing, or the recording may have no transcript.
             sentences.append(InterfaceText.line("narratedPlaces.positionPutNear", "Your reading position in the recording is approximate."))
         }
         if !moved.bookmarkNumbers.isEmpty {
             let names = CountWording.firstNames(moved.bookmarkNumbers.map(BookExportWording.untitledBookmark(number:)))
-            // Translators: After Replace Existing moved bookmarks from text to estimated times in the recording. %1$lld is how many bookmarks and %2$@ lists them by number, such as "Bookmark 2 and Bookmark 5".
-            sentences.append(InterfaceText.line("narratedPlaces.bookmarksPutNear", "\(number: moved.bookmarkNumbers.count) bookmarks moved to estimated times in the recording. \(names)."))
+            if moved.inText {
+                // Translators: %@ names the bookmarks whose new places are estimates, such as “Bookmark 2 and Bookmark 5”.
+                sentences.append(InterfaceText.line("narratedPlaces.bookmarksInText", "TextMouth estimated where to put \(names) in the text."))
+            } else {
+                // Translators: After Replace Existing moved bookmarks from text to estimated times in the recording. %1$lld is how many bookmarks and %2$@ lists them by number, such as "Bookmark 2 and Bookmark 5".
+                sentences.append(InterfaceText.line("narratedPlaces.bookmarksPutNear", "\(number: moved.bookmarkNumbers.count) bookmarks moved to estimated times in the recording. \(names)."))
+            }
         }
-        if !moved.waitingHeadings.isEmpty {
+        if !moved.waitingHeadings.isEmpty && moved.inText {
+            // Translators: %@ lists the skipped headings whose sections may be read again.
+            sentences.append(InterfaceText.line("narratedPlaces.waitingInText", "TextMouth couldn't find these headings to skip in the text. \(CountWording.quotedNames(moved.waitingHeadings))."))
+        } else if !moved.waitingHeadings.isEmpty {
             // Translators: TextMouth couldn't match the sections to skip after switching from text to a recording. %@ lists their headings in quotation marks, one or more, such as "“Notes” and “Index”".
             sentences.append(InterfaceText.line("narratedPlaces.cannotBeSkipped", "TextMouth will play any recorded parts of \(CountWording.quotedNames(moved.waitingHeadings)). It couldn't find where to skip them."))
         }

@@ -200,7 +200,7 @@ extension LibraryViewModel {
                 originalURL: originalURL,
                 warning: warning,
                 transcriptOutcome: DuplicateReplacement.transcriptOutcome(replacing: existing, with: book),
-                narratesExisting: NarratedPlaces.canFollow(from: existing, to: book),
+                isNarratedPair: NarratedPlaces.canFollow(from: existing, to: book),
                 finishedWords: finishedWords
             )
             // Before the question is queued: a quit or a crash before its
@@ -943,6 +943,12 @@ extension LibraryViewModel {
             return .failure(refusal.sentence)
         case .failure(let error):
             return .failure(Self.replaceFailureContext, error)
+        }
+        // Losing the timed words after the question must not turn a
+        // promise to keep notes into a replacement that discards them.
+        if duplicate.isNarratedPair, !preparation.keepsPlaces {
+            preparation.undo()
+            return .failure(DuplicateCopyWording.changedWhileReplacing(bookTitle: existing.title))
         }
         do {
             try commitReplacement(of: existing, by: &preparation)

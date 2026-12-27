@@ -181,6 +181,11 @@ final class NarratedPlacesTests: XCTestCase {
         let (book, copy) = try copies()
         let existing = try reading(book, at: "follow the wake", marks: ["A bell rings", "The far shore"])
         let replaced = try DuplicateReplacement.prepare(replacing: existing, with: copy).book
+        assertSyncMovesEveryPlace(from: existing, to: replaced)
+    }
+
+    /// Changing either way between narration and text must carry each place to the other devices.
+    private func assertSyncMovesEveryPlace(from existing: Book, to replaced: Book) {
         var before = Library(), after = Library()
         before.books = [existing]
         after.books = [replaced]
@@ -397,6 +402,215 @@ final class NarratedPlacesTests: XCTestCase {
         XCTAssertFalse(NarratedPlaces.canFollow(from: book, to: copy), "two recordings are of one kind")
     }
 
+    // MARK: Replacing the recording with text
+
+    /// Places made while listening, with no stored words, as on existing recordings.
+    private func listening(_ recording: Book, at seconds: Double, marks: [Double]) throws -> Book {
+        let index = try XCTUnwrap(BookInfo.load(from: recording.tmbDirectory).contentIndex)
+        let clock = PlaceClock.recording(of: index)
+        var book = recording
+        let here = clock.place(atTime: seconds)
+        book.readingPosition = ReadingPosition(
+            chapterIndex: here.chapterIndex, characterOffset: here.characterOffset,
+            globalCharacterOffset: index.chapterStartOffset(here.chapterIndex) + here.characterOffset
+        )
+        book.readingPosition?.lastUpdated = Self.date
+        book.bookmarks = marks.enumerated().map { number, time in
+            let at = clock.place(atTime: time)
+            return Bookmark(
+                number: number + 1, chapterIndex: at.chapterIndex, characterOffset: at.characterOffset,
+                label: "Check the ferry timetable, entry \(number + 1).", dateCreated: Self.date
+            )
+        }
+        return book
+    }
+
+    /// A text-only section makes the recording's chapter numbers wrong for the text.
+    /// Match sentences, keep each note under its old ID, and send no removal to sync.
+    func testTextReplacingNarrationKeepsTheHeardWordsAndNotes() throws {
+        let (copy, recording) = try copies()
+        let text = try openedContent(of: copy)
+        let existing = try listening(recording, at: 6.4, marks: [7.9, 3.4])
+        let target = try reading(copy, at: "Gulls follow", marks: ["The far shore", "A bell rings"])
+        let preparation = try DuplicateReplacement.prepare(replacing: existing, with: copy)
+        let replaced = preparation.book
+
+        XCTAssertEqual(replaced.id, existing.id)
+        XCTAssertEqual(replaced.format, .epub)
+        let position = try XCTUnwrap(replaced.readingPosition)
+        XCTAssertEqual(position.chapterIndex, target.readingPosition?.chapterIndex)
+        XCTAssertEqual(position.characterOffset, target.readingPosition?.characterOffset)
+        XCTAssertEqual(position.globalCharacterOffset, target.readingPosition?.globalCharacterOffset)
+        XCTAssertTrue(position.isSavedLater(than: existing.readingPosition))
+        XCTAssertTrue(try XCTUnwrap(position.anchor).after.hasPrefix("Gulls follow"))
+        XCTAssertEqual(replaced.bookmarks.map(\.chapterIndex), target.bookmarks.map(\.chapterIndex))
+        XCTAssertEqual(replaced.bookmarks.map(\.characterOffset), target.bookmarks.map(\.characterOffset))
+        XCTAssertEqual(replaced.bookmarks.map(\.label), existing.bookmarks.map(\.label))
+        XCTAssertEqual(replaced.bookmarks.map(\.number), existing.bookmarks.map(\.number))
+        XCTAssertEqual(replaced.bookmarks.map(\.id), existing.bookmarks.map(\.id))
+        XCTAssertEqual(replaced.bookmarks.map(\.dateCreated), existing.bookmarks.map(\.dateCreated))
+        XCTAssertNil(preparation.putNear.sentence)
+        for mark in replaced.bookmarks {
+            let anchor = try XCTUnwrap(mark.anchor)
+            let place = TextPlace(chapter: mark.chapterIndex, offset: mark.characterOffset)
+            XCTAssertTrue(anchor.stands(at: place, in: text.chapters.map(\.text)))
+        }
+        assertSyncMovesEveryPlace(from: existing, to: replaced)
+    }
+
+    /// A bookmark that already has words can name a passage the recording left out.
+    /// Two other marks in a single spoken sentence must remain separately reachable.
+    func testSavedWordsComeBeforeTimesAndDistinctMarksStayApart() throws {
+        let (copy, recording) = try copies()
+        let text = try openedContent(of: copy)
+        var existing = try listening(recording, at: 0, marks: [1.9, 1.2, 7.9])
+        let note = try place(of: "brass bell", in: text)
+        let last = try XCTUnwrap(existing.bookmarks.indices.last)
+        existing.bookmarks[last].anchor = try XCTUnwrap(note.anchor)
+        let replaced = try DuplicateReplacement.prepare(replacing: existing, with: copy).book
+        XCTAssertEqual(replaced.readingPosition?.globalCharacterOffset, 0)
+        XCTAssertEqual(replaced.bookmarks.last?.chapterIndex, note.place.chapter)
+        XCTAssertEqual(replaced.bookmarks.last?.characterOffset, note.place.offset)
+        let first = try XCTUnwrap(replaced.bookmarks.first)
+        let second = try XCTUnwrap(replaced.bookmarks.dropFirst().first)
+        XCTAssertEqual(first.chapterIndex, second.chapterIndex)
+        XCTAssertGreaterThan(first.characterOffset, second.characterOffset)
+        XCTAssertEqual(second.characterOffset, try place(of: "The ferry waits", in: text).place.offset)
+    }
+
+    /// Without timed words, use the share of the whole recording, tell the listener which places
+    /// were estimated, and leave a finished book finished.
+    func testReplacingANarrationWithoutWordsReportsEstimatesInTheText() throws {
+        let (copy, recording) = try copies()
+        var existing = try listening(recording, at: 4, marks: [2])
+        try FileManager.default.removeItem(at: TextMouthPaths.transcriptPath(in: recording.tmbDirectory))
+        XCTAssertFalse(NarratedPlaces.canFollow(from: existing, to: copy))
+        existing.md5Hash = copy.md5Hash
+        XCTAssertTrue(NarratedPlaces.canFollow(from: existing, to: copy))
+        let preparation = try DuplicateReplacement.prepare(replacing: existing, with: copy)
+        let clock = PlaceClock.recording(of: try XCTUnwrap(BookInfo.load(from: existing.tmbDirectory).contentIndex))
+        let position = try XCTUnwrap(preparation.book.readingPosition?.anchor)
+        let mark = try XCTUnwrap(preparation.book.bookmarks.first)
+        XCTAssertEqual(position.fraction, 4 / clock.length, accuracy: 0.08)
+        XCTAssertEqual(try XCTUnwrap(mark.anchor).fraction, 2 / clock.length, accuracy: 0.08)
+        XCTAssertEqual(mark.label, existing.bookmarks.first?.label)
+        XCTAssertEqual(preparation.putNear.sentence, "Your reading position in the text is approximate. TextMouth estimated where to put Bookmark 1 in the text.")
+        preparation.undo()
+
+        let finished = try listening(existing, at: clock.length, marks: [])
+        let end = try DuplicateReplacement.prepare(replacing: finished, with: copy)
+        XCTAssertEqual(end.book.readingPosition?.anchor?.marksEndOfBook, true)
+        XCTAssertNil(end.putNear.sentence)
+    }
+
+    /// If the new text is unreadable, leave both packages exactly as they were.
+    func testUnreadableTextCannotTakeAwayARecordedNote() throws {
+        let (copy, recording) = try copies()
+        let existing = try listening(recording, at: 6.4, marks: [3])
+        try existing.saveBookInfoThrowing()
+        try FileManager.default.removeItem(at: TextMouthPaths.contentMarkdownPath(in: copy.tmbDirectory))
+        let before = try bytes(in: existing.tmbDirectory)
+        let copyBefore = try bytes(in: copy.tmbDirectory)
+        XCTAssertThrowsError(try DuplicateReplacement.prepare(replacing: existing, with: copy)) {
+            XCTAssertEqual($0.localizedDescription, "TextMouth couldn't find your saved places in the text. Both copies are unchanged.")
+        }
+        XCTAssertEqual(try bytes(in: existing.tmbDirectory), before)
+        XCTAssertEqual(try bytes(in: copy.tmbDirectory), copyBefore)
+    }
+
+    /// A clock that disagrees with its own chapters must never be used
+    /// for estimates. Saved words alone can settle a mark without a clock.
+    func testAnUntrustedClockCannotPlaceAMarkByTime() throws {
+        let (copy, recording) = try copies()
+        let text = try openedContent(of: copy)
+        var existing = try listening(recording, at: 0, marks: [3])
+        var index = try XCTUnwrap(BookInfo.load(from: recording.tmbDirectory).contentIndex)
+        index.totalCharacterCount = 1
+        XCTAssertThrowsError(try NarratedPlaces.movedToText(placesOf: existing, recording: index, transcript: nil, text: text)) {
+            XCTAssertEqual($0 as? NarratedPlaces.NotMoved, NarratedPlaces.NotMoved(inText: true))
+        }
+        let words = try place(of: "The far shore", in: text)
+        let number = try XCTUnwrap(existing.bookmarks.indices.first)
+        existing.bookmarks[number].anchor = try XCTUnwrap(words.anchor)
+        let moved = try NarratedPlaces.movedToText(placesOf: existing, recording: nil, transcript: nil, text: text)
+        XCTAssertEqual(moved.places.bookmarks.first?.chapterIndex, words.place.chapter)
+        XCTAssertEqual(moved.places.bookmarks.first?.characterOffset, words.place.offset)
+        XCTAssertNil(moved.putNear.sentence)
+    }
+
+    /// A skip that names one heading follows it. An absent heading cannot hide unrelated words.
+    func testARecordedHeadingCanBeSkippedInTheText() throws {
+        let (copy, recording) = try copies()
+        var existing = recording
+        let index = try XCTUnwrap(BookInfo.load(from: existing.tmbDirectory).contentIndex)
+        let crossing = try XCTUnwrap(index.allHeadings.first { $0.text == "The Crossing" })
+        let text = try openedContent(of: copy)
+        let textCrossing = try XCTUnwrap(text.allHeadings.first { $0.text == "The Crossing" })
+        let unheard = SkippedHeading(level: 1, label: "Recording credits", chapterIndex: 0, characterOffset: 0)
+        existing.setSkippedHeadings([SkippedHeading(crossing, anchor: nil), unheard])
+        let preparation = try DuplicateReplacement.prepare(replacing: existing, with: copy)
+        XCTAssertEqual(preparation.book.skippedHeadingIDs, [textCrossing.id])
+        XCTAssertNotNil(preparation.book.skippedHeadings?.first?.anchor)
+        XCTAssertEqual(preparation.book.waitingSkippedHeadings, [unheard])
+        XCTAssertEqual(preparation.putNear.sentence, "TextMouth couldn't find these headings to skip in the text. “Recording credits”.")
+    }
+
+    /// Add a second edition at the original path so the real question waits for an answer.
+    private func askAboutText() throws -> (LibraryViewModel, Book, Book) {
+        let sandbox = try LibraryIndexSandbox.capture()
+        addTeardownBlock { sandbox.restore() }
+        keepDeletionsOutOfTheTrash()
+        var (copy, existing) = try copies()
+        existing = try listening(existing, at: 6.4, marks: [3])
+        copy.sourceFilePath = "/Imports/Low Water.epub"
+        existing.sourceFilePath = copy.sourceFilePath
+        let model = LibraryViewModel(initializeServices: false)
+        model.recentlyDeleted = nil
+        model.library.books = [existing]
+        XCTAssertFalse(model.addBookCheckingDuplicate(copy))
+        return (model, existing, copy)
+    }
+
+    /// The question and its button make the same promise. The package
+    /// must hold the moved places when the old copy is removed.
+    func testTheQuestionSaysThatPlacesMoveToTheText() throws {
+        let (model, existing, _) = try askAboutText()
+        let question = try XCTUnwrap(model.importDecisions.current)
+        let wording = ImportDecisionWording(for: question.mappingBooks { $0 }, position: 1, total: 1, movesToTrash: true)
+        XCTAssertEqual(wording.replacingKeeps, .placesInText)
+        XCTAssertTrue(wording.message.contains("The text replaces the recording."))
+        XCTAssertTrue(wording.message.contains("You keep your bookmark notes, folder and place on the reading list."))
+        XCTAssertEqual(
+            ImportDecisionChoiceWording.replaceExisting(keeping: wording.replacingKeeps).hint,
+            "Your reading position and bookmarks move to matching words or estimated places in the text."
+        )
+        XCTAssertTrue(model.answerCurrentImportDecision(.replaceExisting).succeeded)
+        waitForWordsAfterAnswers(in: model)
+        let kept = try XCTUnwrap(model.bookByID(existing.id))
+        XCTAssertEqual(kept.format, .epub)
+        let record = try BookInfo.load(from: kept.tmbDirectory)
+        XCTAssertEqual(record.state.readingPosition, kept.readingPosition)
+        XCTAssertEqual(record.bookmarks, kept.bookmarks)
+        XCTAssertEqual(record.bookmarks.first?.label, existing.bookmarks.first?.label)
+        XCTAssertTrue(try XCTUnwrap(record.bookmarks.first?.anchor).after.hasPrefix("A bell rings"))
+    }
+
+    /// If the evidence for keeping the notes vanishes after the question,
+    /// do not switch silently to the rule for unrelated recordings.
+    func testLostTranscriptAfterTheQuestionLeavesBothBooksIntact() throws {
+        let (model, existing, copy) = try askAboutText()
+        XCTAssertEqual(model.currentImportDecisionWording?.replacingKeeps, .placesInText)
+        try FileManager.default.removeItem(at: TextMouthPaths.transcriptPath(in: existing.tmbDirectory))
+        let before = try bytes(in: existing.tmbDirectory)
+        let copyBefore = try bytes(in: copy.tmbDirectory)
+        let result = model.answerCurrentImportDecision(.replaceExisting)
+        XCTAssertEqual(result.failureMessage, DuplicateCopyWording.changedWhileReplacing(bookTitle: existing.title))
+        XCTAssertEqual(model.bookByID(existing.id)?.bookmarks, existing.bookmarks)
+        XCTAssertNotNil(model.importDecisions.current)
+        XCTAssertEqual(try bytes(in: existing.tmbDirectory), before)
+        XCTAssertEqual(try bytes(in: copy.tmbDirectory), copyBefore)
+    }
+
     // MARK: Failures
 
     /// A new copy whose words can't be read is refused, and so is one that can't be written: the old copy, its record, and
@@ -465,7 +679,7 @@ final class NarratedPlacesTests: XCTestCase {
         let question = ImportDecision(
             kind: .duplicate(.init(
                 book: copy, existing: existing, originalURL: nil, warning: nil,
-                narratesExisting: NarratedPlaces.canFollow(from: existing, to: copy)
+                isNarratedPair: NarratedPlaces.canFollow(from: existing, to: copy)
             )),
             request: ImportRequest()
         )
