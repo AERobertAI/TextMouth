@@ -176,6 +176,7 @@ final class BrailleEmphasisReadingTests: XCTestCase {
             (".,hel,'lo6", #"*Hel*lo\!"#),
             ("8.,help60 ! boy yell$4", #"\"*Help*\!\" the boy yelled\."#),
             (".,/op--.,n[6", #"*Stop* \-\- *Now*\!"#),
+            ("HE--.HIS", #"he \-\- *his*"#),
             (".&_/or", #"*and*\/or"#),
             (".&_/.or", #"*and*\/*or*"#),
             ("_.cat sat", "**cat** sat"),
@@ -375,7 +376,10 @@ final class BrailleEmphasisReadingTests: XCTestCase {
             }
             let changed = zip(read, alone).compactMap { reading, uncorrected -> (String, String)? in
                 let actual = micro(dash(reading.text))
+                // The generator always uses two cells for a dash. Only
+                // liblouis's reading drops one before spelled-out "his".
                 let original = micro(dash(plusMinus(uncorrected.text)))
+                    .replacingOccurrences(of: " - his", with: " -- his")
                 guard actual != original else { return nil }
                 let words = actual.split(separator: " ")
                 let old = original.split(separator: " ")

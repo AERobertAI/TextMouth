@@ -93,6 +93,12 @@ final class BritishBrailleTests: XCTestCase {
         ])
     }
 
+    /// The dash before "his" and "was" has two cells even when the word
+    /// is spelled out (British 8.4.14).
+    func testADashBeforeSpelledOutHisAndWasKeepsBothCells() throws {
+        try assertReads([("HE--HIS", "he -- his"), ("X--WAS S", "it -- was so"), ("HE--.HIS", "he -- his")])
+    }
+
     /// Plain sentences, which liblouis's own British table read as "it1",
     /// "//every", "Miß", and "£14y". TextMouth's own exports are such braille.
     func testWordsAndMarksComeBack() throws {

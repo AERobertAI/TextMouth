@@ -700,6 +700,13 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         try assertUnchanged([("8--,I", "\" -- I"), (",HIS--,I", "His -- I")])
     }
 
+    /// "His" and "was" are spelled out next to a dash (EBAE XIII §39).
+    /// liblouis took the second cell of the dash into the word.
+    func testADashBeforeSpelledOutHisAndWasKeepsBothCells() throws {
+        try assertFixed([("HE--HIS", "he -- his"), ("X--WAS S", "it -- was so"), ("HE--HISS+", "he -- hissing")])
+        try assertUnchanged([("HE--,HIS", "he -- His")])
+    }
+
     /// A closing single quotation mark before a dash, after another mark or, uncontracted, after a letter: "to-day."' -- It".
     func testASingleQuotationMarkBeforeADashCloses() throws {
         try assertFixed([(",8,GO TO-\"D40'--,X IS", "'Go to-day.' -- It is"), (",8,Y80'--SO", "'You?' -- so")])
