@@ -162,6 +162,42 @@ class PluralTests(CatalogCase):
         self.assertRefused("%lld books in %@", "--lang", "es", "--one", "Un libro", "--many", "%lld de libros en %@",
                            "--other", "%lld libros en %@", reason="the one form: missing placeholder number 2 (object)")
 
+    def test_arabic_zero_one_two_and_hebrew_one_two_may_leave_out_the_number(self):
+        status, _, err = run(
+            "plural", "%lld books", "--lang", "ar",
+            "--zero", "لا كتب", "--one", "كتاب واحد", "--two", "كتابان",
+            "--few", "%lld كتب", "--many", "%lld كتابًا", "--other", "%lld كتاب",
+            "--catalog", str(self.path),
+        )
+        self.assertEqual(status, 0, err)
+        status, _, err = run(
+            "plural", "%lld books", "--lang", "he",
+            "--one", "ספר אחד", "--two", "שני ספרים", "--other", "%lld ספרים",
+            "--catalog", str(self.path),
+        )
+        self.assertEqual(status, 0, err)
+        # Non-exact Arabic and Hebrew forms still require the number placeholder.
+        self.assertRefused(
+            "%lld books", "--lang", "ar",
+            "--zero", "لا كتب", "--one", "كتاب واحد", "--two", "كتابان",
+            "--few", "كتب", "--many", "%lld كتابًا", "--other", "%lld كتاب",
+            reason="the few form: missing placeholder number 1",
+        )
+        self.assertRefused(
+            "%lld books", "--lang", "he",
+            "--one", "ספר אחד", "--two", "שני ספרים", "--other", "ספרים",
+            reason="the other form: missing placeholder number 1",
+        )
+        # Even an exact form may not drop a non-number placeholder.
+        cat = self.load()
+        cat.strings["%lld books in %@"] = base.entry("A count and a shelf", en=base.unit("%lld books in %@"))
+        cat.save()
+        self.assertRefused(
+            "%lld books in %@", "--lang", "he",
+            "--one", "ספר אחד ב-%@", "--two", "שני ספרים", "--other", "%lld ספרים ב-%@",
+            reason="the two form: missing placeholder number 2 (object)",
+        )
+
     def test_a_key_not_in_the_catalog_is_refused(self):
         self.assertRefused("%lld pages", "--lang", "en", "--one", "%lld page", "--other", "%lld pages", reason="has no string")
 
