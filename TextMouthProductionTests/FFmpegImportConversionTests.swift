@@ -430,6 +430,64 @@ final class FFmpegImportConversionTests: XCTestCase {
         XCTAssertEqual(try names(in: folder), expected.sorted())
     }
 
+    /// A sound track that is encrypted is never taken for a plain one beside
+    /// it, the file's default or not (FU05): FFmpeg decodes it to noise, which
+    /// would be the book. Among the plain ones the default is taken, else the
+    /// first, as in any file. The rate tells here which track was converted.
+    func testAnEncryptedTrackIsNeverTakenForThePlainOneBesideIt() async throws {
+        let locked = MatroskaPCMTrack(rate: 48_000, isDefault: true, isEncrypted: true)
+        let plain = MatroskaPCMTrack(rate: 22_050, isDefault: false), chosen = MatroskaPCMTrack(rate: 22_050, isDefault: true)
+        let other = MatroskaPCMTrack(rate: 44_100, isDefault: false)
+        let cases: [(name: String, tracks: [MatroskaPCMTrack])] = [
+            ("Default.mka", [locked, plain]),
+            ("Unsaid.mka", [MatroskaPCMTrack(rate: 48_000, isEncrypted: true), MatroskaPCMTrack(rate: 22_050)]),
+            ("Two Plain.mka", [locked, other, chosen]),
+            ("Second.mka", [chosen, locked]),
+            // FFmpeg passes over a track that names no codec, so its streams are fewer than the header's sound tracks:
+            // no mark is matched with the wrong one, and the default is taken as before.
+            ("No Codec.mka", [MatroskaPCMTrack(rate: 48_000, isEncrypted: true, codec: nil), chosen, other]),
+        ]
+        let tool = try bundledFFmpegTool()
+        for (name, tracks) in cases {
+            let conversion = try await FFmpegAudioConverter.convert(matroskaOfPCM(tracks, named: name), using: tool)
+            XCTAssertEqual(
+                try M4ASampleEntry.read(conversion.converted), M4ASampleEntry(codec: "alac", channels: 1, sampleRate: 22_050, bits: 16),
+                name)
+            XCTAssertEqual(conversion.duration, 1, accuracy: 0.05, name)
+        }
+        // A plain track that no decoder here reads leaves nothing to convert, and the noise is no book.
+        let unread = try matroskaOfPCM([locked, MatroskaPCMTrack(rate: 22_050, codec: "A_TEST")], named: "Unread.mka")
+        do {
+            _ = try await FFmpegAudioConverter.convert(unread, using: tool)
+            XCTFail("an encrypted track was converted")
+        } catch {
+            XCTAssertEqual(error as? FFmpegAudioConverter.Failure, .soundNotDecoded(fileName: "Unread.mka"), "\(error)")
+        }
+    }
+
+    /// The same holds in RealMedia, which says it in a stream's MIME type.
+    /// The sample's one stream gets an encrypted twin before it, which no
+    /// packet belongs to, so that it would give no sound.
+    func testAnEncryptedRealMediaStreamIsNeverTakenForThePlainOneBesideIt() async throws {
+        let sample = [UInt8](try Data(contentsOf: try formatSampleURL("rm/timed.rm")))
+        let start = try XCTUnwrap(sample.firstRange(of: Array("MDPR".utf8))).lowerBound
+        let end = try XCTUnwrap(sample.firstRange(of: Array("DATA".utf8))).lowerBound
+        let stream = Array(sample[..<end].dropFirst(start))
+        let plain = Array("audio/x-pn-realaudio".utf8), locked = plain + Array("-encrypted".utf8)
+        let type = try XCTUnwrap(stream.firstRange(of: [UInt8(plain.count)] + plain))
+        // The object's size, its version, the stream's number, and all as it was but the type.
+        let size = withUnsafeBytes(of: UInt32(stream.count + locked.count - plain.count).bigEndian, Array.init)
+        let twin = joinedBytes(
+            Array("MDPR".utf8), size, [0, 0], [0, 7], Array(stream[..<type.lowerBound].dropFirst(12)),
+            [UInt8(locked.count)], locked, Array(stream[type.upperBound...]))
+        let file = try makeSandboxDirectory("FFmpegMixedRealMedia").appendingPathComponent("Two Streams.rm")
+        try Data(joinedBytes(Array(sample[..<start]), twin, Array(sample[start...]))).write(to: file)
+
+        let conversion = try await FFmpegAudioConverter.convert(file, using: try bundledFFmpegTool())
+        XCTAssertEqual(try M4ASampleEntry.read(conversion.converted), M4ASampleEntry(codec: "aac", channels: 1, sampleRate: 8_000))
+        XCTAssertEqual(conversion.duration, 4.02, accuracy: 0.1)
+    }
+
     /// Importing a copy-protected Windows Media file, alone or as a track of
     /// a book, says why as the Mac says it, on both platforms: "Could not
     /// import “Locked.wma”. Converting its audio failed: TextMouth cannot open

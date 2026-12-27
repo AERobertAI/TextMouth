@@ -20,11 +20,14 @@ final class AppleConvertedContainerTests: XCTestCase {
         ("format-samples/ac3/tones.ac3", .ac3), ("format-samples/eac3/tones.ec3", .eac3),
         ("format-samples/mp2/tones.mp2", .mpegAudio), ("format-samples/amr/tones.amr", .amr),
         ("format-samples/3gp/tones-amr.3gp", .threeGPP), ("format-samples/3gp/tones-aac.3gp", .threeGPP),
+        ("format-samples/3gp/tones-he-aac.3gp", .threeGPP),
         ("format-samples/au/tones.au", .au),
         ("format-samples/aifc/tones-ima4.aifc", .aiff), ("format-samples/aifc/tones-ulaw.aifc", .aiff),
         ("format-samples/caf/tones-pcm.caf", .caf), ("format-samples/caf/tones-alac.caf", .caf),
         ("format-samples/caf/tones-opus.caf", .caf), ("format-samples/caf/tones-ima4.caf", .caf),
-        ("format-samples/caf/tones-ilbc.caf", .caf), ("format-samples/w64/tones.w64", .wave64),
+        ("format-samples/aifc/tones-ilbc.aifc", .aiff), ("format-samples/aifc/tones-ilbc-30ms.aifc", .aiff),
+        ("format-samples/caf/tones-ilbc.caf", .caf), ("format-samples/caf/tones-he-aac.caf", .caf),
+        ("format-samples/caf/tones-he-aac-v2.caf", .caf), ("format-samples/w64/tones.w64", .wave64),
     ]
 
     /// The containers of this group, in the order the type declares them.
@@ -243,7 +246,115 @@ final class AppleConvertedContainerTests: XCTestCase {
         XCTAssertNil(afconvert.statedLength(of: unstated, as: .caf, reported: nil))
     }
 
+    // MARK: - The Form of the Samples
+
+    /// The `fmt ` chunk of a WAVE or a Wave64 file names the form of its
+    /// samples, in the short header and the extensible one, also behind
+    /// another chunk (FU58). None is named for coded audio, nor from a depth
+    /// that no file has.
+    func testAWaveHeaderNamesTheFormOfTheSamples() throws {
+        typealias Samples = AppleConvertedSamples
+        let folder = try makeSandboxDirectory("wave-header")
+        for isWave64 in [false, true] {
+            /// The form read of a file of `chunks`.
+            func form(_ chunks: [(name: String, body: [UInt8])]) throws -> AudioSampleForm? {
+                let file = try Samples.write(Samples.waveFile(chunks, isWave64: isWave64), named: "Talk.w64", in: folder)
+                return WaveHeader.read(at: file)?.sampleForm
+            }
+            for isExtensible in [false, true] {
+                /// The `fmt ` chunk of sound of the kind `tag` in samples of `bits` bits.
+                func format(_ tag: UInt16, _ bits: Int) -> (name: String, body: [UInt8]) {
+                    ("fmt ", Samples.waveFormat(tag: tag, bits: bits, bytes: bits / 8, isExtensible: isExtensible))
+                }
+                let label = "\(isWave64 ? "Wave64" : "WAVE"), \(isExtensible ? "extensible" : "short")"
+                XCTAssertEqual(try form([format(1, 64)]), AudioSampleForm(bits: 64, isFloat: false), label)
+                XCTAssertEqual(try form([format(3, 16)]), AudioSampleForm(bits: 16, isFloat: true), label)
+                // Three bytes, which each format pads in its own way.
+                XCTAssertEqual(try form([("JUNK", [1, 2, 3]), format(1, 24)]), AudioSampleForm(bits: 24, isFloat: false), label)
+                // Microsoft's ADPCM and MPEG audio.
+                for tag: UInt16 in [0x02, 0x55] { XCTAssertNil(try form([format(tag, 16)]), "\(label): kind \(tag)") }
+                for bits in [0, 136] { XCTAssertNil(try form([format(1, bits)]), "\(label): \(bits) bits") }
+            }
+        }
+    }
+
+    /// An extensible header can say that fewer of a sample's bits are valid
+    /// than its bytes hold. Where whole numbers so don't fill the bytes, or
+    /// say more than these hold, a copy for FFmpeg must call them all valid.
+    /// Nothing changes where they fill them, where the header says nothing
+    /// (0), and for floating-point numbers (FU58).
+    func testAWaveHeadersValidBitsAreChangedWhereTheyDontFillTheBytes() throws {
+        typealias Samples = AppleConvertedSamples
+        let folder = try makeSandboxDirectory("wave-valid-bits")
+        for isWave64 in [false, true] {
+            /// What a copy must say otherwise of a file of samples of `bits` valid bits in `bytes` bytes.
+            func changes(_ bits: Int, _ bytes: Int, tag: UInt16 = 1) throws -> [AudioHeaderChange]? {
+                let format = Samples.waveFormat(tag: tag, bits: bits, bytes: bytes, isExtensible: true)
+                let file = Samples.waveFile([("fmt ", format)], isWave64: isWave64)
+                return WaveHeader.read(at: try Samples.write(file, named: "Talk.w64", in: folder))?.headerChanges
+            }
+            /// The change to `bits` valid bits, 18 bytes into the chunk that comes first.
+            func valid(_ bits: UInt16) -> [AudioHeaderChange] {
+                [AudioHeaderChange(offset: isWave64 ? 82 : 38, bytes: Samples.little(bits))]
+            }
+            let name = isWave64 ? "Wave64" : "WAVE"
+            XCTAssertEqual(try changes(24, 4), valid(32), name)
+            XCTAssertEqual(try changes(16, 3), valid(24), name)
+            XCTAssertEqual(try changes(8, 2), valid(16), name)
+            XCTAssertEqual(try changes(32, 3), valid(24), name)
+            XCTAssertEqual(try changes(65_535, 2), valid(16), name)
+            for (bits, bytes) in [(16, 2), (20, 3), (12, 2), (0, 4)] {
+                XCTAssertEqual(try changes(bits, bytes), [], "\(name): \(bits) bits in \(bytes) bytes")
+            }
+            XCTAssertEqual(try changes(32, 8, tag: 3), [], "\(name): floating-point numbers")
+        }
+    }
+
+    /// A WAVE or Wave64 file that is cut short before its `fmt ` chunk ends,
+    /// has none, or gives a chunk a size it can't have is read as nothing,
+    /// never past its end (FU58).
+    func testADamagedWaveHeaderIsReadAsNothing() throws {
+        typealias Samples = AppleConvertedSamples
+        let folder = try makeSandboxDirectory("wave-damage")
+        /// What is read of a file of `bytes`.
+        func read(_ bytes: [UInt8]) throws -> WaveHeader.Contents? {
+            WaveHeader.read(at: try Samples.write(bytes, named: "Talk.w64", in: folder))
+        }
+        let format = Samples.waveFormat(tag: 1, bits: 16, bytes: 2, isExtensible: true)
+        for isWave64 in [false, true] {
+            let name = isWave64 ? "Wave64" : "WAVE"
+            let whole = Samples.waveFile([("fmt ", format)], isWave64: isWave64)
+            XCTAssertNotNil(try read(whole), name)
+            for length in 0..<whole.count { XCTAssertNil(try read(Array(whole.prefix(length))), "\(name): \(length) bytes") }
+            // The first chunk's size, which counts its header of 24 bytes in Wave64.
+            let sizes = isWave64 ? [UInt64(0), 23, 65, .max].map(Samples.little) : [UInt32(41), .max].map(Samples.little)
+            for size in sizes {
+                var changed = whole
+                let place = isWave64 ? 56 : 16
+                changed.replaceSubrange(place..<place + size.count, with: size)
+                XCTAssertNil(try read(changed), "\(name): a size of \(size)")
+            }
+            XCTAssertNil(try read(Samples.waveFile([("fmt ", Array(format.prefix(16)))], isWave64: isWave64)), "\(name): no whole header")
+            XCTAssertNil(try read(Samples.waveFile([("data", [0, 0])], isWave64: isWave64)), "\(name): no format")
+            // More chunks than any writer puts before it: the search ends.
+            let many = [(name: String, body: [UInt8])](repeating: ("JUNK", []), count: 1_000)
+            XCTAssertNil(try read(Samples.waveFile(many + [("fmt ", format)], isWave64: isWave64)), "\(name): a thousand chunks")
+        }
+        XCTAssertNil(try read(Array("These are notes, and no audio at all.".utf8)))
+        XCTAssertNil(WaveHeader.read(at: folder.appendingPathComponent("gone.w64")))
+    }
+
     // MARK: - The Copy FFmpeg Reads
+
+    /// `file` with `changes` made in it.
+    private func changed(_ file: Data, by changes: [AudioHeaderChange]) -> Data {
+        var file = file
+        for change in changes {
+            let start = Int(change.offset)
+            file.replaceSubrange(start..<start + change.bytes.count, with: change.bytes)
+        }
+        return file
+    }
 
     /// An afconvert CAF of IMA4 or of iLBC, whose packet table states no
     /// packets, which FFmpeg's CAF demuxer refuses, is read through a copy
@@ -259,19 +370,18 @@ final class AppleConvertedContainerTests: XCTestCase {
             let source = folder.appendingPathComponent((sample as NSString).lastPathComponent)
             try FileManager.default.copyItem(at: try requireFile(sample), to: source)
             let before = try Data(contentsOf: source)
-            let count = try XCTUnwrap(CAFMarkerReader.read(at: source)?.unstatedPacketCount, sample)
-            XCTAssertEqual(count.packets, packets, sample)
+            let changes = try XCTUnwrap(CAFMarkerReader.read(at: source), sample).headerChanges
+            XCTAssertEqual(changes.map(\.bytes), [AppleConvertedSamples.big(packets)], sample)
             // As one from a CD is (B340). TextMouth writes into the copy.
             XCTAssertEqual(chmod(source.path, 0o444), 0)
 
-            let copy = try XCTUnwrap(try FFmpegAudioConverter.readableCopy(of: source, as: .caf), sample)
+            let (copy, container, bits) = try XCTUnwrap(try FFmpegAudioConverter.readableCopy(of: source, as: .caf), sample)
+            XCTAssertNil(bits, "\(sample): a depth of coded sound")
+            XCTAssertEqual(container, .caf, sample)
             XCTAssertEqual(copy.deletingLastPathComponent().path, source.deletingLastPathComponent().path, sample)
             XCTAssertTrue(ImportAudioConverter.isTemporaryName(copy.lastPathComponent), sample)
-            var wanted = before
-            let at = Int(count.offset)
-            wanted.replaceSubrange(at..<at + 8, with: withUnsafeBytes(of: packets.bigEndian) { Data($0) })
-            XCTAssertEqual(try Data(contentsOf: copy), wanted, sample)
-            XCTAssertNil(CAFMarkerReader.read(at: copy)?.unstatedPacketCount, sample)
+            XCTAssertEqual(try Data(contentsOf: copy), changed(before, by: changes), sample)
+            XCTAssertEqual(CAFMarkerReader.read(at: copy)?.headerChanges, [], sample)
             XCTAssertEqual(try Data(contentsOf: source), before, "\(sample): the source was changed")
             // A copy an interrupted conversion left is removed as its other files are.
             ImportAudioConverter.removeLeftovers(in: folder)
@@ -292,6 +402,74 @@ final class AppleConvertedContainerTests: XCTestCase {
         }
         XCTAssertFalse(ImportAudioConverter.isTemporaryName(ImportAudioConverter.readableCopySuffix))
         XCTAssertFalse(ImportAudioConverter.isTemporaryName("Talk\(ImportAudioConverter.readableCopySuffix)"))
+    }
+
+    /// An AIFF-C file of iLBC, which FFmpeg's AIFF demuxer refuses, is read
+    /// through a CAF file beside it, under a hidden temporary name the
+    /// leftover sweep knows, that holds the same packets, of 20 milliseconds
+    /// or of 30, and lasts as long as afinfo says of the AIFF-C file. The
+    /// source is untouched (FU58).
+    func testAnAIFFCOfILBCIsReadThroughACAFCopy() throws {
+        let folder = try makeSandboxDirectory("apple-converted-ilbc")
+        for (name, bytes, seconds) in [("tones-ilbc.aifc", 151 * 38, 3.02), ("tones-ilbc-30ms.aifc", 101 * 50, 3.03)] {
+            let source = folder.appendingPathComponent(name)
+            try FileManager.default.copyItem(at: try requireFile("format-samples/aifc/\(name)"), to: source)
+            let before = try Data(contentsOf: source)
+
+            let (copy, container, bits) = try XCTUnwrap(try FFmpegAudioConverter.readableCopy(of: source, as: .aiff), name)
+            XCTAssertNil(bits, "\(name): a depth of coded sound")
+            XCTAssertEqual(copy.deletingLastPathComponent().path, folder.path, name)
+            XCTAssertTrue(ImportAudioConverter.isTemporaryName(copy.lastPathComponent), name)
+            XCTAssertEqual([container, FFmpegContainer.ofAppleConverted(fileAt: copy)], [.caf, .caf], name)
+            let read = try XCTUnwrap(CAFMarkerReader.read(at: copy), name)
+            XCTAssertEqual(read.sampleRate, 8_000, name)
+            XCTAssertEqual(read.duration, seconds, accuracy: 0.000_001, name)
+            // The sound ends both files, after the CAF's 68 bytes of chunks.
+            let written = try Data(contentsOf: copy)
+            XCTAssertEqual(written.count, 68 + bytes, name)
+            XCTAssertEqual(written.suffix(bytes), before.suffix(bytes), name)
+            XCTAssertEqual(try Data(contentsOf: source), before, "\(name): the source was changed")
+            ImportAudioConverter.removeLeftovers(in: folder)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: copy.path), name)
+        }
+        XCTAssertEqual(namesOfFiles(in: folder), ["tones-ilbc-30ms.aifc", "tones-ilbc.aifc"])
+    }
+
+    /// A file of whole numbers that don't fill the bytes each takes up, such
+    /// as 24 bits in 4 bytes, is read through a copy of the same container
+    /// that differs from it only in the depth it states: that of all those
+    /// bytes. The .m4a gets the depth afinfo gives the Mac: a CAF file's bits,
+    /// and those of all the bytes in WAVE and Wave64. The source is untouched,
+    /// and a file whose numbers fill their bytes, or are floating-point ones,
+    /// is read as it is (FU58).
+    func testNumbersThatDontFillTheirBytesAreReadThroughACopy() throws {
+        typealias Samples = AppleConvertedSamples
+        let folder = try makeSandboxDirectory("apple-converted-unfilled")
+        // Where each container states the depth, which has 4 bytes in CAF and 2 in WAVE.
+        let kinds: [(kind: Samples.PCMFile, container: FFmpegContainer, offset: UInt64)] = [
+            (.caf, .caf, 48), (.littleEndianCAF, .caf, 48), (.wave64, .wave64, 82), (.wave, .wave, 38),
+        ]
+        for (kind, container, offset) in kinds {
+            for (bits, bytes) in [(24, 4), (20, 4), (16, 3), (8, 2)] {
+                let label = "\(kind): \(bits) bits in \(bytes) bytes"
+                let source = try Samples.pcmFile(kind, bits: bits, bytes: bytes, channels: 2, in: folder)
+                let before = try Data(contentsOf: source)
+                let depth = container == .caf ? Samples.big(UInt32(bytes * 8)) : Samples.little(UInt16(bytes * 8))
+
+                let copy = try XCTUnwrap(try FFmpegAudioConverter.readableCopy(of: source, as: container), label)
+                XCTAssertEqual(copy.container, container, label)
+                XCTAssertEqual(copy.bits, container == .caf ? bits : bytes * 8, label)
+                XCTAssertEqual(try Data(contentsOf: copy.file), changed(before, by: [AudioHeaderChange(offset: offset, bytes: depth)]), label)
+                XCTAssertEqual(try Data(contentsOf: source), before, "\(label): the source was changed")
+                ImportAudioConverter.removeLeftovers(in: folder)
+                XCTAssertEqual(namesOfFiles(in: folder), [kind.name], label)
+            }
+            for (bits, bytes, isFloat) in [(16, 2, false), (20, 3, false), (24, 3, false), (32, 4, true), (32, 8, true)] {
+                let source = try Samples.pcmFile(kind, bits: bits, isFloat: isFloat, bytes: bytes, in: folder)
+                XCTAssertNil(try FFmpegAudioConverter.readableCopy(of: source, as: container), "\(kind): \(bits) bits in \(bytes) bytes")
+            }
+            try FileManager.default.removeItem(at: folder.appendingPathComponent(kind.name))
+        }
     }
 
     /// When the copy can't be written, the file is refused as one that could

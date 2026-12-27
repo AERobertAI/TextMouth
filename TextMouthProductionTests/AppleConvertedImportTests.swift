@@ -29,6 +29,8 @@ final class AppleConvertedImportTests: XCTestCase {
         /// Whether the source's codec keeps every bit (so the .m4a is Apple
         /// Lossless), and the bits of its samples then.
         var bits: Int?
+        /// The channels of the source and of the .m4a.
+        var channels = 1
         /// The book's chapters; nil for one chapter named as the book is.
         var chapters: [String]?
         /// The book's title and author; nil for the file's name and no author.
@@ -60,10 +62,13 @@ final class AppleConvertedImportTests: XCTestCase {
     /// Every sample, and what it becomes: Ogg holding Vorbis, Opus, and FLAC
     /// (Apple Lossless), and Vorbis with tags and chapters; raw AC-3 and
     /// Enhanced AC-3; MP2; AMR alone and in 3GPP; AAC in 3GPP; AU; AIFF-C
-    /// with IMA ADPCM and with mu-law; CAF with PCM, Apple Lossless, Opus,
-    /// IMA ADPCM, and iLBC (the last two with afconvert's packet table, which
-    /// FFmpeg reads through a copy); and Wave64. Each is mono. The lengths
-    /// are afinfo's, read on December 12, 2026 (macOS 27.2).
+    /// with IMA ADPCM, with mu-law, and with iLBC in both sizes of its
+    /// packets; CAF with PCM, Apple Lossless, Opus, IMA ADPCM, and iLBC (FFmpeg
+    /// reads iLBC in AIFF-C and the last two, which have afconvert's packet
+    /// table, through a copy); HE-AAC in 3GPP and in CAF, which FFmpeg
+    /// decodes to two channels; and Wave64. Each is mono but the CAF of
+    /// HE-AAC's version 2, whose one stored channel holds stereo. The lengths
+    /// are afinfo's, read in December 2026 (macOS 27.2).
     private var expectations: [Expected] {
         [
             Expected(sample: "audio/ogg-vorbis-tone.ogg", codec: "aac", sampleRate: 22_050, seconds: 2),
@@ -77,14 +82,19 @@ final class AppleConvertedImportTests: XCTestCase {
             Expected(sample: "format-samples/amr/tones.amr", codec: "aac", sampleRate: 8_000, seconds: 3.02),
             Expected(sample: "format-samples/3gp/tones-amr.3gp", codec: "aac", sampleRate: 8_000, seconds: 3),
             Expected(sample: "format-samples/3gp/tones-aac.3gp", codec: "aac", sampleRate: 22_050, seconds: 3),
+            Expected(sample: "format-samples/3gp/tones-he-aac.3gp", codec: "aac", sampleRate: 44_100, seconds: 3),
             Expected(sample: "format-samples/au/tones.au", codec: "alac", sampleRate: 22_050, seconds: 3, bits: 16),
             Expected(sample: "format-samples/aifc/tones-ima4.aifc", codec: "aac", sampleRate: 22_050, seconds: 3.001179),
             Expected(sample: "format-samples/aifc/tones-ulaw.aifc", codec: "aac", sampleRate: 8_000, seconds: 3),
+            Expected(sample: "format-samples/aifc/tones-ilbc.aifc", codec: "aac", sampleRate: 8_000, seconds: 3.02),
+            Expected(sample: "format-samples/aifc/tones-ilbc-30ms.aifc", codec: "aac", sampleRate: 8_000, seconds: 3.03),
             Expected(sample: "format-samples/caf/tones-pcm.caf", codec: "alac", sampleRate: 22_050, seconds: 3, bits: 16),
             Expected(sample: "format-samples/caf/tones-alac.caf", codec: "alac", sampleRate: 22_050, seconds: 3, bits: 16),
             Expected(sample: "format-samples/caf/tones-opus.caf", codec: "aac", sampleRate: opusInCAFRate, seconds: 3),
             Expected(sample: "format-samples/caf/tones-ima4.caf", codec: "aac", sampleRate: 22_050, seconds: 3),
             Expected(sample: "format-samples/caf/tones-ilbc.caf", codec: "aac", sampleRate: 8_000, seconds: 3),
+            Expected(sample: "format-samples/caf/tones-he-aac.caf", codec: "aac", sampleRate: 44_100, seconds: 3),
+            Expected(sample: "format-samples/caf/tones-he-aac-v2.caf", codec: "aac", sampleRate: 44_100, seconds: 3, channels: 2),
             Expected(sample: "format-samples/w64/tones.w64", codec: "alac", sampleRate: 22_050, seconds: 3.000091, bits: 16),
         ]
     }
@@ -108,11 +118,11 @@ final class AppleConvertedImportTests: XCTestCase {
         return tool
     }
 
-    /// The .m4a the Mac's rules make of a mono source that says these facts,
-    /// in a file of `bytes` bytes: what both apps must have written.
+    /// The .m4a the Mac's rules make of a source that says these facts, in a
+    /// file of `bytes` bytes: what both apps must have written.
     private func target(for expected: Expected, bytes: Int64) -> ImportAudioConverter.Target {
         let info = ImportAudioConverter.SourceInfo(
-            sampleRate: expected.sampleRate, channels: 1, duration: expected.seconds, formatID: expected.codec,
+            sampleRate: expected.sampleRate, channels: expected.channels, duration: expected.seconds, formatID: expected.codec,
             bitsPerSample: expected.bits, isLossless: expected.bits != nil)
         return ImportAudioConverter.target(for: info, bytes: bytes)
     }
@@ -136,7 +146,7 @@ final class AppleConvertedImportTests: XCTestCase {
     // MARK: - Converting
 
     /// Each sample becomes an .m4a beside it, named for it, of the codec,
-    /// channel, and sample rate the Mac's rules give its source, at the bit
+    /// channels, and sample rate the Mac's rules give its source, at the bit
     /// rate those rules give the same file (`ImportAudioConverter.target(for:bytes:)`),
     /// lasting as long as the source to within the import's own tolerance,
     /// and carrying the source's title and artist; the source is untouched and
@@ -164,8 +174,8 @@ final class AppleConvertedImportTests: XCTestCase {
             ]
             let stem = (expected.name as NSString).deletingPathExtension
             let rules = [
-                "\(stem).m4a", expected.codec, "1", String(expected.sampleRate), String(describing: wanted.bitRate),
-                expected.title ?? "", expected.author ?? "",
+                "\(stem).m4a", expected.codec, String(expected.channels), String(expected.sampleRate),
+                String(describing: wanted.bitRate), expected.title ?? "", expected.author ?? "",
             ]
             if found != rules { mismatches.append("\(expected.name): \(found), not \(rules)") }
             if (wanted.appleLosslessBitDepth == nil) != (expected.codec == "aac") {
@@ -262,6 +272,165 @@ final class AppleConvertedImportTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: file), original)
     }
 
+    // MARK: - One Channel or Two
+
+    /// A decode's stream of three seconds at 22,050 Hz in two channels, from
+    /// a file whose header states `stated`: the channels are the same but,
+    /// when `differing`, for their very last sample, in the second of the two
+    /// records.
+    private func twoChannelStream(stated: Int, differing: Bool) -> (info: [(String, String)], decode: [UInt8]) {
+        let values = ["codec": "aac", "channels": "2", "stated_channels": String(stated), "channel_mask": "3",
+                      "sample_format": "s16", "bits": "16", "duration": "3.000000", "format_duration": "3.000000"]
+        let info = FFmpegTestStream.wmaInfo.map { ($0.0, values[$0.0] ?? $0.1) }
+        // 25 frames up, 25 down: 441 Hz, each sample in both channels.
+        var samples = (0..<66_150).flatMap { frame in [Int16](repeating: frame / 25 % 2 == 0 ? 4_096 : -4_096, count: 2) }
+        if differing { samples[samples.count - 1] += 1 }
+        let half = samples.count / 2
+        return (info, joinedBytes(
+            FFmpegTestStream.head(), FFmpegTestStream.info(info), FFmpegTestStream.pcm16(Array(samples[..<half])),
+            FFmpegTestStream.pcm16(Array(samples[half...])), FFmpegTestStream.end(frames: 66_150)))
+    }
+
+    /// Two channels of the same, from a file that states one, stay the one
+    /// they are, as FFmpeg gives a mono HE-AAC recording. One sample that
+    /// differs, even the last, shows that the recording is stereo, as
+    /// parametric stereo is, which states one channel too: it is decoded
+    /// again, from its start, as two. A file that states two channels keeps
+    /// them, and so does one only FFmpeg reads, on both apps alike (FU58).
+    func testOneStatedChannelStaysOneOnlyWhileBothAreTheSame() async throws {
+        typealias Recipe = FFmpegAudioConverter.Recipe
+        let cases: [(name: String, recipe: Recipe, stated: Int, differing: Bool, channels: Int, decodes: Int)] = [
+            ("one channel, given twice", .afconvert, 1, false, 1, 1),
+            ("parametric stereo", .afconvert, 1, true, 2, 2),
+            ("two channels of the same", .afconvert, 2, false, 2, 1),
+            ("a file only FFmpeg reads", .ffmpegImport, 1, false, 2, 1),
+        ]
+        for entry in cases {
+            let source = entry.recipe == .afconvert
+                ? try AppleConvertedSamples.heAACShapedCAF(in: try makeSandboxDirectory("apple-converted-channels"))
+                : try copy(of: "format-samples/wma/tones-wma1.wma")
+            let stream = twoChannelStream(stated: entry.stated, differing: entry.differing)
+            let (helper, log) = try ffmpegHelperStandIn(
+                probe: .write(FFmpegTestStream.probe(info: stream.info), status: 0), decode: .write(stream.decode, status: 0))
+            let conversion = try await FFmpegAudioConverter.convert(source, using: ffmpegTool(helper: helper), following: entry.recipe)
+            XCTAssertEqual(try M4ASampleEntry.read(conversion.converted)?.channels, entry.channels, entry.name)
+            XCTAssertEqual(try standInCalls(log).filter { $0.hasPrefix("decode") }.count, entry.decodes, entry.name)
+            let length = await AudioMediaProbe.duration(of: conversion.converted)
+            XCTAssertEqual(try length.get(), 3, accuracy: 0.1, entry.name)
+            XCTAssertEqual(
+                namesOfFiles(in: source.deletingLastPathComponent()),
+                [source.lastPathComponent, conversion.converted.lastPathComponent].sorted(), entry.name)
+        }
+    }
+
+    // MARK: - What Is Heard
+
+    /// The sound of each channel of `file`, an .m4a of Apple Lossless that a
+    /// conversion wrote, which must have `channels` of them, its samples from
+    /// -1 to 1: read by Apple's audio file reader on the Mac, and on the
+    /// iPhone, whose unit tests name no audio framework, by the FFmpeg in the
+    /// app.
+    private func sound(of file: URL, channels: Int) async throws -> [[Float]] {
+        let entry = try M4ASampleEntry.read(file)
+        XCTAssertEqual([entry?.codec, entry.map { String($0.channels) }], ["alac", String(channels)], file.lastPathComponent)
+        #if os(macOS)
+        let samples = try samplesOfConvertedFile(at: file).map { Float($0) / Float(Int32.max) }
+        #else
+        let seconds = TestMachine.allowed(20)
+        let limits = WatchedProcess.Limits(maximumSeconds: seconds, maximumResidentBytes: 1_073_741_824, maximumStalledSeconds: seconds)
+        let run = try await runFFmpegHelper(try bundledFFmpegHelper(), ["decode", "mov", file.path], limits: limits)
+        var stream = FFmpegHelperStream(data: Data(run.bytes))
+        let report = try await stream.readReport()
+        let full = exp2(Float(report.bits - 1))
+        var samples: [Float] = []
+        while let block = try await stream.nextBlock() { samples += block.map { Float($0) / full } }
+        #endif
+        return (0..<channels).map { channel in stride(from: channel, to: samples.count, by: channels).map { samples[$0] } }
+    }
+
+    /// Every channel of a file of more than two is heard in the ears its
+    /// loudspeaker is for, on both apps alike: each holds a tone of its own,
+    /// and each ear of the .m4a has as much of it as TextMouth's own mix
+    /// gives, within 3 dB of afconvert's on the Mac, or none. A file that
+    /// names no loudspeakers, numbers its channels, or marks each as unknown
+    /// is taken for the usual layout of that many, up to eight, with the
+    /// third channel, where speech would be, in both ears (FU58). One that
+    /// keeps its 5.1 in another order than a WAVE file's is heard by its own.
+    func testEveryChannelIsHeardWhereItsLoudspeakerIs() async throws {
+        typealias Samples = AppleConvertedSamples
+        /// Core Audio's three other orders of 5.1 (`kAudioChannelLayoutTag_MPEG_5_1_B`, `_C`, and `_D`), with the
+        /// place of each of the file's channels in a WAVE file's order: the centre fifth, second, and first.
+        let orders: [(name: String, layout: Samples.CAFLayout?, places: [Int])] = [
+            ("sides before the centre", Samples.CAFLayout(tag: 122 << 16 | 6), [0, 1, 4, 5, 2, 3]),
+            ("centre between the fronts", Samples.CAFLayout(tag: 123 << 16 | 6), [0, 2, 1, 4, 5, 3]),
+            ("centre first", Samples.CAFLayout(tag: 124 << 16 | 6), [2, 0, 1, 4, 5, 3]),
+        ]
+        let unnamed = (3...8).map { (name: "\($0) unnamed", layout: Samples.CAFLayout?.none, places: Array(0..<$0)) }
+        let unmarked = [Samples.CAFLayout.discrete(6), .unknown(6)].enumerated().map {
+            (name: "six that say nothing \($0)", layout: Optional($1), places: Array(0..<6))
+        }
+        let tool = try converter()
+        for file in unnamed + unmarked + orders {
+            let channels = file.places.count
+            let folder = try makeSandboxDirectory("many-channels")
+            let source = try Samples.manyChannelCAF(file.name, channels: channels, layout: file.layout, in: folder)
+            let conversion = try await ImportAudioConverter.convert(source, using: tool)
+            let gains = OwnAudioSamples.stereoGains(channels: channels, mask: nil)
+            for (ear, samples) in try await sound(of: conversion.converted, channels: 2).enumerated() {
+                XCTAssertEqual(Double(samples.count), Samples.cafSampleRate, accuracy: 10, file.name)
+                for (channel, place) in file.places.enumerated() {
+                    let heard = ToneMeasurement.amplitude(
+                        of: Samples.channelTone(channel), in: samples, sampleRate: Samples.cafSampleRate) / Samples.channelToneLevel
+                    guard let gain = gains[checked: place] else { return XCTFail("\(file.name): no gain for channel \(channel)") }
+                    let wanted = ear == 0 ? gain.left : gain.right
+                    let label = "\(file.name): channel \(channel) in ear \(ear)"
+                    if wanted == 0 {
+                        XCTAssertLessThan(heard, 0.01, label)
+                    } else {
+                        XCTAssertEqual(20 * log10(max(heard, 1e-6) / wanted), 0, accuracy: 3, label)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Whole numbers that don't fill the bytes each takes up, such as 24 bits
+    /// in 4 bytes, sound in the .m4a as they do in the file, on both apps and
+    /// from each container that can store them so: each channel has its own
+    /// tone, as loud, and nothing of the other's, for as long as the file
+    /// lasts (FU58: the iPhone made a noise of them, a third longer or more).
+    /// So do numbers that fill them. The .m4a is of the same depth on both,
+    /// so it's no larger on one, and the source is untouched.
+    func testNumbersThatDontFillTheirBytesSoundTheSame() async throws {
+        typealias Samples = AppleConvertedSamples
+        let tool = try converter()
+        for kind: Samples.PCMFile in [.caf, .littleEndianCAF, .wave64, .wave] {
+            for (bits, bytes, channels) in [(24, 4, 2), (20, 4, 1), (16, 3, 1), (8, 2, 2), (24, 3, 2)] {
+                let label = "\(kind): \(bits) bits in \(bytes) bytes"
+                let folder = try makeSandboxDirectory("apple-converted-unfilled")
+                let source = try Samples.pcmFile(kind, bits: bits, bytes: bytes, channels: channels, in: folder)
+                let before = try Data(contentsOf: source)
+                let conversion = try await ImportAudioConverter.convert(source, using: tool)
+                // afinfo names a CAF file's bits, and those of all the bytes in the other two.
+                let isCAF = kind == .caf || kind == .littleEndianCAF
+                XCTAssertEqual(
+                    try M4ASampleEntry.read(conversion.converted)?.bits,
+                    ImportAudioConverter.appleLosslessBitDepth(forBitsPerSample: isCAF ? bits : bytes * 8), label)
+                for (channel, samples) in try await sound(of: conversion.converted, channels: channels).enumerated() {
+                    XCTAssertEqual(Double(samples.count), Samples.cafSampleRate, accuracy: 10, label)
+                    for tone in 0..<2 {
+                        let heard = ToneMeasurement.amplitude(of: Samples.channelTone(tone), in: samples, sampleRate: Samples.cafSampleRate)
+                        XCTAssertEqual(
+                            heard, tone == channel ? Samples.channelToneLevel : 0, accuracy: 0.002,
+                            "\(label): tone \(tone) in channel \(channel)")
+                    }
+                }
+                XCTAssertEqual(try Data(contentsOf: source), before, label)
+                XCTAssertEqual(namesOfFiles(in: folder), [conversion.converted.lastPathComponent, kind.name].sorted(), label)
+            }
+        }
+    }
+
     // MARK: - Importing
 
     /// Each sample imports as an .m4a with the expected codec, book
@@ -355,6 +524,60 @@ final class AppleConvertedImportTests: XCTestCase {
         XCTAssertTrue(steps.contains(.convertingImportedAudio(done: 0, of: 3)), "\(steps)")
         XCTAssertTrue(steps.contains(.convertingImportedAudio(done: 3, of: 3)), "\(steps)")
         XCTAssertEqual(namesOfFiles(in: folder), tracks.keys.sorted())
+    }
+
+    // MARK: - Samples No Decoder Reads
+
+    /// A file of samples that neither app's decoders read is refused on both
+    /// by the form its own bytes name, in every container that stores linear
+    /// PCM, and nothing is left beside it (FU58): Core Audio doesn't open one
+    /// of 128-bit numbers, nor a CAF file of 8-bit floating-point ones, so the
+    /// Mac could only say that it can't be read, and the iPhone sent its
+    /// listener to the Mac.
+    func testSamplesNoDecoderReadsAreRefusedByTheirFormOnBoth() async throws {
+        typealias Samples = AppleConvertedSamples
+        let tool = try converter()
+        let whole = [40, 48, 64, 128].map { AudioSampleForm(bits: $0, isFloat: false) }
+        let floating = [16, 24, 128].map { AudioSampleForm(bits: $0, isFloat: true) }
+        // AIFF-C has no type for such floating-point numbers, and a WAVE file's of 8 bits are whole ones to the Mac.
+        let files: [(kind: Samples.PCMFile, forms: [AudioSampleForm])] = [
+            (.caf, whole + floating + [AudioSampleForm(bits: 8, isFloat: true)]),
+            (.wave64, whole + floating), (.wave, whole + floating), (.aifc, whole),
+        ]
+        for file in files {
+            for form in file.forms {
+                let folder = try makeSandboxDirectory("apple-converted-undecodable")
+                let source = try Samples.pcmFile(file.kind, bits: form.bits, isFloat: form.isFloat, in: folder)
+                do {
+                    _ = try await ImportAudioConverter.convert(source, using: tool)
+                    XCTFail("\(file.kind) \(form): converted")
+                } catch {
+                    XCTAssertEqual(
+                        error as? ImportAudioConverter.Failure, .unsupportedSamples(fileName: file.kind.name, form: form),
+                        "\(file.kind) \(form): \(error)")
+                }
+                XCTAssertEqual(namesOfFiles(in: folder), [file.kind.name], "\(file.kind) \(form)")
+            }
+        }
+    }
+
+    /// Importing such a file says why and what to do, in the same words on
+    /// both apps, and adds nothing to the library.
+    func testImportingSamplesNoDecoderReadsSaysTheSameOnBoth() throws {
+        let source = try AppleConvertedSamples.pcmFile(
+            .caf, bits: 8, isFloat: true, in: try makeSandboxDirectory("apple-converted-undecodable-import"))
+        let libraryBefore = namesOfFiles(in: TextMouthPaths.libraryDir)
+        XCTAssertThrowsError(try FFmpegAudioConverter.$tool.withValue(try bundledFFmpegTool()) {
+            try FileImportService.importFileWithReport(from: source)
+        }) { error in
+            XCTAssertEqual(
+                (error as? ImportFailure)?.errorDescription,
+                "Could not import “Canal Survey.caf”. Converting its audio failed: "
+                    + "“Canal Survey.caf” uses 8-bit floating-point samples, which TextMouth can't play. "
+                    + "Convert it to 16-bit or 24-bit integer samples, then import it again."
+            )
+        }
+        XCTAssertEqual(namesOfFiles(in: TextMouthPaths.libraryDir), libraryBefore)
     }
 
     // MARK: - No Audio

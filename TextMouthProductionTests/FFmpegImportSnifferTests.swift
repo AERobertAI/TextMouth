@@ -519,6 +519,37 @@ final class FFmpegImportSnifferTests: XCTestCase {
         }
     }
 
+    /// Of a Matroska or RealMedia file with encrypted and plain sound tracks,
+    /// the session is told which is which, by their order among the sound
+    /// tracks alone (FU05). A file whose sound is all plain or all encrypted
+    /// leaves it no choice between them, so nothing is told of it.
+    func testTheEncryptedSoundTracksBesidePlainOnesAreTold() throws {
+        let plain = MatroskaTrack(type: 2), locked = MatroskaTrack(type: 2, encryption: 5)
+        let picture = MatroskaTrack(type: 1), lockedPicture = MatroskaTrack(type: 1, encryption: 5)
+        let matroska: [(tracks: [MatroskaTrack], told: String?)] = [
+            ([locked, plain], "10"), ([plain, locked, plain], "010"), ([lockedPicture, locked, picture, plain], "10"),
+            // Algorithm 0 is "not encrypted", and a compression no encryption.
+            ([MatroskaTrack(type: 2, encryption: 0), MatroskaTrack(type: 2, compressed: true), locked], "001"),
+            ([plain, plain], nil), ([locked, locked], nil), ([lockedPicture, plain], nil), ([picture], nil), ([], nil),
+        ]
+        let sound = "audio/x-pn-realaudio", lockedSound = "audio/x-pn-realaudio-encrypted"
+        let lockedVideo = "video/x-pn-realvideo-encrypted"
+        let realMedia: [(types: [String], told: String?)] = [
+            ([lockedSound, sound], "10"), ([sound, lockedVideo, lockedSound], "01"),
+            ([sound, sound], nil), ([lockedSound, lockedSound], nil), ([lockedVideo, sound], nil), ([], nil),
+        ]
+        let files = matroska.map { (matroskaFile(tracks: $0.tracks), $0.told, "\($0.tracks)") }
+            + realMedia.map { (realMediaFile($0.types), $0.told, "\($0.types)") }
+        let file = try makeSandboxDirectory("FFmpegSniffMixed").appendingPathComponent("Book")
+        for (bytes, told, label) in files {
+            try Data(bytes).write(to: file)
+            XCTAssertEqual(FFmpegContainer.encryptedSound(fileAt: file), told, label)
+        }
+        for sample in ["mka/tones-2tracks.mka", "rm/tones.ra", "wma/tones-wma1.wma"] {
+            XCTAssertNil(FFmpegContainer.encryptedSound(fileAt: try formatSampleURL(sample)), sample)
+        }
+    }
+
     /// A header that is cut short or lies about its sizes ends the walk
     /// without a trap, and never calls a file protected on what it cannot
     /// read: every cut of a protected file short of the end of its tracks is

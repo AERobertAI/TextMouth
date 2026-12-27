@@ -18,11 +18,15 @@ final class UnsupportedSampleFormTests: XCTestCase {
     }
 
     /// The forms the decoders refuse, each found refused by test on macOS 26
-    /// with a file of it: integers deeper than 32 bits, and floats of 16, 24,
-    /// and 128 bits.
+    /// with a file of it: integers deeper than 32 bits, and floats of 8, 16,
+    /// 24, and 128 bits.
     private static let unsupported: [AudioSampleForm] = [
-        form(64), form(48), form(40), form(33), form(16, float: true), form(24, float: true), form(128, float: true),
-    ]
+        form(64), form(48), form(40), form(33), form(16, float: true), form(24, float: true),
+    ] + unopened
+
+    /// The refused forms that Core Audio opens no CAF file of, so that
+    /// `afinfo` says nothing of one: its own `desc` chunk names the form.
+    private static let unopened: [AudioSampleForm] = [form(8, float: true), form(128, float: true)]
 
     /// The forms the decoders read, each found read by test: integers up to 32
     /// bits (an odd depth too, 12 and 20), and floats of 32 and 64 bits.
@@ -61,13 +65,13 @@ final class UnsupportedSampleFormTests: XCTestCase {
     /// bits, and no other form; the lists are whole.
     func testAFormIsDecodableWhereTheDecodersReadIt() {
         XCTAssertEqual(Self.supported.count, 8)
-        XCTAssertEqual(Self.unsupported.count, 7)
+        XCTAssertEqual(Self.unsupported.count, 8)
         for form in Self.supported { XCTAssertTrue(form.isDecodable, "\(form)") }
         for form in Self.unsupported { XCTAssertFalse(form.isDecodable, "\(form)") }
     }
 
     /// A description is believed only when its depth is above zero and at
-    /// most 64 bits, and its frame holds that many bits in every channel (in
+    /// most 128 bits, and its frame holds that many bits in every channel (in
     /// one channel's, when the channels are not interleaved); one that does
     /// not name no form, and the file is left to the damage checks. A frame
     /// the description does not give is believed.
@@ -83,7 +87,8 @@ final class UnsupportedSampleFormTests: XCTestCase {
         XCTAssertNil(form(bits: 48, bytes: 2), "a 16-bit frame under a depth corrupted to 48")
         XCTAssertNil(form(bits: 24, bytes: 3, channels: 2), "two channels of 24 bits need 6 bytes")
         XCTAssertNil(form(bits: 16, bytes: 2, channels: 2), "interleaved channels need their bytes")
-        XCTAssertNil(form(bits: 65, bytes: 9))
+        XCTAssertEqual(form(bits: 128, bytes: 16), Self.form(128))
+        XCTAssertNil(form(bits: 129, bytes: 17))
         XCTAssertNil(form(bits: 4_294_967_295, bytes: nil))
         XCTAssertNil(form(bits: 0, bytes: nil))
         XCTAssertNil(form(bits: -8, bytes: nil))
@@ -330,16 +335,15 @@ final class UnsupportedSampleFormTests: XCTestCase {
     // MARK: - The Conversion
 
     /// What `afinfo` says of a file's samples is the file's own form: every
-    /// depth and kind the tests write, floats included.
+    /// depth and kind the tests write, floats included, of the files it opens.
     func testAfinfoGivesTheFormOfALinearPCMFile() async throws {
-        // A 128-bit float CAF file does not open at all, so afinfo gives no form for it.
-        for form in Self.unsupported + Self.supported where form.bits != 128 {
+        for form in Self.unsupported + Self.supported {
             let file = folder.appendingPathComponent("\(form.bits)-\(form.isFloat ? "float" : "integer").caf")
             try AudioTestFixtures.writeToneCAF(to: file, frames: 8_000, sampleRate: 8_000, bits: form.bits, isFloat: form.isFloat)
 
             let facts = try await AudioFileInfo.read(file)
 
-            XCTAssertEqual(facts?.sampleForm, form, "\(form)")
+            XCTAssertEqual(facts?.sampleForm, Self.unopened.contains(form) ? nil : form, "\(form)")
         }
     }
 
@@ -354,11 +358,11 @@ final class UnsupportedSampleFormTests: XCTestCase {
         XCTAssertNil(facts?.sampleForm)
     }
 
-    /// A CAF file of each unsupported form is refused before anything is
-    /// converted, with the form named and no exit code, and the source is
+    /// A CAF file of each unsupported form is refused with the form named and
+    /// no exit code, those that nothing opens too, and the source is
     /// untouched and nothing is left beside it.
     func testTheConverterRefusesEachUnsupportedFormByName() async throws {
-        for form in Self.unsupported where form.bits != 128 {
+        for form in Self.unsupported {
             let name = "\(form.bits)-\(form.isFloat ? "float" : "integer").caf"
             let source = folder.appendingPathComponent(name)
             try AudioTestFixtures.writeToneCAF(to: source, frames: 8_000, sampleRate: 8_000, bits: form.bits, isFloat: form.isFloat)

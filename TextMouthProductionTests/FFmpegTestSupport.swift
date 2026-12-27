@@ -25,8 +25,8 @@ enum FFmpegTestStream {
         (0..<8).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) }
     }
 
-    /// HEAD of protocol `version` (3, the one the app reads).
-    static func head(version: UInt32 = 3) -> [UInt8] {
+    /// HEAD of protocol `version` (4, the one the app reads).
+    static func head(version: UInt32 = 4) -> [UInt8] {
         record("HEAD", littleEndian(version) + Array("9.0.2".utf8))
     }
 
@@ -69,8 +69,8 @@ enum FFmpegTestStream {
     /// one WMA 1 stream of four seconds, mono at 22,050 Hz, 32 kbit/s.
     static let wmaInfo: [(String, String)] = [
         ("format", "asf"), ("codec", "wmav1"), ("stream", "0"), ("streams", "1"), ("audio_streams", "1"),
-        ("more_than_sound", "0"), ("default", "0"), ("sample_rate", "22050"), ("channels", "1"), ("channel_mask", "4"),
-        ("sample_format", "f32"), ("bits", "32"), ("duration", "3.999000"), ("format_duration", "3.999000"),
+        ("more_than_sound", "0"), ("default", "0"), ("sample_rate", "22050"), ("channels", "1"),
+        ("stated_channels", "1"), ("channel_mask", "4"), ("sample_format", "f32"), ("bits", "32"), ("duration", "3.999000"), ("format_duration", "3.999000"),
         ("bit_rate", "32000"), ("format_bit_rate", "40258"),
     ]
 
@@ -400,17 +400,40 @@ extension XCTestCase {
     }
 }
 
+/// One sound track of a Matroska file `matroskaOfPCM(_:named:)` makes, whose
+/// sound is silence.
+struct MatroskaPCMTrack {
+    var rate = 48_000
+    var channels = 1
+    /// The sample frames of its one block; nil for a second of them.
+    var frames: Int?
+    /// Whether the file marks it as its default; nil when it doesn't say,
+    /// which means that it is.
+    var isDefault: Bool?
+    /// Whether it says that it is encrypted (with AES, and with no name of
+    /// the key).
+    var isEncrypted = false
+    /// Its codec's name; nil when it names none.
+    var codec: String? = "A_PCM/INT/LIT"
+}
+
 extension XCTestCase {
     /// A Matroska file of one audio track of `channels` channels of 16-bit
-    /// little-endian PCM at 48,000 Hz, holding one block of
-    /// `framesPerChannel` sample frames, all silence, written as `name` to a
-    /// sandbox folder of the test's own: one block is one packet and one
+    /// PCM at 48,000 Hz, holding one block of `framesPerChannel` sample
+    /// frames (`matroskaOfPCM(_:named:)`): one block is one packet and one
     /// decoded frame of `framesPerChannel` times `channels` samples, as large
     /// as a test needs, in as many channels (the check of the FMT54 review's
-    /// fixes, item 1). The layout is Matroska's EBML: the EBML header, then a
-    /// segment of its info, its track, and one cluster of one SimpleBlock,
-    /// each element's size in eight bytes.
+    /// fixes, item 1).
     func matroskaOfOnePCMBlock(channels: Int, framesPerChannel: Int, named name: String) throws -> URL {
+        try matroskaOfPCM([MatroskaPCMTrack(channels: channels, frames: framesPerChannel)], named: name)
+    }
+
+    /// A Matroska file of `tracks`, each of 16-bit little-endian PCM in one
+    /// block, all silence, written as `name` to a sandbox folder of the
+    /// test's own. The layout is Matroska's EBML: the EBML header, then a
+    /// segment of its info, its tracks, and one cluster of a SimpleBlock for
+    /// each, each element's size in eight bytes.
+    func matroskaOfPCM(_ tracks: [MatroskaPCMTrack], named name: String) throws -> URL {
         /// `value` as `count` big-endian bytes.
         func bigEndian(_ value: UInt64, bytes count: Int) -> [UInt8] {
             (0..<count).reversed().map { UInt8((value >> UInt64($0 * 8)) & 0xFF) }
@@ -430,17 +453,27 @@ extension XCTestCase {
         ))
         let info = element([0x15, 0x49, 0xA9, 0x66], unsigned([0x2A, 0xD7, 0xB1], 1_000_000)
             + string([0x4D, 0x80], "TextMouth tests") + string([0x57, 0x41], "TextMouth tests"))
-        let audio = element([0xE1], element([0xB5], bigEndian(Double(48_000).bitPattern, bytes: 8))
-            + unsigned([0x9F], channels) + unsigned([0x62, 0x64], 16))
-        let tracks = element([0x16, 0x54, 0xAE, 0x6B], element([0xAE], joinedBytes(
-            unsigned([0xD7], 1), unsigned([0x73, 0xC5], 1),
-            unsigned([0x83], 2), string([0x86], "A_PCM/INT/LIT"), audio
-        )))
-        // Track 1, at time 0 of the cluster, a key frame; then the samples.
-        let block = element([0xA3], [0x81, 0x00, 0x00, 0x80] + [UInt8](repeating: 0, count: framesPerChannel * channels * 2))
-        let cluster = element([0x1F, 0x43, 0xB6, 0x75], unsigned([0xE7], 0) + block)
+        // An encoding of the type encryption (1), by AES (5), which stands for nothing here: the samples are plain.
+        let encryption = element([0x6D, 0x80], element([0x62, 0x40],
+            unsigned([0x50, 0x33], 1) + element([0x50, 0x35], unsigned([0x47, 0xE1], 5))))
+        var entries: [UInt8] = []
+        var blocks: [UInt8] = []
+        for (index, track) in tracks.enumerated() {
+            let audio = element([0xE1], element([0xB5], bigEndian(Double(track.rate).bitPattern, bytes: 8))
+                + unsigned([0x9F], track.channels) + unsigned([0x62, 0x64], 16))
+            entries += element([0xAE], joinedBytes(
+                unsigned([0xD7], index + 1), unsigned([0x73, 0xC5], index + 1), unsigned([0x83], 2),
+                track.isDefault.map { unsigned([0x88], $0 ? 1 : 0) } ?? [], track.codec.map { string([0x86], $0) } ?? [],
+                audio, track.isEncrypted ? encryption : []
+            ))
+            // The track's number, time 0 of the cluster, a key frame; then the samples.
+            let samples = [UInt8](repeating: 0, count: (track.frames ?? track.rate) * track.channels * 2)
+            blocks += element([0xA3], [0x80 | UInt8(index + 1), 0x00, 0x00, 0x80] + samples)
+        }
+        let segment = joinedBytes(
+            info, element([0x16, 0x54, 0xAE, 0x6B], entries), element([0x1F, 0x43, 0xB6, 0x75], unsigned([0xE7], 0) + blocks))
         let file = try makeSandboxDirectory("FFmpegMatroska").appendingPathComponent(name)
-        try Data(header + element([0x18, 0x53, 0x80, 0x67], info + tracks + cluster)).write(to: file)
+        try Data(header + element([0x18, 0x53, 0x80, 0x67], segment)).write(to: file)
         return file
     }
 }
@@ -513,7 +546,8 @@ final class HangingStandInSession: InProcessFFmpegSession {
 
 /// What an .m4a's first sound track holds, read from its bytes: the codec of
 /// its sample entry ("aac" for 'mp4a', "alac" for 'alac', as afinfo names
-/// them, or the entry's four letters), its channels, and its sample rate.
+/// them, or the entry's four letters), its channels, its sample rate, and the
+/// depth of Apple Lossless's samples.
 /// The tests the iPhone shares may name no Apple audio framework
 /// (Scripts/agents/ios_ui_tests.py), and the Mac's afinfo is a program the
 /// iPhone has not, so the file's boxes are read (ISO 14496-12): moov, trak,
@@ -528,6 +562,8 @@ struct M4ASampleEntry: Equatable {
     let codec: String
     let channels: Int
     let sampleRate: Double
+    /// The bits of each sample of Apple Lossless; nil for any other codec.
+    var bits: Int? = nil
 
     /// The entry of the first sound track ('soun') of the .m4a at `url`;
     /// nil when it has none, or its boxes are not what an .m4a holds.
@@ -551,7 +587,8 @@ struct M4ASampleEntry: Equatable {
             case "mp4a":
                 return M4ASampleEntry(codec: "aac", channels: child("esds", of: boxes).flatMap(aacChannels) ?? 0, sampleRate: rate)
             case "alac":
-                return M4ASampleEntry(codec: "alac", channels: child("alac", of: boxes).flatMap(alacChannels) ?? 0, sampleRate: rate)
+                let sound = child("alac", of: boxes).flatMap(alacSound)
+                return M4ASampleEntry(codec: "alac", channels: sound?.channels ?? 0, sampleRate: rate, bits: sound?.bits)
             default:
                 return M4ASampleEntry(codec: type, channels: 0, sampleRate: rate)
             }
@@ -594,11 +631,12 @@ struct M4ASampleEntry: Equatable {
         return Int((config >> (60 - position)) & 0xF)
     }
 
-    /// The channels of an alac payload: after a version and flags (4 bytes),
-    /// the ALACSpecificConfig's frame length (4), compatible version, bit
-    /// depth, and three tuning bytes (5), then the channels (1).
-    private static func alacChannels(_ alac: ArraySlice<UInt8>) -> Int? {
-        alac.count >= 14 ? Int(number(alac, at: 13, bytes: 1)) : nil
+    /// The depth and the channels of an alac payload: after a version and
+    /// flags (4 bytes), the ALACSpecificConfig's frame length (4) and
+    /// compatible version (1), then the bit depth (1), three tuning bytes,
+    /// and the channels (1).
+    private static func alacSound(_ alac: ArraySlice<UInt8>) -> (bits: Int, channels: Int)? {
+        alac.count >= 14 ? (Int(number(alac, at: 9, bytes: 1)), Int(number(alac, at: 13, bytes: 1))) : nil
     }
 
     /// Reads ISO 14496-1's descriptors one byte at a time.

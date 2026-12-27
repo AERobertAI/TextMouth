@@ -8,15 +8,16 @@
  * one run of this helper, never the app. FFmpegHelperStream in the app is its only caller.
  *
  * Usage:
- *   TextMouthFFmpeg probe  <demuxer> <file>
- *   TextMouthFFmpeg decode <demuxer> <file>
+ *   TextMouthFFmpeg probe  <demuxer> <file> [<encrypted>]
+ *   TextMouthFFmpeg decode <demuxer> <file> [<encrypted>]
  *
  * It opens <file> with the demuxer named <demuxer> (TextMouth's own sniff names it:
  * FFmpegContainer.demuxer) and writes to its standard output the stream that
  * include/TextMouthFFmpegProtocol.h defines, the one place the app reads it from too: what the
- * file's sound stream is, its tags and chapters, and, for `decode`, its samples. The work is the
- * session's (Session/session.c, in the FFmpeg library target), which the iPhone calls inside its
- * own app instead.
+ * file's sound stream is, its tags and chapters, and, for `decode`, its samples. <encrypted> says
+ * which sound tracks are encrypted, for a file that has plain ones too (tmff_session_open). The
+ * work is the session's (Session/session.c, in the FFmpeg library target), which the iPhone calls
+ * inside its own app instead.
  *
  * Exit status: the TMFF_EXIT_ numbers of TextMouthFFmpegProtocol.h. Nothing is printed but the
  * stream; FFmpeg's own log is silenced, and the app discards standard error.
@@ -237,7 +238,7 @@ static int signal_check(const char *kind) {
 /* Reads the arguments, runs the session, and writes its records. Returns the exit status. */
 int main(int argc, char **argv) {
     install_guards();
-    if (argc != 4) {
+    if (argc != 4 && argc != 5) {
         return TMFF_EXIT_USAGE;
     }
     tmff_session_mode mode;
@@ -299,7 +300,8 @@ int main(int argc, char **argv) {
     }
 #endif
     int status = TMFF_EXIT_DONE;
-    tmff_session *session = tmff_session_open(descriptor, argv[2], mode, &status);
+    /* A null pointer ends argv, so argv[4] is NULL when that argument is left out. */
+    tmff_session *session = tmff_session_open(descriptor, argv[2], mode, argv[4], &status);
     if (!session) {
         close(descriptor);
         return status;

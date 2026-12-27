@@ -12,7 +12,7 @@
  * limits, or the exit statuses. A change to the stream is made here, with a new
  * TMFF_PROTOCOL_VERSION.
  *
- * Protocol 3:
+ * Protocol 4:
  *
  * - The stream is a sequence of records. Each record is an 8-byte header, its kind (four ASCII
  *   letters, below, read as one little-endian 32-bit number) and the length of its payload (a
@@ -22,19 +22,22 @@
  *   A reader refuses a stream whose first record is not HEAD of its own version, so an app and a
  *   session built from different sources fail by name, never by misreading.
  * - INFO describes the one sound stream the session chose (the first that the file marks as its
- *   default, else the first; only sound the build can decode counts): UTF-8 lines of
- *   "key=value", each ending in a line feed. Keys: format (the demuxer's name), codec (FFmpeg's
- *   name of the codec), stream (its index), streams, audio_streams, more_than_sound (1 when the
- *   file holds a stream other than sound and a cover picture), default (1 when the file marks it
- *   so), sample_rate, channels, channel_mask (the loudspeakers, as a WAVE channel mask; 0 when
- *   unknown), sample_format (s16, s32, or f32, as the PCM records hold it), bits (of each sample:
- *   1 to 16 for s16, 17 to 32 for s32, 32 for f32), and, when the file says them, duration
- *   (seconds, the stream's own), start_time (the stream's first timestamp in seconds),
- *   format_duration (the file's), picture_duration (the longest moving picture
- *   track's declared length in seconds), bit_rate (the stream's, in bits
- *   a second), and format_bit_rate (the file's). In a decode the record comes after the first
+ *   default, else the first; only sound the build can decode counts, and none that the session
+ *   was told is encrypted): UTF-8 lines of "key=value", each ending in a line feed. Keys: format
+ *   (the demuxer's name), codec (FFmpeg's name of the codec), stream (its index), streams,
+ *   audio_streams, more_than_sound (1 when the file holds a stream other than sound and a cover
+ *   picture), default (1 when the file marks it so), sample_rate, channels, stated_channels (the
+ *   channels the file's header states, read before any sound is decoded; 0 when it states none),
+ *   channel_mask (the loudspeakers the file names for its channels, as a WAVE channel mask, in
+ *   whose order the PCM records hold them; 0 when it names none), sample_format (s16, s32, or
+ *   f32, as the PCM records hold it), bits (of each sample: 1 to 16 for s16, 17 to 32 for s32, 32
+ *   for f32), and, when the file says them, duration (seconds, the stream's own), start_time (the
+ *   stream's first timestamp in seconds), format_duration (the file's), picture_duration (the
+ *   longest moving picture track's declared length in seconds), bit_rate (the stream's, in bits a
+ *   second), and format_bit_rate (the file's). In a decode the record comes after the first
  *   samples are decoded and describes them, which may differ from what the header says (an
- *   HE-AAC stream decodes at twice its header's rate).
+ *   HE-AAC stream decodes at twice its header's rate, and one of one channel to two: they are
+ *   the same twice, unless the stream holds parametric stereo, which only its samples show).
  * - TAG and STAG are one tag of the file and of the chosen stream: its key, a zero byte, and
  *   its value, as FFmpeg gives them (UTF-8). A value is cut at TMFF_MAX_TAG_VALUE_BYTES, at a
  *   character's boundary, and at most TMFF_MAX_TAGS of each are written.
@@ -65,7 +68,7 @@
 #define TEXTMOUTH_FFMPEG_PROTOCOL_H
 
 /* The protocol's version, the first number of the HEAD record. */
-#define TMFF_PROTOCOL_VERSION 3u
+#define TMFF_PROTOCOL_VERSION 4u
 
 /* The records' kinds: four ASCII letters read as one little-endian 32-bit number. */
 #define TMFF_RECORD_HEAD 0x44414548u /* "HEAD" */
