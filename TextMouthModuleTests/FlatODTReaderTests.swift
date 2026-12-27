@@ -47,7 +47,7 @@ final class FlatODTReaderTests: XCTestCase {
         guard case .failure(let error)? = outcome else {
             return XCTFail("\(label) was read: \(String(describing: outcome))", file: path, line: line)
         }
-        XCTAssertEqual(error as? TextutilConverter.Failure, .unreadable(.odt), "\(label): \(error)", file: path, line: line)
+        XCTAssertEqual(error as? DocumentReadFailure, .unreadable(.odt), "\(label): \(error)", file: path, line: line)
     }
 
     // MARK: - What Is Read
@@ -67,7 +67,7 @@ final class FlatODTReaderTests: XCTestCase {
             """
         let xml = flat("<office:automatic-styles>\(styles)</office:automatic-styles>", body(words))
         for url in try [file(Data(xml.utf8)), makeODT(body: words, automaticStyles: styles)] {
-            let text = try TextutilDocumentReader.extractMarkdown(from: url, bookFormat: .odt)
+            let text = try DocumentHTMLReader.extractMarkdown(from: url, bookFormat: .odt)
             XCTAssertTrue(text.contains("[the **index**](<https://example.org/a(b)?x=1&y=2>)"), text)
             XCTAssertTrue(text.contains("[write](<mailto:desk@example.org>)"), text)
             XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: text).text, "See the index or write today.")
@@ -82,7 +82,7 @@ final class FlatODTReaderTests: XCTestCase {
             Look<text:line-break/><text:soft-page-break/><text:a xlink:href="https://example.org/map">here</text:a></text:h>
             """
         let url = try file(Data(flat(body(words)).utf8))
-        let markdown = try TextutilDocumentReader.extractMarkdown(from: url, bookFormat: .odt)
+        let markdown = try DocumentHTMLReader.extractMarkdown(from: url, bookFormat: .odt)
         XCTAssertTrue(markdown.contains("## Look [here](<https://example.org/map>)"), markdown)
         let chapter = try MarkdownDocParser.parseChapter(markdown: markdown, includeNavigationHeadings: true)
         XCTAssertEqual(chapter.headings.map(\.text), ["Look here"])
@@ -118,7 +118,7 @@ final class FlatODTReaderTests: XCTestCase {
             </table:table-row></table:table>
             """
         for url in try [file(Data(flat(body(words)).utf8)), makeODT(body: words)] {
-            let markdown = try TextutilDocumentReader.extractMarkdown(from: url, bookFormat: .odt)
+            let markdown = try DocumentHTMLReader.extractMarkdown(from: url, bookFormat: .odt)
             XCTAssertTrue(markdown.contains("| Desk | Hours |\n| --- | --- |"), markdown)
             XCTAssertTrue(markdown.contains(#"[A \| B](<https://example.org/a&#124;b>)"#), markdown)
             XCTAssertTrue(markdown.contains("| Closed |  |"), markdown)
@@ -141,7 +141,7 @@ final class FlatODTReaderTests: XCTestCase {
             \(String(repeating: narrow, count: 100))</table:table>
             """
         let url = try file(Data(flat(body(words)).utf8))
-        let markdown = try TextutilDocumentReader.extractMarkdown(from: url, bookFormat: .odt)
+        let markdown = try DocumentHTMLReader.extractMarkdown(from: url, bookFormat: .odt)
         XCTAssertFalse(markdown.contains("|"), String(markdown.prefix(150)))
         let chapter = try MarkdownDocParser.parseChapter(markdown: markdown)
         XCTAssertEqual(chapter.text, "Wide" + String(repeating: "\n\nShort", count: 100))
@@ -169,7 +169,7 @@ final class FlatODTReaderTests: XCTestCase {
             """
         let xml = flat("<office:automatic-styles>\(styles)</office:automatic-styles>", body(words))
         for url in try [file(Data(xml.utf8)), makeODT(body: words, automaticStyles: styles)] {
-            let markdown = try TextutilDocumentReader.extractMarkdown(from: url, bookFormat: .odt)
+            let markdown = try DocumentHTMLReader.extractMarkdown(from: url, bookFormat: .odt)
             for item in ["5. Five", "3. Inside", "6. Six", "12. Twelve", "0) Zero", "1) One", "5. Five again"] {
                 XCTAssertTrue(markdown.contains(item), markdown)
             }
@@ -199,7 +199,7 @@ final class FlatODTReaderTests: XCTestCase {
             <text:list-item><text:p>One</text:p></text:list-item></text:list>
             """
         let url = try makeODT(body: words, automaticStyles: styles)
-        let markdown = try TextutilDocumentReader.extractMarkdown(from: url, bookFormat: .odt)
+        let markdown = try DocumentHTMLReader.extractMarkdown(from: url, bookFormat: .odt)
         for item in ["8. Eight", "9. Nine", "9. From eight", "- Bullet", "1. One"] {
             XCTAssertTrue(markdown.contains(item), markdown)
         }
@@ -239,7 +239,7 @@ final class FlatODTReaderTests: XCTestCase {
             <text:numbered-paragraph text:list-id="A" text:level="2"><text:p>Again</text:p></text:numbered-paragraph>
             """
         let url = try makeODT(body: words, automaticStyles: styles)
-        let markdown = try TextutilDocumentReader.extractMarkdown(from: url, bookFormat: .odt)
+        let markdown = try DocumentHTMLReader.extractMarkdown(from: url, bookFormat: .odt)
         for item in ["8. Eight", "   3. Inner", "6. Six", "9. Nine", "   3. Again"] {
             XCTAssertTrue(markdown.contains(item), markdown)
         }
@@ -256,7 +256,7 @@ final class FlatODTReaderTests: XCTestCase {
             <text:unordered-list><text:list-item text:start-value="6"><text:p>Bullet</text:p></text:list-item></text:unordered-list>
             """
         let url = try file(Data(flat(body(words)).utf8))
-        let markdown = try TextutilDocumentReader.extractMarkdown(from: url, bookFormat: .odt)
+        let markdown = try DocumentHTMLReader.extractMarkdown(from: url, bookFormat: .odt)
         XCTAssertTrue(markdown.contains("999999999. Large"), markdown)
         XCTAssertTrue(markdown.contains("999999999) Next"), markdown)
         XCTAssertTrue(markdown.contains("- Bullet"), markdown)
@@ -436,7 +436,7 @@ final class FlatODTReaderTests: XCTestCase {
             let url = try file(damaged)
             guard case .failure(let error)? = finishing(within: 5, "round \(round)", { try ODTDocumentReader.html(of: url, includesPages: true) })
             else { continue }
-            XCTAssertTrue(error is TextutilConverter.Failure || error is FileImportError, "round \(round): \(error)")
+            XCTAssertTrue(error is DocumentReadFailure || error is FileImportError, "round \(round): \(error)")
         }
     }
 }

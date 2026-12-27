@@ -6,7 +6,7 @@ import ZIPFoundation
 
 /// Helpers that build small OpenDocument text packages in code, shared by the
 /// tests of TextMouth's own OpenDocument reader (FMT27), its hostile-file
-/// tests, and its comparison with textutil.
+/// tests.
 extension XCTestCase {
     /// The namespace declarations every part the tests build carries.
     static let odfNamespaces = """

@@ -587,13 +587,13 @@ enum MacBrailleTableCheck {
         let verdicts = self.verdicts
         if let kept = verdicts.verdict(for: tableID) { return kept }
         let tool = BrailleTranslator.tool
-        let root = TextutilDocumentReader.temporaryRoot
+        let root = WorkingFolder.root
         return await Task.detached(priority: .userInitiated) {
             BrailleTranslator.$tool.withValue(tool) {
-                TextutilDocumentReader.$temporaryRoot.withValue(root) {
+                WorkingFolder.$root.withValue(root) {
                     do {
                         return try verdicts.verdict(for: tableID) {
-                            try TextutilDocumentReader.withTemporaryWorkingFolder { try check(tableID, workingIn: $0) }
+                            try WorkingFolder.temporary { try check(tableID, workingIn: $0) }
                         }
                     } catch {
                         // No import's Cancel reaches this check, so only a

@@ -17,7 +17,7 @@ final class WordDocumentReaderTests: XCTestCase {
 
     /// The inner HTML of the body of the document `data` is read as.
     private func body(of data: Data, pages: Bool = false, file: StaticString = #filePath, line: UInt = #line) throws -> String {
-        let html = try XCTUnwrap(WordDocumentReader.html(from: data, includesPages: pages), file: file, line: line)
+        let html = try WordDocumentReader.html(from: data, includesPages: pages)
         let start = try XCTUnwrap(html.range(of: "<body>\n"), file: file, line: line)
         let end = try XCTUnwrap(html.range(of: "</body>"), file: file, line: line)
         return String(html[start.upperBound..<end.lowerBound])
@@ -135,7 +135,7 @@ final class WordDocumentReaderTests: XCTestCase {
             "<p>Before <img alt=\"A red boat.\"> after.</p>\n<p>One two.</p>\n"
         )
         // The Pictures read setting knows it for a picture of its author's.
-        let html = try XCTUnwrap(WordDocumentReader.html(from: builder.build(), includesPages: false))
+        let html = try WordDocumentReader.html(from: builder.build(), includesPages: false)
         let chapter = try MarkdownDocParser.parseChapter(markdown: HTMLToMarkdownConverter.convert(html))
         XCTAssertEqual(chapter.pictures.map(\.source), [.author])
         XCTAssertEqual(chapter.pictures.map { (chapter.text as NSString).substring(with: NSRange($0.range)) }, ["A red boat."])
@@ -325,7 +325,7 @@ final class WordDocumentReaderTests: XCTestCase {
     }
 
     func testTheTextutilSampleNamesItsAuthor() throws {
-        let html = try XCTUnwrap(WordDocumentReader.html(from: Data(contentsOf: formatSampleURL("doc/headings.doc")), includesPages: true))
+        let html = try WordDocumentReader.html(from: Data(contentsOf: formatSampleURL("doc/headings.doc")), includesPages: true)
         XCTAssertTrue(html.contains("<meta name=\"author\" content=\"A. Sample\">"), html)
     }
 
@@ -368,16 +368,13 @@ final class WordDocumentReaderTests: XCTestCase {
         XCTAssertEqual(try sampleBody("dot/libreoffice-tdf120761_zOrder.dot", pages: false), "<p><strong>Blah blah blah</strong></p>\n")
     }
 
-    func testRealFilesThatNameStylesThatAreNotThereReadAndAFileOfAnOlderLayoutIsLeftToTextutil() throws {
+    func testRealFilesThatNameStylesThatAreNotThereRead() throws {
         // A style 0xFFFF in a paragraph's properties, and a style sheet whose length holds
         // fewer slots than it counts: both are the default formatting, and the files read.
         for sample in ["doc/poi-61911.doc", "doc/libreoffice-tdf112535.doc"] {
-            let html = try XCTUnwrap(WordDocumentReader.html(from: Data(contentsOf: formatSampleURL(sample)), includesPages: true), sample)
+            let html = try WordDocumentReader.html(from: Data(contentsOf: formatSampleURL(sample)), includesPages: true)
             XCTAssertTrue(html.contains("<body>"), sample)
         }
-        // wIdent 0xA699 with nFib 0x68 is a Word 95 layout, which this reader leaves to textutil
-        // when it is told not to read it (the Mac's choice; `WordDocumentLegacyTests` reads it).
-        XCTAssertNil(try WordDocumentReader.html(from: Data(contentsOf: formatSampleURL("doc/poi-Bug51944.doc")), includesPages: true, readsOldLayout: false))
     }
 
     // MARK: - Text
@@ -710,13 +707,13 @@ final class WordDocumentReaderTests: XCTestCase {
         builder.paragraphs = [Paragraph("Text")]
         builder.title = "A \"quoted\" & <odd> title"
         builder.author = "Ana Pereira"
-        let html = try XCTUnwrap(WordDocumentReader.html(from: builder.build(), includesPages: false))
+        let html = try WordDocumentReader.html(from: builder.build(), includesPages: false)
         XCTAssertTrue(html.contains("<title>A &quot;quoted&quot; &amp; &lt;odd&gt; title</title>"), html)
         XCTAssertTrue(html.contains("<meta name=\"author\" content=\"Ana Pereira\">"), html)
         // Nothing is written for names the document does not give.
         builder.title = nil
         builder.author = nil
-        let bare = try XCTUnwrap(WordDocumentReader.html(from: builder.build(), includesPages: false))
+        let bare = try WordDocumentReader.html(from: builder.build(), includesPages: false)
         XCTAssertFalse(bare.contains("<title>"), bare)
         XCTAssertFalse(bare.contains("author"), bare)
     }
@@ -945,7 +942,7 @@ final class WordDocumentReaderTests: XCTestCase {
     /// The chapter an import makes of the HTML the reader writes for `data`:
     /// its reading text, as a listener hears it, and its headings.
     private func readingChapter(of data: Data) throws -> Chapter {
-        let html = try XCTUnwrap(WordDocumentReader.html(from: data, includesPages: false))
+        let html = try WordDocumentReader.html(from: data, includesPages: false)
         let markdown = try HTMLToMarkdownConverter.convert(
             document: SwiftSoup.parse(html), readingFlow: PublicationSemantics.ReadingFlow(source: html), includesPages: false
         )
@@ -1578,7 +1575,7 @@ final class WordDocumentReaderTests: XCTestCase {
     func testADocumentWithMoreBreaksThanPagesAreNumberedIsReadWithoutPages() throws {
         var builder = WordDocumentBuilder()
         // One more break than the limit allows.
-        builder.paragraphs = [Paragraph(String(repeating: "a\u{0C}", count: TextutilPageBreaks.maximumPages) + "z")]
+        builder.paragraphs = [Paragraph(String(repeating: "a\u{0C}", count: PageBreakMarkup.maximumPages) + "z")]
         let body = try body(of: builder.build(), pages: true)
         XCTAssertFalse(body.contains("doc-pagebreak"))
         XCTAssertTrue(body.hasPrefix("<p>a a a a"))
@@ -1587,9 +1584,9 @@ final class WordDocumentReaderTests: XCTestCase {
 
     func testADocumentWithExactlyTheMostBreaksKeepsItsPages() throws {
         var builder = WordDocumentBuilder()
-        builder.paragraphs = [Paragraph(String(repeating: "a\u{0C}", count: TextutilPageBreaks.maximumPages - 1) + "z")]
+        builder.paragraphs = [Paragraph(String(repeating: "a\u{0C}", count: PageBreakMarkup.maximumPages - 1) + "z")]
         let body = try body(of: builder.build(), pages: true)
-        XCTAssertTrue(body.contains("aria-label=\"\(TextutilPageBreaks.maximumPages)\""))
+        XCTAssertTrue(body.contains("aria-label=\"\(PageBreakMarkup.maximumPages)\""))
     }
 
     // MARK: - Page Break Before
@@ -1668,18 +1665,12 @@ final class WordDocumentReaderTests: XCTestCase {
 
     // MARK: - Documents Left Alone or Refused
 
-    func testAWord95DocumentIsLeftToTextutil() throws {
+    func testWord97sIdentifierIsReadByWord97sLayoutWhateverItsVersion() throws {
         var builder = WordDocumentBuilder()
         builder.paragraphs = [Paragraph("old")]
-        // A file with Word 97's identifier is read by Word 97's layout whatever its nFib ([MS-DOC]: the identifier
-        // MUST be 0xA5EC; Word installs an empty document of nFib 0xC0), so this one reads.
+        // [MS-DOC]: the identifier MUST be 0xA5EC, and Word installs an empty document of nFib 0xC0.
         builder.version = 0x0068
-        XCTAssertNotNil(try WordDocumentReader.html(from: builder.build(), includesPages: true, readsOldLayout: false))
-        // One with the identifier of Word 6 (0xA5DC) is the older layout; asked not to read it
-        // (`readsOldLayout: false`, as a test of the router does), the reader leaves it to textutil, and `WordDocumentLegacyTests` reads these documents.
-        builder.version = 0x0065
-        builder.identifier = 0xA5DC
-        XCTAssertNil(try WordDocumentReader.html(from: builder.build(), includesPages: true, readsOldLayout: false))
+        XCTAssertNoThrow(try WordDocumentReader.html(from: builder.build(), includesPages: true))
     }
 
     func testAnEncryptedDocumentIsRefusedWithThePasswordSentence() throws {
@@ -1696,26 +1687,22 @@ final class WordDocumentReaderTests: XCTestCase {
     }
 
     func testAFileThatIsNotAWordDocumentIsUnreadable() throws {
-        let unreadable = TextutilConverter.Failure.unreadable(.doc)
+        let unreadable = DocumentReadFailure.unreadable(.doc)
         // Plain text.
         XCTAssertThrowsError(try WordDocumentReader.html(from: Data("Hello".utf8), includesPages: true)) {
-            XCTAssertEqual($0 as? TextutilConverter.Failure, unreadable)
+            XCTAssertEqual($0 as? DocumentReadFailure, unreadable)
         }
         // A compound file with no WordDocument stream.
         var file = CompoundFileBuilder()
         file.streams = [("Workbook", [1, 2, 3])]
         XCTAssertThrowsError(try WordDocumentReader.html(from: file.build().data, includesPages: true)) {
-            XCTAssertEqual($0 as? TextutilConverter.Failure, unreadable)
+            XCTAssertEqual($0 as? DocumentReadFailure, unreadable)
         }
         // A WordDocument stream that is not a FIB.
         file.streams = [("WordDocument", [UInt8](repeating: 7, count: 2000)), ("1Table", [0])]
         XCTAssertThrowsError(try WordDocumentReader.html(from: file.build().data, includesPages: true)) {
-            XCTAssertEqual($0 as? TextutilConverter.Failure, unreadable)
+            XCTAssertEqual($0 as? DocumentReadFailure, unreadable)
         }
         XCTAssertEqual(unreadable.localizedDescription, "This file could not be read as a Word 97-2003 document. It may be damaged, or another kind of file.")
-    }
-
-    func testTheReaderIsOnForEveryPlatform() {
-        XCTAssertTrue(WordDocumentReader.isOn)
     }
 }

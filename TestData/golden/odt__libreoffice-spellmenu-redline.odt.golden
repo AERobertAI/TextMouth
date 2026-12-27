@@ -1,0 +1,12 @@
+# TextMouth document golden, format 2
+file: odt__libreoffice-spellmenu-redline.odt
+format: odt
+title: libreoffice-spellmenu-redline
+author: Unknown
+chapters: 1
+words: 40
+text length: 190
+text checksum: e5e4ed0c36ce08ba
+first 300: There should be 2 extra menu items for “redline”, and 4 for “sss”. In a doc without redlines, there should be 0.\n\nThis will be a spelling error inside a redline: sss is a dog and not a cat .
+last 300: There should be 2 extra menu items for “redline”, and 4 for “sss”. In a doc without redlines, there should be 0.\n\nThis will be a spelling error inside a redline: sss is a dog and not a cat .
+page: 1 | 0:0 | There should be 2 extra 

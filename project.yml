@@ -1994,7 +1994,6 @@ targets:
       - TextMouthProductionTests/TextPipelineFixtures.swift
       - TextMouthProductionTests/TextEncodingFixtures.swift
       - TextMouthModuleTests/TextPlausibilityTests.swift
-      - TextMouthModuleTests/TextutilHTMLStructureTests.swift
       - TextMouthProductionTests/TimeEntryTests.swift
       - TextMouthProductionTests/TimeLeftEstimateTests.swift
       - TextMouthModuleTests/TimedTextModelTests.swift
@@ -2008,8 +2007,6 @@ targets:
       - TextMouthProductionTests/ViewsAndWindowsCloudStatesTests.swift
       - TextMouthProductionTests/VoiceOverArrivalTests.swift
       - TextMouthProductionTests/WebAdmissionTests.swift
-      - TextMouthProductionTests/WordDocumentComparisonTests.swift
-      - TextMouthModuleTests/WordDocumentLegacyComparisonTests.swift
       - TextMouthProductionTests/WordStartTests.swift
       - TextMouthProductionTests/WordTallyTests.swift
       - TextMouthProductionTests/WordsInOrderSupport.swift

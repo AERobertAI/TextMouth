@@ -133,7 +133,7 @@ extension XCTestCase {
     /// `url`, found by the code under test, failing the test when none is.
     func fibOffset(of url: URL) throws -> Int {
         let data = try Data(contentsOf: url)
-        return try XCTUnwrap(TextutilSourceCheck.fibOffset(in: data), "No File Information Block in \(url.lastPathComponent)")
+        return try XCTUnwrap(DocumentSourceCheck.fibOffset(in: data), "No File Information Block in \(url.lastPathComponent)")
     }
 
     /// The little-endian flags word of the block at `offset` in the file at `url`.

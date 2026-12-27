@@ -1,0 +1,13 @@
+# TextMouth document golden, format 2
+file: odt__libreoffice-fdo66811-1.odt
+format: odt
+title: libreoffice-fdo66811-1
+author: Ogasawara Naruhiko
+chapters: 1
+words: 12
+text length: 60
+text checksum: 1d9ccfb39c5cabe3
+first 300: This is test data of PDF export function.\n\nThis is test data
+last 300: This is test data of PDF export function.\n\nThis is test data
+heading: 1 | This is test data
+page: 1 | 0:0 | This is test data of PDF

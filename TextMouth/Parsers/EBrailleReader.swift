@@ -171,7 +171,7 @@ package enum EBrailleReader {
 
     /// The Markdown of the checked cells, translated to print with `table`.
     /// - Parameter url: The book, whose folder or the staged package's the
-    ///   translation works beside (`TextutilDocumentReader.withWorkingFolder(for:)`).
+    ///   translation works beside (`WorkingFolder.beside(_:_:)`).
     /// - Throws: `PhoneImportRefusal.macBrailleTable` on an iPhone for one of a
     ///   Mac's tables, `BrailleTranslation.Failure` for a table that is unknown,
     ///   has changed (`BrailleBookReader.requireUnchangedTable(_:recordedVersion:)`),
@@ -197,7 +197,7 @@ package enum EBrailleReader {
             blocks: structure.blocks, starts: includesPages ? structure.pages : [], volumeStarts: [],
             code: BrailleTableCatalog.table(withID: table)?.englishCode
         )
-        let printed = try TextutilDocumentReader.withWorkingFolder(for: url) { folder in
+        let printed = try WorkingFolder.beside(url) { folder in
             try BrailleTranslation.translate(translation.texts, table: table, direction: .brailleToPrint, workingIn: folder)
         }
         guard let text = translation.markdown(from: printed) else { throw FileImportError.noTextToRead }

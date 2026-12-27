@@ -177,14 +177,14 @@ A config.json with no "default…" entry and no object is in the old form, and i
 While the data directory is unavailable, ConfigService reads, writes, and watches nothing, and it reconciles the file once the library is back.
 
 ## Memory guard and converter sweep
-<!-- id: memory-guard-converter-sweep; keys: afconvert, textutil, afinfo, braille tables, leftover processes, staging folders; src: TextMouth/Platform/macOS/App/AppDelegate.swift, TextMouth/Services/PlaybackMemoryGuard.swift, TextMouth/Platform/macOS/Services/OrphanedConversionSweep.swift, TextMouth/Platform/macOS/Services/OrphanedConversionSweep+Textutil.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Services/MigrationStagingLeftovers.swift, TextMouth/Parsers/BrailleTableCatalog.swift -->
+<!-- id: memory-guard-converter-sweep; keys: afconvert, working folders, afinfo, braille tables, leftover processes, staging folders; src: TextMouth/Platform/macOS/App/AppDelegate.swift, TextMouth/Services/PlaybackMemoryGuard.swift, TextMouth/Platform/macOS/Services/OrphanedConversionSweep.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Services/MigrationStagingLeftovers.swift, TextMouth/Parsers/BrailleTableCatalog.swift -->
 
 applicationDidFinishLaunching:
 - tells of a quit to protect the Mac (PlaybackMemoryGuard.tellOfAQuitToProtectTheMac);
 - begins the memory guard's readings (PlaybackMemoryGuard.shared.beginWatching());
 - sweeps in the background the converters an earlier TextMouth left running (see [Imports: audio](state/imports-audio.md)):
   - OrphanedConversionSweep.sweepInBackground(), REV17a, for afconvert;
-  - sweepTextutilInBackground(), FMT13, for textutil and its working folders;
+  - sweepWorkingFoldersInBackground(), for old working folders;
   - and sweepAfinfoInBackground(), FMT09, for afinfo and its captured-output files;
 - sweeps in the background the hidden staging folders that moves of the data directory left (MigrationStagingLeftovers.sweepInBackground(); see [The data directory](state/data-directory.md));
 - and reads this Mac's braille tables in the background (BrailleTableCatalog.loadInBackground(); see Braille files, in [Imports: braille tables and the translator](state/imports-braille-tables.md)).

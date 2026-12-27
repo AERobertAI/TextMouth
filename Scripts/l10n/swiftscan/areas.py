@@ -73,7 +73,7 @@ AREAS: List[Tuple[str, str, Tuple[str, ...]]] = [
     )),
     ("import", "adding books: importing files, their conversion, and the decisions asked", (
         "*Import*", "*FFmpeg*", "*Ogg*", "*ConvertedOriginal*", "*AudioConverter*", "*PlaylistImport*",
-        "*LaunchFiles*", "*MoveToLibrary*", "*AddToLibrary*", "*RefusedFormat*", "*Textutil*",
+        "*LaunchFiles*", "*MoveToLibrary*", "*AddToLibrary*", "*RefusedFormat*", "*DocumentHTML*", "*DocumentRead*", "*DocumentSource*",
         "*ExtractionReport*", "*DocumentContent*", "*ArchiveExtraction*", "*TextExtraction*",
         "*MetadataRefresh*", "*PageImage*", "*CueSheet*", "*OriginalFileDeletion*", "*AudioFileInfo*",
         "*MarkdownNesting*",

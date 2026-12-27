@@ -127,8 +127,8 @@ package struct OfficeNameScope {
 ///   with none (`finishEarly()`), when it has all it needs of the part.
 ///
 /// A part that is damaged ends the read with the error its reader was made
-/// with (`unreadable`): for the formats textutil read once, it is
-/// `TextutilConverter.Failure.unreadable`, the sentence TextMouth has always
+/// with (`unreadable`): for the formats of the document readers, it is
+/// `DocumentReadFailure.unreadable`, the sentence TextMouth has always
 /// given for a document it cannot read, naming the format it was read as;
 /// a spreadsheet's reader gives its own.
 package class OfficeXMLReader: PackageSAXParser {
@@ -167,10 +167,10 @@ package class OfficeXMLReader: PackageSAXParser {
     }
 
     /// Prepares to read `data`, the part at `file` in the package, as a
-    /// document of `format`, one of the formats textutil read once, whose
+    /// document of `format`, one of the document readers' formats, whose
     /// sentence for a document that cannot be read names that format.
-    package init(data: Data, file: String, format: TextutilInputFormat, usualPrefixes: [String: String]) {
-        let unreadable = TextutilConverter.Failure.unreadable(format)
+    package init(data: Data, file: String, format: ReaderDocumentFormat, usualPrefixes: [String: String]) {
+        let unreadable = DocumentReadFailure.unreadable(format)
         self.unreadable = unreadable
         names = OfficeNameScope(usualPrefixes: usualPrefixes)
         super.init(data: data, file: file) { _, _ in unreadable }
@@ -204,7 +204,7 @@ package class OfficeXMLReader: PackageSAXParser {
     }
 
     /// Ends the read with `ImportCancelled` if the import running on this
-    /// thread was cancelled, as a conversion by textutil is stopped. A read
+    /// thread was cancelled. A read
     /// outside an import is never stopped. This is the one place the reader
     /// asks.
     private func stopIfCancelled() {

@@ -20,8 +20,8 @@ package enum BookFormat: String, Codable, CaseIterable {
     case webarchive
     case ssml
     case docx
-    // The next five are read through Apple's textutil in a child process
-    // (FMT13). Their raw values are written into the library index, so they
+    // The next five are read by TextMouth's own document readers
+    // (`OwnDocumentReaders`, FMT13). Their raw values are written into the library index, so they
     // are never changed.
     case rtf
     case rtfd
@@ -429,8 +429,8 @@ package enum BookFormat: String, Codable, CaseIterable {
     /// Whether the reader of this format checks for an import's Cancel as it
     /// reads the book's text, so Cancel stops the book at once and it is not
     /// imported (`ImportCancellation.throwIfCancelled()`): the readers that
-    /// run a conversion or walk a package part by part, which are textutil's
-    /// and TextMouth's own Rich Text and Word readers, Word, braille (whose
+    /// run a conversion or walk a package part by part, which are the
+    /// Rich Text, OpenDocument, Word 97-2003, and Word XML readers, Word, braille (whose
     /// translation helper Cancel stops), DAISY, slides, spreadsheets and
     /// delimited text (a row at a time, `SheetBookWriter`), iWork documents,
     /// Kindle books, FictionBooks, TTML (an element at a time), and pictures

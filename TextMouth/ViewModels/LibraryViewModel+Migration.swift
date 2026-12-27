@@ -1641,8 +1641,8 @@ extension LibraryViewModel {
     ///   compared (`stale`): it is read again as any stale cache is. Nor is
     ///   a content.md changed since then, unless it is the text with pages:
     ///   the check for an edit saved while TextMouth was closed decides.
-    /// - When the read with pages could not read them (textutil's run for
-    ///   them failed), it is never taken to match: a content.md changed
+    /// - When the read with pages could not read them (a page keeps its
+    ///   earlier text), it is never taken to match: a content.md changed
     ///   since its record is looked at again at the next launch
     ///   (`tryAgainNextLaunch`), and any other is `changed`.
     ///

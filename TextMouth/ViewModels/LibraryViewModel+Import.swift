@@ -80,7 +80,7 @@ final class SerialImportQueue: @unchecked Sendable {
         let boundary = self.boundary
         // The cancellation this import shares with those enqueued since the
         // last cancel. Bound around the import, it lets the Cancel button
-        // stop a conversion the import is waiting on (a textutil child),
+        // stop a conversion the import is waiting on (a helper program),
         // which the import's own checks between steps could not.
         let cancellation = currentCancellation
         queue.async { [weak self] in

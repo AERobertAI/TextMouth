@@ -2,20 +2,20 @@ import Foundation
 
 // MARK: - A Count of Characters by Size and Weight
 
-/// How many characters of a stretch of text are at each font size, and how
-/// many of those are bold. Shared by the Word (half-points), rich text
-/// (half-points), and textutil HTML (half-pixels) heading guessers.
-package struct SizeCensus<Size: Hashable & Comparable> {
+/// How many characters of a stretch of text are at each font size, in
+/// half-points, and how many of those are bold. Shared by the heading guesses
+/// of Word documents and of rich text.
+package struct SizeCensus {
     /// The characters other than white space, by size.
-    package private(set) var charactersBySize: [Size: Int] = [:]
+    package private(set) var charactersBySize: [Int: Int] = [:]
     /// The bold characters other than white space, by size.
-    package private(set) var boldBySize: [Size: Int] = [:]
+    package private(set) var boldBySize: [Int: Int] = [:]
 
     /// Whether no character was counted.
     package var isEmpty: Bool { charactersBySize.isEmpty }
 
     /// Counts `count` non-whitespace characters at `size` (ignoring non-positive counts).
-    package mutating func add(size: Size, count: Int = 1, isBold: Bool) {
+    package mutating func add(size: Int, count: Int = 1, isBold: Bool) {
         guard count > 0 else { return }
         charactersBySize[size, default: 0] += count
         if isBold { boldBySize[size, default: 0] += count }
@@ -28,10 +28,10 @@ package struct SizeCensus<Size: Hashable & Comparable> {
     }
 
     /// The sizes present.
-    package var sizes: Set<Size> { Set(charactersBySize.keys) }
+    package var sizes: Set<Int> { Set(charactersBySize.keys) }
 
     /// The size holding the most characters; a tie goes to the smaller.
-    package var bodySize: Size? {
+    package var bodySize: Int? {
         charactersBySize.max {
             $0.value != $1.value ? $0.value < $1.value : $0.key > $1.key
         }?.key
@@ -54,10 +54,9 @@ package struct SizeCensus<Size: Hashable & Comparable> {
 
 /// Guesses the headings of a document that names none: the paragraphs set
 /// in a larger size than the body, ranked by size, and then the paragraphs
-/// set wholly in bold at the body size. This is the guess textutil's readers
-/// get from `TextutilHTMLStructure` for every document, since textutil loses
-/// the styles; a Word document with real heading styles or outline levels
-/// does not need it, and the writer uses it only for one that has none.
+/// set wholly in bold at the body size. A Word document with real heading
+/// styles or outline levels does not need it, and the writer uses it only for
+/// one that has none.
 package enum WordHeadingGuess {
 
     /// The deepest heading level; smaller sizes share it.
@@ -69,14 +68,11 @@ package enum WordHeadingGuess {
     ///   - candidates: the census of each paragraph that is short enough to be
     ///     a heading and not in a table.
     ///   - document: the census of the whole document.
-    package static func levels<Size: Hashable & Comparable>(
-        of candidates: [SizeCensus<Size>],
-        in document: SizeCensus<Size>
-    ) -> [Int?] {
+    package static func levels(of candidates: [SizeCensus], in document: SizeCensus) -> [Int?] {
         guard let bodySize = document.bodySize else { return candidates.map { _ in nil } }
         let boldAllowed = !document.isMostlyBold
         // A paragraph set in a larger size than the body is a heading by size.
-        let larger = candidates.map { census -> Size? in
+        let larger = candidates.map { census -> Int? in
             guard let size = census.bodySize, size > bodySize else { return nil }
             return size
         }

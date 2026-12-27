@@ -258,7 +258,7 @@ final class ODTExportWriterTests: XCTestCase {
 
     /// The Markdown TextMouth's own reader makes of the file written of `document`.
     private func readBack(from document: ExportDocument) throws -> String {
-        try Support.withFile(of: document, by: writer) { try TextutilDocumentReader.extract(from: $0, bookFormat: .odt).markdown }
+        try Support.withFile(of: document, by: writer) { try DocumentHTMLReader.extract(from: $0, bookFormat: .odt).markdown }
     }
 
     /// What a listener gets of the file written of `document`.
