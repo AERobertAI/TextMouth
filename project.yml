@@ -1913,6 +1913,7 @@ targets:
       - TextMouthProductionTests/RTFExportWriterTests.swift
       - TextMouthModuleTests/RTFMarginTests.swift
       - TextMouthProductionTests/ReadOnlyFileTests.swift
+      - TextMouthModuleTests/RichDocumentMarkupTests.swift
       - TextMouthProductionTests/ReadingListImportRuleTests.swift
       - TextMouthProductionTests/ReadingStatsDayAttributionTests.swift
       - TextMouthProductionTests/ReadingTextCacheTests.swift

@@ -79,7 +79,7 @@ Every difference is named in a table in the test, with the reason a listener wou
   - textutil runs a shape's property names into the first word of each text box, and
   - textutil refuses three files the own reader reads.
 
-  No list's number is in the reading text, so the table names no difference in one (the number of a list item in a table cell is in the Markdown).
+  No list's number is in the reading text, so the table names no difference in one.
 - `WordDocumentComparisonTests` reads every sample of the `doc` and `dot` folders.
   One test requires that the samples the reader leaves to textutil (it answers nil) are exactly `leftToTextutil`, the Word 95 files `libreoffice-tdf150197_anlv2ListFormat.doc` and `poi-Bug51944.doc` (an identifier of 0xA699 and a version of 0x68, a layout of Word 95 or older).
   The test reads with `readsOldLayout: false`, so these two stay with textutil here, and `WordDocumentLegacyComparisonTests` (see [Word 6 and Word 95 tests](#word-6-and-word-95-tests)) reads them with the old layout.
@@ -187,7 +187,7 @@ Run it with `python3 Scripts/test/run-area.py speech-export`.
 ## Rich text follow-up tests
 <!-- id: rich-text-follow-up-tests; keys: tracked changes, cancel import, list number, undo plain; src: TextMouthProductionTests/RTFTrackedChangesTests.swift, TextMouthProductionTests/RTFNotesTests.swift, TextMouthProductionTests/RTFTableListTests.swift, TextMouthProductionTests/OwnReaderCancellationTests.swift, TextMouth/Services/ArchiveExtraction.swift -->
 
-`RTFTrackedChangesTests`, `RTFNotesTests`, and `RTFTableListTests` pin the rich text follow-ups (a deletion left out and `\plain` undoing it, notes after the body and only those whose reference is read, a list item's number in a table cell).
+`RTFTrackedChangesTests`, `RTFNotesTests`, and `RTFTableListTests` pin the rich text follow-ups (a deletion left out and `\plain` undoing it, notes after the body and only those whose reference is read, the words of a list item in a table cell).
 `OwnReaderCancellationTests` pins the shared cancellation check, `ImportCancellation.throwIfCancelled()`, in the rich text, DOCX, OpenDocument, Word 2003 XML, and MOBI readers: it ends a read when an import is cancelled and does nothing outside an import.
 
 ## OpenDocument and Word 2003 XML readers

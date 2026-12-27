@@ -48,17 +48,7 @@ package struct WordListLevel {
     /// The name of the format as the DOCX numbering part names it
     /// (`w:numFmt`), which is how the shared counters and
     /// `DOCXPageNumberFormat` know it.
-    package var formatName: String {
-        switch numberFormat {
-        case 1: return "upperRoman"
-        case 2: return "lowerRoman"
-        case 3: return "upperLetter"
-        case 4: return "lowerLetter"
-        case 0x17: return "bullet"
-        case 0xFF: return "none"
-        default: return "decimal"
-        }
-    }
+    package var formatName: String { ListLevelFormat.name(ofCode: numberFormat) }
 
     /// The level as the shared counters (`DOCXListCounter`) take it.
     package var counterFormat: ListLevelFormat {

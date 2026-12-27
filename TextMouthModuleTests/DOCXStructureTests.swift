@@ -413,7 +413,8 @@ final class DOCXStructureTests: XCTestCase {
 
     /// A list instance with a start override (how Word stores "Set
     /// Numbering Value") numbers its first item from the override, though
-    /// another instance of the same definition has counted before it.
+    /// another instance of the same definition has counted before it. In
+    /// Markdown it is a list of its own, which would count on from 2 otherwise.
     func testStartOverrideNumbersItsInstanceFromTheOverride() throws {
         let reading = try read(body: [
             Self.listItem("Strip the old finish", numId: "1", level: 0),
@@ -430,8 +431,9 @@ final class DOCXStructureTests: XCTestCase {
         XCTAssertEqual(reading.markdown, """
         1. Strip the old finish
         2. Sand the surface
-        5. Wipe away the dust
-        6. Apply the first coat
+
+        5) Wipe away the dust
+        6) Apply the first coat
         """)
     }
 
@@ -459,9 +461,10 @@ final class DOCXStructureTests: XCTestCase {
         1. Thread the needle
         2. Knot the end
         3. Pierce the fold
-        8. Pass through the kettle stitch
-        9. Tie off the thread
-        10. Trim the tail
+
+        8) Pass through the kettle stitch
+        9) Tie off the thread
+        10) Trim the tail
         """)
     }
 
@@ -567,10 +570,10 @@ final class DOCXStructureTests: XCTestCase {
         """)
     }
 
-    /// TextMouth's tested policy for a list interrupted by other text holds
-    /// (DOCXEdgeCaseTests pins it at 1): the list starts again afterwards,
-    /// now from its level's start value. Word would continue it at 6.
-    func testListInterruptedByAParagraphStartsAgainFromItsStart() throws {
+    /// A list goes on with its count after a paragraph between two of its
+    /// items, as Word shows it (B345). In the text of before pages it starts
+    /// again (DOCXEdgeCaseTests pins that).
+    func testListInterruptedByAParagraphGoesOn() throws {
         let reading = try read(body: [
             Self.listItem("Soak the reed", numId: "1", level: 0),
             Self.listItem("Shape the tip", numId: "1", level: 0),
@@ -587,9 +590,70 @@ final class DOCXStructureTests: XCTestCase {
 
         Let it rest for an hour\\.
 
-        4. Test the tone
+        6. Test the tone
         """)
         XCTAssertEqual(reading.spoken, "Soak the reed\n\nShape the tip\n\nLet it rest for an hour.\n\nTest the tone")
+    }
+
+    /// Word counts every numbered paragraph where it stands, also one without
+    /// words, one in a table, and a heading, by the list it names or its
+    /// style's; not one that nobody sees, nor a heading that says it has no
+    /// number. Only an instance with a start of its own begins again (B345).
+    func testWordCountsEveryNumberedParagraph() throws {
+        let lists = """
+        <w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"/></w:abstractNum>
+        <w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"/><w:lvl w:ilvl="1"/></w:abstractNum>
+        <w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>
+        <w:num w:numId="2"><w:abstractNumId w:val="0"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/></w:lvlOverride></w:num>
+        <w:num w:numId="3"><w:abstractNumId w:val="1"/></w:num>
+        """
+        let item = { (text: String) in Self.listItem(text, numId: "1", level: 0) }
+        let hidden = item("Hidden").replacingOccurrences(of: "<w:r>", with: "<w:r><w:rPr><w:vanish/></w:rPr>")
+        for (between, number) in [
+            (Self.paragraph("Rest"), 2), (hidden + Self.paragraph("Rest"), 2), (item(""), 3), (Self.table(Self.row(Self.cell(item("Rest"), item("Rest")))), 4),
+        ] {
+            let read = try read(body: [item("Soak"), between, item("Shape"), Self.listItem("Begin", numId: "2", level: 0)], numbering: lists).markdown
+            XCTAssertTrue(read.contains("\(number). Shape") || read.contains("\(number)) Shape"), read)
+            XCTAssertTrue(read.hasSuffix("1. Begin") || read.hasSuffix("1) Begin"), read)
+        }
+
+        let styles = """
+        <w:style w:type="paragraph" w:styleId="Numbered"><w:pPr><w:numPr><w:numId w:val="3"/></w:numPr></w:pPr></w:style>
+        <w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Numbered"/></w:style>
+        """
+        let below = { (text: String) in Self.listItem(text, numId: "3", level: 1) }
+        let aside = "<w:p><w:pPr><w:pStyle w:val=\"Heading1\"/><w:numPr><w:numId w:val=\"0\"/></w:numPr></w:pPr><w:r><w:t>Aside</w:t></w:r></w:p>"
+        let read = try read(body: [
+            Self.paragraph("One", style: "Heading1"), below("a"), below("b"), Self.paragraph("Two", style: "Heading1"), below("c"), aside, below("d"),
+        ], styles: styles, numbering: lists).markdown
+        XCTAssertEqual(read.split(separator: "\n"), ["# One", "1. a", "2. b", "# Two", "1. c", "# Aside", "2. d"])
+    }
+
+    /// The cells after one that is several columns wide stand under their own
+    /// headings, as do those of a row that begins some columns in (B345). A
+    /// table whose rows have their borders at different places gets no column
+    /// that no row needs. The text of before pages stays as it was.
+    func testTheCellsAfterAWideCellStandUnderTheirHeadings() throws {
+        /// A cell reading `text` that is `columns` wide.
+        func wide(_ text: String, _ columns: String) -> String {
+            Self.cell("<w:tcPr><w:gridSpan w:val=\"\(columns)\"/></w:tcPr>", Self.paragraph(text))
+        }
+        let head = Self.row(Self.textCell("Day"), Self.textCell("From"), Self.textCell("To"))
+        let late = Self.row("<w:trPr><w:gridBefore w:val=\"1\"/></w:trPr>", Self.textCell("8"), Self.textCell("5"))
+        let line = "\n| --- | --- | --- |\n"
+        for (rows, markdown) in [
+            ([head, Self.row(wide("Closed", "2"), Self.textCell("5"))], "| Day | From | To |\(line)| Closed |  | 5 |"),
+            ([Self.row(wide("Hours", "2"), Self.textCell("To")), head], "| Hours |  | To |\(line)| Day | From | To |"),
+            ([head, late], "| Day | From | To |\(line)|  | 8 | 5 |"),
+            ([head, Self.row(Self.textCell("Closed"), wide("5", "2"))], "| Day | From | To |\(line)| Closed | 5 |  |"),
+            ([Self.row(wide("a", "2"), Self.textCell("b")), Self.row(Self.textCell("c"), wide("d", "2"))], "| a | b |\n| --- | --- |\n| c | d |"),
+            ([head, Self.row(wide("Closed", "99999999999"), wide("5", "-3"))], "| Day | From | To |\(line)| Closed |  | 5 |"),
+        ] {
+            XCTAssertEqual(try read(body: [Self.table(rows.joined())]).markdown, markdown)
+        }
+        let table = Self.table(head, Self.row(wide("Closed", "2"), Self.textCell("5")))
+        XCTAssertEqual(try read(body: [table]).spoken, "Day From To\n\nClosed 5")
+        XCTAssertTrue(try docxMarkdown(body: table).contains("| Closed | 5 |  |"))
     }
 
     /// Under an item whose number is three digits wide, a nested item is
@@ -628,7 +692,7 @@ final class DOCXStructureTests: XCTestCase {
         <w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>
         """)
 
-        XCTAssertEqual(reading.markdown, "999999998. Penultimate\n999999999. Last\n999999999. Beyond")
+        XCTAssertEqual(reading.markdown, "999999998. Penultimate\n999999999. Last\n\n999999999) Beyond")
         XCTAssertEqual(reading.spoken, "Penultimate\n\nLast\n\nBeyond")
     }
 
@@ -1036,6 +1100,16 @@ final class DOCXStructureTests: XCTestCase {
         """)
     }
 
+    /// One very wide row cannot multiply the size of many short ones, which a
+    /// Markdown table pads to its width: such a table is read by its rows.
+    func testOneWideRowCannotMultiplyAllTheOtherRows() throws {
+        let wide = Self.row(Self.textCell("Wide"), String(repeating: Self.textCell(""), count: 100))
+        let short = String(repeating: Self.row(Self.textCell("Short")), count: 100)
+        let reading = try read(body: [Self.table(wide, short)])
+        XCTAssertFalse(reading.markdown.contains("|"), String(reading.markdown.prefix(150)))
+        XCTAssertEqual(reading.spoken, "Wide" + String(repeating: "\n\nShort", count: 100))
+    }
+
     /// A document cut off inside a nested table keeps everything read before
     /// the cut: the nested table, its row, and the table holding it close
     /// as their end tags would have closed them, and the damage is reported
@@ -1165,7 +1239,7 @@ final class DOCXStructureTests: XCTestCase {
             "<w:p><w:r><w:t>Formula:</w:t><w:br/><w:br/><w:t xml:space=\"preserve\">    f(x) = x * 2</w:t></w:r></w:p>"
         ])
 
-        XCTAssertEqual(reading.markdown, "Formula\\:\n\nf\\(x\\) \\= x \\* 2")
+        XCTAssertEqual(reading.markdown, "Formula\\:  \n\nf\\(x\\) \\= x \\* 2")
         XCTAssertEqual(reading.spoken, "Formula:\n\nf(x) = x * 2")
     }
 
@@ -1330,7 +1404,7 @@ final class DOCXStructureTests: XCTestCase {
         let docx = try makeTemporaryZip(prefix: "TextMouthDOCXStructure", entries: parts.mapValues { Data($0.utf8) })
         addTeardownBlock { try? FileManager.default.removeItem(at: docx) }
 
-        let markdown = try DOCXParser.extractMarkdown(from: docx, includesPages: false) { damage in
+        let markdown = try DOCXParser.extractMarkdown(from: docx, includesPages: false, keepsLineBreaks: true) { damage in
             XCTFail("Unexpected damage report: \(damage)", file: file, line: line)
         }
         let chapter = try MarkdownDocParser.parse(markdown: markdown).chapters[0]

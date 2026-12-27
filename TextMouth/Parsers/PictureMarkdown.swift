@@ -284,7 +284,7 @@ package enum PictureMarkdown {
             copiedUpTo = picture.range.upperBound
         }
         label += bytes[copiedUpTo...]
-        return (String(decoding: label, as: UTF8.self).trimmingCharacters(in: .whitespaces), pictures.map(\.markdown))
+        return (String(decoding: label, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines), pictures.map(\.markdown))
     }
 
     // MARK: Word and Rich Text Pictures

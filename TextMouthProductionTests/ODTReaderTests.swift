@@ -440,7 +440,7 @@ final class ODTReaderTests: XCTestCase {
         XCTAssertEqual(lines, [
             "<ol>", "<li>one<ul>", "<li>sub</li>", "</ul>", "</li>", "</ol>",
             "<h3>numbered heading</h3>",
-            "<ol>", "<li>two</li>", "</ol>",
+            "<ol start=\"3\">", "<li>two</li>", "</ol>",
             "<p>Between</p>",
             "<ol>", "<li>old ordered</li>", "</ol>",
             "<p>Between</p>",
@@ -469,10 +469,10 @@ final class ODTReaderTests: XCTestCase {
 
     // MARK: - Tables
 
-    /// Tables keep their rows and cells; a table in a cell is read into the
-    /// cell; a covered cell leaves no cell; a cell repeated a million times
-    /// is one cell; two tables apart are two tables; a table that is not
-    /// displayed is not read.
+    /// Tables keep their rows and cells, and a table in a cell its own; a
+    /// covered cell is an empty one, its words unread; a cell repeated a
+    /// million times is sixteen; two tables apart are two tables; a table
+    /// that is not displayed is not read.
     func testTables() throws {
         let lines = try odfLines(
             """
@@ -489,7 +489,8 @@ final class ODTReaderTests: XCTestCase {
         // The cell repeated a million times is read 16 times, the most a cell is repeated.
         XCTAssertEqual(lines, [
             "<table>", "<tr><td><p>Head</p></td></tr>",
-            "<tr><td><p>A1</p><p>nested</p></td>" + String(repeating: "<td></td>", count: 16) + "</tr>", "</table>",
+            "<tr><td><p>A1</p><table>", "<tr><td><p>nested</p></td></tr>", "</table>",
+            "</td>" + String(repeating: "<td></td>", count: 1 + 16) + "</tr>", "</table>",
             "<table>", "<tr><td><p>second</p></td></tr>", "</table>",
         ])
     }
