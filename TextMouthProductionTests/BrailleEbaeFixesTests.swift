@@ -458,6 +458,8 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
             ("HA';AF--B N", "ha'af -- but not"), (",8;,AL0'--T IS", "'Al' -- that is"), ("8;,AL10--B M", "\"Al,\" -- but more"),
             (",,*APT] ;,V--,,:", "CHAPTER V -- WHICH"), (";,N--N S", "N -- not so"), ("'N--;N--N A", "'n -- n -- not a"),
             (";,W--,W Y", "W -- Will you"), (",MR4 ;,C--,T M", "Mr. C -- That more"),
+            // An apostrophe among the letters parts them from no dash (B334).
+            (";Y'LL--B N", "y'll -- but not"), (";,,Y'LL--,,B ,,N", "Y'LL -- BUT NOT"), (",,HA';AF--,,B", "HA'AF -- BUT"), ("! ;P'S--T", "the p's -- that"),
         ])
         // Letters drawn out have no sign of their own (Rule II.13.b), and TextMouth signs capitals after a hyphen. ⠰ begins "-tion" too.
         try assertUnchanged([

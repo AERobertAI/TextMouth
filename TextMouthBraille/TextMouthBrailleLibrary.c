@@ -3617,8 +3617,8 @@ last_letter(widechar cell) {
 
 /*
  * Writes the letters of `part` up to `cells[stop]` as cells of TextMouth's own, which are letters wherever they stand, in place of
- * its signs: a capital after one capital sign, and all capitals after two. A single quotation mark before them, and before a sign
- * for italics, becomes such a cell too, for liblouis reads its ⠦ and a letter of this kind as "his".
+ * its signs: a capital after one capital sign, and all capitals after two. An apostrophe among them stays. A single quotation mark
+ * before them, and before a sign for italics, becomes such a cell too, for liblouis reads its ⠦ and a letter of this kind as "his".
  */
 static void
 put_own_letters(const widechar *cells, spoken_part part, int stop, cell_list *out) {
@@ -3633,7 +3633,7 @@ put_own_letters(const widechar *cells, spoken_part part, int stop, cell_list *ou
 		out->count--;
 	}
 	for (int k = part.at; k < part.first; k++) capitals += cells[k] == CELL_6;
-	for (int k = part.first; k < stop; k++) put_cell(out, cells[k] | (capitals > (k > part.first) ? D7 : D8));
+	for (int k = part.first; k < stop; k++) put_cell(out, cells[k] == CELL_3 ? CELL_3 : cells[k] | (capitals > (k > part.first) ? D7 : D8));
 }
 
 /*
@@ -4037,9 +4037,9 @@ ends_letter_sign(const widechar *cells, int at, int end) {
 }
 
 /*
- * Where the letters end that have a letter sign among their signs at `cells[at]`, in the word that begins at `cells[start]`, when
- * only marks part them from a hyphen or a dash that ends its reach (`ends_letter_sign`); `at` for all else, and for a letter that
- * is the last one before its hyphen again, "su-u-ch" ⠎⠥⠤⠰⠥⠤⠡.
+ * Where the letters end that have a letter sign among their signs at `cells[at]`, apostrophes among them, "y'll", in the word that
+ * begins at `cells[start]`, when only marks part them from a hyphen or a dash that ends its reach (`ends_letter_sign`); `at` for all
+ * else, and for a letter that is the last one before its hyphen again, "su-u-ch" ⠎⠥⠤⠰⠥⠤⠡.
  */
 static int
 signed_letters_end(const widechar *cells, int start, int at, int end) {
@@ -4048,7 +4048,7 @@ signed_letters_end(const widechar *cells, int start, int at, int end) {
 	int next = part.end;
 	int is_signed = 0;
 	for (int k = at; k < part.first; k++) is_signed = is_signed || cells[k] == CELL_56;
-	while (stop < part.end && is_letter_cell(cells[stop])) stop++;
+	while (stop < part.end && (is_letter_cell(cells[stop]) || cells[stop] == CELL_3)) stop++;
 	while (next < end && cells[next] == CELL_36) next++;
 	if (!is_signed || stop == part.first || next == part.end || !only_trailing_marks(cells, stop, part.end)) return at;
 	if (at > start + 1 && cells[at - 1] == CELL_36 && last_letter(cells[at - 2]) == cells[part.first]) return at;
@@ -4072,9 +4072,10 @@ static void
 end_letter_signs(const widechar *cells, int start, int end, int n, int has_letter_sign, cell_list *out) {
 	(void)n;
 	for (int i = start; i < end; i++) {
-		/* After an apostrophe ⠰ alone, "'n--n--not": before a capital of TextMouth's own, "s'I", liblouis would read "so'I". */
+		/* After an apostrophe ⠰ alone, "'n--n--not", or after ⠠⠠, "HA'AF--BUT": before one capital of TextMouth's own, "s'I", liblouis
+		   would read "so'I". */
 		int may_begin = has_letter_sign && (i == start || (is_leading_mark(cells[i - 1]) && !is_com(cells, start, i - 1)) ||
-				(cells[i - 1] == CELL_3 && cells[i] == CELL_56));
+				(cells[i - 1] == CELL_3 && (cells[i] == CELL_56 || is_in_capitals(cells, i, end))));
 		int stop = may_begin ? signed_letters_end(cells, start, i, end) : i;
 		if (stop > i) {
 			put_own_letters(cells, part_at(cells, i, end), stop, out);
