@@ -354,7 +354,15 @@ final class ODTReaderTests: XCTestCase {
     /// commas or as the books from before them. So no place moves as a book is
     /// read again, or between a device that has read it again and one that hasn't.
     func testAMarkedPictureLeavesEveryWordWhereItWas() throws {
-        func picture(_ words: String) -> String { "<draw:frame><draw:image/><svg:desc>\(words)</svg:desc></draw:frame>" }
+        for anchor in ["paragraph", "as-char"] { try assertMarkedPicturesLeaveWords(anchor: anchor) }
+    }
+
+    /// The check of `testAMarkedPictureLeavesEveryWordWhereItWas()` with every
+    /// picture anchored as `anchor` says.
+    private func assertMarkedPicturesLeaveWords(anchor: String) throws {
+        func picture(_ words: String) -> String {
+            "<draw:frame text:anchor-type=\"\(anchor)\"><draw:image/><svg:desc>\(words)</svg:desc></draw:frame>"
+        }
         func cell(_ content: String) -> String { "<table:table-cell><text:p>\(content)</text:p></table:table-cell>" }
         let body = "<text:p>Low water.\(picture("A crane"))</text:p>"
             + "<text:list><text:list-item><text:p>Steps\(picture("A ladder"))</text:p></text:list-item></text:list>"
@@ -372,8 +380,8 @@ final class ODTReaderTests: XCTestCase {
                     )
                 }
             }
-            XCTAssertEqual(texts.map(\.pictures.count), [5, 0])
-            XCTAssertEqual(texts[0].text, texts[1].text, extraction == nil ? "cells on their own lines" : "commas")
+            XCTAssertEqual(texts.map(\.pictures.count), [5, 0], anchor)
+            XCTAssertEqual(texts[0].text, texts[1].text, anchor + (extraction == nil ? ", cells on their own lines" : ", commas"))
         }
     }
 

@@ -27,7 +27,8 @@ import Foundation
 /// - text boxes and shapes are read right after the paragraph that holds
 ///   their anchor, and a picture, formula, or chart is read as its
 ///   description (`svg:desc`, or else `svg:title`), the only way into it for
-///   a listener who cannot see it;
+///   a listener who cannot see it: where it stands, if it stands in the line
+///   as a letter does, or else after that paragraph too;
 /// - a field is read for its result;
 /// - the phonetic guide above a word (`text:ruby-text`) is not read, only
 ///   the word it guides.
@@ -198,14 +199,18 @@ package final class ODTContentReader: ODTXMLReader {
             describing = current
             return
         }
-        if let around = anchored.last, around.flow === writer.flow, around.paragraphCount == writer.flow.paragraphs.count {
-            return
-        }
+        if let around = anchored.last, isDirectlyInside(around) { return }
         do {
             try writer.addMarkupCharacters(text)
         } catch {
             fail(error)
         }
+    }
+
+    /// Whether what is being read lies between the tags of `around`, and not
+    /// in a paragraph that began inside it.
+    private func isDirectlyInside(_ around: Anchored) -> Bool {
+        around.flow === writer.flow && around.paragraphCount == writer.flow.paragraphs.count
     }
 
     /// What starting the element `name` does.
@@ -233,10 +238,12 @@ package final class ODTContentReader: ODTXMLReader {
                 writer.markHiddenText()
                 return skipSubtree()
             }
+            // The parts of a group stand where the group does.
+            let isInGroupInLine = anchored.last.map { $0.standsInLine && isDirectlyInside($0) } ?? false
             anchored.append(Anchored(
                 flow: writer.flow, paragraphCount: writer.flow.paragraphs.count,
                 isDecoration: attributes["draw:decorative"] == "true" || attributes["loext:decorative"] == "true",
-                standsInLine: attributes["text:anchor-type"] == "as-char"
+                standsInLine: isInGroupInLine || attributes["text:anchor-type"] == "as-char"
             ))
             // A text box belongs to the frame that holds it.
             if name == "draw:text-box", anchored.count >= 2 { anchored[anchored.count - 2].holdsWords = true }
@@ -323,17 +330,19 @@ package final class ODTContentReader: ODTXMLReader {
     }
 
     /// A picture, formula, chart, or shape is read as its description
-    /// (`svg:desc`, or else `svg:title`): a paragraph after the one holding
-    /// its anchor, marked as a picture, so that the Pictures setting applies
-    /// (B257) and it never makes a heading. A picture or an object with
-    /// neither says so (FR62), unless the author calls it decoration; any other
-    /// shape with neither is silent, and so is one that holds words of its own
-    /// (a text box).
+    /// (`svg:desc`, or else `svg:title`), marked as a picture, so that the
+    /// Pictures setting applies (B257). One that stands in the line is read
+    /// there, as in a Word document (B345). Any other is a paragraph after the
+    /// one holding its anchor, and never makes a heading. A picture or an
+    /// object with neither says so (FR62), unless the author calls it
+    /// decoration; any other shape with neither is silent, and so is one that
+    /// holds words of its own (a text box).
     private func readDescription(_ shape: Anchored) throws {
         let words = PictureMarkdown.words(
             description: shape.description, title: shape.title, picture: shape.isDecoration ? nil : shape.picture
         )
         guard !words.isEmpty, !shape.holdsWords else { return }
+        if shape.standsInLine, writer.currentRun != nil { return try writer.addPicture(words) }
         // It stays part of the link around its anchor.
         var run = OfficeRun()
         run.link = writer.currentRun?.link
