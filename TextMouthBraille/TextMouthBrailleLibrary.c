@@ -5095,6 +5095,8 @@ ueb_terminator_at(const table_emphasis *emphasis, const widechar *cells, int i, 
 #define PRINT_LOWERED 8  /* a digit or a sign of a subscript */
 #define PRINT_JOINED 16  /* a letter joined to the one before it */
 #define PRINT_CAPITAL 32 /* a letter of a passage in capitals */
+#define PRINT_MARK 64    /* a combining mark on the preceding letter */
+#define PRINT_PAIR 128   /* the mark spans this letter and the next */
 
 /* What holds at a cell of UEB until a sign, a space, or a hyphen ends it. */
 typedef struct {
@@ -5108,10 +5110,73 @@ typedef struct {
 	int numbers;
 } ueb_modes;
 
-/* Whether the sign that joins two letters, ⠘⠖ (4.3), is at `cells[i]`, between two signs. */
+/* The length of the join ⠘⠖ between letters, including the second letter's
+   capital sign if present (§4.3.3, Æ is ⠠⠁⠠⠘⠖⠑). Zero for no join. */
 static int
-is_ueb_ligature(const widechar *cells, int i, int n) {
-	return i > 0 && i + 2 < n && cells[i] == CELL_45 && cells[i + 1] == CELL_235 && is_upper_sign(cells[i - 1]) && cells[i + 2] != CELL_BLANK;
+ueb_ligature_length(const widechar *cells, int i, int n) {
+	int sign = i + (cells[i] == CELL_6);
+	return i > 0 && sign + 2 < n && cells[sign] == CELL_45 && cells[sign + 1] == CELL_235 &&
+			is_upper_sign(cells[i - 1]) && cells[sign + 2] != CELL_BLANK ? sign + 2 - i : 0;
+}
+
+static widechar joined_letter(widechar first, widechar second);
+
+/* The standard modifiers in Rules of UEB (2024), §4.2, as Unicode combining
+   marks. Only four have a form that spans a pair of letters. */
+static widechar
+ueb_modifier(const widechar *cells, int i, int pair) {
+	static const struct {
+		char sign[3];
+		widechar single, double_mark;
+	} marks[] = {
+			{"@*", 0x338, 0}, {"@3", 0x336, 0}, {"@+", 0x306, 0x35D}, {"@-", 0x304, 0x35E},
+			{"^&", 0x327, 0}, {"^*", 0x300, 0}, {"^%", 0x302, 0x1DCD}, {"^$", 0x30A, 0},
+			{"^]", 0x303, 0x360}, {"^3", 0x308, 0}, {"^/", 0x301, 0}, {"^+", 0x30C, 0},
+	};
+	for (size_t k = 0; k < sizeof marks / sizeof marks[0]; k++)
+		if (spells(cells, i, i + 2, marks[k].sign)) return pair ? marks[k].double_mark : marks[k].single;
+	return 0;
+}
+
+/*
+ * A modifier followed by ⠣ letters ⠜ applies to them all (4.2.5), or to
+ * the one letter a ligature makes of them (4.3.4). These letters cannot
+ * be contracted (4.2.4). Give the mark one place in the reading, just
+ * after the first letter or the ligature. A letter holds that place so
+ * capitals continue across it (4.2.3). The grouping signs themselves
+ * would read as "gh" and "ar" and end capitals in grade 1.
+ */
+static int
+put_ueb_modified_group(const widechar *cells, int i, int n, int number, unsigned char *prints, cell_list *bare) {
+	int first = i + 3;
+	if (i + 5 >= n || !is_letter_cell(cells[first]) || !ueb_modifier(cells, i, 0)) return 0;
+	int join = ueb_ligature_length(cells, first + 1, n);
+	int second = first + 1 + join;
+	int end = second;
+	while (end < n && is_letter_cell(cells[end])) end++;
+	if (end == second || end >= n || cells[end] != CELL_345 || (join && end != second + 1)) return 0;
+	int single = join && joined_letter((widechar)CELL_SIGNS[cells[first] - CELL_BLANK],
+			(widechar)CELL_SIGNS[cells[second] - CELL_BLANK]);
+	int pair = !single && end == second + 1 && ueb_modifier(cells, i, 1);
+	if (single) prints[second] |= PRINT_JOINED;
+	prints[i] |= PRINT_MARK | (pair ? PRINT_PAIR : 0);
+	for (int k = first; k < end; k++) {
+		if (k > first && k < second) continue;
+		bare->at = k;
+		/* Removing the modifier may put a–j beside a number (§§6.3.1, 6.5.2). */
+		if (k == first && number && is_digit_cell(cells[k]) && i > 0 &&
+				(is_digit_cell(cells[i - 1]) || cells[i - 1] == CELL_256 || cells[i - 1] == CELL_2))
+			put_cell(bare, CELL_56);
+		if (k == second && join == 3 && !single) put_cell(bare, CELL_6);
+		put_cell(bare, cells[k]);
+		/* Where Unicode has no shared mark, give each letter its own. */
+		if ((single && k == first) || (pair && k != first)) continue;
+		bare->at = i;
+		/* Dot 7 keeps liblouis from swallowing the place in a
+		   six-dot contraction with neighbouring letters. */
+		put_cell(bare, CELL_A | D7);
+	}
+	return end + 1 - i;
 }
 
 /* Whether print has a superscript (`is_raised`) or a subscript of all that `cells[i..end)` are: numbers, the signs of arithmetic and
@@ -5166,6 +5231,18 @@ take_ueb_sign(const widechar *cells, int i, int n, ueb_modes *modes, unsigned ch
 	int is_tripled = next == cells[i] && third == cells[i] && i + 3 < n && cells[i + 3] != CELL_BLANK;
 	int stop, is_sign;
 	bare->at = i;
+	if (third == CELL_126 && (cells[i] == CELL_4 || cells[i] == CELL_45)) {
+		int length = put_ueb_modified_group(cells, i, n, modes->number, prints, bare);
+		if (length) return length;
+	}
+	if (cells[i] == CELL_6 || cells[i] == CELL_45) {
+		int join = ueb_ligature_length(cells, i, n);
+		if (join) {
+			if (join == 3) put_cell(bare, CELL_6);
+			prints[i + join] |= PRINT_JOINED;
+			return join;
+		}
+	}
 	switch (cells[i]) {
 	case CELL_6:
 		/* Not before a closing mark or another ⠠: Thai braille's ellipsis is ⠠⠠⠠ too. */
@@ -5176,12 +5253,6 @@ take_ueb_sign(const widechar *cells, int i, int n, ueb_modes *modes, unsigned ch
 		if (next == CELL_3 && modes->capitals) {
 			modes->capitals = 0;
 			return 2;
-		}
-		if (i > 0 && is_upper_sign(cells[i - 1]) && next == CELL_45 && third == CELL_235 && i + 3 < n && cells[i + 3] != CELL_BLANK) {
-			/* "Æ" ⠠⠁⠠⠘⠖⠑: the capital sign is the second letter's (4.3.3). */
-			put_cell(bare, CELL_6);
-			prints[i + 3] |= PRINT_JOINED;
-			return 3;
 		}
 		return 0;
 	case CELL_2:
@@ -5199,10 +5270,6 @@ take_ueb_sign(const widechar *cells, int i, int n, ueb_modes *modes, unsigned ch
 		put_letters(bare, "ed");
 		return 1;
 	case CELL_45:
-		if (is_ueb_ligature(cells, i, n)) {
-			prints[i + 2] |= PRINT_JOINED;
-			return 2;
-		}
 		if (next != CELL_236 && next != CELL_356) return 0;
 		/* ⠘⠦ and ⠘⠴, where ⠦ and ⠴ would be something else (7.6.7 and 7.6.8). */
 		prints[i] |= PRINT_QUOTE;
@@ -5374,7 +5441,7 @@ print_at(const translation *t, int k, const cell_list *written, const unsigned c
  * `t->output_pos` no longer fits; nothing reads it after this.
  */
 static void
-settle_ueb_print(translation *t, const cell_list *written, const unsigned char *prints) {
+settle_ueb_print(translation *t, const cell_list *written, const unsigned char *prints, const widechar *cells) {
 	int count = 0;
 	int last = -1;
 	for (int k = 0; k < t->length; k++) {
@@ -5386,6 +5453,16 @@ settle_ueb_print(translation *t, const cell_list *written, const unsigned char *
 		if (says & PRINT_QUOTE) print = '"';
 		if (says & (PRINT_RAISED | PRINT_LOWERED)) print = at_level(print, says & PRINT_RAISED);
 		if (says & PRINT_CAPITAL) print = capital_of(print);
+		if (says & PRINT_MARK) {
+			if (is_same_cell) continue;
+			print = ueb_modifier(cells, written->places[last], says & PRINT_PAIR);
+			/* Keep the single letter ǣ in the text, as in §4.3.4. */
+			if (print == 0x304 && count > 0 && (t->chars[count - 1] == 0xC6 || t->chars[count - 1] == 0xE6)) {
+				t->chars[count - 1] = t->chars[count - 1] == 0xC6 ? 0x1E2 : 0x1E3;
+				continue;
+			}
+			if (count > 0) t->typeform[k] = t->typeform[count - 1];
+		}
 		if ((says & PRINT_JOINED) && !is_same_cell && count > 0 && joined_letter(t->chars[count - 1], print) != 0) {
 			t->chars[count - 1] = joined_letter(t->chars[count - 1], print);
 			continue;
@@ -5513,7 +5590,7 @@ read_ueb(const char *table, const table_emphasis *emphasis, const widechar *cell
 		if (ok) drop_gaps(result, &written);
 		free_translation(&first);
 	}
-	if (ok) settle_ueb_print(result, &written, prints);
+	if (ok) settle_ueb_print(result, &written, prints, cells);
 	free(bits);
 	free(prints);
 	free(written.cells);

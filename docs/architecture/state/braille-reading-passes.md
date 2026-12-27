@@ -53,6 +53,12 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
   As it is, for the emphasis liblouis reads, and as `rewrite_ueb` writes it, without its terminators, for the words, each cell taking the emphasis of the first character of its rule in the first reading and each character of the second reading the emphasis of its cell (give_cells_emphasis).
   Split where the emphasis ends inside one rule ("people's" is one).
   The indicators that begin emphasis stay for the second reading, which takes them as indicators as the first did.
+- In both grades, `put_ueb_modified_group` reads a modifier before ⠣ and two or more letters ending in ⠜ ([Rules of UEB 2024](https://iceb.org/wp-content/uploads/2025/10/Rules-of-Unified-English-Braille-2024.pdf), §§4.2.5 and 4.3.4).
+  It sets aside a place for the mark with a letter with dot 7, so capitals continue and no six-dot contraction can take the place.
+  `settle_ueb_print` gives the joined letter its mark in "Hwǣr" and puts a combining double macron between the two o's in "spo͞on".
+  A breve, circumflex or tilde can also span two letters.
+  For other marks or longer groups each letter gets its own mark.
+  The transcriber's own symbols and modifiers have no fixed meaning (§§3.26 and 4.2.1).
 - `rewrite_ueb` also mends what contracted UEB's table misreads (B202), by the rules of UEB 2024 (2.6, 5.7, 6.5, 7.6, 10.4.3, 10.5), for a table that writes UEB's emphasis, reads the six word signs, and reads ⠰ and ⠄ as English does (`reads_letter_sign`).
   `fix_ueb_word` takes a word apart at its hyphens and dashes, beside which a word stands alone, and `fix_ueb_part` writes each part as liblouis reads it right:
   - ⠰ before a letter after a mark, a bracket, or an apostrophe: "e.g.", "word(s)", "DON'T";
@@ -61,6 +67,15 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
   Words in grade 1 stay as they are (`is_ueb_grade_1`), and so does a bracket alone in quotation marks, `type "(" first` (`is_quoted_ueb_bracket`).
   Of three novels' 223,713 words, 142 were wrong before and 60 are, and none that was right is wrong now.
 
+## American computer braille
+<!-- id: american-computer-braille; keys: B220, FU125, Computer Braille Code, caps lock, key legend; src: TextMouthBraille/TextMouthBrailleLibrary.c, TextMouthProductionTests/BrailleEbaeFixesTests.swift -->
+
+- Before reading initials, `write_computer_braille` gives the cells of computer braille dot 8, or dot 7 for a capital, so that each comes back as its sign in braille ASCII.
+  Caps lock ⠸⠜, emphasis ⠸⠡ and a shape ⠸⠫ can take the place of ⠸⠬, but the passage must end in ⠸⠱ ([Computer Braille Code](https://www.brailleauthority.org/cbc/cbc2000.pdf), §§3.6 and 11.2).
+  A shape takes an end sign of its own.
+  The k before the label of a key is left out (§§13 and 16).
+  Each passage now has ⠸⠬ and ⠸⠱, so `touches_computer_braille` can keep contractions out of it.
+
 ## The EBAE fix pass
 <!-- id: ebae-fix-pass; keys: en_US.tbl, word signs, parenthesis, still, before, micro sign, spacing fix; src: TextMouthProductionTests/BrailleEbaeFixesTests.swift, TextMouthProductionTests/BrailleEmphasisReadingTests.swift, TextMouthBraille/TextMouthBrailleLibrary.c -->
 
@@ -68,17 +83,11 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
   So the fix holds for any table that reads EBAE, the bundled or this Mac's, which TextMouth never edits.
   The pass only rewrites cells into cells that liblouis reads right, spaced apart or spelled in letters (which liblouis reads as it reads the contraction's letters in print), so the emphasis pass and its safety net read the very same cells.
   Measured on the Life of Pi's text through en_US.tbl, the words that did not match the print fell from 2.21 percent to 0.68 percent.
-  - The gate: read_braille runs it, as its first step, only when uses_code(emphasis, CODE_EBAE) holds, the table writes EBAE's emphasis signs (found by translating a probe, never by the table's name), and table_emphasis.contracted does.
+  - `read_braille` checks for EBAE emphasis signs with `uses_code` and for contractions with `table_emphasis.contracted`.
     It is set by reads_word_signs when the table reads each of the six cells ⠯ ⠿ ⠷ ⠮ ⠾ ⠁ alone as "and", "for", "of", "the", "with", and "a".
     Both grades get the fixes for numbers, marks and computer braille.
-    UEB has fixes of its own (above).
     With no memory the cells are read unfixed.
     The result goes to read_ebae and its safety net (keep_liblouis_words), which read it as given.
-  - Before reading initials, `write_computer_braille` gives the cells of computer braille dot 8, or dot 7 for a capital, so that each comes back as its sign in braille ASCII (B220).
-    Caps lock ⠸⠜, emphasis ⠸⠡ and a shape ⠸⠫ can take the place of ⠸⠬, but the passage must end in ⠸⠱ ([Computer Braille Code](https://www.brailleauthority.org/cbc/cbc2000.pdf), §§3.6 and 11.2).
-    A shape takes an end sign of its own.
-    The k before the label of a key is left out (§§13 and 16).
-    Each passage now has ⠸⠬ and ⠸⠱, so `touches_computer_braille` can keep contractions out of it.
   - After initials, numbers and marks come the words, the cells between blanks.
     `fix_ebae_word` gives each the first fix that fits it, in this order, through the marks that open it (is_leading_mark) and before the marks that may end it.
     A dash divides a word in two beside a letter set apart by an apostrophe, "capt'n--he", or beside joined word signs, "us--with a friend".
