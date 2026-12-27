@@ -1339,6 +1339,22 @@ extension PhoneLibraryEditTests {
         return (store, book, other, host, finder)
     }
 
+    /// A link into the package being removed would dangle afterwards.
+    /// Its target's size cannot prove the other row has a copy of its own.
+    func testDuplicateFinderCannotKeepOnlyALinkToTheBookBeingRemoved() throws {
+        let (store, book, other, host, finder) = try duplicateRemovalFixture(syncing: false)
+        try FileManager.default.createSymbolicLink(at: other.bookFileURL, withDestinationURL: book.bookFileURL)
+        XCTAssertEqual(try Data(contentsOf: other.bookFileURL), Data("Edited text".utf8))
+
+        finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
+        finder.confirm(try XCTUnwrap(finder.pendingRemoval))
+
+        XCTAssertEqual(finder.removalOutcome, .failure(DuplicateFinderWording.noFilesToKeep(in: "Venice")))
+        XCTAssertEqual(host.library.books.map(\.id), [book.id, other.id])
+        XCTAssertTrue(try store.entries().isEmpty)
+        XCTAssertEqual(try Data(contentsOf: book.bookFileURL), Data("Edited text".utf8))
+    }
+
     /// No copy loses a file if both are already gone. A listener may still tidy up the list.
     func testDuplicateFinderCanRemoveARowWhenNeitherCopyHasFiles() throws {
         let (store, book, other, host, finder) = try duplicateRemovalFixture(syncing: false)

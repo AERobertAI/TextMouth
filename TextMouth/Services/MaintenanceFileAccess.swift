@@ -457,6 +457,14 @@ struct BookFileReading: Equatable, Sendable {
                 return access.canBeDownloaded(away, syncIsOn: syncIsOn)
             }
             let source = book.bookFileURL
+            // A link into the package being removed has the target's size
+            // now, but would break as soon as that package went. Use the
+            // same containment check as Remove, including linked parents.
+            if book.tmbDirectoryName.isEmpty {
+                guard !FileImportService.isSymbolicLink(source) else { return false }
+            } else if (try? FileImportService.managedPackageURLForDeletion(book)) == nil {
+                return false
+            }
             if book.format == .rtfd {
                 // A picture left in the package isn't the document.
                 guard let text = try? RTFDocumentReader.documentFile(at: source, as: .rtfd) else { return false }
