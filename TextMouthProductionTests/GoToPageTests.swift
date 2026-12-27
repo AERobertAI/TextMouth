@@ -862,6 +862,8 @@ final class GoToPageTests: XCTestCase {
                 if let next { VoiceOverLanding.shared.voiceOverLanded(on: next) }
                 try pressButton(named: closing, in: view)
                 XCTAssertTrue(waitUntil(timeout: 5) { field() == nil }, "\(closing) left the panel open")
+                // It is asked a turn after the press (`beginAfterThePress`).
+                waitForMainQueueTurn()
                 // On a slow Mac it is asked twice before it can follow here.
                 let isBroughtBack = asked.isEmpty ? nil : asked.allSatisfy { $0 === start }
                 VoiceOverLanding.shared.voiceOverLanded(on: next ?? start)
