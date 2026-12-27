@@ -1042,84 +1042,50 @@ final class NowPlayingService {
         isPerformingRemoteCommand = true
         defer { isPerformingRemoteCommand = false }
 
-        switch command.request {
-        case .play:
-            if let targetOwnerID = focusedOwnerID ?? playingOwnerID {
-                result = dispatchPlayCommand(
-                    targetOwnerID: targetOwnerID,
-                    isSuppressed: command.wasSuppressed,
-                    suppressionDeadline: command.suppressionDeadline,
-                    receivedAt: command.receivedAt
-                )
-            } else {
-                result = .commandFailed
-            }
-        case .pause:
-            if let targetOwnerID = activeOwnerID {
-                result = dispatchPauseCommand(
-                    targetOwnerID: targetOwnerID,
-                    isSuppressed: command.wasSuppressed,
-                    receivedAt: command.receivedAt
-                )
-            } else {
-                result = .commandFailed
-            }
-        case .togglePlayPause:
-            if let targetOwnerID = playingOwnerID ?? focusedOwnerID {
-                result = dispatchToggleCommand(
-                    targetOwnerID: targetOwnerID,
-                    isSuppressed: command.wasSuppressed,
-                    suppressionDeadline: command.suppressionDeadline,
-                    receivedAt: command.receivedAt
-                )
-            } else {
-                result = .commandFailed
-            }
-        case .skipForward:
-            result = dispatchSkipCommandToActiveOwner(
-                gesture: .skipForward,
-                direction: .forward,
-                receivedAt: command.receivedAt
-            )
-        case .skipBackward:
-            result = dispatchSkipCommandToActiveOwner(
-                gesture: .skipBackward,
-                direction: .backward,
-                receivedAt: command.receivedAt
-            )
-        case .nextTrack:
-            result = dispatchSkipCommandToActiveOwner(
-                gesture: .nextTrack,
-                direction: .forward,
-                receivedAt: command.receivedAt
-            )
-        case .previousTrack:
-            result = dispatchSkipCommandToActiveOwner(
-                gesture: .previousTrack,
-                direction: .backward,
-                receivedAt: command.receivedAt
-            )
-        }
+        result = dispatchNow(
+            command.request, isSuppressed: command.wasSuppressed,
+            receivedAt: command.receivedAt, suppressionDeadline: command.suppressionDeadline
+        )
         diagnostic("command deferred request=\(command.request.rawValue) result=\(result)")
     }
 
-    /// Resolves navigation ownership at execution so an earlier Play or Toggle
-    /// in the same FIFO batch can transfer playback before the Skip runs. A
-    /// finished book's reader is still the active owner (`activeOwnerID`),
-    /// so the AirPods' Previous Track after the end reaches it, where the
-    /// reader's own skip plays the book again (`ReaderViewModel.performSkip`).
-    private func dispatchSkipCommandToActiveOwner(
-        gesture: MediaGestureDetector.EventType,
-        direction: SkipDirection,
-        receivedAt: Date
+    /// Play starts the focused book first. All other commands go to the
+    /// audible reader, or the focused one when playback has stopped.
+    private func targetOwner(for request: RemoteMediaCommandRequest) -> UUID? {
+        request == .play ? (focusedOwnerID ?? playingOwnerID) : activeOwnerID
+    }
+
+    /// Choose the owner now so an earlier command in a burst can transfer
+    /// playback. Queued commands keep the gesture time and suppression window
+    /// from receipt. Tests that dispatch directly use the current ones.
+    func dispatchNow(
+        _ request: RemoteMediaCommandRequest, isSuppressed: Bool,
+        receivedAt: Date? = nil, suppressionDeadline: Date? = nil
     ) -> RemoteCommandDispatchResult {
-        guard let targetOwnerID = activeOwnerID else { return .commandFailed }
-        return dispatchSkipCommand(
-            targetOwnerID: targetOwnerID,
-            gesture: gesture,
-            direction: direction,
-            receivedAt: receivedAt
-        )
+        let time = receivedAt ?? nowProvider()
+        guard let owner = targetOwner(for: request) else { return .commandFailed }
+        switch request {
+        case .play:
+            return dispatchPlayCommand(
+                targetOwnerID: owner, isSuppressed: isSuppressed,
+                suppressionDeadline: suppressionDeadline ?? suppressUntil, receivedAt: time
+            )
+        case .pause:
+            return dispatchPauseCommand(targetOwnerID: owner, isSuppressed: isSuppressed, receivedAt: time)
+        case .togglePlayPause:
+            return dispatchToggleCommand(
+                targetOwnerID: owner, isSuppressed: isSuppressed,
+                suppressionDeadline: suppressionDeadline ?? suppressUntil, receivedAt: time
+            )
+        case .skipForward:
+            return dispatchSkipCommand(targetOwnerID: owner, gesture: .skipForward, direction: .forward, receivedAt: time)
+        case .skipBackward:
+            return dispatchSkipCommand(targetOwnerID: owner, gesture: .skipBackward, direction: .backward, receivedAt: time)
+        case .nextTrack:
+            return dispatchSkipCommand(targetOwnerID: owner, gesture: .nextTrack, direction: .forward, receivedAt: time)
+        case .previousTrack:
+            return dispatchSkipCommand(targetOwnerID: owner, gesture: .previousTrack, direction: .backward, receivedAt: time)
+        }
     }
 
     /// Direction is separate from the gesture event because headset next and
@@ -1149,28 +1115,7 @@ final class NowPlayingService {
         return .success
     }
 
-    /// Routes a directed Play command to the focused reader, pausing any
-    /// different audible reader first. The override makes suppression
-    /// behavior deterministic in unit tests.
-    func dispatchPlayCommand(isSuppressed suppressionOverride: Bool? = nil) -> RemoteCommandDispatchResult {
-        let receivedAt = nowProvider()
-        let suppressed = suppressionOverride ?? RemoteMediaCommandPolicy.isSuppressed(
-            now: receivedAt,
-            until: suppressUntil
-        )
-        guard let targetOwnerID = focusedOwnerID ?? playingOwnerID else {
-            diagnostic("command play failed reason=no-owner")
-            return .commandFailed
-        }
-        return dispatchPlayCommand(
-            targetOwnerID: targetOwnerID,
-            isSuppressed: suppressed,
-            suppressionDeadline: suppressUntil,
-            receivedAt: receivedAt
-        )
-    }
-
-    /// Executes Play for the owner selected when the remote event arrived.
+    /// Play the target book, pausing any different audible reader first.
     private func dispatchPlayCommand(
         targetOwnerID: UUID,
         isSuppressed suppressed: Bool,
@@ -1203,26 +1148,7 @@ final class NowPlayingService {
         return .success
     }
 
-    /// Routes Pause to the audible reader when present, falling back to the
-    /// focused reader so a newly opened paused book still accepts the command.
-    func dispatchPauseCommand(isSuppressed suppressionOverride: Bool? = nil) -> RemoteCommandDispatchResult {
-        let receivedAt = nowProvider()
-        guard let targetOwnerID = activeOwnerID else {
-            diagnostic("command pause failed reason=no-owner")
-            return .commandFailed
-        }
-        let suppressed = suppressionOverride ?? RemoteMediaCommandPolicy.isSuppressed(
-            now: receivedAt,
-            until: suppressUntil
-        )
-        return dispatchPauseCommand(
-            targetOwnerID: targetOwnerID,
-            isSuppressed: suppressed,
-            receivedAt: receivedAt
-        )
-    }
-
-    /// Executes Pause for the owner selected when the remote event arrived.
+    /// Pause only if the target's handlers are still registered.
     private func dispatchPauseCommand(
         targetOwnerID: UUID,
         isSuppressed suppressed: Bool,
@@ -1254,27 +1180,8 @@ final class NowPlayingService {
         return .success
     }
 
-    /// Routes Toggle to audible playback first. With no playing reader, the
-    /// focused reader receives the request and becomes the exclusive owner.
-    func dispatchToggleCommand(isSuppressed suppressionOverride: Bool? = nil) -> RemoteCommandDispatchResult {
-        let receivedAt = nowProvider()
-        guard let targetOwnerID = playingOwnerID ?? focusedOwnerID else {
-            diagnostic("command toggle failed reason=no-owner")
-            return .commandFailed
-        }
-        let suppressed = suppressionOverride ?? RemoteMediaCommandPolicy.isSuppressed(
-            now: receivedAt,
-            until: suppressUntil
-        )
-        return dispatchToggleCommand(
-            targetOwnerID: targetOwnerID,
-            isSuppressed: suppressed,
-            suppressionDeadline: suppressUntil,
-            receivedAt: receivedAt
-        )
-    }
-
-    /// Executes Toggle for the owner selected when the remote event arrived.
+    /// Toggle the current target, consuming only the suppression window
+    /// that was in force when this command arrived.
     private func dispatchToggleCommand(
         targetOwnerID: UUID,
         isSuppressed suppressed: Bool,
