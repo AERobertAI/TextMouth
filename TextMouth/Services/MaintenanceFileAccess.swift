@@ -631,7 +631,7 @@ struct BookFileReading: Equatable, Sendable {
     /// Reading every file again would delay Save and let an unreadable
     /// cover stop it after the track was written. Only older edits can
     /// lack a checksum. If one is unavailable, leave the row for B269.
-    private static func checksum(of tracks: [AudioEditedFile], in book: Book) -> String? {
+    static func checksum(of tracks: [AudioEditedFile], in book: Book) -> String? {
         if tracks.isEmpty { return book.audioTrackSourceHash }
         var parts = [(path: "", digest: book.audioTrackSourceHash)]
         for track in tracks {

@@ -1069,10 +1069,24 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         let fetch = StoreFetch(folder: store, storeID: backup.storeID, staging: backup.staging)
         let outcome = try await fetch.update(package: peer.tmbDirectory, to: version.manifestName, takesDerivedText: true)
         XCTAssertTrue(outcome.changedContent)
-        model.syncDidUpdateContent(bookID: peer.id, content: SyncContent(manifest: version.manifestName, of: edited), outcome: outcome)
+        let incoming = SyncContent(manifest: version.manifestName, of: edited)
+        // A stop here leaves the old library row beside a completed download.
+        // The fetch doesn't repeat its change, so the row must be checked.
+        let replay = try await fetch.update(
+            package: peer.tmbDirectory, to: version.manifestName, takesDerivedText: true, source: peer.fileInPackage
+        )
+        XCTAssertFalse(replay.changedContent)
+        let behind = await SyncCenter.isBehind(peer, incoming)
+        XCTAssertTrue(behind)
+        model.syncDidUpdateContent(bookID: peer.id, content: incoming, outcome: outcome)
         let received = try await listen(in: XCTUnwrap(model.bookByID(peer.id)), at: 14)
         XCTAssertEqual(received.file, local.file)
         XCTAssertEqual(try AudioEditHistoryStore.edition(of: XCTUnwrap(model.bookByID(peer.id)))?.moved(received), received)
+
+        // A local change after the download must never get its checksum.
+        try ToneWriting.writeWAVE([.silence(1)], to: peer.bookFileURL.appendingPathComponent("b.wav"), sampleRate: 8_000)
+        let changed = await SyncCenter.isBehind(peer, incoming)
+        XCTAssertFalse(changed)
     }
 
     /// The old package really goes away after the answer. All three
