@@ -190,6 +190,96 @@ final class SharedPackageMigrationTests: XCTestCase {
         XCTAssertNotNil(library.books[1].editedText)
     }
 
+    /// An edit may reach the package before the index. Even if neither
+    /// row names its author, launch must not invalidate the only copy.
+    func testAnEditInTheRecordAloneSurvivesAnInterruptedSave() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let package = root.appendingPathComponent("Shared.tmb", isDirectory: true)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        let source = package.appendingPathComponent("book.txt")
+        try Data("First draft".utf8).write(to: source)
+        let text = TextMouthPaths.contentMarkdownPath(in: package)
+        let words = Data("Revised by hand".utf8)
+        try words.write(to: text)
+        var former = Book(title: "Draft", format: .txt, filePath: source.path, md5Hash: "draft", tmbDirectoryName: "Shared.tmb")
+        former.editedText = EditedText(cacheDigest: MaintenanceFileAccess.live.hasher.digestOfData(words), takenAt: Date())
+        try former.makeBookInfo().save(to: package)
+        former.editedText = nil
+        let books = [former.withID(UUID()), former.withID(UUID())]
+        var library = Library(books: books)
+
+        XCTAssertEqual(FileImportService.separateSharedTMBPackages(library: &library, libraryDirectory: root), 0)
+        XCTAssertEqual(library.books, books)
+        XCTAssertEqual(try Data(contentsOf: text), words)
+        XCTAssertEqual(try BookInfo.load(from: package).metadata.bookID, former.id)
+    }
+
+    /// Only one book claims the edited text. The matching record and
+    /// pointer stay with it, even if the app stopped before saving the index.
+    func testOnlyTheUnmarkedVolumeLeavesAnEditedPackage() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let package = root.appendingPathComponent("Shared.tmb", isDirectory: true)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        /// Two volumes saved separately by an older import.
+        func volume(_ title: String) throws -> Book {
+            let source = package.appendingPathComponent(title + ".txt")
+            try Data(title.utf8).write(to: source)
+            return Book(title: title, format: .txt, filePath: source.path, md5Hash: title, tmbDirectoryName: "Shared.tmb")
+        }
+        var owner = try volume("First")
+        let guest = try volume("Second")
+        let text = TextMouthPaths.contentMarkdownPath(in: package)
+        let edit = Data("First with corrections".utf8)
+        try edit.write(to: text)
+        owner.editedText = EditedText(cacheDigest: MaintenanceFileAccess.live.hasher.digestOfData(edit), takenAt: Date())
+        owner.readingPosition = ReadingPosition(chapterIndex: 0, characterOffset: 4)
+        owner.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 7, label: "Correction")]
+        try owner.makeBookInfo().save(to: package)
+        var pointer = StorePointer(formatVersion: SyncFormats.currentVersion, storeID: UUID(), bookID: guest.id,
+                                   manifest: "volume", uploaded: nil, files: [])
+        try StoreFetch.write(pointer, in: package)
+        var library = Library(books: [guest, owner])
+        XCTAssertEqual(FileImportService.separateSharedTMBPackages(library: &library, libraryDirectory: root), 0,
+                       "The pointer and the edit disagree")
+        pointer.bookID = owner.id
+        try StoreFetch.write(pointer, in: package)
+        try Data("Another edit not yet recorded".utf8).write(to: text)
+        XCTAssertEqual(FileImportService.separateSharedTMBPackages(library: &library, libraryDirectory: root), 0)
+        try edit.write(to: text)
+        var marked = guest
+        marked.bookmarks = owner.bookmarks
+        var edited = guest
+        edited.editedText = owner.editedText
+        var sameFile = guest
+        sameFile.filePath = owner.filePath
+        for uncertain in [marked, edited, sameFile] {
+            var pair = Library(books: [uncertain, owner])
+            XCTAssertEqual(FileImportService.separateSharedTMBPackages(library: &pair, libraryDirectory: root), 0)
+            XCTAssertEqual(pair.books, [uncertain, owner])
+        }
+
+        // The second pass starts from the old index, after the copy was published.
+        var made: String?
+        for _ in 0..<2 {
+            library = Library(books: [guest, owner])
+            XCTAssertEqual(FileImportService.separateSharedTMBPackages(library: &library, libraryDirectory: root), 1)
+            let moved = try XCTUnwrap(library.books.first { $0.id == guest.id })
+            XCTAssertNotEqual(moved.tmbDirectoryName, owner.tmbDirectoryName)
+            if let made { XCTAssertEqual(moved.tmbDirectoryName, made) }
+            made = moved.tmbDirectoryName
+            XCTAssertEqual(try String(contentsOf: moved.bookFileURL, encoding: .utf8), guest.title)
+            XCTAssertNil(moved.editedText)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: TextMouthPaths.contentMarkdownPath(
+                in: moved.bookFileURL.deletingLastPathComponent()).path))
+            XCTAssertEqual(library.books.first { $0.id == owner.id }, owner)
+            XCTAssertEqual(try Data(contentsOf: text), edit)
+            XCTAssertEqual(try BookInfo.load(from: package).metadata.bookID, owner.id)
+            XCTAssertEqual(StoreFetch.storedPointer(in: package)?.bookID, owner.id)
+        }
+    }
+
     func testUniquePackagesAreLeftUntouched() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
