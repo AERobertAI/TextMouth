@@ -589,6 +589,9 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
             // The same character RTF's `\_` gives
             paragraph.runText += "-"
         case "hyperlink":
+            // The words so far of a link that this one stands in are a link of
+            // their own (cache format 3.0.7 lost them)
+            if keepsLinksApart { endHyperlink() }
             // A page that began before the link begins before its words, not
             // inside the label (PG07)
             startWaitingPage()

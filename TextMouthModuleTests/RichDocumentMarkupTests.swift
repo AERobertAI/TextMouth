@@ -400,7 +400,8 @@ final class RichDocumentMarkupTests: XCTestCase {
 
     /// The words of a Word document's link stay apart from those beside it
     /// wherever the link stands, whatever it leads to, and if it is a picture
-    /// or has a line break at its ends.
+    /// or has a line break at its ends; and those before a link inside a link
+    /// are read.
     func testAWordDocumentsLinkKeepsItsSpaceWhereverItStands() throws {
         /// The Word document whose one paragraph has the properties `properties`, or stands in a cell for "cell".
         func file(_ properties: String, _ target: String = "r:id=\"rId5\"", _ label: String = docxRun(" the knot ")) throws -> URL {
@@ -412,6 +413,7 @@ final class RichDocumentMarkupTests: XCTestCase {
         let picture = "<w:r><w:drawing><wp:inline><wp:docPr id=\"1\" name=\"Picture 1\" descr=\"the knot\"/></wp:inline></w:drawing></w:r>"
         for url in try [
             file(""), file("<w:outlineLvl w:val=\"0\"/>"), file(item), file("cell"), file("", "w:anchor=\"knot\""),
+            file("", "r:id=\"rId5\"", docxRun(" the ") + wordLink("w:anchor=\"knot\"", docxRun("knot ")))
         ] {
             let read = try markdown(of: url)
             XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: read).text, "See the knot here.", read)
