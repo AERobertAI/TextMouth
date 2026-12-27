@@ -3,7 +3,8 @@
 
 Part of [TextMouth's documentation](../../README.md).
 Every format TextMouth reads, with how well each is tested, is in [the list of formats](formats-list.md).
-The iPhone finds pages and tables, and holds to the limits, as the Mac does, since both apps share these readers; a Word document older than Word 6 it refuses (see [Documents on iOS](import-progress-and-errors.md#documents-on-ios)).
+Both apps use the same readers and limits for pages and tables.
+The iPhone refuses [the Word files that the Mac tries with textutil](import-progress-and-errors.md#documents-on-ios).
 
 ## Pages
 <!-- id: pages; keys: Page unit, Go to Page, page labels, re-read, page reader version; src: TextMouth/Parsers/BookPages.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Models/ReaderPageWording.swift -->
@@ -106,10 +107,11 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
 - In Word 6 and Word 95 documents, a page break, a section that starts a page, and a paragraph set to start a page begin pages, as in a Word 97-2003 document.
 - A continuous section break begins none, where textutil began a page.
 
-### Pages in a Word document older than Word 6
+### Pages in Word files read by textutil
 <!-- id: pages-word-document-older-than; keys: textutil second run, page break, field instructions, dropped break; src: TextMouth/Parsers/TextutilPageBreaks.swift, TextMouth/Parsers/TextutilDocumentReader.swift -->
 
-- On the Mac, a Word document older than Word 6 has the page breaks textutil reports in a second run, numbered from 1, with the words textutil ran together at a break kept apart.
+- For [the Word documents it reads](what-textmouth-reads.md#documents-that-apples-textutil-tool-still-reads), textutil reports page breaks in a second run on the Mac.
+  TextMouth numbers the pages from 1 and separates words textutil ran together at a break.
 - A break whose surroundings differ in textutil's two readings is dropped, never placed wrongly.
 - A Word field such as a table of contents or a link does not put the two readings out of step, since the breaks are placed before textutil's field instructions are removed.
 
