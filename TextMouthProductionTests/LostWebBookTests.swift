@@ -155,7 +155,7 @@ final class LostWebBookTests: XCTestCase {
         let stopped = LockedValue(false)
         queue.stepObserver = { step, _ in
             guard step == .copying else { return }
-            DispatchQueue.main.sync { model.cancelImports() }
+            queue.cancelEnqueued()
             stopped.value = true
             try ImportCancellation.throwIfCancelled()
         }

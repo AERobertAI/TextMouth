@@ -225,14 +225,14 @@ The sheet shows why below the form, which VoiceOver reads as "Error: " and the s
 - A text book open in a reader is reloaded there, and it reads the new text.
   A book being transcribed or exported waits until it is free.
   So does an audiobook open in a reader on the Mac; the iPhone closes it once there is a changed copy, and saves your place.
-- A Reload pop-up chooses how often TextMouth reloads the book by itself while it runs.
-  Its choices are Only when I ask, Every hour, Every 6 hours, Every 12 hours, Every 24 hours, and Weekly; the first is the default.
+- Use the Reload pop-up to choose Only when I ask (the default), Every hour, Every 6 hours, Every 12 hours, Every 24 hours, or Weekly.
   Its hint is "How often TextMouth reloads the book from the web while it runs".
-- A reload by itself asks nothing and says nothing aloud, and waits while the book is open, being edited, exported, or transcribed, while you are offline, or on a network with data limits, and in Low Power Mode.
+- Automatic reloads are silent and ask no questions.
+  They wait while a book is open, being edited, exported or transcribed, while offline, on a network with data limits or in Low Power Mode.
   A copy that looks wrong is kept, and Book Information says why.
   After a failure it waits a whole interval, even over a restart.
   After three failures in a row the book's row says "Couldn't be reloaded".
-  If you stop an automatic reload with Cancel Import, TextMouth tries again at the next check without counting a failure.
+  Cancel Import puts the reload off until the next check without counting a failure.
 - When a book that reloads by itself has lost its files here, opening it fetches the page again, and your place and bookmarks go to their words in it.
   If the page looks wrong, the reader says so, and Reload from Web asks you.
 - Reload from Web is also in the Book menu, in a Library row's menu and VoiceOver actions on the Mac, and in Book Actions on the iPhone.
