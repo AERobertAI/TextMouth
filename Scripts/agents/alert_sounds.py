@@ -24,6 +24,9 @@ PREDICATE = (
 )
 LOG_TIMEOUT_SECONDS = 60
 BOUNDARY_MARGIN_SECONDS = 0.15
+# How long after its test a sound may still be logged. The sound service is started for a run's first sound: on GitHub's Mac that
+# one came more than 0.4 seconds after the beep, when the run's only test had ended.
+LATE_SECONDS = 2.0
 
 _SOUND_LINE = re.compile(
     r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?)\b.*?"
@@ -106,6 +109,12 @@ def test_at(log_text, when, *, margin=BOUNDARY_MARGIN_SECONDS):
     return tuple(name for _, name in sorted(picked))
 
 
+def tests_before(log_text, when, *, late=LATE_SECONDS):
+    """Pure: the tests, in order, that ran at `when` or in the `late` seconds before it: one of them made a sound logged then."""
+    return tuple(dict.fromkeys(name for start, end, name in _test_intervals(log_text)
+                               if start - BOUNDARY_MARGIN_SECONDS <= when <= end + late))
+
+
 def github_only_tests(log_text):
     """Pure: the tests in xcodebuild's `log_text`, as 'Class.method', that run on GitHub's Macs only. An alert sound in one of
     them is meant (Escape at an alert that must not close), and never sounds on the user's Mac."""
@@ -125,6 +134,18 @@ def describe_tests(names):
     if not names:
         return "unknown test"
     return names[0] if len(names) == 1 else f"about {names[0]} or {names[1]}"
+
+
+def describe_time(log_text, when):
+    """What ran at `when`, in words: `describe_tests` of the test then, or 'soon after Class.test' once that one had ended."""
+    before = tests_before(log_text, when)
+    names = test_at(log_text, when)
+    return f"soon after {before[-1]}" if before and not names else describe_tests(names)
+
+
+def clock(when):
+    """`when` (local epoch seconds) as `HH:MM:SS.mmm`."""
+    return datetime.datetime.fromtimestamp(when).strftime("%H:%M:%S.%f")[:-3]
 
 
 def query_sound_log(*, last=None, start=None, end=None, timeout=LOG_TIMEOUT_SECONDS):
@@ -168,9 +189,8 @@ def main(argv):
     for when, pid in events:
         if pids and pid not in pids:
             continue
-        stamp = datetime.datetime.fromtimestamp(when).strftime("%H:%M:%S.%f")[:-3]
-        who = f" {describe_tests(test_at(log_text, when))}" if args.log else ""
-        print(f"{stamp} {pid}{who}")
+        who = f" {describe_time(log_text, when)}" if args.log else ""
+        print(f"{clock(when)} {pid}{who}")
     return 0
 
 

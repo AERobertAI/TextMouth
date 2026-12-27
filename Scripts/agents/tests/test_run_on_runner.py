@@ -268,7 +268,7 @@ class GateRulesTests(RunnerTestCase):
                                             query=lambda **kw: ([(t_inside, 10639)], 0.12))
         self.assertFalse(ok)
         self.assertIn("Alert sounds: 1 from test host (HostedTestIsolationTests.testAlertSoundProbePlaysOneBeepOnRequest)", out)
-        self.assertIn("FAILED: alert sound played during HostedTestIsolationTests.testAlertSoundProbePlaysOneBeepOnRequest", out)
+        self.assertIn("FAILED: alert sound played: HostedTestIsolationTests.testAlertSoundProbePlaysOneBeepOnRequest", out)
 
         # 3. Sound near a boundary names both tests with "about".
         out, ok = runner.check_alert_sounds("PASSED\n", True, log, t_inside - 1, t_inside + 2,
@@ -276,13 +276,15 @@ class GateRulesTests(RunnerTestCase):
         self.assertFalse(ok)
         self.assertIn("about HostedTestIsolationTests.testAlertSoundProbePlaysOneBeepOnRequest or HostedTestIsolationTests.testNext", out)
 
-        # 4. A sound in a test that runs on GitHub's Macs only is meant, also where it may be the next test's.
+        # 4. A sound in a test that runs on GitHub's Macs only is meant, also where it may be the next test's: up to two seconds
+        # after such a test, since the sound service may be slow to log it.
         text = log.read_text(encoding="utf-8")
         log.write_text(text.replace("OnRequest]' started.\n", "OnRequest]' started.\nGITHUB_ONLY_TEST\n"), encoding="utf-8")
         t_next = runner.alert_sounds._timestamp("2026-12-26 15:00:01.000")
+        t_late = runner.alert_sounds._timestamp("2026-12-26 15:00:03.000")
         for sounds, passes, said in [
-            ([t_inside, t_boundary], True, "Alert sounds: 2 in tests that run on GitHub's Macs only, where they are meant"),
-            ([t_inside, t_next], False, "FAILED: alert sound played during HostedTestIsolationTests.testNext"),
+            ([t_inside, t_boundary, t_next], True, "Alert sounds: 3 in tests that run on GitHub's Macs only, where they are meant"),
+            ([t_inside, t_late], False, "FAILED: alert sound played: soon after HostedTestIsolationTests.testNext"),
         ]:
             out, ok = runner.check_alert_sounds("PASSED\n", True, log, t_inside - 1, t_inside + 2,
                                                 query=lambda **kw: ([(when, 10639) for when in sounds], 0.12))

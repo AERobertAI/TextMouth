@@ -83,6 +83,21 @@ class AlertSoundsTests(unittest.TestCase):
         self.assertEqual(alert_sounds.test_at(SAMPLE_RUN_LOG, epoch("2026-12-26 15:00:04.000")), ())
         self.assertEqual(alert_sounds.describe_tests(()), "unknown test")
 
+    def test_a_sound_that_comes_late_is_given_to_the_test_before_it(self):
+        for stamp, tests, words in [
+            # A test under way, and the one that ended within two seconds of the sound.
+            ("15:00:02.200", ("SheetKeysTests.testAlpha", "SheetKeysTests.testBeta"), "SheetKeysTests.testBeta"),
+            # After the suite's last test, as a run's first sound comes on GitHub's Mac.
+            ("15:00:03.300", ("SheetKeysTests.testAlpha", "SheetKeysTests.testBeta"), "soon after SheetKeysTests.testBeta"),
+            ("15:00:04.400", ("SheetKeysTests.testBeta",), "soon after SheetKeysTests.testBeta"),
+            # Later than that it is nobody's, and a test that began after the sound never made it.
+            ("15:00:04.700", (), "unknown test"),
+        ]:
+            with self.subTest(stamp=stamp):
+                when = epoch(f"2026-12-26 {stamp}")
+                self.assertEqual(alert_sounds.tests_before(SAMPLE_RUN_LOG, when), tests)
+                self.assertEqual(alert_sounds.describe_time(SAMPLE_RUN_LOG, when), words)
+
     def test_cli_joins_sound_log_pid_filter_and_test_log(self):
         with tempfile.TemporaryDirectory() as folder:
             sound = Path(folder) / "sound.log"

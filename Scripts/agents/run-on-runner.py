@@ -465,8 +465,8 @@ def enforce_no_warnings(request, output, passed, log):
 
 def check_alert_sounds(output, passed, log, started_wall, ended_wall, *, query=None):
     """Checks `systemsoundserverd`'s log once for alert sounds from the test host (TL105). Any sound names its test(s)
-    in the summary and fails the run, unless the test runs on GitHub's Macs only, or may be the one, at the border of two;
-    an unreadable log is noted without changing `passed`."""
+    in the summary and fails the run, unless a test that runs on GitHub's Macs only may have made it, being under way then or a
+    moment before; an unreadable log is noted without changing `passed`. The run's log says when each sound came."""
     if not log.exists():
         return output, passed
     text = log.read_text(encoding="utf-8", errors="replace")
@@ -480,20 +480,21 @@ def check_alert_sounds(output, passed, log, started_wall, ended_wall, *, query=N
         elapsed = time.monotonic() - began
         print(f"run-on-runner: alert-sound log check failed after {elapsed:.2f}s: {error}", flush=True)
         return output + f"\nAlert sounds: log could not be read ({error})\n", passed
-    hits = [(when, pid) for when, pid in events if pid in pids]
+    hits = [when for when, pid in events if pid in pids]
     print(f"run-on-runner: alert-sound log check took {elapsed:.2f}s ({len(hits)} sound(s) for host PID(s) "
           f"{','.join(map(str, sorted(pids)))})", flush=True)
+    for when in hits:
+        print(f"  at {alert_sounds.clock(when)}: {alert_sounds.describe_time(text, when)}", flush=True)
     if not hits:
         return output, passed
     here = alert_sounds.github_only_tests(text)
-    tests = [alert_sounds.test_at(text, when) for when, _ in hits]
-    faults = [names for names in tests if not here.intersection(names)]
-    if meant := len(tests) - len(faults):
+    faults = [when for when in hits if not here.intersection(alert_sounds.tests_before(text, when))]
+    if meant := len(hits) - len(faults):
         output += f"\nAlert sounds: {meant} in tests that run on GitHub's Macs only, where they are meant\n"
     if not faults:
         return output, passed
-    summary = ", ".join(dict.fromkeys(map(alert_sounds.describe_tests, faults)))
-    output += f"\nAlert sounds: {len(faults)} from test host ({summary})\nFAILED: alert sound played during {summary}\n"
+    summary = ", ".join(dict.fromkeys(alert_sounds.describe_time(text, when) for when in faults))
+    output += f"\nAlert sounds: {len(faults)} from test host ({summary})\nFAILED: alert sound played: {summary}\n"
     return output, False
 
 
