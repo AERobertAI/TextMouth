@@ -20,7 +20,7 @@ package struct OPMLSubscription: Equatable, Sendable {
 }
 
 /// A subscription as TextMouth writes it into an OPML file (FR03): what
-/// `FeedOPML.document(listing:title:date:)` reads of each feed. The app's
+/// `FeedOPML.document` reads of each feed. The app's
 /// subscriptions (`Feed`) conform, so the feed engine names no record of
 /// the app's.
 package protocol OPMLListedFeed {
@@ -74,7 +74,7 @@ package enum OPMLReadError: Error, Equatable, Sendable, SelfDescribingCase {
 /// markup is not well-formed, as files exported with a bare "&" in a title
 /// often are, is read again after the portable repair, as a damaged feed
 /// is. Writing gives each feed an outline with its type, text, title,
-/// address, and web site.
+/// address, and web site, grouped by its enclosing folders.
 package enum FeedOPML {
     /// The most bytes of an OPML file read: a list of thousands of feeds
     /// is a few hundred kilobytes.
@@ -218,12 +218,14 @@ package enum FeedOPML {
 
     // MARK: Writing
 
-    /// An OPML 2.0 document listing `feeds` in order, titled `title`, made
-    /// at `date`: each feed an outline of type "rss" with its title as text
-    /// and title, its address, and its web site when it names one. The app
-    /// passes its subscriptions (`Feed`, an `OPMLListedFeed`).
-    package static func document<Listed: OPMLListedFeed>(listing feeds: [Listed], title: String, date: Date) -> Data {
-        let outlines = feeds.map { feed -> String in
+    /// An OPML 2.0 list of subscriptions. Write each group at its first
+    /// feed, keeping the order inside it. Without folders the document
+    /// is the same flat list as before.
+    package static func document<Listed: OPMLListedFeed>(
+        listing feeds: [Listed], title: String, date: Date, folders: (Listed) -> [String] = { _ in [] }
+    ) -> Data {
+        let root = Group()
+        for feed in feeds {
             var attributes = [
                 ("type", "rss"),
                 ("text", feed.title),
@@ -234,8 +236,10 @@ package enum FeedOPML {
                 attributes.append(("htmlUrl", site.absoluteString))
             }
             let written = attributes.map { "\($0.0)=\"\(XMLEscaping.attribute($0.1))\"" }.joined(separator: " ")
-            return "    <outline \(written)/>"
+            root.add("<outline \(written)/>", in: folders(feed))
         }
+        var outlines: [String] = []
+        root.write(into: &outlines, indent: "    ")
         let text = """
         <?xml version="1.0" encoding="UTF-8"?>
         <opml version="2.0">
@@ -250,6 +254,51 @@ package enum FeedOPML {
 
         """ // l10n: no (the OPML file format, not interface text)
         return Data(text.utf8)
+    }
+
+    /// A folder being written. Each parent keeps its own index by name,
+    /// so two parents may both have a group called "Articles". Only the
+    /// ancestors of subscriptions appear in the document.
+    private final class Group {
+        /// An outline in the order it was first encountered.
+        private enum Entry {
+            case feed(String)
+            case group(String, Group)
+        }
+
+        private var entries: [Entry] = []
+        private var children: [String: Group] = [:]
+
+        /// Make just the missing parts of this feed's path.
+        func add(_ outline: String, in path: [String]) {
+            var parent = self
+            for name in path {
+                if let child = parent.children[name] {
+                    parent = child
+                } else {
+                    let child = Group()
+                    parent.children[name] = child
+                    parent.entries.append(.group(name, child))
+                    parent = child
+                }
+            }
+            parent.entries.append(.feed(outline))
+        }
+
+        /// Only the library's few folder levels are written. Imported
+        /// outlines of arbitrary depth never reach this recursion.
+        func write(into lines: inout [String], indent: String) {
+            for entry in entries {
+                switch entry {
+                case .feed(let outline):
+                    lines.append(indent + outline)
+                case .group(let name, let child):
+                    lines.append("\(indent)<outline text=\"\(XMLEscaping.attribute(name))\">")
+                    child.write(into: &lines, indent: indent + "  ")
+                    lines.append(indent + "</outline>")
+                }
+            }
+        }
     }
 
     /// `date` as RFC 822 writes it, as OPML's dateCreated asks: "Sun, 04 Oct

@@ -93,6 +93,8 @@ protocol FeedLibraryHost: AnyObject {
     /// The path of the library folder `folderID`, or nil when no folder has
     /// that ID any more.
     func feedFolderPath(forFolderID folderID: UUID) -> String?
+    /// The library's current folders, for looking up many feeds at once.
+    func libraryFoldersByID() -> [UUID: BookFolder]
     /// The book `bookID`, when the library lists it.
     func feedBook(withID bookID: UUID) -> Book?
     /// The feed `feedID`'s rows, by the identity of the item each came from:

@@ -370,11 +370,21 @@ struct OPMLExport: Equatable, Sendable {
     /// Every subscription of `center`, as an OPML document dated now.
     @MainActor
     static func of(_ center: FeedCenter) -> OPMLExport {
-        let feeds = center.feeds.filter(\.isSubscribed)
+        let all = center.feeds
+        let feeds = all.filter(\.isSubscribed)
+        let folders = center.library?.libraryFoldersByID() ?? [:]
+        // Use the current library path, including moves since import.
+        // The feed itself is the leaf outline. Making its own folder a
+        // group too would add a level on every round trip.
+        let data = FeedOPML.document(listing: feeds, title: FeedWording.exportDocumentTitle, date: center.environment.now()) { feed in
+            guard let folder = folders[feed.folderID], folder.depth <= BookFolder.maxDepth,
+                  BookFolder.isValidLibraryPath(folder.parentPath) else { return [] }
+            return FolderSubtree.components(of: folder.parentPath)
+        }
         return OPMLExport(
-            data: FeedOPML.document(listing: feeds, title: FeedWording.exportDocumentTitle, date: center.environment.now()),
+            data: data,
             count: feeds.count,
-            unsubscribedCount: center.feeds.count - feeds.count
+            unsubscribedCount: all.count - feeds.count
         )
     }
 }

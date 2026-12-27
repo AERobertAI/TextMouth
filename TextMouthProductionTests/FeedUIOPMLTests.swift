@@ -186,6 +186,29 @@ final class FeedUIOPMLTests: XCTestCase {
         ])
     }
 
+    /// Nonadjacent feeds in the same group are written together, while
+    /// the same name under another parent starts a different group.
+    /// Quotes, accents and XML markup read back in the folder name.
+    func testExportGroupsInOrderOfFirstAppearance() throws {
+        let cafe = "Café & \"<radio>\""
+        let paths = ["A": [cafe, "Talk"], "B": ["朝", "Talk"], "C": [cafe, "Talk"], "D": [cafe]]
+        let feeds = try ["A", "B", "C", "D", "E"].map { name in
+            let url = try XCTUnwrap(URL(string: "https://example.test/\(name)"))
+            var feed = Feed(feedURL: url, folderID: UUID(), subscribedDate: Date())
+            feed.title = name
+            return feed
+        }
+        let data = FeedOPML.document(listing: feeds, title: "Groups", date: Date()) { paths[$0.title] ?? [] }
+        let xml = String(decoding: data, as: UTF8.self)
+        XCTAssertEqual(xml.components(separatedBy: "<outline text=\"Café &amp; &quot;&lt;radio&gt;&quot;\">").count - 1, 1)
+        XCTAssertEqual(xml.components(separatedBy: "<outline text=\"Talk\">").count - 1, 2)
+        let read = try FeedOPML.subscriptions(in: data)
+        XCTAssertEqual(read.map(\.title), ["A", "C", "D", "B", "E"])
+        for subscription in read {
+            XCTAssertEqual(subscription.folders, paths[subscription.title] ?? [])
+        }
+    }
+
     /// A title holding a Windows line break (CR LF, one Character in Swift)
     /// reads back with it, as do an old Mac one (CR) and a line feed: each is
     /// written as character references, which XML keeps, where a raw break
@@ -253,6 +276,12 @@ final class FeedUIOPMLTests: XCTestCase {
             let path = "\(group)/Articles/\(feed.title)"
             XCTAssertEqual(world.library.feedFolderPath(forFolderID: feed.folderID), "\(parent)/\(path)")
             XCTAssertTrue(FileManager.default.fileExists(atPath: world.folder.url.appendingPathComponent(path).path))
+        }
+        let exported = try FeedOPML.subscriptions(in: OPMLExport.of(world.center).data)
+        XCTAssertEqual(exported.count, 3)
+        for subscription in exported {
+            let group = subscription.title == "Three" ? "読書" : "Café"
+            XCTAssertEqual(subscription.folders, [parent, group, "Articles"])
         }
     }
 
@@ -472,6 +501,7 @@ final class FeedUIOPMLTests: XCTestCase {
 
         let read = try FeedOPML.subscriptions(in: Data(contentsOf: file))
         XCTAssertEqual(read.map(\.title), ["Harbour Notes", "The Tactile Atlas"])
+        XCTAssertEqual(read.map(\.folders), [[world.folder.path], []])
         XCTAssertEqual(heard.last, "Exported 2 subscriptions to Mine.opml.")
     }
 
@@ -501,6 +531,7 @@ final class FeedUIOPMLTests: XCTestCase {
 
         let read = try FeedOPML.subscriptions(in: Data(contentsOf: file))
         XCTAssertEqual(read.map(\.title), ["The Tactile Atlas"])
+        XCTAssertFalse(String(decoding: try Data(contentsOf: file), as: UTF8.self).contains(world.folder.path))
         XCTAssertEqual(heard.last, "Exported 1 subscription to Mine.opml. 1 feed you unsubscribed from was left out.")
         XCTAssertEqual(
             FeedWording.exported(count: 0, fileName: "Mine.opml", unsubscribedCount: 2),

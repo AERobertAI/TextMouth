@@ -59,13 +59,20 @@ extension LibraryViewModel: FeedLibraryHost {
         library.folders.first { $0.id == folderID }?.fullPath
     }
 
+    /// Take one snapshot for an export or a Library view. Keep the
+    /// first of a repeated ID as the single-folder lookup does.
+    func libraryFoldersByID() -> [UUID: BookFolder] {
+        Dictionary(library.folders.lazy.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
     /// Each feed's folder path, by feed ID, for the folder conditions of a
     /// Library view that lists episodes or articles, which are in their
     /// feeds' folders: every feed whose folder is in the library, the first
     /// kept should two share an ID.
     func feedFolderPathsByFeedID() -> [UUID: String] {
+        let folders = libraryFoldersByID()
         let pairs = feeds.feeds.compactMap { feed in
-            feedFolderPath(forFolderID: feed.folderID).map { (feed.id, $0) }
+            folders[feed.folderID].map { (feed.id, $0.fullPath) }
         }
         return Dictionary(pairs, uniquingKeysWith: { first, _ in first })
     }
