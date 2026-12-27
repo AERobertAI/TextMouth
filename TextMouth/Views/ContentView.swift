@@ -561,9 +561,7 @@ struct ProgressOverlay: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            Text(title)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(title).sectionHeading()
 
             // VoiceOver can reach a bar directly, without reading the
             // heading or the status of the group it belongs to.
@@ -585,17 +583,13 @@ struct ProgressOverlay: View {
             }
 
             if !message.isEmpty {
-                Text(message)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                Text(message).secondaryCaption()
             }
 
             // By position: two details never repeat, but a line's words
             // change as the import moves, and its place stays the same.
             ForEach(Array(details.enumerated()), id: \.offset) { _, line in
-                Text(line)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                Text(line).secondaryCaption()
             }
 
             if let onCancel {
