@@ -400,6 +400,13 @@ extension AudioEditHistoryStore {
         }
     }
 
+    /// Name times carried into a new import, including a narration made
+    /// of sections. A folder may already have renders of its own.
+    static func importedEdition(of book: Book, index: BookContentIndex) -> AudioEditPlaces.Edition? {
+        if index.audioLayout == .multiFile { return edition(of: book, index: index)?.forSaving }
+        return .init(book: book.md5Hash, index: index)
+    }
+
     /// Read saved times and track names only, never the audio. The reader
     /// already has the layout. A merge needs it only for a different file
     /// or a track that may have moved in the manifest. Only the editor can

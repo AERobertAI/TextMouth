@@ -297,6 +297,7 @@ TextMouth 0.6.11 through 0.6.14 keep an unknown key of a reading position and le
 They would send a bookmark back if it had an extra key, so its mark goes in a separate `bookValue` under the bookmark's ID, with the book's ID in the name and the bookmark's stamp.
 An older device can rename a bookmark without changing that mark.
 A mark whose numbers have changed no longer applies.
+Replace Existing gives a carried time the new recording's mark even when its chapter and time stay the same.
 A place saved without a mark still travels by chapter and offset alone.
 
 ### Places of a book that became a recording

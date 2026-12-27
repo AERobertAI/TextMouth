@@ -72,17 +72,9 @@ enum NarratedPlaces {
     /// opens the book.
     /// - Throws: `NotMoved` when its chapters or its words can't be read.
     static func narration(of copy: Book) throws -> Narration {
-        guard let recording = BookContentAnalysisService.trustedSavedIndex(for: copy, audioBaseURL: nil) else {
+        guard let recording = BookContentAnalysisService.trustedSavedIndex(for: copy, audioBaseURL: nil),
+              let edition = AudioEditHistoryStore.importedEdition(of: copy, index: recording) else {
             throw NotMoved()
-        }
-        // A track may already have edits of its own. Give the new time
-        // that render so a later merge won't count those edits again.
-        let edition: AudioEditPlaces.Edition
-        if recording.audioLayout == .multiFile {
-            guard let current = AudioEditHistoryStore.edition(of: copy, index: recording) else { throw NotMoved() }
-            edition = current.forSaving
-        } else {
-            edition = .init(book: copy.md5Hash, index: recording)
         }
         guard TranscriptStore.hasTranscript(of: copy) else { return Narration(edition: edition, words: nil) }
         guard case .found(let transcript) = TranscriptStore.read(from: copy.tmbDirectory),

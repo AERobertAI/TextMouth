@@ -1098,6 +1098,44 @@ extension SyncMergePropertyTests {
         XCTAssertEqual(SyncTestFixtures.registers(mac.entries), SyncTestFixtures.registers(steady))
     }
 
+    /// The chapters and times can stay identical across Replace Existing.
+    /// A later rename must name the replacement or the device with that
+    /// very file will wait indefinitely for the discarded recording (B213).
+    func testBookmarkRenamedAfterReplacingAudioNamesTheNewRecording() throws {
+        var old = Fixtures.book(format: .audio, md5: "discarded")
+        var new = old
+        new.md5Hash = "replacement"
+        let layout = BookContentIndex.build(fromChapters: [Chapter(text: String(repeating: " ", count: 100))], format: .audio)
+        let source = AudioEditPlaces.TextSource(at: .init(chapter: 0, offset: 730), anchor: nil)
+        var position = ReadingPosition(characterOffset: 62)
+        position.audioPlace = AudioEditPlaces.Edition(book: old.md5Hash, index: layout).mark(at: position.place, from: source)
+        old.readingPosition = position
+        var bookmark = Bookmark(number: 1, chapterIndex: 0, characterOffset: 62)
+        bookmark.audioPlace = position.audioPlace
+        old.bookmarks = [bookmark]
+        let carried = DuplicateReplacement.carriedPlaces(
+            of: old, copy: new, oldText: { throw CocoaError(.fileReadNoSuchFile) }, newText: { nil },
+            oldIndex: { layout }, newIndex: { layout }
+        )
+        XCTAssertEqual(carried.position?.lastUpdated, position.lastUpdated)
+        XCTAssertEqual(carried.position?.audioPlace?.file.book, new.md5Hash)
+        XCTAssertEqual(carried.position?.audioPlace?.text, source)
+        var renamed = try XCTUnwrap(carried.bookmarks.first)
+        renamed.label = "Réponse"
+        let key = SyncKey.bookmark(book: new.id, id: renamed.id)
+        let value = SyncValueCoding.json(SyncBookmarkValue(renamed))
+        let entries = [
+            Fixtures.entry(key, key.wireValue(value), wall: 2),
+            Fixtures.entry(try XCTUnwrap(key.audioPlaceKey), try XCTUnwrap(value["audioPlace"]), wall: 2)
+        ]
+        let applied = SyncMerge.apply(Fixtures.registers(entries), to: Fixtures.library(books: [new]), voices: nil)
+        XCTAssertTrue(applied.booksAwaitingFiles.isEmpty)
+        let arrived = try XCTUnwrap(applied.library.books.first?.bookmarks.first)
+        XCTAssertEqual(arrived.label, renamed.label)
+        XCTAssertEqual(arrived.audioPlace?.text, source)
+        XCTAssertEqual(arrived.place, bookmark.place)
+    }
+
     /// Two devices can play the very same track under different chapter
     /// numbers. Neither may answer the other with its own numbering (B213).
     func testListeningAfterARearrangementUsesTheTrackOnce() throws {
