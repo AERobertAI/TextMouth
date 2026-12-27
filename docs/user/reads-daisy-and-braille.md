@@ -200,6 +200,7 @@ These are read in a BRF, a PEF, and a BARD book; an eBraille book says itself wh
 - A book in contracted (Grade 2) English Braille, American Edition, read with a table that writes it, such as an English EBAE table of this Mac's, is read with fixes for what liblouis's own EBAE table misreads.
   Uncontracted EBAE gets the fixes for numbers, marks, and brackets.
   Contracted Unified English Braille and contracted British braille have fixes of their own (below).
+  Contracted Hungarian is read with fixes for its short words and endings, such as "kicsi", which came back as "kicsakis".
   Every other table is read as liblouis reads it.
 - A number is read whole through its marks, as "4,500", "3.5", "10:30", "1/2", and "1960-62", where the digits after a mark read as letters, "3.5" as "3.e".
 - So are a number after letters or beside a sign of money, "B12", "MP3", and "£25", a chapter and verse, "Hebrews 6:9", and a number beside brackets or a minus sign, "47(1)" and "-5".
