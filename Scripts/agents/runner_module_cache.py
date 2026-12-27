@@ -267,12 +267,16 @@ def reset_for_retry(derived, root):
         empty_module_caches(derived)
         return False
     # A custom --derived-data may name a source directory. Only a folder under build/ is disposable.
-    if Path(root).resolve() / "build" not in Path(derived).parents or not start_folder_over(derived, root):
-        # Clearing caches here instead could follow the very link that kept us from starting over.
-        print(f"module cache: cannot safely start {derived} over, keeping the first result")
+    try:
+        if Path(root).resolve() / "build" in Path(derived).parents and start_folder_over(derived, root):
+            prepare(derived, root)
+            return True
+    except OSError as error:
+        print(f"module cache: could not start {derived} over: {error}")
         return None
-    prepare(derived, root)
-    return True
+    # Clearing caches here could follow the very link that kept us from starting over.
+    print(f"module cache: cannot safely start {derived} over, keeping the first result")
+    return None
 
 
 def is_stale_module_error(text):

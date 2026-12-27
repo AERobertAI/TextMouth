@@ -289,23 +289,19 @@ FIRST_TRY_BUNDLE = "result.first-try.xcresult"
 
 def set_first_try_bundle_aside(bundle):
     """Moves the first try's result bundle `bundle` out of the way and returns where it went, or None when there was
-    none or it could not be moved. xcodebuild refuses a -resultBundlePath that already exists ("Existing file at
+    none. xcodebuild refuses a -resultBundlePath that already exists ("Existing file at
     -resultBundlePath"), so the retry, which gets the same command, could not start while the first try's bundle
     was there (train 1116-2122). The moved bundle stays beside it for diagnosis, and the retry writes `bundle` itself,
     which is the one the workflow uploads and the results are read from."""
-    if not bundle.exists():
+    if not os.path.lexists(bundle):
         return None
     target = bundle.with_name(FIRST_TRY_BUNDLE)
     number = 1
-    while target.exists():
+    while os.path.lexists(target):
         # A name taken already (a second retry of the same folder): take the next free one.
         number += 1
         target = bundle.with_name(f"result.first-try-{number}.xcresult")
-    try:
-        bundle.rename(target)
-    except OSError as error:
-        print(f"run-on-runner: could not move {bundle.name} aside: {error}", flush=True)
-        return None
+    bundle.rename(target)
     return target
 
 
@@ -422,11 +418,15 @@ def run_tests(request, out, limit_minutes, derived):
         started_over = runner_module_cache.reset_for_retry(derived, ROOT)
         if started_over is None:
             return output, timed_out
+        # The retry cannot reuse an occupied result path. Keep the first verdict if the move fails.
+        try:
+            set_first_try_bundle_aside(out / "result.xcresult")
+        except OSError as error:
+            print(f"run-on-runner: could not move result.xcresult aside: {error}", flush=True)
+            return output, timed_out
         action = "the runner started from an empty derived-data folder" if started_over else "the module caches were emptied"
         note = RETRY_NOTE.format(marker=failure, action=action)
         print(f"run-on-runner: {note}", flush=True)
-        # The retry's command names the same result bundle, which xcodebuild refuses to write over.
-        set_first_try_bundle_aside(out / "result.xcresult")
         output, timed_out = execute(derived, command, request["full"], request, log, left)
         output = note + "\n" + output
     return output, timed_out

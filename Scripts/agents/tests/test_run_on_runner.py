@@ -489,6 +489,15 @@ class StaleCacheTests(RunnerTestCase):
         """Read the failure as run-area.py would, including errors that name no source file."""
         return "\n".join(runner.testkit.format_summary(runner.testkit.summarize_log(text, self.folder))) + "\n"
 
+    def run_as_runner(self, build):
+        """Test the runner path without invoking settings, the sound log, or a real build."""
+        with mock.patch.dict(runner.os.environ, {"GITHUB_ACTIONS": "true"}), \
+                mock.patch.object(runner.runner_settings, "apply"), \
+                mock.patch.object(runner, "check_alert_sounds", lambda text, passed, *args: (text, passed)), \
+                mock.patch.object(runner, "execute", side_effect=build) as execute:
+            status, printed = self.run_main()
+        return status, printed, execute.call_count
+
     def run_with_restored_build(self, *, missing_scan):
         """Model Xcode 27's database. It skips an already recorded scan, even if the cache no longer holds it."""
         intermediates = self.derived / "Build" / "Intermediates.noindex"
@@ -509,14 +518,9 @@ class StaleCacheTests(RunnerTestCase):
             log.write_text(LOG_PASSED)
             return SUMMARY_PASSED, False
 
-        # No runner settings, toolchain, sound log or real builds on the machine running this test.
-        with mock.patch.dict(runner.os.environ, {"GITHUB_ACTIONS": "true"}), \
-                mock.patch.object(runner.runner_settings, "apply"), \
-                mock.patch.object(runner, "check_alert_sounds", lambda text, passed, *args: (text, passed)), \
-                mock.patch.object(runner, "execute", side_effect=build) as execute:
-            status, _ = self.run_main()
+        status, _, calls = self.run_as_runner(build)
         self.assertEqual(status, 0, (self.out / "run.log").read_text())
-        self.assertEqual(execute.call_count, 2)
+        self.assertEqual(calls, 2)
         self.assertEqual(self.prepared, [self.derived.resolve()] * 2, "stamp the new folder again")
         self.assertFalse(scan.exists() or database.exists() or (self.derived / "Build" / "kept.o").exists())
         return (self.out / "summary.md").read_text()
@@ -627,6 +631,26 @@ class StaleCacheTests(RunnerTestCase):
         self.assertEqual((self.out / "result.xcresult" / "Info.plist").read_text(), "first")
         self.assertFalse((self.out / runner.FIRST_TRY_BUNDLE).exists())
 
+    def test_failed_cleanup_keeps_the_first_error_and_bundle(self):
+        """A failed folder reset or bundle move cannot start a usable second build."""
+        def build(derived, command, full, request, log, minutes):
+            """Leave one failed build's log and result bundle."""
+            log.write_text(SCAN_LOG)
+            (log.parent / "result.xcresult").mkdir(exist_ok=True)
+            return self.build_summary(SCAN_LOG), False
+
+        for target, name in ((runner.runner_module_cache.shutil, "rmtree"), (Path, "rename")):
+            with self.subTest(name=name), mock.patch.object(target, name, side_effect=PermissionError("access denied")):
+                self.out = self.folder / name
+                self.derived.mkdir(parents=True, exist_ok=True)
+                status, printed, calls = self.run_as_runner(build)
+                self.assertEqual((status, calls), (1, 1))
+                self.assertIn("access denied", printed)
+                self.assertTrue((self.out / "result.xcresult").is_dir())
+                summary = (self.out / "summary.md").read_text()
+                self.assertIn(runner.runner_module_cache.MISSING_SCAN_MARKER, summary)
+                self.assertNotIn("Module caches:", summary)
+
     def test_the_bundle_set_aside_takes_a_free_name_and_a_missing_bundle_is_no_problem(self):
         bundle = self.out / "result.xcresult"
         self.assertIsNone(runner.set_first_try_bundle_aside(bundle), "no bundle, nothing moved")
@@ -634,6 +658,15 @@ class StaleCacheTests(RunnerTestCase):
             bundle.mkdir(parents=True)
             self.assertEqual(runner.set_first_try_bundle_aside(bundle), self.out / expected)
             self.assertFalse(bundle.exists())
+
+    def test_a_broken_link_already_occupies_a_bundle_name(self):
+        """Never replace a dangling link or lose the first result when the name is taken."""
+        bundle = self.out / "result.xcresult"
+        bundle.mkdir(parents=True)
+        link = self.out / runner.FIRST_TRY_BUNDLE
+        link.symlink_to("absent")
+        self.assertEqual(runner.set_first_try_bundle_aside(bundle), self.out / "result.first-try-2.xcresult")
+        self.assertTrue(link.is_symlink())
 
     def test_the_summary_says_why_the_run_went_twice_and_keeps_the_final_verdict(self):
         with mock.patch.object(test_command, "area_command", self.stale_then(LOG_PASSED, SUMMARY_PASSED)):
