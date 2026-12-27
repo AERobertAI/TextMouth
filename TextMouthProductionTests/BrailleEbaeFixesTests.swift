@@ -680,6 +680,16 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         XCTAssertEqual(BrailleBookReader.markdownLine(of: try read(".MAN-8NO0 X", contracted)), #"*man\-\"no*\" it"#)
     }
 
+    /// In "‘—I" the opening quote touches a dash. "His" must be spelled
+    /// there (EBAE XIII §39). A double quote already reads correctly.
+    func testASingleQuotationMarkCanOpenBeforeADash() throws {
+        try assertFixed([
+            (",8--,I", "' -- I"), (",8--,I ?9K S40'", "' -- I think so.'"),
+            ("8,8--,I W10' SD ,JOHN40", "\"' -- I will,' said John.\""),
+        ])
+        try assertUnchanged([("8--,I", "\" -- I"), (",HIS--,I", "His -- I")])
+    }
+
     /// A closing single quotation mark before a dash, after another mark or, uncontracted, after a letter: "to-day."' -- It".
     func testASingleQuotationMarkBeforeADashCloses() throws {
         try assertFixed([(",8,GO TO-\"D40'--,X IS", "'Go to-day.' -- It is"), (",8,Y80'--SO", "'You?' -- so")])

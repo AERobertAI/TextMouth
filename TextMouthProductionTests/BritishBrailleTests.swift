@@ -64,6 +64,11 @@ final class BritishBrailleTests: XCTestCase {
         try assertReads([("U--)A FR", "us -- with a friend"), ("U--&! DOOR", "us -- and the door"), ("U--,!A", "us -- Thea")])
     }
 
+    /// "His" cannot touch the dash (British 8.4.14).
+    func testASingleQuotationMarkCanOpenBeforeADash() throws {
+        try assertReads([(",8--,I", "' -- I"), (",HIS--,I", "His -- I")])
+    }
+
     /// Plain sentences, which liblouis's own British table read as "it1",
     /// "//every", "Miß", and "£14y". TextMouth's own exports are such braille.
     func testWordsAndMarksComeBack() throws {

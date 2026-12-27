@@ -124,6 +124,7 @@ In EBAE one number sign ⠼ holds for a whole number, its marks too (BANA's Rule
   - beside a hyphen, which neither "com" ⠤ nor "gg" ever touches: "(word)-word", "(pre-)war", "cat-(dog)";
   - ⠶⠆, which is ");" and not liblouis's own "}", unless its "{" came before (`is_semicolon_after_bracket`).
 - It runs only for a table that reads EBAE's signs and reads back a number so rewritten (`reads_signed_numbers`), which leaves out grade 3 and Tamil, and not for a record that has dots 7 or 8 of its own.
+  An opening single quotation mark ⠠⠦ before a dash has its own cell too, since the word sign "his" cannot touch a dash.
 - Of 102 numbers and phrases that liblouis wrote, 96 read back right in contracted EBAE and 94 in uncontracted, where 44 did before.
 
 ## Contracted British braille

@@ -2526,11 +2526,14 @@ has_emphasis_sign(const widechar *cells, int start, int end) {
 	return 0;
 }
 
-/* Whether the closing single quotation mark ⠴⠄ is at `cells[i]`, before a hyphen or a dash and more of the word:
-   "'smiley'-face" and "to-day.'--It", where liblouis reads ⠴ and ⠄ apart. */
+/* A closing single quote before a hyphen or dash, "'smiley'-face" and "to-day.'--It",
+   or an opening one before a dash, "'--I". The word sign "his" cannot touch
+   punctuation (EBAE XIII §39, British 8.4.14). */
 static int
-is_single_quote_before_hyphen(const widechar *cells, int i, int end) {
-	return i + 3 < end && cells[i] == CELL_356 && cells[i + 1] == CELL_3 && cells[i + 2] == CELL_36;
+is_single_quote_before_hyphen(const widechar *cells, int start, int i, int end) {
+	if (i + 3 >= end || cells[i + 2] != CELL_36) return 0;
+	return (cells[i] == CELL_356 && cells[i + 1] == CELL_3) ||
+			(cells[i] == CELL_6 && cells[i + 1] == CELL_236 && cells[i + 3] == CELL_36 && opens_word(cells, start, i));
 }
 
 /*
@@ -2607,7 +2610,7 @@ sign_numbers(const widechar *cells, int start, int end, int n, int contracted, c
 				put_cell(out, CELL_BLANK);
 				start = i;
 			}
-		} else if (is_single_quote_before_hyphen(cells, i, end)) {
+		} else if (is_single_quote_before_hyphen(cells, start, i, end)) {
 			symbol = CELL_6 | OWN_DOTS;
 			length = 2;
 			numbers.marks_end = i + length;
