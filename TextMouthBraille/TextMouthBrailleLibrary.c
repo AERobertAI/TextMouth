@@ -494,7 +494,7 @@ translate(const char *table, int forward, const widechar *in, const formtype *in
 	const int mode = dotsIO | ucBrl;
 	memset(result, 0, sizeof *result);
 	for (int multiple = FIRST_ROOM; multiple <= MOST_ROOM; multiple *= 2) {
-		/* MAX_LINE * MOST_ROOM + 64 is far below INT_MAX. */
+		/* For the longest text too, 8 * MAX_LINE + 1 (`write_braille`), this is below INT_MAX. */
 		int room = length * multiple + 64;
 		int wants_typeform = forward ? in_typeform != NULL : reads_emphasis;
 		translation t = {0};
