@@ -212,33 +212,21 @@ Liblouis misreads EBAE's italic and bold, so the helper writes them itself after
 ### American and British braille, mended
 <!-- id: braille-mended-cells; keys: mend_cells, mend_addresses, mend_stammers, print_rules, letter sign, EBAE export, British export, B169; src: TextMouthBraille/TextMouthBrailleLibrary.c, TextMouthProductionTests/BrailleExportSignsTests.swift -->
 
-liblouis breaks some rules of American (EBAE) and British braille, so the helper puts its cells right after it has written them (`mend_cells`, B169).
-`print_rules` tells the two codes' tables by what they write for a short text.
-UEB's have cures of their own for "ing" and the closing single quotation mark (`mend_ueb_cells`), and other languages' tables have [rules and signs of our own](#braille-rules-of-our-own).
+`print_rules` tells the two codes apart by translating a short text.
+`mend_cells` corrects liblouis's cells (B169), including [dashes and apostrophes](braille-reading-passes.md#dashes-and-apostrophes-in-american-and-british-braille).
+`mend_ueb_cells` fixes "ing" and the closing single quote in UEB.
+Other languages have [rules and signs of our own](#braille-rules-of-our-own).
 
-- The letter sign, after which the word is spelled out: letters right after a number have it, since "5a" came out as "51".
-  An ending such as "4th" has none (`is_ending`), nor in British braille the s of "1930s" or a capital.
-  After a hyphen or a slash each code's own rules say which letters have it, as in "300-cab" but not in "40-acre"; the file's comments cite them.
-  Letters beside an apostrophe have it where they would read as a word, "ha'af" as "ha'after" (`letters_like_a_word`, B334).
-  Both letters of "A–Z." have it (`is_range_letter`, EBAE II §12a(4)), where a full stop once left the last one to read as "As.".
-  The s of "BBC's—a" belongs to the abbreviation, so it starts no range.
-  In British braille the sign keeps a lowercase i or o beside a dash distinct from the words I and O (5.6.2).
-  American braille spells out the letters "ch" after a dash where the single cell would mean "child" (EBAE XI §36).
-  In British braille `put_word_beside_apostrophe` spells out rare forms such as "as'll" (8.2.3), whose contraction would read "z'll".
-  It ends capitals with ⠠⠄ before the apostrophe in "YOU's" and "CD's—it" to keep the s lowercase (5.2.2–3, 5.2.12).
-  EBAE XI §36b applies to words in capitals too, so the American table spells out "AS'LL" and "MORE'S".
+- A letter sign keeps "5a" from reading as "51".
+  `is_ending` exempts "4th", and British braille also exempts capitals and the s of "1930s".
+  After a hyphen or slash each code has its own rules (`letter_sign`, "300-cab" and "40-acre").
+  `letters_like_a_word` adds the sign by an apostrophe so "ha'af" stays "ha'af" (B334).
 - Stammered words, "w-will", and words spelled aloud, "s-t-o-p" (`mend_stammers`, B219): liblouis gives their letters letter signs and their words whole-word signs, "w-w", and the rules have neither (EBAE's Rule II.13, British 8.13).
   A word drawn out, "so-o-o", is written in its letters too (B324).
-- A double dash in American braille keeps all four cells, as in "d——d" and "d----d" (EBAE I §5b, §6).
-  `settle_print` writes three typed hyphens as a short dash in British braille so the third cannot read as "com".
-  When the American table drops a space that stood before a dash, `put_word` spells out "his" or "was" beside it (EBAE XIII §39).
-  In "his --there" the British table writes the second hyphen twice, once with "his" and once at the hyphen.
-  `put_word` keeps only the second copy.
 - The pound sign in American braille: liblouis writes the number sign for it.
 - The marks . , ; : ! ? inside a word in American braille: each has its own cell, as in "a.m." and "p.12", where liblouis writes those of computer braille or a decimal point.
-  A leading period before a capital has its own cell, as in ".NET".
-  Before lowercase letters it could read as "dis", so `mend_addresses` uses computer braille for ".cat" and "=it" to distinguish them from italic "cat" and "kit".
-  Surrounding punctuation stays in literary braille even within a word such as "(.exe)-test".
+  The leading period of ".NET" has its own cell.
+  `mend_addresses` puts ".cat" and "=it" in computer braille to distinguish them from italic "cat" and "kit".
 - A web address or a file name keeps EBAE's computer braille, without the marks beside it, and has British computer code in British braille, whose digits and marks are its own (`mend_addresses`).
 - What print must be before liblouis has it is put right first (`settle_print`): ellipses, fractions, dashes, "æ" and "œ", and which ’ is an apostrophe (`settle_quotes`).
   A braille cell put into the print passes through liblouis unchanged, and so the signs that it lacks are written:

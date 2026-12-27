@@ -30,11 +30,9 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
   - liblouis's own end signs.
   Next, may_strip leaves a sign out only where liblouis drops it anyway (find_strippable_signs: liblouis reads the sign and the cell after it, standing alone, exactly as it reads that cell alone).
   So the words stay those liblouis read before the pass and only emphasis is added, but for the signs the context makes certain (sure_signs, which the safety net leaves out too).
-  In both American grades, `ebae_signs_at` also marks these signs as certain.
-  - Before a to j or a k followed by letters or contractions, `is_italic_word` takes ⠨ for the single italic sign ([EBAE](https://www.duxburysystems.org/codes/ebae_entire.pdf), II §10a).
-    It leaves the period of a likely file ending such as ".com" or ".exe".
-  - An italic word beginning with m follows the rules for the micro sign below.
-  - At the fourth or a later word of an open italic passage, the closing sign takes precedence over a file ending (II §10b).
+  In both grades `ebae_signs_at` accepts ⠨ before a to j or before k with more letters or contractions ([EBAE](https://www.duxburysystems.org/codes/ebae_entire.pdf), II §10a).
+  `is_italic_word` keeps the period of ".com" or ".exe" unless the sign closes a passage at its fourth word or later (II §10b).
+  A word beginning with m follows the rules for the micro sign below.
   counts_in_italic_passage counts those words: a dash or an ellipsis alone is none, and a joined "to the" is two.
   Bold italic is ⠨⠸⠨, italic's sign before bold's (Braille Formats 2011, 5.1.4); liblouis's, bold's before italic's, is not read: more ⠨ after a word's sign than a passage's is left to liblouis.
   A bold passage is counted in print's words, since contracted EBAE joins "to", "into", and "by" to the word after them (joined_word in TextMouthBraille/TextMouthBrailleLibrary.c), and "and", "for", "of", "the", "with", and "a" to one another.
@@ -91,14 +89,9 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
   - spell_inside_word: `spell_be` spells ⠆⠋ and ⠆⠎ at the start of a word, or of its part after a hyphen, as "bef" and "bes" where more of the word follows: "befuddled" was "beforeuddled", and "besieged" "besideieged".
     `is_before_compound` keeps "beforehand" and "beforetime".
     `spell_before_apostrophe` spells a contraction before an English ending: "friend's" was "fr's".
-    The letters "ch" after a dash need no contraction, so the T of "DON'T—ch" can keep its capital.
     Each "ing" ⠬ after a word's first cell and before a hyphen or dash ⠤ is spelled out, since the table read ⠬⠤ as "±", so "moving-in" read "mov±in".
     `spell_compound` spells the shortform of a longer word, "aftermath" and "roundabout", and `part_letters` parts letters that only look like one: "armchair" was "armuchair".
   - `end_letter_signs` ends a letter sign's reach at a hyphen or a dash with a word after it (B338): "al-always" was "al-alw", and "vitamin C--that" was "vitamin C--t".
-    It restores the fourth cell of a double dash shortened to three before a letter sign, since "com" cannot touch a dash (EBAE XIII §44, British 8.4.20).
-    A capital after a hyphen can carry a letter sign, as in "V-X", only up to the next dash, so "X-Ray--but" keeps its word "but".
-    The letter sign after an ampersand also ends at a dash, as in "&c.--it".
-    A gap at the same place before a spelled-out "his" or "was" keeps the second cell of the dash (EBAE XIII §39).
   - fix_word_between_marks: a word between two asterisks or underscores is read as if it stood alone; "*good*" was "*gd*" (B277).
   - spell_be_after_bracket: a "be" ⠆ after an opening parenthesis is spelled out, a shortform such as "because" whole.
     The table read the two cells as "}", so "(because it" came back "}can it".
@@ -108,6 +101,28 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
     Where a micro unit with no number before it cannot be told from emphasis, it reads as emphasis.
   - Tests: BrailleEbaeFixesTests tests each rewrite, and each also reads the cells with liblouis alone and requires a different answer.
     BrailleEmphasisReadingTests' seeded BANA test treats µ and m alike and leaves out the sentences liblouis alone misreads with "±", and its symbol sentences do not glue µ to a letter.
+
+## Dashes and apostrophes in American and British braille
+<!-- id: braille-dashes-apostrophes; keys: EBAE, British, B347, end_letter_signs, put_word_beside_apostrophe, ampersand, range; src: TextMouthBraille/TextMouthBrailleLibrary.c, TextMouth/Parsers/BritishBraille.swift, TextMouthProductionTests/BrailleEbaeFixesTests.swift, TextMouthProductionTests/BritishBrailleTests.swift, TextMouthProductionTests/BrailleExportSignsTests.swift -->
+
+- A double dash has four cells (EBAE I §6, British 4.3.6).
+  Older American exports wrote three in "d——d".
+  Before a letter sign `end_letter_signs` restores the fourth, since "com" cannot touch a dash (EBAE XIII §44, British 8.4.20).
+  On export `settle_print` takes four typed hyphens as a double dash in American braille, and three as one dash in British braille.
+  Where the British table writes one hyphen of "his --there" twice, `put_word` keeps one copy.
+- The reach of a letter sign can cross a hyphen in "V-X".
+  It ends at the dash in "X-Ray—but" or "&c.—it", where a gap lets liblouis read "but" or "it" as a word.
+  The same gap keeps both cells of the dash before "his" and "was".
+  The word signs of "his" and "was" cannot touch a dash (EBAE XIII §39), so an American export spells out either word if liblouis dropped the space.
+- In American braille `is_range_letter` gives both letters of "A–Z." their own signs (EBAE II §12a(4)).
+  The s in "BBC's—a" belongs to the abbreviation and starts no range.
+  After a dash the letters "ch" are spelled out because ⠡ means "child" (XI §36), so the T of "DON'T—ch" can keep its capital sign.
+  In British braille the letter sign keeps a lowercase i or o distinct from the words I and O beside a dash (5.6.2).
+- `put_word_beside_apostrophe` spells out rare forms such as "as'll" (EBAE XI §36b, British 8.2.3), also in capitals.
+  Older British exports gave it the same cells as "z'll".
+  A British export ends capitals with ⠠⠄ to keep the s lowercase in "YOU's" and "CD's—it" (5.2.2–3).
+  `endsCapitals` leaves that terminator alone at a hyphen.
+  Where a letter sign would reach across the hyphen, "CD's-it" and "CD'S-it" keep the same cells (5.2.12).
 
 ## EBAE's numbers and marks
 <!-- id: ebae-numbers; keys: sign_numbers, mark_inside_word, number sign, brackets, initials, OWN_CELLS, reads_signed_numbers, B147; src: TextMouthBraille/TextMouthBrailleLibrary.c, TextMouthProductionTests/BrailleEbaeFixesTests.swift -->
@@ -163,6 +178,8 @@ The code shares its contractions, punctuation, and letter sign with EBAE, so `Br
   The test used the writer's proposed signs for the HTML italics, before its check that would remove the signs.
   Wrong words fell from 23,771 to 20,586 in contracted American braille and from 20,145 to 15,316 in uncontracted.
   Every paragraph that had read correctly still did.
+- In the same books written and read back with their emphasis checks on, B347 cut wrong words from 19,874 to 16,436 in contracted American braille and from 18,744 to 16,837 in contracted British braille.
+  No word or paragraph that read correctly before read wrongly after.
 - Limits:
   - Outside computer braille, a leading period written as ⠨ can read as italics, as in ".cat" or ".NET".
     Conversely an italic "doc" can read as ".doc", and an italic "knowledge" written as ⠨⠅ reads as "=".

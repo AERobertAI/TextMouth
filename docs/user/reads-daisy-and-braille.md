@@ -207,9 +207,8 @@ These are read in a BRF, a PEF, and a BARD book; an eBraille book says itself wh
   This holds on either side of a dash too, as in "us—with a friend".
   A name such as Thea, which is the signs for "the" and "a" with a capital, stays one word.
 - In contracted American and British braille, a double dash between letters such as "d——d" no longer adds "com" before the second letter.
-  A single quotation mark before a dash in "‘—I" keeps its place where it used to read "His".
+  An opening quotation mark in "‘—I" stays distinct from "His", and the dash before "his" or "was" keeps both cells.
   A letter sign before a dash leaves the word after it whole, as in "X-Ray—but" and "&c.—it".
-  The dash before "his" or "was" stays a dash where it used to read as a hyphen.
 - In contracted British braille a letter sign tells "m's" from "more's".
 - "ing" before a hyphen or dash is read as "ing": "moving-in", where it read "mov±in".
 - Initials and abbreviations keep their periods, as in "p.b.u.h.", "e.g.", "U.S.", and "Ph.D.", where the table read each period between letters as "dd", or as 4 in uncontracted braille.
