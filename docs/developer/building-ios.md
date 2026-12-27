@@ -141,7 +141,8 @@ Xcode 27's explicit modules add a third failure, "Failed to query serialized dep
 
 - Before a build, `prepare` compares the stamp `toolchain-stamp.json` with this runner's.
   The stamp is kept in the derived-data folder, so it is saved with the cache, and holds the image's version (GitHub's ImageVersion variable), `xcodebuild -version`, and the time of that `module.modulemap`.
-  Preparation leaves the caches and stamp alone if the folder lies outside the checkout or if a link leads to the folder or the stamp.
+  Preparation leaves the caches and stamp alone if the folder lies outside the checkout or a symbolic link leads to it.
+  An existing stamp must be a regular file with no other name, so updating it cannot overwrite another file through a symbolic or hard link.
 - A missing stamp, a different one, or none of this runner's facts being known empties five folders and writes the new stamp:
   - ModuleCache.noindex and SDKStatCaches.noindex;
   - Build/Intermediates.noindex/ExplicitPrecompiledModules and PrecompiledHeaders;

@@ -212,13 +212,25 @@ class EmptyingTests(CacheTestCase):
                 self.assertFalse((real / cache.STAMP_NAME).exists())
 
     def test_a_linked_stamp_cannot_overwrite_another_file(self):
-        """A restored stamp can be a link even when the folder itself is real."""
+        """Neither kind of link gives the runner a private stamp to overwrite."""
         self.fill_caches()
         other = self.folder / "keep.txt"
-        other.write_text("keep")
-        (self.derived / cache.STAMP_NAME).symlink_to(other)
-        self.prepare()
-        self.assertEqual(other.read_text(), "keep")
+        stamp = self.derived / cache.STAMP_NAME
+        for link in (stamp.symlink_to, stamp.hardlink_to):
+            with self.subTest(link=link.__name__):
+                other.write_text("keep")
+                link(other)
+                self.prepare()
+                stamp.unlink()
+                self.assertEqual(other.read_text(), "keep")
+                self.assertTrue(self.present("ModuleCache.noindex"))
+
+    def test_a_directory_in_place_of_the_stamp_leaves_the_caches_alone(self):
+        """Check the stamp before clearing caches that the runner could not stamp again."""
+        self.fill_caches()
+        (self.derived / cache.STAMP_NAME).mkdir()
+        self.assertEqual(self.prepare(), "skipped")
+        self.assertTrue(self.present("ModuleCache.noindex"))
 
     def test_a_retry_off_a_runner_never_empties_caches_through_a_linked_parent(self):
         """The local retry must leave the other build's cache intact too."""

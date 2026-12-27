@@ -35,6 +35,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -224,6 +225,17 @@ def checkout_folder(derived, root):
         return False  # An unreadable path or a loop of links cannot identify a disposable folder.
 
 
+def safe_stamp(derived):
+    """Whether the stamp is missing or a regular file with no other names."""
+    try:
+        info = (Path(derived) / STAMP_NAME).lstat()
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+    return stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+
+
 def prepare(derived, root, environment=None, run=subprocess.run, say=print):
     """Before a build into `derived`: stamps the toolchain, and empties the module caches when the folder's stamp is
     missing or differs (or says nothing). Returns what it did, one of "skipped" (off a runner or unsafe, nothing
@@ -232,7 +244,7 @@ def prepare(derived, root, environment=None, run=subprocess.run, say=print):
     environment = os.environ if environment is None else environment
     if not on_github_runner(environment):
         return "skipped"
-    if not checkout_folder(derived, root) or (Path(derived) / STAMP_NAME).is_symlink():
+    if not checkout_folder(derived, root) or not safe_stamp(derived):
         say(f"module cache: cannot safely prepare {derived}, keeping its contents")
         return "skipped"
     now = current_stamp(environment, run)
