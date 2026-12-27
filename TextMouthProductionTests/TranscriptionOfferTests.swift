@@ -31,7 +31,7 @@ final class TranscriptionOfferTests: XCTestCase {
         defer { subscription.cancel() }
 
         scene.model.importFiles(urls: [source], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
 
         XCTAssertEqual(questions(of: scene.model), ["original: Harbour Bells.wav", "transcribe: Harbour Bells"])
         XCTAssertTrue(scene.model.answerCurrentImportDecision(.cancel).succeeded)
@@ -61,7 +61,7 @@ final class TranscriptionOfferTests: XCTestCase {
         defer { subscription.cancel() }
 
         scene.model.importFiles(urls: [source], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
 
         XCTAssertEqual(questions(of: scene.model), ["transcribe: Harbour Bells"])
         XCTAssertTrue(scene.model.answerCurrentImportDecision(.cancel).succeeded)
@@ -80,7 +80,7 @@ final class TranscriptionOfferTests: XCTestCase {
         let subscription = scene.model.acceptedTranscriptionOffers.sink { accepted.append($0) }
         defer { subscription.cancel() }
         scene.model.importFiles(urls: [source], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
 
         scene.model.library = Library()
         XCTAssertTrue(scene.model.answerCurrentImportDecision(.transcribe).succeeded)
@@ -113,7 +113,7 @@ final class TranscriptionOfferTests: XCTestCase {
         useAfterImportingBehavior(.keepOriginal)
         scene.model.offersTranscription = { _ in false }
         scene.model.importFiles(urls: [try writeAudio("Harbour Bells", in: scene)], toFolder: scene.folder.path)
-        drainImports(of: scene.model)
+        waitForQueuedImports(in: scene.model)
         XCTAssertEqual(questions(of: scene.model), [])
     }
 
@@ -173,17 +173,6 @@ final class TranscriptionOfferTests: XCTestCase {
         let url = scene.sources.appendingPathComponent("\(title).wav")
         try AudioTestFixtures.writeSilence(to: url, duration: 1)
         return url
-    }
-
-    /// Waits until every import `model` has queued so far has run, then
-    /// until the main queue has run the work those imports sent it.
-    private func drainImports(of model: LibraryViewModel) {
-        let imported = expectation(description: "the import queue ran everything queued before")
-        model.importOperationQueue.enqueue { imported.fulfill() }
-        wait(for: [imported], timeout: 60)
-        let mainQueue = expectation(description: "the main queue ran what the imports sent it")
-        DispatchQueue.main.async { mainQueue.fulfill() }
-        wait(for: [mainQueue], timeout: 10)
     }
 
     /// The questions `model` is waiting to ask, in order, each named by its

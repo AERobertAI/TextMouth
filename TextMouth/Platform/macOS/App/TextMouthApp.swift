@@ -58,18 +58,19 @@ struct TextMouthApp: App {
                 }
         }
         .commands {
+            let menu = MenuShortcuts(shortcuts: shortcutManager)
             // Open Book…, New from Text…, and New Recording… beside the
             // standard New Window (Command-N), each with its key in force.
-            FileCommands(shortcuts: shortcutManager, library: libraryViewModel)
+            FileCommands(menu: menu, library: libraryViewModel)
             // Edit > Find > Search Library…, with its key in force.
-            EditCommands(shortcuts: shortcutManager)
-            PlaybackCommands(shortcuts: shortcutManager)
+            EditCommands(menu: menu)
+            PlaybackCommands(menu: menu)
             // View > Show Text As (FR78).
             ViewCommands(settings: settingsViewModel)
-            NavigationCommands(shortcuts: shortcutManager)
-            LibraryCommands(shortcuts: shortcutManager)
-            BookmarkCommands(shortcuts: shortcutManager)
-            BookCommands(shortcuts: shortcutManager)
+            NavigationCommands(menu: menu)
+            LibraryCommands(menu: menu)
+            BookmarkCommands(menu: menu)
+            BookCommands(menu: menu)
         }
 
         // Book reader windows — opened programmatically via openWindow(id:value:)

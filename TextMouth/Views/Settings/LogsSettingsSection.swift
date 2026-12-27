@@ -130,8 +130,7 @@ struct LogsSettingsSection: View {
             .help(LogsSettingsWording.pickerHint)
 
             Text(LogsSettingsWording.status(of: destination))
-                .font(.caption)
-                .foregroundColor(.secondary)
+                .secondaryCaption()
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
 

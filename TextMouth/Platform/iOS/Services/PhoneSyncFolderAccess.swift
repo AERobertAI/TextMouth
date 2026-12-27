@@ -85,10 +85,8 @@ struct PhoneSyncFolderAccess: SyncFolderAccess {
         let folder = try Self.resolve(bookmark).url
         let opened = folder.startAccessingSecurityScopedResource()
         defer { if opened { folder.stopAccessingSecurityScopedResource() } }
-        var isFolder: ObjCBool = false
         // A folder named as a folder: no stat of an item above it may download it.
-        let exists = DatalessFiles.withoutDownloading { FileManager.default.fileExists(atPath: folder.path, isDirectory: &isFolder) }
-        guard exists, isFolder.boolValue else { throw SyncProblem.folderMissing }
+        guard DatalessFiles.withoutDownloading({ folder.isFolder }) else { throw SyncProblem.folderMissing }
         return try await body(folder)
     }
 

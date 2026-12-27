@@ -355,12 +355,6 @@ enum DataDirectoryMoveWording {
         InterfaceText.line("dataDirectoryMove.finishedDespiteCancelSentence", "The copy was already complete when Cancel was pressed, so the move went ahead.")
     }
 
-    /// The move sheet's Cancel button: it cancels the move, as `cancelLabel` says to VoiceOver.
-    static var cancelTitle: String {
-        // Translators: Button of the sheet that shows the library being moved: cancels the move.
-        InterfaceText.line("common.cancel", "Cancel")
-    }
-
     /// The last sentence of several reasons a move of the data directory was
     /// refused: what to do about the new location.
     static var chooseAnotherLocation: String {

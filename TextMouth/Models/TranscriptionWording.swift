@@ -372,18 +372,6 @@ enum TranscriptionWording {
         // Translators: Button of the Transcribe Audio sheet, in place of Transcribe, for an audiobook that already has a transcript.
         InterfaceText.line("transcription.transcribeAgainTitle", "Retranscribe")
     }
-    static var cancelTitle: String {
-        // Translators: Button that closes a sheet or dialog without doing what it offered.
-        InterfaceText.line("common.cancel", "Cancel")
-    }
-    static var closeTitle: String {
-        // Translators: Button that closes a sheet.
-        InterfaceText.line("common.close", "Close")
-    }
-    static var okTitle: String {
-        // Translators: Button that dismisses an alert after reading it.
-        InterfaceText.line("common.ok", "OK")
-    }
 
     /// What Transcribe does.
     static var transcribeHint: String {

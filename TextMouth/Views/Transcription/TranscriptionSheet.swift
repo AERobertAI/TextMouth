@@ -27,9 +27,7 @@ struct TranscriptionSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(model.heading)
-                .font(.title2)
-                .accessibilityAddTraits(.isHeader)
+            Text(model.heading).sectionHeading(.title2)
             content
         }
         .padding(20)
@@ -55,7 +53,7 @@ struct TranscriptionSheet: View {
             Text(reason)
                 .fixedSize(horizontal: false, vertical: true)
             buttonRow {
-                closingButton(TranscriptionWording.okTitle, target: .ok)
+                closingButton(CommonWording.ok, target: .ok)
             }
         case .ready:
             readyLines
@@ -72,7 +70,7 @@ struct TranscriptionSheet: View {
             Text(reason)
                 .fixedSize(horizontal: false, vertical: true)
             buttonRow {
-                closingButton(TranscriptionWording.closeTitle, target: .close)
+                closingButton(CommonWording.close, target: .close)
             }
         }
     }
@@ -87,9 +85,7 @@ struct TranscriptionSheet: View {
             Text(model.audioLine)
             Text(model.estimateLine)
             Text(model.languageLine)
-            Text(TranscriptionWording.languageHint)
-                .font(.caption)
-                .foregroundColor(.secondary)
+            Text(TranscriptionWording.languageHint).secondaryCaption()
             downloadControls
             ForEach(model.noticeLines, id: \.self) { line in
                 Text(line)
@@ -188,7 +184,7 @@ struct TranscriptionSheet: View {
 
     /// Cancel: closes the sheet without transcribing.
     private var cancelButton: some View {
-        Button(TranscriptionWording.cancelTitle) {
+        Button(CommonWording.cancel) {
             model.close()
         }
         .keyboardShortcut(.cancelAction)
@@ -209,7 +205,7 @@ struct TranscriptionSheet: View {
 
     /// Cancel while the book is transcribed: stops the transcription.
     private var stopButton: some View {
-        Button(TranscriptionWording.cancelTitle) {
+        Button(CommonWording.cancel) {
             model.cancelTranscription()
         }
         .keyboardShortcut(.cancelAction)

@@ -187,7 +187,7 @@ private struct PhoneUnbuiltSheet: View {
                 .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    PhoneSheetButton(title: PhoneAppWording.close) { dismiss() }
+                    PhoneSheetButton(title: CommonWording.close) { dismiss() }
                 }
         }
     }

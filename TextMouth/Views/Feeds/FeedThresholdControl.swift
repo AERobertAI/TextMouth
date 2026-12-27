@@ -197,14 +197,7 @@ struct FeedNumberField: View {
             .frame(width: 60)
             .accessibilityLabel(label)
             .accessibilityHint(hint)
-        // The stepper's own label is empty: a hidden label would be spoken
-        // before the accessibility label.
-        Stepper(value: number, in: range) {
-            EmptyView()
-        }
-        .accessibilityLabel(label)
-        .accessibilityValue(spokenValue)
-        .accessibilityHint(hint)
+        UnlabeledStepper(value: number, in: range, label: label, spokenValue: spokenValue, hint: hint)
     }
 }
 

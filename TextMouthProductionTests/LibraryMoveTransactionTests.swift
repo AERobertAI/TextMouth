@@ -4,6 +4,27 @@ import XCTest
 /// Regression coverage for filesystem-first library move transactions.
 @MainActor
 final class LibraryMoveTransactionTests: XCTestCase {
+    /// Move to Library clears the link but must still write an empty index
+    /// for the feed. Only the first row with the moved book's ID moves.
+    func testMovingTheOnlyDownloadKeepsItsFeedsEmptyIndex() {
+        let feedID = UUID()
+        let episode = Book(
+            title: "Episode", format: .audio, filePath: "/item", md5Hash: "",
+            feedLink: FeedBookLink(feedID: feedID, itemID: "episode")
+        )
+        let duplicate = episode.placedInLibraryFolder()
+        var moved = duplicate
+        moved.folderPath = "Saved"
+        var library = Library()
+        library.books = [episode, duplicate]
+        let missing = Book(title: "Gone", format: .txt, filePath: "/gone", md5Hash: "")
+
+        library.adoptFileLocations(of: [moved, missing])
+
+        XCTAssertEqual(library.books, [moved, duplicate])
+        XCTAssertEqual(library.feedIndexRows[feedID], [])
+    }
+
     func testBookMoveCommitsModelPathAndBookInfoAfterDiskMove() async throws {
         let sourceFolder = uniqueFolder("Source")
         let destinationFolder = uniqueFolder("Destination")

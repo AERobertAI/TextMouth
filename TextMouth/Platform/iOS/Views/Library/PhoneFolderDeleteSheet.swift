@@ -54,7 +54,7 @@ struct PhoneFolderDeleteQuestion: View {
         .navigationTitle(model.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            PhoneSheetButton(title: PhoneAppWording.cancel, isEnabled: !model.isWorking, action: cancel)
+            PhoneSheetButton(title: CommonWording.cancel, isEnabled: !model.isWorking, action: cancel)
         }
         // The Mac's Move Contents sheet, as a screen of this sheet's own.
         .navigationDestination(isPresented: $isMovingContents) {
@@ -77,7 +77,7 @@ struct PhoneFolderDeleteQuestion: View {
                     finish(await model.deleteEverything())
                 }
             }
-            Button(PhoneAppWording.cancel, role: .cancel) {}
+            Button(CommonWording.cancel, role: .cancel) {}
         } message: {
             Text(model.deleteQuestion(syncIsOn: model.maySendRemovals))
         }

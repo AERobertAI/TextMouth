@@ -146,8 +146,12 @@ final class PhoneGoToVocabularyTests: XCTestCase {
 
         XCTAssertEqual(PhoneGoToVocabulary.jump, JumpInputValidator.jumpTitle)
         XCTAssertTrue(macView.contains("Button(JumpInputValidator.jumpTitle, action: take)"))
-        XCTAssertEqual(PhoneAppWording.cancel, JumpInputValidator.cancelTitle)
-        XCTAssertTrue(macView.contains("Button(JumpInputValidator.cancelTitle, action: onCancel)"))
+        let phone = try String(
+            contentsOf: AppSourceFile.folder.appendingPathComponent("Platform/iOS/Views/Reader/PhoneGoToSheet.swift"),
+            encoding: .utf8
+        )
+        XCTAssertTrue(phone.contains("PhoneSheetButton(title: CommonWording.cancel)"))
+        XCTAssertTrue(macView.contains("Button(CommonWording.cancel, action: onCancel)"))
         XCTAssertEqual(PhoneGoToVocabulary.refusal("Enter a percent."), JumpInputValidator.errorSpoken("Enter a percent."))
         XCTAssertTrue(macView.contains(".accessibilityLabel(JumpInputValidator.errorSpoken(errorMessage))"))
         XCTAssertEqual(PhoneGoToVocabulary.refusal("Enter a percent."), "Error: Enter a percent.")

@@ -48,10 +48,10 @@ struct PhoneErrorAlertPlan: Equatable, Sendable {
         if alert.offersRetry {
             buttons = [
                 Button(title: alert.retryTitle, role: .normal, action: .retry),
-                Button(title: PhoneAppWording.cancel, role: .cancel, action: .nothing),
+                Button(title: CommonWording.cancel, role: .cancel, action: .nothing),
             ]
         } else {
-            buttons = [Button(title: PhoneAppWording.errorDismiss, role: .cancel, action: .nothing)]
+            buttons = [Button(title: CommonWording.ok, role: .cancel, action: .nothing)]
         }
     }
 

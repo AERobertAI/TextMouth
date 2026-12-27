@@ -25,7 +25,7 @@ struct CloseQuestion: Equatable {
         case .saveOrDiscard:
             title = RecordingWording.closeWithUnsavedQuestion
             explanation = RecordingWording.closeWithUnsavedExplanation
-            saveButton = RecordingWording.saveButton
+            saveButton = CommonWording.save
         }
     }
 }

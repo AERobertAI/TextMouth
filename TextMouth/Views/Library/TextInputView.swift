@@ -8,7 +8,7 @@ import UIKit
 #endif
 
 /// The words of the New Book from Text sheet that no other wording enum owns
-/// (FR34). Cancel is `LibraryWindowWording.cancel`, and the Title and Author
+/// (FR34). Cancel is `CommonWording.cancel`, and the Title and Author
 /// fields' names are `MetadataEditorWording`'s.
 enum TextInputWording {
     /// The question about texts never added, at launch and as New from Text
@@ -449,11 +449,11 @@ struct TextInputView: View {
             HStack {
                 Spacer()
 
-                Button(LibraryWindowWording.cancel) {
+                Button(CommonWording.cancel) {
                     isAskingToDiscard = model.requestCancel(close: closeOnCancel)
                 }
                 .keyboardShortcut(.cancelAction)
-                .accessibilityLabel(LibraryWindowWording.cancel)
+                .accessibilityLabel(CommonWording.cancel)
                 .accessibilityHint(TextInputWording.cancelHint)
 
                 Button(TextInputWording.addToLibrary) {
@@ -478,7 +478,7 @@ struct TextInputView: View {
         .alertWithSafeKeys(
             NewFromTextModel.discardTitle,
             isPresented: $isAskingToDiscard,
-            cancel: LibraryWindowWording.cancel,
+            cancel: CommonWording.cancel,
             answer: AudioEditorWording.discardButton,
             action: closeOnCancel
         )

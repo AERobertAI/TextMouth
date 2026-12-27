@@ -200,16 +200,6 @@ enum LibraryComparisonWording {
         // Translators: Button in Storage settings that opens the Compare Libraries sheet. The ellipsis shows that a choice follows.
         InterfaceText.line("libraryComparison.buttonTitle", "Compare Libraries…")
     }
-    /// The button that closes the sheet.
-    static var doneLabel: String {
-        // Translators: Button that closes the Compare Libraries sheet.
-        InterfaceText.line("common.done", "Done")
-    }
-    /// The button that stops the comparison.
-    static var stopLabel: String {
-        // Translators: Button of the Compare Libraries sheet that stops the comparison.
-        InterfaceText.line("common.stop", "Stop")
-    }
     static var stopHint: String {
         // Translators: VoiceOver hint of the Stop button of the Compare Libraries sheet.
         InterfaceText.line("libraryComparison.stopHint", "Stops comparing. Nothing in either copy has been changed.")

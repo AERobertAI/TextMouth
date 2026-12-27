@@ -347,27 +347,19 @@ struct ReaderLocationHeader: View {
         let _ = ViewBodyCounter.record("ReaderLocationHeader")
         VStack(alignment: .leading, spacing: 4) {
             if viewModel.content != nil {
-                Text(viewModel.book.title)
-                    .font(.title2)
-                    .fontWeight(.bold)
-                    .accessibilityAddTraits(.isHeader)
+                Text(viewModel.book.title).sectionHeading(.title2, weight: .bold)
 
                 // A book read from the reading list says where it stands in
                 // the list, as plain text VoiceOver reads after the title
                 // (FR09); the window's title says "Reading List" too.
                 if let place = viewModel.readingListPlace {
-                    Text(ReadingListReaderWording.place(place))
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text(ReadingListReaderWording.place(place)).secondaryCaption()
                 }
 
                 // A book read from its saved text says that its file isn't
                 // here, for as long as it isn't (FR115).
                 if let note = viewModel.savedTextNote {
-                    Text(note)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Text(note).secondaryCaption(wraps: true)
                 }
 
                 let position = viewModel.displayHeadingPosition
@@ -382,9 +374,7 @@ struct ReaderLocationHeader: View {
 
                 // Empty for a book without headings.
                 if !position.label.isEmpty {
-                    Text(position.label)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text(position.label).secondaryCaption()
                 }
             }
         }
@@ -437,11 +427,7 @@ struct ReaderBookContent: View {
 
     var body: some View {
         content
-            .onReceive(NotificationCenter.default.publisher(for: .switchBookContent)) { notification in
-                // Only the reader that takes the command acts, as for the panels.
-                guard viewModel.acceptsCommand(notification) else { return }
-                switchContent()
-            }
+            .onWindowCommand(.switchBookContent, hostWindow: viewModel.hostWindow) { switchContent() }
             // View > Show Text As: the way the menu chose.
             .onReceive(NotificationCenter.default.publisher(for: .showBookContentAs)) { notification in
                 guard viewModel.acceptsCommand(notification),
@@ -450,15 +436,11 @@ struct ReaderBookContent: View {
                 show(mode)
             }
             // Control-Tab: between the text and Play.
-            .onReceive(NotificationCenter.default.publisher(for: .moveBetweenContentAndControls)) { notification in
-                guard viewModel.acceptsCommand(notification) else { return }
+            .onWindowCommand(.moveBetweenContentAndControls, hostWindow: viewModel.hostWindow) {
                 moveBetweenContentAndControls()
             }
             // Navigate > Go to Spoken Passage.
-            .onReceive(NotificationCenter.default.publisher(for: .goToSpokenPassage)) { notification in
-                guard viewModel.acceptsCommand(notification) else { return }
-                viewModel.goToSpokenPassage()
-            }
+            .onWindowCommand(.goToSpokenPassage, hostWindow: viewModel.hostWindow) { viewModel.goToSpokenPassage() }
     }
 
     /// The text shown.
@@ -716,9 +698,9 @@ struct ReaderErrorAlert: ViewModifier {
                     // the closing alert clear its message.
                     DispatchQueue.main.async { viewModel.retryAudioPlayback() }
                 }
-                Button(ReaderViewWording.cancelTitle, role: .cancel) {}
+                Button(CommonWording.cancel, role: .cancel) {}
             } else {
-                Button(ReaderViewWording.okTitle, role: .cancel) {}
+                Button(CommonWording.ok, role: .cancel) {}
             }
         } message: { alert in
             Text(alert.message)
@@ -861,9 +843,9 @@ struct ReaderBookInfoSheet: View {
                 feedTitle: viewModel.libraryViewModel.feedTitle(of: viewModel.book)
             )
         } else if let metadata = viewModel.epubMetadata {
-            MetadataEditorView(
+            EPUBMetadataEditor(
                 metadata: metadata,
-                isEPUB: viewModel.book.format == .epub,
+                canWriteToFile: viewModel.book.format == .epub,
                 editedByHand: viewModel.book.fieldsEditedByHand,
                 onSave: { edited, opened, writeToFile in
                     viewModel.saveEPUBMetadata(edited, openedAs: opened, writeToFile: writeToFile)
@@ -871,7 +853,7 @@ struct ReaderBookInfoSheet: View {
             )
             .countingPictures(of: viewModel.book)
         } else if let audioMeta = viewModel.audioMetadata {
-            MetadataEditorView(
+            AudioMetadataEditor(
                 audioMetadata: audioMeta,
                 editedByHand: viewModel.book.fieldsEditedByHand,
                 book: viewModel.book,
@@ -901,20 +883,10 @@ struct ReaderPanelCommands: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onReceive(NotificationCenter.default.publisher(for: .showHeadingList)) { notification in
-                guard shouldAcceptPanelCommand(notification) else { return }
-                panels.headings.toggle()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .showBookmarkList)) { notification in
-                guard shouldAcceptPanelCommand(notification) else { return }
-                panels.bookmarks.toggle()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .showSleepTimer)) { notification in
-                guard shouldAcceptPanelCommand(notification) else { return }
-                panels.sleepTimer.toggle()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .searchInBook)) { notification in
-                guard shouldAcceptPanelCommand(notification) else { return }
+            .onWindowCommand(.showHeadingList, hostWindow: viewModel.hostWindow) { panels.headings.toggle() }
+            .onWindowCommand(.showBookmarkList, hostWindow: viewModel.hostWindow) { panels.bookmarks.toggle() }
+            .onWindowCommand(.showSleepTimer, hostWindow: viewModel.hostWindow) { panels.sleepTimer.toggle() }
+            .onWindowCommand(.searchInBook, hostWindow: viewModel.hostWindow) {
                 if viewModel.canSearchText {
                     panels.search.toggle()
                 } else if viewModel.isAudioBook, viewModel.content != nil {
@@ -929,30 +901,9 @@ struct ReaderPanelCommands: ViewModifier {
                     )
                 }
             }
-            .onReceive(NotificationCenter.default.publisher(for: .goBack)) { notification in
-                // Go Back returns a reader to where it was before a jump from
-                // a panel (a search result, a heading, a bookmark). Only the
-                // reader that takes the command acts, as for the panels; a
-                // Library window takes the same command for its folders.
-                guard shouldAcceptPanelCommand(notification) else { return }
-                viewModel.goBack()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .showBookInfo)) { notification in
-                // Only open in the focused reader window
-                if let sourceWindow = notification.userInfo?["sourceWindow"] as? PlatformWindow {
-                    guard sourceWindow === viewModel.hostWindow else { return }
-                } else {
-                    guard viewModel.hostWindow == nil || viewModel.hostWindow?.isKeyWindow == true else { return }
-                }
-                panels.bookInfo = true
-            }
-    }
-
-    /// Accept panel commands from the reader window itself or from a sheet
-    /// attached to that reader. This makes each panel's opening shortcut a
-    /// reliable toggle while preserving correct routing between book windows.
-    private func shouldAcceptPanelCommand(_ notification: Notification) -> Bool {
-        viewModel.acceptsCommand(notification)
+            .onWindowCommand(.goBack, hostWindow: viewModel.hostWindow) { viewModel.goBack() }
+            // Opening Book Info again must never close an editor with unsaved changes.
+            .onWindowCommand(.showBookInfo, hostWindow: viewModel.hostWindow) { panels.bookInfo = true }
     }
 }
 
@@ -1065,7 +1016,7 @@ struct ReaderDownloadProgressView: View {
                 }
             }
 
-            Button(ReaderViewWording.cancelTitle, action: onCancel)
+            Button(CommonWording.cancel, action: onCancel)
                 .keyboardShortcut(.cancelAction)
                 .accessibilityHint(ReaderViewWording.cancelDownloadHint)
         }
@@ -1101,7 +1052,7 @@ struct ReaderCloudMessageView: View {
                 .accessibilityAddTraits(.isHeader)
                 .modifier(InitialVoiceOverFocusModifier(isTarget: true))
             HStack(spacing: 12) {
-                Button(ReaderViewWording.closeTitle, action: onClose)
+                Button(CommonWording.close, action: onClose)
                     .keyboardShortcut(.cancelAction)
                     .accessibilityHint(ReaderViewWording.closeWindowHint)
                 Button(primaryTitle, action: onPrimary)
@@ -1191,8 +1142,7 @@ struct BookVoicePickerView: View {
             Text(BookSettingsWording.heading(
                 isAudioBook: viewModel.isAudioBook, isForThisBook: viewModel.playbackOwner == nil
             ))
-            .font(.headline)
-            .accessibilityAddTraits(.isHeader)
+            .sectionHeading()
 
             Form {
                 if !viewModel.playbackLayers.isEmpty {
@@ -1365,7 +1315,7 @@ struct BookVoicePickerView: View {
                 }
             }
 
-            Button(ReaderViewWording.closeTitle) { dismiss() }
+            Button(CommonWording.close) { dismiss() }
                 .keyboardShortcut(.escape, modifiers: [])
         }
         .padding()
@@ -1989,21 +1939,6 @@ enum ReaderViewWording {
     static var failedToLoad: String {
         // Translators: Heading of the view shown in place of a book that could not be loaded; the reason follows it.
         InterfaceText.line("readerView.failedToLoad", "Failed to load book")
-    }
-    /// The Cancel button of the reader's alerts and views.
-    static var cancelTitle: String {
-        // Translators: Button that closes an alert or stops waiting, in the reader.
-        InterfaceText.line("common.cancel", "Cancel")
-    }
-    /// The OK button of the reader's alerts.
-    static var okTitle: String {
-        // Translators: Button that dismisses the reader's error alert.
-        InterfaceText.line("common.ok", "OK")
-    }
-    /// The Close button of the reader's views and sheets.
-    static var closeTitle: String {
-        // Translators: Button that closes a reader view or sheet.
-        InterfaceText.line("common.close", "Close")
     }
 
     // MARK: Cloud views

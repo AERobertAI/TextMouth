@@ -1,5 +1,6 @@
 import Foundation
 private import LAME
+import TextMouthBase
 
 // MARK: - Errors
 
@@ -31,8 +32,7 @@ enum MP3EncoderError: Error, Equatable, Sendable, CustomStringConvertible {
     /// The write failure `error`, by its domain and code only: its
     /// description can name the file by its full path.
     static func writing(_ error: Error) -> MP3EncoderError {
-        let failure = error as NSError
-        return .writeFailed("\(failure.domain) \(failure.code)")
+        .writeFailed(error.logSummary)
     }
 }
 

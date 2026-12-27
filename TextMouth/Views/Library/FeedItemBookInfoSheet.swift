@@ -59,9 +59,7 @@ struct FeedItemBookInfoSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(FeedItemBookInfoWording.heading)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(FeedItemBookInfoWording.heading).sectionHeading()
             // Why nothing here can be changed, read before the details.
             Text(FeedItemBookInfoWording.whyReadOnly(isArticle: !book.format.isAudio))
                 .fixedSize(horizontal: false, vertical: true)
@@ -87,7 +85,7 @@ struct FeedItemBookInfoSheet: View {
                 // Return presses Done: nothing in the sheet takes typing. A
                 // button carries one shortcut, so Escape closes the sheet
                 // through the key equivalent below instead.
-                Button(FeedItemBookInfoWording.done) { dismiss() }
+                Button(CommonWording.done) { dismiss() }
                     .keyboardShortcut(.defaultAction)
             }
         }
@@ -116,8 +114,6 @@ enum FeedItemBookInfoWording {
         // Translators: Heading of a book's information sheet, as every Book Information sheet has it. Title case.
         InterfaceText.line("common.bookInformation", "Book Information")
     }
-    /// The button that closes the sheet.
-    static var done: String { FeedWording.doneTitle }
     /// The sheet's window title, naming the book.
     static func title(of bookTitle: String) -> String {
         // Translators: The window title of the read-only Book Information sheet of a feed's episode or article. %@ is the book's title.

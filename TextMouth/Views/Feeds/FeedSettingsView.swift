@@ -63,10 +63,7 @@ struct FeedSettingsView: View {
                     wording: .deleteDownloadsAfterPlaying,
                     value: binding(\.deleteDownloadsDaysAfterPlayed)
                 )
-                Text(FeedSettingsWording.perFeedNote)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(FeedSettingsWording.perFeedNote).secondaryCaption(wraps: true, hierarchical: true)
             } header: {
                 Text(FeedSettingsWording.itemsHeading)
             }
@@ -78,10 +75,7 @@ struct FeedSettingsView: View {
                     .accessibilityHint(notificationsHint)
                     .help(notificationsHint)
                 if refusesNotifications {
-                    Text(FeedWording.notificationsRefused)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Text(FeedWording.notificationsRefused).secondaryCaption(wraps: true, hierarchical: true)
                 }
             } header: {
                 Text(FeedSettingsWording.newItemsHeading)

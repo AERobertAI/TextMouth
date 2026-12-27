@@ -1018,7 +1018,7 @@ extension ReaderViewModel {
             } catch {
                 DiagnosticLog.event(
                     .storage,
-                    "WORKING_COPY_LEFT: \(title): \(ReaderWorkingCopies.describe(error)); the next session sweeps it away"
+                    "WORKING_COPY_LEFT: \(title): \(error.logSummary); the next session sweeps it away"
                 )
             }
         }

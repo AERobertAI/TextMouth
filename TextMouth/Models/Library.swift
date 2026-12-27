@@ -463,6 +463,28 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
         books.reduce(0) { $1.isFeedItem ? $0 : $0 + 1 }
     }
 
+    /// Each book's place in `books`. A repeated ID keeps its first place,
+    /// as a search from the start of the list would find it.
+    var firstIndexByID: [UUID: Int] {
+        Dictionary(books.indices.lazy.map { (books[$0].id, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// Takes only the new locations of the packages that moved. A move
+    /// into a feed names it on the new row. Move to Library removes the
+    /// link, so keep the old feed's index even when it will be written empty.
+    /// Returning downloads of a gone feed leaves its index alone.
+    mutating func adoptFileLocations(of rows: [Book], keepingFeedIndexes: Bool = true) {
+        let positions = rows.count > 1 ? firstIndexByID : [:]
+        for row in rows {
+            let position = rows.count == 1 ? books.firstIndex { $0.id == row.id } : positions[row.id]
+            guard let index = position else { continue }
+            if keepingFeedIndexes, let feedID = row.feedLink?.feedID ?? books[index].feedLink?.feedID {
+                feedShelf.keepIndex(of: feedID)
+            }
+            books[index].fileLocation = row.fileLocation
+        }
+    }
+
     /// Moves every feed item's row from `books` to the shelf (FR11), as the
     /// startup repair does before it reconciles the library's own books with
     /// the Library folder, which a feed item's package is never in.
@@ -524,11 +546,9 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
         folderSortSettings[folderPath] = applied
         for folder in folders {
             let path = folder.fullPath
-            if path == folderPath || path.hasPrefix(folderPath.isEmpty ? "" : folderPath + "/") {
-                // For root (empty folderPath), apply to all folders
-                if folderPath.isEmpty || path != folderPath {
-                    folderSortSettings[path] = applied
-                }
+            // The root reaches every folder. The selected folder is set above.
+            if folderPath.isEmpty || (Self.isPath(path, inTreeAt: folderPath) && path != folderPath) {
+                folderSortSettings[path] = applied
             }
         }
     }

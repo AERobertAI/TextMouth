@@ -373,15 +373,15 @@ private struct PhoneBookInfoForm<Fields: View>: View {
             .toolbar {
                 // In this order, so VoiceOver reads the title, then Cancel,
                 // then Save (the spec).
-                PhoneSheetButton(title: PhoneAppWording.cancel, isEnabled: !isReadingAgain) { dismiss() }
+                PhoneSheetButton(title: CommonWording.cancel, isEnabled: !isReadingAgain) { dismiss() }
                 // SwiftUI reported handling Command-Return on a hidden button
                 // without calling Save. The visible toolbar button gets it (FR123).
                 ToolbarItem(placement: PhoneSheetButtonPlacement.placement) {
-                    PhoneActionButton(title: PhoneAppWording.save) {
+                    PhoneActionButton(title: CommonWording.save) {
                         guard isSaveEnabled, place.view?.belongsToFrontScreen == true else { return }
                         save { dismiss() }
                     }
-                    .accessibilityLabel(PhoneAppWording.save)
+                    .accessibilityLabel(CommonWording.save)
                     .keyboardShortcut(.return, modifiers: .command)
                     .disabled(!isSaveEnabled)
                 }

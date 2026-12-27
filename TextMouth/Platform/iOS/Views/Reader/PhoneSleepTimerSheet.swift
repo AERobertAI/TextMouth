@@ -74,7 +74,7 @@ struct PhoneSleepTimerSheet: View {
             .navigationTitle(PhoneSleepTimerVocabulary.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                PhoneSheetButton(title: PhoneSleepTimerVocabulary.close, hint: PhoneSleepTimerVocabulary.closeHint) {
+                PhoneSheetButton(title: CommonWording.close, hint: PhoneSleepTimerVocabulary.closeHint) {
                     dismiss()
                 }
             }

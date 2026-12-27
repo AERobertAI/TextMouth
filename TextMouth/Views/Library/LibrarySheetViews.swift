@@ -168,12 +168,6 @@ enum LibrarySheetWording {
         InterfaceText.line("librarySheet.renameFolderTitle", "Rename Folder")
     }
 
-    /// The button that renames the folder.
-    static var rename: String {
-        // Translators: Button that gives the folder the new name.
-        InterfaceText.line("common.rename", "Rename")
-    }
-
     /// What the sheet says while the folder is renamed.
     static var renamingTheFolder: String {
         // Translators: Status shown and spoken in the Rename Folder sheet while the folder's books' packages move to the new name. The three dots mean it is in progress.
@@ -310,9 +304,7 @@ struct LibraryBookInfoSheet: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            Text(LibrarySheetWording.bookInformation)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(LibrarySheetWording.bookInformation).sectionHeading()
 
             Form {
                 // Each label says "edited by hand" when the user typed the
@@ -422,7 +414,7 @@ struct LibraryBookInfoSheet: View {
             }
 
             HStack {
-                Button(LibraryWindowWording.cancel) {
+                Button(CommonWording.cancel) {
                     dismiss()
                 }
                 .keyboardShortcut(.escape, modifiers: [])
@@ -432,7 +424,7 @@ struct LibraryBookInfoSheet: View {
 
                 Spacer()
 
-                Button(LibraryWindowWording.save) {
+                Button(CommonWording.save) {
                     // Capture state before dismissing
                     guard let edit else { return }
                     let vm = libraryViewModel
@@ -573,7 +565,7 @@ extension View {
             Button(TextEncodingWording.confirmButton) {
                 Task { await model.confirm(confirmation.option) }
             }
-            Button(LibraryWindowWording.cancel, role: .cancel) {
+            Button(CommonWording.cancel, role: .cancel) {
                 model.cancel()
             }
         } message: { confirmation in
@@ -752,9 +744,7 @@ struct NewFolderSheet: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            Text(LibrarySheetWording.newFolderTitle)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(LibrarySheetWording.newFolderTitle).sectionHeading()
 
             TextField(LibrarySheetWording.folderNameField, text: $folderName)
                 .textFieldStyle(.roundedBorder)
@@ -773,7 +763,7 @@ struct NewFolderSheet: View {
             OperationFailureNotice(message: failureMessage)
 
             HStack {
-                Button(LibraryWindowWording.cancel, action: onCancel)
+                Button(CommonWording.cancel, action: onCancel)
                     .keyboardShortcut(.escape, modifiers: [])
                 Spacer()
                 Button(LibrarySheetWording.create) {
@@ -812,8 +802,25 @@ struct LibraryFolderOption: Hashable {
         where includes: (BookFolder) -> Bool = { _ in true }
     ) -> [LibraryFolderOption] {
         let root = includingRoot ? [LibraryFolderOption(label: rootLabel, path: "")] : []
-        return root + library.folders.sortedTreeOrder().filter(includes).map {
-            LibraryFolderOption(label: $0.fullPath, path: $0.fullPath)
+        return root + library.folders.sortedTreeOrder().compactMap { folder in
+            guard includes(folder) else { return nil }
+            let path = folder.fullPath
+            return LibraryFolderOption(label: path, path: path)
+        }
+    }
+
+    /// Offer destinations outside the moving tree that can hold its deepest
+    /// subfolder. Move Contents leaves out the level of the folder deleted.
+    static func destinations(in library: Library, moving path: String, contentsOnly: Bool) -> [LibraryFolderOption] {
+        let depth = FolderSubtree.components(of: path).count
+        var deepest = depth
+        for folder in library.folders where Library.isPath(folder.fullPath, inTreeAt: path) {
+            deepest = max(deepest, folder.depth)
+        }
+        let height = deepest - depth + (contentsOnly ? 0 : 1)
+        let parentLimit = BookFolder.maxDepth - height
+        return options(in: library, includingRoot: parentLimit >= 0) {
+            !Library.isPath($0.fullPath, inTreeAt: path) && $0.depth <= parentLimit
         }
     }
 }
@@ -1146,9 +1153,7 @@ struct MoveFolderSheet: View {
     var body: some View {
         let _ = ViewBodyCounter.record("MoveFolderSheet")
         VStack(spacing: 16) {
-            Text(headerTitle)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(headerTitle).sectionHeading()
 
             // What moving does, as Move to Library… says it (FR11, branch
             // D), read in order after the heading.
@@ -1179,7 +1184,7 @@ struct MoveFolderSheet: View {
             }
 
             HStack {
-                Button(LibraryWindowWording.cancel, action: onCancel)
+                Button(CommonWording.cancel, action: onCancel)
                     // Escape closes the sheet, except while the new
                     // folder's fields are shown, when it closes them first
                     // (their Cancel New Folder) and a second Escape closes
@@ -1300,9 +1305,7 @@ struct RenameFolderSheet: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            Text(LibrarySheetWording.renameFolderTitle)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(LibrarySheetWording.renameFolderTitle).sectionHeading()
 
             TextField(LibrarySheetWording.folderNameField, text: $newName)
                 .textFieldStyle(.roundedBorder)
@@ -1316,10 +1319,10 @@ struct RenameFolderSheet: View {
             }
 
             HStack {
-                Button(LibraryWindowWording.cancel, action: onCancel)
+                Button(CommonWording.cancel, action: onCancel)
                     .keyboardShortcut(.escape, modifiers: [])
                 Spacer()
-                Button(LibrarySheetWording.rename) {
+                Button(CommonWording.rename) {
                     OperationFailureNotice.run(onRename, isWorking: $isWorking, failureMessage: $failureMessage)
                 }
                 .keyboardShortcut(.return, modifiers: [])
@@ -1335,7 +1338,7 @@ struct RenameFolderSheet: View {
     }
 }
 
-// MARK: - Move Folder to Parent Sheet
+// MARK: - Folder destinations
 
 /// Sheet for moving a folder to a new parent folder
 struct MoveFolderToParentSheet: View {
@@ -1348,76 +1351,12 @@ struct MoveFolderToParentSheet: View {
     let onMove: @MainActor (String) async -> OperationOutcome
     let onCancel: () -> Void
 
-    @State private var selectedParent = ""
-    /// Why the last Move failed, until the user picks another parent.
-    @State private var failureMessage: String?
-    /// Whether the folder is moving now.
-    @State private var isWorking = false
-
-    /// Valid destinations: all folders except the folder itself, its descendants, and its current parent
-    private var validDestinations: [(label: String, path: String)] {
-        let selfPath = folder.fullPath
-        var options: [(String, String)] = [(LibraryFolderOption.rootLabel, "")]
-        for f in library.folders.sortedTreeOrder() {
-            // Exclude: the folder itself, its descendants, and check depth limit
-            if f.fullPath == selfPath { continue }
-            if f.fullPath.hasPrefix(selfPath + "/") { continue }
-            // Check that moving here wouldn't exceed max depth
-            let newDepth = (f.fullPath.isEmpty ? 0 : f.fullPath.components(separatedBy: "/").count) + 1
-            if newDepth > BookFolder.maxDepth { continue }
-            options.append((f.fullPath, f.fullPath))
-        }
-        return options
-    }
-
     var body: some View {
-        VStack(spacing: 16) {
-            Text(LibrarySheetWording.moveTitle(folderName: folder.name))
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
-
-            Picker(LibrarySheetWording.newParentFolder, selection: $selectedParent) {
-                ForEach(validDestinations, id: \.path) { option in
-                    Text(option.label).tag(option.path)
-                }
-            }
-            .accessibilityLabel(LibrarySheetWording.destinationParentFolder)
-            .disabled(isWorking)
-
-            OperationFailureNotice(message: failureMessage)
-
-            if isWorking {
-                SheetWorkIndicator(label: LibrarySheetWording.movingTheFolder)
-            }
-
-            HStack {
-                Button(LibraryWindowWording.cancel, action: onCancel)
-                    .keyboardShortcut(.escape, modifiers: [])
-                Spacer()
-                Button(LibrarySheetWording.move) {
-                    OperationFailureNotice.run(
-                        { await onMove(selectedParent) },
-                        isWorking: $isWorking,
-                        failureMessage: $failureMessage
-                    )
-                }
-                .keyboardShortcut(.return, modifiers: [])
-                .disabled(selectedParent == folder.parentPath)
-            }
-            .disabled(isWorking)
-        }
-        .padding()
-        .frame(width: 400)
-        .navigationTitle(LibrarySheetWording.moveFolderNavigationTitle(folder.name))
-        .clearingFailure($failureMessage, whenChanged: selectedParent)
-        .interactiveDismissDisabled(isWorking)
-        .onAppear {
-            selectedParent = folder.parentPath
-        }
+        FolderDestinationSheet(
+            folder: folder, library: library, contentsOnly: false, onConfirm: onMove, onCancel: onCancel
+        )
     }
 }
-
-// MARK: - Delete Folder Move Contents Sheet
 
 /// Sheet for choosing where to move folder contents when deleting a folder
 struct DeleteFolderMoveContentsSheet: View {
@@ -1430,71 +1369,76 @@ struct DeleteFolderMoveContentsSheet: View {
     let onConfirm: @MainActor (String) async -> OperationOutcome
     let onCancel: () -> Void
 
-    @State private var selectedDestination = ""
-    /// Why the last attempt failed, until the user picks another destination.
+    var body: some View {
+        FolderDestinationSheet(
+            folder: folder, library: library, contentsOnly: true, onConfirm: onConfirm, onCancel: onCancel
+        )
+    }
+}
+
+/// Both commands start at the current parent and keep the choice after
+/// an error. Only Move Contents can move there and remove the old folder.
+private struct FolderDestinationSheet: View {
+    private typealias Wording = LibrarySheetWording
+
+    let folder: BookFolder
+    let library: Library
+    let contentsOnly: Bool
+    let onConfirm: @MainActor (String) async -> OperationOutcome
+    let onCancel: () -> Void
+
+    @State private var destination = ""
     @State private var failureMessage: String?
-    /// Whether the contents are moving now.
     @State private var isWorking = false
 
-    /// Valid destinations: all folders except the folder being deleted and its descendants
-    private var validDestinations: [(label: String, path: String)] {
-        let selfPath = folder.fullPath
-        var options: [(String, String)] = [(LibraryFolderOption.rootLabel, "")]
-        for f in library.folders.sortedTreeOrder() {
-            if f.fullPath == selfPath { continue }
-            if f.fullPath.hasPrefix(selfPath + "/") { continue }
-            options.append((f.fullPath, f.fullPath))
-        }
-        return options
-    }
-
     var body: some View {
+        let choices = LibraryFolderOption.destinations(in: library, moving: folder.fullPath, contentsOnly: contentsOnly)
         VStack(spacing: 16) {
-            Text(LibrarySheetWording.moveContentsTitle(folder.name))
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(contentsOnly ? Wording.moveContentsTitle(folder.name) : Wording.moveTitle(folderName: folder.name))
+                .sectionHeading()
 
-            Text(LibrarySheetWording.moveContentsExplanation(folder.name))
-                .font(.callout)
-                .foregroundColor(.secondary)
+            if contentsOnly {
+                Text(Wording.moveContentsExplanation(folder.name))
+                    .font(.callout)
+                    .foregroundColor(.secondary)
+            }
 
-            Picker(LibrarySheetWording.moveContentsTo, selection: $selectedDestination) {
-                ForEach(validDestinations, id: \.path) { option in
+            Picker(contentsOnly ? Wording.moveContentsTo : Wording.newParentFolder, selection: $destination) {
+                ForEach(choices, id: \.path) { option in
                     Text(option.label).tag(option.path)
                 }
             }
-            .accessibilityLabel(LibrarySheetWording.destinationForContents)
+            .accessibilityLabel(contentsOnly ? Wording.destinationForContents : Wording.destinationParentFolder)
             .disabled(isWorking)
 
             OperationFailureNotice(message: failureMessage)
 
             if isWorking {
-                SheetWorkIndicator(label: LibrarySheetWording.movingTheFoldersContents)
+                SheetWorkIndicator(label: contentsOnly ? Wording.movingTheFoldersContents : Wording.movingTheFolder)
             }
 
             HStack {
-                Button(LibraryWindowWording.cancel, action: onCancel)
+                Button(CommonWording.cancel, action: onCancel)
                     .keyboardShortcut(.escape, modifiers: [])
                 Spacer()
-                Button(LibrarySheetWording.moveContentsAndDelete) {
+                Button(contentsOnly ? Wording.moveContentsAndDelete : Wording.move) {
                     OperationFailureNotice.run(
-                        { await onConfirm(selectedDestination) },
+                        { await onConfirm(destination) },
                         isWorking: $isWorking,
                         failureMessage: $failureMessage
                     )
                 }
                 .keyboardShortcut(.return, modifiers: [])
+                .disabled(!contentsOnly && destination == folder.parentPath)
             }
             .disabled(isWorking)
         }
         .padding()
-        .frame(width: 450)
-        .navigationTitle(LibrarySheetWording.moveContentsNavigationTitle(folder.name))
-        .clearingFailure($failureMessage, whenChanged: selectedDestination)
+        .frame(width: contentsOnly ? 450 : 400)
+        .navigationTitle(contentsOnly ? Wording.moveContentsNavigationTitle(folder.name)
+                                      : Wording.moveFolderNavigationTitle(folder.name))
+        .clearingFailure($failureMessage, whenChanged: destination)
         .interactiveDismissDisabled(isWorking)
-        .onAppear {
-            // Default to the parent of the folder being deleted
-            selectedDestination = folder.parentPath
-        }
+        .onAppear { destination = folder.parentPath }
     }
 }

@@ -312,14 +312,14 @@ struct LibraryCopyReader: Sendable {
     /// Asks the sync service for the file at `url` and waits `seconds` for it. Returns why it did not arrive, or nil once it has.
     ///
     /// The fetch runs on a thread of its own at the waiting thread's quality
-    /// of service (`SyncFolderIO.runDetached`), as each `SyncFolderIO` call
+    /// of service (`OffMainWork.detachedQueue`), as each `SyncFolderIO` call
     /// has since B54 (B39). On GCD's shared utility pool, where it ran
     /// before, a busy process started it late, so a file not yet asked for
     /// could be listed as not arrived, and the waiter (the comparison's own
     /// thread, or a record reader at user-initiated) waited on lesser work, a
-    /// priority inversion. The limit ends the wait. The drive's read cannot
-    /// be cancelled, so it keeps its worker and its FetchGuard slot until
-    /// it returns, even if the comparison has ended by then.
+    /// priority inversion. A fetch past its limit still counts as "not
+    /// arrived". The drive's read cannot be cancelled, so it keeps its
+    /// worker and its FetchGuard slot until it returns.
     private func bringHere(_ url: URL, waiting seconds: Int) -> LibraryUnreadFile.Reason? {
         // A file whose last fetch is still out, or a drive with every slot
         // taken by fetches it never answered, is not asked again: it is
@@ -330,7 +330,7 @@ struct LibraryCopyReader: Sendable {
         let done = DispatchSemaphore(value: 0)
         let fetch = self.fetch
         let fetchGuard = self.fetchGuard
-        SyncFolderIO.runDetached(at: SyncFolderIO.callerQoS()) {
+        OffMainWork.detachedQueue().async {
             do {
                 try fetch(url)
             } catch {

@@ -387,12 +387,7 @@ enum SpeechRefusalWording {
         InterfaceText.line("speechRefusal.notCopiedAnnouncement", "The details could not be copied")
     }
 
-    /// The button that closes the sheet, which Return and Escape press, and
-    /// what it does.
-    static var closeTitle: String {
-        // Translators: Title of the button that closes a sheet, such as the speech refusal report.
-        InterfaceText.line("common.close", "Close")
-    }
+    /// What the sheet's Close button does on Return or Escape.
     static var closeHint: String {
         // Translators: VoiceOver hint of the Close button of the speech refusal report.
         InterfaceText.line("speechRefusal.closeHint", "Afterwards, Play tries the passage again")

@@ -40,9 +40,7 @@ struct AudioEditorFilterSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(AudioEditorWording.filterTitle)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(AudioEditorWording.filterTitle).sectionHeading()
             if presets.presets.isEmpty {
                 Text(AudioEditorWording.noPresets)
                     .fixedSize(horizontal: false, vertical: true)
@@ -82,7 +80,7 @@ struct AudioEditorFilterSheet: View {
                 }
                 .disabled(preset == nil || model.isWorking)
                 Spacer()
-                Button(AudioEditorWording.cancelButton) {
+                Button(CommonWording.cancel) {
                     model.endFilterPreview()
                     model.sheet = nil
                 }
@@ -93,7 +91,7 @@ struct AudioEditorFilterSheet: View {
                 #endif
                 // With no preset to list there is no pop-up to start on.
                 .modifier(InitialVoiceOverFocusModifier(isTarget: presets.presets.isEmpty))
-                Button(AudioEditorWording.applyButton) {
+                Button(CommonWording.apply) {
                     guard let preset else { return }
                     Task { await model.chooseApply(preset, to: target) }
                 }

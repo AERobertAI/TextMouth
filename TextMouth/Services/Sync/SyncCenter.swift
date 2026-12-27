@@ -403,8 +403,7 @@ struct SyncCenterEnvironment {
     /// Whether `url` is, or is inside, the folder the test seam names.
     nonisolated static func isSeamFolder(_ url: URL, environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
         guard let seam = seamFolder(environment: environment) else { return false }
-        let path = url.standardizedFileURL.path
-        return path == seam.path || path.hasPrefix(seam.path + "/")
+        return Library.isPath(url.standardizedFileURL.path, inTreeAt: seam.path)
     }
 
     /// Refuses what R6 refuses: a library kept in a cloud location or on another volume.

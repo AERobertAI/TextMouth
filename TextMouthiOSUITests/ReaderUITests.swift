@@ -112,7 +112,12 @@ final class ReaderUITests: TextMouthUITestCase {
     /// offer the publisher's page label alongside the recording's time.
     /// Take the starting page by its button so no typing or sound is needed.
     func testGoToPageInADaisyAudiobook() throws {
-        let app = try launchIntoTheReader(sendingBookAt: printedPagesBook())
+        // An archive may hold several books, so its import ends in the Library. The book opens from its row.
+        let app = try launch(sendingBookAt: printedPagesBook())
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Bookbinding")).firstMatch
+        XCTAssertTrue(row.appears(within: Self.patience), "The book never came into the Library:\n\(app.debugDescription)")
+        row.tap()
+        waitForTheReader(in: app)
         _ = try openReaderSheet("Go To", titled: "Go To", waitingFor: "Cancel", in: app)
         let page = app.textFields["Page"]
         let jump = app.buttons["Jump to page"]

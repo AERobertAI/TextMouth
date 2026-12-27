@@ -21,7 +21,7 @@ final class SubstitutionCaptureGroupHintTests: XCTestCase {
     /// as "one dollar", and shows it as typed, for a braille display.
     func testTheReplacementHintNamesTheDollarSign() {
         XCTAssertEqual(
-            SubstitutionRuleEditorView.replacementHint,
+            SubstitutionsWording.replacementHint,
             "In a regular expression, a dollar sign and a group's number, as in $1 or $2, put back what that group matched."
         )
     }

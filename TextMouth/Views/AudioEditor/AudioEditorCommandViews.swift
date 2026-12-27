@@ -50,9 +50,7 @@ struct AudioEditorCommandGroup: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(heading)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(heading).sectionHeading()
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 190), alignment: .leading)], alignment: .leading, spacing: 6) {
                 ForEach(actions) { action in
                     AudioEditorCommandButton(
@@ -172,9 +170,7 @@ struct AudioEditorPromptSheet: View {
     /// The same controls in both apps, in VoiceOver order.
     private var question: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(prompt.title)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(prompt.title).sectionHeading()
             // A plain field, which VoiceOver reads as the edit text it is.
             TextField(prompt.fieldLabel, text: $text)
                 .focused($fieldFocused)
@@ -185,9 +181,7 @@ struct AudioEditorPromptSheet: View {
             // What to type, for the eye; VoiceOver hears it once, as the
             // field's hint (TODO A10).
             Text(prompt.explanation)
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+                .secondaryCaption(wraps: true)
                 .accessibilityHidden(true)
             if !problem.isEmpty {
                 Text(problem)
@@ -197,7 +191,7 @@ struct AudioEditorPromptSheet: View {
             }
             HStack {
                 Spacer()
-                Button(AudioEditorWording.cancelButton, action: cancel)
+                Button(CommonWording.cancel, action: cancel)
                     #if os(iOS)
                     .keyboardShortcut(.phoneCancelButton)
                     #else

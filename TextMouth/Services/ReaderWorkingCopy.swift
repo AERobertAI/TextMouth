@@ -134,7 +134,7 @@ final class ReaderWorkingCopies: @unchecked Sendable {
             do {
                 try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
             } catch {
-                return .skipped("the Working Copies folder could not be made (\(Self.describe(error)))") // l10n: no (debug-log reason)
+                return .skipped("the Working Copies folder could not be made (\(error.logSummary))") // l10n: no (debug-log reason)
             }
             if !hasSwept {
                 hasSwept = true
@@ -157,7 +157,7 @@ final class ReaderWorkingCopies: @unchecked Sendable {
                 try LocalBookFiles.requireOnThisMac(root, isDataless: isDataless)
             } catch {
                 try? fileManager.removeItem(at: copyFolder)
-                return .skipped("cloning failed (\(Self.describe(error)))") // l10n: no (debug-log reason)
+                return .skipped("cloning failed (\(error.logSummary))") // l10n: no (debug-log reason)
             }
             return .made(ReaderWorkingCopy(folder: copyFolder, root: root, source: package.url))
         }
@@ -182,13 +182,6 @@ final class ReaderWorkingCopies: @unchecked Sendable {
               let folderVolume = (try? folder.resourceValues(forKeys: [.volumeIdentifierKey]))?.volumeIdentifier
         else { return false }
         return itemVolume.isEqual(folderVolume)
-    }
-
-    /// An error as a log line names it: its domain and code, never its
-    /// description, which can hold a path.
-    static func describe(_ error: Error) -> String {
-        let nsError = error as NSError
-        return "\(nsError.domain) \(nsError.code)"
     }
 }
 
@@ -228,7 +221,7 @@ enum LocalBookFiles {
         if isDataless(url) {
             throw downloadRefusal
         }
-        guard (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { return }
+        guard FolderContents.isFolder(url) else { return }
 
         // The enumerator reports a folder it cannot list here, and stops.
         let listing = ListingFailure()

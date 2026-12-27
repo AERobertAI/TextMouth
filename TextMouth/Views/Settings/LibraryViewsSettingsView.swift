@@ -65,12 +65,12 @@ struct LibraryViewsSettingsView: View {
             pendingDelete.map { Wording.deleteTitle(name: $0.name) } ?? "",
             isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } })
         ) {
-            Button(Wording.deleteButton, role: .destructive) {
+            Button(CommonWording.delete, role: .destructive) {
                 if let view = pendingDelete {
                     delete(view)
                 }
             }
-            Button(Wording.cancelButton, role: .cancel) {}
+            Button(CommonWording.cancel, role: .cancel) {}
         } message: {
             Text(Wording.deleteMessage)
         }
@@ -83,7 +83,7 @@ struct LibraryViewsSettingsView: View {
                     restore(view)
                 }
             }
-            Button(Wording.cancelButton, role: .cancel) {}
+            Button(CommonWording.cancel, role: .cancel) {}
         } message: {
             Text(Wording.restoreMessage)
         }
@@ -103,17 +103,9 @@ struct LibraryViewsSettingsView: View {
     /// The heading and the two captions above the list.
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(Wording.sectionHeader)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
-            Text(Wording.orderCaption)
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(Wording.visibilityCaption)
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Text(Wording.sectionHeader).sectionHeading()
+            Text(Wording.orderCaption).secondaryCaption(wraps: true)
+            Text(Wording.visibilityCaption).secondaryCaption(wraps: true)
         }
     }
 
@@ -247,10 +239,7 @@ struct LibraryViewsSettingsView: View {
                 )
             }
             if store.list.unreadableCount > 0 {
-                Text(Wording.unreadableCaption(count: store.list.unreadableCount))
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(Wording.unreadableCaption(count: store.list.unreadableCount)).secondaryCaption(wraps: true)
             }
         }
     }
