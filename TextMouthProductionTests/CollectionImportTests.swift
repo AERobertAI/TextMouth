@@ -221,6 +221,21 @@ final class CollectionImportTests: XCTestCase {
         XCTAssertEqual(questions.finishedCalls, [false])
     }
 
+    /// Refuse unsupported protection in words, even though size now has
+    /// its own explanation. No plain copy or second prompt is due.
+    func testAProtectionTextMouthCannotOpenIsRefusedInWordsNotAsAnError() throws {
+        let zip = try makeTemporaryZip(prefix: "Strong", entries: ["book.txt": Data("A book".utf8)])
+        defer { try? FileManager.default.removeItem(at: zip) }
+        try markEncrypted(["book.txt"], in: zip, strong: true)
+        let questions = ScriptedCollectionQuestions(passwords: [typed(password)])
+        XCTAssertThrowsError(try CollectionArchive(of: zip, questions: questions, isCancelled: { false })) {
+            XCTAssertEqual(($0 as? EncryptedArchiveError)?.names, ["book.txt"])
+            XCTAssertNotNil(($0 as? LocalizedError)?.errorDescription)
+        }
+        XCTAssertEqual(questions.failuresShown, [nil])
+        XCTAssertEqual(questions.finishedCalls, [false])
+    }
+
     /// A track larger than the protected ZIP reader can hold must not
     /// send the listener looking for a different password.
     func testAnOversizedProtectedTrackIsRefusedForItsSize() throws {
