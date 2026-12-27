@@ -213,7 +213,8 @@ Not yet checked:
   For several files it says "Part of 2 files, “a.wma” and “b.wma”, could not be decoded and is kept as silence."
   Damage inside a piece that the decoder took leaves no silence, and it then says "Part of “Lecture.wma” could not be decoded."
   It says so, too, when the converted recording it accepts is more than 0.2 seconds short of the stated length of the sound.
-  An estimate from the file's size, or the length of a film whose sound may end before its picture, gives no such warning.
+  An estimate from the file's size gives no such warning.
+  If the picture continues to the end of a film after its sound stops, TextMouth checks the recording against the sound alone.
   Either way TextMouth keeps [the original](adding-books.md#the-original-file-after-an-import) where it is the only copy of that sound.
 - A file with a piece of sound too large for TextMouth to decode, as no good file has, is refused with "TextMouth can't convert “NAME”: part of its sound is in one piece too large to decode."
 - For a file with no length the converter can use, it allows up to 50 times the file's size, or 64 MB if that is more.

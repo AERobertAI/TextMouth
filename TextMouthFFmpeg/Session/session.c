@@ -141,6 +141,11 @@ typedef enum {
 /* The sample format of the PCM records. */
 typedef enum { OUT_S16, OUT_S32, OUT_F32 } out_format;
 
+/* A cover stored as a video stream cannot establish how long a film runs. */
+static int is_picture_track(const AVStream *stream) {
+    return stream->codecpar->codec_type == AVMEDIA_TYPE_VIDEO && !(stream->disposition & AV_DISPOSITION_ATTACHED_PIC);
+}
+
 struct tmff_session {
     tmff_session_mode mode;
     int descriptor;
@@ -200,6 +205,10 @@ struct tmff_session {
     uint64_t frames_written;
     uint32_t packet_errors;
     uint32_t frame_errors;
+    /* Some films put the picture's length on every stream. Distinguish an early end
+       of the sound from a cut file by where the packets actually reach (FU124). */
+    int64_t sound_end_us;
+    int64_t picture_end_us;
     /* Set by frame_buffer when the decoder asked for a frame past MAX_DECODED_SAMPLES. */
     int frame_too_large;
 
@@ -645,10 +654,11 @@ tmff_session *tmff_session_open_checked(int descriptor, const char *demuxer_name
         goto failed;
     }
     session->stream_index = chosen;
-    /* The demuxer hands over only the chosen stream's packets. */
+    /* Keep picture packets for their timestamps alone. No video decoder is opened. */
     for (unsigned int index = 0; index < session->format->nb_streams; index++) {
-        if ((int)index != chosen) {
-            session->format->streams[index]->discard = AVDISCARD_ALL;
+        AVStream *other = session->format->streams[index];
+        if ((int)index != chosen && !is_picture_track(other)) {
+            other->discard = AVDISCARD_ALL;
         }
     }
     failure = open_decoder(session);
@@ -879,6 +889,28 @@ static int64_t packet_length_us(const tmff_session *session, const AVPacket *pac
     return ticks_to_us(packet->duration, session->format->streams[session->stream_index]->time_base);
 }
 
+/* Remember the furthest presentation time, even for pictures delivered out of order.
+   A timestamp supplied by the file cannot be trusted to fit after adding the length. */
+static void note_packet_end(tmff_session *session) {
+    const AVPacket *packet = session->packet;
+    if ((unsigned int)packet->stream_index >= session->format->nb_streams) {
+        return;
+    }
+    const AVStream *stream = session->format->streams[packet->stream_index];
+    int64_t *latest = packet->stream_index == session->stream_index ? &session->sound_end_us
+        : is_picture_track(stream) ? &session->picture_end_us : NULL;
+    const int64_t start = packet->pts == AV_NOPTS_VALUE ? packet->dts : packet->pts;
+    int64_t end;
+    if (!latest || start == AV_NOPTS_VALUE
+        || __builtin_add_overflow(start, packet->duration > 0 ? packet->duration : 0, &end)) {
+        return;
+    }
+    const int64_t us = ticks_to_us(end, stream->time_base);
+    if (us > *latest) {
+        *latest = us;
+    }
+}
+
 /* Takes the next decoded frame into session->frame. Returns 1 when a frame is there, 0 when the
    decoder has given its last, or a negative TMFF_EXIT_ number. A packet the decoder refuses is
    counted, and its place is kept as silence (FU03); a frame it refuses is counted and skipped,
@@ -955,6 +987,7 @@ static int next_frame(tmff_session *session) {
             }
             continue;
         }
+        note_packet_end(session);
         if (session->packet->stream_index == session->stream_index) {
             const int64_t length_us = packet_length_us(session, session->packet);
             const int sent = avcodec_send_packet(session->decoder, session->packet);
@@ -1347,6 +1380,9 @@ static int make_info(tmff_session *session) {
     if (stream->duration != AV_NOPTS_VALUE && stream->duration > 0 && stream->time_base.den > 0) {
         failed |= append_line(session, "duration", "%.6f", (double)stream->duration * av_q2d(stream->time_base));
     }
+    if (stream->start_time != AV_NOPTS_VALUE && stream->time_base.den > 0) {
+        failed |= append_line(session, "start_time", "%.6f", (double)stream->start_time * av_q2d(stream->time_base));
+    }
     if (format->duration != AV_NOPTS_VALUE && format->duration > 0) {
         failed |= append_line(session, "format_duration", "%.6f", (double)format->duration / AV_TIME_BASE);
     }
@@ -1458,10 +1494,11 @@ static int make_pcm(tmff_session *session) {
     return finish_record(session, TMFF_MAX_PCM_RECORD_BYTES) == 0 ? 1 : -TMFF_EXIT_DAMAGED;
 }
 
-/* The END record: the frames written and the decoder's refusals. */
+/* The END record: frames written, decoder refusals and packet end times. */
 static int make_end(tmff_session *session) {
     if (start_record(session, TMFF_RECORD_END) != 0 || append_u64(session, session->frames_written) != 0
         || append_u32(session, session->packet_errors) != 0 || append_u32(session, session->frame_errors) != 0
+        || append_u64(session, (uint64_t)session->sound_end_us) != 0 || append_u64(session, (uint64_t)session->picture_end_us) != 0
         || finish_record(session, TMFF_MAX_RECORD_BYTES) != 0) {
         return TMFF_EXIT_MEMORY;
     }

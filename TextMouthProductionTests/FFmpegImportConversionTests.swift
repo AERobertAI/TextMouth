@@ -198,6 +198,32 @@ final class FFmpegImportConversionTests: XCTestCase {
         }
     }
 
+    /// A film flag alone is no evidence of a silent ending. When the
+    /// picture is cut short too, the original must stay available.
+    func testATruncatedFilmDoesNotPassAsASilentEnding() async throws {
+        let tool = ffmpegTool(helper: try standInOfTwoSeconds(refusedPackets: 0, missing: 1.5, inFilm: true, pictureEnd: 0.5))
+        let file = try source()
+        do {
+            _ = try await FFmpegAudioConverter.convert(file, using: tool)
+            XCTFail("Only the first half-second of both tracks arrived")
+        } catch ImportAudioConverter.Failure.checkFailed {
+            XCTAssertEqual(try names(in: file.deletingLastPathComponent()), ["tones.wma"])
+        }
+    }
+
+    /// The picture reaches the end, but the sound's own timestamps show
+    /// a lost half-second. Keep the source and name the problem (B266).
+    func testAFilmWhoseDecoderLostSoundKeepsTheOriginal() throws {
+        let helper = try standInOfTwoSeconds(refusedPackets: 0, missing: 0.8, inFilm: true, soundEnd: 1.7)
+        let imported = try FFmpegAudioConverter.$tool.withValue(ffmpegTool(helper: helper)) {
+            try FileImportService.importFileWithReport(from: try source())
+        }
+        addTeardownBlock { try? FileManager.default.removeItem(at: imported.book.tmbDirectory) }
+        XCTAssertTrue(imported.lacksSound)
+        XCTAssertFalse(imported.mayDeleteOriginal)
+        XCTAssertEqual(imported.notice, "Part of “tones.wma” could not be decoded.")
+    }
+
     /// Importing a file whose sound the decoder refused in part makes its book
     /// all the same and tells the listener, in the import's notice, which is
     /// shown and spoken with the rest of the import's result; a whole file's

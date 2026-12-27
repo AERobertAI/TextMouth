@@ -12,7 +12,7 @@
  * limits, or the exit statuses. A change to the stream is made here, with a new
  * TMFF_PROTOCOL_VERSION.
  *
- * Protocol 1 (November 16, 2026):
+ * Protocol 2:
  *
  * - The stream is a sequence of records. Each record is an 8-byte header, its kind (four ASCII
  *   letters, below, read as one little-endian 32-bit number) and the length of its payload (a
@@ -29,7 +29,8 @@
  *   so), sample_rate, channels, channel_mask (the loudspeakers, as a WAVE channel mask; 0 when
  *   unknown), sample_format (s16, s32, or f32, as the PCM records hold it), bits (of each sample:
  *   1 to 16 for s16, 17 to 32 for s32, 32 for f32), and, when the file says them, duration
- *   (seconds, the stream's own), format_duration (the file's), bit_rate (the stream's, in bits
+ *   (seconds, the stream's own), start_time (the stream's first timestamp in seconds),
+ *   format_duration (the file's), bit_rate (the stream's, in bits
  *   a second), and format_bit_rate (the file's). In a decode the record comes after the first
  *   samples are decoded and describes them, which may differ from what the header says (an
  *   HE-AAC stream decodes at twice its header's rate).
@@ -46,7 +47,9 @@
  *   the last: sound whose rate, channels, or format change partway is converted to the first
  *   frame's form (the session's resampler), and END counts the frames of that form.
  * - END closes the stream: the frames written (64 bits), and how many packets and frames the
- *   decoder refused (32 bits each), which a damaged file shows as more than none.
+ *   decoder refused (32 bits each), which a damaged file shows as more than none. Then the
+ *   latest packet ends for the chosen sound and for moving pictures (64 bits each, in
+ *   microseconds, zero when unknown). Their clocks can run longer than the decoded sound.
  *
  * TAG, STAG, and CHAP records come after INFO and before any PCM record. Every record's payload
  * is at most TMFF_MAX_RECORD_BYTES, and a PCM record's at most TMFF_MAX_PCM_RECORD_BYTES.
@@ -60,7 +63,7 @@
 #define TEXTMOUTH_FFMPEG_PROTOCOL_H
 
 /* The protocol's version, the first number of the HEAD record. */
-#define TMFF_PROTOCOL_VERSION 1u
+#define TMFF_PROTOCOL_VERSION 2u
 
 /* The records' kinds: four ASCII letters read as one little-endian 32-bit number. */
 #define TMFF_RECORD_HEAD 0x44414548u /* "HEAD" */

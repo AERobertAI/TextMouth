@@ -57,6 +57,7 @@ final class FFmpegImportRealTests: XCTestCase {
             Expected(sample: "wma/tones-wma1.wma", codec: "aac", chapters: threeTones, title: "Three Tones", author: "TextMouth Test"),
             Expected(sample: "wma/three-tones-chapters.wma", codec: "aac", chapters: threeTones, title: "Three Tones", author: "TextMouth Test"),
             Expected(sample: "wmv/tones.wmv", codec: "aac", chapters: threeTones, title: "Three Tones", author: "TextMouth Test"),
+            Expected(sample: "wmv/early.wmv", codec: "aac", chapters: ["early"], title: "early", author: Book.unknownAuthor),
             Expected(sample: "avi/tones-mp3.avi", codec: "aac", chapters: ["Three Tones"], title: "Three Tones", author: "TextMouth Test"),
             Expected(sample: "flv/tones-aac.flv", codec: "aac", chapters: ["Three Tones"], title: "Three Tones", author: "TextMouth Test"),
             Expected(sample: "mkv/three-tones-flac.mkv", codec: "alac", chapters: threeTones, title: "Three Tones", author: "TextMouth Test"),
@@ -153,6 +154,26 @@ final class FFmpegImportRealTests: XCTestCase {
             }
         }
         XCTAssertEqual(mismatches, [])
+    }
+
+    /// Compare the book's reported and actual length with the sound put
+    /// into the source. A whole input must not give a missing-sound notice.
+    private func checkSound(_ sample: String, seconds: Double, accuracy: Double = 0.2) async throws {
+        let copy = try copyOfFormatSample(sample)
+        let conversion = try await FFmpegAudioConverter.convert(copy, using: bundledFFmpegTool())
+        XCTAssertFalse(conversion.partlyDecoded, sample)
+        XCTAssertEqual(conversion.duration, seconds, accuracy: accuracy, sample)
+        guard case let .success(measured) = await AudioMediaProbe.duration(of: conversion.converted) else {
+            return XCTFail("\(sample) did not produce a readable recording")
+        }
+        XCTAssertEqual(measured, seconds, accuracy: accuracy, sample)
+        print("Converted \(sample): expected \(seconds) s, reported \(conversion.duration) s, measured \(measured) s")
+    }
+
+    /// The WMV says its sound runs for 6.046 s. Only the picture
+    /// continues that long. Holding the book to it refused all three seconds.
+    func testAFilmWithThreeSecondsOfPictureAfterTheSound() async throws {
+        try await checkSound("wmv/early.wmv", seconds: 3)
     }
 
     /// A file only FFmpeg reads is measured by the FFmpeg session the app

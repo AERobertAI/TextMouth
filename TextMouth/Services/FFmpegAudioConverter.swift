@@ -836,8 +836,6 @@ enum FFmpegAudioConverter {
             try? FileManager.default.removeItem(at: staged)
             throw onlyAMacDecodes(error, of: container, fileName: name)
         }
-        // The length of a film may be the picture's, which goes on after the sound.
-        let lacksSound = isShort && (!report.holdsMoreThanSound || container.statesEachTracksLength)
         var conversion = ImportAudioConverter.Conversion(
             source: source,
             converted: staged,
@@ -846,8 +844,8 @@ enum FFmpegAudioConverter {
             bytesBefore: bytesBefore,
             bytesAfter: ImportAudioConverter.fileSize(of: staged),
             bitRate: written.bitRate,
-            partlyDecoded: refused.packets > 0 || refused.frames > 0 || lacksSound,
-            keepsSilence: refused.packets > 0 && !lacksSound
+            partlyDecoded: refused.packets > 0 || refused.frames > 0 || isShort,
+            keepsSilence: refused.packets > 0 && !isShort
         )
         if naming {
             do {
@@ -933,7 +931,7 @@ enum FFmpegAudioConverter {
         let name = source.lastPathComponent
         let (ending, read) = try await runSession(
             .decode, of: copy ?? source, as: container, kind: kind, at: located, watching: staged, limits: limits, using: tool
-        ) { nextPiece -> (target: ImportAudioConverter.Target, refused: Refused) in
+        ) { nextPiece -> (target: ImportAudioConverter.Target, refused: Refused, length: TimeInterval?) in
             var stream = FFmpegHelperStream(reading: nextPiece)
             let report = try await stream.readReport()
             let target = try plan(for: report, fileName: name, sizeAverage: sizeAverage).target
@@ -956,13 +954,15 @@ enum FFmpegAudioConverter {
             if stream.refusedPackets > 0 || stream.refusedFrames > 0 {
                 DiagnosticLog.event(.storage, "\(refusedLogTag): \(name): \(stream.refusedPackets) packets, \(stream.refusedFrames) frames")
             }
-            return (target, (stream.refusedPackets, stream.refusedFrames))
+            // Only END can tell whether the picture continued beyond the sound.
+            let length = report.lengthToCheck(stated, in: container, soundEnd: stream.soundEnd, pictureEnd: stream.pictureEnd)
+            return (target, (stream.refusedPackets, stream.refusedFrames), length)
         }
         if let failure = failure(of: ending, read: read, fileName: name, kind: kind, limits: limits, logTag: "AUDIO_CONVERSION_KILLED") {
             throw failure
         }
-        let (target, refused) = try read.get()
-        let (lasts, isShort) = try await check(staged, against: stated, from: name)
+        let (target, refused, length) = try read.get()
+        let (lasts, isShort) = try await check(staged, against: length, from: name)
         return (target, lasts, refused, isShort)
     }
 

@@ -61,6 +61,10 @@ struct FFmpegHelperStream {
     /// than none in a damaged file, whose sound is converted all the same.
     private(set) var refusedPackets: UInt32 = 0
     private(set) var refusedFrames: UInt32 = 0
+    /// Furthest ends of the chosen sound and moving pictures on the
+    /// source's clock, in seconds. A probe supplies neither.
+    private(set) var soundEnd: TimeInterval = 0
+    private(set) var pictureEnd: TimeInterval = 0
 
     /// A stream whose bytes `nextPiece` gives, empty at the end.
     init(reading nextPiece: @escaping () async throws -> [UInt8]) {
@@ -253,11 +257,13 @@ struct FFmpegHelperStream {
                 framesRead += UInt64(block.count / channels)
                 return block
             case UInt32(TMFF_RECORD_END):
-                guard record.payload.count >= 16, Self.number64(record.payload, at: 0) == framesRead else {
+                guard record.payload.count == 32, Self.number64(record.payload, at: 0) == framesRead else {
                     throw StreamError.damaged
                 }
                 refusedPackets = Self.number32(record.payload, at: 8)
                 refusedFrames = Self.number32(record.payload, at: 12)
+                soundEnd = Double(Self.number64(record.payload, at: 16)) / 1_000_000
+                pictureEnd = Double(Self.number64(record.payload, at: 24)) / 1_000_000
                 isFinished = true
                 return nil
             default:

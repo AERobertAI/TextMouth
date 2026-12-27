@@ -46,7 +46,7 @@ final class FFmpegHelperStreamTests: XCTestCase {
             + FFmpegTestStream.chapter(start: 0, end: 1.5, title: "Tone 440 Hz")
             + FFmpegTestStream.chapter(start: 1.5, title: "Tone 880 Hz (café)")
             + FFmpegTestStream.pcm16([1, -2, 3]) + FFmpegTestStream.pcm16([-32_768, 32_767])
-            + FFmpegTestStream.end(frames: 5, refusedPackets: 2, refusedFrames: 1)
+            + FFmpegTestStream.end(frames: 5, refusedPackets: 2, refusedFrames: 1, soundEnd: 1_125_000, pictureEnd: 3_500_000)
     }
 
     // MARK: - A Whole Stream
@@ -73,6 +73,7 @@ final class FFmpegHelperStreamTests: XCTestCase {
         XCTAssertTrue(stream.isFinished)
         XCTAssertEqual(stream.framesRead, 5)
         XCTAssertEqual([stream.refusedPackets, stream.refusedFrames], [2, 1])
+        XCTAssertEqual([stream.soundEnd, stream.pictureEnd], [1.125, 3.5])
     }
 
     /// The records are the same whatever pieces the bytes come in: one byte
@@ -152,7 +153,7 @@ final class FFmpegHelperStreamTests: XCTestCase {
     /// sources fails by name, never by misreading.
     func testAStreamOfAnotherVersionIsRefused() async {
         let rest = FFmpegTestStream.info(FFmpegTestStream.wmaInfo) + FFmpegTestStream.end(frames: 0)
-        let wrongVersion = await failure(of: FFmpegTestStream.head(version: 2) + rest)
+        let wrongVersion = await failure(of: FFmpegTestStream.head(version: 1) + rest)
         XCTAssertEqual(wrongVersion, .otherProtocol)
         let noHead = await failure(of: rest)
         XCTAssertEqual(noHead, .otherProtocol)
@@ -180,6 +181,7 @@ final class FFmpegHelperStreamTests: XCTestCase {
             ("an empty PCM record between two", head + info + FFmpegTestStream.pcm32([7]) + FFmpegTestStream.pcm32([])
                 + FFmpegTestStream.pcm32([8]) + FFmpegTestStream.end(frames: 2)),
             ("an END that counts wrong", head + info + FFmpegTestStream.pcm32([0, 0]) + FFmpegTestStream.end(frames: 3)),
+            ("an END without packet times", head + info + FFmpegTestStream.record("END ", [UInt8](repeating: 0, count: 16))),
             ("a tag with no end to its key", head + info + FFmpegTestStream.record("TAG ", Array("title".utf8)) + FFmpegTestStream.end(frames: 0)),
             ("a chapter too short", head + info + FFmpegTestStream.record("CHAP", [0, 0, 0]) + FFmpegTestStream.end(frames: 0)),
             ("a tag past the session's most", head + info + FFmpegTestStream.tag("title", String(repeating: "a", count: 5_000))

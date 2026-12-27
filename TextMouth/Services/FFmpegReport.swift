@@ -60,6 +60,9 @@ struct FFmpegReport: Equatable, Sendable {
     let sampleFormat: SampleFormat?
     /// The bits of each sample in the PCM records.
     let bits: Int
+    /// Where the chosen sound begins on the file's clock, excluding any
+    /// negative preroll. Zero when the stream supplies no timestamp.
+    let streamStart: TimeInterval
     /// How long the stream lasts, in seconds: its own, else Matroska's
     /// `DURATION` tag; nil when unknown or implausible.
     let streamDuration: TimeInterval?
@@ -123,6 +126,7 @@ struct FFmpegReport: Equatable, Sendable {
         channelMask = Self.whole(info["channel_mask"]).flatMap { $0 > 0 && $0 <= Int(UInt32.max) ? UInt32($0) : nil }
         sampleFormat = info["sample_format"].flatMap(SampleFormat.init(rawValue:))
         bits = Self.whole(info["bits"]).flatMap { $0 >= 1 && $0 <= 32 ? $0 : nil } ?? 32
+        streamStart = Self.plausibleDuration(Self.number(info["start_time"])) ?? 0
         // mkvmerge names its statistics "BPS" and "DURATION", or, in its
         // older versions, with "-eng" after them.
         let taggedDuration = Self.matroskaDuration(lowercasedStreamTags["duration"] ?? lowercasedStreamTags["duration-eng"])
@@ -206,6 +210,19 @@ struct FFmpegReport: Equatable, Sendable {
     /// nil when neither is known.
     var duration: TimeInterval? {
         streamDuration ?? formatDuration
+    }
+
+    /// Some films state only the length of the whole film. Use the span
+    /// of the sound packets when the picture alone reaches that end.
+    /// A cut file, a cover, or a subtitle track cannot establish this.
+    /// The converted file must still account for the entire sound span.
+    func lengthToCheck(_ stated: TimeInterval?, in container: FFmpegContainer,
+                       soundEnd: TimeInterval, pictureEnd: TimeInterval) -> TimeInterval? {
+        guard let stated, holdsMoreThanSound, !container.statesEachTracksLength,
+              container == .asf || container == .flv || streamDuration == nil,
+              soundEnd > streamStart, pictureEnd > soundEnd,
+              abs(pictureEnd - (formatDuration ?? stated)) <= ImportAudioConverter.soundLengthError else { return stated }
+        return min(stated, soundEnd - streamStart)
     }
 
     /// The bit rate of the sound: its own, else, for a file of sound alone,
