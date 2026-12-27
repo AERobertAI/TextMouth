@@ -123,16 +123,14 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
   Only a compound-file Word document older than Word 6, the one thing textutil still reads since 0.4.1, has such a run, or a scanned PDF or a book of pictures (B56, B225); an own reading makes no second run, so its book is never noted this way.
   The launch's batch also stamps a book whose content.md it keeps, through BookTextEditSessions.settleKeptText.
   A book whose file is refused, or gone from its folder, is stamped (`PageReaderVersions.refusalStamp(for:)`, or `Book.refusedReadingNote(stampedBefore:)` when it has no `content.md` here).
-  With text, the stamp keeps the failed source's fingerprint, including after a ZIP checksum failure in DAISY, DOCX or iWork text.
-  Without it, the note depends on the cache and page reader versions, source size and modification time or absence, and reading choices.
+  With text, the stamp keeps the failed source's fingerprint (even for DAISY, DOCX and iWork ZIP checksum errors), and without text it depends on cache and page reader versions, source absence or size and modification time, and reading choices.
   `RereadFailure` leaves temporary errors, empty files and refusals of a loose DAISY or braille package's entry file unstamped for the next launch.
   Scanned PDFs, pictures and comics are taken page by page (B56, B225): a page on which text recognition fails, or which it reads with more than a twentieth fewer letters than content.md has of it, keeps its text there, and the others take the new reading.
   `PageImageText.lettersMissed(by:of:)` is the one rule, and a page read in another script than the Latin for the first time has fewer letters and stands (B224).
   When such a page failed, or lacks 20 letters or more, the generation notes a failed run, as for textutil's: "1.1.0+failed-once", then "1.1.0+failed".
   Each page left unread when recognition stops (B252) keeps any words it had, and "+pages-unread" warns the reader and schedules another try each launch.
   Fresh words after a stop (`TextRecognitionStop.worksAgain`), even from checking an earlier page when only the last failed (`PDFExtractionDiagnostics.checkLastPageStop`), limit retries to one.
-  After that retry or an edit, "+unread-kept" keeps the warning and the reader names Redo Text Extraction (`MissingBookFiles.pagesNeedRedo`).
-  A retry that still misses a page because of a page error keeps the warning even if recognition itself works again.
+  After an edit or a retry that still misses a page, even for a different reason, "+unread-kept" keeps the warning and the reader names Redo Text Extraction (`MissingBookFiles.pagesNeedRedo`).
   A content.md that isn't this reader's text of the file as it is now, an edited one for instance, lends a page nothing: when recognition fails on a page with words there, nothing is written, and a package opened with its text keeps that text.
   Redo Text Extraction writes nothing when a page would keep its text: the listener chooses the text where every page was read (B225), and otherwise the book is named among those that couldn't be read again.
   A fix that lets a reader take a file it refused must raise that reader's version.
