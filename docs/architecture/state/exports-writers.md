@@ -221,6 +221,7 @@ UEB's have cures of their own for "ing" and the closing single quotation mark (`
   After a hyphen or a slash each code's own rules say which letters have it, as in "300-cab" but not in "40-acre"; the file's comments cite them.
   Letters beside an apostrophe have it where they would read as a word, "ha'af" as "ha'after" (`letters_like_a_word`, B334).
   Both letters of "A–Z." have it (`is_range_letter`, EBAE II §12a(4)), where a full stop once left the last one to read as "As.".
+  The s of "BBC's—a" belongs to the abbreviation, so it starts no range.
   In British braille the sign keeps a lowercase i or o beside a dash distinct from the words I and O (5.6.2).
   American braille spells out the letters "ch" after a dash where the single cell would mean "child" (EBAE XI §36).
   In British braille `put_word_beside_apostrophe` spells out rare forms such as "as'll" (8.2.3), whose contraction would read "z'll".

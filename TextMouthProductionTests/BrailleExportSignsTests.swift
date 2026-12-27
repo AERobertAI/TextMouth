@@ -890,6 +890,9 @@ final class BrailleExportSignsTests: XCTestCase {
             ("A–Z.", ";,A--;,Z4"), ("A—Z.", ";,A--;,Z4"), ("A--Z.", ";,A--;,Z4"), ("a--z.", ";A--;Z4"),
             ("A—As.", ",A--,Z4"), ("I—I", ",I--,I"), ("A-Z.", ";,A-,Z4"),
         ], contracted, readsAs: ["A -- Z.", "A -- Z.", "A -- Z.", "a -- z.", "A -- As.", "I -- I", "A-Z."])
+        // An ending is no first letter of a range. A letter sign in
+        // front of the word "I" made the preceding s a capital too.
+        try assertWrites([("ABC's—I.", ",,ABC'S--,I4"), ("BBC's—a", ",,BBC'S--A")], contracted, readsAs: ["ABC's -- I.", "BBC's -- a"])
     }
 
     /// The British letter sign (5.6.2) distinguishes a lowercase i

@@ -6162,6 +6162,8 @@ is_range_letter(const widechar *print, int i, int count) {
 	int left = i > 0 && is_print_dash(print[i - 1]) ? i - (print[i - 1] == '-' ? 3 : 2) : i;
 	int dash = dash_length(print, left + 1, count);
 	int right = left + 1 + dash;
+	/* The s in "ABC's—I" belongs to the word before the dash. */
+	if (left > 1 && is_apostrophe(print[left - 1]) && is_print_letter(print[left - 2])) return 0;
 	return left >= 0 && dash && right < count && (left == i || right == i) &&
 			is_print_letter(print[left]) && is_print_letter(print[right]) && !is_same_letter(print[left], print[right]) &&
 			(left == 0 || !is_word_character(print[left - 1])) && (right + 1 == count || !is_word_character(print[right + 1]));
