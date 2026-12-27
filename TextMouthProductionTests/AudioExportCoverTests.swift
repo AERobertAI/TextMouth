@@ -78,6 +78,20 @@ final class AudioExportCoverTests: XCTestCase {
         XCTAssertEqual(embedded?.depth, 24)
     }
 
+    /// Each pixel uses an eight-bit index, but the PNG has only three
+    /// colors. The count is unknown to the header reader.
+    func testFLACDoesNotGuessThePaletteSizeFromBitDepth() throws {
+        let png = try XCTUnwrap(Data(base64Encoded:
+            "iVBORw0KGgoAAAANSUhEUgAAAAMAAAABCAMAAAAsPuSGAAAACVBMVEUAAAD///9gYGATXkKuAAAADElEQVR4nGNgYGQCAAAIAAQ24LCmAAAAAElFTkSuQmCC"
+        ))
+        let bytes = try Data(contentsOf: export(book(cover: png), as: .flac))
+        let type = try XCTUnwrap(bytes.range(of: Data("image/png".utf8)))
+        // Skip the empty description's length, width, height and bit depth.
+        let count = bytes.dropFirst(type.upperBound + 16).prefix(4)
+        XCTAssertEqual(Data(count), Data(count: 4))
+        XCTAssertNotNil(bytes.range(of: png))
+    }
+
     /// A multi-megabyte picture still fits. APIC names the actual type,
     /// front cover (3) and an empty description, followed by the whole file.
     func testLargeCoverIsNeitherReducedNorMistakenForText() throws {

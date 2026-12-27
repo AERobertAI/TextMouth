@@ -297,7 +297,9 @@ final class FLACEncoder {
         let size = 32 + type.count + cover.bytes.count
         var header = blockHeader(6, size: size, isLast: true)
         header += bigEndian(3, bytes: 4) + bigEndian(UInt64(type.count), bytes: 4) + type
-        for value in [0, cover.width, cover.height, cover.depth, cover.colors, cover.bytes.count] {
+        // ImageIO gives the index depth, which only bounds the palette size.
+        // RFC 9639 uses zero for an unknown count and for non-indexed pictures.
+        for value in [0, cover.width, cover.height, cover.depth, 0, cover.bytes.count] {
             header += bigEndian(UInt64(value), bytes: 4)
         }
         return header

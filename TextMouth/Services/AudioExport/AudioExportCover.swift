@@ -14,7 +14,6 @@ struct AudioExportCover: Equatable, Sendable {
     let width: Int
     let height: Int
     let depth: Int
-    let colors: Int
 
     /// Read the header without decoding the pixels. The file's extension
     /// alone cannot tell a player which image decoder to use.
@@ -41,7 +40,6 @@ struct AudioExportCover: Equatable, Sendable {
         let alpha = fields[kCGImagePropertyHasAlpha] as? Bool == true ? 1 : 0
         let indexed = fields[kCGImagePropertyIsIndexed] as? Bool == true
         depth = indexed ? bits : (channels + alpha) * bits
-        colors = indexed ? 1 << bits : 0
     }
 
     /// The picture as offered, relative to the package so that neither
