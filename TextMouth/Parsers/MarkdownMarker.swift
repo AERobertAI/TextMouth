@@ -76,10 +76,10 @@ package enum MarkdownMarker {
                 // Return both even though there is no following Markdown.
                 if case .printPage = found, case .page? = markers.last { hasPagePair = true }
                 markers.append(found)
-            } else if case .page? = markers.last, comment.hasPrefix(printPagePrefix) {
-                // A cleared or mistyped alternate name still ends here.
-                // Leaving it at the start of the rest would make that
-                // whole line raw HTML, hiding the words after it (FR68).
+            } else if case .page? = markers.last, comment.starts(with: printPagePrefix.dropLast()) {
+                // Match up to the colon. Deleting the number may take
+                // the space too. Leaving that comment in the rest would
+                // make the whole line raw HTML and hide its words (FR68).
                 hasPagePair = true
             } else if MarkdownTranscriptTime.milliseconds(in: comment) != nil {
                 foundTime = true

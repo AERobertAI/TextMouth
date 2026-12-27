@@ -295,8 +295,10 @@ final class ExportDocumentWalkerStructureTests: XCTestCase {
     /// Leaving the print name blank or invalid while editing must not
     /// turn the words on its line into silent HTML (FR68).
     func testAnEditedPrintNameCannotHideTheFollowingWords() throws {
-        for label in ["", "47 to 49", String(repeating: "4", count: MarkdownPageMarker.maximumLabelLength + 1)] {
-            let markers = "<!-- page: 2 --><!-- print page: \(label) -->"
+        let tooLong = String(repeating: "4", count: MarkdownPageMarker.maximumLabelLength + 1)
+        // Selecting the number can take either or both spaces with it.
+        for field in ["  ", " ", "", "47 ", " 47 to 49 ", " \(tooLong) "] {
+            let markers = "<!-- page: 2 --><!-- print page:\(field)-->"
             let line = markers + "Café au lait."
             let chapter = try MarkdownDocParser.parseChapter(markdown: line, includeNavigationHeadings: true)
             XCTAssertEqual(chapter.text, "Café au lait.")
