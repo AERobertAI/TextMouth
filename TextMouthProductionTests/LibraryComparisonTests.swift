@@ -92,6 +92,22 @@ final class LibraryComparisonTests: XCTestCase {
         ])
     }
 
+    /// A damaged row or record can hold the largest index even though the
+    /// comparison has no book text against which to check its chapter.
+    func testLargestChapterIndexInAPositionAndBookmark() throws {
+        try TestMachine.skipUnlessGitHubRunner("Adding one to an unchecked chapter index could trap")
+        let row = book("Dispatches", position: place(chapter: .max, offset: 250, at: 100))
+        let mark = bookmark(1, chapter: .max, note: "Read again")
+        let record = LibraryRecordFacts(position: nil, bookmarks: [mark], totalCharacterCount: nil)
+        let here = copy(Library(books: [row]), records: [row.id: record])
+        let there = copy(Library(books: [book(row.title, id: row.id)]))
+        let name = LibraryBookName(row)
+        XCTAssertEqual(LibraryComparison.compare(this: here, other: there).differences, [
+            .positionNewer(name, newerIn: .thisCopy, newer: LibraryPlaceName(chapter: .max, percent: 25), older: nil),
+            .bookmarkOnlyIn(.thisCopy, name, LibraryBookmarkName(number: 1, chapter: .max, note: mark.label))
+        ])
+    }
+
     /// The same place saved at two times is no difference, but two places
     /// saved at the same time are, and say so.
     func testSamePlacesDifferInNothingAndSameTimesAreSaid() {

@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - Comparing Two Copies of a Library (Phase 0 of the local-first design)
 
@@ -389,7 +390,8 @@ private struct BookComparison {
     private static func placeName(_ place: ReadingPosition, in held: Held) -> LibraryPlaceName {
         var placed = held.book
         placed.readingPosition = place
-        return LibraryPlaceName(chapter: place.chapterIndex + 1, percent: placed.percentComplete.map { Int($0.rounded()) })
+        // A comparison reads stored indices before a reader can check them against the book.
+        return LibraryPlaceName(chapter: place.chapterIndex.clampedPlus(1), percent: placed.percentComplete.map { Int($0.rounded()) })
     }
 
     /// The bookmarks only one copy holds, and those both hold that differ,
@@ -418,7 +420,7 @@ private struct BookComparison {
 
     /// `bookmark` as the sentences say it.
     private static func bookmarkName(_ bookmark: Bookmark) -> LibraryBookmarkName {
-        LibraryBookmarkName(number: bookmark.number, chapter: bookmark.chapterIndex + 1, note: bookmark.label)
+        LibraryBookmarkName(number: bookmark.number, chapter: bookmark.chapterIndex.clampedPlus(1), note: bookmark.label)
     }
 }
 
