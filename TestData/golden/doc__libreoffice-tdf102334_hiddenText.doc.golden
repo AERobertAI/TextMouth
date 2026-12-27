@@ -1,0 +1,12 @@
+# TextMouth document golden, format 2
+file: doc__libreoffice-tdf102334_hiddenText.doc
+format: doc
+title: libreoffice-tdf102334_hiddenText
+author: T
+chapters: 1
+words: 5
+text length: 13
+text checksum: dd0285540dc8479c
+first 300: S\n\nS\n\nS\n\nS\n\nS
+last 300: S\n\nS\n\nS\n\nS\n\nS
+page: 1 | 0:0 | S\n\nS\n\nS\n\nS\n\nS

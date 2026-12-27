@@ -1,0 +1,12 @@
+# TextMouth document golden, format 2
+file: doc__libreoffice-tdf73056_cellMargins.doc
+format: doc
+title: libreoffice-tdf73056_cellMargins
+author: Unknown
+chapters: 1
+words: 46
+text length: 256
+text checksum: 5ea87cc61c3c93ea
+first 300: Row margin defaults come from last cell,, not first cell.\n\nDefaults come from each row,, not first row.\n\nSo these are not table defaults, ...they are row defaults.\n\nI, D, E, N, T, I, C, A, L, ?\n\nBorder colors and borderlines, ...cannot have default values.
+last 300: Row margin defaults come from last cell,, not first cell.\n\nDefaults come from each row,, not first row.\n\nSo these are not table defaults, ...they are row defaults.\n\nI, D, E, N, T, I, C, A, L, ?\n\nBorder colors and borderlines, ...cannot have default values.
+page: 1 | 0:0 | Row margin defaults come
