@@ -25,6 +25,11 @@ Before a run is sent, its plan says:
   A fault that belongs to a window or a launch is counted in windows or launches.
 - **What it does when a case fails:** the rest of its time goes to that case and its nearest neighbours.
 - **Its time:** a job's whole limit, or several jobs that each say something alone.
+  The bench's first build takes about 9 minutes and a window about 35 seconds, or up to a minute with several sheets.
+  A bench stopped at its job's limit keeps no record, so it ends by itself before that.
+- **That each case can be heard:** compare the words a new case waits for with the log of an earlier run in the same place.
+  A case whose words VoiceOver never says there measures nothing, and the run still ends as `PASSED`.
+- **The book each window opens:** the bench's reader is the book read last, so windows with another book come after all others.
 
 Every commit the run builds is compiled on the Mac first, a bench-only one too: `python3 -I Scripts/ios/typecheck.py --platform macos --ref COMMIT` (`make typecheck-mac` checks only HEAD).
 
