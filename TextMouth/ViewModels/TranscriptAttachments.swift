@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import TextMouthBase
 import TextMouthParsers
 import UniformTypeIdentifiers
 
@@ -100,14 +101,7 @@ final class TranscriptAttachments: ObservableObject {
         // current directory.
         guard let source = sourcePath, source.hasPrefix("/") else { return nil }
         let sourceURL = URL(fileURLWithPath: source)
-        let folder = isFolder(sourceURL) ? sourceURL : sourceURL.deletingLastPathComponent()
-        return isFolder(folder) ? folder : nil
-    }
-
-    /// Whether a folder is at `url` (one look at the file system, which
-    /// downloads nothing).
-    nonisolated private static func isFolder(_ url: URL) -> Bool {
-        var isDirectory: ObjCBool = false
-        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
+        let folder = sourceURL.isFolder ? sourceURL : sourceURL.deletingLastPathComponent()
+        return folder.isFolder ? folder : nil
     }
 }

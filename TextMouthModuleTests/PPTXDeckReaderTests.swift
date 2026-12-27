@@ -37,6 +37,22 @@ final class PPTXDeckReaderTests: XCTestCase {
         try deck(slides: [pptxSlideXML(shapes)], file: file, line: line)?.slides.first?.blocks
     }
 
+    // MARK: - Timed Reads
+
+    /// On both platforms `finishing(within:)` reads decks on a worker
+    /// started by `startOnMainSizedStack`. It needs at least the priority
+    /// of the main thread waiting for the read (B39).
+    @MainActor
+    func testTimedReaderRunsAtTheWaitingThreadsPriority() throws {
+        let priority = qos_class_self().rawValue
+        let result = try XCTUnwrap(finishing(within: 10, "the reader's priority") {
+            (onMain: Thread.isMainThread, priority: qos_class_self().rawValue)
+        })
+        let reader = try result.get()
+        XCTAssertFalse(reader.onMain)
+        XCTAssertGreaterThanOrEqual(reader.priority, priority)
+    }
+
     // MARK: - The Samples
 
     /// The whole of the sample deck, as its author ordered it: slides in the

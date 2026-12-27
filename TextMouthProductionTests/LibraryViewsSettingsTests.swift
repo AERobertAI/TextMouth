@@ -80,7 +80,7 @@ final class LibraryViewsSettingsTests: XCTestCase {
             "Its conditions and sort are deleted. The books, episodes, articles, and feeds it lists stay in the library, "
                 + "and a Library window showing it shows another view."
         )
-        XCTAssertEqual([W.deleteButton, W.cancelButton, W.restoreButton], ["Delete", "Cancel", "Restore Default"])
+        XCTAssertEqual([CommonWording.delete, CommonWording.cancel, W.restoreButton], ["Delete", "Cancel", "Restore Default"])
         XCTAssertEqual(W.deleted(name: "Unread EPUBs"), "Deleted Unread EPUBs.")
         XCTAssertEqual(W.restoreHint, "Gives the view back the name, conditions, sort, and limit TextMouth gave it.")
         XCTAssertEqual(W.restoreUnchangedHint, "This view is as TextMouth made it.")

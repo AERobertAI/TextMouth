@@ -249,7 +249,7 @@ extension StorageDestinationAssessment {
             // The copy is staged and renamed into place in the folder that
             // holds the new location, which must be there and writable.
             let parent = destination.real.deletingLastPathComponent()
-            guard Self.isFolder(parent) else {
+            guard parent.isFolder else {
                 return (.refused(.parentMissing), nil)
             }
             guard Self.isWritable(parent) else {
@@ -272,13 +272,7 @@ extension StorageDestinationAssessment {
             guard names.contains("library.json"), names.contains(TextMouthPaths.libraryFolderName) else {
                 return false
             }
-            return Self.isFolder(destination.real.appendingPathComponent(TextMouthPaths.libraryFolderName, isDirectory: true))
-        }
-
-        /// Whether a folder, or a link to one, is at `url`.
-        private static func isFolder(_ url: URL) -> Bool {
-            var isFolder: ObjCBool = false
-            return FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder) && isFolder.boolValue
+            return destination.real.appendingPathComponent(TextMouthPaths.libraryFolderName, isDirectory: true).isFolder
         }
 
         /// Whether the chosen folder is the default location.
@@ -657,39 +651,6 @@ enum StorageWording {
                 InterfaceText.line("storage.thereNoLibrary", "There's no library in \(path) to use, and none to move there while the library isn't available."),
                 instead,
             ])
-        }
-    }
-}
-
-// MARK: - Work Off the Main Actor
-
-/// Runs blocking work, such as reading or copying a folder that can wait on
-/// a drive or the network, on a background queue, and hands its result back
-/// to the caller without holding the main actor (FR02). A dispatch queue,
-/// not a Swift task, runs it: the work blocks its thread for as long as it
-/// takes, which Swift's cooperative threads must never do.
-enum OffMainWork {
-    /// What `work` returns, once it has run on `queue`: a global queue,
-    /// unless the caller passes a queue of its own, such as a serial queue
-    /// that keeps its work in order.
-    static func run<Value: Sendable>(
-        on queue: DispatchQueue = .global(qos: .userInitiated),
-        _ work: @escaping @Sendable () -> Value
-    ) async -> Value {
-        await withCheckedContinuation { continuation in
-            queue.async {
-                continuation.resume(returning: work())
-            }
-        }
-    }
-
-    /// What `work` returns, or the error it throws, once it has run on a
-    /// background queue.
-    static func runThrowing<Value: Sendable>(_ work: @escaping @Sendable () throws -> Value) async throws -> Value {
-        try await withCheckedThrowingContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                continuation.resume(with: Result { try work() })
-            }
         }
     }
 }

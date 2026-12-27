@@ -119,9 +119,7 @@ struct UnlockBookPanel: View {
     /// The same controls in both apps, in VoiceOver order.
     private var panel: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(heading ?? ProtectionWording.heading(title: title))
-                .font(.title2)
-                .accessibilityAddTraits(.isHeader)
+            Text(heading ?? ProtectionWording.heading(title: title)).sectionHeading(.title2)
             Text(explanation ?? ProtectionWording.explanation)
 
             passwordField

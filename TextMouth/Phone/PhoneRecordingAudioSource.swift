@@ -1,5 +1,6 @@
 import AVFAudio
 import Foundation
+import TextMouthBase
 
 // MARK: - What Recording Asks of the Audio Session and the Engine
 
@@ -95,13 +96,13 @@ actor PhoneRecordingAudioSource: RecordingAudioSource {
             holdsSession = true
         } catch {
             // During a call the session cannot be made active ('!int').
-            throw RecordingCaptureError.didNotStart(RecordingCaptureFormat.describe(error))
+            throw RecordingCaptureError.didNotStart(error.logSummary)
         }
         let isOffered: Bool
         do {
             isOffered = try session.chooseInput(uid: deviceID)
         } catch {
-            throw RecordingCaptureError.didNotStart(RecordingCaptureFormat.describe(error))
+            throw RecordingCaptureError.didNotStart(error.logSummary)
         }
         guard isOffered else { throw RecordingCaptureError.deviceUnavailable }
 

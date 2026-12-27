@@ -47,9 +47,23 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
 - A document Word never laid out, such as one another program made, holds only its author's page breaks, so TextMouth shows fewer pages than Word would.
 
 ### Pages in DAISY books
-<!-- id: pages-daisy-books; keys: pagenum, page-front, page-normal, DTBook, SMIL, page reader 1.0.1; src: TextMouth/Parsers/DAISYParser+TextExtraction.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Models/PageReaderVersions.swift -->
+<!-- id: pages-daisy-books; keys: pagenum, page-front, page-normal, page-special, DTBook, SMIL, pageList, page reader 1.0.1; src: TextMouth/Parsers/DAISYParser+TextExtraction.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Parsers/DAISYParser+NCXParser.swift, TextMouth/Services/BookContentAnalysisService.swift -->
 
-- In a DAISY book, pages are the page numbers the book gives, which are not read aloud as "[Page 12]".
+- In a DAISY audiobook, [Go to Page](reader-pages.md#go-to-page) takes you to the printed page in the recording, even when the book has no text.
+  On the Mac use Option-Command-G, or on the iPhone open Go To and choose Page.
+  Type the label the book gives, such as 84, iv or Plate A.
+  You can skip by page and hear the page in Where Am I?
+- The pages come from ncc.html in DAISY 2.02 and the NCX page list in DAISY 3.
+  A silent mark takes you to the next recorded phrase.
+  A broken link gives no page, and the other pages still work.
+- TextMouth checks older imports for pages at launch or when you open the book, without moving your place.
+  If the book's files lack the page list, it looks for the original ZIP or .daisy file where you imported it from on this device.
+  It adds the pages only if the audio file names and the start and end times of the passages match.
+  It leaves files in the cloud until you download them.
+  The check at launch runs in the background and leaves a book alone while you edit or convert its audio.
+  If the book's package is read-only, you can still use the pages when you open the book.
+  TextMouth waits until it can write to the package to save them.
+- In a DAISY text book, the page numbers the book gives are not read aloud as "[Page 12]".
 - A DAISY 3 book of several DTBook files numbers a page that holds no words by its place in the whole book: 1, 2, then 3, 4.
 - The first launch of version 0.4.7 reads every DAISY book again, once, as the DAISY page reader changed (version 1.0.1), and your place follows its words.
   Only a DAISY 3 book of several DTBook files, with a page that holds no words after an earlier page or with files that were read out of order, ends with another text; every other DAISY book reads byte for byte as before.

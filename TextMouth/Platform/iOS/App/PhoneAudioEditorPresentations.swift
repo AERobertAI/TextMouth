@@ -33,12 +33,12 @@ struct PhoneAudioEditorPresentations: ViewModifier {
             .phoneAlert(hub.alert?.title ?? "", isPresented: isShowingAlert, presenting: hub.alert) { shown in
                 switch shown {
                 case .failure:
-                    Button(AudioEditorWording.okButton, role: .cancel) {}
+                    Button(CommonWording.ok, role: .cancel) {}
                 case .startOver:
                     Button(AudioEditorWording.startOverButton, role: .destructive) {
                         hub.answerStartOver(true)
                     }
-                    Button(AudioEditorWording.cancelButton, role: .cancel) {
+                    Button(CommonWording.cancel, role: .cancel) {
                         hub.answerStartOver(false)
                     }
                 }

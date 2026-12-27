@@ -89,13 +89,11 @@ struct SleepTimerView: View {
         let _ = ViewBodyCounter.record("SleepTimerView")
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text(Self.title)
-                    .font(.headline)
-                    .accessibilityAddTraits(.isHeader)
+                Text(Self.title).sectionHeading()
 
                 Spacer()
 
-                Button(Self.closeTitle) { closeSheet() }
+                Button(CommonWording.close) { closeSheet() }
                     .keyboardShortcut(.cancelAction)
                     .accessibilityHint(Self.closeHint)
             }
@@ -136,10 +134,7 @@ struct SleepTimerView: View {
     /// sheet uses to arm a timer.
     private var currentTimerSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(Self.currentTimerHeading)
-                .font(.subheadline)
-                .fontWeight(.semibold)
-                .accessibilityAddTraits(.isHeader)
+            Text(Self.currentTimerHeading).sectionHeading(.subheadline, weight: .semibold)
 
             HStack(spacing: 8) {
                 Image(systemName: "moon.fill")
@@ -181,14 +176,9 @@ struct SleepTimerView: View {
     /// Stop At section below.
     private var newTimerSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(Self.newTimerHeading)
-                .font(.subheadline)
-                .fontWeight(.semibold)
-                .accessibilityAddTraits(.isHeader)
+            Text(Self.newTimerHeading).sectionHeading(.subheadline, weight: .semibold)
 
-            Text(Self.newTimerNote(isActive: sleepTimerService.isActive))
-                .font(.caption)
-                .foregroundColor(.secondary)
+            Text(Self.newTimerNote(isActive: sleepTimerService.isActive)).secondaryCaption()
 
             // Preset minute durations
             ForEach(Self.presetMinutes, id: \.self) { minutes in
@@ -227,18 +217,10 @@ struct SleepTimerView: View {
                     .accessibilityLabel(Self.customMinutesLabel)
                     .accessibilityValue(customMinutesSpoken)
                     .accessibilityHint(Self.customMinutesHint)
-                // Its value is the field's, unit and all: it was the bare
-                // number, "Adjust minutes, 30" (TODO A10). It has no title of
-                // its own: an empty title was a string of its own for
-                // translators, with nothing to translate (FR35), and a hidden
-                // title is read before the label on the Mac ("Adjust minutes,
-                // Adjust minutes", board #121), so the label stands alone.
-                Stepper(value: $customMinutes, in: Self.customMinutesRange, step: Self.customMinutesStep) {
-                    EmptyView()
-                }
-                .labelsHidden()
-                .accessibilityLabel(Self.adjustMinutesLabel)
-                .accessibilityValue(customMinutesSpoken)
+                UnlabeledStepper(
+                    value: $customMinutes, in: Self.customMinutesRange, step: Self.customMinutesStep,
+                    label: Self.adjustMinutesLabel, spokenValue: customMinutesSpoken, hidesLabel: true
+                )
                 Text(Self.minutesUnit)
                     .foregroundColor(.secondary)
                     .accessibilityHidden(true)
@@ -268,10 +250,7 @@ struct SleepTimerView: View {
     private var stopAtSection: some View {
         let endOfBookHint = Self.endOfBookHint(for: viewModel.effectiveEndOfBookBehavior)
         return VStack(alignment: .leading, spacing: 8) {
-            Text(Self.stopAtHeading)
-                .font(.subheadline)
-                .fontWeight(.semibold)
-                .accessibilityAddTraits(.isHeader)
+            Text(Self.stopAtHeading).sectionHeading(.subheadline, weight: .semibold)
 
             Button(Self.endOfHeadingTitle) {
                 setNewTimer(.endOfHeading)
@@ -325,12 +304,6 @@ struct SleepTimerView: View {
     nonisolated static var title: String {
         // Translators: The name of the sleep timer, wherever it is named: the title of its sheet over a book's reader (read by VoiceOver as its heading), the reader's Sleep Timer toolbar button, and the heading of its defaults in Settings.
         InterfaceText.line("common.sleepTimer", "Sleep Timer")
-    }
-
-    /// The button that closes the sheet.
-    nonisolated static var closeTitle: String {
-        // Translators: Button that closes a sheet or window and returns to what is under it, such as the sleep timer sheet over a book's reader, a feed's information sheet, or the reader's own sheets.
-        InterfaceText.line("common.close", "Close")
     }
 
     /// What VoiceOver says the Close button does: the result, which its

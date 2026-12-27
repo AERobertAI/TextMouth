@@ -53,7 +53,7 @@ struct PhoneFeedItemBookInfo: View {
             .navigationTitle(FeedItemBookInfoWording.heading)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                PhoneSheetButton(title: FeedItemBookInfoWording.done) { dismiss() }
+                PhoneSheetButton(title: CommonWording.done) { dismiss() }
             }
         }
         // The transcript is read off the main thread, without downloading

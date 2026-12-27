@@ -83,7 +83,7 @@ private struct PhoneLibraryErrorAlert: ViewModifier {
         content
             .alert(library.errorTitle ?? PhoneAppWording.errorTitle, isPresented: .droppingRepeats(library, \.showError)) {
                 if files.isEmpty {
-                    Button(PhoneAppWording.errorDismiss, role: .cancel) {}
+                    Button(CommonWording.ok, role: .cancel) {}
                 } else {
                     Button(LibraryIndexRecoveryText.tryAgainTitle) { PhoneImportCopier.shared.tryAgain(files) }
                     Button(RecentlyDeletedWording.remove, role: .destructive) { PhoneImportCopier.shared.removeSentFiles(files) }
@@ -193,7 +193,7 @@ private struct PhoneIndexRecoveryContents: View {
                     Text(result.message)
                         .phoneWholeWords()
                         .accessibilityFocused($focus, equals: .result)
-                    PhoneActionButton(title: PhoneAppWording.close, action: close)
+                    PhoneActionButton(title: CommonWording.close, action: close)
                         .keyboardShortcut(.phoneCancelButton)
                 }
                 .padding()

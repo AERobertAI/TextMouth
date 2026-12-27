@@ -107,7 +107,7 @@ struct PhoneSyncSettingsSection: View {
     private func askingBeforeItStops(_ button: some View) -> some View {
         button
             .phoneAlert(SyncWording.stopQuestion(isPhone: true, onlyInCloud: steps.onlyInCloud), isPresented: $steps.isAskingToStop) {
-                Button(PhoneAppWording.cancel, role: .cancel) {}
+                Button(CommonWording.cancel, role: .cancel) {}
                 Button(SyncWording.stopButton, role: .destructive) { steps.confirmStop() }
             } message: {
                 EmptyView()

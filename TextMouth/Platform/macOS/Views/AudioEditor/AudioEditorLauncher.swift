@@ -81,8 +81,8 @@ enum AudioEditorAlerts {
         }
         popUp.setAccessibilityLabel(AudioEditorWording.trackLabel)
         alert.accessoryView = popUp
-        alert.addButton(withTitle: AudioEditorWording.editButton)
-        alert.addEscapeButton(withTitle: AudioEditorWording.cancelButton)
+        alert.addButton(withTitle: CommonWording.edit)
+        alert.addEscapeButton(withTitle: CommonWording.cancel)
         alert.window.initialFirstResponder = popUp
         guard await run(alert, on: window) == .alertFirstButtonReturn else { return nil }
         let index = popUp.indexOfSelectedItem
@@ -96,7 +96,7 @@ enum AudioEditorAlerts {
         alert.messageText = reason.question(book: book.title)
         alert.informativeText = reason.explanation
         alert.addButton(withTitle: AudioEditorWording.startOverButton)
-        alert.addEscapeButton(withTitle: AudioEditorWording.cancelButton)
+        alert.addEscapeButton(withTitle: CommonWording.cancel)
         return await run(alert, on: window) == .alertFirstButtonReturn
     }
 
@@ -106,7 +106,7 @@ enum AudioEditorAlerts {
         alert.alertStyle = .warning
         alert.messageText = AudioEditorWording.openFailedTitle
         alert.informativeText = message
-        alert.addEscapeButton(withTitle: AudioEditorWording.okButton)
+        alert.addEscapeButton(withTitle: CommonWording.ok)
         Task { _ = await run(alert, on: window) }
     }
 

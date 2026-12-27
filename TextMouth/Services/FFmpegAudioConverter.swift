@@ -911,8 +911,7 @@ enum FFmpegAudioConverter {
             try handle.write(contentsOf: withUnsafeBytes(of: count.packets.bigEndian) { Data($0) })
         } catch {
             try? FileManager.default.removeItem(at: copy)
-            let reason = error as NSError
-            DiagnosticLog.event(.storage, "\(readableCopyLogTag): \(source.lastPathComponent): \(reason.domain) \(reason.code)")
+            DiagnosticLog.event(.storage, "\(readableCopyLogTag): \(source.lastPathComponent): \(error.logSummary)")
             throw ImportAudioConverter.Failure.unreadable(fileName: source.lastPathComponent)
         }
         return copy

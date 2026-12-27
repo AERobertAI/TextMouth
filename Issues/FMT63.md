@@ -55,3 +55,7 @@ A naming's time on a phone is not measured yet: the train's iPhone run writes wh
 ### 2026-12-12, orchestrator, 1 line
 
 D4 merged db21dd876 on December 12: the iPhone names a talking book's placeholder chapter names at import through the Mac's ChapterNaming, from a speech model already on the phone (none downloaded), and stops when TextMouth leaves the screen, the book keeping its own names. Nothing on the iPhone can download a model yet: FU54, which holds 0.6.8. fmt63d4check made the recognizer swappable in tests and covered the stop after the last chapter. FU52 (saying a stopped naming on return) waits on question 23. FMT63 stays open for D3 (redo and undo of names, with fmt63d2check's follow-ups).
+
+### 2026-12-26, neon-triage, at efb3a92ad (main), 1 line
+
+Compared with the code on December 26, 2026 (0.6.14 and what has joined for 0.6.15), and not checked by anyone else. Done: D1 (DAISY heading levels and name clips, commit `3394cfaea`), D2 (Mac import chapter naming in `TextMouth/Services/ChapterNaming.swift` and `ChapterNameTranscriber.swift`, commit `a03df4600`, docs `8f859d723`), and D4 (iPhone import chapter naming via `TextMouth/Phone/PhoneChapterNamingLifeCycle.swift`, commit `db21dd876`). Left: D3 (redo and undo of chapter names, plus `fmt63d2check`'s follow-ups: updating `nameClip.file` on track rename, keeping book language in `manifest.json`, naming after conversion for MP2/Ogg, language-word-to-locale).

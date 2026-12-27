@@ -201,7 +201,7 @@ struct RecordingWindowView: View {
             .accessibilityHint(pauseHint)
             .help(pauseHint)
 
-            Button(RecordingWording.stopTitle) {
+            Button(CommonWording.stop) {
                 Task { await model.stop() }
             }
             .keyboardShortcut(stopKey?.keyboardShortcut)

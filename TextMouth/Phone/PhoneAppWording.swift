@@ -6,9 +6,8 @@ import TextMouthBase
 /// a word the spec gives. `PhoneAppWordingTests` reads the Mac's sources, so a
 /// change on the Mac cannot leave the phone saying something else.
 ///
-/// Every word is localized here, once, with the same English key the Mac's
-/// literal has, so a translation of "Cancel" serves both apps and every phone
-/// sheet that shows these (FR34). They are computed, so no language is cached.
+/// The buttons shared by both apps live in `CommonWording`. All of these
+/// words are computed, so no language is cached.
 enum PhoneAppWording {
     // MARK: The App-Wide Alert (the Mac's, in ContentView)
 
@@ -18,37 +17,10 @@ enum PhoneAppWording {
         InterfaceText.line("common.error", "Error")
     }
 
-    /// The button that dismisses the alert.
-    static var errorDismiss: String {
-        // Translators: Button that dismisses an alert about a problem.
-        InterfaceText.line("common.ok", "OK")
-    }
-
     /// The alert's message, when the library gives none.
     static var unknownError: String {
         // Translators: Message of an alert about a problem, when nothing more is known about it.
         InterfaceText.line("common.anUnknownErrorOccurred", "An unknown error occurred.")
-    }
-
-    // MARK: Every Sheet and Question
-
-    /// The button that closes a sheet or answers a question with nothing
-    /// done or changed: the Mac's "Cancel", said once for every phone view.
-    static var cancel: String {
-        // Translators: Button that closes a sheet or answers a question without doing or changing anything.
-        InterfaceText.line("common.cancel", "Cancel")
-    }
-
-    /// The toolbar button that closes a sheet that has nothing to cancel.
-    static var close: String {
-        // Translators: Button that closes a sheet, such as the sleep timer sheet over a book's reader.
-        InterfaceText.line("common.close", "Close")
-    }
-
-    /// The button that saves a sheet's edits: the Mac's "Save".
-    static var save: String {
-        // Translators: Button that saves the changes made in a sheet.
-        InterfaceText.line("common.save", "Save")
     }
 
     // MARK: The First Screen (the spec's)

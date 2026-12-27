@@ -79,7 +79,7 @@ final class AddToLibraryTests: XCTestCase {
             AddToLibraryWording.buttonHint,
             "Opens a sheet to open a book, import a folder, make a book from text, record audio, add a feed, or add from a web address"
         )
-        XCTAssertEqual(AddToLibraryWording.cancel, "Cancel")
+        XCTAssertEqual(CommonWording.cancel, "Cancel")
     }
 
     /// Each choice's one-line summary, pinned; Open Book and Add Feed reuse
@@ -290,7 +290,7 @@ final class AddToLibraryTests: XCTestCase {
             // The labels are pinned by the wording tests too.
             let buttons = accessibleControls(in: hosting).filter { $0.role == .button }
             var expected = AddToLibraryChoice.allCases.map { AddToLibraryWording.label($0, key: keys[$0]) }
-            expected.append(AddToLibraryWording.cancel)
+            expected.append(CommonWording.cancel)
             XCTAssertEqual(buttons.map(\.label), expected)
             let hints = AddToLibraryChoice.allCases.map {
                 $0 == .newRecording ? AddToLibraryWording.unavailableHint($0) : AddToLibraryWording.summary($0)

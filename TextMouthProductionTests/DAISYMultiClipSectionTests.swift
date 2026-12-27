@@ -284,6 +284,96 @@ final class DAISYMultiClipSectionTests: XCTestCase {
         XCTAssertEqual(Self.describe(manifest.segments), ["Opening: a.mp3 0.0–10.0, b.mp3 5.0–0.0"])
     }
 
+    /// Without a page list, a zero end still plays to the track's end.
+    /// With one, an explicit zero-length marker takes its page into the
+    /// next phrase, even when that SMIL file has no heading of its own.
+    func testSilentPageInAnUnheadedSpineFileAndAnUnpagedRecording() throws {
+        var files = Self.daisy3Files(
+            headings: [("Binding", "content/part1.smil#start")],
+            smilFiles: [
+                "content/part1.smil": Self.smil([("start", "a.mp3", 0, 7)]),
+                "content/part2.smil": Self.smil([("silent", "b.mp3", 0, 0), ("resume", "c.mp3", 2, 9)])
+            ]
+        )
+        let plain = try DAISYAudioConverter.convertToAudioBook(
+            from: InMemoryDAISYPackage(files), version: .daisy3, toDirectory: makeAudioDirectory()
+        )
+        XCTAssertEqual(Self.describe(plain.segments), ["Binding: a.mp3 0.0–7.0, b.mp3 0.0–0.0, c.mp3 2.0–9.0"])
+        XCTAssertFalse(String(decoding: try JSONEncoder().encode(plain), as: UTF8.self).contains("\"pages\""))
+
+        let pageList = """
+        <pageList><pageTarget type="normal" value="84"><navLabel><text>84</text></navLabel>
+        <content src="content/part2.smil#silent"/></pageTarget></pageList>
+        """
+        let ncx = try XCTUnwrap(files["navigation.ncx"])
+        files["navigation.ncx"] = ncx.replacingOccurrences(of: "</ncx>", with: pageList + "</ncx>")
+        let printed = try DAISYAudioConverter.convertToAudioBook(
+            from: InMemoryDAISYPackage(files), version: .daisy3, toDirectory: makeAudioDirectory()
+        )
+        let section = try XCTUnwrap(printed.segments?.first)
+        XCTAssertEqual(section.clips.map(\.file), ["a.mp3", "c.mp3"])
+        XCTAssertEqual(section.pageBreaks(characterCount: 140, duration: 14, limit: 1), [
+            PageBreak(label: "84", characterOffset: 70)
+        ])
+
+        // The same book, imported before PG14, already plays ten seconds
+        // of b.mp3 at that marker. The page still begins with c.mp3.
+        let reread = try DAISYAudioConverter.convert(
+            from: InMemoryDAISYPackage(files), version: .daisy3, toDirectory: nil
+        )
+        let old = try XCTUnwrap(reread.manifest.segments?.first)
+        XCTAssertEqual(old.clips, plain.segments?.first?.clips)
+        let measured = old.mappingClips { clip in
+            clip.file == "b.mp3" ? AudioClip(file: clip.file, startTime: 0, endTime: 10) : clip
+        }
+        XCTAssertEqual(measured.pageBreaks(characterCount: 240, duration: 24, limit: 1), [
+            PageBreak(label: "84", characterOffset: 170)
+        ])
+
+        // A dangling page alone must change nothing about playback.
+        files["navigation.ncx"] = files["navigation.ncx"]?.replacingOccurrences(of: "#silent", with: "#missing")
+        let dangling = try DAISYAudioConverter.convertToAudioBook(
+            from: InMemoryDAISYPackage(files), version: .daisy3, toDirectory: makeAudioDirectory()
+        )
+        XCTAssertEqual(dangling.segments, plain.segments)
+    }
+
+    /// A page elsewhere does not change the old meaning of an open
+    /// end. Neither an empty par nor its text can make the next phrase
+    /// silent. An overflow or a zero after a positive start plays too.
+    func testPageMarkersDoNotEraseOtherOpenEndedNarration() throws {
+        let smil = """
+        <smil><body><seq>
+          <par id="start"><audio src="../audio/intro.mp3" clipBegin="0s" clipEnd="0s"/></par>
+          <par id="empty"><text id="blank"/></par>
+          <par><audio src="../audio/d.mp3" clipBegin="0s" clipEnd="0s"/></par>
+          <par id="more"><audio src="../audio/a.mp3" clipBegin="7s" clipEnd="0s"/></par>
+          <par id="overflow"><audio src="../audio/b.mp3" clipEnd="1e999s"/></par>
+          <par id="silent"><text id="plate"/><audio src="../audio/c.mp3" clipEnd="npt=0.0s"/></par>
+          <par id="after"><audio src="../audio/d.mp3" clipBegin="1s" clipEnd="2s"/></par>
+        </seq></body></smil>
+        """
+        var files = Self.daisy3Files(
+            headings: [("Binding", "content/part.smil#start")], smilFiles: ["content/part.smil": smil]
+        )
+        let targets = ["empty", "blank", "more", "overflow", "plate"].enumerated().map { i, name in
+            """
+            <pageTarget type="normal" value="\(i + 1)"><navLabel><text>\(i + 1)</text></navLabel>
+            <content src="content/part.smil#\(name)"/></pageTarget>
+            """
+        }.joined()
+        files["navigation.ncx"] = files["navigation.ncx"]?.replacingOccurrences(
+            of: "</ncx>", with: "<pageList>\(targets)</pageList></ncx>"
+        )
+        let manifest = try DAISYAudioConverter.convertToAudioBook(
+            from: InMemoryDAISYPackage(files), version: .daisy3, toDirectory: makeAudioDirectory()
+        )
+        let section = try XCTUnwrap(manifest.segments?.first)
+        XCTAssertEqual(section.clips.map(\.file), ["intro.mp3", "d.mp3", "a.mp3", "b.mp3", "d.mp3"])
+        XCTAssertEqual(section.pages.map(\.clipIndex), [1, 1, 2, 3, 4])
+        XCTAssertEqual(section.pages.map(\.startTime), [0, 0, 7, 0, 1])
+    }
+
     /// Clips within `continuityTolerance` of one another in a file join;
     /// clips further apart keep the gap the book's producer left.
     func testOnlyClipsThatContinueOneAnotherJoin() throws {

@@ -92,14 +92,14 @@ struct PhoneNewFromTextSheet: View {
             .navigationTitle(TextInputWording.windowTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                PhoneSheetButton(title: LibraryWindowWording.cancel, hint: TextInputWording.cancelHint, action: cancel)
+                PhoneSheetButton(title: CommonWording.cancel, hint: TextInputWording.cancelHint, action: cancel)
             }
             // A reason that no longer applies is never read beside new input.
             .clearingFailure($model.failureMessage, whenChanged: model.text)
 
             .alert(NewFromTextModel.discardTitle, isPresented: $isAskingToDiscard) {
                 Button(AudioEditorWording.discardButton, role: .destructive, action: onCancel)
-                Button(PhoneAppWording.cancel, role: .cancel) {}
+                Button(CommonWording.cancel, role: .cancel) {}
             }
         }
         .interactiveDismissDisabled(model.canAdd)

@@ -165,61 +165,28 @@ final class MenuVisibilityManager {
         let refresh: @MainActor @Sendable () -> Void = { [weak self] in
             self?.updateMenuVisibility()
         }
-        // Window became main (gained focus) — update immediately
-        let becameMain = NotificationCenter.default.addObserver(
-            forName: NSWindow.didBecomeMainNotification,
-            object: nil,
-            queue: .main
-        ) { _ in
-            MainActor.assumeIsolated { refresh() }
+        let changes: [(name: Notification.Name, deferred: Bool)] = [
+            // The new main window already has focus.
+            (NSWindow.didBecomeMainNotification, false),
+            // Wait for its successor, or hide all context menus if no window took its place.
+            (NSWindow.didResignMainNotification, true),
+            // On return from another app, SwiftUI's focused values can lag behind AppKit.
+            (NSApplication.didBecomeActiveNotification, true),
+            // On the way out, refresh at once so no stale menu stays visible.
+            (NSApplication.didResignActiveNotification, false),
+            // Views post once they have a host window. Let SwiftUI finish updating its focused values.
+            (.refreshContextMenus, true),
+        ]
+        for (name, deferred) in changes {
+            let observer = NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
+                if deferred {
+                    DispatchQueue.main.async { refresh() }
+                } else {
+                    MainActor.assumeIsolated { refresh() }
+                }
+            }
+            observers.append(observer)
         }
-        observers.append(becameMain)
-
-        // Window resigned main — delayed update so the new main window has
-        // time to activate. Covers the case where the last window closes
-        // and no window is main (hides all context menus).
-        let resignedMain = NotificationCenter.default.addObserver(
-            forName: NSWindow.didResignMainNotification,
-            object: nil,
-            queue: .main
-        ) { _ in
-            DispatchQueue.main.async { refresh() }
-        }
-        observers.append(resignedMain)
-
-        // App activation/deactivation can leave NSApp.mainWindow and SwiftUI
-        // focused values briefly out of phase. Refresh on both edges so
-        // returning from another app does not leave context menus hidden or
-        // visible with stale contents.
-        let becameActive = NotificationCenter.default.addObserver(
-            forName: NSApplication.didBecomeActiveNotification,
-            object: nil,
-            queue: .main
-        ) { _ in
-            DispatchQueue.main.async { refresh() }
-        }
-        observers.append(becameActive)
-
-        let resignedActive = NotificationCenter.default.addObserver(
-            forName: NSApplication.didResignActiveNotification,
-            object: nil,
-            queue: .main
-        ) { _ in
-            MainActor.assumeIsolated { refresh() }
-        }
-        observers.append(resignedActive)
-
-        // SwiftUI may construct or refresh a window's focused values after
-        // AppKit has already delivered the window-main notification. Views can
-        // post this once they know their host window exists.
-        let explicitRefresh = NotificationCenter.default.addObserver(
-            forName: .refreshContextMenus,
-            object: nil,
-            queue: .main
-        ) { _ in
-            DispatchQueue.main.async { refresh() }
-        }
-        observers.append(explicitRefresh)
 
         // A switch of the interface language gives every menu a new title, which the visibility rules compare against
         // (`titles(for:)` reads each in the language in use). Once SwiftUI has rebuilt the menu bar's items, the bar's

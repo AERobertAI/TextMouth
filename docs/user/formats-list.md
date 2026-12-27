@@ -177,7 +177,9 @@ Details: [Audiobooks](reads-audiobooks.md), [The audiobook manifest](audiobook-m
 - Index file of such a book, chosen with Open Book…: the whole folder, as Import Folder… imports it; iPhone: no, it refuses the file and says to use Import Folder…; Tested with made samples.
   The index files are META-INF/container.xml, an EPUB's or an eBraille book's package document, an eBraille book's index.html, a Word, PowerPoint, or Excel file's [Content_Types].xml, and an OpenDocument file's META-INF/manifest.xml.
   A folder named .epub can be chosen with Open Book… on the Mac, and a book unzipped among other files is refused (see [Adding books](adding-books.md#a-books-index-file)).
-- DAISY audio book in a ZIP: one audiobook whose sections are headings, a placeholder one named from its audio at the import, with the words timed to it as its transcript; iPhone: yes; Tested with made samples.
+- A DAISY audio book in a ZIP opens as one audiobook on the Mac and iPhone, with headings and any [printed pages](reads-pages-and-limits.md#pages-in-daisy-books).
+  TextMouth takes the transcript from words timed to the recording and names placeholder headings from the audio.
+  Tested with made samples.
 - TextMouth package (.tmb): a book TextMouth already describes, with its place and bookmarks; iPhone: yes; Tested with made samples.
 
 ## Transcripts and captions
@@ -206,7 +208,10 @@ A feed's episode becomes an audiobook, and its article an HTML book, so each is 
 - RSS 1.0: the same; iPhone: yes; Tested with made samples.
 - JSON Feed 1.0 and 1.1: the same; iPhone: yes; Tested with made samples.
 - A web page that names its feed: TextMouth finds the feed from it; iPhone: yes; Tested with made samples.
-- OPML (.opml), another feed reader's list of subscriptions: each feed subscribed; iPhone: yes, from Settings under Feeds, but its Files picker is not tested; Tested with made samples.
+- OPML (.opml) imports and exports [feeds and their folders](feeds.md#importing-and-exporting-opml).
+  On the iPhone both commands are in Settings under Feeds.
+  Tested with made samples.
+  The Files picker still needs a hand check.
 - A feed that is not well formed is repaired where it can be, and refused with a reason where it can't.
 
 ## What Export writes

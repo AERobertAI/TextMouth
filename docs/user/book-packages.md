@@ -85,9 +85,14 @@ Once the row and the record have both lost the encoding, nothing can bring it ba
 Open a library that holds such books with TextMouth 0.2.2 or later, and one that holds a book you chose an encoding for with TextMouth 0.2.3 or later.
 
 ## contentIndex.json, the chapter index
-<!-- id: contentindex-json-chapter-index; keys: chapters, headings, word counts, audiobook timing; src: TextMouth/Models/BookInfo.swift -->
+<!-- id: contentindex-json-chapter-index; keys: chapters, headings, word counts, audiobook timing, DAISY, 1.1.0; src: TextMouth/Models/BookInfo.swift, TextMouth/Parsers/BookContentIndex.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Services/Sync/StoreBackup.swift -->
 
 contentIndex.json: the index of the book's chapters and headings, with their word counts and, for an audiobook, its timing, written when the book is imported or its content is analyzed again, so saving the book's place never rewrites it.
+Version 1.1.0 of the index records where each [printed page](reads-pages-and-limits.md#pages-in-daisy-books) starts in a DAISY audiobook.
+An older TextMouth can rebuild the index without the pages.
+The [manifest](audiobook-manifest.md#the-older-keys) keeps them with the recording.
+If two Macs use the same library in a cloud folder, TextMouth reads the pages from the manifest and leaves a working 1.0.0 index in place.
+With [Sync](syncing-your-library.md), the manifest travels with the book and each device keeps its own index.
 Earlier versions of TextMouth kept the index inside bookInfo.json: TextMouth moves it out the next time it saves such a book, and an earlier version that opens a book saved since finds no index there and analyzes the book once more.
 
 ## content.md, the text cache

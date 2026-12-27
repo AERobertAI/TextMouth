@@ -410,9 +410,7 @@ package class DirectoryFileProvider: DAISYFileProvider {
         while let relative = enumerator.nextObject() as? String {
             // Following symbolic links, as before: a link to a folder is
             // not a file.
-            var isDir: ObjCBool = false
-            fm.fileExists(atPath: baseURL.appendingPathComponent(relative).path, isDirectory: &isDir)
-            if !isDir.boolValue {
+            if !baseURL.appendingPathComponent(relative).isFolder {
                 files.append(relative)
             }
         }
@@ -473,8 +471,7 @@ package class DirectoryFileProvider: DAISYFileProvider {
     ///   (`readFileIfPresent(at:)`, B71).
     private func fileURL(at path: String) throws -> URL {
         let url = baseURL.appendingPathComponent(path)
-        var isFolder: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder), !isFolder.boolValue else {
+        guard url.isExistingFile else {
             throw DAISYParserError.missingContent("File not found: \(path)")
         }
         return url
@@ -651,12 +648,9 @@ package enum DAISYParser {
             throw DAISYParserError.fileNotFound(url.path)
         }
 
-        var isDir: ObjCBool = false
-        FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir)
-
         let base: DAISYFileProvider
 
-        if isDir.boolValue {
+        if url.isFolder {
             // Unzipped DAISY directory
             base = DirectoryFileProvider(baseURL: url)
         } else {

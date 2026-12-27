@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - The Kinds of XML File
 
@@ -58,10 +59,7 @@ package enum XMLDocumentSniffer {
     /// The kind of the file at `url`, from its first `scanLength` bytes.
     /// A missing file, a folder, and a file that cannot be read are `.other`.
     package static func rootKind(ofFileAt url: URL) -> XMLRootKind {
-        var isFolder: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder),
-              !isFolder.boolValue,
-              let handle = try? FileHandle(forReadingFrom: url) else { return .other }
+        guard url.isExistingFile, let handle = try? FileHandle(forReadingFrom: url) else { return .other }
         defer { try? handle.close() }
         // Reading only the start keeps a huge file from filling memory.
         guard let prefix = try? handle.read(upToCount: scanLength) else { return .other }
@@ -76,10 +74,7 @@ package enum XMLDocumentSniffer {
     /// called blank, and a missing file, a folder, and a file that cannot
     /// be read are not blank either.
     package static func holdsNoText(fileAt url: URL) -> Bool {
-        var isFolder: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder),
-              !isFolder.boolValue,
-              let handle = try? FileHandle(forReadingFrom: url) else { return false }
+        guard url.isExistingFile, let handle = try? FileHandle(forReadingFrom: url) else { return false }
         defer { try? handle.close() }
         // One byte more than the scan: a file that fills it is longer.
         // `read` answers nil, not empty data, at the end of an empty file; a

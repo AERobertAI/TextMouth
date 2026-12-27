@@ -46,7 +46,7 @@ struct PhoneReaderBookInfo: View {
                 .navigationTitle(PhoneLibraryVocabulary.bookInformation)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    PhoneSheetButton(title: PhoneAppWording.cancel) { dismiss() }
+                    PhoneSheetButton(title: CommonWording.cancel) { dismiss() }
                 }
         }
         .task {

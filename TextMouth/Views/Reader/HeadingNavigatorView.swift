@@ -395,9 +395,7 @@ struct HeadingNavigatorView: View {
         let _ = ViewBodyCounter.record("HeadingNavigatorView")
         VStack(spacing: 0) {
             HStack {
-                Text(Self.sheetTitle)
-                    .font(.headline)
-                    .accessibilityAddTraits(.isHeader)
+                Text(Self.sheetTitle).sectionHeading()
                 Spacer()
 
                 Picker(Self.displayPickerTitle, selection: $displayMode) {
@@ -509,8 +507,7 @@ struct HeadingNavigatorView: View {
         if levels.count > 1 {
             HStack(spacing: 8) {
                 Text(Self.levelFilterCaption)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                    .secondaryCaption()
                     .accessibilityHidden(true)
 
                 let picker = Picker(selection: $maxHeadingLevel) {
@@ -829,8 +826,7 @@ struct HeadingRow: View {
 
             // Info column based on display mode
             Text(infoText)
-                .font(.caption)
-                .foregroundColor(.secondary)
+                .secondaryCaption()
                 .frame(minWidth: 60, alignment: .trailing)
 
             if isCurrent {

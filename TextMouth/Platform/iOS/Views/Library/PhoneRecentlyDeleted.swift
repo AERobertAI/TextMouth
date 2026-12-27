@@ -48,7 +48,7 @@ struct PhoneRecentlyDeleted: View {
             .navigationTitle(Words.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                PhoneSheetButton(title: PhoneAppWording.close) { dismiss() }
+                PhoneSheetButton(title: CommonWording.close) { dismiss() }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button(Words.recoverAll) { report(library.recoverBooks(bin.entries)) }
@@ -79,7 +79,7 @@ struct PhoneRecentlyDeleted: View {
             isPresented: Binding(get: { question != nil }, set: { if !$0 { question = nil } }),
             presenting: question
         ) { copies in
-            Button(PhoneAppWording.cancel, role: .cancel) {}
+            Button(CommonWording.cancel, role: .cancel) {}
             Button(copies.count == 1 ? Words.erase : Words.eraseAll, role: .destructive) {
                 Task { report(await library.eraseConfirmed(copies)) }
             }

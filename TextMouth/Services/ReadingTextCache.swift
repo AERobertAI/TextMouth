@@ -192,7 +192,7 @@ struct ReadingTextCache: Sendable {
             Self.markUsed(url)
             DiagnosticLog.trace(
                 .storage,
-                "readingTextCache: read book=\(bookID.uuidString.prefix(8)) chapters=\(chapters.count)"
+                "readingTextCache: read book=\(bookID.logTag) chapters=\(chapters.count)"
             )
         case .none, .damaged:
             try? FileManager.default.removeItem(at: url)
@@ -241,7 +241,7 @@ struct ReadingTextCache: Sendable {
             }
             return .found(chapters)
         } catch {
-            return .damaged("it cannot be read (\(ReaderWorkingCopies.describe(error)))")
+            return .damaged("it cannot be read (\(error.logSummary))")
         }
     }
 
@@ -315,7 +315,7 @@ struct ReadingTextCache: Sendable {
         }
         DiagnosticLog.trace(
             .storage,
-            "readingTextCache: stored book=\(bookID.uuidString.prefix(8)) chapters=\(chapters.count)"
+            "readingTextCache: stored book=\(bookID.logTag) chapters=\(chapters.count)"
         )
     }
 
@@ -332,7 +332,7 @@ struct ReadingTextCache: Sendable {
             } catch {
                 DiagnosticLog.trace(
                     .storage,
-                    "readingTextCache: store failed book=\(bookID.uuidString.prefix(8)) (\(ReaderWorkingCopies.describe(error)))"
+                    "readingTextCache: store failed book=\(bookID.logTag) (\(error.logSummary))"
                 )
             }
             cache.removeExpired()

@@ -142,7 +142,7 @@ Hand edits (FR06): which of a book's metadata fields the user edited by hand.
   Every other field keeps the row's value, so a change another window or the launch metadata refresh made while the editor was open is neither put back nor marked, and the row's record keeps every field it gained meanwhile.
   A save with no change and no new content hash writes nothing.
   Every editor keeps what it opened with in @State, since whoever shows it may make it again with newer values, as the reader's Book Info does when the library changes the book.
-  MetadataEditorView hands openedEPUBMetadata or openedAudioMetadata to its save beside the edits.
+  EPUBMetadataEditor and AudioMetadataEditor each pass the values the editor opened with to Save alongside the edits.
   LibraryBookInfoSheet keeps its title and author trimmed as Save trims them (values(title:author:)), from which edit(from:title:author:) makes its edit, or nil for a blank title.
   LibraryViewModel.saveEPUBMetadata, asked to write the library's copy of the EPUB file, writes it with the row as the edit leaves it laid over the editor's metadata (mergingEditableEPUBMetadata(_:)), and passes the written file's hash as contentHash.
   The save returns the row as saved, whose record the reader's copy takes.
@@ -159,8 +159,9 @@ Hand edits (FR06): which of a book's metadata fields the user edited by hand.
 
 - How others observe it: the launch metadata refresh never replaces a recorded field (the metadata reader's version, above).
   MetadataEditorWording.fieldLabel(_:for:in:) (Views/Reader/MetadataEditorView.swift) adds MetadataEditorWording.editedByHand, "edited by hand", to the accessibility label of a recorded field's control, as in "Book title, edited by hand".
-  It does so in MetadataEditorView, which takes handEdits:, and in LibraryBookInfoSheet, which reads its book's.
-  The Library window passes handEdits: to both of its editors, and so does the reader's Book Info, ReaderBookInfoSheet (Views/Reader/ReaderView.swift), which observes the reader and passes its copy's record, which every save of the row, the reader's own included, brings up to date.
+  The Library window passes the recorded fields to EPUBMetadataEditor and AudioMetadataEditor in `editedByHand`.
+  LibraryBookInfoSheet reads the fields from its book.
+  ReaderBookInfoSheet (Views/Reader/ReaderView.swift) observes the reader and passes the fields from its copy of the book, which every save of the row brings up to date.
   For an episode or article in its feed (Book.hasReadOnlyBookInfo) it shows the read-only FeedItemBookInfoSheet, and for any other plain text, Markdown, or HTML book LibraryBookInfoSheet, which reads the reader's copy.
 
 ## The reading state of a record and its row

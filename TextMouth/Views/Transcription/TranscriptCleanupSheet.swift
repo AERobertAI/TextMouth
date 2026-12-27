@@ -29,9 +29,7 @@ struct TranscriptCleanupSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(model.heading)
-                .font(.title2)
-                .accessibilityAddTraits(.isHeader)
+            Text(model.heading).sectionHeading(.title2)
             content
         }
         .padding(20)
@@ -59,7 +57,7 @@ struct TranscriptCleanupSheet: View {
             Text(reason)
                 .fixedSize(horizontal: false, vertical: true)
             buttonRow {
-                closingButton(TranscriptCleanupWording.okTitle, target: .ok)
+                closingButton(CommonWording.ok, target: .ok)
             }
         case .ready, .working:
             readyLines
@@ -81,7 +79,7 @@ struct TranscriptCleanupSheet: View {
             Text(reason)
                 .fixedSize(horizontal: false, vertical: true)
             buttonRow {
-                closingButton(TranscriptCleanupWording.closeTitle, target: .close)
+                closingButton(CommonWording.close, target: .close)
             }
         }
     }
@@ -176,7 +174,7 @@ struct TranscriptCleanupSheet: View {
 
     /// Cancel: closes the sheet without changing the transcript.
     private var cancelButton: some View {
-        Button(TranscriptCleanupWording.cancelTitle) {
+        Button(CommonWording.cancel) {
             model.close()
         }
         .keyboardShortcut(.cancelAction)
@@ -187,7 +185,7 @@ struct TranscriptCleanupSheet: View {
 
     /// Apply: makes the changes listed.
     private var applyButton: some View {
-        Button(TranscriptCleanupWording.applyTitle) {
+        Button(CommonWording.apply) {
             Task { await model.apply() }
         }
         .keyboardShortcut(.defaultAction)

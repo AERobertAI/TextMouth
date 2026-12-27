@@ -2752,7 +2752,7 @@ extension ReaderViewModel {
     /// again resumes it.
     private func handleAudioPlaybackFailure(_ failure: AudioPlaybackFailure) {
         guard !hasClosed else { return }
-        let errorDescription = failure.underlyingError.map { "\($0.domain) \($0.code)" } ?? "none"
+        let errorDescription = failure.underlyingError?.logSummary ?? "none"
         DiagnosticLog.event(
             .playback,
             "AUDIO_PLAYBACK_FAILED: reason=\(failure.reason) file=\(DiagnosticLog.loggablePath(failure.url)) "
@@ -3213,7 +3213,7 @@ extension ReaderViewModel {
         } else {
             outcome = "counted in Books Finished already" // l10n: no (debug-log reason)
         }
-        DiagnosticLog.event(.playback, "BOOK_FINISHED: book \(book.id.uuidString.prefix(8)) rests at its end; \(outcome)")
+        DiagnosticLog.event(.playback, "BOOK_FINISHED: book \(book.id.logTag) rests at its end; \(outcome)")
         restAtEnd()
     }
 
@@ -3718,7 +3718,7 @@ extension ReaderViewModel {
     /// before and after: the timer's own log holds the whole path from an
     /// input event to the expiry.
     private func pauseForSleepTimerExpiry() {
-        let bookToken = String(self.book.id.uuidString.prefix(8))
+        let bookToken = self.book.id.logTag
         let wasPlaying = self.usesAudioPlayer
             ? self.audioPlaybackService.isPlaying
             : self.speechService.isSpeaking
@@ -3797,7 +3797,7 @@ extension ReaderViewModel {
     /// duration to restore from — the user has never set a timer in
     /// this install, so we have nothing to repeat.
     func restartOrStartLastSleepTimer() {
-        let bookToken = String(book.id.uuidString.prefix(8))
+        let bookToken = book.id.logTag
         // This window's timer, or one on its way to this book from another
         // window, which a restart reaches as it reached the one timer there was.
         if let running = sleepTimerService.isActive ? sleepTimerService : sleepTimerComingHere {

@@ -2,11 +2,11 @@ import Foundation
 
 // MARK: - File Identity
 
-/// The device and inode of the file a URL leads to once symbolic links are
-/// followed. Two URLs with the same identity name one file, however they
-/// spell it: through a link, a hard link, or a difference in case on a
-/// case-insensitive volume. A file must not be removed while another
-/// record still reads it, or when it is the copy that replaces it.
+/// The device and inode of a file. Two hard links to the same file share
+/// its identity. A symbolic link has an identity of its own (`itemAt:`)
+/// and leads to a file with another (`of:`).
+/// A file must not be removed while another record still reads it, or
+/// when it is the copy that replaces it.
 package struct FileIdentity: Codable, Hashable, Sendable {
     /// The device holding the file.
     let device: UInt64
@@ -19,8 +19,17 @@ package struct FileIdentity: Codable, Hashable, Sendable {
         self.init(status)
     }
 
-    /// The file and volume numbers from one look at the file.
-    fileprivate init(_ status: stat) {
+    /// The item at this name, even a dangling link. Quarantine compares
+    /// hard links to the index itself without opening it or following it.
+    package init?(itemAt url: URL) {
+        var status = stat()
+        guard lstat(url.path, &status) == 0 else { return nil }
+        self.init(status)
+    }
+
+    /// The file and volume numbers from the same lookup as a caller's
+    /// other checks, including an export's `fstat` of an open file.
+    package init(_ status: stat) {
         device = UInt64(truncatingIfNeeded: status.st_dev)
         inode = UInt64(status.st_ino)
     }

@@ -35,7 +35,7 @@ final class FeedItemUIBookInfoTests: XCTestCase {
             FeedItemBookInfoWording.whyReadOnly(isArticle: true),
             "An article's details come from its feed; Move to Library… makes it a book you can edit."
         )
-        XCTAssertEqual(FeedItemBookInfoWording.done, "Done")
+        XCTAssertEqual(CommonWording.done, "Done")
     }
 
     /// An episode's details, in order, as its tags and the library give

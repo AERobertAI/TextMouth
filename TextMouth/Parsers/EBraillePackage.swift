@@ -218,9 +218,7 @@ package struct EBraillePackage {
     /// - Throws: as `openArchive(at:)` throws, and, for a `wholeArchive`, as
     ///   `ArchiveFileProvider.refuseShortListing(damage:)` throws.
     private static func makeProvider(for url: URL, wholeArchive: Bool) throws -> DAISYFileProvider {
-        var isFolder: ObjCBool = false
-        FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder)
-        if isFolder.boolValue { return CachingFileProvider(wrapping: DirectoryFileProvider(baseURL: url)) }
+        if url.isFolder { return CachingFileProvider(wrapping: DirectoryFileProvider(baseURL: url)) }
         // The package guard admitted the archive by the sizes it records
         // (`PackageGuard`), so no file is read past its own.
         let provider = ArchiveFileProvider(archive: try openArchive(at: url, wholeArchive: wholeArchive), holdingToDeclaredSizes: true)

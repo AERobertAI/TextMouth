@@ -615,12 +615,6 @@ enum DuplicateFinderWording {
         InterfaceText.line("duplicateFinder.navigationTitle", "Find Duplicates")
     }
 
-    /// The button that closes the sheet.
-    static var doneTitle: String {
-        // Translators: Title of the button that closes the Find Duplicate Books sheet.
-        InterfaceText.line("common.done", "Done")
-    }
-
     /// The line over the match criteria's checkboxes.
     static var criteriaHeading: String {
         // Translators: The line over the checkboxes of Find Duplicate Books that choose how books are matched. Checked criteria must all match together.
@@ -643,12 +637,6 @@ enum DuplicateFinderWording {
     static var scanHint: String {
         // Translators: VoiceOver hint of the Scan for Duplicates button of Find Duplicate Books.
         InterfaceText.line("duplicateFinder.scanHint", "Searches the entire library for books matching the selected criteria")
-    }
-
-    /// The button of the removal's confirmation that keeps the books.
-    static var cancelTitle: String {
-        // Translators: Title of the button that cancels the removal of the duplicate books selected, in its confirmation.
-        InterfaceText.line("common.cancel", "Cancel")
     }
 }
 
@@ -704,11 +692,9 @@ struct DuplicateFinderView: View {
         VStack(spacing: 0) {
             // Header
             HStack {
-                Text(DuplicateFinderWording.sheetTitle)
-                    .font(.headline)
-                    .accessibilityAddTraits(.isHeader)
+                Text(DuplicateFinderWording.sheetTitle).sectionHeading()
                 Spacer()
-                Button(DuplicateFinderWording.doneTitle) { dismiss() }
+                Button(CommonWording.done) { dismiss() }
                     .keyboardShortcut(.escape, modifiers: [])
             }
             .padding()
@@ -725,9 +711,7 @@ struct DuplicateFinderView: View {
                     Toggle(isOn: binding(for: filter)) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(filter.title)
-                            Text(filter.hint)
-                                .font(.caption)
-                                .foregroundColor(.secondary)
+                            Text(filter.hint).secondaryCaption()
                         }
                     }
                     .checkboxToggleStyle()
@@ -819,7 +803,7 @@ struct DuplicateFinderView: View {
             Button(removal.wording.buttonTitle, role: .destructive) {
                 finder.confirm(removal)
             }
-            Button(DuplicateFinderWording.cancelTitle, role: .cancel) {}
+            Button(CommonWording.cancel, role: .cancel) {}
         } message: { removal in
             Text(removal.question)
         }
@@ -958,9 +942,7 @@ struct DuplicateBookLabel: View {
                     .fontWeight(.medium)
 
                 HStack(spacing: 8) {
-                    Text(book.author)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text(book.author).secondaryCaption()
 
                     Text(book.format.displayName)
                         .font(.caption2)
@@ -970,8 +952,7 @@ struct DuplicateBookLabel: View {
                         .cornerRadius(3)
 
                     Text(book.folderPath.isEmpty ? DuplicateFinderWording.libraryRoot : book.folderPath)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                        .secondaryCaption()
 
                     let ownWork = DuplicateFinderWording.ownWork(in: book, isTranscribed: isTranscribed)
                     let extras = ownWork + notes

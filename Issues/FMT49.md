@@ -2,15 +2,15 @@
 id: FMT49
 title: Tagged PDF export with an outline
 kind: format
-status: open
+status: done
 priority: P2
 platform: mac
 assignee:
 created: 2026-10-17
-updated: 2026-11-16
+updated: 2026-12-26
 found-by: the user
 branch:
-merged:
+merged: 516ad0c53
 reason:
 related: FMT18
 docs:
@@ -39,3 +39,7 @@ Checked a second time for 0.6.15 (macOS 27.2.1), on the Mac and in code the iPho
   - The language of a passage in another language: the book's text does not record it, for any format.
   - A drawn file of another shape, on some later system, is refused with "Choose EPUB or Word instead": reading a cross-reference stream too is about 110 lines.
 - **Not heard yet:** VoiceOver itself in Preview or on an iPhone. What Apple's engine hands on was read by program.
+
+### 2026-12-26, orchestrator, 1 line
+
+Closed as done: merged in 516ad0c53.

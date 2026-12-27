@@ -82,9 +82,7 @@ struct ImportDecisionSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(wording.title)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(wording.title).sectionHeading()
             Text(wording.message)
                 .fixedSize(horizontal: false, vertical: true)
             choices
@@ -304,8 +302,7 @@ struct ImportDecisionChoiceWording: Equatable {
     /// A duplicate: discard the new copy.
     static var cancelDuplicate: ImportDecisionChoiceWording {
         ImportDecisionChoiceWording(
-            // Translators: Title and VoiceOver label of the Cancel button of the duplicate-book question.
-            title: InterfaceText.line("common.cancel", "Cancel"),
+            title: CommonWording.cancel,
             // Translators: VoiceOver hint of the Cancel button of the duplicate-book question.
             hint: InterfaceText.line("importDecisionChoice.cancelDuplicate", "Discards the new copy. The library stays as it was.")
         )

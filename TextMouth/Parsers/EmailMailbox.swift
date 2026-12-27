@@ -24,8 +24,7 @@ package enum EmailMailbox {
     /// file and a folder merely named so included. A link named "mbox" is
     /// no such file: it could lead anywhere. Only the folder is listed.
     package static func exportedFile(in folder: URL) -> URL? {
-        guard folder.pathExtension.lowercased() == exportedFileName,
-              (try? folder.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { return nil }
+        guard folder.pathExtension.lowercased() == exportedFileName, FolderContents.isFolder(folder) else { return nil }
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
         // As Mail spells it first, then as a disk that tells case apart may hold it.
         guard let name = names.first(where: { $0 == exportedFileName })
@@ -58,7 +57,7 @@ package enum EmailMailbox {
             let items = (try? FileManager.default.contentsOfDirectory(
                 at: parent, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]
             )) ?? []
-            return items.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true }
+            return items.filter(FolderContents.isFolder)
         }
         let top = folders(in: folder)
         let below = top.filter { exportedFile(in: $0) == nil }.prefix(foldersListedAtMost).flatMap(folders)

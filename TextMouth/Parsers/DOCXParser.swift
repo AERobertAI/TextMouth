@@ -406,15 +406,11 @@ package enum DOCXParser {
     /// is then read in its font by name alone, and no book is lost for it.
     /// - Throws: `ImportCancelled`, and nothing else.
     private static func parseFontTable(from archive: IndexedArchive) throws -> WordXMLFonts {
-        do {
-            return try parseOptionalPart(Part.fontTable, in: archive, absent: WordXMLFonts()) { data, path in
+        try ImportCancellation.attempt {
+            try parseOptionalPart(Part.fontTable, in: archive, absent: WordXMLFonts()) { data, path in
                 try DOCXFontTableParser(data: data, file: path).parse()
             }
-        } catch let cancelled as ImportCancelled {
-            throw cancelled
-        } catch {
-            return WordXMLFonts()
-        }
+        } ?? WordXMLFonts()
     }
 
     /// Extract and parse numbering.xml for list definitions

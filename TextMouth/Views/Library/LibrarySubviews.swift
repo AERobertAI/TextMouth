@@ -403,23 +403,17 @@ struct TimeRemainingBar: View {
                 .font(.caption)
 
                 if sum.unknown > 0 {
-                    Text(LibrarySubviewWording.notYetOpened(count: sum.unknown))
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text(LibrarySubviewWording.notYetOpened(count: sum.unknown)).secondaryCaption()
                 }
 
                 Spacer()
 
                 if booksInCloud > 0 {
-                    Text(Self.cloudCountText(booksInCloud))
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text(Self.cloudCountText(booksInCloud)).secondaryCaption()
                 }
 
                 if booksKept > 0 {
-                    Text(Self.keptCountText(booksKept))
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text(Self.keptCountText(booksKept)).secondaryCaption()
                 }
 
                 if let feedSummary {
@@ -428,9 +422,7 @@ struct TimeRemainingBar: View {
                         .foregroundColor(feedSummary.check.failed ? .red : .secondary)
                 }
 
-                Text(counted)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                Text(counted).secondaryCaption()
             }
             .padding(.horizontal)
             .padding(.vertical, 6)
@@ -564,8 +556,7 @@ struct FolderRow: View {
             }
             Spacer()
             Text(Self.countText(bookCount: bookCount, feedCounts: feedCounts, feedsBelow: feedsBelow))
-                .font(.caption)
-                .foregroundColor(.secondary)
+                .secondaryCaption()
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(Self.accessibilityLabel(name: folder.name, bookCount: bookCount, feedCounts: feedCounts, feedsBelow: feedsBelow))
@@ -774,15 +765,11 @@ struct BookRow: View {
                     Spacer()
 
                     if let progress = Self.progressText(for: shownBook) {
-                        Text(progress.visible)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
+                        Text(progress.visible).secondaryCaption()
                     }
 
                     if let remaining = Self.timeRemaining(for: shownBook, wpm: wpm, defaultAudioSpeed: defaultAudioSpeed) {
-                        Text(Self.remainingText(remaining).visible)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
+                        Text(Self.remainingText(remaining).visible).secondaryCaption()
                     }
 
                     if let formatSymbol {
