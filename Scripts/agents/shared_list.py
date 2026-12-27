@@ -259,7 +259,7 @@ def sentence(listed, jobs):
 
 # The name of a mark's file: what it says of which part, and the numbers of the turn, the job, the run's attempt, and the job's round.
 MARK_FILE = re.compile(rf"mark-(?P<says>claim|done)-(?P<part>{NAME.pattern})"
-                       r"\.(?P<turn>\d+)\.(?P<job>\d+)\.(?P<attempt>\d+)\.\d+\.json")
+                       r"\.(?P<turn>\d+)\.(?P<job>\d+)\.(?P<attempt>\d+)\.(?P<round>\d+)\.json")
 
 
 class Claim(NamedTuple):
@@ -357,18 +357,20 @@ def seconds_of(stamp):
 
 
 def marks_of(artifacts, listed):
-    """What the names of a run's `artifacts` say of the parts `listed`, as Marks. A claim counts from its upload time here."""
+    """What the names of a run's `artifacts` say of the parts `listed`, as Marks. A claim counts from its upload time here, which can be
+    the same second for two jobs. The one that then took another part has left the first to the other, so each job's last claim counts."""
     minutes = {part.name: part.minutes + MARGIN_MINUTES for part in listed}
-    claims, done = set(), set()
+    claims, done = {}, set()
     for artifact in artifacts:
         found = MARK_FILE.fullmatch(artifact.get("name", "") + ".json")
         if found and found["says"] == "done":
             done.add(found["part"])
         elif found and found["part"] in minutes and artifact.get("created_at"):
             at = seconds_of(artifact["created_at"])
-            numbers = (int(found[number]) for number in ("turn", "job", "attempt"))
-            claims.add(Claim(found["part"], *numbers, at, at + 60 * minutes[found["part"]]))
-    return Marks(frozenset(claims), frozenset(done))
+            turn, job, attempt, round_number = (int(found[number]) for number in ("turn", "job", "attempt", "round"))
+            claim = Claim(found["part"], turn, job, attempt, at, at + 60 * minutes[found["part"]])
+            claims[job, attempt] = max(claims.get((job, attempt), (0,)), (round_number, claim))
+    return Marks(frozenset(claim for _, claim in claims.values()), frozenset(done))
 
 
 def active_macs(jobs, marks, listed, now):
