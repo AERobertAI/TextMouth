@@ -246,7 +246,7 @@ final class CollectionArchive {
     /// Runs `body`, which makes the protected ZIP archive at `source` plain
     /// or checks its password, and puts a failure other than a wrong
     /// password in the words an import of a ZIP archive already says: a
-    /// kind of protection or a size TextMouth does not open, as the archive
+    /// kind of protection TextMouth does not open, as the archive
     /// refused for its password (`EncryptedArchiveError`, B27), and damage
     /// as a damaged archive. `ZipDecryptor.Failure` has no words of its own,
     /// since a book's unlock says them (`UnlockFailure`). With
@@ -256,6 +256,8 @@ final class CollectionArchive {
     private static func sayingWhy(of source: URL, afterItsPasswordFit: Bool = false, _ body: () throws -> Void) throws {
         do {
             try body()
+        } catch ZipDecryptor.Failure.tooLarge {
+            throw FileImportError.importFailed(TarWording.tooLarge)
         } catch ZipDecryptor.Failure.unsupported {
             throw EncryptedArchiveError(names: EncryptedArchiveGuard.encryptedNames(inFileAt: source))
         } catch ZipDecryptor.Failure.wrongPassword where afterItsPasswordFit {

@@ -221,17 +221,16 @@ final class CollectionImportTests: XCTestCase {
         XCTAssertEqual(questions.finishedCalls, [false])
     }
 
-    func testAProtectionTextMouthCannotOpenIsRefusedInWordsNotAsAnError() throws {
-        let zip = try protectedZip(twoBooks, named: "Too Big.zip")
+    /// A track larger than the protected ZIP reader can hold must not
+    /// send the listener looking for a different password.
+    func testAnOversizedProtectedTrackIsRefusedForItsSize() throws {
+        let zip = try protectedZip(["track.mp3": "five!"], named: "Too Big.zip")
         let questions = ScriptedCollectionQuestions(passwords: [typed(password)])
-        // Entries larger than a collection's entry may hold: the decryptor calls that unsupported.
         let tiny = ArchiveEntryLimits(audio: 4, text: 4)
         XCTAssertThrowsError(try ArchiveEntryLimits.$current.withValue(tiny) {
             try CollectionArchive(of: zip, questions: questions, isCancelled: { false })
         }) {
-            // Said as the archive refused for its password, never as a bare error code.
-            XCTAssertEqual(($0 as? EncryptedArchiveError)?.names.sorted(), ["Books/first.txt", "Books/second.md"])
-            XCTAssertNotNil(($0 as? LocalizedError)?.errorDescription)
+            XCTAssertEqual($0.localizedDescription, "Import failed: The file is too large for TextMouth to open.")
         }
         XCTAssertEqual(questions.finishedCalls, [false])
     }

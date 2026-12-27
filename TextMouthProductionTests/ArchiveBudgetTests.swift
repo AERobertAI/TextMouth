@@ -14,6 +14,23 @@ final class ArchiveBudgetTests: XCTestCase {
 
     // MARK: - Limits
 
+    /// While making the plain copy, the limit also applies to a later
+    /// track, even a plain member beside a protected one. Only its size
+    /// matters, so a plain ZIP exercises admission on both platforms.
+    func testAProtectedCollectionsPlainCopyReportsTheTrackLimit() throws {
+        let zip = try makeTemporaryZip(prefix: "TrackLimit", orderedEntries: [
+            TestZIPEntry("ncc.html", Data(count: 1)), TestZIPEntry("track.mp3", Data(count: 5))
+        ])
+        defer { try? FileManager.default.removeItem(at: zip) }
+        let file = try makeSandboxDirectory("TrackLimit").appendingPathComponent("copy.zip")
+        let limits = ArchiveEntryLimits(audio: 4, text: 10)
+        XCTAssertThrowsError(try ArchiveEntryLimits.$current.withValue(limits) {
+            try ZipDecryptor.writePlainArchive(ofFileAt: zip, password: Secret("unused"), to: file)
+        }) { error in
+            XCTAssertEqual(error as? ZipDecryptor.Failure, .tooLarge)
+        }
+    }
+
     /// The documented limits: 8 GB for archives holding audio or other
     /// archives, 2 GB for the rest, 10,000 entries, one level of archives
     /// inside the archive, and 1 GB kept free.

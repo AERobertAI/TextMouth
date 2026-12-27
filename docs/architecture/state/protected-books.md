@@ -83,6 +83,7 @@ A ZIP, RAR, 7z, or tar archive of books or tracks (a collection) is made ready b
 - A protected ZIP is tried against every remembered password first (`CredentialStore.candidates`), then asked for in one panel that stays up between attempts.
   A password typed with Remember on is kept under the archive's checksum.
   The plain copy is written to an extraction directory by `ZipDecryptor.writePlainArchive`, an entry at a time, through an `ArchiveOutput` (the same writers fill memory or a file).
+  Both the password check and the copy report a file over 256 MB as too large because each file must fit in memory.
   It holds at most `ZipDecryptor.largestFileArchive`, 4 GB (no ZIP64) and 10,000 entries; a larger protected ZIP is not opened, and extracting it straight to disk is the follow-up (FR66 comments).
 - A protected RAR or 7z goes the same way, through the stand-in's writer in place of the plain copy.
 - A RAR, 7z, or tar archive that does not fit a stand-in (`ArchiveStandIn.fits`: past 4 GB or 65,535 members) is never copied.

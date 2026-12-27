@@ -214,7 +214,9 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
   A KFX book's pictures count toward the 64 MB; the parts in a .kfx-zip may hold 64 MB each, and 256 MB in all.
 - Each text file of a DAISY book, in a ZIP or in a folder, may hold up to 64 MB.
   An audio file may be of any size: a folder has no limit, and a ZIP that holds audio may unpack to 8 GB in all.
-  In a ZIP that a password protects, an audio file may hold up to 256 MB, and the whole DAISY book 512 MB.
+  In a ZIP that a password protects, an audio file may hold up to 256 MB.
+  If the book stays locked in the library, TextMouth can unlock up to 512 MB in all.
+  If a track is too large, unpack the ZIP first and import the folder.
 - For an .rtfd the limit is on its text file, TXT.rtf, alone: attached files are [named, not opened](what-textmouth-reads.md#rich-text-word-6-to-word-2003-opendocument-text-and-word-2003-xml), and do not count toward it.
 
 ## How the Library window names a format
