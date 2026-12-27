@@ -19,7 +19,7 @@ needs tests that VoiceOver's focus never moves under the user. Three probes ask,
   Each step makes sure VoiceOver and the app it used are not left running.
 
 **All turn VoiceOver on,** which on the development Mac would take over the user's own VoiceOver. So:
-- only a request sent by hand with `"voiceover_probe": true` asks (`asked`), and no train or suite sets the key (a test of
+- only a request sent by hand with `"voiceover_probe": true` asks (`asked`), and no ordinary suite sets the key (a test of
   test_run_ios_ui_tests.py finds every tracked file that names it or the variable);
 - `probe` does nothing anywhere but on a GitHub runner, before it compiles, generates, builds, or runs anything; the program
   refuses too unless VARIABLE is 1 and GITHUB_ACTIONS is "true", each test skips unless VARIABLE is 1, and each leaves

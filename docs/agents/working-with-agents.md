@@ -121,36 +121,22 @@ The log is `build/orchestrator/line/log`, one JSON object a line.
 While `build/orchestrator/dec21/turns/` exists, the line uses its place files and its `closed-heavy` file, and waits behind commands still waiting in the older script there.
 
 ## How an agent checks its code
-<!-- id: how-agent-checks-code; keys: typecheck-ios, typecheck-mac, typecheck-tests, mac-projection, heavy-work lock, train request; src: Makefile, Scripts/ios/mac-projection.py, Scripts/agents/heavy_lock.py, Scripts/agents/wait-for-result.py -->
+<!-- id: how-agent-checks-code; keys: quick check, heavy work, shared list; src: Scripts/agents/mac-list.py, Scripts/agents/heavy_line.py -->
 
-An agent checks its code in three ways, none of which builds with Xcode.
-It type-checks for iOS with `make typecheck-ios` (`CENSUS=1` while it still has AppKit uses to count) and for the Mac with `make typecheck-mac`, and the Mac's tests with `make typecheck-tests`.
-All run under the machine-wide heavy-work lock, which the build train shares, so each waits first come, first served and says its place in line and whom it waits for ("third in line, behind holder, typecheck-a and run-suite").
-A change to interface text runs `make l10n-sync`, which reads the code's `InterfaceText.line` calls in about two seconds, with no build and no lock (see [Localizing TextMouth's code](../developer/localization.md)).
-And, when its change must leave the Mac as it was, it runs `make mac-projection BASE=main`.
-It tests through the build train (see [The build train](../developer/testing-tools.md#the-build-train)), and waits for the train's result in the background with `python3 -I Scripts/agents/wait-for-result.py --agent SLUG`, which exits when the result is written.
-What the commands do is in [Building TextMouth](../developer/building.md), under The iOS app.
+The agent compiles with its brief's quick check, then writes and checks [its parts of the shared list](../developer/testing-github-list.md#an-agents-parts).
+The orchestrator sends the list.
+When a change must leave the Mac as it was, check with `make mac-projection BASE=main`.
 
 ## Finding and checking doc sections
 <!-- id: finding-checking-doc-sections; keys: doclib, find, lint, outline; src: .claude/skills/doc-library/SKILL.md -->
 
 An agent finds, checks, and lints doc sections with the doc-library skill (`.claude/skills/doc-library/SKILL.md`).
 
-## Making each train count
-<!-- id: making-each-train-count; keys: hourly train, wasted train, request, wait time; src: Scripts/agents/build-train.py -->
+## Review before testing
+<!-- id: review-before-asking; keys: git diff main...HEAD, review, tests, callers; src: AGENTS.md -->
 
-**Making each train count.**
-The default loop runs hourly and local heavy jobs take turns, so missing a train or spending one on an avoidable error can cost an hour.
-So an agent:
-
-### Review before asking
-<!-- id: review-before-asking; keys: git diff main...HEAD, typecheck-tests, outside reviewer, compile error; src: Makefile -->
-
-**Reviews before it asks.**
-It reads its whole diff against its base (`git diff main...HEAD`) as an outside reviewer would, for a bug in plain sight, a missed edge case, a test that would still pass with the change undone, a comment that no longer says what the code does, or a repeated block, and fixes what it finds.
-It then commits and runs `make typecheck-tests` (the app and the Mac's hosted tests; `REF=<commit>` names another commit), and `make typecheck-ios` when the change reaches code the iPhone app shares, once for the whole batch rather than after each edit, so no train is spent on a compile error.
-A change to a test file the iPhone's unit bundle shares also needs `make typecheck-ios-tests` (see [Testing the iPhone app](../developer/testing-iphone.md)).
-It makes this its last step before the train request: a test file that does not compile costs the whole train, and the type-checks without `--tests` compile no test file.
+Read the whole diff against the branch's base as an outside reviewer would.
+Look for a missed case, a test that would pass with the fix undone, a stale comment or a repeated block.
 
 ### Lean code
 <!-- id: lean-code; keys: duplication, shared helpers, algorithm, quadratic, app size, checker; src: Scripts/ios/app-size.py -->
@@ -164,16 +150,13 @@ The app ships to an iPhone with a size limit (30 MB, 40 strict), and every new r
 - **Simple and readable over clever:** elegant code with clear names, not compressed or obfuscated code.
 - **Size in the report:** a checker lists what it found (duplication across files, slow algorithms, code a shared helper already provides), with a rough estimate of what each would save, and fixes what is cheap and safe.
 
-### Ask once, for everything
-<!-- id: ask-once-everything; keys: classes, areas, full suite, policy tests, golden classes, TestBuild lane; src: Scripts/agents/build-train.py, TextMouthModuleTests/UncheckedConcurrencyPolicyTests.swift, TextMouthProductionTests/LogContentPolicyTests.swift, TextMouthProductionTests/KeyboardReachabilityTests.swift, TextMouthProductionTests/ContentAnalysisMergeTests.swift, TextMouthProductionTests/BookBoxTests.swift -->
+### Choosing tests
+<!-- id: ask-once-everything; keys: classes, policy tests, golden classes; src: TextMouthModuleTests/UncheckedConcurrencyPolicyTests.swift, TextMouthProductionTests/LogContentPolicyTests.swift, TextMouthProductionTests/KeyboardReachabilityTests.swift, TextMouthProductionTests/ContentAnalysisMergeTests.swift, TextMouthProductionTests/BookBoxTests.swift -->
 
-**Asks once, for everything.**
-It sends one request for a batch of work, not one per commit, naming every class and area the change could break, not only those it edited: a class left out costs a second train.
-Ask for a train naming your classes and areas, not for a full suite: each full suite on GitHub holds the one `TestBuild` lane about 26 minutes (the iPhone job is the longest) and every train waits behind it; a train of 3 classes takes about 9.
-The orchestrator's Mac suite at the merge is the full check.
+Consider every class the change could break, including those in files you did not edit.
 A fix to a shared writer needs the golden and heading-annotation classes in its request: one marker change passed 388 tests and failed three at the merge.
 Name the policy tests your change calls for.
-A change that localizes text names the classes `python3 -I -B Scripts/l10n/l10n.py reach` prints, and `phone` when the iPhone's files changed.
+For localized text, include the Mac and iPhone classes `python3 -I -B Scripts/l10n/l10n.py reach` prints.
 A new `@unchecked Sendable` type or `nonisolated(unsafe)` variable needs `UncheckedConcurrencyPolicyTests`, and a new log tag `LogContentPolicyTests`.
 A new shortcut action needs `KeyboardReachabilityTests` and the legacy shortcut scenarios, and a new field on `Book` needs `ContentAnalysisMergeTests`, `BookBoxTests`, and `OnDiskContractTests`.
 
@@ -183,73 +166,13 @@ A new shortcut action needs `KeyboardReachabilityTests` and the legacy shortcut 
 **Makes each test tell as much as it can.**
 An assertion's message gives what was expected and what came instead (the values, the list of chapters, the words around a mismatch), so one failure shows the fix.
 A test of a table checks every row and reports each mismatch, rather than stopping at the first.
-When it is torn between two explanations, it adds a test for each, so one train settles both.
+When there are two explanations, write a test for each so one run settles both.
 
-### Work while waiting
-<!-- id: work-while-waiting; keys: polling, gh run watch, API rate limit, background wait, newest request wins; src: Scripts/agents/wait-for-result.py, Scripts/agents/github_run.py -->
+## Tests of the board and the tools
+<!-- id: tests-board-tools; keys: unittest, discover, board tests, tools-tests; src: Scripts/agents/tools_tests.py, .claude/skills/agent-bbs/tests/test_bbs.py, Scripts/agents/tests/test_list_sender.py, Scripts/agents/tests/test_heavy_lock.py, Scripts/agents/tests/test_run_suite_remote.py -->
 
-**Works while it waits.**
-It waits with one background `wait-for-result.py` and no polling, since each wake costs usage, and meanwhile reviews the patch again, writes the next step's tests, checks its list of documentation, and drafts its report.
-A fix committed meanwhile goes with the train only if the agent asks again before the train leaves, since the train tests the commit each request names, and the newest request for a branch wins.
-A train whose Mac loses GitHub keeps watching its run, and the next train collects a run this one could not (see [A remote train and a lost connection](../developer/testing-tools.md#a-remote-train-and-a-lost-connection)).
-Never run `gh run watch` beside a train or a remote suite: `github_run.py` already polls the run, and the API allows 5,000 calls an hour for the whole account, shared by every agent and tool, so a second watcher only costs calls; wait with a local check.
-
-### Retry one failing test
-<!-- id: retry-one-failing-test; keys: --now, Class/testMethod, retry, one test, last train; src: Scripts/agents/build-train.py, Scripts/test/run-area.py -->
-
-**Retries one failing test cheaply.**
-To retry one failing test, request a train naming only its class or method (`--classes Class/testMethod`), with `--now` and no `--areas`: the train leaves at once, and runs only that test.
-`--now` with `--areas` still goes ahead, and prints a line that the batching was skipped.
-The last train names every class and area the change touches.
-
-### Read the whole result first
-<!-- id: read-whole-result-first; keys: result file, one round, fix every failure, verdict, Swift warnings, incremental build; src: Scripts/agents/build-train.py, Scripts/agents/swift_warnings.py -->
-
-**Reads the whole result before changing anything.**
-It fixes every failure in one round, reviews that round's diff, and asks once.
-The train's "Verdict" is PASSED only when every part passed.
-The parts are the Mac suite, whose own verdict is the "Mac suite verdict" line, the iPhone tests when the run was asked for them (below), an iPhone build that did not run, and the Swift warnings.
-A train that ran nothing is NOT RUN, and one with no iPhone tests, no missing iPhone build, and no Swift warnings keeps the Mac suite's verdict, plain FAILED or PASSED.
-Otherwise a failing verdict names the parts that failed, as "FAILED (Mac suite and Swift warnings)", or "FAILED (Swift warnings unknown)" when the Mac suite passed but its run left no log to read.
-Any Swift warning in the Mac run's log fails the train, as it fails `make check`, by the same rule (`Scripts/agents/swift_warnings.py`): the summary lists each one, and the result those in the files your branch changes.
-The iPhone jobs' logs are not read, since `make check` reads the warnings of the Mac app's builds only.
-A train's build is incremental, so it sees only the warnings of the files it compiled; `make check` builds from nothing and sees them all.
-
-### Where the train runs
-<!-- id: where-train-runs; keys: remote train, TestBuild, run.log, run-summary.txt, not run on GitHub, --soon; src: Scripts/agents/wait-for-result.py, Scripts/agents/build-train.py, Scripts/agents/github_run.py, Scripts/agents/runner-skips.conf -->
-
-**Knows where its train runs.**
-When the orchestrator starts the loop with `--remote`, the train merges on the Mac but builds and tests on GitHub's macOS runners, so the Mac stays free and a train costs the Mac no heavy-work lock.
-The agent's part is the same: one request, one background `wait-for-result.py`.
-What differs is the result.
-Its file in `build/orchestrator/train/results/` carries a line "Run on GitHub" with the run's link, and the log is in the train's folder as `run.log` (the whole `xcodebuild` output) beside `run-summary.txt` (what `summarize` reads).
-The train does not run the iOS census on this Mac: the run builds the iPhone app and its UI tests for the iOS Simulator on GitHub instead.
-Your result lists "iOS errors in files your branch changes" from that build, with the errors themselves (a failed iPhone build is information; an iPhone build that did not run fails the train as "FAILED (iPhone build not run)").
-When the run was asked for the iPhone tests, they are a part of the train's verdict, as "FAILED (iPhone tests)" or "FAILED (Mac suite and iPhone tests)".
-The board post says "yours: 0 Mac failures, 1 iPhone failure, 0 compile errors" for a run with iPhone tests, counting the iPhone failures in the classes you asked for.
-When an iPhone job reported nothing, it adds how many of your iPhone classes did not run, or that some may not have (TL92): no failure is then no pass.
-With `--soon 5`, a train is due 5 minutes after the first waiting request.
-Each sender waits for earlier runs on `TestBuild` under [the push lock](../developer/testing-github.md#what-runs-where).
-If the board says "the run on GitHub failed, so your request waits for the next train", your request is back in the queue.
-If it says `<branch> LEFT OUT` for compile errors, the result lists the errors and the path to the build log.
-Fix the errors and request again.
-A remote train's tests skip the entries of `Scripts/agents/runner-skips.conf` (the audio engine's, the Ogg decoders', and Vision's tests among them; the other audio tests run), and your result has a "Not run on GitHub, no verdict: X (reason)" line for each one you asked for.
-They have no verdict, so say so in your report and ask the orchestrator to run them in a local train.
-A timing failure on the runner that passes on the Mac is flaky there; do not raise the test's limit.
-A remote loop started with `--soon N` leaves N minutes after a request instead of on the hour, so a fix may get its result sooner; the rules above hold either way.
-How to read a run: see Reading a run in [Tests on GitHub Actions](../developer/testing-github.md).
-
-### Batch heavy jobs
-<!-- id: batch-heavy-jobs; keys: simulator run, scratch copy, heavy-work lock, run_locked; src: Scripts/agents/run_locked.py -->
-
-**Batches its own heavy jobs.**
-A simulator run, or a deliberate break proven on a scratch copy, takes the same lock through `Scripts/agents/run_locked.py` and waits its turn behind the train, so the agent gathers them into as few runs as it can.
-
-## The tests of the board and the build train
-<!-- id: tests-board-build-train; keys: unittest, discover, board tests, train tests, tools-tests; src: Scripts/agents/tools_tests.py, Scripts/agents/run_locked.py, Scripts/agents/run_suite.py, Scripts/agents/copy_phases.py, Scripts/agents/regenerate-project.py, .claude/skills/agent-bbs/tests/test_bbs.py, Scripts/agents/tests/test_build_train.py, Scripts/agents/tests/test_heavy_lock.py, Scripts/agents/tests/test_run_locked.py, Scripts/agents/tests/test_copy_phases.py, Scripts/agents/tests/test_regenerate_project.py, Scripts/agents/tests/test_run_suite_remote.py -->
-
-The board's tests run with `python3 -m unittest discover -s .claude/skills/agent-bbs/tests`, and those of the build train, the heavy-work lock, `run_locked.py`, `run_suite.py`, `copy_phases.py`, and `regenerate-project.py` with `make tools-tests`.
-It runs the files of `Scripts/agents/tests` five at a time at a low priority, in about two minutes, and waits for any other run on the same Mac.
+Run the board's tests with `python3 -m unittest discover -s .claude/skills/agent-bbs/tests` and the other tools' tests with `make tools-tests` through the line for heavy commands.
+The latter runs the files of `Scripts/agents/tests` at low priority and waits for any other run on the same Mac.
 Run it by hand because `make check-selftest` selects only `test_*_paths.py` there, and import `heavy_lock_case` in [lock tests](../developer/heavy-work-lock.md#testing-the-heavy-work-lock) so the guard defaults to off even for a single file.
 The issue tracker's run with `python3 -I -B -m unittest discover -s .claude/skills/issue-library/tests`, which `make check-selftest` runs.
 

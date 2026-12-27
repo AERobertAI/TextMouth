@@ -33,12 +33,6 @@ TOOLS = {
         "ROOT": main,
         "LOCK": main / "build" / "orchestrator" / "heavy-lock",
         "FIRST": main / "build" / "orchestrator" / "heavy-lock-first.json"},
-    "agents/build-train.py": lambda main, home: {
-        "ROOT": main,
-        "TRAIN_DIR": main / "build" / "orchestrator" / "train",
-        "WORKTREE": main / ".claude" / "worktrees" / "train"},
-    "agents/wait-for-result.py": lambda main, home: {
-        "RESULTS": main / "build" / "orchestrator" / "train" / "results"},
     "agents/agent-cost.py": lambda main, home: {
         "PROJECT": home / ".claude" / "projects" / repo_paths.claude_project_folder_name(main)},
     "agents/usage-watch-unscoped.py": lambda main, home: {
@@ -212,7 +206,7 @@ class ToolRootTests(RepositoryCase):
         self.check_every_tool_from(self.main)
 
     def test_every_tool_reaches_the_main_checkout_from_a_linked_worktree(self):
-        # The heavy-work lock, the train's results, and the other shared state live in the main checkout only.
+        # The heavy-work lock and other shared state live in the main checkout only.
         self.check_every_tool_from(self.worktree)
 
     def test_every_tool_of_the_repository_is_in_the_table(self):

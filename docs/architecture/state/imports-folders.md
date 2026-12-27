@@ -58,6 +58,7 @@ The search runs only once the folder is known to hold audio, and passes over hid
 Every walk of tracks (AudioBookParser.audioFiles, filesHeld, and holdsDAISYBookBeneath) calls skipFinderMetadataFolder, which skips only a real folder of that name.
 NSDirectoryEnumerator.skipDescendants() on a file or a symbolic link skips the contents of the next folder listed beside it, so only a real folder is skipped, and MaintenanceFileAccess's walk of a package skips only folders for the same reason.
 A book folder that is itself a symbolic link still scans as an error: isFolderOfTracks is false and filesHeld is 0.
+Whether an item is a folder has two answers: `URL.isFolder` follows a link, as for a folder the listener picks, and `FolderContents.isFolder(_:)`, which the walks ask, doesn't.
 The error's words (ImportProgressWording.noBookInFolder) list the files the folder holds at any depth, and do not say the books are inside it.
 
 ## A folder's original is never deleted

@@ -148,7 +148,7 @@ The KF8 tests (FMT48, 0.4.2) read Kindle books in KF8 and are `KF8LayoutTests`, 
   `Scripts/make-kf8-edge-samples.py` and `Scripts/make-kf8-edge-samples-2.py` write their EPUBs, every word of whose prose is a unique token, and convert them with calibre's `ebook-convert` and Amazon's kindlegen (Kindle Previewer 4's copy), both run as black boxes.
   Their bytes change at each conversion, so the SHA-256 in `samples.tsv` is the sample in the repository.
 - `testKindleBooksAreRecognizedByTheirExtensions` and the Finder test treat `.azw3` as a Kindle extension.
-- The hosted tests (the upgrade of a stored hybrid without a kept copy, the 70 MB picture-file test, the sparse 600 MB file refusal, the Info.plist and project checks) need the train.
+- The hosted tests (the upgrade of a stored hybrid without a kept copy, the 70 MB picture-file test, the sparse 600 MB file refusal, the Info.plist and project checks) need a hosted run.
 
 ### The KF8 fuzz kit
 <!-- id: kf8-fuzz-kit; keys: fuzz, swiftc, KF8_FUZZ_BUILD, reader program, damaged copy, seed, trap; src: Scripts/test/kf8-fuzz/build-reader.py, Scripts/test/kf8-fuzz/fuzz.py, Scripts/test/kf8-fuzz/Main.swift, Scripts/test/kf8-fuzz/Stubs.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Parsers/KF8Book.swift, TextMouth/Parsers/MarkupGuard.swift, Scripts/agents/run_locked.py -->

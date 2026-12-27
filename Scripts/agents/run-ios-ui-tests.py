@@ -23,8 +23,8 @@ anywhere else.
 
 **The VoiceOver probe (TL50).** A request sent by hand may ask for the VoiceOver probe, VoiceOverProbeUITests, which turns
 VoiceOver on in the simulator. Only then does this script add the probe's variable to the test run's environment
-(runner_voiceover_probe.runner_variables, which names the request key and the variable); no train or suite asks for it, so
-in every other run the probe skips at once.
+(runner_voiceover_probe.runner_variables, which names the request key and the variable).
+In every other run the probe skips at once.
 
 **The keyboard probe (B145).** So with KeyboardFreezeProbeTests, which opens the password prompt until the app freezes, or for
 minutes: it runs only for a request sent by hand whose KEYBOARD_PROBE_KEY says how many seconds each of its tests goes on

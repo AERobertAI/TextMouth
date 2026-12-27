@@ -128,7 +128,7 @@ def say(text):
 
 def pass_on(process, log):
     """Passes on what `process` writes into the open file `log`, from its first line, as it comes, until it has ended: a log that
-    stood still meanwhile would look like a hung run to the train's watchdog. Returns its exit status."""
+    stood still meanwhile would look like a hung run to the runner's watchdog. Returns its exit status."""
     log.seek(0)
     while True:
         status = process.poll()  # Asked before the reading, so that nothing written before the end is left.

@@ -1,9 +1,8 @@
-"""runner_skips.py: the tests the GitHub runner does not run, and what an agent is told about them.
+"""runner_skips.py: the tests the GitHub runner leaves out.
 
 `Scripts/agents/runner-skips.conf` lists what the runner leaves out: a line is `Class.testName  # reason` for one
 test or `Class  # reason` for a whole class (a blank line or a line starting with # is a comment). The runner
-(run-on-runner.py) turns the entries into xcodebuild's -skip-testing arguments, and the build train tells each agent
-which of the classes and tests it asked for were among them, since a result from GitHub says nothing about those.
+(run-on-runner.py) turns the entries into xcodebuild's -skip-testing arguments.
 
 Python 3 standard library only.
 """
@@ -22,8 +21,6 @@ import testkit  # noqa: E402  (each class's test bundle)
 SKIPS_FILE = Path(__file__).resolve().parent / "runner-skips.conf"
 # A name on a line: Class or Class.testName, each a Swift identifier.
 NAME = re.compile(r"^([A-Za-z_]\w*)(?:\.([A-Za-z_]\w*))?$")
-# How many left-out items a result names before it says "and N more".
-MOST_NAMED = 20
 
 
 class BadSkipLine(ValueError):
@@ -63,26 +60,9 @@ def selected_skips(request, skips):
     """The skips that apply to a runner job: all of them for a full-suite run or a run of areas (which could hold
     any class), and only those of its own classes for a run of named classes (a shard's command stays short).
     A request that says `"no_skips": true` is a probe, sent by hand to see whether a skipped test still hangs: it
-    leaves nothing out, and no train or suite ever sets it."""
+    leaves nothing out."""
     if request.get("no_skips"):
         return []
     if request["full"] or request["areas"]:
         return list(skips)
     return [skip for skip in skips if skip[0] in {shard.class_of(name) for name in request["classes"]}]
-
-
-def not_run_by(classes, skips):
-    """The entries of `skips` that cover some of `classes`, each as a sentence part for a result: "Class (reason)" for a
-    class left out whole, "Class.test (reason)" for a test. In the order of the file."""
-    wanted = {shard.class_of(name) for name in classes}
-    return [f"{owner}.{test} ({reason})" if test else f"{owner} ({reason})"
-            for owner, test, reason in skips if owner in wanted]
-
-
-def not_run_lines(left_out):
-    """The lines a result gives an agent for what the runner left out of its request ([] when nothing): one line
-    for each, "Not run on GitHub, no verdict: X (reason)", MOST_NAMED at most, then how many more."""
-    lines = [f"- Not run on GitHub, no verdict: {item}" for item in left_out[:MOST_NAMED]]
-    if len(left_out) > MOST_NAMED:
-        lines += [f"- Not run on GitHub, no verdict: and {len(left_out) - MOST_NAMED} more, in Scripts/agents/runner-skips.conf"]
-    return lines

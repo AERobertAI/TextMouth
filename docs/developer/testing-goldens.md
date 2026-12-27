@@ -14,8 +14,8 @@ The test takes about 1 second.
 It runs `DocumentGoldenTests` alone with `TEXTMOUTH_UPDATE_GOLDENS=1`, which writes the goldens into the source tree instead of comparing, and then lists the goldens that changed.
 Review the diff of `TestData/golden` and commit it with the change it records; a golden that looks wrong, such as a missing heading or a wrong title, is a bug to report, not a record to commit.
 The two large optional DAISY books are never recorded.
-The script builds, through `run-area.py`, and neither takes the machine-wide heavy-work lock (`Scripts/agents/heavy_lock.py`; see [The heavy-work lock](heavy-work-lock.md)), which only the build train and the iOS type-checks take for themselves.
-So run it under the lock: import `heavy_lock.py` by path (`python3 -I` leaves a script's own folder out of `sys.path`) and run the script inside `with held(owner, wait_seconds):`, so that it does not build beside a train or another build.
+The script builds through `run-area.py`.
+For an authorized local build, wrap the command in `python3 -I Scripts/agents/run_locked.py NAME` because neither script takes [the heavy-work lock](heavy-work-lock.md).
 GitHub's runner can record them too, which is how the macOS-dependent goldens are made on its macOS (the Mac may not match it):
 1. Send a request by hand with `github_run.py`, as one shard, with `"update_goldens": true`, `"no_skips": true` (so the two macOS-dependent tests run), and the class `DocumentGoldenTests`.
    `run-on-runner.py` then gives the test host `TEXTMOUTH_UPDATE_GOLDENS=1`, which writes the goldens into the runner's own checkout, and prints every golden of `TestData/golden` into the run's `run.log` (`Scripts/agents/runner_goldens.py`).
@@ -170,7 +170,7 @@ Run it with `python3 Scripts/test/run-area.py speech-export`.
 - `SpeechChapterRendererTests` has an opt-in test that writes a real voice into a file.
   It runs only with `TEXTMOUTH_REAL_SPEECH_EXPORT=1`, which the test runner receives as `TEST_RUNNER_TEXTMOUTH_REAL_SPEECH_EXPORT=1`, so it is skipped in an ordinary run.
 - The synthesizer sits behind `SpeechBufferWriting`, so `SpeechBufferSynthesizerTests` scripts it: a refusal, the stall limits, Stop, and the Personal Voice check, with no voice speaking.
-- The tests of the sheet that host it (`testTheSheetDrawsTheOptionsWhileCheckedAndDisablesThemWhileExporting`, `testTheSheetWithTheOptionsFits`) were never run against a deliberate break; only a train shows they pass.
+- The tests of the sheet that host it (`testTheSheetDrawsTheOptionsWhileCheckedAndDisablesThemWhileExporting`, `testTheSheetWithTheOptionsFits`) were never run against a deliberate break; only a hosted run shows they pass.
   No test reads the MP3 line, "Reading the book's headings…", or the unreadable-text line from the drawn sheet.
 - The shared helper `debugLogLines(writtenWhile:)` (ConfigTestSupport.swift) reads the bytes the debug log gained while an export ran, since a log line's time is to the second only and an older line could look the same.
 
@@ -180,7 +180,7 @@ Run it with `python3 Scripts/test/run-area.py speech-export`.
 `SpeechRenderCompletenessTests` (area `speech`) writes six sentences, 728 UTF-16 units, through the app's two write paths, the engine's render (`AudioEngineService`) and the speech export's write (`SystemSpeechBufferSynthesizer`), and checks each kept the whole text (B31).
 - The reference is the same text written by `OfflineRenderProbe` (`RealSpeechTestSupport.swift`), which ends only at the synthesizer's `didFinish`, in the same voice at the same rate; the app's frames must be within 3% of it.
 - The render must end at the synthesizer's finish in one write (its `RenderWriteReport`, through `_writeEndedForTesting`) and never build the audio engine; the export's write must end at `finished` sooner than the 10-second quiet fallback.
-- Each test prints a line beginning `SpeechRenderCompleteness:` with the system's version, how the write ended, the seconds, the frames, the segment ends, and the reference's figures, so a train's log shows what each macOS and the iPhone simulator did.
+- Each test prints a line beginning `SpeechRenderCompleteness:` with the system's version, how the write ended, the seconds, the frames, the segment ends, and the reference's figures, so the log shows what each macOS and the iPhone simulator did.
 - Every write is `write(_:toBufferCallback:)`, so nothing is heard, and the class runs in both the Mac's and the iPhone's unit bundles (see [Mac tests the iPhone shares](testing-iphone-shared.md)).
 - It skips where the compact Samantha voice (`com.apple.voice.compact.en-US.Samantha`) is not installed; GitHub's macOS runner has it.
 

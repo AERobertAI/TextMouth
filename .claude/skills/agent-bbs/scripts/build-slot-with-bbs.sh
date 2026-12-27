@@ -5,11 +5,8 @@
 # atomically with mkdir; a slot is released on exit, including on signals. A
 # slot another holder left behind is taken back: one whose holder has ended,
 # one with no pid file that is older than five minutes (TL55), or one held for
-# over 40 minutes. build-slot-rules.sh, beside this script, holds those rules,
-# which Scripts/agents/hold-build-slots.sh follows too.
+# over 40 minutes. build-slot-rules.sh, beside this script, holds those rules.
 #
-# It shares the slots with Scripts/agents/hold-build-slots.sh, which holds all
-# three while the build train runs, so that no agent builds beside the train.
 # It also hooks into the agent message board (bbs.py, beside this script).
 # When BBS_AGENT names a registered board agent, the wrapper:
 #   * prints that agent's unread board messages on stderr before it waits for
