@@ -329,6 +329,10 @@ final class BritishBrailleTests: XCTestCase {
     func testOtherCellsAreKept() throws {
         let eightDots: [Unicode.Scalar] = ["\u{2873}", "\u{2800}", "\u{283C}", "\u{2801}", "\u{2804}", "\u{2801}"]
         XCTAssertEqual(BritishBraille.inEBAE(eightDots), ["\u{2873}", "\u{2800}", "\u{283C}", "\u{2801}", "\u{2802}", "\u{2801}"])
+        // A temporary gap here would be spoken as "\\78/".
+        let prefix = "\u{28C2}\u{28C7}" + brailleCells(" M'S C'S 9_/")
+        let mixed = Array((prefix + brailleCells("\\")).unicodeScalars)
+        XCTAssertEqual(BritishBraille.inEBAE(mixed), Array((prefix + brailleCells(" \\")).unicodeScalars))
         XCTAssertEqual(BritishBraille.inEBAE(Array("no cells".unicodeScalars)), Array("no cells".unicodeScalars))
         XCTAssertEqual(BritishBraille.inEBAE([]), [])
     }

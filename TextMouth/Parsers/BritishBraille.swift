@@ -100,6 +100,9 @@ package struct BritishBraille {
     /// in Britain (5.2.1), and what is written of it so far.
     private let cells: [UInt8]
     private let hasCapitals: Bool
+    /// Only a six-dot record lets the EBAE pass remove a temporary
+    /// gap. It must preserve dots 7 and 8 in the book's own cells.
+    private let canUseGap: Bool
     private var written: [UInt8] = []
 
     private var isInCapitals = false
@@ -120,6 +123,7 @@ package struct BritishBraille {
 
     private init(_ cells: [UInt8]) {
         self.cells = Self.withPointsInNumbers(cells)
+        canUseGap = cells.allSatisfy { $0 < 0x40 }
         // ⠠ is a separation sign or a part of a mark too, and after a letter
         // it begins "ation" and "ally".
         hasCapitals = cells.indices.dropLast().contains {
@@ -251,7 +255,9 @@ package struct BritishBraille {
             if italics == .word, isStroke || next == Cell.hyphen { endItalics() }
             if !isStroke, endsCapitals(at: index, in: word) { written += [Cell.capital, Cell.dot3] }
             // Beside a gap a word sign is its word, "in/out" ⠊⠝⠸⠌⠳. "s's" is a letter's, and no "so's", and ⠼ before a gap is "ble".
-            let gap = isStroke ? [Cell.gap, Cell.blank] : []
+            // Keep a plain space in an eight-dot record. Without it
+            // the contraction after the stroke comes back as "ou".
+            let gap = isStroke ? (canUseGap ? [Cell.gap, Cell.blank] : [Cell.blank]) : []
             let second = cell(index + 2) == Cell.capital ? index + 3 : index + 2
             let part = cells[word.lowerBound..<index]
             if let last = part.last, Cell.isUpper(last), !part.contains(Cell.numberSign) { written += gap }
@@ -410,7 +416,7 @@ package struct BritishBraille {
         // Leave an abbreviation after a slash ("Mr/m's") and a sign
         // with dot 4 ("£'s") alone.
         let before = cells[word.lowerBound..<index].last { $0 != Cell.capital }
-        if Cell.needsGapBeforeS.contains(cells[index]), has(Cell.dot3, Cell.s, at: index + 1),
+        if canUseGap, Cell.needsGapBeforeS.contains(cells[index]), has(Cell.dot3, Cell.s, at: index + 1),
            !Cell.isUpper(cell(index + 3)), before != Cell.letterSign, before != Cell.dot3, before != Cell.dot4, before != Cell.dots34 {
             // Keep the s a letter before a hyphen in "more's-name".
             written += capitals + [cells[index], Cell.gap, Cell.blank, Cell.dot3, Cell.letterSign]
