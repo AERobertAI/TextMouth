@@ -43,20 +43,13 @@ struct SyncSpaceControls: View {
                     Text(Self.value(of: settings.settings.removeAfterDays))
                 }
             }
-            // One adjustable element, as the app's other steppers are (`PhoneSteppedAdjustment`): VoiceOver reads its
-            // label, value, and hint once, and each step it adjusts says the new value once, by reading the value
-            // itself; the model says nothing more for such a step.
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(SyncWording.removeAfterLabel)
-            .accessibilityValue(Self.value(of: settings.settings.removeAfterDays))
-            .accessibilityHint(SyncWording.removeAfterHint)
-            .accessibilityAdjustableAction { direction in
+            // VoiceOver reads the new value itself, so the model stays silent for this step.
+            .adjustableElement(
+                label: SyncWording.removeAfterLabel, value: Self.value(of: settings.settings.removeAfterDays),
+                hint: SyncWording.removeAfterHint
+            ) { step in
                 let days = settings.settings.removeAfterDays ?? 0
-                switch direction {
-                case .increment: settings.setRemoveAfterDays(Self.step(days, by: 1), announcing: false)
-                case .decrement: settings.setRemoveAfterDays(Self.step(days, by: -1), announcing: false)
-                @unknown default: break
-                }
+                settings.setRemoveAfterDays(Self.step(days, by: step), announcing: false)
             }
         }
 
