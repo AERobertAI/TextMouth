@@ -130,13 +130,17 @@ Then write a new `Where things stand` of at most 1,400 bytes, without dates.
 
 **The version.**
 The user's rule is one bump for each day on which main gains bug fixes or small backward-compatible features.
-After the day's last merge, and before the user's next install, run `make bump-patch`.
+After the day's last merge, run `make check` on this Mac and send [the release candidate to GitHub](../developer/building-release.md#the-release-candidate-on-github).
+They can run together and must pass on the same commit.
+Then update the version lines, changelog, other pages and issue files without a second candidate.
+Any other change requires both checks again.
+
+Before the user's next install, run `make bump-patch`.
 Run `make bump-minor` instead when that day holds a change that is not backward compatible (an older TextMouth cannot open the library, every book is read again, a stored format changes, or a setting, shortcut, or file is removed or renamed).
 - Commit the bump on its own;
 - add the day's dated section to the top of `docs/user/changelog.md` with one plain sentence per change (a MINOR section first says what an older TextMouth can no longer do with the library);
 - in an item the iPhone lacks, say why; while a new feature's iPhone half is only not built yet, hold the bump and the push (the rule is in `AGENTS.md`);
-- send [the release candidate to GitHub](../developer/building-release.md#the-release-candidate-on-github) for the commit the user is to install.
-  Wait for it and the other release checks to pass on that commit before making the annotated tag `vX.Y.Z` and pushing it with main.
+- After the usual release checks, make the annotated tag `vX.Y.Z` on the commit the user is to install and push it with main.
 - run `make release-goldens` before the user installs, and after a change to the Release build settings (`Scripts/size_settings.py`), through `Scripts/agents/run_locked.py` while other agents work ([The Release golden tests](../developer/building-release.md#the-release-golden-tests)).
   On a Mac it tests the light profile.
 - never build the full profile on the Mac (`make install`, `make release`, `SIZE_PROFILE=full`): its link takes several GB of memory and once froze the user's Mac, and installing is the user's;

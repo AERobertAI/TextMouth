@@ -97,7 +97,8 @@ A standalone request with `"mac_size": true` builds the Mac app as it ships and 
 ## The release candidate on GitHub
 <!-- id: release-candidate-list; keys: TL22, SWIFT_LTO, testable, part.log, MemoryWatch, mac-list; src: Scripts/agents/release-candidate.json, Scripts/agents/shared_list.py, Scripts/agents/runner_list.py, Scripts/agents/run-on-runner.py, Scripts/agents/run-ios-build.py, Scripts/agents/run-ios-ui-tests.py, Scripts/agents/ios_ui_tests.py, Scripts/agents/runner_size_trial.py, Scripts/size_settings.py -->
 
-At each version bump the orchestrator sends a [list](testing-github-list.md#how-to-use-a-list) of its own for the commit the user is to install.
+After the final merge for a version, the orchestrator runs `make check` on this Mac and sends a separate [list](testing-github-list.md#how-to-use-a-list) to GitHub.
+Both can run at once and must pass on the same commit.
 Check the list from that clean tree first, with a fresh results folder for each candidate.
 
     python3 -I -B Scripts/agents/mac-list.py send Scripts/agents/release-candidate.json build/lists/candidate-X.Y.Z --dry-run
@@ -107,7 +108,7 @@ All six parts take the same commit.
 
 - The whole Mac suite, including the golden tests, and the iPhone unit suite each get one full Release build with the [settings a test host needs](#the-release-golden-tests).
   The usual runner skips still apply.
-  The Mac candidate sets `TEXTMOUTH_COUNT_VIEW_BODIES` for [the redraw tests](../architecture/state/hosted-test-views.md#redraw-counts).
+  The Mac candidate sets `TEXTMOUTH_COUNT_VIEW_BODIES` for [the redraw tests](../architecture/state/hosted-test-views.md#redraw-counts) and `TMFF_TEST_MODES` for [the FFmpeg helper's tests](../architecture/state/imports-audio-ffmpeg.md#what-is-written).
   Both builds use full link-time optimization, which can freeze a development Mac.
 - The four shares of the iPhone interface suite use Debug for its launch controls.
   Keep the ordinary Debug suite too, since tests under `#if DEBUG` have no Release counterpart.
@@ -116,8 +117,9 @@ All six parts take the same commit.
   For the build alone, use the Mac's minute-by-minute progress in `part.log` and the iPhone's build time in `ios-summary.txt`.
   Check these against the runner's limits before relying on the list for a release.
 
-Wait for all six parts to pass and for the usual release checks before tagging and pushing that commit.
-If it changes, run the list again on the new commit.
+After all six parts and the local check pass, update the version lines, changelog, other pages and issue files.
+These edits need no second candidate.
+Any other change needs a new candidate and local check on the changed commit before the orchestrator tags and pushes the version.
 
 ## The Release golden tests
 <!-- id: release-golden-tests; keys: release-goldens, Osize, optimizer miscompile, ENABLE_TESTABILITY, GOLDEN_ARGS, lsregister; src: Scripts/test/release-goldens.sh, Scripts/test/run-area.py, Scripts/agents/run_locked.py, Makefile, project.yml, TextMouthProductionTests/TextPipelineGoldenTests.swift, TextMouthProductionTests/DocumentGoldenTests.swift, TextMouthProductionTests/MarkupGuardTests.swift, TextMouthModuleTests/PortableXMLDifferentialTests.swift, TextMouthProductionTests/ParserContentFidelityTests.swift -->
