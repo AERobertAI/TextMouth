@@ -131,8 +131,14 @@ final class BookSettingsUITests: TextMouthUITestCase {
         tap(row, until: readersOwnButton(in: app), in: app, what: "the book's row")
         waitForTheReader(in: app)
         XCTAssertEqual(try elementsInOrder(of: app).first { $0.label == "Speed" }?.value, chosen, "The reader's speed")
-        let again = try openBookSettings(in: app)
-        XCTAssertEqual(again.first { $0.label == "Speed" }?.value, chosen, "The speed in Book Settings opened again")
+        try openBookSettings(in: app)
+        try waitUntilStill(app)
+        let again = try elementsOfSheet(titled: Self.bookSettings, in: app)
+        // The words above the slider have its name too, and no value.
+        XCTAssertEqual(
+            again.first { $0.label == "Speed" && $0.value != nil }?.value, chosen,
+            "The speed in Book Settings opened again: " + again.map { "\($0.label)=\($0.value ?? "none")" }.joined(separator: " | ")
+        )
         closeSheet(titled: Self.bookSettings, with: "Done", in: app)
     }
 
