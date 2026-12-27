@@ -60,7 +60,7 @@ final class VoiceCatalog: ObservableObject {
     private var changeSubscription: AnyCancellable?
     /// The lookup told of each list (`VoiceLookup.remember(_:)`): the app's,
     /// for the shared catalog; none for a test's.
-    private let lookup: VoiceLookup?
+    let lookup: VoiceLookup?
 
     /// A catalog that lists voices with `listVoices`.
     /// - Parameters:

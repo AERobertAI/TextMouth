@@ -27,6 +27,7 @@ The installed voices.
   Speech takes a late US English answer only if it still has no voice.
   Until then the system's default voice speaks; each utterance takes its voice when it is made.
 - How others observe it: SettingsViewModel offers the list for the chosen language each time the catalog lists (observeVoiceCatalog, through didList), and the reader's voice sheet observes the catalog; neither lists voices itself.
+  A late answer for the chosen voice also refreshes Settings without writing a preference.
 
 ## A place's own voice, speed, and pitch
 <!-- id: place-own-playback; keys: FR23, PlaybackScope, PlaybackPlaces, per-feed speed, per-folder voice, Reading List speed, playbackOwner, PlaybackKind; src: TextMouth/Models/PlaybackScope.swift, TextMouth/Models/PlaybackPlaces.swift, TextMouth/ViewModels/LibraryViewModel+PlaybackScopes.swift, TextMouth/ViewModels/ReaderViewModel+PlaybackScope.swift, TextMouth/ViewModels/PlaybackScopeModel.swift, TextMouth/Views/PlaybackScopeControls.swift, TextMouth/Models/Sync/SyncPlaybackValues.swift, TextMouth/Services/Feeds/FeedStore.swift -->
