@@ -502,9 +502,11 @@ enum TextMouthPaths {
     /// inside the data directory, which must exist already (FR02): nothing
     /// is created outside it, and nothing while the library model has found
     /// it unavailable.
+    /// Set `followingLinks` to false for folder names from an outside
+    /// source, such as a feed title or a group in an OPML file.
     /// - Throws: `DataDirectoryUnavailableError` when the data directory is
     ///   missing or unavailable, or the file system's error.
-    static func ensureLibrarySubfolder(_ folderPath: String) throws {
+    static func ensureLibrarySubfolder(_ folderPath: String, followingLinks: Bool = true) throws {
         guard BookFolder.isValidLibraryPath(folderPath) else {
             throw CocoaError(.fileWriteInvalidFileName)
         }
@@ -512,7 +514,7 @@ enum TextMouthPaths {
         let root = self.root
         try requireExistingDataDirectory(root)
         let components = folderPath.split(separator: "/").map(String.init)
-        try createFolders([libraryFolderName] + components, inside: root)
+        try createFolders([libraryFolderName] + components, inside: root, followingLinks: followingLinks)
     }
 
     /// Creates the folders named by `components`, each inside the one
@@ -521,14 +523,22 @@ enum TextMouthPaths {
     /// this fail instead of reappearing, with nothing created above it. A
     /// folder already there, or made by another writer first, is kept; a
     /// file with a folder's name fails with the file system's reason.
-    private static func createFolders(_ components: [String], inside base: URL) throws {
+    private static func createFolders(_ components: [String], inside base: URL, followingLinks: Bool = true) throws {
         var folder = base
         for component in components {
             folder.appendPathComponent(component, isDirectory: true)
             do {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
-            } catch CocoaError.fileWriteFileExists where isExistingFolder(folder) {
-                // Already there.
+            } catch let error as CocoaError where error.code == .fileWriteFileExists {
+                // Check before descending, including a folder another
+                // process just made. A linked leaf is unsafe too, since
+                // a download could later be written through it.
+                if followingLinks {
+                    guard isExistingFolder(folder) else { throw error }
+                } else {
+                    var status = stat()
+                    guard lstat(folder.path, &status) == 0, status.st_mode & S_IFMT == S_IFDIR else { throw error }
+                }
             }
         }
     }

@@ -344,6 +344,25 @@ final class FeedUIOPMLTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: file), Data("keep".utf8))
     }
 
+    /// A link at a proposed group or the feed itself must never lead
+    /// later downloads or a newly created subfolder out of the library.
+    func testAnOPMLGroupCannotCreateFoldersThroughALink() throws {
+        let world = try FeedTestWorld(self, label: "FeedUIOPMLLink")
+        let before = world.library.library.folders
+        let outside = try makeSandboxDirectory("FeedUIOPMLLinkTarget")
+        try TextMouthPaths.ensureLibrarySubfolder(world.folder.path)
+        let link = world.folder.url.appendingPathComponent("Weekly")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: outside)
+        for (title, groups) in [("Talks", ["Weekly"]), ("Weekly", [])] {
+            XCTAssertThrowsError(try world.library.makeFeedFolder(
+                named: title, inParentPath: world.folder.path, groups: groups
+            ))
+        }
+        XCTAssertEqual(world.library.library.folders, before)
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: outside.path).isEmpty)
+        XCTAssertTrue(FileImportService.isSymbolicLink(link))
+    }
+
     /// An import subscribes to each feed in turn, each into a folder of its
     /// own inside the folder picked, leaves a feed subscribed already as it
     /// was, names the failures and the plain-http feeds, and says how it

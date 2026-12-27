@@ -413,7 +413,9 @@ extension LibraryViewModel: FeedLibraryHost {
         }
         let folder = try feedFolder(named: names.leaf, under: parent, in: &proposed, isGroup: false)
         do {
-            try publishFolder(folder, in: proposed)
+            // Names from a feed or an OPML file must never direct a
+            // subscription through a link into another book or folder.
+            try publishFolder(folder, in: proposed, followingLinks: false)
         } catch {
             throw FeedFolderError(message: error.outcome.failureMessage ?? FeedFolderNaming.notMadeMessage)
         }
