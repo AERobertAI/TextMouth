@@ -267,7 +267,7 @@ class PlanShardsTests(unittest.TestCase):
         out = self.output({"full": True, "shards": 4, "ios_shards": 3})
         self.assertEqual((out["shards"], out["ios_shards"]), ("2", "3"))
 
-    def test_a_train_without_iphone_tests_keeps_all_the_mac_shards_beside_its_one_iphone_build(self):
+    def test_a_request_without_iphone_tests_keeps_all_the_mac_shards_beside_its_one_iphone_build(self):
         out = self.output({"classes": ["ChatterTests"], "shards": 4})
         self.assertEqual((out["shards"], out["ios_shards"]), ("4", "1"))
 

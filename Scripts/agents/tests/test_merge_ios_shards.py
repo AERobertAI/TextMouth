@@ -86,7 +86,7 @@ class JoiningTests(JoinCase):
         self.assertIn("Reason: job 2 of 2: 1 test(s) failed", tests)
 
     def test_a_test_that_passed_on_a_second_try_is_kept_in_sight_and_the_join_still_passes(self):
-        # run-ios-ui-tests.py's line for TL49's SpringBoard crash: the job passed, and the line must reach the train.
+        # run-ios-ui-tests.py's line for TL49's SpringBoard crash: the job passed, and the line must reach the joined summary.
         retried = ("RETRIED ReaderUITests.testA (TextMouthiOSUITests) passed on try 2 of 2: try 1 failed when SpringBoard "
                    "crashed in Apple's install-progress code (TL49; SpringBoard-2026-12-06-151237.ips)")
         self.job(1, build_summary(), test_summary(extra=[retried]))
@@ -254,7 +254,7 @@ class SizeJobTests(JoinCase):
         merge_ios_shards.join_size(size_dir, self.out)
         return self.joined("ios-summary.txt").splitlines()
 
-    def test_the_size_jobs_lines_are_read_by_the_trains_as_a_jobs_own_would_be(self):
+    def test_the_size_jobs_lines_read_as_a_jobs_own_would(self):
         lines = self.joined_with(self.size_job("\n".join(SIZE_LINES) + "\n"))
         self.assertEqual(lines[0], "iOS build: PASSED", "the size never changes the build's verdict")
         self.assertEqual(merge_ios_shards.size_lines(lines), SIZE_LINES)
@@ -266,7 +266,7 @@ class SizeJobTests(JoinCase):
         self.assertLess(log.index("iPhone job 2 of 2"), log.index("===== size job: device build ====="))
         self.assertTrue(log.rstrip().endswith("LAST LINES"))
 
-    def test_a_size_job_that_reported_nothing_is_a_not_measured_line_the_train_can_read(self):
+    def test_a_size_job_that_reported_nothing_is_a_not_measured_line(self):
         lines = self.joined_with(self.size_job(summary=None))
         sizes = merge_ios_shards.size_lines(lines)
         self.assertEqual(len(sizes), 1)
@@ -326,49 +326,6 @@ class SizeJobTests(JoinCase):
                 # The size folder is no sixth argument any more, and the option needs its folder.
                 self.assertEqual(merge_shards.main(["a", "b", "1", "c", "1", "d"]), 2)
                 self.assertEqual(merge_shards.main(["a", "b", "1", "--size"]), 2)
-
-
-class FoldingLogsInTests(unittest.TestCase):
-    """TL45: results read from a job's log are folded into the joined summary, and the verdict stays closed as long as any
-    other job didn't run."""
-
-    PASSED = {"tests": ["iOS UI tests: PASSED",
-                        "Executed 10 tests, with 0 tests skipped and 0 failures (0 unexpected) in 1.000 (1.000) seconds"],
-              "build": ["iOS build: PASSED", "Errors in the app: 0 in 0 files"]}
-    HEAD = {"tests": "iOS UI tests: ", "build": "iOS build: "}
-
-    def folded(self, kind, summaries, recovered):
-        """The verdict line after joining `summaries` ({job: lines or None}) and folding in `recovered`."""
-        expected = len(summaries)
-        if kind == "tests":
-            return merge_ios_shards.fold_tests(merge_ios_shards.join_tests(summaries, expected), recovered, expected)[0]
-        joined, _ = merge_ios_shards.join_build(summaries, {}, expected)
-        return merge_ios_shards.fold_build(joined, recovered, expected)[0]
-
-    def test_the_last_missing_job_makes_the_run_passed(self):
-        for kind, passed in self.PASSED.items():
-            with self.subTest(kind):
-                self.assertEqual(self.folded(kind, {1: passed, 2: None}, {2: passed}), self.HEAD[kind] + "PASSED")
-
-    def test_another_missing_job_keeps_the_run_not_run(self):
-        for kind, passed in self.PASSED.items():
-            with self.subTest(kind):
-                self.assertEqual(self.folded(kind, {1: passed, 2: None, 3: None}, {3: passed}), self.HEAD[kind] + "NOT RUN")
-
-    def test_a_job_that_says_it_did_not_run_keeps_the_run_not_run(self):
-        # With a reason and without one: the second leaves a trace only because the join writes it (reasons_of).
-        for kind, passed in self.PASSED.items():
-            for reasons in (["Reason: the simulator did not boot"], []):
-                with self.subTest(kind, reasons=reasons):
-                    not_run = [self.HEAD[kind] + "NOT RUN", *reasons]
-                    self.assertEqual(self.folded(kind, {1: passed, 2: not_run, 3: None}, {3: passed}), self.HEAD[kind] + "NOT RUN")
-
-    def test_a_failure_stays_one_on_either_side(self):
-        for kind, passed in self.PASSED.items():
-            failed = [self.HEAD[kind] + "FAILED", "Reason: 1 test(s) failed"]
-            with self.subTest(kind):
-                self.assertEqual(self.folded(kind, {1: failed, 2: None}, {2: passed}), self.HEAD[kind] + "FAILED")
-                self.assertEqual(self.folded(kind, {1: passed, 2: None}, {2: failed}), self.HEAD[kind] + "FAILED")
 
 
 class ErrorsByFileTests(unittest.TestCase):

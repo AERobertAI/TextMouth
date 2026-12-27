@@ -20,16 +20,14 @@ run-on-runner.py):
                              folder, and when the folder holds no stamp or a different one, empties the module caches
                              first. Everything else the build can reuse stays: the compiled objects, the build
                              database, the package checkouts. This is not a clean build.
-  empty_module_caches(...)   what the Mac tests' retry does when a build still fails with the error above. The iPhone
-                             build's retry on a runner starts from an empty derived-data folder instead (run-ios-build.py):
-                             under Xcode 27 emptying the caches leaves the build database claiming the scans it removed.
+  reset_for_retry(...)       after a cache failure on a runner, both platforms rebuild from an empty derived-data
+                             folder. Under Xcode 27 emptying the caches alone leaves the database claiming lost scans.
 
 The stamp lives inside the derived-data folder, so it is saved and restored with the cache and describes the toolchain
 that built what is in the folder.
 
-Everything here deletes only inside the derived-data folder it is given, and only the folders named in CACHE_FOLDERS.
-`prepare` does nothing anywhere but on a GitHub Actions runner (GITHUB_ACTIONS is "true" there and nowhere else),
-as runner_settings.py does.
+Only a GitHub Actions runner can start a whole build folder over or write a stamp (GITHUB_ACTIONS is "true" there).
+Off a runner the retry empties only CACHE_FOLDERS.
 
 Python 3 standard library only, and importing it leaves no __pycache__ folder.
 """
@@ -37,6 +35,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -85,7 +84,7 @@ MISSING_MARKER = "module file ... not found"
 MISSING_SCAN = re.compile(r"Failed to query serialized dependencies at '[^'\n]*\.scan'[^\n]*No such file or directory")
 # What a retry's note and a summary call the missing-scan failure.
 MISSING_SCAN_MARKER = "Failed to query serialized dependencies ... .scan ... No such file or directory"
-# What a train's summary says when the iPhone build's only errors are a cache failure (any kind).
+# What the standalone suite says when the iPhone build's only errors are a cache failure (any kind).
 STALE_SENTENCE = ("the runner's module cache failed the build (it was stale, made on another runner image, or lacked a module "
                   "or a dependency scan its build database claims), not this branch's code; nothing to fix in any file")
 # How long a call to xcodebuild or xcode-select may take, in seconds.
@@ -206,13 +205,53 @@ def describe(derived, modulemap_time):
     return f"module cache: ModuleCache.noindex holds {total} .pcm files, {older} older than the toolchain's module.modulemap"
 
 
-def prepare(derived, environment=None, run=subprocess.run, say=print):
+def build_path(root, folder, out):
+    """Prepare the reports folder and return the build path only when a retry cannot erase it."""
+    # Resolve only the checkout. Links below it must stay visible to checkout_folder.
+    derived = Path(root).resolve() / folder
+    overlap = out.is_relative_to(derived)
+    if not overlap:
+        # Creating the reports folder can also create the build folder under another spelling.
+        # Ask this volume whether they overlap, even when only case or Unicode normalization differs.
+        out.mkdir(parents=True, exist_ok=True)
+        overlap = derived.is_dir() and any(derived.samefile(path) for path in (out, *out.parents))
+    if overlap:
+        print(f"--out must be outside the derived-data folder {derived}", file=sys.stderr)
+        return None
+    return derived
+
+
+def checkout_folder(derived, root):
+    """Allow a build folder below the checkout, with no links or parent steps along the way."""
+    # The checkout itself can be under /var. The callers resolve it before adding the build path.
+    path = Path(derived)
+    try:
+        return Path(root).resolve() in path.parents and path.resolve() == path
+    except (OSError, RuntimeError):
+        return False  # An unreadable path or a loop of links cannot identify a disposable folder.
+
+
+def safe_stamp(derived):
+    """Whether the stamp is missing or a regular file with no other names."""
+    try:
+        info = (Path(derived) / STAMP_NAME).lstat()
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+    return stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+
+
+def prepare(derived, root, environment=None, run=subprocess.run, say=print):
     """Before a build into `derived`: stamps the toolchain, and empties the module caches when the folder's stamp is
-    missing or differs (or says nothing). Returns what it did, one of "skipped" (not on a GitHub runner, nothing
+    missing or differs (or says nothing). Returns what it did, one of "skipped" (off a runner or unsafe, nothing
     touched), "kept" (the stamp matches, the caches stay) or "emptied" (the caches were emptied, which includes a
     folder that had no stamp). Each decision is printed through `say`, so that a job's log tells the story."""
     environment = os.environ if environment is None else environment
     if not on_github_runner(environment):
+        return "skipped"
+    if not checkout_folder(derived, root) or not safe_stamp(derived):
+        say(f"module cache: cannot safely prepare {derived}, keeping its contents")
         return "skipped"
     now = current_stamp(environment, run)
     before = read_stamp(derived)
@@ -229,6 +268,35 @@ def prepare(derived, environment=None, run=subprocess.run, say=print):
     return "emptied"
 
 
+def start_folder_over(derived, root):
+    """Remove a runner's disposable build folder only inside its checkout, never the checkout or a linked folder."""
+    path = Path(derived)
+    if not on_github_runner(os.environ) or not checkout_folder(path, root) or not path.is_dir():
+        return False
+    shutil.rmtree(path)
+    return True
+
+
+def reset_for_retry(derived, root):
+    """Return True for a fresh stamped build, False for just the caches, or None if the retry is unsafe."""
+    # Xcode 27 counts the explicit modules' .scan files as done in XCBuildData. Removing just those modules
+    # turned a stale header into "Failed to query serialized dependencies" on the next build (1130-1802).
+    if not on_github_runner(os.environ) and checkout_folder(derived, root):
+        empty_module_caches(derived)
+        return False
+    # A custom --derived-data may name a source directory. Only a folder under build/ is disposable.
+    try:
+        if Path(root).resolve() / "build" in Path(derived).parents and start_folder_over(derived, root):
+            prepare(derived, root)
+            return True
+    except OSError as error:
+        print(f"module cache: could not start {derived} over: {error}")
+        return None
+    # Clearing caches here could follow the very link that kept us from starting over.
+    print(f"module cache: cannot safely start {derived} over, keeping the first result")
+    return None
+
+
 def is_stale_module_error(text):
     """Whether a build's log holds Clang's error for a module built before a file changed."""
     return STALE_MARKER in text
@@ -238,8 +306,7 @@ def cache_failure(text):
     """The words naming how a restored module cache failed the build whose log (or error line) is `text`: STALE_MARKER for
     a module built before a file changed, OUT_OF_DATE_MARKER for one Clang says is out of date and needs to be rebuilt,
     MISSING_MARKER for a precompiled module that is not there, MISSING_SCAN_MARKER for a dependency scan that is not there,
-    or None when the text holds none of them (a real compile error). The one test of a log that the iPhone build's retry
-    and summary share (run-on-runner.py still looks only for the stale kind)."""
+    or None when the text holds none of them. Both the Mac and iPhone jobs use this to name the failure and retry."""
     if is_stale_module_error(text):
         return STALE_MARKER
     if OUT_OF_DATE_MODULE.search(text):

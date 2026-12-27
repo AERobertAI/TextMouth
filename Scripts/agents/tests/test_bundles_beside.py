@@ -180,7 +180,7 @@ class BundlesBesideTests(unittest.TestCase):
         self.assertEqual(list(self.folder.glob("*.xcresult")), [result])
 
     def test_the_module_tests_lines_come_live_once_the_hosted_run_has_ended(self):
-        # The train's watchdog ends a run whose log has said for minutes that its tests are over.
+        # The runner's watchdog ends a run whose log has said for minutes that its tests are over.
         (self.folder / "module.py").write_text('wait_for("end hosted")\nshow("still at it")\nwait_for("seen")\n')
         tool = subprocess.Popen(self.command(self.HOSTED, self.MODULE), stdout=subprocess.PIPE, text=True)
         self.addCleanup(tool.communicate)

@@ -67,8 +67,7 @@
 # User-interactive quality-of-service class waiting on a lower QoS thread":
 # the Thread Performance Checker's and XCTest's other runtime issues. Step 4
 # reports how many there were, by test class, without failing on them. The
-# rule is Scripts/agents/swift_warnings.py's, which the build train and the
-# GitHub runner read their logs with too, so no reader can drift from it.
+# rule is Scripts/agents/swift_warnings.py's, shared with the GitHub runner.
 #
 # Both builds start from scratch, because xcodebuild reports a file's
 # warnings only when it compiles that file. Before step 3 the gate removes
@@ -93,7 +92,7 @@
 #              oversized iPhone app), except on a GitHub runner
 #              (GITHUB_ACTIONS=true), where the step is skipped and the report
 #              says so: that job's workflow cannot be changed to opt out, and
-#              the trains measure the iPhone app there. GitHub's check
+#              the size job measures the iPhone app there. GitHub's check
 #              workflow (.github/workflows/check.yml) runs the gate this way,
 #              and runs the suite beside it in parallel jobs, from nothing, on
 #              the same shards and skips as the TestBuild runs, with the
@@ -103,11 +102,10 @@
 #
 # Build slots: the gate takes none, and runs every step directly. On the
 # development Mac its caller holds the heavy-work lock
-# (Scripts/agents/heavy_lock.py), which keeps the trains, the type-checks, and
+# (Scripts/agents/heavy_lock.py), which keeps the type-checks and
 # the other heavy jobs off the Mac meanwhile. The board's build-slot wrapper
 # (.claude/skills/agent-bbs/scripts/build-slot-with-bbs.sh) does not suit the
-# gate (TL62): it waits with no limit while Scripts/agents/hold-build-slots.sh
-# holds every slot, as it does whenever agents work; it takes back as hung a
+# gate (TL62). It can take back as hung a
 # slot held for over 40 minutes, about as long as step 4 takes; and with
 # BBS_AGENT set it prints board messages into each step's log, where a warning
 # quoted in step 4's would fail the gate.
@@ -189,7 +187,7 @@ readonly MAC_BRAILLE_PACK_LIMIT_BYTES=100000
 readonly APP_SIZE_WARNING_MB=30
 readonly APP_SIZE_LIMIT_MB=40
 # The one reader of a build log's Swift warnings and XCTest's runtime warnings
-# (see the header), shared with the build train and the GitHub runner (TL56).
+# (see the header), shared with the GitHub runner (TL56).
 readonly SWIFT_WARNINGS_TOOL="Scripts/agents/swift_warnings.py"
 # How many warnings a step that fails on them names.
 readonly WARNINGS_NAMED=5
@@ -990,7 +988,7 @@ main() {
   require_one_interface_pack "$RELEASE_APP" "$MAC_RESOURCES" "$RELEASE_APP"
   require_braille_pack "$RELEASE_APP" "$MAC_RESOURCES" "$RELEASE_APP" "$MAC_BRAILLE_PACK_LIMIT_BYTES"
   if [[ ${GITHUB_ACTIONS:-} == true ]]; then
-    detail "the iPhone app is not built or measured on a GitHub runner (GITHUB_ACTIONS=true); the trains measure it there"
+    detail "the iPhone app is not built or measured on a GitHub runner (GITHUB_ACTIONS=true)"
   else
     require_ios_app_within_size_limit
     require_language_layout "$IOS_APP" "$IOS_APP" "the iPhone app"
