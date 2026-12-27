@@ -72,6 +72,12 @@ final class FFmpegImportSnifferTests: XCTestCase {
 
     // MARK: - Signatures Made Here
 
+    /// The fixture builder keeps every byte, including repeated and empty fields.
+    func testJoinedHeaderBytesKeepTheirOrder() {
+        let header = joinedBytes(Array("RIFF".utf8), [0xFF, 0], [], [0xFF, 0], Array("AVI ".utf8))
+        XCTAssertEqual(header, [82, 73, 70, 70, 255, 0, 255, 0, 65, 86, 73, 32])
+    }
+
     /// The signatures without a sample of their own: Musepack's two stream
     /// versions (7 in the low four bits of "MP+"'s fourth byte, 7.1 too,
     /// and "MPCK"), an old RealAudio file, and an AVI's RIFF form; a
@@ -496,12 +502,6 @@ extension XCTestCase {
     func headerExtension(holding objects: [UInt8]) -> [UInt8] {
         let fields = joinedBytes([UInt8](repeating: 0x11, count: 16), [6, 0], asfLittleEndian(UInt64(objects.count), count: 4))
         return asfObject(ASFHeader.headerExtensionID, body: fields + objects)
-    }
-
-    /// `parts` joined in order: one array of bytes, made without a chain of
-    /// `+`, whose many literals the type checker can take too long to settle.
-    func joinedBytes(_ parts: [UInt8]...) -> [UInt8] {
-        parts.flatMap { $0 }
     }
 
     /// The ASF file `bytes` with `object` added at the end of its Header
