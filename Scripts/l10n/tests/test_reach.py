@@ -71,7 +71,7 @@ class ReachTests(GitCase):
         self.put("TextMouthProductionTests/CounterTests.swift", test_class("CounterTests", "_ = Counter()"))
         self.put("TextMouthiOSTests/PhoneTitleTests.swift", test_class("PhoneTitleTests", 'XCTAssertEqual(x, "Sleep timer is running")'))
         self.put("TextMouthiOSTests/PhoneUntouchedTests.swift", test_class("PhoneUntouchedTests", "XCTAssertTrue(true)"))
-        # The Mac's host-free bundle (TL43), whose classes a train runs by name as it runs the hosted bundle's.
+        # The Mac's host-free bundle (TL43), whose classes the runner selects by name like the hosted bundle's.
         self.put("TextMouthModuleTests/ModuleTitleTests.swift",
                  test_class("ModuleTitleTests", 'XCTAssertEqual(x, "Sleep timer is running")'))
         self.put("TextMouthModuleTests/ModuleUntouchedTests.swift", test_class("ModuleUntouchedTests", "XCTAssertTrue(true)"))

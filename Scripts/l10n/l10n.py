@@ -22,7 +22,7 @@ Commands (`--help` after each says more):
            glossary terms, and an earlier translation of a similar string.
   apply    Check a translated batch, string by string, and write the good translations (machine_translated).
   prune    Delete the stale strings (the code no longer has them) that hold no translation; --all deletes every stale one.
-  reach    The hosted test classes a branch's localization could break, for a train request's --classes: the Mac tests
+  reach    The hosted test classes a branch's localization could break, for the shared list. The Mac tests
            on one comma-separated line, the iPhone unit tests on a line of their own; --explain gives each reason.
   merge-driver
            Git's merge driver for the String Catalog (`make l10n-merge-driver` defines it): a three-way merge by key,
@@ -622,7 +622,7 @@ def cmd_prune(args):
 
 def cmd_reach(args):
     """`reach [--base REF] [--explain]`: prints the hosted test classes this branch's localization could break (see
-    reach.py): the Mac classes as one comma-separated line for `build-train.py request --classes`, then the iPhone unit
+    reach.py): the Mac classes as one comma-separated line for the shared list, then the iPhone unit
     test classes under a heading of their own. With --explain, a line for each class and reason. Writes nothing."""
     try:
         reached = reach.reach(ROOT, args.base)
@@ -900,7 +900,7 @@ def build_parser():
     prune = add("prune", "delete the stale strings that hold no translation (--all: every stale string)", cmd_prune)
     prune.add_argument("--all", action="store_true", help="delete every stale string, translated or not")
     prune.add_argument("--dry-run", action="store_true", help="list what would be deleted and write nothing")
-    reach_command = add("reach", "the Mac and iPhone test classes this branch's localization could break, for a train request",
+    reach_command = add("reach", "the Mac and iPhone test classes this branch's localization could break, for the shared list",
                         cmd_reach)
     reach_command.add_argument("--base", default="main", help="the branch to compare with (default main)")
     reach_command.add_argument("--explain", action="store_true", help="a line for each class and the reason it is reached")

@@ -8,7 +8,7 @@ The readers are described in [Imports: tar archives and compressed files](../arc
 <!-- id: tar-area-tests; keys: tar area, run-area, TarSamples, TarArchiveTests, CompressedStreamTests, TarImportTests, TarCorpusTests; src: Scripts/test/areas.conf, TextMouthProductionTests/TarArchiveTests.swift, TextMouthProductionTests/CompressedStreamTests.swift, TextMouthProductionTests/TarImportTests.swift, TextMouthProductionTests/TarCorpusTests.swift, TextMouthProductionTests/TarTestSupport.swift -->
 
 - The classes are in the `tar` area of `Scripts/test/areas.conf`.
-  Run it with `python3 Scripts/test/run-area.py tar`, and ask for it by `--areas tar` in a train.
+  Run it with `python3 Scripts/test/run-area.py tar`.
 - `TarArchiveTests` holds the archive reader: ustar, pax, GNU, and v7 headers, base-256 sizes, the checksums, the zero block, the last of two members of one name, the limits, and what a file's first bytes and name say it is.
 - `CompressedStreamTests` holds the seam: gzip, bzip2, xz, and Zstandard decode the same text in bounded pieces.
   It also holds every xz check kind and filter, every gzip header field, a block's declared sizes, and damage and truncation in each compression.

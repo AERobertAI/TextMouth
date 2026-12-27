@@ -20,7 +20,7 @@ The formatted Book content (FR78) is described in [The formatted Book content](.
   `blockTexts(in:)` reads each block's text back from the markup without a web view, passing over the tags inside a block.
   `assertInvariant` holds that each block's text is the reading text at its offsets, and that nothing a person would see or hear lies outside the blocks.
 - The tests that load a page host a real web view in a window (`FormattedTextHostSupport.swift`), and fail rather than wait out their time when a page can't be shown.
-- Some tests print lines that are not log lines, for reading in a train's result:
+- Some tests print lines that are not log lines, for reading in the test log:
   - `FORMATTED_MEASURE`, a line for each of five page sizes (20,000 to 10,000,000 units): the write and load times, a highlight update's median, 95th percentile, and worst time, and the web process's memory.
     `FormattedTextMeasurementTests` runs on GitHub only, so no page of millions of characters loads on this Mac.
     It asserts that each size loads, that its map holds, and that the highlight updates change nothing else in the page, but no time, since a busy runner moves the numbers.
@@ -31,7 +31,8 @@ The formatted Book content (FR78) is described in [The formatted Book content](.
   The host xcodebuild starts holds it neither on this Mac nor on GitHub's runner, so they are left out there too (see [Tests left out](testing-github.md#tests-left-out)).
   The tree is tested on no machine until FU42 reads it in a Mac UI test.
 - The first responder test for Control-Tab in `FormattedTextCommandsTests` runs only on GitHub because it can move VoiceOver.
-- `FormattedTextVoiceOverUITests` turns VoiceOver on, so no train or suite runs it: [VoiceOver tests on GitHub](testing-voiceover.md#the-formatted-text-tests) says how it is run by hand.
+- `FormattedTextVoiceOverUITests` turns VoiceOver on, so ordinary suites skip it.
+  [VoiceOver tests on GitHub](testing-voiceover.md#the-formatted-text-tests) says how it is run by hand.
 - `FORMATTED_FOCUS` on the iPhone is read by the VoiceOver tests alone.
 - The log lines the app writes (`FORMATTED_RULES_FAILED` and the rest) are in [Logs](../architecture/state/logs.md#log-tags-the-formatted-book-content).
 
@@ -145,8 +146,8 @@ Nothing here opens a browser or a mail app, and nothing speaks.
 - `FeedUICommandsTests` hosts the real sheets.
   A hosted description is written by the view's own `.task`, so its test awaits it with `withHostedView(_:size:awaiting:_:)`, which suspends between layouts (see [the hosted test sandbox](../architecture/state/hosted-test-views.md#a-hosted-views-work-during-a-wait)).
 - Return and Escape in Show Description…: a hosted window is never key, so the test presses both with the keyboard outside the text.
-  From the text it only prints `FEED_NOTES_KEYS from_text taken=… closed=… holds_focus=…`, a line for a person to read in a train's result, and asserts nothing; that the keys close the sheet from the text is a hand check.
-- Left out of every train, as before (FU42): `FormattedTextAccessibilityTreeTests` and `FormattedTextScriptTests.testAnAccessibilityPressOnAParagraphPlaysFromIt`.
+  From the text it only prints `FEED_NOTES_KEYS from_text taken=… closed=… holds_focus=…`, a line for a person to read in the test log, and asserts nothing; that the keys close the sheet from the text is a hand check.
+- The runner skips two entries (FU42), `FormattedTextAccessibilityTreeTests` and `FormattedTextScriptTests.testAnAccessibilityPressOnAParagraphPlaysFromIt`.
 - The iPhone's VoiceOver test of a link is in [VoiceOver tests on GitHub](testing-voiceover.md#the-formatted-text-tests); no test can show off a device that the iPhone's notes leave VoiceOver where the person moved it (FU46).
 
 ## Tests of a book's own document

@@ -261,7 +261,7 @@ Run `make check` before merging.
 A warning XCTest reports while a test runs names the test (`-[Module.Class testMethod] :`), such as the Thread Performance Checker's warning that a thread waits on one of lower priority.
 It is no Swift warning: the hosted step counts those warnings by test class and doesn't fail on them.
 A test waits for its own thread at its priority (`startOnMainSizedStack`) or by asking (`eventually`), never on a semaphore a lower-priority thread signals (B39).
-The rule is one module's, `Scripts/agents/swift_warnings.py`, which the build train and the GitHub runner read their logs with too, and by which `Scripts/test/run-area.py` lists a run's warnings, failing nothing.
+The rule is one module's, `Scripts/agents/swift_warnings.py`, which the standalone suite and the GitHub runner read their logs with too, and by which `Scripts/test/run-area.py` lists a run's warnings, failing nothing.
 
 It also reports the size of the Release app it built, build/TextMouth.app, the app `make install` copies, counted as Finder counts it (the sizes of its files, a megabyte being a million bytes), as in "build/TextMouth.app is 17.9 MB (17,888,466 bytes), within the 30 MB limit".
 It warns, without failing, above 30 MB and fails above 40 MB, limits set once, as APP_SIZE_WARNING_MB and APP_SIZE_LIMIT_MB in Scripts/check.sh, which `app-size.py` reads for the iPhone app too ([the gate's step](#the-iphone-app-in-the-gate)).
@@ -304,7 +304,7 @@ One machine could not finish the whole suite in the old job's 60-minute limit (r
 <!-- id: make-check-iphone-size; keys: ios-size, app-size.py, check.sh, without-tests, GITHUB_ACTIONS, TL05; src: Scripts/check.sh, Scripts/ios/app-size.py -->
 
 Still in step 3 it builds the iPhone app for a device (`app-size.py build`, about 8 minutes the first time and 1 after, in `build/ios-size-DerivedData`, always an absolute folder) and holds it to the same two limits, a warning above 30 MB and a failure above 40 MB.
-That step runs under `--without-tests` too, since the release gate runs `make check --without-tests`; only a GitHub runner (`GITHUB_ACTIONS=true`) skips it, with a line saying so, because the trains measure the iPhone app there.
+That step runs under `--without-tests` too, since the release gate runs `make check --without-tests`; only a GitHub runner (`GITHUB_ACTIONS=true`) skips it, with a line saying so, because a separate size job measures the iPhone app there.
 `TEXTMOUTH_CHECK_SIMULATE_FAILURE=ios-size` fails that step on purpose.
 
 ## What the GitHub suite is not
