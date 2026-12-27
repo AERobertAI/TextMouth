@@ -12,6 +12,12 @@ enum IndexFileWording {
     /// says to choose.
     private static var folderCommand: String { ShortcutAction.importDAISYFolder.title }
 
+    /// Both apps, after Import Folder… found loose EPUB package documents.
+    static func loosePackages(in folder: String) -> String {
+        // Translators: One explanation for all loose EPUB index files in the selected folder. %@ is its name. Keep the file extension .opf.
+        InterfaceText.line("indexFile.loosePackages", "TextMouth can't tell which files go with each .opf file in “\(folder)”. Put each book's files in a separate folder, then import that folder.")
+    }
+
     /// A container, a manifest, a content-types file, an eBraille index, or
     /// a package document whose folder holds no book: "“container.xml”
     /// stands for a book kept unpacked in its folder, but no book is there:

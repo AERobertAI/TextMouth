@@ -142,6 +142,40 @@ final class PublicationFolderImportTests: XCTestCase {
 
     // MARK: - Refusals
 
+    /// The two EPUB indexes in each folder used to give two DAISY errors.
+    /// Refuse them once, still importing a real DAISY book beside them.
+    @MainActor
+    func testLooseEPUBPackagesGiveOneFolderExplanationAndLeaveDAISYAlone() throws {
+        for hasDAISY in [false, true] {
+            var files = hasDAISY ? DAISYPackageFixtures.packageBook : [:]
+            files["a.opf"] = Fixtures.epubPackageDocument()
+            files["other.OPF"] = Fixtures.epubPackageDocument()
+            files["page.html"] = "<p>This page belongs to neither book.</p>"
+            let name = hasDAISY ? "Mixed books" : "Loose books"
+            let folder = try DAISYPackageFixtures.writeFolder(files, named: name, in: sources)
+            let before = try FileManager.default.subpathsOfDirectory(atPath: folder.path).sorted()
+            let model = LibraryViewModel(initializeServices: false)
+            model.library = Library()
+            model.listenerPlace = { .library }
+            model.isScreenCovered = { false }
+            var refused: [[URL]] = []
+            model.importEnded = { sources, books in
+                if books == nil { refused.append(sources) }
+                return []
+            }
+
+            model.importDAISYFolders([folder], toFolder: folderPath)
+            waitForQueuedImports(in: model)
+
+            XCTAssertEqual(refused, [[folder]])
+            XCTAssertTrue(model.showError)
+            XCTAssertEqual(model.errorMessage, "TextMouth can't tell which files go with each .opf file in “\(name)”. "
+                + "Put each book's files in a separate folder, then import that folder.")
+            XCTAssertEqual(model.library.books.map(\.format), hasDAISY ? [.daisy] : [])
+            XCTAssertEqual(try FileManager.default.subpathsOfDirectory(atPath: folder.path).sorted(), before)
+        }
+    }
+
     /// A folder that holds no unpacked book fails while its format is checked,
     /// saying in words what is wrong, and leaves nothing behind.
     func testFolderWithoutABookFailsSayingSo() throws {

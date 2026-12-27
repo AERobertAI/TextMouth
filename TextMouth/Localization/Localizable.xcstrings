@@ -377629,6 +377629,162 @@
         }
       }
     },
+    "indexFile.loosePackages" : {
+      "comment" : "One explanation for all loose EPUB index files in the selected folder. %@ is its name. Keep the file extension .opf.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يتعذّر على TextMouth تحديد الملفات المرتبطة بكل ملف .opf في «%@». ضع ملفات كل كتاب في مجلد منفصل، ثم استورد ذلك المجلد."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”-এ প্রতিটি .opf ফাইলের সঙ্গে কোন ফাইলগুলো রয়েছে তা TextMouth নির্ধারণ করতে পারছে না। প্রতিটি বইয়ের ফাইল আলাদা ফোল্ডারে রাখুন, তারপর সেই ফোল্ডারটি ইম্পোর্ট করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kann in „%@“ die Dateien nicht den einzelnen .opf-Dateien zuordnen. Lege die Dateien jedes Buchs in einen eigenen Ordner und importiere dann diesen Ordner."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth can't tell which files go with each .opf file in “%@”. Put each book's files in a separate folder, then import that folder."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth no puede saber qué archivos corresponden a cada archivo .opf de «%@». Pon los archivos de cada libro en una carpeta independiente e importa esa carpeta."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "‏TextMouth نمی‌تواند تشخیص دهد کدام فایل‌ها به هر فایل ‎.opf در «%@» مربوط می‌شوند. فایل‌های هر کتاب را در پوشه‌ای جداگانه بگذارید و سپس آن پوشه را وارد کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ne peut pas déterminer quels fichiers correspondent à chaque fichier .opf dans « %@ ». Placez les fichiers de chaque livre dans un dossier distinct, puis importez ce dossier."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "אין ל-TextMouth אפשרות לזהות אילו קבצים שייכים לכל קובץ .opf ב״%@״. יש לשים את הקבצים של כל ספר בתיקייה נפרדת, ואז לייבא את התיקייה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth यह तय नहीं कर पा रहा है कि “%@” में हर .opf फ़ाइल के साथ कौन सी फ़ाइलें हैं। हर किताब की फ़ाइलें एक अलग फ़ोल्डर में रखें, फिर उस फ़ोल्डर को इम्पोर्ट करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth tidak dapat menentukan file mana yang terkait dengan setiap file .opf di “%@”. Masukkan file setiap buku ke folder terpisah, lalu impor folder tersebut."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth non riesce a stabilire quali file corrispondono a ciascun file .opf in “%@”. Metti i file di ogni libro in una cartella separata, poi importa la cartella."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」にあるそれぞれの .opf ファイルにどのファイルが対応するかを TextMouth で判断できません。本ごとにファイルを別々のフォルダにまとめてから、そのフォルダを読み込んでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth가 “%@”에 있는 각 .opf 파일에 어떤 파일이 속하는지 알 수 없습니다. 책마다 별도의 폴더에 파일을 모은 다음 해당 폴더를 가져오세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kan niet bepalen welke bestanden bij elk .opf-bestand in ‘%@’ horen. Zet de bestanden van elk boek in een aparte map en importeer die map."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth nie może ustalić, które pliki odpowiadają poszczególnym plikom .opf w folderze „%@”. Umieść pliki każdej książki w osobnym folderze, a następnie zaimportuj ten folder."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O TextMouth não consegue identificar quais arquivos correspondem a cada arquivo .opf em “%@”. Coloque os arquivos de cada livro em uma pasta separada e importe essa pasta."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth не может определить, какие файлы относятся к каждому файлу .opf в папке «%@». Поместите файлы каждой книги в отдельную папку и импортируйте эту папку."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kan inte avgöra vilka filer som hör till varje .opf-fil i ”%@”. Lägg varje boks filer i en egen mapp och importera sedan den mappen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ระบุไม่ได้ว่าไฟล์ใดบ้างที่ใช้คู่กับไฟล์ .opf แต่ละไฟล์ใน “%@” ให้แยกไฟล์ของหนังสือแต่ละเล่มไว้ในโฟลเดอร์ของตัวเอง แล้วนำเข้าโฟลเดอร์นั้น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth, “%@” içindeki her bir .opf dosyasıyla hangi dosyaların ilişkili olduğunu belirleyemiyor. Her kitabın dosyalarını ayrı bir klasöre koyup o klasörü içe aktarın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth не може визначити, які файли належать до кожного файлу .opf у папці «%@». Помістіть файли кожної книги в окрему папку й імпортуйте цю папку."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth یہ طے نہیں کر سکتا کہ ”%@“ میں ہر .opf فائل سے کون سی فائلیں وابستہ ہیں۔ ہر کتاب کی فائلیں الگ فولڈر میں رکھیں، پھر وہ فولڈر درآمد کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth không xác định được những tệp nào đi kèm với từng tệp .opf trong “%@”. Hãy đặt các tệp của mỗi cuốn sách vào một thư mục riêng, rồi nhập thư mục đó."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 无法确定“%@”中的每个 .opf 文件分别对应哪些文件。请将每本书的文件放在单独的文件夹中，然后导入该文件夹。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 無法判斷「%@」中的每個 .opf 檔案分別對應哪些檔案。請將每本書的檔案放在獨立的檔案夾中，然後輸入該檔案夾。"
+          }
+        }
+      }
+    },
     "indexFile.noBook" : {
       "comment" : "What the library says when a book's index file, such as container.xml or content.opf, was chosen to import, but the folder around it holds no book. %1$@ is the file's name. A book kept unpacked is a book's files in a folder, as they are in its EPUB, Word, or OpenDocument file. %2$@ is the name of the Library menu command that imports a folder, \"Import Folder…\": keep it the same as that command's name.",
       "extractionState" : "manual",

@@ -145,7 +145,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   - The alert for it says that the folder holds no unpacked book and no audio tracks to import as one book, and lists the files found anywhere inside it, which does not say that the books are in the folders within.
 
 ## A book's index file
-<!-- id: adding-index-file; keys: Open Book, container.xml, content.opf, index.html, manifest.xml, unzipped EPUB, .epub folder, F2; src: TextMouth/Parsers/PublicationIndexFile.swift, TextMouth/Services/FileImportService+IndexFiles.swift, TextMouth/Models/IndexFileWording.swift, TextMouth/Phone/PhoneImportWording.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift; status: incomplete; issues: FU48 -->
+<!-- id: adding-index-file; keys: Open Book, container.xml, content.opf, index.html, manifest.xml, unzipped EPUB, .epub folder, F2; src: TextMouth/Parsers/PublicationIndexFile.swift, TextMouth/Services/FileImportService+IndexFiles.swift, TextMouth/Models/IndexFileWording.swift, TextMouth/Phone/PhoneImportWording.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->
 
 - On the Mac, choosing a book's index file with Open Book…, or opening it from Finder, imports the whole folder it stands for, exactly as Import Folder… on that folder would.
   The book is the same whichever you choose, the same folder again is found to be a book you already have, and the folder is never deleted or offered for deletion.
@@ -172,9 +172,10 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   It ends "To add the book, choose its folder with Import Folder… instead."
   A DAISY 2.02 book's ncc.html or ncc.htm chosen alone gets the same advice.
   For either version of DAISY, choose the whole folder or add the book's ZIP.
-- Only a file you choose by itself is asked whether it is an index file.
-  A package file found inside a folder you chose with Import Folder… is imported as the file it is, so nobody is told to use Import Folder… after using it.
-- Known wrong (FU48): Import Folder… on a folder of loose package files, where it is not one book, imports nothing: each .opf file is tried as a DAISY book and refused, one failure per file.
+- Only an index file you choose by itself can stand for its folder.
+  If a folder holds several loose .opf files, TextMouth still imports the DAISY books there.
+  It tells you once about any EPUB files it cannot group into books.
+  Put each book's files in a separate folder, then import that folder.
 
 ## A transcript chosen with its audio
 <!-- id: transcript-chosen-audio; keys: WebVTT, SubRip, TTML, LRC, Attach Transcript, Dock icon, sidecar; src: TextMouth/Services/TranscriptPairing.swift, TextMouth/Services/FileImportService.swift, TextMouth/Phone/PhoneImportCopy.swift -->
