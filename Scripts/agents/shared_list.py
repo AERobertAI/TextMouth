@@ -526,9 +526,11 @@ def no_simulator_retries(folder):
 
 
 def result_line(content):
-    """One line about a part's result (the content of its PART_FILE), for the run's page and the sender's log."""
+    """One line about a part's result (the content of its PART_FILE), for the run's page and the sender's log. It says so if the Mac
+    worked at half its speed or less (runner_list.Job.slowness), since a test of a time may have failed for that alone."""
     before = ", ".join(content.get("after", [])) or "nothing"
     version = f", version {content['version'][:9]}" if content.get("version") else ""
     mail = f"; {content['mail']}" if content.get("mail") else ""
+    slower = f"; this Mac worked {content['slower']} times slower than at its start" if content.get("slower", 1) >= 2 else ""
     return (f"{content['name']}: {content.get('verdict')} in {content.get('minutes')} minutes, on Mac {content.get('job')}, "
-            f"after {before}{version}{mail}")
+            f"after {before}{version}{mail}{slower}")

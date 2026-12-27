@@ -176,7 +176,7 @@ Only the message of a push's last commit counts, though GitHub's announcement sa
   Without the second, a test that passes may be one that can't fail.
 
 ## Between two parts
-<!-- id: shared-list-between-parts; keys: VoiceOver, preferences, cfprefsd, simulator, make_ready, after, products; src: Scripts/agents/runner_list.py -->
+<!-- id: shared-list-between-parts; keys: VoiceOver, preferences, cfprefsd, simulator, make_ready, after, slowness; src: Scripts/agents/runner_list.py -->
 
 Parts run one after another on a Mac, and before each `make_ready` puts back what the last one may have changed:
 
@@ -187,6 +187,12 @@ Parts run one after another on a Mac, and before each `make_ready` puts back wha
 - simulators are shut down and erased.
 
 Builds stay, so parts that need the same version compile it once.
+
+A Mac can slow down for good after some hours, and why isn't known yet: in one list three did after more than four, and one hadn't read the names of the test classes after 20 minutes.
+So a fixed piece of work is timed before each part (`slowness`).
+A Mac that takes five times as long for it as before its first part, three times running, leaves the rest of the list to others.
+At half its speed or less, a result's line says so; a test of a time may have failed for that alone.
+`make-ready.log` has the Mac's state before each part: its storage, its memory, and the programs that take the most time.
 
 ## Sending a list
 <!-- id: shared-list-send; keys: run_list, missing parts, rounds, resume, part.json; src: Scripts/agents/github_run.py, Scripts/agents/tests/test_list_sender.py -->
