@@ -149,6 +149,8 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
   British exports also distinguish "CD's-it" from "CD'S-it" (5.2.12).
   `end_letter_signs` keeps the letter sign on CD from turning "it" into x.
   Older exports gave both forms the cells of "CD'S-it".
+  American exports end capitals before a lowercase 's or 'd when a word follows across a hyphen or dash, as in "CD's-friend" (NLS manual 15.8a).
+  An initial or "ch." for "chapter" keeps the old spelling.
 
 ## EBAE's numbers and marks
 <!-- id: ebae-numbers; keys: sign_numbers, mark_inside_word, number sign, brackets, initials, OWN_CELLS, reads_signed_numbers, B147; src: TextMouthBraille/TextMouthBrailleLibrary.c, TextMouthProductionTests/BrailleEbaeFixesTests.swift -->

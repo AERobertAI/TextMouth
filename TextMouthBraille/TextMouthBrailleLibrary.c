@@ -4232,16 +4232,16 @@ end_letter_signs(const widechar *cells, int start, int end, int n, int has_lette
 		if (i >= start + 2 && cells[i - 1] == CELL_36 && cells[i] != CELL_36) {
 			int dash = cells[i - 2] == CELL_36;
 			/* End it at a hyphen too for the ç of "ç-like", and
-			   where ⠠⠄ before 's ends the capitals of "CD's-it".
+			   where ⠠⠄ before 's or 'd ends capitals in "CD's-it".
 			   Spelled letters stay together, "ç-l-l", "CD's-H-H". */
 			int accented = i - start == 4 && cells[start] == CELL_56 && cells[start + 1] == CELL_4 && is_letter_cell(cells[start + 2]);
-			int after_s = i - start >= 5 && spells(cells, i - 5, i - 1, ",''s");
-			int ends = dash || ((accented || after_s) && !is_spelled_word(cells, i - 2, end));
+			int suffix = i - start >= 5 && spells(cells, i - 5, i - 2, ",''") && is_one_of(cells[i - 2], "sd");
+			int ends = dash || ((accented || suffix) && !is_spelled_word(cells, i - 2, end));
 			/* Spelled beside a dash (EBAE XIII §39), "his" and "was"
 			   take one cell from it in liblouis. The same gap keeps
 			   both cells and lets the word have an italic sign. */
 			int word = cells[i] == CELL_46 || cells[i] == ITALIC_BEGINS ? i + 1 : i;
-			if ((still_signed && ends && (after_s || ends_letter_sign(cells, i, end))) ||
+			if ((still_signed && ends && (suffix || ends_letter_sign(cells, i, end))) ||
 					(dash && (begins_with(cells, word, end, "his") || begins_with(cells, word, end, "was")))) {
 				put_cell(out, CELL(OWN_DOTS));
 				put_cell(out, CELL_BLANK);
@@ -6472,18 +6472,28 @@ put_word_beside_apostrophe(int rules, const widechar *print, int count, const tr
 	int last = word.next;
 	int sign = word.start;
 	int in_capitals = capitals->start <= word.i && word.i < capitals->end;
-	int ends_capitals;
+	int ends_capitals = 0;
 	/* A whole word in capitals can have the same contraction,
 	   "AS'LL". Leave capitals shared across words to put_capitals. */
 	if (in_capitals && (capitals->start != word.i || capitals->end != word.next)) return 0;
 	/* The words before the first apostrophe and after the last one. */
 	while (first < word.next && !is_apostrophe(print[first])) first++;
 	while (last > word.i && !is_apostrophe(print[last - 1])) last--;
-	/* British 5.2.12 allows BBC's and BBC'S to be written alike.
-	   End the capitals before a small s (5.2.2–3) where a contraction
-	   or a dash would make it a capital, including after signed CD. */
-	ends_capitals = rules == RULES_BRITISH && first + 2 == word.next && print[first + 1] == 's' && word.start < word.end &&
-			is_in_capitals(t->chars, word.start + (t->chars[word.start] == CELL_56), word.end);
+	/* British 5.2.2–3 and 5.2.12 allow a terminator before 's.
+	   The NLS manual (15.8a) suggests one where it helps the reader.
+	   In EBAE, keep "CD's-friend" from reading "CD's-FR" without
+	   making a word of an initial or the abbreviation "ch." (13.2c). */
+	if (word.next - first == 2 && word.start < word.end &&
+			is_in_capitals(t->chars, word.start + (t->chars[word.start] == CELL_56), word.end)) {
+		widechar suffix = print[first + 1];
+		if (rules == RULES_BRITISH) ends_capitals = suffix == 's';
+		else if (suffix == 's' || suffix == 'd') {
+			int next = word.next;
+			while (next < count && is_print_dash(print[next])) next++;
+			ends_capitals = next > word.next && next < count && is_print_letter(print[next]) && (next + 1 == count || print[next + 1] != '.') &&
+					!(next + 2 < count && print[next + 2] == '.' && is_listed(print, next, next + 2, " ch "));
+		}
+	}
 	while (sign < word.end && t->chars[sign] == CELL_6) sign++;
 	if (first - word.i > 1 && sign < word.end && is_upper_sign(t->chars[sign]) &&
 			(first == word.next ? sign + 1 == word.end && first < count && print[first] == '\'' : sign + 1 < word.end && t->chars[sign + 1] == CELL_3)) {
@@ -6508,9 +6518,10 @@ put_word_beside_apostrophe(int rules, const widechar *print, int count, const tr
 	/* Mark the lowercase s of "CD's-it" too. end_letter_signs
 	   limits the reach of CD's letter sign to the hyphen. */
 	if (ends_capitals && word.next < count && is_print_dash(print[word.next]) &&
-			spells(t->chars, word.end - 2, word.end, "'s")) {
+			t->chars[word.end - 2] == CELL_3 && t->chars[word.end - 1] == letter_cell((char)print[first + 1])) {
 		put_cells(out, t->chars, word.start, word.end - 2);
-		put_letters(out, ",''s");
+		put_letters(out, ",'");
+		put_cells(out, t->chars, word.end - 2, word.end);
 		return 1;
 	}
 	if (in_capitals) return 0;

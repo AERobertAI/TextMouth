@@ -1008,7 +1008,9 @@ final class BrailleExportSignsTests: XCTestCase {
         ], contracted, readsAs: ["A -- Z.", "A -- Z.", "A -- Z.", "a -- z.", "A -- As.", "I -- I", "A-Z."])
         // An ending is no first letter of a range. A letter sign in
         // front of the word "I" made the preceding s a capital too.
-        try assertWrites([("ABC's—I.", ",,ABC'S--,I4"), ("BBC's—a", ",,BBC'S--A")], contracted, readsAs: ["ABC's -- I.", "BBC's -- a"])
+        try assertWrites([
+            ("ABC's—I.", ",,ABC'S--,I4"), ("BBC's—a", ",,BBC,''S--A"), ("CD's——I", ";,,CD,''S----,I"),
+        ], contracted, readsAs: ["ABC's -- I.", "BBC's -- a", "CD's --  -- I"])
     }
 
     /// The British letter sign (5.6.2) distinguishes a lowercase i
@@ -1571,8 +1573,8 @@ final class BrailleExportSignsTests: XCTestCase {
     }
 
     /// "When in print a hyphen follows [a] capitalized portion of a word, the termination sign must be inserted before the
-    /// hyphen" (Rule II.11, whose own example is "DO-ing"): the capitals would go on after it. The manual writes none before
-    /// an apostrophe, "OK'd" and "GI's" (15.8b).
+    /// hyphen" (Rule II.11, whose own example is "DO-ing"): the capitals would go on after it. The manual writes none in
+    /// "OK'd" and "GI's" standing alone (15.8a–b).
     func testAmericanCapitalsThatEndAtAHyphenHaveTheTerminationSign() throws {
         try assertWrites([
             ("DO-ing", ",,DO,'-ING"), ("BBC-funded", ",,BBC,'-FUNDED"), ("US-led", ",,US,'-LED"), ("CD-ROM-based", ",,CD-ROM,'-BASED"),
@@ -1582,6 +1584,20 @@ final class BrailleExportSignsTests: XCTestCase {
             ("BBC-funded", ",,BBC,'-FUND$"), ("US-led", ",,U,'-L$"), ("Self-made", ",SELF-MADE"),
             ("He OK'd the GI's hat", ",HE ,,OK'D ! ,,GI'S HAT"),
         ], contracted)
+    }
+
+    /// The manual allows a terminator before a suffix where it helps
+    /// the reader (15.8a). Without it "friend" came back as "FR".
+    func testAmericanAbbreviationEndingsBeforeAWordAfterADash() throws {
+        try assertWrites([
+            ("CD's-friend", ";,,CD,''S-FR"), ("CD'd-children", ";,,CD,''D-*N"),
+            ("GI's-shirt", ",,GI,''S-%IRT"), ("OK'd-it", ",,OK,''D-X"),
+            ("CD's-X.", ";,,CD'S-,X4"), ("CD'S-it", ";,,CD'S,'-X"),
+        ], contracted)
+        try assertWrites([("BBC's—still", ",,BBC,''S--/")], contracted, readsAs: ["BBC's -- still"])
+        // A chapter abbreviation still needs its own reading (13.2c).
+        XCTAssertEqual(try written(["GI's—ch."], contracted), [",,GI'S--*4"])
+        try assertWrites([("CD's-friend", ",,CD,''S-FRIEND"), ("OK'd-it", ",,OK,''D-IT")], uncontracted)
     }
 
     /// In British braille the sign holds over an apostrophe, and not over a hyphen: the rule's own examples (5.2.3).
