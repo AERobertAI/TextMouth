@@ -165,20 +165,15 @@ extension RemovedFromLibraryMarker {
     /// is atomic, so the file is either absent or complete. Throws when the
     /// marker could not be written, and then the package is not retired.
     func write(into package: URL) throws {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let data = try encoder.encode(self)
+        let data = try StoredJSON.encoder([.prettyPrinted, .sortedKeys], isoDates: true).encode(self)
         try SavedFile.write(data, to: TextMouthPaths.removedFromLibraryMarkerPath(in: package))
     }
 
     /// Reads the marker in `package`. Throws when there is none or when it
     /// cannot be decoded.
     static func read(in package: URL) throws -> RemovedFromLibraryMarker {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
         let data = try Data(contentsOf: TextMouthPaths.removedFromLibraryMarkerPath(in: package))
-        return try decoder.decode(RemovedFromLibraryMarker.self, from: data)
+        return try StoredJSON.decoder(isoDates: true).decode(RemovedFromLibraryMarker.self, from: data)
     }
 
     /// Deletes the marker from `package` for a deliberate return of its

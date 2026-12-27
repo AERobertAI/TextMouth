@@ -251,8 +251,7 @@ final class KeptBooks: ObservableObject {
                 at: file.deletingLastPathComponent(),
                 withIntermediateDirectories: true
             )
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            let encoder = StoredJSON.encoder([.prettyPrinted, .sortedKeys])
             try SavedFile.write(encoder.encode(contents), to: file)
         } catch {
             DiagnosticLog.event(

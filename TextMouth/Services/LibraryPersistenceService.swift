@@ -623,10 +623,7 @@ enum LibraryPersistenceService {
     /// dictionary, whose order can differ between two equal ones, and a
     /// save that changed nothing writes nothing (`writeLibraryFileIfChanged`).
     static func encodedIndex(_ library: Library) throws -> Data {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = .sortedKeys
-        encoder.dateEncodingStrategy = .iso8601
-        return try encoder.encode(library)
+        try StoredJSON.encoder(.sortedKeys, isoDates: true).encode(library)
     }
 
     // MARK: - Feed Indexes (FR11)
@@ -1441,8 +1438,7 @@ enum LibraryPersistenceService {
         static func note(_ bookID: UUID) {
             var named = books()
             guard named.insert(bookID).inserted else { return }
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.sortedKeys]
+            let encoder = StoredJSON.encoder(.sortedKeys)
             let contents = Contents(books: named.sortedStably { $0.uuidString < $1.uuidString })
             try? SavedFile.write(encoder.encode(contents), to: TextMouthPaths.readingCheckpointsFile)
         }
@@ -1750,9 +1746,7 @@ enum LibraryPersistenceService {
     /// them, for a read of the whole index and for one of the parts that an
     /// unreadable index still holds (`SalvagedLibraryArrangement`).
     static func makeIndexDecoder() -> JSONDecoder {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return decoder
+        StoredJSON.decoder(isoDates: true)
     }
 
     // MARK: - Unreadable Index Protection

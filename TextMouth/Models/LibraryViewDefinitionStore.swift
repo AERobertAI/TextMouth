@@ -35,9 +35,7 @@ final class LibraryViewDefinitionStore: ObservableObject {
             return LibraryViewDefinitionList(fileEntries: entries)
         },
         write: { list, store, key in
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.sortedKeys]
-            guard let data = try? encoder.encode(list.fileEntries) else { return }
+            guard let data = try? StoredJSON.encoder(.sortedKeys).encode(list.fileEntries) else { return }
             store.set(data, forKey: key)
         }
     )

@@ -33,7 +33,7 @@ enum SyncBookValues {
     }
 
     /// The value of `field` in `book`, or nil for a field the row alone does not give.
-    static func value(of field: SyncBookField, in book: Book, using encoder: JSONEncoder? = nil) -> JSONValue? {
+    static func value(of field: SyncBookField, in book: Book) -> JSONValue? {
         switch field {
         case .title: return .string(book.title)
         case .author: return .string(book.author)
@@ -48,23 +48,23 @@ enum SyncBookValues {
         case .skipForward: return SyncValueCoding.string(book.localSkipForwardUnit)
         case .skipBackward: return SyncValueCoding.string(book.localSkipBackwardUnit)
         case .endOfBook: return SyncValueCoding.string(book.localEndOfBookBehavior)
-        case .position: return book.readingPosition.map { SyncValueCoding.json($0, using: encoder) } ?? .null
-        case .skippedHeadings: return SyncValueCoding.json(SyncSkippedHeadingsValue(book), using: encoder)
-        case .lastOpened: return SyncValueCoding.json(date: book.lastOpened, using: encoder)
-        case .source: return sourceValue(of: book, using: encoder)
+        case .position: return book.readingPosition.map { SyncValueCoding.json($0) } ?? .null
+        case .skippedHeadings: return SyncValueCoding.json(SyncSkippedHeadingsValue(book))
+        case .lastOpened: return SyncValueCoding.json(date: book.lastOpened)
+        case .source: return sourceValue(of: book)
         case .presence, .content, .folder, .keep: return nil
         }
     }
 
-    /// The value `SyncProjection.of` records for `field` of `book`: `value(of:in:using:)`, except that a
+    /// The value `SyncProjection.of` records for `field` of `book`: `value(of:in:)`, except that a
     /// book added any other way than from a web address records no `source` at all (FR69). Its null would
     /// apply as nothing (`setSource`), yet every book projecting one would make the first sync after the
     /// register arrived stamp an entry for each book of the library, on each device, and an older
     /// TextMouth would meet the key for every book. The applier and the row merge still read null
-    /// (`value(of:in:using:)`), so a book without a record takes one from another device's register.
-    static func projectedValue(of field: SyncBookField, in book: Book, using encoder: JSONEncoder? = nil) -> JSONValue? {
+    /// (`value(of:in:)`), so a book without a record takes one from another device's register.
+    static func projectedValue(of field: SyncBookField, in book: Book) -> JSONValue? {
         if field == .source, book.webSource == nil { return nil }
-        return value(of: field, in: book, using: encoder)
+        return value(of: field, in: book)
     }
 
     /// Do not take a display fallback for an edit, in either direction.
@@ -88,9 +88,9 @@ enum SyncBookValues {
 
     /// The value of a book's `source` register (FR69): its web address and reload interval, or null
     /// for a book added any other way.
-    private static func sourceValue(of book: Book, using encoder: JSONEncoder?) -> JSONValue {
+    private static func sourceValue(of book: Book) -> JSONValue {
         guard let source = book.webSource else { return .null }
-        return SyncValueCoding.json(SyncSourceValue(address: source.address, reload: source.reloadHours), using: encoder)
+        return SyncValueCoding.json(SyncSourceValue(address: source.address, reload: source.reloadHours))
     }
 
     /// Writes a `source` register's `value` to `book` (FR69). Null leaves the book as it is: a web
@@ -523,8 +523,6 @@ extension SyncProjection {
         var values: [SyncKey: JSONValue] = [:]
         var byHand = Set<SyncKey>()
         let index = SyncFolderIndex(library.folders)
-        // One encoder for the whole library: making one for each value is the cost of a projection.
-        let encoder = SyncValueCoding.makeEncoder()
 
         // Folders: that they exist, their names, and their parents.
         for folder in library.folders {
@@ -540,7 +538,7 @@ extension SyncProjection {
             bookIDs.insert(book.id)
             values[.book(book.id, .presence)] = .bool(true)
             if let content = contents[book.id] {
-                values[.book(book.id, .content)] = SyncValueCoding.json(content, using: encoder)
+                values[.book(book.id, .content)] = SyncValueCoding.json(content)
             }
             // A path that names no folder says nothing of where the book is. A folder deleted on another device goes at
             // once, while a book of it that is open here stays until its reader closes: "at the top level" would be
@@ -548,7 +546,7 @@ extension SyncProjection {
             let folder = index.id(atPath: book.folderPath)
             if folder != nil || book.folderPath.isEmpty { values[.book(book.id, .folder)] = SyncValueCoding.id(folder) }
             for field in SyncBookValues.rowFields where SyncBookValues.canSync(field, in: book) {
-                values[.book(book.id, field)] = SyncBookValues.projectedValue(of: field, in: book, using: encoder)
+                values[.book(book.id, field)] = SyncBookValues.projectedValue(of: field, in: book)
                 // The details a person edited by hand outrank any other change to them.
                 if let edited = SyncBookValues.metadataField(of: field), book.handEdits?.contains(edited) == true {
                     byHand.insert(.book(book.id, field))
@@ -564,7 +562,7 @@ extension SyncProjection {
             for bookmark in book.bookmarks {
                 let key = SyncKey.bookmark(book: book.id, id: bookmark.id)
                 if !bookmark.hasUnreadableLocation {
-                    values[key] = SyncValueCoding.json(SyncBookmarkValue(bookmark), using: encoder)
+                    values[key] = SyncValueCoding.json(SyncBookmarkValue(bookmark))
                 } else {
                     unreadableMarks.insert(key)
                 }
@@ -575,7 +573,7 @@ extension SyncProjection {
         var places = library.folders.map { (PlaybackPlace.folder($0.id), $0.playbackScope) }
         places.append((.readingList, library.readingList.playbackScope))
         for (place, scope) in places {
-            values.merge(SyncPlaybackValues.values(of: scope, at: place, using: encoder), uniquingKeysWith: { _, own in own })
+            values.merge(SyncPlaybackValues.values(of: scope, at: place), uniquingKeysWith: { _, own in own })
             unreadableMarks.formUnion(SyncPlaybackValues.unreadableKeys(of: scope, at: place))
         }
 
@@ -589,7 +587,7 @@ extension SyncProjection {
 
         // The feeds: what a person decided of each, never what a refresh read (FR56).
         if let feeds {
-            values.merge(SyncFeedValues.values(of: feeds, using: encoder), uniquingKeysWith: { _, feed in feed })
+            values.merge(SyncFeedValues.values(of: feeds), uniquingKeysWith: { _, feed in feed })
             for feed in feeds { unreadableMarks.formUnion(SyncPlaybackValues.unreadableKeys(of: feed.playbackScope, at: .feed(feed.id))) }
             // Receipts can only be added. They carry no playback state or titles.
             for feed in feeds {

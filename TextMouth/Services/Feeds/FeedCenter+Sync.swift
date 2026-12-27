@@ -1,6 +1,5 @@
 import Foundation
 import TextMouthBase
-import TextMouthFeeds
 
 // FeedCenter+Sync.swift: the feed engine's half of syncing feeds between
 // devices (FR56, phase 1). The pure merge (`SyncMerge.apply`) says what the
@@ -73,15 +72,12 @@ extension FeedCenter {
     private func addSyncedFeed(_ feed: Feed) -> Bool {
         guard !store.isRemoving(feed.id) else { return false }
         guard store.record(of: feed.id) == nil else { return true }
-        let address = FeedAddress.comparisonKey(feed.feedURL)
-        guard !store.feeds.contains(where: { FeedAddress.comparisonKey($0.feedURL) == address }) else { return false }
+        guard subscribedFeed(at: feed.feedURL) == nil else { return false }
         var arriving = feed
         arriving.newestItemDate = max(feed.subscribedDate, environment.now())
         store.add(FeedRecord(feed: arriving))
         DiagnosticLog.event(.feeds, "FEED_SYNC: added \(feed.feedURL.host ?? "a feed") from another device") // l10n: no (debug log text, which stays English)
-        guard arriving.isSubscribed, environment.worksOnItsOwn else { return true }
-        let feedID = arriving.id
-        Task { [weak self] in _ = await self?.refresher.refresh(feedID, origin: .scheduled) }
+        refreshSoon(arriving)
         return true
     }
 
@@ -139,9 +135,14 @@ extension FeedCenter {
         } else {
             store.update(feed.id) { $0.feed.unsubscribedDate = nil }
             DiagnosticLog.event(.feeds, "FEED_SYNC: \(current.title): subscribed again on another device") // l10n: no (debug log text, which stays English)
-            guard environment.worksOnItsOwn else { return }
-            let feedID = feed.id
-            Task { [weak self] in _ = await self?.refresher.refresh(feedID, origin: .scheduled) }
+            refreshSoon(feed)
         }
+    }
+
+    /// Check new and renewed subscriptions under the same network rules as a scheduled check.
+    private func refreshSoon(_ feed: Feed) {
+        guard feed.isSubscribed, environment.worksOnItsOwn else { return }
+        let feedID = feed.id
+        Task { [weak self] in _ = await self?.refresher.refresh(feedID, origin: .scheduled) }
     }
 }

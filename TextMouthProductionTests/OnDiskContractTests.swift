@@ -26,6 +26,30 @@ import XCTest
 ///   `LibraryFeedItemEditTests.testAPackagesOwnFilesAreNeverItsContent`,
 ///   and the folder .convertedOriginals: `ConvertedOriginalTests`.
 final class OnDiskContractTests: XCTestCase {
+    /// Compare each layout with the pre-factory writer and read its bytes back.
+    func testStoredJSONPreservesLayoutsAndDateStrategies() throws {
+        struct Row: Codable, Equatable {
+            let when: Date
+            let path: String
+            let extra: JSONValue
+        }
+        let row = Row(when: Date(timeIntervalSince1970: 42), path: "Á/02", extra: .unsigned(.max))
+        let layouts: [JSONEncoder.OutputFormatting] = [
+            .sortedKeys, [.prettyPrinted, .sortedKeys], [.sortedKeys, .withoutEscapingSlashes],
+            [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        ]
+        for layout in layouts {
+            for iso in [true, false] {
+                let old = JSONEncoder()
+                old.outputFormatting = layout
+                if iso { old.dateEncodingStrategy = .iso8601 }
+                let bytes = try old.encode(row)
+                XCTAssertEqual(try StoredJSON.encoder(layout, isoDates: iso).encode(row), bytes)
+                XCTAssertEqual(try StoredJSON.decoder(isoDates: iso).decode(Row.self, from: bytes), row)
+            }
+        }
+    }
+
     // MARK: - What Each Assertion Says
 
     /// The message of an assertion: what changed, what it forces, and where

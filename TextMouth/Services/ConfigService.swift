@@ -1206,9 +1206,7 @@ final class ConfigService: ObservableObject {
     /// among its own, sorted with them (V04); a configuration without any
     /// is written exactly as before.
     nonisolated static func fileData(for config: AppConfig) throws -> Data {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return try encoder.encode(WithUnknownKeys(config))
+        try StoredJSON.encoder([.prettyPrinted, .sortedKeys]).encode(WithUnknownKeys(config))
     }
 
     /// Reads config.json into `config` before returning.

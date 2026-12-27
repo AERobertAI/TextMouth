@@ -178,9 +178,7 @@ enum BookManifestFile {
     /// indented, its keys sorted, its slashes as typed, so a person can read
     /// and edit it.
     static func encoded(_ manifest: AudioManifest) throws -> Data {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        return try encoder.encode(manifest)
+        try StoredJSON.encoder([.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]).encode(manifest)
     }
 
     /// The one write of a book's manifest by TextMouth itself (FR17): the
