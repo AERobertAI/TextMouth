@@ -385,6 +385,7 @@ final class TableCellPictureRereadTests: XCTestCase {
 
     /// Only an old text that may hold such a space goes back to the file.
     /// In an EPUB the next paragraph's saved places follow its words.
+    @MainActor
     func testAChineseSourceBreakNeedsTheFileAndKeepsThePlacesAfterIt() async throws {
         for (format, version) in [(BookFormat.epub, "1.0.5"), (.html, "1.0.7"), (.mobi, "1.1.4"), (.daisy, "1.0.3")] {
             let book = Book(title: "Ferry", format: format, filePath: "/Users/reader/Ferry", md5Hash: "m", pageReaderVersion: version)
@@ -401,7 +402,7 @@ final class TableCellPictureRereadTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: file) }
         let empty = try makeEmptyBook(format: .epub, file: "source.epub", tables: nil)
         try FileManager.default.copyItem(at: file, to: empty.bookFileURL)
-        let new = try MarkdownCacheService.extractedMarkdown(for: empty, includesPages: true)
+        let new = try XCTUnwrap(MarkdownCacheService.extractedMarkdown(for: empty, includesPages: true))
         XCTAssertTrue(new.contains("停车场"))
         let old = new.replacingOccurrences(of: "停车场", with: "停 车场")
         let saved = try reading(empty, as: old, byReader: "1.0.5", position: "ticket", bookmark: "desk", skipping: "Arrival")
