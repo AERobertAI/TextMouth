@@ -564,7 +564,8 @@ enum BookContentAnalysisService {
         // is read again for its pages (PG09).
         guard info.state.cacheFormatVersion == MarkdownCacheService.currentCacheVersion,
               !PageReaderVersions.isDueForPages(
-                  format: book.format, stored: info.state.pageReaderVersion, tables: info.metadata.tableReading ?? book.tableReading
+                  format: book.format, stored: info.state.pageReaderVersion, tables: info.metadata.tableReading ?? book.tableReading,
+                  brailleTable: info.metadata.brailleTable ?? book.brailleTable
               ),
               let index = info.contentIndex,
               let trustedIndex = trusted(index, for: book, audioBaseURL: nil) else { return nil }
