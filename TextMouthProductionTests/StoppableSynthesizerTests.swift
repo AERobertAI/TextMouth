@@ -164,6 +164,55 @@ final class StoppableSynthesizerTests: XCTestCase {
 
     // MARK: - An Owner Freed
 
+    /// Count attachments with the keeper still alive. Looking up the
+    /// delegate only after it was freed could crash on a broken system.
+    func testIdleSynthesizersLoseTheirDelegatesBeforeTheirKeeperGoes() {
+        let keeper = SynthesizerKeeper()
+        let first = SilentSystemSynthesizer()
+        let next = SilentSystemSynthesizer()
+        keeper.attach(first)
+        keeper.attach(next)
+        withExtendedLifetime(keeper) {
+            XCTAssertNil(first.delegate, "The idle synthesizer replaced by speech could still report")
+            XCTAssertTrue(next.delegate === keeper)
+            keeper.letGoAsTheOwnerGoes()
+            XCTAssertNil(next.delegate, "The last idle synthesizer could outlive its delegate")
+        }
+    }
+
+    /// Replacing a system that has yet to report its end must keep the
+    /// delegate for that report, then clear it even if the owner lives.
+    func testAReplacedSynthesizerDetachesAtItsLastReport() {
+        let keeper = SynthesizerKeeper()
+        let first = SilentSystemSynthesizer()
+        let next = SilentSystemSynthesizer()
+        let words = Self.utterance("first")
+        keeper.attach(first)
+        keeper.speak(words, on: first)
+        keeper.attach(next)
+        XCTAssertTrue(first.delegate === keeper)
+        report(.finish, of: words, on: first)
+        XCTAssertNil(first.delegate, "No report remains for the old synthesizer")
+        XCTAssertTrue(next.delegate === keeper)
+        keeper.letGoAsTheOwnerGoes()
+    }
+
+    /// Closing an idle preview clears its system delegate. Hold the keeper
+    /// separately until the assertion so the old failure is safe to inspect.
+    func testACompletedPreviewDetachesWhenItsOwnerGoes() throws {
+        let systems = SilentSystemSynthesizers()
+        let keeper = try autoreleasepool {
+            let preview = StoppableSynthesizer(makingSystemSynthesizersWith: systems.make)
+            let words = Self.utterance("sample")
+            preview.speak(words)
+            report(.finish, of: words, on: try XCTUnwrap(systems.made.first))
+            return preview._keeperForTesting
+        }
+        withExtendedLifetime(keeper) {
+            XCTAssertNil(systems.made.first?.delegate)
+        }
+    }
+
     /// Freed while its synthesizer has yet to start, it stops it; the keeper
     /// stays, stops the start that comes all the same, and goes on the turn
     /// after the synthesizer reports the end of all it held.

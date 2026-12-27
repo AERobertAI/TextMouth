@@ -43,5 +43,5 @@ It holds each utterance until its finish, a later start, cancellation after an a
 When an owner goes away, the keeper retains itself and the synthesizer while it awaits reports.
 `SpeechService.deinit` calls `stop()` on the releasing thread before `letGoAsTheOwnerGoes()` arranges the remaining stops on the main thread.
 A finish racing an accepted stop can leave later utterances on the keeper's list with no more reports to clear them (FU70).
-A synthesizer with no pending utterance can also outlive its delegate.
+The keeper clears its delegate on an idle synthesizer when the owner goes away or replaces it, and on a busy one when it has no more reports to give.
 On the Mac, a voice preview can reuse a synthesizer the system cancelled, and closing Settings sends no explicit stop.

@@ -73,6 +73,10 @@ final class SynthesizerKeeper: NSObject, AVSpeechSynthesizerDelegate, @unchecked
     /// Every utterance handed over and not yet ended, oldest first.
     private var handed: [Handed] = []
 
+    /// Only the current synthesizer can be idle and still attached. Once
+    /// replaced, its last outstanding utterance keeps it until we detach it.
+    private weak var current: AVSpeechSynthesizer?
+
     /// The keepers that hold anything let go of, kept for as long as they
     /// do: the synthesizers they hold still report to them. Main thread
     /// only, as each keeper is.
@@ -82,7 +86,16 @@ final class SynthesizerKeeper: NSObject, AVSpeechSynthesizerDelegate, @unchecked
 
     /// Makes `synthesizer` report to the keeper.
     func attach(_ synthesizer: AVSpeechSynthesizer) {
+        if let current { detachIfIdle(current) }
+        current = synthesizer
         synthesizer.delegate = self
+    }
+
+    /// The system can keep a dangling delegate. Clear ours before an
+    /// idle synthesizer ceases to be the owner's, never another owner's.
+    private func detachIfIdle(_ synthesizer: AVSpeechSynthesizer) {
+        guard !holdsAnything(on: synthesizer), synthesizer.delegate === self else { return }
+        synthesizer.delegate = nil
     }
 
     /// Hands `utterance` to `synthesizer`, one the keeper is attached to,
@@ -145,6 +158,8 @@ final class SynthesizerKeeper: NSObject, AVSpeechSynthesizerDelegate, @unchecked
     /// otherwise on the next turn of the main queue.
     func letGoAsTheOwnerGoes() {
         Self.onMainThread { [self] in
+            if let current { detachIfIdle(current) }
+            current = nil
             // Each synthesizer once, in the order it was first handed
             // something the owner still held.
             var holding: [AVSpeechSynthesizer] = []
@@ -318,10 +333,8 @@ final class SynthesizerKeeper: NSObject, AVSpeechSynthesizerDelegate, @unchecked
                 handed.removeAll { $0.synthesizer === synthesizer }
             }
         }
+        if wasLetGo || current !== synthesizer { detachIfIdle(synthesizer) }
         guard wasLetGo else { return owner }
-        if !holdsAnything(on: synthesizer) {
-            synthesizer.delegate = nil
-        }
         keepWhileHoldingWhatWasLetGo()
         return nil
     }
