@@ -315,6 +315,27 @@ final class DAISYMultiClipSectionTests: XCTestCase {
         XCTAssertEqual(section.pageBreaks(characterCount: 140, duration: 14, limit: 1), [
             PageBreak(label: "84", characterOffset: 70)
         ])
+
+        // The same book, imported before PG14, already plays ten seconds
+        // of b.mp3 at that marker. The page still begins with c.mp3.
+        let reread = try DAISYAudioConverter.convert(
+            from: InMemoryDAISYPackage(files), version: .daisy3, toDirectory: nil
+        )
+        let old = try XCTUnwrap(reread.manifest.segments?.first)
+        XCTAssertEqual(old.clips, plain.segments?.first?.clips)
+        let measured = old.mappingClips { clip in
+            clip.file == "b.mp3" ? AudioClip(file: clip.file, startTime: 0, endTime: 10) : clip
+        }
+        XCTAssertEqual(measured.pageBreaks(characterCount: 240, duration: 24, limit: 1), [
+            PageBreak(label: "84", characterOffset: 170)
+        ])
+
+        // A dangling page alone must change nothing about playback.
+        files["navigation.ncx"] = files["navigation.ncx"]?.replacingOccurrences(of: "#silent", with: "#missing")
+        let dangling = try DAISYAudioConverter.convertToAudioBook(
+            from: InMemoryDAISYPackage(files), version: .daisy3, toDirectory: makeAudioDirectory()
+        )
+        XCTAssertEqual(dangling.segments, plain.segments)
     }
 
     /// Clips within `continuityTolerance` of one another in a file join;

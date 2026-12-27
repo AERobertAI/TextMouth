@@ -169,7 +169,7 @@ final class DAISYAudioFileTests: XCTestCase {
             <smil><body><seq>
             <par id="opening"><audio src="a.mp3" clip-begin="npt=2s" clip-end="npt=5.5s"/></par>
             <par><audio src="a.mp3" clipBegin="0:00:05.500" clipEnd="0:00:09.250"/><text id="t84" src="ncc.html#p"/></par>
-            <par id="silent"><audio src="a.mp3" clipBegin="0s" clipEnd="0s"/></par>
+            <par id="silent"><audio src="a.mp3" clipBegin="9.25s" clipEnd="9.25s"/></par>
             <par><audio src="b.mp3" clipBegin="4s"/></par>
             <par id="return"><audio src="a.mp3" clipBegin="13s" clipEnd="17s"/></par>
             <par id="pause"><audio src="a.mp3" clipBegin="17s" clipEnd="17s"/></par>

@@ -459,9 +459,10 @@ package enum DAISYAudioConverter {
         }
     }
 
-    /// Reread a converted book's page map, without extracting its tracks
-    /// or opening a single one. Use the import's limits on the listing and
-    /// declared sizes, but require no free space for a second copy (PG14).
+    /// Reread a previously converted book's page map on the clock that
+    /// the older converter wrote, without extracting or opening its tracks.
+    /// Use the import's limits on the listing and declared sizes, but
+    /// require no free space for a second copy (PG14).
     package static func pageSections(in source: URL) throws -> [AudioSegment] {
         // Making a ZIP stand-in would unpack the whole recording.
         guard OwnArchives.kind(ofFileAt: source) == nil else { return [] }
@@ -642,6 +643,14 @@ package enum DAISYAudioConverter {
 
         let sequence = DAISYPlaybackSequence(playing: playbackOrder, parsedFiles: parsedFiles, markingPages: !pages.isEmpty)
         let labels = sequence.pageLabels(pages, in: navigationFile)
+        // A new paged import can omit an explicit 0-to-0 marker. An
+        // earlier import played it to the file's end. Keep that recording
+        // intact on a rereading, with the label on the next real phrase.
+        // Keep the earlier behaviour too if no link resolved to a page.
+        let keepZeroEnds = audioDir == nil || labels.isEmpty
+        func plays(_ clip: DAISYPlaybackSequence.Clip) -> Bool {
+            clip.playsSomething || (keepZeroEnds && clip.endTime == 0)
+        }
         var copiedAudioFileNamesByPath: [String: String] = [:]
         var usedAudioFileNames: Set<String> = []
         // The files the package holds, which a name clip must name: a label's
@@ -695,7 +704,7 @@ package enum DAISYAudioConverter {
                 // file alone cannot tell us which visit to a track this is.
                 let first = sequence.position(of: reference)
                 var pageStarts: [AudioSegment.Page] = []
-                let clips = try joiningContinuousClips(section) { phrase, joined in
+                let clips = try joiningContinuousClips(section, including: plays) { phrase, joined in
                     guard let first, let names = labels[first + phrase] else { return }
                     for name in names {
                         pageStarts.append(.init(label: name, clipIndex: joined, startTime: section[phrase].startTime))
@@ -710,7 +719,7 @@ package enum DAISYAudioConverter {
                 // `par` can hold its whole section, minutes of phrases joined
                 // into one stretch, of which only the first phrase or two
                 // speak the heading.
-                let nameClip = try labelClip(of: reference) ?? section.first(where: \.playsSomething).map(copiedClip)
+                let nameClip = try labelClip(of: reference) ?? section.first(where: plays).map(copiedClip)
                 // A heading that opens the section is named by its label's
                 // audio alone: the narrator's first phrase at their shared
                 // place is the section's own heading's name clip.
@@ -828,6 +837,7 @@ package enum DAISYAudioConverter {
     /// audible input clip, report its index and its place after joining.
     package static func joiningContinuousClips(
         _ clips: [DAISYPlaybackSequence.Clip], overlappingUpTo overlap: TimeInterval = 0,
+        including plays: (DAISYPlaybackSequence.Clip) -> Bool = { _ in true },
         placing: (_ original: Int, _ joined: Int) -> Void = { _, _ in }
     ) -> [DAISYPlaybackSequence.Clip] {
         /// The longest overlap `clip` may have with `last` and continue it:
@@ -839,7 +849,7 @@ package enum DAISYAudioConverter {
         }
 
         var joined: [DAISYPlaybackSequence.Clip] = []
-        for (index, clip) in clips.enumerated() where clip.playsSomething {
+        for (index, clip) in clips.enumerated() where plays(clip) {
             if var last = joined.last,
                last.audioPath == clip.audioPath,
                last.endTime != 0,
