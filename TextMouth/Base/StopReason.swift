@@ -17,8 +17,8 @@ package enum StopReason: Equatable, Sendable, SelfDescribingCase {
     case usedTooMuchMemory(bytes: Int64)
     /// The file the work writes did not grow for `seconds`.
     case madeNoProgress(seconds: TimeInterval)
-    /// The work used more than `seconds` of processor time: on the Mac the
-    /// kernel ends the helper then (SIGXCPU).
+    /// The kernel (SIGXCPU) or the watchdog stopped the work after it used
+    /// more than `seconds` of processor time.
     case usedTooMuchProcessorTime(seconds: TimeInterval)
     /// The file the work writes grew past `bytes`.
     case wroteTooMuch(bytes: Int64)

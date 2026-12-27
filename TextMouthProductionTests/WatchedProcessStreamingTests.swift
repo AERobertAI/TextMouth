@@ -43,10 +43,23 @@ final class WatchedProcessStreamingTests: XCTestCase {
         let output = try makeSandboxDirectory("LongRefusal").appendingPathComponent("output")
         let (outcome, errors) = try await WatchedProcess.runWatched(
             shell, arguments: ["-c", "echo ignored; printf x >&2; head -c 3000000 /dev/zero >&2 && exit 7"],
-            watching: output, captureErrors: true, limits: limits(TestMachine.allowed(30))
+            watching: output, launch: .installed, limits: limits(TestMachine.allowed(30))
         )
         XCTAssertEqual(outcome, .exited(status: 7))
         XCTAssertEqual(errors, Data("x".utf8) + Data(count: 65_535))
+    }
+
+    /// A direct launch has no shell setting a CPU limit. The first poll
+    /// must see the time already spent starting the child.
+    func testInstalledToolHasAProcessorLimit() async throws {
+        let output = try makeSandboxDirectory("InstalledCPU").appendingPathComponent("output")
+        var brief = limits(TestMachine.allowed(10))
+        brief.maximumCPUSeconds = 0
+        let run = try await WatchedProcess.runWatched(
+            URL(fileURLWithPath: "/bin/sleep"), arguments: ["5"], watching: output,
+            launch: .installed, limits: brief
+        )
+        XCTAssertEqual(run.outcome, .killed(.usedTooMuchProcessorTime(seconds: 0)))
     }
 
     /// A child that cannot start ends the read at once, with nothing read:

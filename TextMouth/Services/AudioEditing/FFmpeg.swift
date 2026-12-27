@@ -184,7 +184,7 @@ struct FFmpeg: Equatable, Sendable {
             maximumSeconds: 60 + duration, maximumResidentBytes: 1 << 30, maximumStalledSeconds: 60
         )
         let (outcome, errors) = try await WatchedProcess.runWatched(
-            executable, arguments: arguments, watching: output, captureErrors: true, limits: limits
+            executable, arguments: arguments, watching: output, launch: .installed, limits: limits
         )
         switch outcome {
         case .couldNotStart: throw AudioFilterError.ffmpegMissing

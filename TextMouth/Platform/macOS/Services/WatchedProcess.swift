@@ -16,8 +16,9 @@ import TextMouthBase
 /// null device unless captured. Each pipe drains while the child runs.
 ///
 /// Four more guards keep a runaway child from outliving its watcher:
-/// - the kernel itself ends the child (SIGXCPU) when it has used its CPU
-///   allowance, `ulimit -t`, even if TextMouth is not watching any more;
+/// - the kernel ends a bundled or system helper (SIGXCPU) at its CPU
+///   allowance, `ulimit -t`. The installed ffmpeg starts directly, so its
+///   CPU time is checked with its resident memory instead;
 /// - when the output has a cap, the kernel ends the child (SIGXFSZ) the
 ///   moment a write would pass it, `ulimit -f`: the watchdog looks only
 ///   four times a second, and a fast writer can put gigabytes on the disk between two
@@ -48,8 +49,8 @@ enum WatchedProcess {
         /// more than its limit. A look is a `proc_pidinfo` call and a file
         /// size.
         var pollInterval: TimeInterval = 0.25
-        /// The most processor time the child may use, in seconds, enforced by
-        /// the kernel (`ulimit -t`). Nil means four times `maximumSeconds`:
+        /// The most processor time the child may use, in seconds.
+        /// Nil means four times `maximumSeconds`:
         /// a few cores' work for the whole wall-clock allowance.
         var maximumCPUSeconds: TimeInterval?
         /// The most the watched file may grow to, in bytes. Nil means no cap.
@@ -96,10 +97,51 @@ enum WatchedProcess {
     /// The resident memory of the process `pid` in bytes, or nil when it
     /// cannot be read (it has just ended): one `proc_pidinfo` call.
     static func residentMemory(of pid: pid_t) -> Int64? {
+        taskInfo(of: pid).map { Int64($0.pti_resident_size) }
+    }
+
+    /// One snapshot gives both resident bytes and processor time.
+    private static func taskInfo(of pid: pid_t) -> proc_taskinfo? {
         var info = proc_taskinfo()
         let size = Int32(MemoryLayout<proc_taskinfo>.size)
         guard proc_pidinfo(pid, PROC_PIDTASKINFO, 0, &info, size) == size else { return nil }
-        return Int64(info.pti_resident_size)
+        return info
+    }
+
+    /// The shell sets a helper's CPU limit. Start an installed program
+    /// directly so an invalid executable cannot be interpreted as shell text.
+    enum Launch: Sendable {
+        case helper(@Sendable (pid_t) -> Int64?)
+        case installed
+
+        /// A helper has its own memory reader, which can also record its peak.
+        /// An installed program needs both limits checked from the same sample.
+        fileprivate func exceededLimit(of pid: pid_t, under limits: Limits) -> KillReason? {
+            let memory: Int64?
+            var cpu: TimeInterval?
+            switch self {
+            case .helper(let read):
+                memory = read(pid)
+            case .installed:
+                guard let info = taskInfo(of: pid) else { return nil }
+                memory = Int64(info.pti_resident_size)
+                cpu = (Double(info.pti_total_user) + Double(info.pti_total_system)) * Self.secondsPerTick
+            }
+            if let memory, memory > limits.maximumResidentBytes {
+                return .usedTooMuchMemory(bytes: limits.maximumResidentBytes)
+            }
+            if let cpu, cpu > limits.effectiveMaximumCPUSeconds {
+                return .usedTooMuchProcessorTime(seconds: limits.effectiveMaximumCPUSeconds)
+            }
+            return nil
+        }
+
+        /// proc_taskinfo gives Mach ticks, whose length depends on the Mac.
+        private static let secondsPerTick: TimeInterval = {
+            var scale = mach_timebase_info_data_t()
+            mach_timebase_info(&scale)
+            return Double(scale.numer) / Double(scale.denom) / 1e9
+        }()
     }
 
     /// The size of the file at `url` in bytes, 0 when it is not there yet or
@@ -274,8 +316,8 @@ enum WatchedProcess {
         uptime: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     ) async throws -> Outcome {
         try await runWatched(
-            executable, arguments: arguments, watching: output, limits: limits,
-            residentMemory: residentMemory, uptime: uptime
+            executable, arguments: arguments, watching: output,
+            launch: .helper(residentMemory), limits: limits, uptime: uptime
         ).outcome
     }
 
@@ -325,7 +367,7 @@ enum WatchedProcess {
         cappedLimits.maximumOutputBytes = min(limits.maximumOutputBytes ?? .max, Int64(maximumOutputBytes))
         let outcome = try await runWatched(
             executable, arguments: arguments, watching: file, standardOutput: handle,
-            limits: cappedLimits, residentMemory: residentMemory, uptime: uptime
+            launch: .helper(residentMemory), limits: cappedLimits, uptime: uptime
         ).outcome
         return (outcome, firstBytes(of: file, upTo: maximumOutputBytes))
     }
@@ -344,31 +386,30 @@ enum WatchedProcess {
 
     /// Runs the child under the watchdog. Growth of its output file resets
     /// the stall clock, except when that file captures standard output.
-    /// Optionally keeps the first 64 KiB of standard error for a refusal.
+    /// For an installed program keep the first 64 KiB of standard error.
     static func runWatched(
         _ executable: URL,
         arguments: [String],
         watching output: URL,
         standardOutput: FileHandle? = nil,
-        captureErrors: Bool = false,
+        launch: Launch,
         limits: Limits,
-        residentMemory: @escaping @Sendable (pid_t) -> Int64? = WatchedProcess.residentMemory(of:),
         uptime: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     ) async throws -> (outcome: Outcome, errors: Data) {
         try Task.checkCancellation()
-        let pipe = captureErrors ? Pipe() : nil
+        let pipe: Pipe? = if case .installed = launch { Pipe() } else { nil }
         let reader = pipe.map { PipeReader($0.fileHandleForReading) }
         let writeEnd = pipe?.fileHandleForWriting
         let gate = ChildGate()
         return try await withTaskCancellationHandler {
             async let ended: Ending = withCheckedContinuation { continuation in
-                DispatchQueue.global(qos: captureErrors ? .userInitiated : .utility).async {
+                DispatchQueue.global(qos: reader != nil ? .userInitiated : .utility).async {
                     let ending = watch(
                         executable, arguments: arguments, output: output,
                         standardOutput: standardOutput, standardError: writeEnd,
                         closingAfterLaunch: writeEnd, progress: nil,
                         outputIsProgress: standardOutput == nil, limits: limits,
-                        residentMemory: residentMemory, uptime: uptime, gate: gate
+                        launch: launch, uptime: uptime, gate: gate
                     )
                     reader?.childEnded()
                     continuation.resume(returning: ending)
@@ -387,9 +428,9 @@ enum WatchedProcess {
     /// Starts the child and watches it until it ends or is killed; blocks
     /// its thread, so call it on a background queue.
     ///
-    /// The child is `/bin/sh` setting the CPU and file-size limits and then
-    /// replacing itself with the tool (`exec`), so the pid seen, measured, and killed here is
-    /// the tool's own.
+    /// The installed ffmpeg starts directly. For other tools `/bin/sh` sets
+    /// the CPU and file-size limits and replaces itself with the tool
+    /// (`exec`). Either way we measure and kill the tool's own pid.
     ///
     /// - Parameters:
     ///   - closingAfterLaunch: this process's copy of a pipe's write end that
@@ -410,7 +451,7 @@ enum WatchedProcess {
         progress: (@Sendable () -> Int64)?,
         outputIsProgress: Bool,
         limits: Limits,
-        residentMemory: @Sendable (pid_t) -> Int64?,
+        launch: Launch,
         uptime: @Sendable () -> TimeInterval,
         gate: ChildGate
     ) -> Ending {
@@ -421,12 +462,19 @@ enum WatchedProcess {
         }
         let maximumCPU = limits.effectiveMaximumCPUSeconds
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = [
-            "-c", "ulimit -t \"$1\" || exit 126; ulimit -f \"$2\" || exit 126; shift 2; exec \"$@\"", "sh",
-            String(cpuSecondsForShell(maximumCPU)), fileSizeLimitForShell(limits.maximumOutputBytes),
-            executable.path,
-        ] + arguments
+        switch launch {
+        case .installed:
+            // Let Process report a missing interpreter as a launch failure.
+            process.executableURL = executable
+            process.arguments = arguments
+        case .helper:
+            process.executableURL = URL(fileURLWithPath: "/bin/sh")
+            process.arguments = [
+                "-c", "ulimit -t \"$1\" || exit 126; ulimit -f \"$2\" || exit 126; shift 2; exec \"$@\"", "sh",
+                String(cpuSecondsForShell(maximumCPU)), fileSizeLimitForShell(limits.maximumOutputBytes),
+                executable.path,
+            ] + arguments
+        }
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = standardOutput ?? FileHandle.nullDevice
         process.standardError = standardError ?? FileHandle.nullDevice
@@ -450,7 +498,7 @@ enum WatchedProcess {
         // would otherwise end with no reading at all, and a measured run
         // would record a peak of 0. The reading is kept by the caller's
         // `residentMemory`; the limit is judged by the loop's own readings.
-        _ = residentMemory(pid)
+        if case .helper(let read) = launch { _ = read(pid) }
         // Registered and published together: a cancellation that came first
         // kills the child now, one that comes later finds the pid. It is
         // counted as it is registered (`launchCount`).
@@ -482,8 +530,8 @@ enum WatchedProcess {
             }
             if now - started > limits.maximumSeconds {
                 reason = .tookTooLong(seconds: limits.maximumSeconds)
-            } else if let memory = residentMemory(pid), memory > limits.maximumResidentBytes {
-                reason = .usedTooMuchMemory(bytes: limits.maximumResidentBytes)
+            } else if let exceeded = launch.exceededLimit(of: pid, under: limits) {
+                reason = exceeded
             } else if let cap = limits.maximumOutputBytes, currentSize > cap {
                 reason = .wroteTooMuch(bytes: cap)
             } else if now - lastGrowth > limits.maximumStalledSeconds {
@@ -665,7 +713,7 @@ enum WatchedProcess {
                         executable, arguments: arguments, output: output,
                         standardOutput: writeEnd, closingAfterLaunch: writeEnd, progress: { reader.bytesRead },
                         outputIsProgress: true, limits: limits,
-                        residentMemory: residentMemory, uptime: uptime, gate: gate
+                        launch: .helper(residentMemory), uptime: uptime, gate: gate
                     )
                     reader.childEnded()
                     continuation.resume(returning: ending)

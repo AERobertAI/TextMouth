@@ -300,6 +300,24 @@ final class AudioFilterTests: XCTestCase {
         XCTAssertEqual(FFmpeg.describe("", status: 3), "it ended with code 3.")
     }
 
+    /// An executable bit alone does not make a program. A shell would run
+    /// the plain text or report its own error for the missing interpreter.
+    func testFFmpegThatCannotStartIsNotRunAsShellText() async throws {
+        let folder = try AudioTestFixtures.makeTemporaryDirectory()
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let output = folder.appendingPathComponent("filtered.caf")
+        for header in ["", "#!/nonexistent/textmouth-test-interpreter\n"] {
+            let stub = try writeStub(in: folder, header: header, body: "exit 0")
+            let tool = try XCTUnwrap(FFmpeg.locate(in: [stub.path], environment: [:]))
+            do {
+                try await tool.run([], watching: output, duration: 1)
+                XCTFail("A file the system cannot launch ran")
+            } catch {
+                XCTAssertEqual(error as? AudioFilterError, .ffmpegMissing)
+            }
+        }
+    }
+
     /// The setting chooses the engine: an installed ffmpeg while it is on,
     /// TextMouth's own when it is off or none is found. It is on until the
     /// user turns it off, and config.json carries it.
@@ -416,11 +434,11 @@ final class AudioFilterTests: XCTestCase {
         return (AudioEditComposition.Sources(base: loaded, package: folder, scratch: folder), folder)
     }
 
-    /// An executable shell script named ffmpeg in `folder`, running `body`.
-    private func writeStub(in folder: URL, body: String) throws -> URL {
+    /// An executable file named ffmpeg. Use the shell unless testing a bad header.
+    private func writeStub(in folder: URL, header: String = "#!/bin/sh\n", body: String) throws -> URL {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let stub = folder.appendingPathComponent("ffmpeg")
-        try Data("#!/bin/sh\n\(body)\n".utf8).write(to: stub)
+        try Data("\(header)\(body)\n".utf8).write(to: stub)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: stub.path)
         return stub
     }

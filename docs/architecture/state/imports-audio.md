@@ -231,13 +231,16 @@ It is 0 when anything cannot be read, and an offset past the last granule is ign
 The metadata readers use it too, through AudioPlaybackService.metadataAsset(for:) ([media playback](media-playback.md)).
 
 ## WatchedProcess
-<!-- id: watchedprocess; keys: child process, watchdog, ulimit, process timeout, reaper, kill children, afconvert, textutil; src: TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Platform/iOS/Services/WatchedProcess+iOS.swift, TextMouth/Base/StopReason.swift, TextMouth/Base/CountWording.swift, TextMouth/Services/PlaybackMemoryGuard.swift, TextMouth/Platform/macOS/App/AppDelegate.swift -->
+<!-- id: watchedprocess; keys: child process, watchdog, ulimit, process timeout, reaper, kill children, afconvert, textutil; src: TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Platform/iOS/Services/WatchedProcess+iOS.swift, TextMouth/Services/AudioEditing/FFmpeg.swift, TextMouth/Base/StopReason.swift, TextMouth/Base/CountWording.swift, TextMouth/Services/PlaybackMemoryGuard.swift, TextMouth/Platform/macOS/App/AppDelegate.swift -->
 
-WatchedProcess starts a tool as /bin/sh, which sets the kernel's processor-time limit (ulimit -t, from Limits.effectiveMaximumCPUSeconds: maximumCPUSeconds, else four times maximumSeconds) and then replaces itself with the tool (exec).
-So the pid it watches, measures, and kills is the tool's own.
+`WatchedProcess` starts a system or bundled helper through `/bin/sh`, which sets the processor-time limit with `ulimit -t` and then replaces itself with the helper.
+The process ID the watchdog tracks therefore stays the same.
+The limit is `Limits.maximumCPUSeconds` or, by default, four times `maximumSeconds`.
 A child the kernel ends at that limit (SIGXCPU) is reported as KillReason.usedTooMuchProcessorTime.
 The same shell also sets the kernel's file-size limit (ulimit -f, whole kilobytes: fileSizeLimitForShell(_:)) from Limits.maximumOutputBytes, and the watchdog kills a child whose watched file passes that cap (KillReason.wroteTooMuch, "its output passed N MB").
 A child the kernel ends at the limit (SIGXFSZ) is reported the same way, since the watchdog's look (Limits.pollInterval, 0.25 s for every watched run) still lets a fast writer put hundreds of megabytes on the disk between two looks.
+For filters and MP3 encoding, the Mac starts the installed ffmpeg directly so a shell cannot interpret a damaged program as a script.
+The watchdog checks processor time with each memory reading, watches the output file for growth and keeps the first 64 KiB of standard error.
 The call runCapturingOutput(_:arguments:limits:maximumOutputBytes:...) keeps what a child prints (afinfo's).
 Its standard output goes to a new hidden `.<UUID>.watched-output` file in the temporary directory.
 That file is the watched file, capped at maximumOutputBytes (1 MiB unless asked otherwise) and removed however the run ends, by an exit, a kill, a failure to start, or a cancellation.
