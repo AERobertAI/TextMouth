@@ -44,8 +44,8 @@ package struct TableColumnNames: Sendable {
 
     /// For each column, the header cells that name it, from the top down.
     private let headers: [[HeaderCell]]
-    /// What is said before a cell that stands in one column, by its column.
-    private let labels: [String]
+    /// The name of a cell that stands in one column, by its column.
+    private let names: [String]
 
     /// The names that `rows` give, the rows of a header from the top down,
     /// each with the cells that begin in it: one that spans rows counts once.
@@ -63,24 +63,28 @@ package struct TableColumnNames: Sendable {
             }
         }
         self.headers = headers
-        labels = headers.map { Self.label(of: $0) }
+        names = headers.map(Self.name(of:))
     }
 
     /// How many columns have a name.
-    package var count: Int { labels.lazy.filter { !$0.isEmpty }.count }
+    package var count: Int { names.lazy.filter { !$0.isEmpty }.count }
 
-    /// What is said before a cell that stands in `columns`: its name, a colon,
-    /// and a space. Empty when nothing names them, as past the header's end.
-    package func label(over columns: Range<Int>) -> String {
+    /// The name of a cell that stands in `columns`. Empty when nothing names
+    /// them, as past the header's end.
+    package func name(over columns: Range<Int>) -> String {
         guard !columns.isEmpty, columns.upperBound <= headers.count else { return "" }
-        if columns.count == 1 { return labels[columns.lowerBound] }
-        return Self.label(of: headers[columns.lowerBound].filter { $0.columns.upperBound >= columns.upperBound })
+        if columns.count == 1 { return names[columns.lowerBound] }
+        return Self.name(of: headers[columns.lowerBound].filter { $0.columns.upperBound >= columns.upperBound })
     }
 
-    /// What is said before a cell that `cells` name, from the top down.
-    private static func label(of cells: [HeaderCell]) -> String {
+    /// What is said before a cell that stands in `columns`: its name, a colon,
+    /// and a space, or nothing.
+    package func label(over columns: Range<Int>) -> String { Self.label(of: name(over: columns)) }
+
+    /// The name that `cells` give, from the top down; empty when it is too long.
+    private static func name(of cells: [HeaderCell]) -> String {
         let name = cells.map(\.words).joined(separator: " ")
-        return name.utf16Length <= maximumLength ? label(of: name) : ""
+        return name.utf16Length <= maximumLength ? name : ""
     }
 
     /// What is said before a cell in the column named `name`: the name, a

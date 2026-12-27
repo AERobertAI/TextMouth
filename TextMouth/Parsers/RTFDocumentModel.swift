@@ -165,6 +165,11 @@ package struct RTFParagraph: Equatable {
 /// list items, and the tables nested in it. No block in a cell is a heading.
 package struct RTFTable: Equatable {
     package var rows: [[[RTFBlock]]] = []
+    /// How many of its first rows are its header, which names the columns (FR25).
+    package var headerRows = 0
+    /// How many columns its wide cells cover, if it has a header
+    /// (`DocumentTable.widths`).
+    package var widths: [Int: [Int: Int]] = [:]
 }
 
 /// One block of the document's body, in order.

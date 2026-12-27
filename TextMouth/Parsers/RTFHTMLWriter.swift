@@ -180,15 +180,22 @@ package enum RTFHTMLWriter {
             picturesAfterItem = ""
         }
 
-        /// Writes a table, whose cells hold what the body does.
+        /// Writes a table, whose cells hold what the body does. Only an
+        /// extraction that names the columns (FR25) is told of its header, and
+        /// of how many columns a cell covers. The cells that it covers are
+        /// written too, which only `HTMLToMarkdownConverter.documentTable` knows.
         private func write(_ table: RTFTable, to output: inout String) {
+            let headerRows = TableExtraction.current?.namesColumns == true ? table.headerRows : 0
             output += "<table>\n"
-            for row in table.rows {
+            if headerRows > 0 { output += "<thead>\n" }
+            for (index, row) in table.rows.enumerated() {
                 output += "<tr>"
-                for cell in row {
-                    output += "<td>" + html(ofCell: cell) + "</td>"
+                let widths = headerRows > 0 ? table.widths[index] : nil
+                for (place, cell) in row.enumerated() {
+                    output += (widths?[place].map { "<td colspan=\"\($0)\">" } ?? "<td>") + html(ofCell: cell) + "</td>"
                 }
                 output += "</tr>\n"
+                if index + 1 == headerRows { output += "</thead>\n" }
             }
             output += "</table>\n"
         }

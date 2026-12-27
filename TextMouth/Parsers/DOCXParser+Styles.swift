@@ -49,6 +49,11 @@ package struct DOCXStyles {
     /// resolved the same way.
     package var tableHiding: [String: Bool] = [:]
 
+    /// The table styles that give a table's first row a look of its own
+    /// (`w:tblStylePr` for `firstRow`), by themselves or by the style they are
+    /// based on: a table in one shows its header.
+    var headerStyles: Set<String> = []
+
     /// What the document defaults say about hiding text (`w:vanish` in
     /// `w:docDefaults`): nil when they say nothing.
     package var documentDefaultsHiding: Bool?
@@ -199,6 +204,9 @@ package class DOCXStylesParser: DOCXSAXParser {
         /// The font the style's own run properties name (`w:rFonts`); nil
         /// when they name none, so the style it is based on decides.
         var ownFont: String?
+        /// Whether a table style gives the first row a look of its own; nil
+        /// when it doesn't, as above.
+        var ownHeader: Bool?
         /// The style's kind (`w:type`): "paragraph", "character", "table",
         /// or "numbering".
         var type: String
@@ -219,6 +227,7 @@ package class DOCXStylesParser: DOCXSAXParser {
     private var currentLine: Bool?
     private var currentHidden: Bool?
     private var currentFont: String?
+    private var currentHeader: Bool?
     private var currentStyleType = "paragraph"
 
     /// The names of the elements being read, outermost first: `w:vanish`
@@ -245,6 +254,7 @@ package class DOCXStylesParser: DOCXSAXParser {
         styles.paragraphHiding = hiding.filter { declarations[$0.key]?.type == "paragraph" }
         styles.characterHiding = hiding.filter { declarations[$0.key]?.type == "character" }
         styles.tableHiding = hiding.filter { declarations[$0.key]?.type == "table" }
+        styles.headerStyles = Set(Self.inherited(through: declarations, own: \.ownHeader).keys)
         let fonts = Self.inherited(through: declarations, own: \.ownFont)
         styles.paragraphFonts = fonts.filter { declarations[$0.key]?.type == "paragraph" }
         styles.characterFonts = fonts.filter { declarations[$0.key]?.type == "character" }
@@ -276,6 +286,7 @@ package class DOCXStylesParser: DOCXSAXParser {
             currentLine = nil
             currentHidden = nil
             currentFont = nil
+            currentHeader = nil
             // A style that names no type is a paragraph style (ST_StyleType).
             currentStyleType = attributes["w:type"] ?? "paragraph"
             inStyle = true
@@ -313,6 +324,8 @@ package class DOCXStylesParser: DOCXSAXParser {
         case "basedOn" where inStyle:
             // The style this one inherits its properties from
             currentBasedOn = attributes["w:val"]
+        case "tblStylePr" where inStyle && attributes["w:type"] == "firstRow":
+            currentHeader = true
         case "outlineLvl" where inStyle:
             // Explicit outline level -- most reliable indicator of heading level
             if let outline = DOCXOutlineLevel(attributes["w:val"]) {
@@ -345,6 +358,7 @@ package class DOCXStylesParser: DOCXSAXParser {
                 ownLine: currentLine,
                 ownHidden: currentHidden,
                 ownFont: currentFont,
+                ownHeader: currentHeader,
                 type: currentStyleType
             )
 

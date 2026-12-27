@@ -116,9 +116,13 @@ struct DocumentTable {
     typealias Row = [Cell]
 
     var rows: [Row] = []
-    /// The columns of the document's grid that a row's cells begin in, by the
-    /// row's index, for each row where a wide cell moves the cells after it.
-    var starts: [Int: [Int]] = [:]
+    /// How many columns a cell covers, by its row and its place there, for
+    /// each one that covers more than its own. The cells that stand in the
+    /// others are in the row after it, empty, or are past the row's end.
+    var widths: [Int: [Int: Int]] = [:]
+    /// How many of its first rows the document declares as its header, which
+    /// names the columns (FR25).
+    var headerRows = 0
 
     /// The table's Markdown, a Markdown table where one can hold it, and
     /// otherwise a paragraph for each row (`rowParagraphs`). A table with no
@@ -141,9 +145,16 @@ struct DocumentTable {
 
     /// The rows as a Markdown table, nil without words. The first is the
     /// header. Every row, including the first, has the width of the widest,
-    /// or Markdown would drop its extra cells.
+    /// or Markdown would drop its extra cells. A cell with a column's name to
+    /// say begins with its mark, so that the table itself stays as it is.
     private var barredRows: String? {
-        let lines = Self.aligned(rows, starts: starts).map { $0.map(Self.line(of:)) }
+        var rows = rows
+        for (row, names) in (columnNames ?? []).enumerated() {
+            for (cell, name) in names.enumerated() where !name.isEmpty {
+                rows[row][cell].insert(.text(ColumnNameMark.name(name).markdown), at: 0)
+            }
+        }
+        let lines = rows.map { $0.map(Self.line(of:)) }
         guard lines.contains(where: { $0.contains { !$0.isEmpty } }) else { return nil }
         let width = width
         var written = "\n"
@@ -160,27 +171,81 @@ struct DocumentTable {
     /// The cells of the widest row.
     private var width: Int { rows.lazy.map(\.count).max() ?? 0 }
 
+    /// The name of the column that each cell stands in, by its row and its
+    /// place there, where an extraction says the names and the table has a
+    /// header: empty for a cell that has none, and for one without words. Nil
+    /// for a table that says none.
+    private var columnNames: [[String]]? {
+        // The cells of a table that couldn't be aligned stand in no column
+        guard let extraction = TableExtraction.current, extraction.namesColumns, headerRows > 0, headerRows < rows.count,
+              Self.canPad(rows, to: width) else { return nil }
+        /// The columns that the cell at `place` of the row `index` stands in.
+        func columns(_ index: Int, _ place: Int) -> Range<Int> { place..<place + (widths[index]?[place] ?? 1) }
+        let header = TableColumnNames(header: rows.prefix(headerRows).enumerated().map { index, row in
+            row.enumerated().map { place, cell in TableColumnNames.HeaderCell(Self.words(of: cell), over: columns(index, place)) }
+        })
+        guard header.count > 0 else { return nil }
+        let names = rows.enumerated().map { index, row in
+            row.enumerated().map { place, cell in
+                index < headerRows || !Self.readsWords(cell) ? "" : header.name(over: columns(index, place))
+            }
+        }
+        return extraction.takesNames(names.joined().filter { !$0.isEmpty }) ? names : nil
+    }
+
+    /// What `cell` says, read as the cell of a Markdown table that it is.
+    private static func words(of cell: Cell) -> String {
+        let table = "| " + line(of: cell) + " |\n| --- |\n"
+        return (try? MarkdownDocParser.parse(markdown: table, title: ""))?.chapters.first?.text ?? ""
+    }
+
+    /// Whether `cell` has words beside those of the tables in it.
+    private static func readsWords(_ cell: Cell) -> Bool {
+        cell.contains { if case .text(let text) = $0 { TableRowMarkdown.readsWords(text) } else { false } }
+    }
+
     /// `rows` with empty cells where a wide cell covers columns, so that the
-    /// cells after it stand under their own headings (B345). The columns are
-    /// those of the widest row: borders that differ from row to row make more
-    /// of them in the document's grid, which would be empty in most rows.
+    /// cells after it stand under their own headings (B345), and how many
+    /// columns each wide one covers, as in `widths`. The columns are those of
+    /// the widest row: borders that differ from row to row make more of them
+    /// in the document's grid, which would be empty in most rows.
     /// - Parameters:
-    ///   - starts: Where the cells of a row begin, as in the property of that name.
+    ///   - starts: Where the cells of a row begin in the document's grid, by
+    ///     the row's index, for each row where a wide cell moves those after it.
+    ///   - ends: Where a row ends there, for each one that covers more columns
+    ///     than it has cells.
     ///   - slack: How far apart two cells of one column may begin.
-    static func aligned<Part>(_ rows: [[[Part]]], starts: [Int: [Int]], slack: Int = 0) -> [[[Part]]] {
+    static func aligned<Part>(
+        _ rows: [[[Part]]], starts: [Int: [Int]], ends: [Int: Int], slack: Int = 0
+    ) -> (rows: [[[Part]]], widths: [Int: [Int: Int]]) {
         let width = rows.lazy.map(\.count).max() ?? 0
-        guard !starts.isEmpty, canPad(rows, to: width), let widest = rows.firstIndex(where: { $0.count == width }) else { return rows }
+        guard !(starts.isEmpty && ends.isEmpty), canPad(rows, to: width), let widest = rows.firstIndex(where: { $0.count == width })
+        else { return (rows, [:]) }
         let columns = starts[widest] ?? Array(rows[widest].indices)
-        return rows.enumerated().map { index, row in
-            guard let begins = starts[index] else { return row }
+        var widths: [Int: [Int: Int]] = [:]
+        let aligned = rows.enumerated().map { index, row -> [[Part]] in
+            guard starts[index] != nil || ends[index] != nil else { return row }
             var aligned: [[Part]] = []
+            var places: [Int] = []
             for (number, cell) in row.enumerated() {
-                // Each cell from this one on needs a column
-                while aligned.count < width - (row.count - number), columns[aligned.count + 1] <= begins[number] + slack { aligned.append([]) }
+                if let begins = starts[index] {
+                    // Each cell from this one on needs a column
+                    while aligned.count < width - (row.count - number), columns[aligned.count + 1] <= begins[number] + slack { aligned.append([]) }
+                }
+                places.append(aligned.count)
                 aligned.append(cell)
+            }
+            // A cell reaches to the next one, and the last to the row's end
+            var end = aligned.count
+            if let last = ends[index] {
+                while end < width, columns[end] < last - slack { end += 1 }
+            }
+            for (place, next) in zip(places, places.dropFirst() + [end]) where next > place + 1 {
+                widths[index, default: [:]][place] = next - place
             }
             return aligned
         }
+        return (aligned, widths)
     }
 
     /// Whether every row may have `width` cells. One very wide row may not
@@ -230,16 +295,23 @@ struct DocumentTable {
     var rowParagraphs: [String] {
         var paragraphs: [String] = []
         let separator = TableExtraction.current == nil ? " " : SheetBookWriter.cellSeparator
-        for row in rows {
+        let names = columnNames
+        for (index, row) in rows.enumerated() {
             var words: [String] = []
             // Paragraphs within a cell stay space-separated. A nested
             // table interrupts the row and starts paragraphs of its own.
-            for cell in row {
+            for (number, cell) in row.enumerated() {
                 var parts: [String] = []
+                // Said once, before the first words
+                var name = names?[index][number] ?? ""
                 for content in cell {
                     switch content {
                     case .text(let text):
-                        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                        var trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !name.isEmpty, TableRowMarkdown.readsWords(trimmed) {
+                            trimmed = TableRowMarkdown.naming(trimmed, TableColumnNames.label(of: name))
+                            name = ""
+                        }
                         if !trimmed.isEmpty { parts.append(trimmed) }
                     case .table(let nested):
                         if !parts.isEmpty { words.append(parts.joined(separator: " ")) }
@@ -375,6 +447,18 @@ package struct TableRowMarkdown {
         let (text, silent) = Self.splittingSilentEnd(of: ownWords)
         row += opening + ColumnNameMark.said(label) + text
         waiting = silent
+    }
+
+    /// `words`, a cell's, after `label`, which its row says before them; the
+    /// markers of ours that they begin with stay first.
+    fileprivate static func naming(_ words: String, _ label: String) -> String {
+        let (markers, words) = leadingMarkers(of: words)
+        return markers.joined() + ColumnNameMark.said(label) + words
+    }
+
+    /// Whether `markdown`, a cell's or a part of one, reads as any words.
+    fileprivate static func readsWords(_ markdown: String) -> Bool {
+        !silent(in: markdown, markersInline: true).isAll
     }
 
     /// Writes what is still waiting at the row's end: its pictures with no

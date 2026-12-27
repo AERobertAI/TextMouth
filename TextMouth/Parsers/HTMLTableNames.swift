@@ -134,7 +134,7 @@ struct HTMLTableNames {
 
     /// How many columns or rows `cell` spans, by its attribute `name`: 1
     /// unless it says a number.
-    private static func span(_ name: String, of cell: Element) -> Int {
+    static func span(_ name: String, of cell: Element) -> Int {
         guard let value = try? cell.attr(name), !value.isEmpty else { return 1 }
         return Int(value.trimmingCharacters(in: .whitespaces).prefix { $0.isASCII && $0.isNumber }) ?? 1
     }

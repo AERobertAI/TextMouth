@@ -589,8 +589,18 @@ package enum HTMLToMarkdownConverter {
     /// put the rows in a `tbody`. Each cell is converted once, since
     /// conversion emits pages once.
     private static func documentTable(_ table: Element, context: Context) -> DocumentTable {
-        let rows = table.children().array().flatMap { child in
+        let groups = table.children().array()
+        let rows = groups.flatMap { child in
             child.tagName() == "tr" ? [child] : child.children().array()
+        }
+        // The header, and how wide a cell is, are written for an extraction
+        // that names the columns.
+        let headerRows = groups.first { $0.tagName() == "thead" }?.children().count ?? 0
+        var widths: [Int: [Int: Int]] = [:]
+        for (index, row) in rows.enumerated() where headerRows > 0 {
+            for (place, cell) in row.children().array().enumerated() where cell.hasAttr("colspan") {
+                widths[index, default: [:]][place] = HTMLTableNames.span("colspan", of: cell)
+            }
         }
         return DocumentTable(rows: rows.map { row in
             row.children().array().map { cell in
@@ -609,7 +619,7 @@ package enum HTMLToMarkdownConverter {
                 }
                 return contents + [.text(DocumentTable.line(of: [words]))]
             }
-        })
+        }, widths: widths, headerRows: headerRows)
     }
 
     /// Write one row of a table read with commas (B26). Each cell is
