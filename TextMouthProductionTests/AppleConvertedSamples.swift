@@ -31,9 +31,11 @@ enum AppleConvertedSamples {
     ) -> [UInt8] {
         // "caff", version 1, no flags; then the rate, the codec, no format flags (big-endian
         // whole numbers, for linear PCM), the packet's bytes and frames, one channel, and the bits.
-        let description = big(rate.bitPattern) + Array(format.utf8) + big(UInt32(0))
-            + big(bytesPerPacket) + big(framesPerPacket) + big(UInt32(1)) + big(bits)
-        return Array("caff".utf8) + big(UInt16(1)) + big(UInt16(0)) + cafChunk("desc", description)
+        let description = joinedBytes(
+            big(rate.bitPattern), Array(format.utf8), big(UInt32(0)),
+            big(bytesPerPacket), big(framesPerPacket), big(UInt32(1)), big(bits)
+        )
+        return joinedBytes(Array("caff".utf8), big(UInt16(1)), big(UInt16(0)), cafChunk("desc", description))
     }
 
     /// A CAF file's `data` chunk: no edits, then `bytes`.
@@ -130,10 +132,10 @@ enum AppleConvertedSamples {
         for (index, marker) in aifcMarkers.enumerated() {
             let name = Array(marker.name.utf8)
             // The ID, the place, then a Pascal string (its length byte and its text) padded to an even count of bytes.
-            marks += big(UInt16(index + 1)) + big(marker.frame) + [UInt8(name.count)] + name + (name.count % 2 == 0 ? [0] : [])
+            marks += joinedBytes(big(UInt16(index + 1)), big(marker.frame), [UInt8(name.count)], name, (name.count % 2 == 0 ? [0] : []))
         }
         var bytes = [UInt8](try Data(contentsOf: try requireFile("format-samples/aifc/tones-ulaw.aifc")))
-        bytes += Array("MARK".utf8) + big(UInt32(marks.count)) + marks + (marks.count % 2 == 0 ? [] : [0])
+        bytes += joinedBytes(Array("MARK".utf8), big(UInt32(marks.count)), marks, (marks.count % 2 == 0 ? [] : [0]))
         bytes.replaceSubrange(4..<8, with: big(UInt32(bytes.count - 8)))
         return try write(bytes, named: "Harbour Notes.aifc", in: folder)
     }

@@ -30,8 +30,10 @@ final class CAFMarkerReaderTests: XCTestCase {
 
         /// A `desc` chunk of 16-bit mono PCM unless told otherwise.
         static func description(rate: Double = 8_000, bytesPerPacket: UInt32 = 2, framesPerPacket: UInt32 = 1) -> [UInt8] {
-            chunk("desc", big(rate.bitPattern) + Array("lpcm".utf8) + big(UInt32(2))
-                + big(bytesPerPacket) + big(framesPerPacket) + big(UInt32(1)) + big(UInt32(16)))
+            chunk("desc", joinedBytes(
+                big(rate.bitPattern), Array("lpcm".utf8), big(UInt32(2)),
+                big(bytesPerPacket), big(framesPerPacket), big(UInt32(1)), big(UInt32(16))
+            ))
         }
 
         /// A `data` chunk holding `bytes` bytes of silence after its edit
@@ -46,7 +48,7 @@ final class CAFMarkerReaderTests: XCTestCase {
             var body = big(UInt32(0)) + big(count ?? UInt32(frames.count))
             for (index, frame) in frames.enumerated() {
                 // Type, frame, ID, an empty SMPTE time (8 bytes), and channel.
-                body += big(UInt32(0)) + big(frame.bitPattern) + big(UInt32(index + 1)) + [UInt8](repeating: 0, count: 8) + big(UInt32(0))
+                body += joinedBytes(big(UInt32(0)), big(frame.bitPattern), big(UInt32(index + 1)), [UInt8](repeating: 0, count: 8), big(UInt32(0)))
             }
             return chunk("mark", body)
         }
@@ -68,7 +70,7 @@ final class CAFMarkerReaderTests: XCTestCase {
         /// stating `count` packets (none unless told: afconvert's form for
         /// audio of one packet size).
         static func packets(validFrames: Int64, count: Int64 = 0) -> [UInt8] {
-            chunk("pakt", big(count) + big(validFrames) + big(Int32(0)) + big(Int32(0)))
+            chunk("pakt", joinedBytes(big(count), big(validFrames), big(Int32(0)), big(Int32(0))))
         }
 
         /// A whole file: the header, then `chunks`.
@@ -121,11 +123,13 @@ final class CAFMarkerReaderTests: XCTestCase {
         // Hand-made, so the table can lie: IDs 3, 2, 2 (repeated), and 9 with
         // an offset past the end; marker 1 has none, and marker 2's string
         // is the first of the two.
-        let table: [UInt8] = CAF.big(UInt32(4))
-            + CAF.big(UInt32(3)) + CAF.big(Int64(0))
-            + CAF.big(UInt32(2)) + CAF.big(Int64(4))
-            + CAF.big(UInt32(2)) + CAF.big(Int64(0))
-            + CAF.big(UInt32(9)) + CAF.big(Int64(500))
+        let table: [UInt8] = joinedBytes(
+            CAF.big(UInt32(4)),
+            CAF.big(UInt32(3)), CAF.big(Int64(0)),
+            CAF.big(UInt32(2)), CAF.big(Int64(4)),
+            CAF.big(UInt32(2)), CAF.big(Int64(0)),
+            CAF.big(UInt32(9)), CAF.big(Int64(500))
+        )
         let text = Array("End".utf8) + [0] + Array("Second".utf8) // the last has no zero byte
         let bytes = CAF.file(
             CAF.description(), CAF.chunk("strg", table + text), CAF.marks([0, 100, 200, 300]), CAF.data(bytes: 400)
