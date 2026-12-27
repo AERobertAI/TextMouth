@@ -227,12 +227,21 @@ final class TextutilPageTests: XCTestCase {
         )
     }
 
-    func testADocumentWhosePlainTextRunFailsIsReadWithoutPages() throws {
-        let read = try read("rtf/page-breaks.rtf", as: .rtf, using: toolWhosePlainTextRunFails())
-        // The HTML run is unaffected: the document reads as it does without pages.
-        XCTAssertEqual(read.chapter.pages, [])
-        XCTAssertTrue(read.chapter.text.contains("runs on andcontinues here."), read.chapter.text)
-        XCTAssertTrue(read.chapter.text.contains("First page paragraph one."))
+    /// The failed page run names the failed tool in English. Even in
+    /// English the interface instead suggests the file might be damaged.
+    func testADocumentWhosePlainTextRunFailsIsReadWithoutPages() async throws {
+        try TextMouthPaths.ensureDirectoryStructure()
+        let lines = try await debugLogLines {
+            let read = try read("rtf/page-breaks.rtf", as: .rtf, using: toolWhosePlainTextRunFails())
+            // The HTML run is unaffected: the document reads as it does without pages.
+            XCTAssertEqual(read.chapter.pages, [])
+            XCTAssertTrue(read.chapter.text.contains("runs on andcontinues here."), read.chapter.text)
+            XCTAssertTrue(read.chapter.text.contains("First page paragraph one."))
+        }
+        let failures = lines.filter { $0.contains("TEXTUTIL_PAGES_FAILED: page-breaks.rtf: ") }
+        XCTAssertEqual(failures.count, 1)
+        let line = try XCTUnwrap(failures.first)
+        XCTAssertTrue(line.hasSuffix(TextutilConverter.Failure.didNotRun(.rtf).logDescription), line)
     }
 
     func testTheFailureOfThePlainTextRunIsLoggedInOneLine() {
