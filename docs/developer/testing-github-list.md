@@ -57,7 +57,7 @@ The Macs build from nothing once and keep what they built.
 
 **When Macs are scarce,** GitHub gives up a job after 15 to 20 minutes without one, and the Macs that came do the whole list.
 What is missing when the run ends is asked for by a new run.
-When there were enough, three Macs came within 5 minutes and did 18 parts in 3 and a half hours, 12 of them added on the way.
+With five Macs both complete suites were done 57 minutes after the first one began: the two Mac pieces took 26 and 35 minutes, the four iPhone ones 28 to 46, builds included.
 On an evening when one Mac came of three, it did 9 parts in 5 hours, 5 of them added on the way.
 
 ## How fast a GitHub Mac is
