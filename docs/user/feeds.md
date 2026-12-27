@@ -50,9 +50,23 @@ A moment after the sheet closes, VoiceOver hears what came, as in "Subscribed to
 (see Feeds in the library, below), or, for a feed that uses plain http, an alert warns once, saying the subscription was made.
 
 ### Importing and exporting OPML
-<!-- id: feeds-opml; keys: OPML 2.0, import subscriptions, export subscriptions, feed reader export; src: TextMouth/Views/Feeds/OPMLImportSheet.swift, TextMouth/Feeds/FeedOPML.swift, TextMouth/Views/Feeds/LibraryFeedsWindowSupport.swift, TextMouth/Views/Feeds/FeedWording.swift -->
+<!-- id: feeds-opml; keys: OPML 2.0, import subscriptions, export subscriptions, feed reader export, nested folders; src: TextMouth/Views/Feeds/OPMLImportSheet.swift, TextMouth/Feeds/FeedOPML.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift, TextMouth/Views/Feeds/LibraryFeedsWindowSupport.swift, TextMouth/Views/Feeds/FeedWording.swift -->
 
-Library menu, Import OPML… subscribes to each feed in another feed reader's export, each into a folder of its own inside the folder you pick, taking the first feed of a web page that names several, and then says how many were subscribed already, which failed and why, and which use plain http.
+In the Library menu, Import OPML… subscribes to the feeds in another feed reader's export.
+Pick a folder to hold the folders in the file, or choose the top of the library to leave the most room for folders inside folders.
+Each new feed gets a folder of its own inside them.
+For example, if the file lists Weekly in French inside News and you pick Podcasts, you'll find Weekly in Podcasts, News, French.
+If the same address appears twice, the first entry decides where it goes.
+A feed you already subscribe to stays where it is.
+
+Folders with the same name inside the same parent share a library folder.
+If a feed already has that folder to itself, the new folder gets a number after its name.
+TextMouth skips empty folders and only makes a folder when it can subscribe to a feed there.
+The library allows four levels, counting the feed's own folder.
+TextMouth joins any extra names with a dash in the deepest folder that fits, after the feed's name if there's only room for the feed.
+
+For a web page that names several feeds, the import takes the first.
+It says how many feeds you subscribed to, how many you had already, which failed and why, and which use plain http.
 A feed it lists that is in your library, unsubscribed, stays unsubscribed and is named, as in "Finish It! is in your library, unsubscribed.
 Choose Resubscribe on its row, or in its Feed Info, to check it again."
 Cancel stops it after the feed under way.
@@ -60,8 +74,11 @@ On the Mac, Return presses Import and Escape presses Cancel.
 While you can edit the New Folder fields, Return presses Create and Escape closes the fields first.
 Once the import starts, Escape presses Cancel even if the fields are still open.
 Once the import ends, either key presses Done.
+
 Export OPML… saves every feed you subscribe to as OPML 2.0, leaving out those you unsubscribed from and saying how many, as in "Exported 3 subscriptions to TextMouth Subscriptions.opml.
 1 feed you unsubscribed from was left out.", or says there is none to export.
+It writes the folders that hold each feed, including any you've moved or renamed.
+The feed itself appears once, with no extra folder for its own name.
 On the iPhone both commands are in Settings under Feeds ([Importing and exporting subscriptions](feeds-on-iphone.md#importing-and-exporting-subscriptions)).
 
 ## Feeds in the library
