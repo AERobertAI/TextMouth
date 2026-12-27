@@ -48,6 +48,16 @@ struct WebImportOrigin: Equatable, Sendable {
     /// Whether an EPUB its publisher narrated becomes an audiobook (FMT46).
     /// A reload of a book read as text says no, so the book stays one.
     var takesNarration = true
+    /// A successful reading can have no title. Only an unread page needs a lookup.
+    var page: WebPageText.Reading?
+
+    /// Name a web book by its page's own title. HTML found after unpacking
+    /// a compressed file was never read for a page digest.
+    fileprivate func pageTitle(of file: URL, format: BookFormat) -> String? {
+        guard format == .html else { return nil }
+        if let page { return page.title }
+        return WebPageText.title(ofPageAt: file)
+    }
 }
 
 /// A book an import produced, with the report of what its source could not
@@ -1604,7 +1614,7 @@ enum FileImportService {
             let metadata = try ImportedFileMetadata.readForImport(
                 from: package?.entryURL ?? sourceURL,
                 format: format,
-                fallbackTitle: package?.untitledName ?? webPageTitle(of: sourceURL, format: format, web: web),
+                fallbackTitle: package?.untitledName ?? web?.pageTitle(of: sourceURL, format: format),
                 bard: bard,
                 brailleReading: brailleReading.map { (table: $0.table, fileCode: $0.fileCode) }
             )
@@ -1793,17 +1803,6 @@ enum FileImportService {
         // The folder holds more than the book's file, and is the reader's own.
         imported.isFromFolder = true
         return imported
-    }
-
-    /// The title a page fetched from a web address is named by (FR67): the
-    /// page's own, where it names one, in place of the name its file was
-    /// given from the address. A reload's copy is named so too, and the book
-    /// takes it where the listener edited no title, as Replace Existing
-    /// gives a book its new copy's title. Nil for any other file, which
-    /// keeps its own name.
-    private static func webPageTitle(of file: URL, format: BookFormat, web: WebImportOrigin?) -> String? {
-        guard web != nil, format == .html else { return nil }
-        return WebPageText.title(ofPageAt: file)
     }
 
     /// The braille file characters the import of the braille book whose file

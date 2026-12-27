@@ -5,7 +5,7 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
 
 ## A web address becomes a book
-<!-- id: web-address-becomes-book; keys: Add from URL, AddFromURLModel, WebFetcher, WebDownload, importWebDownload, Web Downloads, duplicate address; src: TextMouth/Views/Library/AddFromURLSheet.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddFromURLSheet.swift, TextMouth/Services/Web/WebFetcher.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+WebSource.swift, TextMouth/Models/WebSourceWording.swift, TextMouth/Services/Web/WebContentType.swift, TextMouth/Parsers/XMLDocumentSniffer.swift; status: incomplete; issues: FU30, R106 -->
+<!-- id: web-address-becomes-book; keys: Add from URL, AddFromURLModel, WebFetcher, WebDownload, importWebDownload, Web Downloads, duplicate address; src: TextMouth/Views/Library/AddFromURLSheet.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddFromURLSheet.swift, TextMouth/Services/Web/WebFetcher.swift, TextMouth/Services/Web/WebPageText.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+WebSource.swift, TextMouth/Models/WebSourceWording.swift, TextMouth/Services/Web/WebContentType.swift, TextMouth/Parsers/XMLDocumentSniffer.swift; status: incomplete; issues: FU30 -->
 
 - Owner: `AddFromURLModel`, which the Mac's sheet (Library menu, Add from URL…, no key until one is given in Settings) and the iPhone's (a row of Add to Library) share.
   An address a book came from (`LibraryViewModel.bookAdded(fromWebAddress:)`; addresses compare by `WebSource.comparisonKey`: scheme and `www.` ignored, no trailing slash or fragment) is fetched all the same.
@@ -26,7 +26,9 @@ Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
 - A file's transfer uses the feed network's download session, which ends only after 24 hours or 30 seconds without data, not the feed session's two minutes.
   A server that keeps trickling bytes holds the fetch until Cancel (FU30).
 - `importWebDownload` imports the file as Open Book… does, with the import's progress, duplicate question, and failure alert, and removes the download's folder after.
-  The book records `Book.webSource`; a page starts in reader mode, named by its own `<title>`.
+  The book records `Book.webSource`.
+  A page starts in reader mode, named by its own `<title>`.
+  `WebDownload.page` keeps the title read for the digest through import and any reload question.
   A file compressed alone keeps the address for the book it holds, and a reload fetches the compressed file and compares its bytes' digest; an archive of several books imports each for itself with no web address, and its folder waits for the sweep.
   The archive's working file skips After Importing a Book (`ImportRequest.appliesAfterImportingBehavior` is false).
   The download folder's own cleanup still applies.
@@ -91,7 +93,8 @@ Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
   Those are 100,000 elements, 1,000,000,000 sibling steps, and 30,000,000 bytes of nested text.
   The measures are for 2,000,000 characters and grow in step with the longer limit (`fits(pagesUpTo:)`); the extractor's own work and memory grow with the page, not with its square (`research/READER-MODE-SPEED-2026-11-30.md`).
   The page is parsed through `MarkupGuard` first, so a page nested too deeply never reaches the extractor, which walks the tree recursively.
-- Importing a page parses it once more only to read its title (R106).
+- `HTMLReaderMode.webReading(of:as:)` takes the title from the original page before the extractor changes it.
+  If extraction fails, conversion starts from the original HTML so that anything the extractor removed is still read.
 
 ## The network's rules
 <!-- id: web-network-rules; keys: FeedFetchError, FeedHostWaits, Retry-After, 403, 429, WebAddressKind, local network, FU19; src: TextMouth/Feeds/FeedNetwork.swift, TextMouth/Models/WebSourceWording.swift, TextMouth/Feeds/WebAddressKind.swift, TextMouth/Base/BuildIdentity.swift -->

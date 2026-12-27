@@ -1050,12 +1050,14 @@ extension LibraryViewModel {
             defer { WebFetcher.discard(download) }
             guard let self, self.mayStart(download.file.lastPathComponent) else { return }
             do {
+                let observer = progress.observeBook(download.file.lastPathComponent, then: queue.stepObserver)
+                let fetched = download.readingPage(as: reading)
                 let imported = try FileImportService.importFileWithReport(
                     from: download.file,
                     checksum: nil,
                     toFolder: folderPath,
-                    observer: progress.observeBook(download.file.lastPathComponent, then: queue.stepObserver),
-                    web: WebImportOrigin(source: WebPageText.sourceWithDigest(of: download, reading: reading), reading: reading)
+                    observer: observer,
+                    web: WebImportOrigin(source: fetched.source, reading: reading, page: fetched.page)
                 )
                 self.lookForFile(withChecksum: imported.book.md5Hash)
                 DispatchQueue.main.sync {

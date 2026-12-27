@@ -324,17 +324,15 @@ extension LibraryViewModel {
         // reader, the same page would read as changed; the record's digest serves only when the book's own copy
         // can't be read here.
         let reading = webReading(of: book)
-        var page: WebPageText.Reading?
         var ownDigest: String?
         var fetched = download
         if download.isPage {
             let own = book.bookFileURL
             let address = download.source.address
-            (page, ownDigest) = await OffMainWork.run {
-                (try? WebPageText.read(pageAt: download.file, reading: reading, sourceURL: address),
+            (fetched, ownDigest) = await OffMainWork.run {
+                (download.readingPage(as: reading),
                  isFirstLoad ? nil : try? WebPageText.read(pageAt: own, reading: reading, sourceURL: address).digest)
             }
-            fetched.source.digest = page?.digest
         }
         if !isFirstLoad, let digest = fetched.source.digest, digest == (ownDigest ?? book.webSource?.digest) {
             WebFetcher.discard(download)
@@ -349,7 +347,7 @@ extension LibraryViewModel {
             return .unchanged(WebSourceWording.unchanged(bookTitle: book.title))
         }
         // A page that may not be the book's is asked about first.
-        if download.isPage, let doubt = Self.doubt(about: page, replacing: book) {
+        if download.isPage, let doubt = Self.doubt(about: fetched.page, replacing: book) {
             // TextMouth's own reload asks nothing: the copy stays, and Book Information says why.
             guard origin == .listener else {
                 WebFetcher.discard(download)
@@ -428,7 +426,7 @@ extension LibraryViewModel {
         if !isFirstLoad, book.reloadsInPlace, isBookOpenNow(book.id), !FileImportService.isCompressedFile(download.file) {
             return await reloadInPlace(book, with: download, recording: source, host: host, origin: origin)
         }
-        let web = WebImportOrigin(source: source, reading: webReading(of: book), takesNarration: book.format.isAudio)
+        let web = WebImportOrigin(source: source, reading: webReading(of: book), takesNarration: book.format.isAudio, page: download.page)
         let copy: Book
         switch await importWebCopy(download, as: web, toFolder: book.folderPath) {
         case .success(let imported):
