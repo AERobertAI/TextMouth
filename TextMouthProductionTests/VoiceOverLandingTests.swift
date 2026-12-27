@@ -576,6 +576,54 @@ final class VoiceOverLandingTests: XCTestCase {
         XCTAssertEqual(keyboardMoves, [], "The keyboard took VoiceOver out of the text again")
     }
 
+    /// A scroll area called "area" in the window of `place`, holding `words`.
+    private func addArea(holding words: NSView, to place: Place) -> NSScrollView {
+        let area = NSScrollView(frame: NSRect(x: 0, y: 0, width: 100, height: 50))
+        area.setAccessibilityIdentifier("area")
+        area.documentView = words
+        place.window.contentView?.addSubview(area)
+        return area
+    }
+
+    /// A panel closes that the listener had opened from inside a text. VoiceOver is asked back at once, before the field it is on has gone. That is
+    /// all if it lands on the words in there. If it goes to the window's toolbar instead, it is asked a second time, having been told its window (B291).
+    func testVoiceOverComesBackIntoATextAsItsPanelCloses() throws {
+        for follows in [true, false] {
+            let place = Place(marksControl: false)
+            defer { place.window.close() }
+            let words = NSTextField(labelWithString: "The clerk copied the times out by hand.")
+            let area = addArea(holding: words, to: place)
+            (moves, told) = ([], [])
+            // The panel's field, which is about to go.
+            VoiceOverLanding.shared.voiceOverLanded(on: place.another)
+            VoiceOverLanding.shared.comeBack(into: "area", in: place.window)
+            XCTAssertEqual(moves, [area], "VoiceOver was left to find its own way")
+
+            try VoiceOverLanding.shared.voiceOverLanded(on: follows ? XCTUnwrap(words.cell) : place.other)
+            XCTAssertEqual(moves, [area], "VoiceOver was asked again before it could follow")
+            letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.2)
+            XCTAssertEqual(moves, follows ? [area] : [area, area], "VoiceOver follows: \(follows)")
+            XCTAssertEqual(told, follows ? [] : [place.window], "VoiceOver follows: \(follows)")
+        }
+    }
+
+    /// A VoiceOver that the listener takes elsewhere, by a key or by going on from where it landed, isn't asked back a second time (B291).
+    func testVoiceOverIsNotAskedBackAgainFromWhereTheListenerGoes() {
+        for way in ["moved on", "a key"] {
+            let place = Place(marksControl: false)
+            defer { place.window.close() }
+            let area = addArea(holding: NSTextField(labelWithString: "The clerk copied the times out by hand."), to: place)
+            moves = []
+            VoiceOverLanding.shared.voiceOverLanded(on: place.another)
+            VoiceOverLanding.shared.comeBack(into: "area", in: place.window)
+            if way == "a key" { VoiceOverLanding.shared.keyGoesOn(in: place.window) }
+            VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+            if way == "moved on" { VoiceOverLanding.shared.voiceOverLanded(on: place.marked) }
+            letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.2)
+            XCTAssertEqual(moves, [area], way)
+        }
+    }
+
     /// With VoiceOver off nothing waits as Control-Tab leaves the text.
     func testWithoutVoiceOverPlayIsNotWaitedFor() {
         VoiceOverLanding.voiceOverRuns = { false }
