@@ -404,6 +404,11 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
             // The two letters "ch" are no word sign. They leave the
             // capitals before the dash alone.
             (",,DON'T--CH", "DON'T -- ch"), (",,I'M--CH", "I'M -- ch"), ("O',T--CH", "o'T -- ch"),
+            // The final letter of the capital word needs a letter sign,
+            // but the word across the dash must still be a word.
+            (",,MORE'S--*N", "MORE'S -- children"), (",,I'M--*", "I'M -- child"),
+            (",,DON'T--/", "DON'T -- still"), (",,DON'T--%", "DON'T -- shall"), (",,DON'T--:", "DON'T -- which"),
+            (",,DON'T--*4", "DON'T -- ch."),
             // A letter sign would reach over the dash, to the "It" after it.
             (",,DON',T--,X IS", "DON't -- It is"),
         ])

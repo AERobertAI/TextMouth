@@ -4253,6 +4253,9 @@ end_letter_signs(const widechar *cells, int start, int end, int n, int has_lette
 			i = stop - 1;
 		} else {
 			if (may_begin && (cells[i] == CELL_56 || (is_in_capitals(cells, i, end) && cells[i + 2] == CELL_56))) still_signed = 1;
+			/* put_capital_ending signs the T of "DON'T". Keep the
+			   capital but stop the sign before "child" or "still". */
+			if (i >= start + 2 && cells[i] == CELL_56 && cells[i - 1] == CELL_6 && cells[i - 2] == CELL_3) still_signed = 1;
 			put_cell(out, cells[i]);
 		}
 	}
