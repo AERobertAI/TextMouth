@@ -17,6 +17,7 @@ Nothing here reaches GitHub. A test gets:
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -153,6 +154,12 @@ def zip_bytes(files):
 class RemoteTestCase(unittest.TestCase):
     """Points github_run at a fake gh, a throwaway repository, and a fake remote."""
 
+    @classmethod
+    def setUpClass(cls):
+        """Start each class with no saved repositories, even on a second run in the same process."""
+        super().setUpClass()
+        cls.originals = None
+
     def git(self, *args, cwd=None):
         """Runs git in the throwaway repository (or `cwd`); returns its output."""
         return subprocess.run(["git", *args], cwd=cwd or self.repo, capture_output=True, text=True,
@@ -168,18 +175,27 @@ class RemoteTestCase(unittest.TestCase):
         return self.git("rev-parse", "HEAD")
 
     def setUp(self):
+        """Give each test private copies of the starting checkout and empty bare remote."""
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
         self.repo = self.folder / "repo"
-        self.repo.mkdir()
-        self.git("init", "-q", "-b", "main")
-        self.git("config", "user.email", "remote@example.invalid")
-        self.git("config", "user.name", "Remote Test")
-        self.git("config", "commit.gpgsign", "false")
-        self.head = self.commit("base.txt")
         self.remote = self.folder / "remote.git"
-        self.git("init", "-q", "--bare", "-b", "main", str(self.remote))
+        if self.originals is None:
+            self.repo.mkdir()
+            self.git("init", "-q", "-b", "main")
+            self.git("config", "user.email", "remote@example.invalid")
+            self.git("config", "user.name", "Remote Test")
+            self.git("config", "commit.gpgsign", "false")
+            self.head = self.commit("base.txt")
+            self.git("init", "-q", "--bare", "-b", "main", str(self.remote))
+            # Save only pristine repositories, before the first test can change a file, ref or lock.
+            saved = tempfile.TemporaryDirectory()
+            self.addClassCleanup(saved.cleanup)
+            type(self).originals = shutil.copytree(self.folder, saved.name, dirs_exist_ok=True), self.head
+        else:
+            saved, self.head = self.originals
+            shutil.copytree(saved, self.folder, dirs_exist_ok=True)
         self.gh = self.folder / "bin" / "gh"
         self.gh.parent.mkdir()
         self.gh.write_text(FAKE_GH)

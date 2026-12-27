@@ -30,6 +30,19 @@ REQUEST = {"areas": ["stats"], "classes": ["FooTests"], "full": False}
 class CommitWithRequestTests(RemoteTestCase):
     """The commit that is pushed holds the parent's tree plus the request, and nothing else."""
 
+    def test_the_next_test_gets_clean_repositories_without_repeating_git_setup(self):
+        """A changed checkout and a push in one case must not enter the next case."""
+        later = self.commit("later.txt")
+        self.git("push", "-q", str(self.remote), f"{later}:refs/heads/TestBuild")
+        other = type(self)()
+        self.addCleanup(other.doCleanups)
+        with mock.patch.object(other, "git", side_effect=AssertionError("repeated repository setup")):
+            other.setUp()
+        self.assertEqual(other.git("rev-parse", "HEAD"), self.head)
+        self.assertEqual(other.git("status", "--porcelain"), "")
+        self.assertFalse((other.repo / "later.txt").exists())
+        self.assertEqual(other.pushed_refs(), {})
+
     def test_the_commit_adds_only_the_request_file_on_top_of_the_parent(self):
         commit = github_run.commit_with_request(self.repo, self.head, REQUEST, "Test build: x")
         self.assertEqual(self.git("rev-parse", f"{commit}^"), self.head, "the parent should be the only parent")
