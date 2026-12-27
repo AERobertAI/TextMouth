@@ -9,6 +9,31 @@ import XCTest
 final class PhoneReaderCloudPhaseTests: XCTestCase {
     private let started = Date(timeIntervalSince1970: 0)
 
+    /// An edit of a partial scan rules out an automatic re-read as soon as
+    /// the library takes it, even before the next launch settles its stamp.
+    @MainActor
+    func testAnEditedScanOffersRedoAsSoonAsTheEditIsTaken() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".pdf")
+        var book = Book(title: "Notes", format: .pdf, filePath: file.path, md5Hash: "notes")
+        book.pageReaderVersion = PageReaderVersions.stamp(
+            for: .pdf, pageRunFailed: true, previous: nil, stop: TextRecognitionStop(freeBytes: nil), leavesPagesUnread: true
+        )
+        let reader = ReaderViewModel(
+            book: book, libraryViewModel: LibraryViewModel(initializeServices: false),
+            settingsViewModel: SettingsViewModel(initializeServices: false)
+        )
+        defer { reader.close() }
+        reader.missingFiles = MissingBookFiles.pageNote(for: book)
+        XCTAssertEqual(reader.missingFiles, .pageTexts)
+
+        book.editedText = EditedText(cacheDigest: "changed", takenAt: started)
+        reader.applyLibraryUpdate(LibraryBookUpdate(book: book, revision: 1))
+
+        XCTAssertEqual(MissingBookFiles.pageNote(for: book), .pagesNeedRedo)
+        XCTAssertEqual(reader.missingFiles, .pagesNeedRedo)
+        XCTAssertTrue(try XCTUnwrap(reader.savedTextNote).hasSuffix(BookTextEditWording.redoExtraction))
+    }
+
     /// The reader stays open as the next launch's reading again misses one
     /// page. The other pages prove that recognition is running (FU112).
     @MainActor

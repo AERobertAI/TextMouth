@@ -75,6 +75,11 @@ extension ReaderViewModel {
         appliedLibraryRevision = update.revision
         let previous = book
         book.libraryFields = update.book.libraryFields
+        // Settling an edit at launch can change the advice without sending
+        // another text. Only the text itself can clear the warning above.
+        if missingFiles == .pageTexts, MissingBookFiles.pageNote(for: book) == .pagesNeedRedo {
+            missingFiles = .pagesNeedRedo
+        }
         if book.filePath != previous.filePath {
             // The plain form of a protected book is held by its file's path.
             if holdsUnlockedBook { UnlockedSources.moveHold(from: previous.bookFileURL, to: book.bookFileURL) }

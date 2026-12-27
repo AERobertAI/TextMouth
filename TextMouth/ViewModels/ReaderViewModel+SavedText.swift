@@ -22,14 +22,14 @@ enum MissingBookFiles: Equatable, Sendable {
     /// None: the text lacks pages that text recognition stopped before
     /// (B252), which are read when TextMouth next starts.
     case pageTexts
-    /// The text still lacks pages after the automatic retry (FU112).
+    /// The text still lacks pages after the retry or an edit (FU112).
     case pagesNeedRedo
 
     /// Which note belongs to this text, if any. The retry can leave the
     /// very same words, but the listener needs different advice.
     static func pageNote(for book: Book) -> Self? {
         guard PageReaderVersions.leavesPagesUnread(book.pageReaderVersion) else { return nil }
-        return PageReaderVersions.isDueForPages(book) ? .pageTexts : .pagesNeedRedo
+        return book.editedText == nil && PageReaderVersions.isDueForPages(book) ? .pageTexts : .pagesNeedRedo
     }
 
     /// A change to the text alone can clear one of these notes.

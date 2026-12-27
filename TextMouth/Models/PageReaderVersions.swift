@@ -475,6 +475,12 @@ enum PageReaderVersions {
         return failedStamp(for: book.format, keeping: book.pageReaderVersion)
     }
 
+    /// An edit ends the retries, but can't vouch for pages recognition
+    /// missed. Other edits keep their usual current stamp (PG16).
+    static func stampKeepingEdit(of book: Book) -> String? {
+        leavesPagesUnread(book.pageReaderVersion) ? stampLeavingText(of: book) : current(for: book.format)
+    }
+
     /// The page readers whose changes a stored text tells of, each with the
     /// version before it. A text without their marks (`textChanges(_:)`) has
     /// the words the newer reader would give it, so its book is not read
