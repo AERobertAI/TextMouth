@@ -1,6 +1,12 @@
 import XCTest
 @testable import TextMouthParsers
 
+private extension SheetRow {
+    /// Where a place in one of the row's lines stands in the other, by the
+    /// row's own cells, as if each line were a whole text.
+    func offset(_ offset: Int, toNames: Bool) -> Int { cells(alone: 0, named: 0).offset(offset, toNames: toNames) }
+}
+
 /// One row of a spreadsheet read both ways (FR58): its cells alone, and each
 /// after its column's name, with every place of one found in the other.
 final class SheetRowsTests: XCTestCase {

@@ -1,6 +1,52 @@
 import Foundation
 import TextMouthBase
 
+// MARK: - One Cell in Both Texts
+
+/// Where one cell of a table begins in each of its text's two readings
+/// (FR58): the one that reads the cells alone, and the one that says each
+/// after its column's name. Both are counted in UTF-16 units from the
+/// chapter's start.
+package struct TableCellPlace: Equatable, Sendable {
+    /// Where the cell's words begin in the text without names.
+    package let alone: Int
+    /// Where the cell begins in the text with names: at its column's name,
+    /// or at its words when the column has none.
+    package let named: Int
+    /// The length of that name with its colon and space, which the cell's
+    /// words follow; 0 for a column without a name.
+    package let nameLength: Int
+}
+
+extension [TableCellPlace] {
+    /// Where the place `offset` units into one of a chapter's two texts stands
+    /// in the other, the one with names when `toNames`. These are the
+    /// chapter's cells, in order; between them the two texts read alike, but
+    /// for the separators of a spreadsheet's empty cells.
+    ///
+    /// A place inside a cell's words stays at the same character. A cell's
+    /// start goes to the start of its column's name, and a place in a name
+    /// goes back to its cell's start, so nothing unheard is ever passed over.
+    /// A place after a cell's words keeps its distance from them, but never
+    /// goes past the start of the next cell.
+    func offset(_ offset: Int, toNames: Bool) -> Int {
+        // The number of cells that begin at or before the place.
+        var low = 0
+        var high = count
+        while low < high {
+            let middle = (low + high) / 2
+            if (toNames ? self[middle].alone : self[middle].named) <= offset { low = middle + 1 } else { high = middle }
+        }
+        let next = low < count ? (toNames ? self[low].named : self[low].alone) : Int.max
+        guard low > 0 else { return Swift.min(offset, next) }
+        let cell = self[low - 1]
+        let words = cell.named + cell.nameLength
+        let (from, to) = toNames ? (cell.alone, words) : (words, cell.alone)
+        if offset <= from { return toNames ? cell.named : cell.alone }
+        return Swift.min(to + offset - from, next)
+    }
+}
+
 // MARK: - A Spreadsheet's Places in Its Other Reading
 
 /// Carries the places in a spreadsheet's text to its other reading, when its
@@ -25,17 +71,10 @@ package final class TableCellMap: Sendable {
     /// The new text as the reading before the change would have it: its text
     /// and headings, which places are found by, without pages or pictures.
     package let former: DocumentContent
-    /// For each chapter, its rows that read differently, in order.
-    private let rows: [[PlacedRow]]
+    /// For each chapter, the cells that places are carried by, in order.
+    private let cells: [[TableCellPlace]]
     /// Whether the new text is the one with names.
     private let namesColumns: Bool
-
-    /// A row, and where its line begins in each of the chapter's two texts.
-    private struct PlacedRow: Sendable {
-        let alone: Int
-        let named: Int
-        let row: SheetRow
-    }
 
     /// Why a text has no map.
     package enum Refusal: String, LogDescribing, NamedCase {
@@ -58,13 +97,13 @@ package final class TableCellMap: Sendable {
         func isTrimmedAway(_ row: SheetRow) -> Bool { Self.trimmed(namesColumns ? row.named : row.alone).isEmpty }
 
         var remaining = kept.drop(while: isTrimmedAway)
-        var rows: [[PlacedRow]] = []
+        var cells: [[TableCellPlace]] = []
         var chapters: [Chapter] = []
         for chapter in content.chapters {
             // Where a heading begins there is no row, even if its sheet's
             // first row says the same.
             let headingStarts = Set(chapter.headings.map(\.characterOffset))
-            var placed: [PlacedRow] = []
+            var placed: [TableCellPlace] = []
             var text = ""
             var alone = 0
             var named = 0
@@ -87,7 +126,7 @@ package final class TableCellMap: Sendable {
                     continue
                 }
                 remaining.removeFirst()
-                if !row.readsAlike { placed.append(PlacedRow(alone: alone, named: named, row: row)) }
+                placed += row.cells(alone: alone, named: named)
                 text += other
                 alone += (namesColumns ? other : words).utf16Length
                 named += (namesColumns ? words : other).utf16Length
@@ -95,15 +134,15 @@ package final class TableCellMap: Sendable {
             let headings = chapter.headings.map { heading in
                 Heading(
                     level: heading.level, text: heading.text, chapterIndex: heading.chapterIndex,
-                    characterOffset: Self.offset(heading.characterOffset, among: placed, toNames: !namesColumns)
+                    characterOffset: placed.offset(heading.characterOffset, toNames: !namesColumns)
                 )
             }
-            rows.append(placed)
+            cells.append(placed)
             // A last row that is seen in this text alone leaves an empty line.
             chapters.append(Chapter(title: chapter.title, text: Self.trimmed(text), headings: headings))
         }
         guard remaining.allSatisfy(isTrimmedAway) else { throw Refusal.rowMissing }
-        self.rows = rows
+        self.cells = cells
         self.namesColumns = namesColumns
         former = DocumentContent(title: content.title, author: content.author, chapters: chapters)
     }
@@ -125,32 +164,16 @@ package final class TableCellMap: Sendable {
     private static func trimmed(_ line: String) -> String { line.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     /// Where the place `offset` UTF-16 units into chapter `chapter` of
-    /// `former` stands in the new text: in the same row, as `SheetRow` carries
-    /// it, or as far from the row before it as it was.
+    /// `former` stands in the new text: in the same cell, or as far from the
+    /// cell before it as it was.
     package func offset(_ offset: Int, inChapter chapter: Int) -> Int {
-        guard rows.indices.contains(chapter) else { return offset }
-        return Self.offset(offset, among: rows[chapter], toNames: namesColumns)
+        guard cells.indices.contains(chapter) else { return offset }
+        return cells[chapter].offset(offset, toNames: namesColumns)
     }
 
     /// The one of `headings`, the new text's, that is the heading of `former`
     /// with the ID `id`: the two texts have the same headings, in order.
     package func heading(withFormerID id: String, among headings: [Heading]) -> Heading? {
         former.allHeadings.firstIndex { $0.id == id }.flatMap { headings.indices.contains($0) ? headings[$0] : nil }
-    }
-
-    /// Where the place `offset` units into one of a chapter's texts stands in
-    /// the other, the one with names when `toNames`, by the last of `rows`
-    /// that begins at or before it.
-    private static func offset(_ offset: Int, among rows: [PlacedRow], toNames: Bool) -> Int {
-        var low = 0
-        var high = rows.count
-        while low < high {
-            let middle = (low + high) / 2
-            if (toNames ? rows[middle].alone : rows[middle].named) <= offset { low = middle + 1 } else { high = middle }
-        }
-        guard low > 0 else { return offset }
-        let placed = rows[low - 1]
-        let (from, to) = toNames ? (placed.alone, placed.named) : (placed.named, placed.alone)
-        return to + placed.row.offset(offset - from, toNames: toNames)
     }
 }

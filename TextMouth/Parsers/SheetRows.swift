@@ -7,7 +7,7 @@ import TextMouthBase
 /// ("Pens, , 12"), and with each cell after its column's name ("Item: Pens,
 /// Count: 12"). A book's saved places are counted in characters, so a book
 /// that goes from one reading to the other carries each place across by its
-/// cell (`TableCellMap`), which `offset(_:toNames:)` does for one row.
+/// cell (`TableCellMap`), where `cells(alone:named:)` says it begins.
 package struct SheetRow: Sendable {
     /// The cells, each one line; the empty ones that end the row left out.
     private let texts: [String]
@@ -21,9 +21,6 @@ package struct SheetRow: Sendable {
         self.texts = texts
         self.labels = labels
     }
-
-    /// Whether the row reads alike both ways, so that no place in it moves.
-    var readsAlike: Bool { labels == nil }
 
     /// The row read as its cells alone; an empty cell between two others
     /// keeps its place.
@@ -42,38 +39,25 @@ package struct SheetRow: Sendable {
         return labels[column]
     }
 
-    /// Where the place `offset` UTF-16 units into one of the row's lines
-    /// stands in the other: into the line with names when `toNames`, else
-    /// into the cells alone. A place inside a cell's words stays at the same
-    /// character. A cell's start goes to the start of its column's name, and
-    /// a place in a name goes back to its cell's start, so nothing unheard is
-    /// ever passed over. A place in what stands between two cells stays
-    /// between them, or goes to the next cell that says something, and a
-    /// place past the row keeps its distance from the row's end.
-    func offset(_ offset: Int, toNames: Bool) -> Int {
-        guard !readsAlike else { return offset }
+    /// Where the row's cells begin in its two lines, when these begin `alone`
+    /// and `named` UTF-16 units into their texts: each cell that says
+    /// something, since the line with names leaves out the others. None for a
+    /// row that reads alike both ways, in which no place moves.
+    func cells(alone: Int, named: Int) -> [TableCellPlace] {
+        guard labels != nil else { return [] }
         let gap = SheetBookWriter.cellSeparator.utf16Length
-        // Where the next cell begins in each line, and where the last one
-        // that said something ended: in the line the place is in, and in the
-        // line it goes to.
-        var alone = 0
-        var named = 0
-        var ended = (from: 0, to: 0)
+        var (alone, named) = (alone, named)
+        var cells: [TableCellPlace] = []
         for (column, text) in texts.enumerated() {
             let length = text.utf16Length
             if length > 0 {
-                let words = named + label(ofColumn: column).utf16Length
-                let cell = toNames ? (from: alone, to: named) : (from: named, to: alone)
-                let spoken = toNames ? (from: alone, to: words) : (from: words, to: alone)
-                if offset < cell.from { return min(ended.to + offset - ended.from, cell.to) }
-                if offset <= spoken.from { return cell.to }
-                if offset <= spoken.from + length { return spoken.to + offset - spoken.from }
-                ended = (spoken.from + length, spoken.to + length)
-                named = words + length + gap
+                let nameLength = label(ofColumn: column).utf16Length
+                cells.append(TableCellPlace(alone: alone, named: named, nameLength: nameLength))
+                named += nameLength + length + gap
             }
             alone += length + gap
         }
-        return ended.to + offset - ended.from
+        return cells
     }
 }
 
