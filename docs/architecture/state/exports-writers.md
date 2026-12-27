@@ -163,7 +163,7 @@ A walk with `keepsPictures` gives each picture that its `ExportPictureFinder` ha
 - Braille (FMT22): BRFExportWriter and PEFExportWriter (Services/Export/BrailleExportWriters.swift), last in TextExportWriters.all, write a book as braille.
   What the files hold and the layout's rules are in [Exporting books](../../user/exporting-braille.md); the translator and its helper are under Braille files in [Imports](imports-braille-tables.md).
   The table catalog, with the export list that adds the tables that only write braille, is in [Braille table pack](braille-table-pack.md).
-  - Blocks: BrailleExportBlocks.blocks(of:) turns an ExportDocument into BrailleBlocks, and printBlocks(of:) gives each its emphasis (BraillePrintBlock).
+  - BrailleExportBlocks.printBlocks(of:includesPages:) turns an ExportDocument into BraillePrintBlocks, each with its emphasis.
     A block's print keeps its runs' italic (isEmphasis) and bold (isStrong) as flags on each scalar (EmphasizedText(runs:)), and a link's address is not written.
     The text of a table's cells, a code block's lines, an ordered item's number, and the title carries no emphasis.
     The title heading comes first, as level 1, when the document has one;

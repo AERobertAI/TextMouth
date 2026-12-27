@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthExport
 @testable import TextMouthParsers
 
 // MARK: - A Braille Sample in Another Code
@@ -53,5 +54,33 @@ extension XCTestCase {
         // permissions: the samples' folder itself is never written.
         try Data(BrailleSampleBytes.bytes(bytes, writtenIn: code)).write(to: copy, options: .atomic)
         return copy
+    }
+}
+
+// MARK: - Samples without emphasis
+
+extension BrailleExportBlocks {
+    /// Compare the document's structure independently of emphasis.
+    static func blocks(of document: ExportDocument) -> [BrailleBlock] {
+        printBlocks(of: document).map(\.block)
+    }
+}
+
+extension BrailleDocumentWriter {
+    /// Lay out a sample with plain print in every block.
+    static func pages(of blocks: [BrailleBlock], options: BrailleExportOptions, workingIn folder: URL) throws -> [[String]] {
+        try pages(of: blocks.map(BraillePrintBlock.init), options: options, workingIn: folder)
+    }
+
+    /// Write a plain sample as BRF.
+    static func brf(of blocks: [BrailleBlock], options: BrailleExportOptions, workingIn folder: URL) throws -> Data {
+        try brf(of: blocks.map(BraillePrintBlock.init), options: options, workingIn: folder)
+    }
+
+    /// Write a plain sample as PEF.
+    static func pef(
+        of blocks: [BrailleBlock], metadata: PEFMetadata, options: BrailleExportOptions, workingIn folder: URL
+    ) throws -> Data {
+        try pef(of: blocks.map(BraillePrintBlock.init), metadata: metadata, options: options, workingIn: folder)
     }
 }
