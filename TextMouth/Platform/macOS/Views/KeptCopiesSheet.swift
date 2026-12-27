@@ -41,9 +41,7 @@ struct KeptCopiesSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(Words.title)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(Words.title).sectionHeading()
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(model.copies) { copy in

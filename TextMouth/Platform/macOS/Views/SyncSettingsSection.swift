@@ -38,10 +38,7 @@ struct SyncSettingsSection: View {
 
     var body: some View {
         Section {
-            Text(SyncWording.sectionSummary)
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Text(SyncWording.sectionSummary).secondaryCaption(wraps: true)
 
             // The status line and its details are one element, so VoiceOver
             // reads where sync stands in one go.
