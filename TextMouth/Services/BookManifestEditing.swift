@@ -65,9 +65,7 @@ enum BookManifestEditing {
     /// (FR02): the folder or its manifest is only in the cloud. Reads only
     /// the manifest, never a track.
     static func isTrackFolder(_ folder: URL, isDataless: (URL) -> Bool = DatalessFiles.isDataless) -> Bool? {
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDirectory),
-              isDirectory.boolValue else { return false }
+        guard folder.isFolder else { return false }
         // The folder is listed to find a manifest inside its one folder,
         // which would download the listing of a folder only in the cloud.
         guard !isDataless(folder) else { return nil }

@@ -660,15 +660,14 @@ enum BookContentAnalysisService {
         readingPodcastChapters: Bool = true,
         leavingOut replaced: Set<String> = []
     ) throws -> Result {
-        var isDirectory: ObjCBool = false
+        let isDirectory = url.isFolder
         let parsed: (
             content: DocumentContent,
             filePaths: [String]?,
             segments: [AudioSegment]?
         )
 
-        if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory),
-           isDirectory.boolValue {
+        if isDirectory {
             let directoryResult = try AsyncBridge.waitForResult(reading: url, timeLimit: AsyncBridge.audioAnalysisTimeLimit) {
                 try await AudioBookParser.parseDirectory(url: url, prober: prober, leavingOut: replaced)
             }
@@ -689,7 +688,7 @@ enum BookContentAnalysisService {
             format: book.format,
             audioFilePaths: parsed.filePaths,
             audioSegments: parsed.segments,
-            audioBaseURL: isDirectory.boolValue ? url : nil
+            audioBaseURL: isDirectory ? url : nil
         )
         let indexedContent = DocumentContent(
             title: parsed.content.title,
