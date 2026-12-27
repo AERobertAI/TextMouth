@@ -258,6 +258,15 @@ final class FeedUILibraryRowsTests: XCTestCase {
             XCTAssertEqual(FeedWording.itemDate(midnight, calendar: calendar), "January 1, 1970")
             XCTAssertTrue(FeedWording.moment(midnight, now: midnight, calendar: calendar).contains("12:00"))
         }
+        // In US Spanish a long date can put the month first while a
+        // day-month-year template puts the day first. Follow the long date.
+        InterfaceLanguage.withScope(language: "es", region: "US") {
+            let expected = DateFormatter()
+            expected.locale = Locale(identifier: "es_US")
+            expected.timeZone = calendar.timeZone
+            expected.dateStyle = .long
+            XCTAssertEqual(FeedWording.itemDate(midnight, calendar: calendar), expected.string(from: midnight))
+        }
         try InterfaceLanguage.withScope(language: "fr", region: "FR") {
             XCTAssertEqual(FeedWording.itemDate(midnight, calendar: calendar), "1 janvier 1970")
             XCTAssertTrue(FeedWording.moment(midnight, now: midnight, calendar: calendar).contains("00:00"))

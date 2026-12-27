@@ -193,19 +193,37 @@ extension FeedWording {
         return Check(InterfaceText.line("feed.checked", "Checked \(when)"))
     }
 
-    /// Keep the short clock's leading zero in languages such as French.
-    /// The lock covers both changes of language or zone and the reading.
-    private static let checkClock = OSAllocatedUnfairLock(initialState: DateFormatter())
+    /// Keep DateFormatter's regional wording. Date.FormatStyle can reorder a
+    /// long date in US Spanish or drop the leading zero from a French clock.
+    private enum FeedDate {
+        case clock, day, dayWithYear, item
+        private static let formats = OSAllocatedUnfairLock(initialState: [FeedDate: DateFormatter]())
+
+        /// Keep one formatter per use. Replace it on a language or zone change
+        /// so a row already being formatted keeps its own settings.
+        func string(_ date: Date, locale: Locale, zone: TimeZone) -> String {
+            let formatter = Self.formats.withLock { cache in
+                if let saved = cache[self], saved.locale == locale, saved.timeZone == zone { return saved }
+                let fresh = DateFormatter()
+                fresh.locale = locale
+                fresh.timeZone = zone
+                switch self {
+                case .clock: fresh.timeStyle = .short
+                case .day: fresh.setLocalizedDateFormatFromTemplate("MMMMd")
+                case .dayWithYear: fresh.setLocalizedDateFormatFromTemplate("MMMMdy")
+                case .item: fresh.dateStyle = .long
+                }
+                cache[self] = fresh
+                return fresh
+            }
+            return formatter.string(from: date)
+        }
+    }
 
     /// `date` as "today at 3:05 PM", "yesterday at 9:00 AM", "October 1 at
     /// 3:05 PM", or, in another year, "October 1, 2025 at 3:05 PM".
     static func moment(_ date: Date, now: Date, calendar: Calendar = .current, locale: Locale = InterfaceLanguage.current.locale) -> String {
-        let clock = checkClock.withLock { time in
-            if time.locale != locale { time.locale = locale }
-            if time.timeZone != calendar.timeZone { time.timeZone = calendar.timeZone }
-            if time.timeStyle != .short { time.timeStyle = .short }
-            return time.string(from: date)
-        }
+        let clock = FeedDate.clock.string(date, locale: locale, zone: calendar.timeZone)
         if calendar.isDate(date, inSameDayAs: now) {
             // Translators: A moment on the day of the check. %@ is the time of day, such as 3:05 PM. Lower case.
             return InterfaceText.line("feed.moment.today", "today at \(clock)")
@@ -214,9 +232,9 @@ extension FeedWording {
             // Translators: A moment on the day before the check. %@ is the time of day, such as 9:00 AM. Lower case.
             return InterfaceText.line("feed.moment.yesterday", "yesterday at \(clock)")
         }
-        let style = Date.FormatStyle(locale: locale, calendar: locale.calendar, timeZone: calendar.timeZone).month(.wide).day()
         let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: now)
-        let day = date.formatted(sameYear ? style : style.year())
+        let style: FeedDate = sameYear ? .day : .dayWithYear
+        let day = style.string(date, locale: locale, zone: calendar.timeZone)
         // Translators: A moment on another day. The first %@ is the date, such as "October 1" or "October 1, 2025"; the second is the time of day, such as 3:05 PM.
         return InterfaceText.line("common.valueAtValue", "\(day) at \(clock)")
     }
@@ -269,11 +287,7 @@ extension FeedWording {
 
     /// An item's date as its row shows and speaks it: "October 1, 2026".
     static func itemDate(_ date: Date, calendar: Calendar = .current, locale: Locale = InterfaceLanguage.current.locale) -> String {
-        // Foundation reuses matching styles. As before, the locale supplies
-        // the display calendar and the caller supplies the time zone.
-        date.formatted(Date.FormatStyle(
-            date: .long, time: .omitted, locale: locale, calendar: locale.calendar, timeZone: calendar.timeZone
-        ))
+        FeedDate.item.string(date, locale: locale, zone: calendar.timeZone)
     }
 
     /// An item's row as VoiceOver speaks it, in one sentence, putting first
