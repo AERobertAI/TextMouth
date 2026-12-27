@@ -83,10 +83,10 @@ final class RTFExportWriterTests: XCTestCase {
                 + #"{\field{\*\fldinst{HYPERLINK "https://example.com/a"}}{\fldrslt{\ul see {\b here}}}}, "#
                 + #"then\line new line. Caf\u233? \u8364?5 \u-21504? \u-10179?\u-8704? back\\slash \{braces\}\par"#,
             #"\pard\plain\s2\sb240\sa120\keepn\outlinelevel1\b\f0\fs38 Berths\par"#,
-            #"\pard\plain\s0\sa60\li360\fi-360\f0\fs24 \u8226?\tab First\par"#,
-            #"\pard\plain\s0\sa60\li720\fi-360\f0\fs24 3.\tab Three\par"#,
-            #"\pard\plain\s0\sa60\li720\fi-360\f0\fs24 4.\tab Four\par"#,
-            #"\pard\plain\s0\sa60\li360\fi-360\f0\fs24 \u8226?\tab Second one\par"#,
+            #"\pard\plain\s0\sa60\ilvl0\li360\fi-360\f0\fs24 {\tmlisttext \u8226?\tab}First\par"#,
+            #"\pard\plain\s0\sa60\ilvl1\li720\fi-360\f0\fs24 {\tmlisttext 3.\tab}Three\par"#,
+            #"\pard\plain\s0\sa60\ilvl1\li720\fi-360\f0\fs24 {\tmlisttext 4.\tab}Four\par"#,
+            #"\pard\plain\s0\sa60\ilvl0\li360\fi-360\f0\fs24 {\tmlisttext \u8226?\tab}Second one\par"#,
             #"\pard\plain\s0\sa60\li360\f0\fs24 Second two\par"#,
             #"\pard\plain\s3\sb240\sa120\keepn\outlinelevel2\b\f0\fs34 Tides\par"#,
             #"\pard\plain\s0\sa120\li720\f0\fs24 Quoted.\par"#,
@@ -229,6 +229,74 @@ final class RTFExportWriterTests: XCTestCase {
 
     // MARK: - Links
 
+    /// The file the writer makes of a single link with several styles has
+    /// one link again after import. Its destination is never a spoken word.
+    func testRichTextReadsBackOneLinkAcrossStyles() throws {
+        let address = "https://example.org/café(a)?x=1&b=2"
+        let blocks: [ExportBlock] = [.paragraph([
+            ExportRun("See "), ExportRun("the ", link: address), ExportRun("index", isStrong: true, link: address), ExportRun(" here.")
+        ])]
+        let text = try readBack(blocks)
+        XCTAssertTrue(text.contains("[the **index**](<\(address)>)"), text)
+        XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: text).text, "See the index here.")
+    }
+
+    /// A heading's link is available in Formatted Text. The heading list
+    /// and the spoken words still have just the label, on a single line.
+    func testALinkOnAHeadingKeepsItsAddressOutOfTheLabel() throws {
+        let runs = [ExportRun("Read\n"), ExportRun("chapter [2]", link: "https://example.org/two"), ExportRun(" next")]
+        let markdown = try readBack([.heading(ExportHeading(level: 2, runs: runs, id: "two"))])
+        XCTAssertTrue(markdown.contains(#"## Read [chapter \[2\]](<https://example.org/two>) next"#), markdown)
+        let chapter = try MarkdownDocParser.parseChapter(markdown: markdown, includeNavigationHeadings: true)
+        XCTAssertEqual(chapter.headings.map(\.text), ["Read chapter [2] next"])
+        XCTAssertEqual(chapter.text, "Read chapter [2] next")
+        XCTAssertEqual(chapter.pages.map(\.label), ["1"])
+    }
+
+    /// Word splits the instruction across groups and adds switches. A
+    /// Cocoa field can put the address in a group of its own. Writer also
+    /// emits unquoted addresses. A change of formatting ends none of them.
+    func testFieldInstructionsStayInsideTheirField() throws {
+        let source = #"""
+            {\rtf1\ansi\cocoartf2700\pard See\~
+            {\field\fldedit{\*\fldinst {\ltrch HYPER}{\lang1033 LINK "https://example.org/a(b)?x=1&y=2" \\l "part" \\o "a tip" \\* MERGEFORMAT }}
+            {\fldrslt{\ul the {\b map}}}} and {\field{\*\fldinst{HYPERLINK "mailto:desk@example.org"}}{\fldrslt{\ul mail}}}\~
+            {\field{\fldinst hyperlink https://example.org/caf\'e9}{\fldrslt{\plain another}}}\~
+            {\field{\*\fldinst HYPERLINK \\l "section"}{\fldrslt here}},
+            {\field{\*\fldinst HYPERLINK "https://example.org/z" \\z "https://example.org/not"}{\fldrslt there}} and\~
+            {\field{\*\fldinst HYPERLINK "https://example.org/?q=\\"a\\\\b\\"" \\o "a \\"tip\\""}{\fldrslt quoted}} too.\par}
+            """#
+        let html = try RTFDocumentReader.html(from: Data(source.utf8), includesPages: false)
+        let text = try HTMLToMarkdownConverter.convert(html)
+        XCTAssertTrue(text.contains("[the **map**](<https://example.org/a(b)?x=1&y=2#part>)"), text)
+        XCTAssertTrue(text.contains("[mail](<mailto:desk@example.org>)"), text)
+        XCTAssertTrue(text.contains("[another](<https://example.org/café>)"), text)
+        XCTAssertTrue(text.contains("[there](<https://example.org/z>)"), text)
+        XCTAssertTrue(text.contains(#"[quoted](<https://example.org/?q="a\\b">)"#), text)
+        // A place in the document itself is no address, as in a Word document.
+        XCTAssertTrue(text.contains(#" here\,"#) && !text.contains("section"), text)
+        XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: text).text, "See the map and mail another here,there and quoted too.")
+    }
+
+    /// No instruction, nested result in an instruction or hidden link can
+    /// put a word into the body. A bad address leaves the result untouched.
+    func testInvalidAndUnrelatedFieldsHaveOnlyTheirVisibleResult() throws {
+        let tooLong = "https://example.org/" + String(repeating: "x", count: 20_000)
+        for instruction in [
+            "PAGE", #"IF {\field{\*\fldinst HYPERLINK "https://example.org"}{\fldrslt inside}} = 1"#,
+            #"HYPERLINK "javascript:alert(1)""#, #"HYPERLINK "https://example.org/unclosed"#,
+            #"HYPERLINK \\o "https://example.org/tip""#, "HYPERLINK " + tooLong
+        ] {
+            let source = #"""
+                {\rtf1 A {\field{\*\fldinst \#(instruction)}{\fldrslt visible}}\~
+                {\field{\*\fldinst HYPERLINK "https://example.org/secret"}{\fldrslt{\v hidden}{\deleted removed}}}end.\par}
+                """#
+            let html = try RTFDocumentReader.html(from: Data(source.utf8), includesPages: false)
+            XCTAssertTrue(html.contains("<p>A visible end.</p>"), String(html.prefix(300)))
+            XCTAssertFalse(html.contains("href="))
+        }
+    }
+
     /// A link whose address holds a quote is a HYPERLINK field with the quote as `%22`.
     func testALinkWithAQuoteIsAFieldWithPercentTwentyTwo() throws {
         let address = #"https://example.com/a"b"#
@@ -273,7 +341,9 @@ final class RTFExportWriterTests: XCTestCase {
             ExportListItem(blocks: [.codeBlock("code"), .paragraph([ExportRun("after")])]),
         ])
         let lines = try RTFExportWriter.rtf(of: documentOf([.list(list)])).components(separatedBy: "\n")
-        let start = try XCTUnwrap(lines.firstIndex(of: #"\pard\plain\s0\sa60\li360\fi-360\f0\fs24 7.\tab\par"#), "\(lines)")
+        let start = try XCTUnwrap(
+            lines.firstIndex(of: #"\pard\plain\s0\sa60\ilvl0\li360\fi-360\f0\fs24 {\tmlisttext 7.\tab}\par"#), "\(lines)"
+        )
         XCTAssertEqual(lines[start + 1], #"\pard\plain\s0\sa120\li360\f1\fs24 code\par"#)
         XCTAssertEqual(lines[start + 2], #"\pard\plain\s0\sa60\li360\f0\fs24 after\par"#)
     }
@@ -286,10 +356,53 @@ final class RTFExportWriterTests: XCTestCase {
         let quoted = ExportBlock.blockQuote([.blockQuote([.paragraph([ExportRun("deep")]), .list(list)])])
         let lines = try RTFExportWriter.rtf(of: documentOf([quoted])).components(separatedBy: "\n")
         XCTAssertTrue(lines.contains(#"\pard\plain\s0\sa120\li1440\f0\fs24 deep\par"#), "\(lines)")
-        XCTAssertTrue(lines.contains(#"\pard\plain\s0\sa60\li1800\fi-360\f0\fs24 \u8226?\tab item\par"#), "\(lines)")
+        XCTAssertTrue(
+            lines.contains(#"\pard\plain\s0\sa60\ilvl0\li1800\fi-360\f0\fs24 {\tmlisttext \u8226?\tab}item\par"#), "\(lines)"
+        )
     }
 
     // MARK: - Tables
+
+    /// A Word-style table with a short row and literal punctuation comes
+    /// back as one table. Each row is one paragraph, with the separators
+    /// the book asks for, even at a cell without any words.
+    func testTableReadsBackWithEveryCellInItsRow() throws {
+        let rows = [["Name | alias", "Note", "Room"], ["A [B]", "", "9"], ["C"]]
+        let tables = TableExtraction()
+        let markdown = try TableExtraction.$current.withValue(tables) {
+            try readBack([.table(ExportTable(rows: rows, hasHeaderRow: true))])
+        }
+        let marked = tables.marked(markdown, mayContainPipeTables: false)
+        XCTAssertTrue(marked.hasPrefix(ContentMarkdown.tableMarker), marked)
+        let document = try ExportDocumentWalker.document(fromMarkdown: markdown, book: ExportBookDetails(title: ""))
+        let read = document.blocks.compactMap { block -> ExportTable? in
+            if case .table(let table) = block { return table }
+            return nil
+        }
+        XCTAssertEqual(read.count, 1, markdown)
+        XCTAssertEqual(read.first?.rows, [["Name | alias", "Note", "Room"], ["A [B]", "", "9"], ["C", "", ""]])
+        let chapter = try MarkdownDocParser.parseChapter(markdown: markdown, usesTableCommas: true)
+        XCTAssertEqual(chapter.text, "Name | alias, Note, Room\n\nA [B], 9\n\nC")
+    }
+
+    /// A cell of a Markdown table is one line, where a list's marks would be
+    /// words. So a list in a cell is read by its words, as in a Word document,
+    /// and the table is a table.
+    func testAListInATableIsReadByItsWords() throws {
+        let source = #"""
+            {\rtf1\ansi\trowd\cellx3000\cellx6000
+            \pard\intbl{\listtext 1.\tab}First\par
+            \pard\intbl{\listtext 2.\tab}Second\cell
+            \pard\intbl After\cell\row}
+            """#
+        let url = try makeFolder().appendingPathComponent("Items.rtf")
+        try Data(source.utf8).write(to: url)
+        let markdown = try TableExtraction.$current.withValue(TableExtraction()) {
+            try TextutilDocumentReader.extractMarkdown(from: url, bookFormat: .rtf)
+        }
+        XCTAssertTrue(markdown.contains("| First Second | After |\n| --- | --- |"), markdown)
+        XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: markdown, usesTableCommas: true).text, "First Second, After")
+    }
 
     /// A table of 64 columns is written as paragraphs with tabs, since Word allows 63.
     func testATableOfSixtyFourColumnsIsWrittenAsParagraphs() throws {
@@ -509,16 +622,24 @@ final class RTFExportWriterTests: XCTestCase {
         let document = try ExportDocumentWalker.document(fromMarkdown: markdown, book: ExportBookDetails(title: ""))
         let paragraphs = try RTFExportWriter.rtf(of: document).components(separatedBy: "\n").filter { $0.hasPrefix(#"\pard"#) }
 
-        let bullet = #"\u8226?\tab "#
+        let bullet = #"\fi-360\f0\fs24 {\tmlisttext \u8226?\tab}"#
         XCTAssertEqual(paragraphs, [
-            #"\pard\plain\s0\sa60\li360\fi-360\f0\fs24 "# + bullet + #"Alpha\par"#,
-            #"\pard\plain\s0\sa60\li720\fi-360\f0\fs24 "# + bullet + #"Xray\par"#,
-            #"\pard\plain\s0\sa60\li720\fi-360\f0\fs24 "# + bullet + #"Yankee\par"#,
+            #"\pard\plain\s0\sa60\ilvl0\li360"# + bullet + #"Alpha\par"#,
+            #"\pard\plain\s0\sa60\ilvl1\li720"# + bullet + #"Xray\par"#,
+            #"\pard\plain\s0\sa60\ilvl1\li720"# + bullet + #"Yankee\par"#,
             #"\pard\plain\s0\sa60\li360\f0\fs24 Bravo\par"#,
         ])
     }
 
     // MARK: - Helpers
+
+    /// The Markdown made by the import reader from TextMouth's own RTF file.
+    private func readBack(_ blocks: [ExportBlock]) throws -> String {
+        let url = try makeFolder().appendingPathComponent("Read back.rtf")
+        let document = ExportDocument(book: ExportBookDetails(title: ""), blocks: blocks)
+        try RTFExportWriter().write(document, options: NoTextExportOptions(), to: url, cancellation: BookExportCancellation())
+        return try TextutilDocumentReader.extractMarkdown(from: url, bookFormat: .rtf)
+    }
 
     /// `lines` as a text: each ended by a line feed.
     private func joined(_ lines: [String]) -> String {

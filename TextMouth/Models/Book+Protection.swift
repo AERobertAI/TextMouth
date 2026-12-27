@@ -23,14 +23,18 @@ extension Book {
         !format.isAudio && ProtectionDetector.isProtected(fileAt: bookFileURL, format: format)
     }
 
-    /// Whether a list should show the book as locked: from the answer already
-    /// kept for its file, never by looking at the file, so a list never waits
-    /// on one. Books not looked at yet read as unlocked until the library's
-    /// background look (`LibraryViewModel.lookForProtectedBooks()`) has made
-    /// its pass and refreshed the list.
-    var isLockedForDisplay: Bool {
+    /// `isPasswordProtected` for a list: from the answer already kept for the
+    /// book's file, never by looking at the file, so a list never waits on
+    /// one. Books not looked at yet read as books without a password until
+    /// the library's background look (`LibraryViewModel.lookForProtectedBooks()`)
+    /// has made its pass and refreshed the list.
+    var isProtectedForDisplay: Bool {
         !format.isAudio && ProtectionDetector.keptScheme(ofFileAt: bookFileURL) != nil
-            && !UnlockedSources.isUnlocked(bookFileURL)
+    }
+
+    /// Whether a list should show the book as locked, by the same kept answer.
+    var isLockedForDisplay: Bool {
+        isProtectedForDisplay && !UnlockedSources.isUnlocked(bookFileURL)
     }
 
     /// Whether the book is protected and not unlocked for now. Every

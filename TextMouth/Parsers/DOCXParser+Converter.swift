@@ -128,12 +128,18 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         var listNumId: String?
         /// The paragraph's level in its list (`w:ilvl`).
         var listLevel = 0
+        /// Whether the paragraph itself names a list, or none (`w:numId` 0),
+        /// so that its style's list isn't its own.
+        var decidesItsList = false
         /// The paragraph's own outline level (`w:outlineLvl` in its
         /// properties), which wins over its style's heading level.
         var outlineLevel: DOCXOutlineLevel?
         /// What the paragraph's own properties say about `w:pageBreakBefore`;
         /// nil when they say nothing, so its style decides.
         var pageBreakBefore: Bool?
+        /// Whether a line is drawn above, below, or in the paragraph; nil
+        /// when it says nothing, so its style decides.
+        var hasLine: Bool?
         /// Whether the paragraph's properties hold a `w:sectPr`, which makes
         /// it the last paragraph of its section.
         var endsSection = false
@@ -182,12 +188,22 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
 
         // The hyperlink
         var isInHyperlink = false
-        var hyperlinkRelId = ""
+        /// The address of the link being read, nil when the document has none for it.
+        var linkTarget: String?
         /// The label of the link being read.
         var linkLine = StyledLine()
         /// Whether the link touches the word before it: a picture that begins
         /// its label is kept apart from that word.
         var linkTouchesWord = false
+
+        // The fields, which may go on over several paragraphs
+        /// The instruction of each field being read, outermost first; nil
+        /// once what the field shows is being read.
+        var fields: [String?] = []
+        /// How deep the field that is a link stands among them; 0 for none.
+        var linkField = 0
+        /// The address of that field's link, from the first thing it shows on.
+        var fieldLink: String?
 
         /// The drawings being read, outermost first (`w:drawing`, `w:pict`,
         /// `w:object`), whose descriptions are read when they end.
@@ -200,9 +216,13 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         /// paragraph to end (`writePendingBoxes`).
         var pendingBoxes: [FinishedBox] = []
 
+        /// Whether the paragraph before this one has a line. Paragraphs in a
+        /// row share theirs: a box around some of them has none between them.
+        var followsLine = false
+
         // The list
-        /// Whether the paragraph before this one was a list item. Numbering
-        /// starts again when a non-list paragraph interrupts a list.
+        /// Whether the paragraph before this one was a list item. In the text
+        /// of before pages numbering starts again when another interrupts a list.
         var previousWasList = false
         /// The list items open in the Markdown list being written, outermost
         /// first. A heading, paragraph, or table ends the list and empties it.
@@ -221,7 +241,6 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     private var tables: [TableInProgress] = []
 
     /// Numbers the list paragraphs from the package's list definitions.
-    /// Its counts start again when a non-list paragraph interrupts a list.
     private var listCounter: DOCXListCounter
 
     /// Whether any readable text has been read. Damage after this point
@@ -261,8 +280,21 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
 
     /// Whether a line break (`w:br`, `w:cr`) stays one. As a plain line feed
     /// it reads as the end of a wrapped line: a space, and nothing at all
-    /// between Chinese or Japanese words (B159).
+    /// between Chinese or Japanese words (B159). Without this the text is what
+    /// it was before pages, so it has no line between two parts either, any
+    /// numbered item goes on with the list before it, and a paragraph between
+    /// two items begins their count again.
     private let keepsLineBreaks: Bool
+
+    /// Whether the words of a link are kept apart from those beside it (B344),
+    /// which only the text of before pages does not do. No header or footer
+    /// was ever in that text.
+    private var keepsLinksApart: Bool { keepsLineBreaks || marginFields != nil }
+
+    /// How many bytes the addresses of links may still take. A small file can
+    /// give one long address to every line of a long text; past this, a link
+    /// is its words alone.
+    private var addressBytesLeft = 16 << 20
 
     /// Whether this converter reads a notes part (`word/footnotes.xml`,
     /// `word/endnotes.xml`, or `word/comments.xml`): its text is never a
@@ -310,6 +342,8 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         case pageStart(joinsWords: Bool)
         /// A picture in the line, with the words it is read as.
         case picture(String)
+        /// The link that a field is begins, to this address, or ends (nil).
+        case link(String?)
     }
 
     /// The text of a run before a cut inside it.
@@ -467,6 +501,7 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         case "numId":
             // List numbering definition ID
             let val = attributes["w:val"] ?? "0"
+            paragraph.decidesItsList = true
             if val != "0" {
                 paragraph.listNumId = val
             }
@@ -538,9 +573,23 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         case "commentReference" where paragraph.isInRun && !runIsUnread:
             if let id = attributes["w:id"] { references.comments.insert(id) }
         case "fldSimple":
-            if let mark = marginFields?.beginSimple(code: attributes["w:instr"]) { appendStyled(mark, []) }
+            if let mark = marginFields?.beginSimple(code: attributes["w:instr"]) {
+                appendStyled(mark, [])
+            } else {
+                paragraph.fields.append(attributes["w:instr"] ?? "")
+                showField()
+            }
         case "fldChar" where paragraph.isInRun:
-            if let mark = marginFields?.character(type: attributes["w:fldCharType"]) { paragraph.runText += mark }
+            let type = attributes["w:fldCharType"]
+            if let mark = marginFields?.character(type: type) {
+                paragraph.runText += mark
+            } else if type == "begin" {
+                paragraph.fields.append("")
+            } else if type == "separate" {
+                showField()
+            } else if type == "end" {
+                endField()
+            }
         case "footnoteRef", "endnoteRef":
             // The note's own number: whatever else its run holds is its mark
             if paragraph.isInRun { paragraph.runSkipsText = true }
@@ -575,15 +624,8 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
             // The same character RTF's `\_` gives
             paragraph.runText += "-"
         case "hyperlink":
-            // A page that began before the link begins before its words, not
-            // inside the label (PG07)
-            startWaitingPage()
-            let touchesWord = paragraph.line.endsWithoutSpace
-            paragraph.linkTouchesWord = !placePendingPage() && touchesWord
-            // Start of a hyperlink -- capture the relationship ID for the URL
-            paragraph.isInHyperlink = true
-            paragraph.hyperlinkRelId = attributes["r:id"] ?? ""
-            paragraph.linkLine = StyledLine()
+            // Start of a hyperlink -- its relationship names the URL
+            beginHyperlink(to: attributes["r:id"].flatMap { relationships[$0] })
         case "tblStyle" where elementStack.suffix(3) == ["tbl", "tblPr", "tblStyle"] && !tables.isEmpty && !readingFlatTable:
             // The innermost table's style, which may hide its text (not the
             // style of a record of a change, which is nested deeper)
@@ -607,6 +649,12 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         case "tc" where !readingFlatTable:
             // Table cell
             startTableCell()
+        case "gridBefore":
+            // The columns before the row's first cell
+            passColumns(attributes["w:val"], besides: 0)
+        case "gridSpan":
+            // The columns the cell is wide, one of which it has already
+            passColumns(attributes["w:val"], besides: 1)
         case "drawing", "pict", "object":
             // A picture, chart, or shape, described in its own attributes. One
             // in a run nobody reads is not read, and describes nothing.
@@ -614,7 +662,9 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
                 paragraph.drawings.append(DOCXDrawing(isVML: localName != "drawing", firstBox: paragraph.pendingBoxes.count))
             }
         default:
-            if !paragraph.drawings.isEmpty {
+            if let isDrawn = DOCXParagraphLine.isDrawn(elementStack, attributes) {
+                paragraph.hasLine = isDrawn || paragraph.hasLine == true
+            } else if !paragraph.drawings.isEmpty {
                 readDrawingElement(localName, attributes: attributes)
             }
         }
@@ -637,6 +687,10 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
             if !string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 producedText = true
             }
+        } else if ignoredDepth == 0, let last = paragraph.fields.indices.last, elementStack.last == "instrText" {
+            // An instruction too long for any address is none
+            paragraph.fields[last]?.append(string)
+            if let instruction = paragraph.fields[last], instruction.utf8.count > DocumentLink.longestAddress { paragraph.fields[last] = nil }
         }
     }
 
@@ -720,7 +774,7 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         case "drawing", "pict", "object":
             endDrawing()
         case "fldSimple":
-            if let mark = marginFields?.end() { appendStyled(mark, []) }
+            if let mark = marginFields?.end() { appendStyled(mark, []) } else { endField() }
         default:
             break
         }
@@ -914,6 +968,8 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
                 }
             } else {
                 paragraph.openListItems.removeAll()
+                // Only a list that begins at 1 can follow words without a blank line
+                if keepsLineBreaks, box.markdown.first?.isNumber == true { ensureBlankLine() }
                 markdown += box.markdown
             }
         }
@@ -929,8 +985,10 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         paragraph.hasContent = false
         paragraph.listNumId = nil
         paragraph.listLevel = 0
+        paragraph.decidesItsList = false
         paragraph.outlineLevel = nil
         paragraph.pageBreakBefore = nil
+        paragraph.hasLine = nil
         paragraph.endsSection = false
         paragraph.leadingMarkers = []
         paragraph.dropsLeadingWhitespace = false
@@ -966,6 +1024,8 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         // A paragraph that holds runs, none of them read, begins no page; one
         // with no run at all still begins its page
         if !(paragraph.hasUnreadRun && !paragraph.hasReadRun) { startWaitingPage() }
+        // A field may go on over several paragraphs, with a link in each
+        endHyperlink()
         writeParagraph()
         writePendingBoxes()
     }
@@ -973,6 +1033,14 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     /// Emit the completed paragraph as Markdown
     private func writeParagraph() {
         var text = Self.removingLineIndentation(paragraph.line.markdown().trimmingCharacters(in: .whitespaces))
+        // A line break before the words would part a heading or an item from its mark
+        if keepsLineBreaks { text = String(text.drop(while: \.isWhitespace)) }
+        let hasLine = keepsLineBreaks && (paragraph.hasLine ?? styles.lineStyles.contains(paragraph.style))
+        let sharesLine = paragraph.followsLine
+        paragraph.followsLine = hasLine && tables.isEmpty
+        // Word counts every numbered paragraph where it stands, also a heading,
+        // one in a table, and one without words, but none that nobody sees
+        let counted = keepsLineBreaks && (paragraph.hasReadRun || !paragraph.hasUnreadRun) ? listMarker() : nil
 
         // Inside a table, the paragraph's words belong to the cell being read
         if !tables.isEmpty {
@@ -995,8 +1063,13 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         // Pages that began at this paragraph are blocks before it (PG07)
         writeLeadingPageMarkers()
 
-        // Handle empty paragraphs (just add a blank line)
+        // A paragraph without words is a blank line, or the line drawn above,
+        // below, or in it
         guard !text.isEmpty else {
+            if hasLine, !sharesLine {
+                paragraph.openListItems.removeAll()
+                markdown += "\n---\n"
+            }
             markdown += "\n"
             paragraph.isOpen = false
             return
@@ -1014,16 +1087,15 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
             || styles.bulletListStyles.contains(paragraph.style)
             || styles.numberedListStyles.contains(paragraph.style)
 
-        // TextMouth's policy for a list interrupted by other text: every
-        // list starts again from its start value afterwards. (Word would
-        // continue the list's count; DOCXEdgeCaseTests pins this policy.)
+        // In the text of before pages every list that other text interrupts
+        // starts again from its start value (DOCXEdgeCaseTests pins this).
         // Pictures alone, as a screenshot between the steps of a guide, are no
-        // such text.
-        if !isListParagraph && paragraph.previousWasList && !PictureMarkdown.isPicturesAlone(text) {
+        // such text. Word goes on with the count, and so does the text of now (B345).
+        if isListParagraph {
+            paragraph.previousWasList = true
+        } else if !keepsLineBreaks, paragraph.previousWasList, !PictureMarkdown.isPicturesAlone(text) {
             listCounter.restartAll()
             paragraph.previousWasList = false
-        } else if isListParagraph {
-            paragraph.previousWasList = true
         }
 
         // Check if this paragraph is a heading
@@ -1035,15 +1107,8 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
             for picture in pictures { markdown += "\n\(picture)\n" }
         }
         // Check if this paragraph is a list item (via numPr or list style)
-        else if let numId = paragraph.listNumId {
-            writeListItem(text, level: paragraph.listLevel, marker: listCounter.marker(numId: numId, level: paragraph.listLevel))
-        }
-        // Style-based list detection (e.g. "ListBullet", "ListNumber" styles)
-        else if styles.bulletListStyles.contains(paragraph.style) {
-            writeListItem(text, level: 0, marker: .bullet)
-        }
-        else if styles.numberedListStyles.contains(paragraph.style) {
-            writeListItem(text, level: 0, marker: listCounter.marker(numberedStyle: paragraph.style))
+        else if let marker = counted ?? listMarker() {
+            writeListItem(text, level: paragraph.listNumId == nil ? 0 : paragraph.listLevel, marker: marker)
         }
         // Regular paragraph
         else {
@@ -1087,6 +1152,19 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
 
     // MARK: - List Items
 
+    /// The marker of the paragraph's item, which its list counts by it, or nil
+    /// for a paragraph in no list. A paragraph is in the list that it names
+    /// (`w:numPr`), or in that of its style ("ListBullet", "ListNumber"). The
+    /// list that another style names counts its headings alone.
+    private func listMarker() -> DOCXListMarker? {
+        if let numId = paragraph.listNumId { return listCounter.marker(numId: numId, level: paragraph.listLevel) }
+        if paragraphHeadingLevel != nil, !paragraph.decidesItsList, let list = styles.lists[paragraph.style] {
+            return listCounter.marker(numId: list.numId, level: list.level)
+        }
+        if styles.bulletListStyles.contains(paragraph.style) { return .bullet }
+        return styles.numberedListStyles.contains(paragraph.style) ? listCounter.marker(numberedStyle: paragraph.style) : nil
+    }
+
     /// A list item open in the Markdown being written: the items after it
     /// nest inside it or continue its list.
     private struct OpenListItem {
@@ -1096,9 +1174,10 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         let indent: Int
         /// The column where its text begins, which a nested item must reach.
         let contentColumn: Int
-        /// Whether it is numbered: an item at its depth continues its
-        /// Markdown list only when the two are both numbered or both bulleted.
-        let isNumbered: Bool
+        /// Its number and what stands after that, nil for a bulleted item. An
+        /// item at its depth goes on with its Markdown list only when both are
+        /// bulleted, or when its number is the next.
+        let number: (value: Int, delimiter: Character)?
     }
 
     /// Write a list item reading `text` at list level `level` after `marker`.
@@ -1112,14 +1191,16 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     /// the parent's text when that marker is wider, which keeps it inside
     /// the parent's text (CommonMark §5.2).
     ///
-    /// A numbered item that begins a new list at a number other than 1 is
-    /// written after a blank line: CommonMark lets only a list starting at 1
-    /// interrupt a paragraph, so otherwise its number would be read aloud as
-    /// words of the paragraph before it.
+    /// Markdown counts a list on from its first number, so an item whose
+    /// number isn't the next begins a list of its own, as the HTML converter
+    /// writes one (`NumberedListParts`): another list, or the next part of one
+    /// whose numbers jump. At a number other than 1 it follows a blank line:
+    /// CommonMark lets only a list starting at 1 interrupt a paragraph, so
+    /// otherwise its number would be read aloud as words of the paragraph
+    /// before it.
     private func writeListItem(_ text: String, level: Int, marker: DOCXListMarker) {
         // Items at this level or deeper are finished. The last of them to
-        // close stood at this item's depth, in the list this item continues
-        // when both are numbered or both bulleted.
+        // close stood at this item's depth, in the list this item may continue.
         var previousAtDepth: OpenListItem?
         while let innermost = paragraph.openListItems.last, innermost.level >= level {
             previousAtDepth = paragraph.openListItems.removeLast()
@@ -1127,22 +1208,23 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         let parent = paragraph.openListItems.last
         let indent = parent.map { max($0.indent + 4, $0.contentColumn) } ?? 0
 
-        let markerText: String
-        switch marker {
-        case .bullet:
-            markerText = "- "
-        case .number(let number):
-            markerText = "\(number). "
-            if number != 1 && previousAtDepth?.isNumbered != true {
-                ensureBlankLine()
+        var number: (value: Int, delimiter: Character)?
+        if case .number(let value) = marker {
+            let before = previousAtDepth?.number
+            if let before, value == before.value + 1 || !keepsLineBreaks {
+                number = (value, before.delimiter)
+            } else {
+                number = (value, NumberedListParts.delimiter(after: before?.delimiter))
+                if value != 1 || before != nil { ensureBlankLine() }
             }
         }
+        let markerText = number.map { "\($0.value)\($0.delimiter) " } ?? "- "
         markdown += String(repeating: " ", count: indent) + markerText + text + "\n"
         paragraph.openListItems.append(OpenListItem(
             level: level,
             indent: indent,
             contentColumn: indent + markerText.count,
-            isNumbered: marker != .bullet
+            number: number
         ))
     }
 
@@ -1253,6 +1335,8 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
                 }
             case .picture(let words):
                 appendPicture(words)
+            case .link(let address):
+                setFieldLink(address)
             }
         }
         appendRunText(paragraph.runText)
@@ -1274,6 +1358,7 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
             }
         }
         guard !text.isEmpty else { return }
+        beginFieldLink()
 
         // A word that touches a picture is not part of its description
         if paragraph.followsPicture {
@@ -1343,13 +1428,14 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     /// that holds nothing else.
     private func appendPicture(_ words: String) {
         paragraph.dropsLeadingWhitespace = false
+        beginFieldLink()
         let isDescribed = !PictureMarkdown.isUnsaid(words)
         // Whether a word is right before it, asked before a page's marker, which may bring the space, stands between.
         let touchesWord = (paragraph.isInHyperlink ? paragraph.linkLine : paragraph.line).endsWithoutSpace
         let hasSpace = !paragraph.isInHyperlink && pageTracker?.isPending == true && placePendingPage()
         if touchesWord && !hasSpace && isDescribed { appendStyled(" ", []) }
-        // A link's label is trimmed, so the space before a picture that begins one is written before the link.
-        if paragraph.isInHyperlink && paragraph.linkTouchesWord && paragraph.linkLine.isBlank {
+        // A picture that begins a link is kept apart from the word before the link, unless a space of the link does so.
+        if paragraph.isInHyperlink && paragraph.linkTouchesWord && paragraph.linkLine.last == nil {
             paragraph.line.append(" ", style: [])
         }
         appendFixed(PictureMarkdown.image(of: words))
@@ -1377,6 +1463,7 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     /// of the boxes inside it.
     private func endDrawing() {
         guard let drawing = paragraph.drawings.popLast() else { return }
+        if drawing.isRule { paragraph.hasLine = true }
         let words = marginFields == nil ? drawing.words : []
         guard !words.isEmpty else { return }
         if drawing.isFloating {
@@ -1392,57 +1479,116 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         }
     }
 
+    // MARK: - Fields
+
+    /// What the innermost field shows begins. Where its instruction names an
+    /// address, that is a link, unless the field stands in such a link. The
+    /// text of before pages has its words alone.
+    private func showField() {
+        guard let last = paragraph.fields.indices.last, let instruction = paragraph.fields[last] else { return }
+        paragraph.fields[last] = nil
+        guard keepsLineBreaks, paragraph.linkField == 0, let address = DocumentLink.address(inField: instruction) else { return }
+        paragraph.linkField = paragraph.fields.count
+        cutLine(at: address)
+    }
+
+    /// The innermost field ends, and with it the link that it is.
+    private func endField() {
+        if paragraph.linkField > 0, paragraph.linkField == paragraph.fields.count {
+            paragraph.linkField = 0
+            cutLine(at: nil)
+        }
+        _ = paragraph.fields.popLast()
+    }
+
+    /// The link of a field begins, to `address`, or ends (nil) where the
+    /// paragraph has been read to: in the run being read, or between two runs.
+    private func cutLine(at address: String?) {
+        if paragraph.isInRun { cutRun(.link(address)) } else { setFieldLink(address) }
+    }
+
+    /// The runs written from here on are a field's link to `address`, or no
+    /// longer are (nil).
+    private func setFieldLink(_ address: String?) {
+        endHyperlink()
+        paragraph.fieldLink = address
+    }
+
+    /// Begins a field's link before the first thing it shows, and again after
+    /// a link inside it, or in the next paragraph.
+    private func beginFieldLink() {
+        if let address = paragraph.fieldLink, !paragraph.isInHyperlink { beginHyperlink(to: address) }
+    }
+
     // MARK: - Hyperlink Processing
 
-    /// Emit a completed hyperlink as Markdown
+    /// A link to `target` begins, or one without an address, whose words alone
+    /// are read.
+    private func beginHyperlink(to target: String?) {
+        // The words so far of a link that this one stands in are a link of
+        // their own (cache format 3.0.7 lost them)
+        if keepsLinksApart { endHyperlink() }
+        // A page that began before the link begins before its words, not
+        // inside the label (PG07)
+        startWaitingPage()
+        let touchesWord = paragraph.line.endsWithoutSpace
+        paragraph.linkTouchesWord = !placePendingPage() && touchesWord
+        paragraph.isInHyperlink = true
+        paragraph.linkTarget = target
+        paragraph.linkLine = StyledLine()
+    }
+
+    /// Emit a completed hyperlink as Markdown. The white space at either end
+    /// of its words stands outside it (`keepsLinksApart`).
     private func endHyperlink() {
         guard paragraph.isInHyperlink else { return }
         paragraph.isInHyperlink = false
 
-        var label = paragraph.linkLine
+        let label = paragraph.linkLine.markdown().unicodeScalars
         paragraph.linkLine = StyledLine()
-        let text = label.markdown().trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+        let isSpace = CharacterSet.whitespacesAndNewlines.contains
+        let start = label.firstIndex { !isSpace($0) } ?? label.endIndex
+        let end = label[start...].lastIndex { !isSpace($0) }.map(label.index(after:)) ?? start
+        if keepsLinksApart { paragraph.line.appendFixed(String(label[..<start])) }
+        guard start < end else { return }
 
-        if let target = relationships[paragraph.hyperlinkRelId], !target.isEmpty {
+        let text = String(label[start..<end])
+        var labels = [text]
+        // A heading ends at a line break, which would cut a link in two, so there is one on each side of it
+        if keepsLineBreaks, paragraphHeadingLevel != nil {
+            labels = text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        }
+        if let target = paragraph.linkTarget, !target.isEmpty, target.utf8.count * labels.count <= addressBytesLeft {
+            addressBytesLeft -= target.utf8.count * labels.count
             // Escape parentheses in URLs to avoid breaking markdown link syntax
-            let escapedTarget = target
+            var escapedTarget = target
                 .replacingOccurrences(of: "(", with: "%28")
                 .replacingOccurrences(of: ")", with: "%29")
-            paragraph.line.appendFixed("[\(text)](\(escapedTarget))")
+            if keepsLineBreaks {
+                // White space would end the address, and its marks would be read aloud
+                escapedTarget = escapedTarget.trimmingCharacters(in: .whitespacesAndNewlines)
+                    .components(separatedBy: .whitespacesAndNewlines).joined(separator: "%20")
+            }
+            paragraph.line.appendFixed(labels.map { "[\($0)](\(escapedTarget))" }.joined(separator: "\n"))
         } else {
             // No URL found -- just emit the text
             paragraph.line.appendFixed(text)
         }
+        if keepsLinksApart { paragraph.line.appendFixed(String(label[end...])) }
         paragraph.hasContent = true
     }
 
     // MARK: - Table Processing
 
-    /// What a table cell holds, in reading order: the text of its paragraphs,
-    /// and any tables nested in it.
-    private enum CellContent {
-        case text(String)
-        case table(ReadTable)
-    }
-
-    /// A table read from the document.
-    private struct ReadTable {
-        /// One cell: the text and nested tables it holds, in reading order.
-        typealias Cell = [CellContent]
-        /// One row: its cells, in reading order.
-        typealias Row = [Cell]
-
-        var rows: [Row] = []
-        /// Whether a cell holds a table, which a Markdown table cannot hold.
-        var nestsTables = false
-    }
-
     /// A table being read: the table so far, and its row and cell in progress.
     private struct TableInProgress {
-        var table = ReadTable()
-        var row: ReadTable.Row?
-        var cell: ReadTable.Cell?
+        var table = DocumentTable()
+        var row: DocumentTable.Row?
+        var cell: DocumentTable.Cell?
+        /// The columns of the table's grid that the row's cells begin in, and
+        /// the one that the next cell begins in.
+        var starts: [Int] = []
+        var nextColumn = 0
         /// The table's style (`w:tblStyle`), empty when it names none.
         var style = ""
         /// How many tables past `maximumNestedTables` are open inside this one.
@@ -1467,6 +1613,15 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         guard !tables.isEmpty else { return }
         endTableRow()
         tables[tables.count - 1].row = []
+        tables[tables.count - 1].starts = []
+        tables[tables.count - 1].nextColumn = 0
+    }
+
+    /// Passes over `count` columns of the innermost table's grid, less those
+    /// counted already. The text of before pages knows of no columns.
+    private func passColumns(_ count: String?, besides counted: Int) {
+        guard keepsLineBreaks, !readingFlatTable, !tables.isEmpty, let count = count.flatMap({ Int($0) }), count > counted else { return }
+        tables[tables.count - 1].nextColumn += min(count, Int(UInt16.max)) - counted
     }
 
     /// Start a cell in the innermost table's row in progress, finishing any
@@ -1476,6 +1631,8 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         guard let innermost = tables.indices.last, tables[innermost].row != nil else { return }
         endTableCell()
         tables[innermost].cell = []
+        tables[innermost].starts.append(tables[innermost].nextColumn)
+        tables[innermost].nextColumn += 1
     }
 
     /// Finish the innermost table's cell in progress, adding it to its row.
@@ -1491,6 +1648,11 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         guard let innermost = tables.indices.last else { return }
         endTableCell()
         if let row = tables[innermost].row {
+            // Content outside the cells of a malformed row begins in no column
+            let starts = tables[innermost].starts
+            if starts.count == row.count, let last = starts.last, last >= row.count {
+                tables[innermost].table.starts[tables[innermost].table.rows.count] = starts
+            }
             tables[innermost].table.rows.append(row)
             tables[innermost].row = nil
         }
@@ -1505,7 +1667,7 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         let finished = tables.removeLast().table
         if tables.isEmpty {
             if capture != nil {
-                capture?.append(contentsOf: Self.rowParagraphs(of: finished))
+                capture?.append(contentsOf: finished.rowParagraphs)
             } else {
                 writeTable(finished)
                 writeTrailingTableMarker()
@@ -1519,11 +1681,8 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     /// its cell in progress, or else as a cell of its own in the row in
     /// progress, or else as a row of its own. Content a malformed table
     /// holds outside its cells thus keeps its place in reading order.
-    private func appendToTable(_ content: CellContent) {
+    private func appendToTable(_ content: DocumentTable.Content) {
         guard let innermost = tables.indices.last else { return }
-        if case .table = content {
-            tables[innermost].table.nestsTables = true
-        }
         if tables[innermost].cell != nil {
             tables[innermost].cell?.append(content)
         } else if tables[innermost].row != nil {
@@ -1533,107 +1692,12 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         }
     }
 
-    /// Write a finished outermost table, which ends any list before it. A
-    /// table of text cells is written as a Markdown table, as it always has
-    /// been. A Markdown table cannot hold a table in a cell, so a table that
-    /// nests one is written as paragraphs instead.
-    private func writeTable(_ table: ReadTable) {
-        let written = table.nestsTables ? Self.paragraphMarkdown(of: table) : Self.markdownTable(of: table)
-        guard let written else { return }
+    /// Write a finished outermost table, which ends any list before it.
+    private func writeTable(_ table: DocumentTable) {
+        guard let written = table.markdown else { return }
         paragraph.openListItems.removeAll()
         writeWaitingMargins()
         markdown += written
-    }
-
-    /// A table of text cells as a Markdown table, its first row the header
-    /// and every row padded to the widest; nil when it has no cells.
-    private static func markdownTable(of table: ReadTable) -> String? {
-        let rows = table.rows.map { row in row.map(cellText) }
-
-        // A table in which no cell holds a word (every word hidden, say) is not
-        // written
-        guard rows.contains(where: { $0.contains { !$0.isEmpty } }) else { return nil }
-
-        // Determine column count from the widest row
-        let columnCount = rows.map(\.count).max() ?? 0
-        guard columnCount > 0 else { return nil }
-
-        var written = "\n"
-        for (rowIndex, row) in rows.enumerated() {
-            // Pad rows to consistent column count
-            let cells = row + Array(repeating: "", count: columnCount - row.count)
-            written += "| " + cells.joined(separator: " | ") + " |\n"
-
-            // Add header separator after first row
-            if rowIndex == 0 {
-                written += "| " + Array(repeating: "---", count: columnCount).joined(separator: " | ") + " |\n"
-            }
-        }
-        return written + "\n"
-    }
-
-    /// The text of a cell of a Markdown table: the text of its paragraphs,
-    /// joined by spaces and trimmed. A table row is one line of Markdown, so
-    /// a line break inside a paragraph (`w:br`) is a space here: a newline
-    /// would end the row, and the rest of the cell would be read as a row of
-    /// its own, after a pipe the listener would hear.
-    private static func cellText(_ cell: ReadTable.Cell) -> String {
-        cell.compactMap { content -> String? in
-            if case .text(let text) = content {
-                return text
-            }
-            return nil
-        }
-        .flatMap { $0.split(whereSeparator: \.isNewline) }
-        .map { $0.trimmingCharacters(in: .whitespaces) }
-        .filter { !$0.isEmpty }
-        .joined(separator: " ")
-        .trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    /// A table that holds tables, as paragraphs (see `rowParagraphs(of:)`)
-    /// separated by blank lines; nil when it holds no words.
-    private static func paragraphMarkdown(of table: ReadTable) -> String? {
-        TableExtraction.current?.noteTable()
-        let paragraphs = rowParagraphs(of: table)
-        guard !paragraphs.isEmpty else { return nil }
-        return "\n" + paragraphs.map { $0 + "\n" }.joined(separator: "\n") + "\n"
-    }
-
-    /// The paragraphs `table` reads as, by the rule HTML tables are read by
-    /// (TODO T03), applied at every depth: each row is one paragraph of its
-    /// cells' words joined by commas or, for an older book, spaces. A
-    /// table nested in a cell puts its own rows, each a paragraph, between
-    /// the words of its row that come before it and those after it, so all
-    /// of it reads in source order and its rows stay apart from the row
-    /// holding it.
-    private static func rowParagraphs(of table: ReadTable) -> [String] {
-        var paragraphs: [String] = []
-        for row in table.rows {
-            var words: [String] = []
-            let separator = TableExtraction.current == nil ? " " : SheetBookWriter.cellSeparator
-            // Paragraphs within a cell stay space-separated. A nested
-            // table interrupts the row and starts paragraphs of its own.
-            for cell in row {
-                var parts: [String] = []
-                for content in cell {
-                    switch content {
-                    case .text(let text):
-                        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                        if !trimmed.isEmpty { parts.append(trimmed) }
-                    case .table(let nested):
-                        if !parts.isEmpty { words.append(parts.joined(separator: " ")) }
-                        if !words.isEmpty { paragraphs.append(words.joined(separator: separator)) }
-                        parts = []
-                        words = []
-                        paragraphs += rowParagraphs(of: nested)
-                    }
-                }
-                if !parts.isEmpty { words.append(parts.joined(separator: " ")) }
-            }
-            if !words.isEmpty { paragraphs.append(words.joined(separator: separator)) }
-        }
-        return paragraphs
     }
 
     // MARK: - Whitespace Normalization
@@ -1869,6 +1933,9 @@ struct DOCXDrawing {
     private static let vmlShapes: Set<String> = [
         "shape", "rect", "roundrect", "oval", "line", "polyline", "curve", "arc", "image", "group"
     ]
+
+    /// Whether it is a line drawn across the page.
+    var isRule: Bool { shapes.contains(where: \.isRule) }
 
     /// What the drawing is read as, in order: the description of the whole,
     /// and in a group (or in VML, which has no description of the whole) that

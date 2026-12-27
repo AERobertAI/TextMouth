@@ -1152,6 +1152,28 @@ final class UnknownKeysTests: XCTestCase {
         XCTAssertEqual(copy.unknownKeys, UnknownKeys(["addedLater": .integer(2)]))
     }
 
+    /// Values a lenient decode could not read are kept beside the unknown
+    /// members. Changing a copy's leaves the original's, and once neither
+    /// kind is left the keys are as empty as new ones.
+    func testACopysUnreadableValuesAreItsOwn() {
+        let original = UnknownKeys(["addedLater": .integer(1)])
+        var copy = original
+        copy.unreadable["localWPM"] = .string("fast")
+        XCTAssertTrue(original.unreadable.isEmpty)
+        XCTAssertEqual(copy.members, original.members)
+        XCTAssertNotEqual(copy, original)
+
+        copy.unreadable["localWPM"] = nil
+        XCTAssertEqual(copy, original)
+
+        var alone = UnknownKeys()
+        alone.unreadable["localWPM"] = .string("fast")
+        XCTAssertFalse(alone.isEmpty)
+        alone.unreadable["localWPM"] = nil
+        XCTAssertTrue(alone.isEmpty)
+        XCTAssertEqual(alone, UnknownKeys())
+    }
+
     // MARK: - The Scan That Spares the Look
 
     /// The scan answers "may hold unknown keys" for anything but JSON it

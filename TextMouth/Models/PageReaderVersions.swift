@@ -141,14 +141,20 @@ enum PageReaderVersions {
             // together (B159), was read again for it. At "1.5.0" a picture is
             // read as its description (DR35), or says that it has none (FR62),
             // and a table style's symbol font is read as its signs (DR20), so
-            // every .docx book is read again once more.
-            return "1.5.0"
+            // every .docx book is read again once more. At "1.6.0" the space at
+            // either end of a link's words stays, without which they ran
+            // together with the words beside the link (B344), and a list's
+            // numbers, the cells after a wide one, and a field's link are right
+            // (B345). Only a book whose text has a link, a numbered list, or a
+            // table is read again for it (`changeToldByText(of:)`), and its text
+            // is written only where it changed.
+            return "1.6.0"
         case .rtfd:
             // A rich text package is read as rich text is (below), and from
             // "1.4.0" its attachments too: a picture as a picture, and any
             // other file named at its place (DR17). Only these books are read
-            // again for it.
-            return "1.4.0"
+            // again for it. "1.5.0" is for rich text's "1.4.0".
+            return "1.5.0"
         case .rtf:
             // TextMouth's own reader reads rich text (FMT47) instead of
             // textutil: headings from the style sheet, bold and italic, and
@@ -160,8 +166,11 @@ enum PageReaderVersions {
             // and endnotes are read after the text, and a shape's text box
             // right after the paragraph that holds it. At "1.3.0" a picture or
             // shape is read as its description (DR35), and a picture without
-            // one says so (FR62).
-            return "1.3.0"
+            // one says so (FR62). At "1.4.0" a link keeps its address, a table
+            // is one in the Markdown, as a Word document's is, and a numbered
+            // list begins at its own number (FR125). No stored text tells which
+            // of them its file has, so every such book is read again once more.
+            return "1.4.0"
         case .doc:
             // Word 97-2003 is read by TextMouth's own reader (FMT47) from
             // "1.1.0", which finds the pages and the headings by the
@@ -188,8 +197,8 @@ enum PageReaderVersions {
             // once. At "1.2.0" a picture's description is marked as one, so
             // that the Pictures setting applies to it (B257), and a picture
             // without one says so (FR62), so every such book is read again once
-            // more.
-            return "1.2.0"
+            // more. "1.3.0" is for what rich text's "1.4.0" is.
+            return "1.3.0"
         case .wordml:
             // Word 2003 XML (FMT53) is read by TextMouth's own reader from
             // "1.1.0", with the same policy for hidden text and notes. At
@@ -291,8 +300,14 @@ enum PageReaderVersions {
             // braille the hyphen of "-John" isn't "com" (B324).
             // 1.4.0 shipped in 0.6.13, so every braille book is read
             // again once more; one with none of these reads byte for byte
-            // as before.
-            return "1.5.0"
+            // as before. At "1.5.1" a contracted Hungarian book reads
+            // "kicsi" instead of "kicsakis" and "nincs" instead of
+            // "ninemcsak" (B317), and a contracted American or British one
+            // "vitamin C--that" instead of "vitamin C--t" and "Fr-Frieda"
+            // instead of "Friend-Frieda" (B338). 1.5.0 shipped in 0.6.14,
+            // and only a book in one of these three tables is read again
+            // for this (`tablesReadBetter`).
+            return "1.5.1"
         case .txt:
             // Plain text's form feeds begin pages (PG13), and its own case
             // reads again only plain text books (V07). Most hold no form
@@ -415,15 +430,28 @@ enum PageReaderVersions {
     /// (B171), each with the version before it. Only the text of a table read
     /// with commas (B26) differs, so for a book that records no such table the
     /// older version is as good as the newer one
-    /// (`reader(named:format:tables:)`).
+    /// (`reader(named:format:tables:brailleTable:)`).
     private static let cellPictureReaders: [BookFormat: (before: String, now: String)] = [
         .epub: ("1.0.3", "1.0.4"), .html: ("1.0.5", "1.0.6"), .mobi: ("1.1.2", "1.1.3"),
     ]
 
+    /// The braille page reader that reads only the books in some tables
+    /// (`tablesReadBetter`) better than the one before it. To a book in any
+    /// other table the older version is as good as the newer one
+    /// (`reader(named:format:tables:brailleTable:)`).
+    private static let brailleTableReader = (before: "1.5.0", now: "1.5.1")
+
+    /// The file names, the same in TextMouth and on the Mac, of the braille
+    /// tables whose books `brailleTableReader` reads better: contracted
+    /// American, contracted British, which is read with American's table
+    /// (B338), and contracted Hungarian (B317). Not a table that only writes
+    /// other braille than before.
+    private static let tablesReadBetter: Set<String> = ["en_US.tbl", "en_GB.tbl", "hu-hu-g2.ctb"]
+
     /// The page readers that read the books of the one before them better,
     /// but only when the listener says so (FU98): reading a scan again takes
     /// minutes, and its text stands until then. The launch takes the older
-    /// one for the newer (`reader(named:format:tables:)`).
+    /// one for the newer (`reader(named:format:tables:brailleTable:)`).
     private static let offeredReaders: [BookFormat: (before: String, now: String)] = [.pdf: ("1.0.0", "1.1.0")]
 
     /// Whether `book` was read by the older reader of `offeredReaders`, so
@@ -453,10 +481,19 @@ enum PageReaderVersions {
     /// (`LibraryViewModel.pageUpgradeCheck(of:access:)`).
     private static let toldByText: [BookFormat: (before: String, now: String)] = [
         .epub: ("1.0.4", "1.0.5"), .html: ("1.0.6", "1.0.7"), .mobi: ("1.1.3", "1.1.4"), .daisy: ("1.0.2", "1.0.3"),
+        .docx: ("1.5.0", "1.6.0"),
     ]
 
-    /// Whether the readers of `toldByText` would give `markdown`, a stored
-    /// text, other words or numbers than it has:
+    /// Whether the Word reader of now may write `markdown`, a stored text, in
+    /// another way: it holds a link, a table, a numbered item, or a mark whose
+    /// words stand on the next line (B344, B345). Only its file tells more
+    /// (`LibraryViewModel.pageUpgradeCheck(of:access:)`).
+    @Sendable private static func wordTextMayChange(_ markdown: String) -> Bool {
+        markdown.range(of: #"(?m)\]\([^<]|^ *(?:\||\d+[.)] |(?:#+|-|\d+[.)])$)"#, options: .regularExpression) != nil
+    }
+
+    /// Whether the other readers of `toldByText` would give `markdown`, a
+    /// stored text, other words or numbers than it has:
     /// - a picture without words, or with its file's name for a description,
     ///   gets a note unless it is decoration (FR62, FU116);
     /// - a row is whole at a picture above its caption (B195);
@@ -473,23 +510,33 @@ enum PageReaderVersions {
     /// again. A Kindle book is one of those when its package holds a page file.
     static func changeToldByText(of book: Book) -> (@Sendable (String) -> Bool)? {
         guard let reader = toldByText[book.format], let stamp = book.pageReaderVersion,
-              self.reader(named: stamp, format: book.format, tables: book.tableReading) == reader.before,
+              self.reader(named: stamp, of: book) == reader.before,
               !stamp.contains(noteSeparator), current(for: book.format) == reader.now else { return nil }
         // Where a page file's pages begin has changed too (B82), and no text tells.
         if book.format == .mobi, KindlePageFile.companion(of: book.bookFileURL) != nil { return nil }
-        return textChanges
+        return book.format == .docx ? wordTextMayChange : textChanges
     }
 
     /// The page reader that `stamp` names, without the note of a failure, for
     /// a book of `format` that records `tables` as its table reading
-    /// (`Book.tableReading`): the one of `cellPictureReaders` when the
+    /// (`Book.tableReading`) and `brailleTable` as its braille table
+    /// (`Book.brailleTable`): the one of `cellPictureReaders` when the
     /// stamp names the one before it and the book has no tables read with
-    /// commas, and the one of `offeredReaders` likewise.
-    private static func reader(named stamp: String, format: BookFormat, tables: TableReading?) -> String {
+    /// commas, `brailleTableReader` when the book is in none of
+    /// `tablesReadBetter`, and the one of `offeredReaders` likewise.
+    private static func reader(named stamp: String, format: BookFormat, tables: TableReading?, brailleTable: String?) -> String {
         let version = version(of: stamp)
-        guard let reader = offeredReaders[format] ?? (tables == .commas ? nil : cellPictureReaders[format]),
-              reader.before == version else { return version }
+        let isReadBetter = brailleTable.map { tablesReadBetter.contains(BrailleTableSource.parse($0).fileName) } ?? false
+        let unchanged: (before: String, now: String)? = format == .braille
+            ? (isReadBetter ? nil : brailleTableReader)
+            : (tables == .commas ? nil : cellPictureReaders[format])
+        guard let reader = offeredReaders[format] ?? unchanged, reader.before == version else { return version }
         return reader.now
+    }
+
+    /// `reader(named:format:tables:brailleTable:)` for `book`.
+    private static func reader(named stamp: String, of book: Book) -> String {
+        reader(named: stamp, format: book.format, tables: book.tableReading, brailleTable: book.brailleTable)
     }
 
     /// The version `stamp` begins with, without its note.
@@ -498,19 +545,19 @@ enum PageReaderVersions {
     }
 
     /// Whether a book of `format` that recorded `stored` as its page reader
-    /// (nil when it recorded none) and `tables` as its table reading is
-    /// behind the format's current one. False for a format without pages:
-    /// such a book is never read again for them.
+    /// (nil when it recorded none), `tables` as its table reading and
+    /// `brailleTable` as its braille table is behind the format's current one.
+    /// False for a format without pages: such a book is never read again for them.
     ///
     /// A stamp's failure note is not part of its version (`stamp(for:pageRunFailed:previous:)`):
     /// "1.0.0+failed" is page reader 1.0.0, which tried and is not tried
     /// again, while "1.0.0+failed-once" and "1.0.0+pages-unread" are behind,
     /// so that the book is read once more, unless a newer TextMouth on another
     /// Mac wrote it (FR02).
-    static func isOutdated(format: BookFormat, stored: String?, tables: TableReading?) -> Bool {
+    static func isOutdated(format: BookFormat, stored: String?, tables: TableReading?, brailleTable: String? = nil) -> Bool {
         guard let current = current(for: format) else { return false }
         guard let stored else { return true }
-        let version = reader(named: stored, format: format, tables: tables)
+        let version = reader(named: stored, format: format, tables: tables, brailleTable: brailleTable)
         if isTriedAgain(stored) {
             // Tried once more by this reader or a newer one, never an older.
             return !SemanticVersion.isOutdated(stored: current, current: version)
@@ -590,7 +637,7 @@ enum PageReaderVersions {
         guard let version = current(for: book.format) else { return failedNote }
         let stamp = book.pageReaderVersion
         let isCurrent = notesSuccess(stamp)
-            && stamp.map { reader(named: $0, format: book.format, tables: book.tableReading) } == version
+            && stamp.map { reader(named: $0, of: book) } == version
         return isCurrent || isDueForPages(book) ? failedStamp(for: book.format) : stamp
     }
 
@@ -645,7 +692,7 @@ enum PageReaderVersions {
 
     /// Whether `book`'s content.md predates its format's page reader.
     static func isOutdated(_ book: Book) -> Bool {
-        isOutdated(format: book.format, stored: book.pageReaderVersion, tables: book.tableReading)
+        isOutdated(format: book.format, stored: book.pageReaderVersion, tables: book.tableReading, brailleTable: book.brailleTable)
     }
 
     // MARK: - The Launch Re-read's Switch
@@ -701,14 +748,14 @@ enum PageReaderVersions {
     /// compares a book's text with its file's, nor records a page reader for
     /// text it keeps.
     static func isDueForPages(_ book: Book) -> Bool {
-        isDueForPages(format: book.format, stored: book.pageReaderVersion, tables: book.tableReading)
+        isDueForPages(format: book.format, stored: book.pageReaderVersion, tables: book.tableReading, brailleTable: book.brailleTable)
     }
 
     /// `isDueForPages(_:)` for a book of `format` whose record holds
-    /// `stored` as its page reader (nil when it holds none), and `tables` as
-    /// its table reading.
-    static func isDueForPages(format: BookFormat, stored: String?, tables: TableReading?) -> Bool {
-        launchRereadRuns.withLock { $0 } && isOutdated(format: format, stored: stored, tables: tables)
+    /// `stored` as its page reader (nil when it holds none), `tables` as
+    /// its table reading, and `brailleTable` as its braille table.
+    static func isDueForPages(format: BookFormat, stored: String?, tables: TableReading?, brailleTable: String?) -> Bool {
+        launchRereadRuns.withLock { $0 } && isOutdated(format: format, stored: stored, tables: tables, brailleTable: brailleTable)
     }
 
     /// Whether the re-read runs now: `launchRereadIsOn` in the app, and what

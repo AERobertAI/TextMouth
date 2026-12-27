@@ -147,7 +147,7 @@ final class FileEditorUITests: TextMouthUITestCase {
     /// asks before it throws the change away.
     func testARefusedSaveKeepsTheEditorOpenWithItsReasonAboveTheText() throws {
         try requireSound("Typing")
-        let app = try launch(sendingTheBook: false)
+        let app = try launch(sendingBookAt: nil, settingsAt: .interfaceLanguage)
         let edit = try interfaceTextButtons(in: app).edit
         tap(edit, until: app.navigationBars["Interface Text"], in: app, what: "the Edit Interface Text button")
         let area = textView(in: app)
@@ -184,7 +184,7 @@ final class FileEditorUITests: TextMouthUITestCase {
     /// opens the editor on the person's own lines, and Cancel closes it back
     /// to Settings with the button still there.
     func testEditInterfaceTextOpensTheEditorOverSettings() throws {
-        let app = try launch(sendingBookAt: nil, environment: Self.withoutAnimations)
+        let app = try launch(sendingBookAt: nil, environment: Self.withoutAnimations, settingsAt: .interfaceLanguage)
         let (edit, export) = try interfaceTextButtons(in: app)
         XCTAssertLessThan(edit.frame.minY, export.frame.minY, "Edit Interface Text… is not above Export Interface Text…")
 
@@ -217,7 +217,7 @@ extension TextMouthUITestCase {
     func openTheTextEditor(in app: XCUIApplication) {
         let command = app.buttons[FileEditorUITests.editText]
         if !command.exists {
-            tap(app.buttons["Book Actions"], until: command, in: app, what: "the Book Actions menu")
+            openBookActions(until: command, in: app)
         }
         tap(command, until: textView(in: app), in: app, what: "the Edit Text command")
     }

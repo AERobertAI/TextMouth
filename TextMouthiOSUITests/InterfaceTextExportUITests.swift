@@ -17,7 +17,7 @@ final class InterfaceTextExportUITests: TextMouthUITestCase {
 
     /// Finds the button in Settings by its label, opens the exporter, cancels it, and finds the button again.
     func testTheExporterOpensAndCancelsAndTheButtonIsStillThere() throws {
-        let app = try launch(sendingTheBook: false)
+        let app = try launch(sendingBookAt: nil, settingsAt: .interfaceLanguage)
         openSettings(in: app)
         try scrollToTheButton(in: app)
         let export = app.buttons[Self.button]

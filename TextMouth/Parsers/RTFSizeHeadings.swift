@@ -39,7 +39,7 @@ package enum RTFSizeHeadings {
         init(_ paragraphs: [RTFParagraph]) {
             for paragraph in paragraphs {
                 for inline in paragraph.inlines {
-                    guard case .text(let words, let bold, _, let size) = inline else { continue }
+                    guard case .text(let words, let bold, _, let size, _) = inline else { continue }
                     let count = nonWhitespaceCharacterCount(of: words)
                     guard count > 0 else { continue }
                     charactersBySize[size, default: 0] += count

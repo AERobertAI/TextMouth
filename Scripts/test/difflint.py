@@ -107,8 +107,9 @@ def mask_swift(text: str) -> Masked:
     tracked across the WHOLE text, so a multi-line string or block comment that
     starts before an added line is understood. Handled: "..." with escapes,
     triple-quoted multi-line strings, raw strings (#"..."#, any number of #),
-    string interpolation \\( ... ) (its contents are code), // comments, and
-    nested /* */ comments.
+    string interpolation \\( ... ) (its contents are code), // comments,
+    nested /* */ comments, and regular expressions (#/.../#, any number of #),
+    whose text counts as a string's.
     """
     code: List[str] = []   # pieces of the 'code' view
     keep: List[str] = []   # pieces of the 'code_with_strings' view
@@ -177,9 +178,18 @@ def mask_swift(text: str) -> Masked:
                     both(text[j:opener_end])
                     state = (k - j, multi)
                     i = opener_end
-                else:                                # e.g. #if, #selector
-                    both(text[j:k])
-                    i = k
+                else:                                # #/a regex/#, or #if, #selector
+                    closer = "/" + "#" * (k - j)
+                    end = text.find(closer, k + 1) if k > j and text.startswith("/", k) else -1
+                    # Only a regex that begins with a line break may hold others.
+                    if end >= 0 and (text.startswith("\n", k + 1) or "\n" not in text[k:end]):
+                        both(text[j:k + 1])
+                        mask_code_only(text[k + 1:end])
+                        both(closer)
+                        i = end + len(closer)
+                    else:
+                        both(text[j:k])
+                        i = k
             elif c == "(":
                 paren += 1
                 both("(")
@@ -706,6 +716,16 @@ def _selftest() -> bool:
 
     m = mask_swift("#if DEBUG\nlet n = x!\n#endif")
     check("# directives are not strings", "x!" in m.code[1])
+
+    m = mask_swift('for row in all.matches(of: #/a"b\\}c!/#) { x! }')
+    check("a regex's braces and quotes are no code", m.code[0].count("}") == 1 and "c!" not in m.code[0])
+    check("code after a regex seen", "{ x! }" in m.code[0])
+    check("a regex kept in strings view", '\\}c!' in m.code_with_strings[0])
+    m = mask_swift('let r = ##/\n  { "one/# // two!\n  /##\nlet x = y!')
+    check("a regex over several lines masked", "{" not in m.code[1] and "!" not in m.code[1] and len(m.code) == 4)
+    check("code after a regex over several lines seen", "y!" in m.code[3])
+    m = mask_swift("#if !DEBUG // a/#\nlet n = x!\n#endif")
+    check("a slash after a directive begins no regex", "x!" in m.code[1])
 
     # --- hunk parsing ------------------------------------------------------
     diff = "\n".join([

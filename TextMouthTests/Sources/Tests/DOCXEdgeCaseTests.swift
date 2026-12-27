@@ -165,7 +165,7 @@ test("DOCX heading style maps to markdown heading") {
 }
 
 // Numbered list with counter reset
-test("DOCX numbered lists restart after non-list paragraph") {
+test("DOCX numbered lists restart after non-list paragraph in the text of before pages") {
     var numbering = DOCXNumbering()
     numbering.abstractNums["1"] = [0: legacyListLevel("decimal")]
     numbering.numIdToAbstractId["1"] = "1"

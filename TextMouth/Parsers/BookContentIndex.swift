@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// Persisted, versioned navigation and statistics derived from a book's parsed
 /// content. The full index lives in the package's bookInfo.json; library.json
@@ -39,15 +40,17 @@ package struct BookContentIndex: Codable, Hashable {
     /// The index carries them so every path that saves an analysis saves
     /// them too (`Book.applyContentAnalysis(_:cacheFormatVersion:)`). They
     /// describe the files, not the counts, so adding them leaves
-    /// `currentVersion` as it is.
-    package var textCacheFingerprint: TextCacheFingerprint? = nil
+    /// `currentVersion` as it is. Boxed, as the transcript is: a fingerprint
+    /// is compared once a load, and every type that holds an index, by itself
+    /// or in a document's content, copies one reference for it (R08).
+    @Boxed package var textCacheFingerprint: TextCacheFingerprint? = nil
     /// A transcribed audiobook's transcript text, laid over its chapters
     /// (FR05, `BookContentTranscriptIndex`); nil for every other book. It
     /// changes none of the index's own fields, which still describe the
     /// audio, so it leaves `currentVersion` as it is, validation of the
     /// audio leaves it to its own check, and an index without one is
     /// written exactly as before.
-    package var transcript: BookContentTranscriptIndex? = nil
+    @Boxed package var transcript: BookContentTranscriptIndex? = nil
     /// The rule a text's words were counted by (`WordTally.rule`): nil for
     /// audio, and for words counted before B95, when a Chinese paragraph was
     /// one word. The next load of such a text counts its words again
