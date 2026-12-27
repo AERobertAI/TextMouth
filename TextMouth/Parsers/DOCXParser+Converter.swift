@@ -128,6 +128,9 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         var listNumId: String?
         /// The paragraph's level in its list (`w:ilvl`).
         var listLevel = 0
+        /// Whether the paragraph itself names a list, or none (`w:numId` 0),
+        /// so that its style's list isn't its own.
+        var decidesItsList = false
         /// The paragraph's own outline level (`w:outlineLvl` in its
         /// properties), which wins over its style's heading level.
         var outlineLevel: DOCXOutlineLevel?
@@ -208,8 +211,8 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         var followsLine = false
 
         // The list
-        /// Whether the paragraph before this one was a list item. Numbering
-        /// starts again when a non-list paragraph interrupts a list.
+        /// Whether the paragraph before this one was a list item. In the text
+        /// of before pages numbering starts again when another interrupts a list.
         var previousWasList = false
         /// The list items open in the Markdown list being written, outermost
         /// first. A heading, paragraph, or table ends the list and empties it.
@@ -228,7 +231,6 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     private var tables: [TableInProgress] = []
 
     /// Numbers the list paragraphs from the package's list definitions.
-    /// Its counts start again when a non-list paragraph interrupts a list.
     private var listCounter: DOCXListCounter
 
     /// Whether any readable text has been read. Damage after this point
@@ -269,8 +271,9 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     /// Whether a line break (`w:br`, `w:cr`) stays one. As a plain line feed
     /// it reads as the end of a wrapped line: a space, and nothing at all
     /// between Chinese or Japanese words (B159). Without this the text is what
-    /// it was before pages, so it has no line between two parts either, and
-    /// any numbered item goes on with the list before it.
+    /// it was before pages, so it has no line between two parts either, any
+    /// numbered item goes on with the list before it, and a paragraph between
+    /// two items begins their count again.
     private let keepsLineBreaks: Bool
 
     /// Whether the words of a link are kept apart from those beside it (B344),
@@ -481,6 +484,7 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         case "numId":
             // List numbering definition ID
             let val = attributes["w:val"] ?? "0"
+            paragraph.decidesItsList = true
             if val != "0" {
                 paragraph.listNumId = val
             }
@@ -950,6 +954,7 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         paragraph.hasContent = false
         paragraph.listNumId = nil
         paragraph.listLevel = 0
+        paragraph.decidesItsList = false
         paragraph.outlineLevel = nil
         paragraph.pageBreakBefore = nil
         paragraph.hasLine = nil
@@ -1000,6 +1005,9 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         let hasLine = keepsLineBreaks && (paragraph.hasLine ?? styles.lineStyles.contains(paragraph.style))
         let sharesLine = paragraph.followsLine
         paragraph.followsLine = hasLine && tables.isEmpty
+        // Word counts every numbered paragraph where it stands, also a heading,
+        // one in a table, and one without words, but none that nobody sees
+        let counted = keepsLineBreaks && (paragraph.hasReadRun || !paragraph.hasUnreadRun) ? listMarker() : nil
 
         // Inside a table, the paragraph's words belong to the cell being read
         if !tables.isEmpty {
@@ -1046,16 +1054,15 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
             || styles.bulletListStyles.contains(paragraph.style)
             || styles.numberedListStyles.contains(paragraph.style)
 
-        // TextMouth's policy for a list interrupted by other text: every
-        // list starts again from its start value afterwards. (Word would
-        // continue the list's count; DOCXEdgeCaseTests pins this policy.)
+        // In the text of before pages every list that other text interrupts
+        // starts again from its start value (DOCXEdgeCaseTests pins this).
         // Pictures alone, as a screenshot between the steps of a guide, are no
-        // such text.
-        if !isListParagraph && paragraph.previousWasList && !PictureMarkdown.isPicturesAlone(text) {
+        // such text. Word goes on with the count, and so does the text of now (B345).
+        if isListParagraph {
+            paragraph.previousWasList = true
+        } else if !keepsLineBreaks, paragraph.previousWasList, !PictureMarkdown.isPicturesAlone(text) {
             listCounter.restartAll()
             paragraph.previousWasList = false
-        } else if isListParagraph {
-            paragraph.previousWasList = true
         }
 
         // Check if this paragraph is a heading
@@ -1067,15 +1074,8 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
             for picture in pictures { markdown += "\n\(picture)\n" }
         }
         // Check if this paragraph is a list item (via numPr or list style)
-        else if let numId = paragraph.listNumId {
-            writeListItem(text, level: paragraph.listLevel, marker: listCounter.marker(numId: numId, level: paragraph.listLevel))
-        }
-        // Style-based list detection (e.g. "ListBullet", "ListNumber" styles)
-        else if styles.bulletListStyles.contains(paragraph.style) {
-            writeListItem(text, level: 0, marker: .bullet)
-        }
-        else if styles.numberedListStyles.contains(paragraph.style) {
-            writeListItem(text, level: 0, marker: listCounter.marker(numberedStyle: paragraph.style))
+        else if let marker = counted ?? listMarker() {
+            writeListItem(text, level: paragraph.listNumId == nil ? 0 : paragraph.listLevel, marker: marker)
         }
         // Regular paragraph
         else {
@@ -1118,6 +1118,19 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     }
 
     // MARK: - List Items
+
+    /// The marker of the paragraph's item, which its list counts by it, or nil
+    /// for a paragraph in no list. A paragraph is in the list that it names
+    /// (`w:numPr`), or in that of its style ("ListBullet", "ListNumber"). The
+    /// list that another style names counts its headings alone.
+    private func listMarker() -> DOCXListMarker? {
+        if let numId = paragraph.listNumId { return listCounter.marker(numId: numId, level: paragraph.listLevel) }
+        if paragraphHeadingLevel != nil, !paragraph.decidesItsList, let list = styles.lists[paragraph.style] {
+            return listCounter.marker(numId: list.numId, level: list.level)
+        }
+        if styles.bulletListStyles.contains(paragraph.style) { return .bullet }
+        return styles.numberedListStyles.contains(paragraph.style) ? listCounter.marker(numberedStyle: paragraph.style) : nil
+    }
 
     /// A list item open in the Markdown being written: the items after it
     /// nest inside it or continue its list.

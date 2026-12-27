@@ -16,6 +16,11 @@ package struct DOCXStyles {
     /// Style IDs that represent numbered list paragraphs
     package var numberedListStyles: Set<String> = []
 
+    /// The list and the level in it that each style's paragraphs are numbered
+    /// in (`w:numPr`), by the style's own properties or those of the style it
+    /// is based on. The headings of such a style count in the list (B345).
+    var lists: [String: (numId: String, level: Int)] = [:]
+
     /// Style IDs whose paragraphs begin a new page (PG07): the style's own
     /// properties hold `w:pageBreakBefore`, or the style it is based on
     /// (`w:basedOn`) does and it does not turn that off with a `w:val` of
@@ -188,6 +193,9 @@ package class DOCXStylesParser: DOCXSAXParser {
         var ownHeading: OwnHeading?
         /// The style it is based on (`w:basedOn`), if any.
         var basedOn: String?
+        /// The list the style's own properties name, "0" for none; nil when
+        /// they say nothing, so the style it is based on decides.
+        var ownList: (numId: String, level: Int)?
         /// What the style's own properties say about starting a page
         /// (`w:pageBreakBefore`); nil when they say nothing, so the style it
         /// is based on decides.
@@ -216,6 +224,8 @@ package class DOCXStylesParser: DOCXSAXParser {
     private var currentBasedOn: String?
     private var inStyle = false
     private var currentOutlineLevel: DOCXOutlineLevel?
+    private var currentNumId: String?
+    private var currentListLevel = 0
     private var currentPageBreakBefore: Bool?
     private var currentLine: Bool?
     private var currentHidden: Bool?
@@ -239,6 +249,7 @@ package class DOCXStylesParser: DOCXSAXParser {
     package func parse() throws -> DOCXStyles {
         try parseDocument()
         styles.headingLevels = Self.headingLevels(of: declarations)
+        styles.lists = Self.inherited(through: declarations, own: \.ownList).filter { $0.value.numId != "0" }
         styles.pageBreakBeforeStyles = Self.pageBreakBeforeStyles(of: declarations)
         styles.lineStyles = Set(Self.inherited(through: declarations, own: \.ownLine).filter(\.value).keys)
         let hiding = Self.inherited(through: declarations, own: \.ownHidden)
@@ -270,6 +281,8 @@ package class DOCXStylesParser: DOCXSAXParser {
             currentStyleName = ""
             currentBasedOn = nil
             currentOutlineLevel = nil
+            currentNumId = nil
+            currentListLevel = 0
             currentPageBreakBefore = nil
             currentLine = nil
             currentHidden = nil
@@ -298,6 +311,10 @@ package class DOCXStylesParser: DOCXSAXParser {
         case "rFonts" where !inStyle && trackedChangeDepth == 0 && Self.isDocumentDefaultRunProperty(elementStack):
             // The font of all text that no style or run names another for
             styles.documentDefaultsFont = DOCXRunFonts.name(in: attributes)
+        case "ilvl" where inStyle && trackedChangeDepth == 0:
+            currentListLevel = DOCXNumberingParser.levelIndex(attributes["w:val"]) ?? 0
+        case "numId" where inStyle && trackedChangeDepth == 0:
+            currentNumId = attributes["w:val"]
         case "pageBreakBefore" where inStyle && trackedChangeDepth == 0:
             // The style's paragraphs begin a page (PG07), unless turned off
             currentPageBreakBefore = DOCXOnOff.isOn(attributes["w:val"])
@@ -334,6 +351,7 @@ package class DOCXStylesParser: DOCXSAXParser {
             declarations[currentStyleId] = Declaration(
                 ownHeading: ownHeading(),
                 basedOn: currentBasedOn,
+                ownList: currentNumId.map { ($0, currentListLevel) },
                 ownPageBreakBefore: currentPageBreakBefore,
                 ownLine: currentLine,
                 ownHidden: currentHidden,

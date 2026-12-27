@@ -387,7 +387,7 @@ package class DOCXNumberingParser: DOCXSAXParser {
 
     /// The level index `value` names, or nil when it is not a whole number
     /// among the nine indexes a Word list allows.
-    private static func levelIndex(_ value: String?) -> Int? {
+    static func levelIndex(_ value: String?) -> Int? {
         guard let value, let index = Int(value), DOCXNumbering.levelIndexes.contains(index) else { return nil }
         return index
     }

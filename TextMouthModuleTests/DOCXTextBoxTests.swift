@@ -383,15 +383,16 @@ final class DOCXTextBoxTests: XCTestCase {
 
     /// A paragraph of pictures alone, as a screenshot between the steps of a
     /// guide, doesn't start the numbers again, with a description or without,
-    /// nor when a page begins at it. Words beside the picture do.
+    /// nor when a page begins at it. Words beside the picture did in the text
+    /// of before pages; now nothing does (B345).
     func testAPictureBetweenItemsKeepsTheNumbers() throws {
-        let page = "<w:r><w:lastRenderedPageBreak/></w:r>"
-        for (paragraph, next) in [
-            (drawing(""), "\n\n2. Press"), (drawing("descr=\"A window\""), "\n\n2. Press"), (page + drawing(""), "\n\n2. Press"),
-            (drawing("") + docxRun(" It opens."), "\n1. Press"),
+        let page = "<w:r><w:lastRenderedPageBreak/></w:r>", described = drawing("descr=\"A window\""), words = docxRun(" It opens.")
+        for (paragraph, includesPages, next) in [
+            (drawing(""), true, "\n\n2. Press"), (described, true, "\n\n2. Press"), (page + drawing(""), true, "\n\n2. Press"),
+            (drawing("") + words, true, "\n2. Press"), (described, false, "\n2. Press"), (described + words, false, "\n1. Press"),
         ] {
             let markdown = try docxMarkdown(
-                body: item(docxRun("Open")) + docxParagraph(paragraph) + item(docxRun("Press")), numbering: numbering, includesPages: true
+                body: item(docxRun("Open")) + docxParagraph(paragraph) + item(docxRun("Press")), numbering: numbering, includesPages: includesPages
             )
             XCTAssertTrue(markdown.contains("1. Open\n"), markdown)
             XCTAssertTrue(markdown.contains(next), markdown)
