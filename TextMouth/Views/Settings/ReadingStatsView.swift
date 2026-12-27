@@ -82,9 +82,7 @@ struct ReadingStatsView: View {
                         HStack {
                             Text(entry.title)
                             Spacer()
-                            Text(entry.dateFinished, style: .date)
-                                .font(.caption)
-                                .foregroundColor(.secondary)
+                            Text(entry.dateFinished, style: .date).secondaryCaption()
                         }
                         .accessibilityElement(children: .combine)
                         .accessibilityLabel(ReadingStatsViewWording.finishedRowLabel(title: entry.title, date: entry.dateFinished))
@@ -145,8 +143,7 @@ struct ReadingStatsTileRow: View {
                 Text(wording.value)
                 if let detail = wording.detail {
                     Text(detail)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .secondaryCaption(hierarchical: true)
                         .multilineTextAlignment(.trailing)
                         .fixedSize(horizontal: false, vertical: true)
                 }

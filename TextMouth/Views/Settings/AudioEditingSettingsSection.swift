@@ -282,20 +282,14 @@ struct AudioEditingSettingsSection: View {
                 .accessibilityValue(AudioEditingSettingsWording.days(settings.days))
             }
 
-            Text(AudioEditingSettingsWording.policyCaption(settings.policy))
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Text(AudioEditingSettingsWording.policyCaption(settings.policy)).secondaryCaption(wraps: true)
 
             if let ffmpeg = settings.installedFFmpeg {
                 Toggle(AudioEditingSettingsWording.ffmpegLabel, isOn: $settings.usesFFmpeg)
                     .accessibilityHint(AudioEditingSettingsWording.ffmpegHint(path: ffmpeg.executable.path))
                     .help(AudioEditingSettingsWording.ffmpegHint(path: ffmpeg.executable.path))
             } else if settings.hasLookedForFFmpeg {
-                Text(AudioEditingSettingsWording.noFFmpeg)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(AudioEditingSettingsWording.noFFmpeg).secondaryCaption(wraps: true)
             }
 
             Toggle(AudioEditingSettingsWording.previewFiltersLabel, isOn: $settings.previewsFiltersFirst)

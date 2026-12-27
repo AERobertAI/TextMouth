@@ -140,8 +140,7 @@ struct LibraryViewEditorSheet: View {
         #else
         VStack(spacing: 0) {
             Text(model.title)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+                .sectionHeading()
                 .padding()
             Form {
                 nameSection

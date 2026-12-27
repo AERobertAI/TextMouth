@@ -131,10 +131,7 @@ struct DoublePressTimeStepper: View {
             }
 
             // The hint for the eye; VoiceOver hears it as the stepper's hint.
-            Text(ShortcutsSettingsWording.doublePressTimeHint)
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .accessibilityHidden(true)
+            SettingHint(ShortcutsSettingsWording.doublePressTimeHint)
         }
     }
 
@@ -292,9 +289,7 @@ struct ShortcutBindingRow: View {
             // action has (FR12's branch D), as New from Text's
             // Shift-Command-T is Show Sleep Timer's.
             if !defaultsHeldElsewhere.isEmpty {
-                Text(ShortcutsSettingsWording.defaultsHeldElsewhere(defaultsHeldElsewhere))
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                Text(ShortcutsSettingsWording.defaultsHeldElsewhere(defaultsHeldElsewhere)).secondaryCaption()
             }
 
             // An action the user edited says so, after its keys, and can go
@@ -302,9 +297,7 @@ struct ShortcutBindingRow: View {
             if isEdited {
                 HStack(spacing: 8) {
                     Spacer()
-                    Text(ShortcutsSettingsWording.edited)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text(ShortcutsSettingsWording.edited).secondaryCaption()
                     Button(ShortcutsSettingsWording.resetToDefaultTitle, action: resetToDefault)
                         .accessibilityLabel(ShortcutsSettingsWording.resetToDefaultLabel(for: action))
                         .accessibilityHint(ShortcutsSettingsWording.resetToDefaultHint)

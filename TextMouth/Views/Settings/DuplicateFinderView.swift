@@ -686,9 +686,7 @@ struct DuplicateFinderView: View {
         VStack(spacing: 0) {
             // Header
             HStack {
-                Text(DuplicateFinderWording.sheetTitle)
-                    .font(.headline)
-                    .accessibilityAddTraits(.isHeader)
+                Text(DuplicateFinderWording.sheetTitle).sectionHeading()
                 Spacer()
                 Button(CommonWording.done) { dismiss() }
                     .keyboardShortcut(.escape, modifiers: [])
@@ -707,9 +705,7 @@ struct DuplicateFinderView: View {
                     Toggle(isOn: binding(for: filter)) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(filter.title)
-                            Text(filter.hint)
-                                .font(.caption)
-                                .foregroundColor(.secondary)
+                            Text(filter.hint).secondaryCaption()
                         }
                     }
                     .checkboxToggleStyle()
@@ -940,9 +936,7 @@ struct DuplicateBookLabel: View {
                     .fontWeight(.medium)
 
                 HStack(spacing: 8) {
-                    Text(book.author)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text(book.author).secondaryCaption()
 
                     Text(book.format.displayName)
                         .font(.caption2)
@@ -952,8 +946,7 @@ struct DuplicateBookLabel: View {
                         .cornerRadius(3)
 
                     Text(book.folderPath.isEmpty ? DuplicateFinderWording.libraryRoot : book.folderPath)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                        .secondaryCaption()
 
                     let ownWork = DuplicateFinderWording.ownWork(in: book, isTranscribed: isTranscribed)
                     let extras = ownWork + notes

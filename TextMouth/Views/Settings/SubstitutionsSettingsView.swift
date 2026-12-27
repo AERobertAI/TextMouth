@@ -70,9 +70,7 @@ struct SubstitutionsSettingsView: View {
                 VStack(spacing: 8) {
                     Text(SubstitutionsWording.emptyHeading)
                         .foregroundColor(.secondary)
-                    Text(SubstitutionsWording.emptyHint)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text(SubstitutionsWording.emptyHint).secondaryCaption()
                 }
                 .padding()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -85,12 +83,9 @@ struct SubstitutionsSettingsView: View {
 
             HStack {
                 Text(Self.ruleCountText(rules: service.rules.count, enabled: service.rules.filter { $0.isEnabled }.count))
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                    .secondaryCaption()
                 Spacer()
-                Text(Self.reorderInstructions)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                Text(Self.reorderInstructions).secondaryCaption()
             }
             .padding(.horizontal)
             .padding(.vertical, 4)
@@ -645,9 +640,7 @@ struct SubstitutionRuleEditorView: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            Text(SubstitutionsWording.editorTitle(isNew: isNew))
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(SubstitutionsWording.editorTitle(isNew: isNew)).sectionHeading()
 
             Form {
                 TextField(SubstitutionsWording.namePrompt, text: $rule.name)

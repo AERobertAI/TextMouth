@@ -97,10 +97,7 @@ struct PictureSettingsRows: View {
         #if os(iOS)
         PhoneReadableCaption(words)
         #else
-        Text(words)
-            .font(.caption)
-            .foregroundColor(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+        Text(words).secondaryCaption(wraps: true)
         #endif
     }
 }

@@ -42,16 +42,11 @@ struct RepeatedSymbolsSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(Self.title)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            Text(Self.title).sectionHeading()
             stylePicker
             thresholdRow
             symbolsRow
-            Text(Self.explanation)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Text(Self.explanation).secondaryCaption(wraps: true, hierarchical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         // A threshold set elsewhere, such as in config.json, becomes the one

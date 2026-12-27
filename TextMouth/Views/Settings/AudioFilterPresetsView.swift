@@ -289,13 +289,8 @@ struct AudioFilterPresetsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(AudioFilterPresetsWording.title)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
-            Text(AudioFilterPresetsWording.explanation)
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Text(AudioFilterPresetsWording.title).sectionHeading()
+            Text(AudioFilterPresetsWording.explanation).secondaryCaption(wraps: true)
             HStack {
                 Button(AudioFilterPresetsWording.addButton) {
                     draft = AudioFilterPresetDraft(id: UUID(), name: "", chain: "", isNew: true)
@@ -513,8 +508,7 @@ struct AudioFilterPresetEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(draft.isNew ? AudioFilterPresetsWording.newTitle : AudioFilterPresetsWording.editTitle)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+                .sectionHeading()
             TextField(AudioFilterPresetsWording.nameLabel, text: $name)
                 .accessibilityLabel(AudioFilterPresetsWording.nameLabel)
                 .modifier(InitialVoiceOverFocusModifier(isTarget: true))
@@ -522,10 +516,7 @@ struct AudioFilterPresetEditor: View {
                 .font(.system(.body, design: .monospaced))
                 .accessibilityLabel(AudioFilterPresetsWording.chainLabel)
                 .accessibilityHint(AudioFilterPresetsWording.chainHint)
-            Text(AudioFilterPresetsWording.chainCheck(chain))
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Text(AudioFilterPresetsWording.chainCheck(chain)).secondaryCaption(wraps: true)
             if !problem.isEmpty {
                 Text(problem)
                     .foregroundColor(.red)

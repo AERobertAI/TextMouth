@@ -25,9 +25,7 @@ struct MiscellaneousSettingsView: View {
                 .accessibilityLabel(MiscellaneousSettingsWording.bluetoothTitle)
                 .accessibilityHint(MiscellaneousSettingsWording.bluetoothHint)
 
-            Text(MiscellaneousSettingsWording.bluetoothExplanation)
-                .font(.caption)
-                .foregroundColor(.secondary)
+            Text(MiscellaneousSettingsWording.bluetoothExplanation).secondaryCaption()
 
             if settingsViewModel.bluetoothMonitoringEnabled {
                 VStack(alignment: .leading, spacing: 8) {
@@ -49,9 +47,7 @@ struct MiscellaneousSettingsView: View {
                     .accessibilityLabel(MiscellaneousSettingsWording.disconnectDelayLabel)
                     .accessibilityValue(disconnectDelay)
 
-                    Text(MiscellaneousSettingsWording.disconnectDelayExplanation)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text(MiscellaneousSettingsWording.disconnectDelayExplanation).secondaryCaption()
                 }
             }
         } header: {
@@ -72,17 +68,13 @@ struct MiscellaneousSettingsView: View {
                    isOn: $settingsViewModel.restartTimerGestureEnabled)
                 .accessibilityHint(MiscellaneousSettingsWording.restartGestureHint)
 
-            Text(MiscellaneousSettingsWording.restartGestureExplanation)
-                .font(.caption)
-                .foregroundColor(.secondary)
+            Text(MiscellaneousSettingsWording.restartGestureExplanation).secondaryCaption()
 
             if settingsViewModel.restartTimerGestureEnabled {
                 gestureConfiguration
             }
 
-            Text(Self.restartShortcutNote)
-                .font(.caption)
-                .foregroundColor(.secondary)
+            Text(Self.restartShortcutNote).secondaryCaption()
         } header: {
             Text(MiscellaneousSettingsWording.restartGestureHeader)
         }
@@ -93,14 +85,9 @@ struct MiscellaneousSettingsView: View {
     private var gestureConfiguration: some View {
         VStack(alignment: .leading, spacing: 12) {
             // Pattern editor
-            Text(MiscellaneousSettingsWording.patternHeading)
-                .font(.subheadline)
-                .fontWeight(.semibold)
-                .accessibilityAddTraits(.isHeader)
+            Text(MiscellaneousSettingsWording.patternHeading).sectionHeading(.subheadline, weight: .semibold)
 
-            Text(MiscellaneousSettingsWording.patternExplanation)
-                .font(.caption)
-                .foregroundColor(.secondary)
+            Text(MiscellaneousSettingsWording.patternExplanation).secondaryCaption()
 
             GesturePatternEditor(patternString: $settingsViewModel.restartTimerGesturePattern)
 
@@ -121,9 +108,7 @@ struct MiscellaneousSettingsView: View {
                 }
                 .accessibilityLabel(MiscellaneousSettingsWording.timeWindowLabel)
                 .accessibilityValue(formattedWindow)
-                Text(MiscellaneousSettingsWording.timeWindowExplanation)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                Text(MiscellaneousSettingsWording.timeWindowExplanation).secondaryCaption()
             }
         }
         .padding(.top, 4)
@@ -297,8 +282,7 @@ private struct GesturePatternEditor: View {
             // Plain-text summary so VoiceOver users can confirm the
             // pattern at a glance without tabbing through every picker.
             Text(editor.summary)
-                .font(.caption)
-                .foregroundColor(.secondary)
+                .secondaryCaption()
                 .accessibilityLabel(editor.summary)
         }
     }

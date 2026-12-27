@@ -542,30 +542,18 @@ struct StorageSettingsView: View {
                 if let newerBooks = StorageLocationWording.booksNeedingNewerTextMouth(
                     libraryViewModel.booksNeedingNewerTextMouth
                 ) {
-                    Text(newerBooks)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Text(newerBooks).secondaryCaption(wraps: true)
                 }
 
                 if let unavailability {
                     // The reason the Library window's screen gives (FR02).
-                    Text(unavailability.explanation)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Text(unavailability.explanation).secondaryCaption(wraps: true)
                 } else if isRecoveringIndex {
-                    Text(LibraryIndexRecoveryText.settingsExplanation)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Text(LibraryIndexRecoveryText.settingsExplanation).secondaryCaption(wraps: true)
                 } else if hasUnsavedChanges {
                     // What is unsaved and why, and a way to try again here,
                     // even when the Library window's notice was dismissed.
-                    Text(Self.unsavedExplanation(failureCenter.unsavedRows))
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Text(Self.unsavedExplanation(failureCenter.unsavedRows)).secondaryCaption(wraps: true)
                     Button(StorageSettingsWording.retrySavingTitle) {
                         failureCenter.retryUnsavedChanges(announcing: true)
                     }
@@ -617,17 +605,13 @@ struct StorageSettingsView: View {
                 // deleting" below, so these say which it will be.
                 switch settingsViewModel.importDeleteBehavior {
                 case .keepOriginal:
-                    Text(StorageSettingsWording.originalRemains)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text(StorageSettingsWording.originalRemains).secondaryCaption()
                 case .deleteAfterImport:
                     Text(originalFileWording.automaticDeletionExplanation)
                         .font(.caption)
                         .foregroundColor(.orange)
                 case .askEachTime:
-                    Text(originalFileWording.askingExplanation)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text(originalFileWording.askingExplanation).secondaryCaption()
                 }
 
                 // Whether an import also keeps the original of the audio it
@@ -636,9 +620,7 @@ struct StorageSettingsView: View {
                 Toggle(ConvertedOriginalWording.label, isOn: $settingsViewModel.keepsOriginalOfConvertedAudio)
                     .accessibilityHint(ConvertedOriginalWording.hint)
                 Text(ConvertedOriginalWording.caption(keeping: settingsViewModel.keepsOriginalOfConvertedAudio))
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .secondaryCaption(wraps: true)
             } header: {
                 Text(StorageSettingsWording.importBehaviorHeader)
             }
@@ -658,10 +640,7 @@ struct StorageSettingsView: View {
 
                 // What deleting does now, beside Remove from Library Only,
                 // which always keeps the files (TODO A08).
-                Text(removalPreferences.deletionSummary)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(removalPreferences.deletionSummary).secondaryCaption(wraps: true)
             } header: {
                 Text(StorageSettingsWording.removalBehaviorHeader)
             }
@@ -690,9 +669,7 @@ struct StorageSettingsView: View {
                 .accessibilityLabel(StorageSettingsWording.findDuplicatesLabel)
                 .accessibilityHint(StorageSettingsWording.findDuplicatesHint)
 
-                Text(StorageSettingsWording.findDuplicatesCaption)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                Text(StorageSettingsWording.findDuplicatesCaption).secondaryCaption()
 
                 StorageExtractionRows(library: libraryViewModel, isMovingLibrary: isMovingLibrary)
             } header: {
@@ -1243,15 +1220,12 @@ struct StorageExtractionRows: View {
                              total: Double(max(extraction.total, 1)))
                     .progressViewStyle(.linear)
                 Text(StorageSettingsWording.extractionProgress(current: extraction.current, total: extraction.total))
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                    .secondaryCaption()
             }
             .accessibilityElement(children: .combine)
             .accessibilityLabel(StorageSettingsWording.extractionProgressLabel(current: extraction.current, total: extraction.total))
         } else {
-            Text(StorageSettingsWording.redoExtractionCaption)
-                .font(.caption)
-                .foregroundColor(.secondary)
+            Text(StorageSettingsWording.redoExtractionCaption).secondaryCaption()
             // What the last run did, such as how many books in the
             // cloud it skipped (FR02).
             if let extractionStatus = extraction.lastRedo {

@@ -225,9 +225,7 @@ struct VoiceSettingsView: View {
                     .accessibilityLabel(SettingsWording.defaultSpeedLabel)
                     .accessibilityValue(SettingsWording.wordsPerMinuteValue(Int(settingsViewModel.wordsPerMinute)))
 
-                    Text(SettingsWording.defaultSpeedExplanation)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text(SettingsWording.defaultSpeedExplanation).secondaryCaption()
                 }
             } header: {
                 Text(SettingsWording.defaultSpeedHeader)
@@ -250,9 +248,7 @@ struct VoiceSettingsView: View {
                     .accessibilityLabel(SettingsWording.defaultPitchLabel)
                     .accessibilityValue(SpeechService.pitchLabel(settingsViewModel.pitchMultiplier))
 
-                    Text(SettingsWording.defaultPitchExplanation)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text(SettingsWording.defaultPitchExplanation).secondaryCaption()
                 }
             } header: {
                 Text(SettingsWording.defaultPitchHeader)
@@ -316,9 +312,7 @@ struct PlaybackSettingsView: View {
                 .accessibilityLabel(SettingsWording.shiftSkipBackwardLabel)
                 .accessibilityHint(SettingsWording.shiftSkipBackwardHint)
 
-                Text(SettingsWording.shiftSkipExplanation)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                Text(SettingsWording.shiftSkipExplanation).secondaryCaption()
             } header: {
                 Text(SettingsWording.shiftSkipHeader)
             }
@@ -356,9 +350,7 @@ struct PlaybackSettingsView: View {
                             .accessibilityLabel(SettingsWording.minimumPauseLabel)
                             .accessibilityValue(CountWording.seconds(Int(settingsViewModel.rewindSmartThreshold)))
 
-                            Text(SettingsWording.minimumPauseExplanation)
-                                .font(.caption)
-                                .foregroundColor(.secondary)
+                            Text(SettingsWording.minimumPauseExplanation).secondaryCaption()
                         }
                     }
                 }
@@ -385,9 +377,7 @@ struct PlaybackSettingsView: View {
                     .accessibilityLabel(SettingsWording.pauseLevelLabel)
                     .accessibilityValue(levelName)
 
-                    Text(SettingsWording.punctuationLevelsExplanation)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text(SettingsWording.punctuationLevelsExplanation).secondaryCaption()
                 }
             } header: {
                 Text(SettingsWording.punctuationHeader)
@@ -400,10 +390,7 @@ struct PlaybackSettingsView: View {
 
                 // The hint for the eye; VoiceOver hears it once, as the
                 // checkbox's hint (TODO A10).
-                Text(SettingsWording.autoPlayExplanation)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .accessibilityHidden(true)
+                SettingHint(SettingsWording.autoPlayExplanation)
             } header: {
                 Text(SettingsWording.navigationHeader)
             }
@@ -417,15 +404,11 @@ struct PlaybackSettingsView: View {
                 .accessibilityLabel(SettingsWording.endOfBookLabel)
                 .accessibilityHint(SettingsWording.endOfBookHint)
 
-                Text(SettingsWording.continueNextExplanation)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                Text(SettingsWording.continueNextExplanation).secondaryCaption()
 
                 // What Play does on a finished book with each choice that
                 // stops there (TODO P07).
-                Text(EndOfBookWording.playOnAFinishedBookCaption)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                Text(EndOfBookWording.playOnAFinishedBookCaption).secondaryCaption()
 
                 // Where the next book opens when listening goes on from one
                 // book to another (0.2.5), below the captions of "When book
@@ -442,10 +425,7 @@ struct PlaybackSettingsView: View {
                 .accessibilityLabel(NextBookWindowWording.globalLabel)
                 .accessibilityHint(NextBookWindowWording.globalHint)
 
-                Text(NextBookWindowWording.globalHint)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .accessibilityHidden(true)
+                SettingHint(NextBookWindowWording.globalHint)
             } header: {
                 Text(SettingsWording.endOfBookHeader)
             }
@@ -470,9 +450,7 @@ struct PlaybackSettingsView: View {
                     .accessibilityLabel(SettingsWording.fadeOutLabel)
                     .accessibilityValue(Self.fadeOutText(settingsViewModel.sleepFadeOutDuration))
 
-                    Text(SettingsWording.fadeOutExplanation)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text(SettingsWording.fadeOutExplanation).secondaryCaption()
                 }
 
                 Toggle(SettingsWording.autoCloseTitle, isOn: $settingsViewModel.sleepTimerAutoClose)
@@ -500,9 +478,7 @@ struct PlaybackSettingsView: View {
                     .accessibilityLabel(SettingsWording.showSpeedLabel)
                     .accessibilityHint(SettingsWording.showSpeedHint)
 
-                Text(SettingsWording.navigationMenuExplanation)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                Text(SettingsWording.navigationMenuExplanation).secondaryCaption()
             } header: {
                 Text(SettingsWording.playbackControlsHeader)
             }
@@ -657,10 +633,7 @@ struct PlaybackSettingsView: View {
                 spokenValue: spokenValue,
                 hint: explanation
             )
-            Text(explanation)
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .accessibilityHidden(true)
+            SettingHint(explanation)
         }
     }
 
@@ -704,10 +677,7 @@ extension PlaybackSettingsView {
     func hintedToggle(_ title: String, hint: String, isOn: Binding<Bool>) -> some View {
         Toggle(title, isOn: isOn)
             .accessibilityHint(hint)
-        Text(hint)
-            .font(.caption)
-            .foregroundColor(.secondary)
-            .accessibilityHidden(true)
+        SettingHint(hint)
     }
 }
 

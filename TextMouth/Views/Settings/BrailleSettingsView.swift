@@ -325,10 +325,7 @@ struct BrailleSettingsView: View {
 
     /// `text` drawn as the tab's captions are: small, secondary, and wrapped.
     private func captionText(_ text: String) -> some View {
-        Text(text)
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+        Text(text).secondaryCaption(wraps: true, hierarchical: true)
     }
 
     /// The pop-up of braille file characters: the codes an import may be

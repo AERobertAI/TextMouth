@@ -14,10 +14,7 @@ struct CompareLibrariesSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(LibraryComparisonWording.title)
-                .font(.title2)
-                .fontWeight(.bold)
-                .accessibilityAddTraits(.isHeader)
+            Text(LibraryComparisonWording.title).sectionHeading(.title2, weight: .bold)
 
             // The count, or what is under way: first, and what VoiceOver
             // lands on.
