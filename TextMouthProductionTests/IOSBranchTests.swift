@@ -75,7 +75,7 @@ final class IOSBranchTests: XCTestCase {
         XCTAssertFalse(phone.contains("inspect("), "the iPhone asks afinfo, which it does not have")
         let mac = step[macBranch.upperBound...]
         XCTAssertTrue(mac.contains("described = try await inspect(source, using: tool.info)"))
-        XCTAssertTrue(mac.contains("guard let info = described else { throw Failure.unreadable(fileName: name) }"))
+        XCTAssertTrue(mac.contains("guard let info = described else { throw unsupportedSamples(of: source) ?? Failure.unreadable(fileName: name) }"))
         XCTAssertFalse(mac.contains("FFmpegAudioConverter"), "the Mac hands afconvert's files to FFmpeg")
         XCTAssertFalse(source.contains("IOSUnavailable"), "the converter still says a format is not available on iPhone")
     }
