@@ -795,8 +795,9 @@ extension StoreBackup {
     /// - Throws: why a doubtful copy can't be read or replaced now. A later look tries again.
     func sendDamagedFilesAgain(of package: URL, bookID: UUID, mayFetch: @Sendable (_ bytes: Int64) -> Bool) async throws -> Bool {
         let bookFolder = folder.bookFolder(bookID)
+        // What a listing leaves behind goes at once: a look over 1,000 books of 20 files held 130 MB more by its end (FU128).
         guard let pointer = StoreFetch.pointer(in: package), pointer.storeID == storeID, pointer.bookID == bookID,
-              let listing = try? folder.access.list(bookFolder) else { return true }
+              let listing = try? autoreleasepool(invoking: { try folder.access.list(bookFolder) }) else { return true }
         let listed = Dictionary(listing.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
         /// Whether the copy of `entry` may be damaged, and can be read now.
         func isDoubtful(_ entry: StoreManifest.File) -> Bool {
