@@ -490,6 +490,16 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         ])
     }
 
+    /// A letter sign before the hyphen cannot make a letter of the
+    /// word after the dash, even when the second part has a capital.
+    func testALetterSignDoesNotReachPastACompoundAndADash() throws {
+        try assertFixed([
+            (";,X-,RAY--B", "X-Ray -- but"), (";,X-,RAY--,B", "X-Ray -- But"),
+            (",BA';AL-,ZEBUB--T", "Ba'al-Zebub -- that"), (";,X-,,RAY,'S--*1", "X-RAYs -- child,"),
+        ])
+        try assertUnchanged([(";,X-,RAY--;B", "X-Ray -- b"), (";,X-,RAY--;,B", "X-Ray -- B"), (";,X-,RAY--,J4", "X-Ray -- J.")])
+    }
+
     // MARK: - Ellipses
 
     /// The marks beside an ellipsis, which liblouis read as letters or as other marks (B219).

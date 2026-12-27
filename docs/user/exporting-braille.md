@@ -12,6 +12,7 @@ A BRF writes each cell as a character, North American Braille ASCII unless you c
 In American (EBAE) and British braille, TextMouth mends what liblouis writes against their rules.
 Letters after a number have their letter sign, so that "5a" isn't read as "51".
 A double dash in American braille keeps all four cells, as in "d——d".
+After a dash, American braille now tells the two letters "ch" from the word "child".
 In British braille three typed hyphens make one dash, so "them---eh" comes back without an extra "com".
 In American braille the pound sign, § and ¶, and the marks inside a word such as "a.m.", have their own cells.
 Contracted British braille keeps its short forms inside longer words, as in "greatest", where its rules let it.

@@ -205,6 +205,14 @@ final class BrailleExportSignsTests: XCTestCase {
     /// B277).
     func testTheAbbreviationOfChapter() throws {
         try assertWrites([("Ch. 5", ",*4 #E"), ("Ch 5", ",CH #E"), ("A child. A child", ",A *4 ,A *")], contracted)
+        // A single ⠡ after a dash means "child" (EBAE XI §36). Keep
+        // both letters when the print actually has "ch" there.
+        let cells = try written(["X-Ray--ch", "X-Ray--child", "X-Ray--Ch. 5"], contracted)
+        XCTAssertEqual(cells, [";,X-,RAY--CH", ";,X-,RAY--*", ";,X-,RAY--,*4 #E"])
+        XCTAssertEqual(
+            try BrailleTranslator.translate(cells.map(brailleCells), table: contracted, direction: .brailleToPrint, workingIn: work),
+            ["X-Ray -- ch", "X-Ray -- child", "X-Ray -- Ch. 5"]
+        )
     }
 
     // MARK: - Sections, Paragraphs, and Arithmetic

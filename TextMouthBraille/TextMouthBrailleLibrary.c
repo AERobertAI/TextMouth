@@ -4135,6 +4135,7 @@ is_com(const widechar *cells, int start, int i) {
 static void
 end_letter_signs(const widechar *cells, int start, int end, int n, int has_letter_sign, cell_list *out) {
 	static const widechar shortened_dash[] = {CELL_36, CELL_36, CELL_36};
+	int still_signed = 0;
 	(void)n;
 	for (int i = start; i < end; i++) {
 		/* Older exports shortened the double dash of "d——d" to three
@@ -4148,10 +4149,20 @@ end_letter_signs(const widechar *cells, int start, int end, int n, int has_lette
 		int may_begin = has_letter_sign && (i == start || (is_leading_mark(cells[i - 1]) && !is_com(cells, start, i - 1)) ||
 				(cells[i - 1] == CELL_3 && (cells[i] == CELL_56 || is_in_capitals(cells, i, end))));
 		int stop = may_begin ? signed_letters_end(cells, start, i, end) : i;
+		/* A letter sign can hold across a hyphen and a capital, as
+		   in "V-X". End it at the dash in "X-Ray--but" with a blank
+		   that place_own_cells takes back out (British 5.6.7). */
+		if (still_signed && i >= start + 2 && cells[i - 1] == CELL_36 && cells[i - 2] == CELL_36 &&
+				ends_letter_sign(cells, i, end)) {
+			put_cell(out, CELL(OWN_DOTS));
+			put_cell(out, CELL_BLANK);
+			still_signed = 0;
+		}
 		if (stop > i) {
 			put_own_letters(cells, part_at(cells, i, end), stop, out);
 			i = stop - 1;
 		} else {
+			if (may_begin && (cells[i] == CELL_56 || (is_in_capitals(cells, i, end) && cells[i + 2] == CELL_56))) still_signed = 1;
 			put_cell(out, cells[i]);
 		}
 	}
@@ -6302,6 +6313,15 @@ put_word(const table_emphasis *emphasis, const widechar *print, int count, const
 		if (sign < 0 && word.start < word.end && t->chars[word.start] == CELL_56) word.start++;
 		if (!put_word_beside_apostrophe(rules, print, count, t, word, capitals, out))
 			put_capitals(print, t, word, capitals, signed_letter, out);
+		/* A whole ⠡ after a dash reads "child" (EBAE XI §36).
+		   Write the letters of "ch" there as liblouis does alone.
+		   "Ch." keeps its contraction (the manual, 13.2c). */
+		if (rules == RULES_AMERICAN && word.i > 0 && is_print_dash(print[word.i - 1]) &&
+				(word.next == count || print[word.next] != '.') && is_listed(print, word.i, word.next, " ch ") &&
+				out->count > 0 && out->cells[out->count - 1] == letter_cell('*')) {
+			out->cells[out->count - 1] = letter_cell('c');
+			put_cell(out, letter_cell('h'));
+		}
 		if (rules == RULES_AMERICAN && word.next == capitals->end && is_compound_hyphen(print, word.next, count) && next < count &&
 				is_print_letter(print[next]) && !is_print_capital(print[next]) && holds_capitals(out, capitals)) {
 			put_cell(out, CELL_6);

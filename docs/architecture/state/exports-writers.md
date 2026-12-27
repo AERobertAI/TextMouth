@@ -220,6 +220,7 @@ UEB's have cures of their own for "ing" and the closing single quotation mark (`
   An ending such as "4th" has none (`is_ending`), nor in British braille the s of "1930s" or a capital.
   After a hyphen or a slash each code's own rules say which letters have it, as in "300-cab" but not in "40-acre"; the file's comments cite them.
   Letters beside an apostrophe have it where they would read as a word, "ha'af" as "ha'after" (`letters_like_a_word`, B334).
+  American braille spells out the letters "ch" after a dash where the single cell would mean "child" (EBAE XI §36).
   In British braille `put_word_beside_apostrophe` spells out rare forms such as "as'll" (8.2.3), whose contraction would read "z'll".
   It ends capitals with ⠠⠄ before the apostrophe in "YOU's", which otherwise reads as "YOU'S" (5.2.2–3).
 - Stammered words, "w-will", and words spelled aloud, "s-t-o-p" (`mend_stammers`, B219): liblouis gives their letters letter signs and their words whole-word signs, "w-w", and the rules have neither (EBAE's Rule II.13, British 8.13).

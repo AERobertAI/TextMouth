@@ -361,6 +361,11 @@ final class BrailleEmphasisReadingTests: XCTestCase {
             // or "knowledge". Everything else, including case, must agree.
             func sameWord(_ word: Substring, _ old: Substring) -> Bool {
                 if word == old || (old.contains("}") && !word.contains("}")) { return true }
+                // The generator has "child" and no abbreviation "ch".
+                // A letter sign before the dash in "X-RAYs--child"
+                // makes liblouis read "ch". Keep all punctuation.
+                if old.hasPrefix("ch"), old.dropFirst(2).first?.isLetter != true,
+                   word == "child" + String(old.dropFirst(2)) { return true }
                 let prefix = String(old).commonPrefix(with: String(word))
                 let rest = old.dropFirst(prefix.count)
                 if rest.first == ".", let letter = rest.dropFirst().first, "abcdefghij".contains(letter) {

@@ -84,6 +84,15 @@ final class BritishBrailleTests: XCTestCase {
         try assertComeBack(["AS'LL", "MORE'S", "M'S", "IT'S", "THAT'S", "PEOPLE'S", "YOU'S", "YOU's"])
     }
 
+    /// A letter sign for X before a hyphen leaves "but" a word after
+    /// the dash (British 5.6.7).
+    func testALetterSignDoesNotReachPastACompoundAndADash() throws {
+        try assertReads([
+            (";,X-,RAY--B", "X-Ray -- but"), (",BA';AL-,ZEBUB--T", "Ba'al-Zebub -- that"),
+            (";,X-,RAY--;B", "X-Ray -- b"), (";,X-,RAY--I", "X-Ray -- i"),
+        ])
+    }
+
     /// Plain sentences, which liblouis's own British table read as "it1",
     /// "//every", "Miß", and "£14y". TextMouth's own exports are such braille.
     func testWordsAndMarksComeBack() throws {
