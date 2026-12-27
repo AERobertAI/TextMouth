@@ -1323,6 +1323,51 @@ final class StoreFetchTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "new")
     }
 
+    /// A folder can be a link even when the destination is absent. A
+    /// checked download belongs inside the package, including on retry.
+    func testADownloadCannotInstallThroughALinkedSubfolder() throws {
+        let root = try makeSandboxDirectory("store-linked-folder")
+        let package = root.appendingPathComponent("Book.tmb", isDirectory: true)
+        let other = root.appendingPathComponent("Other", isDirectory: true)
+        let link = package.appendingPathComponent("Chapitres", isDirectory: true)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: other)
+        let staged = root.appendingPathComponent("new")
+        let text = Data("Été".utf8)
+        try text.write(to: staged)
+        let path = "Chapitres/été.txt"
+        XCTAssertThrowsError(try StoreFetch.moveIn(staged, to: path, in: package)) { error in
+            XCTAssertEqual(error as? BookCloudError, .provider(SyncWording.fetchUnreadableLocal("été.txt")))
+        }
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: other.path).isEmpty)
+        XCTAssertEqual(try Data(contentsOf: staged), text)
+
+        // A missing ordinary directory still gets made for a retry.
+        try FileManager.default.removeItem(at: link)
+        try StoreFetch.moveIn(staged, to: path, in: package)
+        XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent(path)), text)
+    }
+
+    /// The pointer is the first file a resumable fetch can change. A
+    /// package reached through a link cannot lend that file to a download.
+    func testAFetchDoesNotWriteAPointerThroughAPackageLink() async throws {
+        let world = try makeWorld()
+        let package = world.placeholder
+        let link = package.deletingLastPathComponent().appendingPathComponent("Linked.tmb", isDirectory: true)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: package)
+        let pointer = package.appendingPathComponent(StorePointer.fileName)
+        let before = try Data(contentsOf: pointer)
+        do {
+            try await world.fetch.fetch(package: link)
+            XCTFail("The linked package was used for a download")
+        } catch {
+            XCTAssertEqual(error as? BookCloudError, .provider(SyncWording.fetchUnreadableLocal(StorePointer.fileName)))
+        }
+        XCTAssertEqual(try Data(contentsOf: pointer), before)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file(of: world).path))
+    }
+
     /// A file from a CD was read-only in the library too, and no new version could take its place (B340). Now one does,
     /// whichever of the two is read-only, with the old file's tags, and can be replaced in its turn.
     func testANewVersionTakesAReadOnlyFilesPlace() throws {
