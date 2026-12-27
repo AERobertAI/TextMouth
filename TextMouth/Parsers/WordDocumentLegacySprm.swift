@@ -132,6 +132,7 @@ package enum WordLegacySprm {
         99: (WordSprm.fontSize, .same),
         117: (WordSprm.special, .same),
         142: (WordSprm.sectionBreakKind, .same),
+        186: (WordSprm.headerRow, .same),
     ]
 
     /// `grpprl` as a list of Word 97 sprms of the same meaning, for those

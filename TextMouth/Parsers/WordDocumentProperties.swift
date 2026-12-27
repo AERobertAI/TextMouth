@@ -14,6 +14,9 @@ package struct WordParagraphFormat: Equatable {
     package var isInTable = false
     /// Whether the paragraph is the mark that ends a row of a table (or of a nested table).
     package var isRowEnd = false
+    /// Whether the row it ends stands again at the top of each page, as a
+    /// table's header does.
+    var isHeaderRow = false
     /// The depth of the table the paragraph is in: 1 for a table, 2 for a
     /// table in a cell of a table; 0 when the paragraph does not say.
     package var tableDepth = 0
@@ -258,6 +261,7 @@ package enum WordDocumentProperties {
         case WordSprm.inTable: format.isInTable = value != 0
         case WordSprm.rowEnd, WordSprm.innerRowEnd: format.isRowEnd = value != 0
         case WordSprm.tableDepth: format.tableDepth = value
+        case WordSprm.headerRow: format.isHeaderRow = value != 0
         case WordSprm.pageBreakBefore: format.pageBreakBefore = value != 0
         case WordSprm.listIndex: format.listIndex = value
         case WordSprm.listLevel: format.listLevel = value

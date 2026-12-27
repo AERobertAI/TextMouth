@@ -336,6 +336,9 @@ package enum WordSprm {
     package static let inTable = 0x2416
     /// The paragraph ends a row of a table (`sprmPFTtp`).
     package static let rowEnd = 0x2417
+    /// The row that the paragraph ends stands again at the top of each page
+    /// (`sprmTTableHeader`).
+    static let headerRow = 0x3404
     /// The paragraph's style is moved up or down the Heading 1 to 9 styles
     /// by a signed 8-bit number (`sprmPIncLvl`).
     package static let incrementLevel = 0x2602

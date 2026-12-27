@@ -175,6 +175,10 @@ package struct WordHTMLWriter {
     private var tableStart = 0
     private var rowIsOpen = false
     private var cellIsOpen = false
+    /// How many cells each row of the table has, the one open last.
+    private var rowWidths = [0]
+    /// How many of its first rows are its header.
+    private var headerRows = 0
 
     /// The high half of a surrogate pair waiting for its low half.
     private var pendingHighSurrogate: UInt16?
@@ -685,6 +689,7 @@ package struct WordHTMLWriter {
             // The mark that ends a row has no text of its own.
             if mark == 0x07, format.isRowEnd, depth == 1 {
                 closeCell()
+                if format.isHeaderRow, rowIsOpen, headerRows == rowWidths.count - 1 { headerRows += 1 }
                 closeRow()
                 return
             }
@@ -877,18 +882,45 @@ package struct WordHTMLWriter {
     private mutating func closeTable() {
         closeCell()
         closeRow()
-        if tableIsOpen { write("</table>\n") }
+        if tableIsOpen {
+            writeHeader()
+            write("</table>\n")
+        }
         tableIsOpen = false
+        rowWidths = [0]
+        headerRows = 0
     }
 
     private mutating func closeRow() {
-        if rowIsOpen { write("</tr>\n") }
+        if rowIsOpen {
+            write("</tr>\n")
+            rowWidths.append(0)
+        }
         rowIsOpen = false
     }
 
     private mutating func closeCell() {
-        if cellIsOpen { write("</td>") }
+        if cellIsOpen {
+            write("</td>")
+            rowWidths[rowWidths.count - 1] += 1
+        }
         cellIsOpen = false
+    }
+
+    /// Sets the header's rows of the table that ends apart (`thead`), for an
+    /// extraction that names the columns (FR25). This reader doesn't know how
+    /// wide a cell is, so it does so only where every row has as many cells:
+    /// in any other table the names would come to the wrong ones.
+    private mutating func writeHeader() {
+        guard headerRows > 0, TableExtraction.current?.namesColumns == true, Set(rowWidths.dropLast()).count == 1,
+              let start = blocks.lastIndex(of: "<table>\n") else { return }
+        var end = start
+        for _ in 0..<headerRows {
+            guard let next = blocks[(end + 1)...].firstIndex(of: "</tr>\n") else { return }
+            end = next
+        }
+        blocks[start] += "<thead>\n"
+        blocks[end] += "</thead>\n"
     }
 
     // MARK: Stories
