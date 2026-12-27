@@ -186,7 +186,14 @@ The census gives the count the Character split gives; the word count does so onl
 `FileHandle.exactBytes(at:count:)` (Parsers/BigEndianBytes.swift) reads exactly the bytes asked for at an offset, or gives nil, and `BigEndianBytes.uint16(_:at:)`, `uint32(_:at:)`, and `uint64(_:at:)` read a big-endian whole number out of them.
 The readers that walk a file's own boxes or chunks on a FileHandle share both: NeroChapterReader (MPEG-4 boxes), FLACCueSheetReader (FLAC metadata blocks), and CAFMarkerReader (CAF chunks).
 Each checks the bounds before it reads a number, since `BigEndianBytes`, like an array index, traps on an offset past the bytes.
-`FLACCueSheetReader` reads the lengths and count in a `VORBIS_COMMENT` block with `[UInt8].littleEndian(_:at:)`, which gives nil if the bytes run out.
+
+Bytes held as `[UInt8]` have three checked readers in the same file, which the audio, Ogg, and Office readers use:
+
+- `bigEndian(_:at:)` and `littleEndian(_:at:)` give nil when the field runs past the bytes;
+- `holds(_:at:)` compares a file signature in place, without a copy.
+
+`StringProtocol.whitespaceCollapsed` (Parsers/ParserUtilities.swift) trims a text and makes each run of white space one space.
+A reader whose rule for white space differs passes its own to `collapsingWhitespace(minimumPrefix:where:)`.
 
 ## PlainTextLines
 <!-- id: plaintextlines; keys: newlines, trimming, line split, plain text import, CharacterSet.newlines; src: TextMouth/Parsers/PlainTextLines.swift, TextMouth/Parsers/PlainTextParser.swift, TextMouthModuleTests/PlainTextLinesTests.swift -->
