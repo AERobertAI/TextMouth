@@ -271,7 +271,8 @@ struct PhoneImportRecord: Codable, Equatable {
     /// A pick and an Inbox file can share a name. Keep an older record
     /// with only the spoken title when we cannot tell what it was.
     mutating func leaveOut(addedAgain copies: [Entry]) {
-        var sent = Set(copies.compactMap(\.sentFile))
+        let inUse = Set(copies.compactMap(\.sentFile))
+        var sent = inUse
         var picked: [String: Int] = [:]
         for name in copies.compactMap(\.pickedFile) { picked[name, default: 0] += 1 }
         entries.removeAll { entry in
@@ -281,6 +282,19 @@ struct PhoneImportRecord: Codable, Equatable {
                   let count = picked[name], count > 0 else { return false }
             picked[name] = count - 1
             return true
+        }
+        keepSentFiles(inUse: inUse)
+    }
+
+    /// A new request owns its Inbox name. Retire the previous cleanup
+    /// for the entire set of volumes while keeping the archive's counts.
+    mutating func keepSentFiles(inUse names: Set<String>) {
+        guard !names.isEmpty else { return }
+        for index in entries.indices where entries[index].wholeIn != nil {
+            let entry = entries[index]
+            guard entry.sentFile.map(names.contains) == true || !names.isDisjoint(with: entry.laterFiles ?? []) else { continue }
+            entries[index].sentFile = nil
+            entries[index].laterFiles = nil
         }
     }
 

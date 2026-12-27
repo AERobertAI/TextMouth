@@ -245,8 +245,10 @@ final class PhoneImportCopier: ObservableObject {
     /// what came in: one that is found later is asked then.
     private func tellOfLastRun() {
         guard hasRootAppeared, library.hasStartedLibrary, !isReportingLastRun,
-              let record = holding.lastRun, !record.entries.isEmpty else { return }
+              var record = holding.lastRun, !record.entries.isEmpty else { return }
         isReportingLastRun = true
+        // Requests still waiting for a copy have not yet changed the record.
+        record.keepSentFiles(inUse: Set(busyFiles.compactMap(sentName(of:))))
         let whole = record.reportAfterClose(in: library, sentFiles: sentFiles) { [weak self] pending in
             self?.holding.updateLastRun(pending, at: Self.recordFile) == true
         }

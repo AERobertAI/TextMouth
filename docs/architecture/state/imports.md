@@ -201,6 +201,7 @@ iOS puts a file sent by another app in `Documents/Inbox`, and only its scratch c
   Try Again takes along the tracks, page files and later volumes that the import needs (`withCompanions(_:in:)`).
 - `importing.json` keeps `sentFile`, the name in the Inbox, and `wholeIn`, the IDs of the books that hold all of it.
   At the next launch, once the library has started, a file goes only if the library lists those books.
+  If a new import uses the same Inbox name, the earlier report leaves the whole set of volumes alone.
   One whose import was stopped is offered in the alert, once.
 
 ## Packages and originals

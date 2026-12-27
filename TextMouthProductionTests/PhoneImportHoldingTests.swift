@@ -141,6 +141,26 @@ final class PhoneImportHoldingTests: XCTestCase {
         XCTAssertEqual(next.launchReport(importedPaths: []), record.launchReport(importedPaths: []))
     }
 
+    /// A new request can arrive before the old report. Keep its sent files
+    /// even after another close, including a volume of the earlier archive.
+    func testAWaitingReportDoesNotRemoveAnArchiveReceivedAgain() throws {
+        let file = PhoneImportRecord.file(in: try makeSandboxDirectory("archive-received-again"))
+        let book = UUID()
+        let first = "Buses.part1.rar", later = "Buses.part2.rar"
+        let report = PhoneImportRecord(entries: [
+            .init(name: "Buses", copyPath: "/tmp/Buses.part1.rar", finished: .init(imported: 1, skipped: 0, failed: 0),
+                  sentFile: first, wholeIn: [book], laterFiles: [later])
+        ])
+        for name in [first, later] {
+            var pending = report
+            pending.leaveOut(addedAgain: [.init(name: "Buses", copyPath: nil, sentFile: name)])
+            try pending.save(to: file)
+            var reopened = try XCTUnwrap(PhoneImportRecord.load(from: file))
+            XCTAssertEqual(reopened.takeSentFilesInLibrary(listed: [book], importedPaths: []), [])
+            XCTAssertEqual(reopened.launchReport(importedPaths: []), report.launchReport(importedPaths: []))
+        }
+    }
+
     /// The record survives a write and a read, as it must across a kill.
     func testRecordRoundTrips() throws {
         let folder = try makeSandboxDirectory("PhoneImportRecord")
