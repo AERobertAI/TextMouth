@@ -32,7 +32,10 @@ final class HTMLExportWriterTests: XCTestCase {
     /// Every scalar XML 1.0 forbids is left out of both, but vertical tab and
     /// form feed, which are white space, are a space; the neighbours stay.
     func testEveryForbiddenScalarIsLeftOutAndForbiddenWhiteSpaceIsASpace() {
-        let forbidden: [UInt32] = Array(0x00...0x08) + [0x0B, 0x0C] + Array(0x0E...0x1F) + [0xFFFE, 0xFFFF]
+        var forbidden: [UInt32] = Array(0x00...0x08)
+        forbidden += [0x0B, 0x0C]
+        forbidden += Array(0x0E...0x1F)
+        forbidden += [0xFFFE, 0xFFFF]
         for value in forbidden {
             guard let scalar = Unicode.Scalar(value) else {
                 XCTFail("U+\(String(value, radix: 16)) is not a scalar")
