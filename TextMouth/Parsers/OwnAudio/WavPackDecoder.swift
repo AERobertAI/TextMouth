@@ -54,8 +54,8 @@ package struct WavPackDecoder: OwnAudioDecoder {
     ///   hybrid file, when there is one; it is used only by a hybrid file.
     /// - Throws: `OwnAudioError`.
     package init(_ bytes: OwnAudioBytes, correction: OwnAudioBytes? = nil, verifiesChecksums: Bool = true) throws {
-        var position = OwnAudioLeadingTag.id3v2Length(in: bytes.readUpTo(at: 0, count: 10))
-        guard OwnAudioLittleEndian.holds(bytes.readUpTo(at: position, count: 4), Self.signature, at: 0) else {
+        var position = ID3v2Header.leadingLength(in: bytes.readUpTo(at: 0, count: 10))
+        guard bytes.readUpTo(at: position, count: 4).holds(Self.signature) else {
             throw OwnAudioError.notThisFormat
         }
         // The first block with audio says what the audio is; blocks before

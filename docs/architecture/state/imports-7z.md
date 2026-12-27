@@ -17,6 +17,8 @@ Its tests are the `sevenzip` area of `Scripts/test/areas.conf`: the container, t
   The filters are BCJ (x86), BCJ2, ARM, ARM64, and delta (`SevenZipFilters.swift`).
 - PPMd's model is the RAR reader's PPMd variant H, made generic over its range decoder (`PPMdRangeDecoder`), so 7z brings only its own range decoder.
 - A member is checked against the archive's CRC32; a failure is `checksumMismatch` and nothing of the member is shown.
+- The RAR reader also shares how a dictionary grows (`ArchiveWindowGrowth`) and how AES-CBC goes on from piece to piece (`ArchiveCBC`).
+  Each archive's reader keeps its own refusals.
 - Anything else is `unsupported(.method(name))` for a method named in `unreadMethods` (Deflate64, Brotli, LZ4, and others), `unsupported(.coderLayout)` for coders bound in a way it does not follow, and `unsupported(.formatVersion)` for a version after 0.
   Names are the same in every language (`// l10n: no`).
 

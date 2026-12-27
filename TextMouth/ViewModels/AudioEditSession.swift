@@ -554,12 +554,13 @@ final class AudioEditSession: ObservableObject {
             // Still there only when the export didn't get as far as replacing.
             if replaces { try? FileManager.default.removeItem(at: written) }
         }
+        let cover = await AudioExportCover.read(AudioExportCover.files(in: book.tmbDirectory), in: base, for: format)
         let outcome = try await AudioEditRenderer.render(
             timeline,
             sources: sources,
             to: written,
             format: format.renderFormat,
-            metadata: AudioRenderMetadata(title: book.title, author: book.author),
+            metadata: AudioRenderMetadata(title: book.title, author: book.author, cover: cover),
             ffmpeg: ffmpeg,
             progress: progress
         )

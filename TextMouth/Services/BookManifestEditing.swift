@@ -178,9 +178,7 @@ enum BookManifestFile {
     /// indented, its keys sorted, its slashes as typed, so a person can read
     /// and edit it.
     static func encoded(_ manifest: AudioManifest) throws -> Data {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        return try encoder.encode(manifest)
+        try StoredJSON.encoder([.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]).encode(manifest)
     }
 
     /// The one write of a book's manifest by TextMouth itself (FR17): the
@@ -834,7 +832,7 @@ final class BookManifestEditSessions: Sendable {
         // The manifest is stamped before it is read, so a save while it is
         // read differs from this stamp next time.
         guard let stamp = FileStamp(of: location.url) else { return (.missing, nil) }
-        if baseline.comparison(with: stamp) == .same {
+        if baseline.rulesOutEdit(with: stamp, at: location.url) {
             return (.unchanged, nil)
         }
         guard let bytes = try? Data(contentsOf: location.url) else { return (.missing, nil) }

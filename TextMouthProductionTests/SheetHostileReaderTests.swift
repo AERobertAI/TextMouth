@@ -163,9 +163,10 @@ final class SheetHostileReaderTests: XCTestCase {
             <row r="-5">\(xlsxText("A1", "a negative row"))</row><row r="-9223372036854775808"/><row r="0"/>
             """
         let columns = "<cols><col min=\"1000000000\" max=\"2000000000\" hidden=\"1\"/><col min=\"0\" max=\"-3\" hidden=\"1\"/><col min=\"7\" max=\"2\" hidden=\"1\"/></cols>"
-        let started = Date()
-        let lines = try xlsxLines(sheets: [XLSXTestSheet(name: "Odd", rows: rows, before: columns, after: merges)])
-        XCTAssertLessThan(Date().timeIntervalSince(started), 60)
+        let (lines, elapsed) = try ThreadCPUClock.measure {
+            try xlsxLines(sheets: [XLSXTestSheet(name: "Odd", rows: rows, before: columns, after: merges)])
+        }
+        XCTAssertLessThan(elapsed, 60)
         // A cell whose reference is none follows the cell before it.
         XCTAssertEqual(lines, ["# Odd", "first, far right, , 7", "a row number too large to read", "a negative row"])
     }

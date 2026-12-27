@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 import TextMouthParsers
 import TextMouthSearch
 
@@ -14,6 +15,43 @@ struct BookSearchTiming: BookSearchTimes {
     let transcript: TranscriptText
     /// Where each chapter begins, in seconds from the start of the book.
     let chapterStarts: [TimeInterval]
+    /// First words, in book milliseconds. Omitting silent chapters lets
+    /// a time in a long pause find the preceding sentence in two searches.
+    private let spokenChapters: [(index: Int, firstWord: Int)]
+
+    /// Index only chapter starts, once when search opens. The transcript
+    /// already has the ordered sentence times, even for a book of many hours.
+    init(transcript: TranscriptText, chapterStarts: [TimeInterval]) {
+        self.transcript = transcript
+        self.chapterStarts = chapterStarts
+        spokenChapters = transcript.chapters.indices.compactMap { index in
+            guard chapterStarts.indices.contains(index),
+                  let first = transcript.index.chapter(index)?.sentences.first else { return nil }
+            return (index, Transcript.milliseconds(chapterStarts[index]).clampedPlus(first.startMilliseconds))
+        }
+    }
+
+    /// Only a clock reading can ask for a time. A bare number is ordinary
+    /// text. In a pause keep the last sentence that began by then, even
+    /// across chapters. Before any speech, offer the first sentence.
+    func sentence(atTimeIn query: String) -> (chapterIndex: Int, characterOffset: Int, globalOffset: Int, text: String)? {
+        guard !spokenChapters.isEmpty, query.contains(":") || query.contains("："),
+              case .seconds(let seconds) = TimeEntry.reading(query) else { return nil }
+        let time = Transcript.milliseconds(seconds)
+        let place = TranscriptText.lastIndex(in: spokenChapters) { $0.firstWord <= time } ?? 0
+        let chapter = spokenChapters[place].index
+        let local = time - Transcript.milliseconds(chapterStarts[chapter])
+        let record = transcript.index.chapters[chapter]
+        let position = TranscriptText.lastIndex(in: record.sentences) { $0.startMilliseconds <= local } ?? 0
+        let sentence = record.sentences[position]
+        let text = transcript.chapters[chapter].text
+        let offset = sentence.characterOffset
+        // A damaged index can split a surrogate pair. Reading the UTF-16
+        // span rejects it instead of silently returning different words.
+        guard let range = Range(NSRange(location: offset, length: sentence.characterCount), in: text),
+              let words = String(text.utf16[range]) else { return nil }
+        return (chapter, offset, record.text.startCharacterOffset + offset, words)
+    }
 
     /// Seconds from the start of the book at which the match at
     /// `characterOffset` of chapter `chapterIndex` is heard: the chapter's

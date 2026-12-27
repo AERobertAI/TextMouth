@@ -92,6 +92,41 @@ final class CAFMarkerReaderTests: XCTestCase {
 
     // MARK: - Reading Markers
 
+    /// A field ending halfway through a UTF-8 scalar at the byte limit must
+    /// keep its whole characters and leave later fields and markers readable.
+    func testLongCAFFieldsDoNotHideTheRemainingTags() throws {
+        let prefix = String(repeating: "a", count: OwnAudioTagReader.maximumFieldBytes - 1)
+        var info = CAF.big(UInt32(3)) + Array("title\0\(prefix)é\0comments\0".utf8)
+        info += [0xFF, 0] + Array("narrator\0Ö. Pál\0".utf8)
+        let bytes = CAF.file(CAF.description(), CAF.chunk("info", info), CAF.marks([5]), CAF.data(bytes: twoSeconds))
+        let read = try XCTUnwrap(CAFMarkerReader.read(at: write(bytes)))
+        XCTAssertEqual(read.tags.title, prefix)
+        XCTAssertEqual(read.tags.details.narrator, "Ö. Pál")
+        XCTAssertEqual(read.markers.map(\.frame), [5])
+    }
+
+    /// CAF allows a writer to reserve extra space after the declared
+    /// entries. The cap applies to the read, even for a large reservation.
+    func testInformationWithRoomToGrowKeepsItsFirstEntries() throws {
+        var info = CAF.big(UInt32(1)) + Array("title\0Départ\0".utf8)
+        info += [UInt8](repeating: 0, count: OwnAudioTagReader.maximumTagBytes)
+        let file = CAF.file(CAF.description(), CAF.chunk("info", info), CAF.data(bytes: twoSeconds))
+        let read = try XCTUnwrap(CAFMarkerReader.read(at: write(file)))
+        XCTAssertEqual(read.tags.title, "Départ")
+    }
+
+    /// The last pair has no terminator, and the count claims far more pairs than fit. Complete fields
+    /// keep their names even after an empty one, and neither fault costs the audio or its markers.
+    func testBrokenInformationKeepsWholePairsAndMarkers() throws {
+        let fields = Array("artist\0\0TiTle\0A lecture\0narrator\0P. Hall\0series\0Unfinished".utf8)
+        let info = CAF.chunk("info", CAF.big(UInt32.max) + fields)
+        let bytes = CAF.file(CAF.description(), info, CAF.marks([1]), CAF.data(bytes: twoSeconds))
+        let read = try XCTUnwrap(CAFMarkerReader.read(at: write(bytes)))
+        XCTAssertEqual(read.tags, OwnAudioTags(title: "A lecture", details: NamedDetails(narrators: ["P. Hall"])))
+        XCTAssertEqual(read.markers.map(\.frame), [1])
+        XCTAssertEqual(read.duration, 2)
+    }
+
     /// The markers come back in their order with their names, at their
     /// frames, and the file's rate and length: the strings chunk may follow
     /// the markers or come first, the audio sitting between.

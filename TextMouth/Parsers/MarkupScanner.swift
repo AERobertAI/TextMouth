@@ -869,9 +869,31 @@ package enum Ascii {
         byte >= 0x30 && byte <= 0x39
     }
 
+    /// The letters and digits allowed in tag and entity names.
+    package static func isLetterOrDigit(_ byte: UInt8) -> Bool {
+        isLetter(byte) || isDigit(byte)
+    }
+
+    /// The value of a hexadecimal digit in either case, or nil for any other byte.
+    /// Inline this in RTF's hexDigit to save a call per digit even under -Osize.
+    @inline(__always)
+    package static func hexValue(_ byte: UInt8) -> UInt8? {
+        switch byte {
+        case 0x30...0x39: return byte - 0x30
+        case 0x41...0x46: return byte - 0x41 + 10
+        case 0x61...0x66: return byte - 0x61 + 10
+        default: return nil
+        }
+    }
+
+    /// Horizontal space within one line of plain or timed text.
+    package static func isSpaceOrTab(_ byte: UInt8) -> Bool {
+        byte == 0x20 || byte == 0x09
+    }
+
     /// Whether `byte` is one of the five characters that separate things in a tag.
     package static func isTagSpace(_ byte: UInt8) -> Bool {
-        byte == 0x20 || byte == 0x09 || byte == 0x0A || byte == 0x0D || byte == 0x0C
+        isSpaceOrTab(byte) || byte == 0x0A || byte == 0x0D || byte == 0x0C
     }
 
     /// `byte` with an ASCII capital in lower case.

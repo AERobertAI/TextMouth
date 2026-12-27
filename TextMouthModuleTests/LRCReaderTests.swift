@@ -278,10 +278,9 @@ final class LRCReaderTests: XCTestCase {
         XCTAssertEqual(last.characterOffset + last.characterCount, cut.text.utf16.count)
 
         let brackets = String(repeating: "<", count: 300_000)
-        var kept = ""
-        let elapsed = try ContinuousClock().measure { kept = try lrc("[00:01.00]" + brackets).cues[0].text }
+        let (kept, elapsed) = try ThreadCPUClock.measure { try lrc("[00:01.00]" + brackets).cues[0].text }
         XCTAssertEqual(kept.count, TimedTextLimits.maximumCueCharacters)
-        XCTAssertLessThan(elapsed, .seconds(TestMachine.allowed(10)))
+        XCTAssertLessThan(elapsed, TestMachine.allowed(10))
     }
 
     // MARK: - As a Book

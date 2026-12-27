@@ -387,7 +387,7 @@ final class ViewsAndWindowsBenchmarks: XCTestCase {
     /// CPU time the calling thread, here the main thread, has used, in
     /// nanoseconds.
     private func mainThreadCPU() -> UInt64 {
-        clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        ThreadCPUClock.nanoseconds()
     }
 
     /// Main-thread milliseconds since `start`, to two decimals.

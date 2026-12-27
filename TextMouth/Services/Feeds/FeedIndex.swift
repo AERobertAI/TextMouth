@@ -113,10 +113,7 @@ enum FeedIndexFiles {
         // whole books large enough that the shared helper's unspecialized
         // comparison would cost more than its share of the app's size.
         ordered.books.sort(by: isInIndexOrder)
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.sortedKeys]
-        return try encoder.encode(ordered)
+        return try StoredJSON.encoder(.sortedKeys, isoDates: true).encode(ordered)
     }
 
     /// The order an index lists its rows in: by the date each was added,
@@ -135,8 +132,7 @@ enum FeedIndexFiles {
     /// (`StoredKeyScan`); only an index that may hold one is looked through
     /// for them as it is decoded (V04).
     static func decoded(_ data: Data) throws -> FeedIndex {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
+        let decoder = StoredJSON.decoder(isoDates: true)
         decoder.userInfo = StoredKeyScan.userInfo(forDecoding: data, schema: FeedIndex.keySchema)
         return try decoder.decode(FeedIndex.self, from: data)
     }

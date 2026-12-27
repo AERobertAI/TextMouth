@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import TextMouthBase
 import TextMouthFeeds
 import TextMouthParsers
 
@@ -53,10 +54,8 @@ struct FeedTransferName: Codable, Hashable, Sendable {
     /// The name as a task's description: a small JSON object, with its keys
     /// in order so the same name is always the same text.
     var taskDescription: String {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
         // A name holds only strings, which always encode.
-        return (try? encoder.encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+        return (try? StoredJSON.encoder(.sortedKeys).encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? ""
     }
 
     /// The item the name is of.

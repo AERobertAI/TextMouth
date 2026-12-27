@@ -578,19 +578,19 @@ final class LibrarySearchJumpTests: XCTestCase {
 
         var bestCheck = Double.infinity
         for attempt in 1...3 {
-            let started = Date()
-            let held = LibrarySearchJumpPlace.holds(for: atPlace, in: [chapter])
-            bestCheck = min(bestCheck, Date().timeIntervalSince(started))
+            let (held, elapsed) = ThreadCPUClock.measure { LibrarySearchJumpPlace.holds(for: atPlace, in: [chapter]) }
+            bestCheck = min(bestCheck, elapsed)
             XCTAssertTrue(held, "attempt \(attempt): the last match was not found at its place")
         }
         let matcher = try XCTUnwrap(try BookTextSearch.Matcher(query: "lan.?yard", options: pattern))
-        let scanStarted = Date()
-        var count = 0
-        matcher.enumerateRanges(in: chapter) { _ in
-            count += 1
-            return true
+        let (count, scan) = ThreadCPUClock.measure { () -> Int in
+            var found = 0
+            matcher.enumerateRanges(in: chapter) { _ in
+                found += 1
+                return true
+            }
+            return found
         }
-        let scan = Date().timeIntervalSince(scanStarted)
 
         print("LibrarySearchJumpTests: checked a regular expression's place in \(bestCheck) seconds; scanned its chapter of \(chapter.utf16.count) characters in \(scan) seconds")
         XCTAssertEqual(count, 11_000, "matches in the chapter")
@@ -873,21 +873,19 @@ final class LibrarySearchJumpTests: XCTestCase {
         let lastChapter = chapters.count - 1
         let lastOffset = (chapters[lastChapter] as NSString).range(of: "lanyard", options: .backwards).location
         let atPlace = request(chapter: lastChapter, offset: lastOffset, query: "lanyard", text: "lanyard")
-        let placeStarted = Date()
-        let held = LibrarySearchJumpPlace.holds(for: atPlace, in: chapters)
-        let placeElapsed = Date().timeIntervalSince(placeStarted)
+        let (held, placeElapsed) = ThreadCPUClock.measure { LibrarySearchJumpPlace.holds(for: atPlace, in: chapters) }
         XCTAssertTrue(held, "the last match was not found at its place")
         XCTAssertLessThan(placeElapsed, 0.5, "checking the place took \(placeElapsed) seconds")
 
-        let started = Date()
-        let outcome = try BookSearchEngine.search(
-            query: "lanyard",
-            options: TextSearchOptions(),
-            in: corpus,
-            limit: ReaderViewModel.libraryJumpMatchLimit,
-            isCancelled: { false }
-        )
-        let elapsed = Date().timeIntervalSince(started)
+        let (outcome, elapsed) = try ThreadCPUClock.measure {
+            try BookSearchEngine.search(
+                query: "lanyard",
+                options: TextSearchOptions(),
+                in: corpus,
+                limit: ReaderViewModel.libraryJumpMatchLimit,
+                isCancelled: { false }
+            )
+        }
 
         guard case let .matches(results, isTruncated) = outcome else {
             return XCTFail("the search was not a search")

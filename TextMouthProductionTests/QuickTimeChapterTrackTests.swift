@@ -98,8 +98,8 @@ final class QuickTimeChapterTrackTests: XCTestCase {
             NeroChapterReader.Chapter(title: "Towpath", start: 4),
         ]
         XCTAssertEqual(NeroChapterReader.chaptersToKeep(of: url), kept)
-        XCTAssertEqual(FFmpegAudioConverter.chaptersTheMacKeeps(of: url, as: .mpeg4), kept)
-        XCTAssertEqual(FFmpegAudioConverter.chaptersTheMacKeeps(of: url, as: .threeGPP), kept)
+        XCTAssertEqual(ImportAudioConverter.convertedMetadata(of: url, as: .mpeg4).chapters, kept)
+        XCTAssertEqual(ImportAudioConverter.convertedMetadata(of: url, as: .threeGPP).chapters, kept)
     }
 
     /// A file with both lists keeps its chapter track's, which is the one the

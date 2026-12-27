@@ -98,6 +98,6 @@ package enum WordSummaryInformation {
         let kept = text.unicodeScalars.map { scalar -> Unicode.Scalar in
             scalar.properties.generalCategory == .control && !scalar.properties.isWhitespace ? " " : scalar
         }
-        return String(String.UnicodeScalarView(kept)).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return String(String.UnicodeScalarView(kept)).whitespaceCollapsed
     }
 }

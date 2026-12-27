@@ -187,9 +187,8 @@ package struct BrailleTablePack: Sendable {
 
     /// The name of the blob that holds group `number`.
     package static func groupBlobName(_ number: Int) -> String {
-        let digits = String(number)
         // At least three digits, as the builder names them ("g000"); a negative number gives a name no blob has.
-        return "g" + String(repeating: "0", count: max(0, 3 - digits.count)) + digits
+        return "g" + number.zeroPadded(toDigits: 3)
     }
 
     /// The files of `document`, checked against `container`: the count the header gives, plain unique names, a group blob

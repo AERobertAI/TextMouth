@@ -51,11 +51,14 @@ It stands on a line of its own between two blocks, or, where a page begins in th
 A marker that comes to start a line that holds words, as when you delete the text before it or join two lines, still begins its page, and the words after it on the line are still read; so are the words after a chapter line on its line, which are the chapter's first line.
 Deleting a page's line deletes that page: the Page navigation unit, Go to Page…, and the "Page 12 of 300" on the status row no longer know it.
 Changing the label renames the page, and a line of the same form on a line of its own between two blocks starts a page there.
+In a braille book, `<!-- print page: a7 -->` after a page marker gives the same page its print number.
+You can remove this second comment or leave the number empty to keep just the braille name.
 
 ## When you save
 <!-- id: book-text-when-you-save; keys: Text updated, reader refresh, cursor kept, episode transcript, word counts; src: TextMouth/Services/BookTextEditing.swift, TextMouth/ViewModels/ReaderViewModel+EditedText.swift, TextMouth/Models/BookTextEditWording.swift -->
 
 When you save, TextMouth takes the change within a moment, or when you switch back to it.
+It can tell two saves apart even if your disk gives them the same second and you changed just one letter.
 The book's chapters, headings, and word counts follow it, and an open reader shows the new text with its cursor at the same words, as near as it can find them, speaking on from there if it was speaking.
 VoiceOver says "Text updated" once TextMouth is in front.
 For an episode in its feed, the first edit of a session also says where the transcript stays (see [Transcribing an audiobook](transcribing.md)).
@@ -103,7 +106,8 @@ A book whose text was that deep before, as an earlier TextMouth let it in, opens
 ## When the book's own file has changed
 <!-- id: book-text-file-changed; keys: book's file changed, read again at next open; src: TextMouth/Services/BookTextEditing.swift, TextMouth/Models/BookTextEditWording.swift -->
 
-When the book's own file has changed too, your edit isn't taken either, and is kept the same way; the book's text is read from that file again the next time the book opens.
+When the book's own file has changed too, TextMouth keeps your edit separately and reads the book from its own file the next time you open it.
+For a rich text document with attachments (.rtfd), this check includes the text even if a picture has a later date.
 
 ## Redo Text Extraction during an edit
 <!-- id: book-text-redo-extraction; keys: Done. 1 book whose edited text can't be used yet was skipped, Storage settings, skipped books; src: TextMouth/Services/BookTextEditing.swift, TextMouth/Models/BookTextEditWording.swift -->

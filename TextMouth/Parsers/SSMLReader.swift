@@ -254,15 +254,11 @@ package enum SSMLReader {
         /// emphasis tags hugging their words (a space belongs outside them,
         /// or Markdown would not read the emphasis), and empty emphasis dropped.
         private static func tidy(_ html: String) -> String {
-            collapsed(collapsed(html)
+            html.whitespaceCollapsed
                 .replacingOccurrences(of: "<em> ", with: " <em>")
                 .replacingOccurrences(of: " </em>", with: "</em> ")
-                .replacingOccurrences(of: "<em></em>", with: ""))
-        }
-
-        /// `text` with each run of white space made one space and the ends trimmed.
-        private static func collapsed(_ text: String) -> String {
-            text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+                .replacingOccurrences(of: "<em></em>", with: "")
+                .whitespaceCollapsed
         }
     }
 }

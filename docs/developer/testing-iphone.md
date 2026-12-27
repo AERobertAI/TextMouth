@@ -81,6 +81,7 @@ Tests that act as a person does find what tests of the parts miss.
     A third test checks that SwiftUI still has 5 and 7.
     Its other tests are about lists of choices and where VoiceOver lands: a list's rows must grow with the text, and a current choice far down must be on the screen at the largest size.
   - `KeyboardChainTests` and the opt-in `KeyboardFreezeProbeTests` are about [the keyboard's freeze](../architecture/platforms-phone-interface.md#phonefieldscrollview-a-scrolling-panel-with-a-text-field) (B145).
+    Where `KeyboardChainTests` pretends that VoiceOver reached a control, its frame comes from `convert(_:to: screen.coordinateSpace)`: `UIAccessibility.convertToScreenCoordinates` gave the bounds back unconverted in this test host.
 
 ### TextMouthiOSUITests
 <!-- id: ios-ui-tests-bundle; keys: XCUITest, UI tests, ImportEndUITests, ReaderUITests, LibraryUITests, VoiceOver probes; src: TextMouthiOSUITests/ListeningFlowUITests.swift, TextMouthiOSUITests/PhoneFolderSettingsVoiceOverUITests.swift, TextMouthiOSUITests/ReaderUITests.swift, TextMouthiOSUITests/LibraryUITests.swift, TextMouthiOSUITests/ScreenOrderUITests.swift, TextMouthiOSUITests/LargeTextUITests.swift, TextMouthiOSUITests/SearchUITests.swift, TextMouthiOSUITests/PlaybackUITests.swift, TextMouthiOSUITests/ImportEndUITests.swift, TextMouthiOSUITests/TextMouthUITestCase.swift, TextMouthiOSUITests/CleanUpTranscriptUITests.swift -->
@@ -100,7 +101,8 @@ Tests that act as a person does find what tests of the parts miss.
     Press such a key once with no field in use too: a command of the window alone passes only while one has the keyboard.
     `testEveryDefaultKeyReachesTheApp` presses every other default key with Command or Control of the iPhone's screens, over the list of shortcuts, and names those that the app never hears of.
     A new screen needs a test here, or in a class of its own, before it is called done.
-    A launch's first Command key goes through `typeCommandKey(_:in:)`: one that the system has too, such as Command-A, -B or -C, can otherwise go to the system instead of the app.
+    A launch's first Command key goes through `typeCommandKey(_:in:)`.
+    Before one that the system has too, such as Command-A, -B or -C, call `pressFirstCommandKey(in:)` right after the launch: iOS learns the app's keys only then, up to 0.8 seconds late, and [its home screen takes such a key](testing-iphone-jobs.md#which-process-took-a-key) until it has.
   - `CleanUpTranscriptUITests` (FR96) has Clean Up Transcript (Experimental)… over the reader: its order and audit, its rules, Escape from each, a typed rule applied and undone, and a cleanup that fails.
   - `LargeTextUITests`: see [LargeTextUITests](testing-iphone-audit.md#largetextuitests).
   - `SearchUITests` (see [SearchUITests](testing-iphone-audit.md#searchuitests)), and `LibrarySearchUITests` (4 tests, 3 typed): Search Library's button, its screen's order, a result opening its book and Back returning, Match Case, and the audit.
@@ -113,6 +115,7 @@ Tests that act as a person does find what tests of the parts miss.
     Three more tests turn VoiceOver on (see [How an import ends, under VoiceOver](testing-voiceover.md#how-an-import-ends-under-voiceover)).
   - What iOS shows for a button in `.cancellationAction` is in `PhoneSheetButton.swift` and in [The two apps and the platform folders](../architecture/platforms-phone-interface.md).
   - They read what VoiceOver would be given: each element's label, value, and traits, in the order of the accessibility tree, as a depth-first walk of one snapshot.
+    XCTest refuses to look an element up by a text of more than 128 characters, so a long sentence is compared with the labels of all of them (`allElementsBoundByIndex.map(\.label)`).
   - No wait lasts longer than 60 seconds.
 - To run them, use the `TextMouthiOS` scheme with [the build rules](building-ios.md#running-under-the-lock-and-no-clean-builds): the iPhone 17 simulator, the one build folder, `Scripts/agents/run_locked.py`, and a new result-bundle name for each pass.
   A test run has the shape `xcodebuild test -project TextMouth.xcodeproj -scheme TextMouthiOS -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath build/DerivedData-ios.noindex`, and `-only-testing:TextMouthiOSTests` or `-only-testing:TextMouthiOSUITests` runs one bundle.

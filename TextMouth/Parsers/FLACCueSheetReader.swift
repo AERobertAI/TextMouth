@@ -153,15 +153,9 @@ package enum FLACCueSheetReader {
     /// nil when there is no "fLaC" there.
     private static func flacStart(handle: FileHandle, fileEnd: UInt64) -> UInt64? {
         guard let first = handle.exactBytes(at: 0, count: 10) else { return nil }
-        var start: UInt64 = 0
-        if Array(first[0..<3]) == Array("ID3".utf8) {
-            // The tag's size, after its 10-byte header, in four 7-bit bytes
-            // (a "syncsafe" integer), and a 10-byte footer when flag 0x10 is set.
-            let size = first[6..<10].reduce(UInt64(0)) { $0 << 7 | UInt64($1 & 0x7F) }
-            start = 10 + size + (first[5] & 0x10 != 0 ? 10 : 0)
-        }
+        let start = UInt64(ID3v2Header.leadingLength(in: first))
         guard start + 4 <= fileEnd, let marker = handle.exactBytes(at: start, count: 4),
-              marker == Array("fLaC".utf8) else { return nil }
+              marker.holds("fLaC") else { return nil }
         return start + 4
     }
 
@@ -215,17 +209,17 @@ package enum FLACCueSheetReader {
     package static func cueSheetComment(inVorbisCommentBlock block: [UInt8]) -> String? {
         /// The length-prefixed field at `index` and the index after it.
         func field(at index: Int) -> (bytes: ArraySlice<UInt8>, next: Int)? {
-            guard index >= 0, block.count - index >= 4 else { return nil }
-            let length = Int(littleEndian32(block, at: index))
+            guard let size = block.littleEndian(UInt32.self, at: index) else { return nil }
+            let length = Int(size)
             let start = index + 4
             guard length <= block.count - start else { return nil }
             return (block[start..<(start + length)], start + length)
         }
-        guard let vendor = field(at: 0), block.count - vendor.next >= 4 else { return nil }
-        let count = Int(littleEndian32(block, at: vendor.next))
+        guard let vendor = field(at: 0),
+              let count = block.littleEndian(UInt32.self, at: vendor.next) else { return nil }
         var index = vendor.next + 4
         let name = "CUESHEET="
-        for _ in 0..<min(count, 10_000) {
+        for _ in 0..<min(Int(count), 10_000) {
             guard let comment = field(at: index) else { return nil }
             index = comment.next
             // A comment's name is ASCII, matched without regard to case.
@@ -234,12 +228,5 @@ package enum FLACCueSheetReader {
             return String(decoding: comment.bytes.dropFirst(name.utf8.count), as: UTF8.self)
         }
         return nil
-    }
-
-    // MARK: - Bytes
-
-    /// The 32-bit little-endian value at `offset`; the caller has checked the bounds.
-    private static func littleEndian32(_ bytes: [UInt8], at offset: Int) -> UInt32 {
-        bytes[offset..<(offset + 4)].reversed().reduce(0) { $0 << 8 | UInt32($1) }
     }
 }

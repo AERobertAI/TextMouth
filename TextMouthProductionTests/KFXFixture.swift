@@ -215,8 +215,8 @@ extension XCTestCase {
     func assertQuick<T>(
         _ what: String, file: StaticString = #filePath, line: UInt = #line, _ body: () throws -> T
     ) rethrows -> T {
-        let start = Date()
-        defer { XCTAssertLessThan(Date().timeIntervalSince(start), 1.0, what, file: file, line: line) }
+        let start = ThreadCPUClock.nanoseconds()
+        defer { XCTAssertLessThan(ThreadCPUClock.seconds(since: start), 1.0, what, file: file, line: line) }
         return try body()
     }
 

@@ -26,6 +26,7 @@ Kindle KFX books (FMT52): DRM-free KFX books, read by TextMouth's own reader, th
 <!-- id: reading-kfx-book; keys: KFXContainer, Ion, KFXSymbols, KFXMetadata, KFXWalk, noFlowingText, partOfABook, refusals; src: TextMouth/Parsers/KFXContainer.swift, TextMouth/Parsers/KFXView.swift, TextMouth/Parsers/KFXIon.swift, TextMouth/Parsers/KFXSymbols.swift, TextMouth/Parsers/KFXFragments.swift, TextMouth/Parsers/KFXMetadata.swift, TextMouth/Parsers/KFXNavigation.swift, TextMouth/Parsers/KFXTargets.swift, TextMouth/Parsers/KFXWalk.swift, TextMouth/Parsers/KFXInlineText.swift, TextMouth/Parsers/KFXStyles.swift, TextMouth/Parsers/KFXError.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Parsers/MOBIError.swift -->
 
 - Reading: KFXContainer opens a container with every offset and length checked through KFXView, which throws MOBIError.damaged on any field that points outside the data.
+  KFXView, and MOBIView for a MOBI book, are both a `ByteWindow` (Parsers/KFXView.swift).
   KFXIon reads binary Ion from the public specification, with an explicit stack and a budget of values, never recursion.
   KFXSymbols knows the shared table by number and the container's local symbols, which start after the import's max_id (860 when max_id is 859).
   KFXFragments indexes the fragments of all a book's containers by type and name.

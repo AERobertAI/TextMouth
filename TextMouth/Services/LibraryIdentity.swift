@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// Which library a data directory holds (FR02): a small marker file in the
 /// root of the data directory, `library-identity.json`, with a UUID and the
@@ -50,7 +51,7 @@ struct LibraryIdentity: Codable, Equatable, Sendable {
     /// The identity a marker's bytes hold, for a caller that read the file
     /// itself, as Compare Libraries reads another copy's marker.
     static func decode(_ data: Data) throws -> LibraryIdentity {
-        try decoder.decode(LibraryIdentity.self, from: data)
+        try StoredJSON.decoder(isoDates: true).decode(LibraryIdentity.self, from: data)
     }
 
     // MARK: - Adopting
@@ -85,6 +86,7 @@ struct LibraryIdentity: Codable, Equatable, Sendable {
         let identity = LibraryIdentity(id: id ?? UUID(), created: wholeSeconds)
         do {
             // Exclusive creation: refused when any file is already there.
+            let encoder = StoredJSON.encoder([.prettyPrinted, .sortedKeys], isoDates: true)
             try encoder.encode(identity).write(to: markerURL(in: root), options: .withoutOverwriting)
         } catch CocoaError.fileWriteFileExists {
             // Another writer got there first; its identity stands.
@@ -94,23 +96,5 @@ struct LibraryIdentity: Codable, Equatable, Sendable {
             throw CocoaError(.fileWriteFileExists)
         }
         return (identity, true)
-    }
-
-    // MARK: - Coding
-
-    /// Writes the marker as people can read it: sorted keys, indented, and
-    /// the date in ISO 8601.
-    private static var encoder: JSONEncoder {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return encoder
-    }
-
-    /// Reads the marker as `encoder` writes it.
-    private static var decoder: JSONDecoder {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return decoder
     }
 }

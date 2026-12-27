@@ -302,7 +302,7 @@ private final class LexiconXMLReader: EntityRefusingXMLReader {
         if name == collecting {
             // Runs of white space (a line break and its indent inside an
             // alias) say a single space.
-            let words = text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+            let words = text.whitespaceCollapsed
             if name == "grapheme" {
                 // A lexeme with more spellings than the limit is never kept,
                 // so keeping no more of its spellings bounds the memory it takes.

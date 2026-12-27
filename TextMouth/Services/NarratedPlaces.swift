@@ -135,11 +135,13 @@ enum NarratedPlaces {
         moved.bookmarks = bookmarks(saved.bookmarks, at: found.marks.map(\.place), in: narration.recording)
         var waiting: [String] = []
         for (skip, spot) in zip(saved.skippedHeadings, found.marks.dropFirst(saved.bookmarks.count)) {
-            if let heading = headingNamed(by: skip, at: spot, in: narration.recording) {
+            // Compare and announce the same words, but keep the saved spelling if the skip must wait.
+            let label = skip.label.whitespaceCollapsed
+            if let heading = heading(named: label, for: skip, at: spot, in: narration.recording) {
                 if !moved.skippedHeadings.contains(where: { $0.id == heading.id }) { moved.skippedHeadings.append(heading) }
             } else {
                 moved.waitingSkippedHeadings.append(skip)
-                waiting.append(oneLine(skip.label))
+                waiting.append(label)
             }
         }
         return Moved(places: moved, putNear: PutNear(
@@ -225,11 +227,13 @@ enum NarratedPlaces {
         return apart
     }
 
-    /// The recording's heading that `skip` names: one of the same words in the chapter that begins where the skipped
-    /// heading's own words are read. Nil when there is none, since a guess never skips a section.
-    private static func headingNamed(by skip: SkippedHeading, at spot: Spot, in recording: BookContentIndex) -> SkippedHeading? {
+    /// The recording's heading with the words of `label` where `skip` was read, preferring its original level.
+    /// Nil when there is none, since a guess never skips a section.
+    private static func heading(
+        named label: String, for skip: SkippedHeading, at spot: Spot, in recording: BookContentIndex
+    ) -> SkippedHeading? {
         guard spot.fit == .itsWords else { return nil }
-        let headings = recording.chapters[spot.place.chapterIndex].headings.filter { oneLine($0.text) == oneLine(skip.label) }
+        let headings = recording.chapters[spot.place.chapterIndex].headings.filter { $0.text.whitespaceCollapsed == label }
         guard let heading = headings.first(where: { $0.level == skip.level }) ?? headings.first else { return nil }
         var moved = skip
         moved.level = heading.level
@@ -238,11 +242,6 @@ enum NarratedPlaces {
         moved.characterOffset = heading.characterOffset
         moved.anchor = nil
         return moved
-    }
-
-    /// `label` with each run of white space as one space.
-    private static func oneLine(_ label: String) -> String {
-        label.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 
     // MARK: Finding
@@ -398,7 +397,7 @@ private enum NarratedPlacesWording {
         }
         if !moved.waitingHeadings.isEmpty {
             // Translators: TextMouth couldn't match the sections to skip after switching from text to a recording. %@ lists their headings in quotation marks, one or more, such as "“Notes” and “Index”".
-            sentences.append(InterfaceText.line("narratedPlaces.cannotBeSkipped", "TextMouth couldn't find where to skip \(CountWording.quotedNames(moved.waitingHeadings)) in the recording."))
+            sentences.append(InterfaceText.line("narratedPlaces.cannotBeSkipped", "TextMouth will play any recorded parts of \(CountWording.quotedNames(moved.waitingHeadings)). It couldn't find where to skip them."))
         }
         return sentences.isEmpty ? nil : SentenceWording.joined(sentences)
     }

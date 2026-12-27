@@ -151,26 +151,25 @@ package struct RARPasswordProof {
 /// both readers make of rardecode's `cipherBlockReader`).
 package struct RARHeaderSource {
     /// The key and the IV, for an encrypted header.
-    private var cipher: (key: [UInt8], iv: [UInt8])?
+    private var cipher: ArchiveCBC?
     /// Decrypted bytes not yet read.
     private var decrypted: ArraySlice<UInt8> = []
 
     /// A source of plain bytes, or with `key` and `iv` of decrypted ones.
     package init(key: [UInt8]? = nil, iv: [UInt8] = []) {
-        cipher = key.map { ($0, iv) }
+        cipher = key.map { ArchiveCBC(key: $0, iv: iv) }
     }
 
     /// The next `count` bytes of the header at `cursor`.
     /// - Throws: `truncated` when the volume ends first.
     package mutating func read(_ count: Int, from cursor: inout RARVolumeCursor) throws -> [UInt8] {
-        guard let (key, iv) = cipher else { return try cursor.read(count) }
+        guard var cipher else { return try cursor.read(count) }
         if decrypted.count < count {
             let blockSize = RARCrypto.blockSize
             let missing = count - decrypted.count
             let encrypted = try cursor.read((missing + blockSize - 1) / blockSize * blockSize)
-            decrypted += try RARCrypto.decryptCBC(encrypted[...], key: key, iv: iv)
-            // CBC chains on the encrypted bytes: the next piece's IV.
-            cipher = (key, Array(encrypted.suffix(blockSize)))
+            decrypted += try cipher.decrypt(encrypted)
+            self.cipher = cipher
         }
         defer { decrypted = decrypted.dropFirst(count) }
         return Array(decrypted.prefix(count))

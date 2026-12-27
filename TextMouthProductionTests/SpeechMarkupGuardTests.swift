@@ -326,15 +326,13 @@ final class SpeechMarkupGuardTests: XCTestCase {
         var prose = BenchmarkProse(seed: 0x5E_ED)
         let body = prose.text(utf16Length: 100_000)
         let text = "<sm>" + body + "</sm> x < y and y > z <p>end</p>"
-        let began = ContinuousClock.now
-        let guarded = SpeechMarkupGuard.neutralized(text)
-        let elapsed = began.duration(to: .now)
+        let (guarded, elapsed) = ThreadCPUClock.measure { SpeechMarkupGuard.neutralized(text) }
 
         XCTAssertEqual(guarded.utf16.count, text.utf16.count)
         XCTAssertEqual(SpeechMarkupGuard.tagRanges(in: text).count, 4)
         XCTAssertTrue(guarded.hasPrefix("\(Self.open)sm\(Self.close)"))
         XCTAssertTrue(guarded.hasSuffix("\(Self.open)/sm\(Self.close) x < y and y > z \(Self.open)p\(Self.close)end\(Self.open)/p\(Self.close)"))
-        XCTAssertLessThan(elapsed, .seconds(1), "guarding 100,000 units took \(elapsed)")
+        XCTAssertLessThan(elapsed, 1, "guarding 100,000 units took \(elapsed) s")
     }
 
     /// A bracket followed by a long run of spaces and no closing bracket is
@@ -343,15 +341,15 @@ final class SpeechMarkupGuardTests: XCTestCase {
     func testALongRunOfSpacesAfterABracketIsGivenUpQuickly() {
         let spaces = String(repeating: " ", count: 20_000)
         let texts = ["<" + spaces + "x", "<a" + spaces + "x", "<a b=c" + spaces + "x", "< /" + spaces + "x"]
-        let began = ContinuousClock.now
-        for text in texts {
-            let guarded = SpeechMarkupGuard.neutralized(text)
-            XCTAssertEqual(guarded.utf16.count, text.utf16.count)
+        let (_, elapsed) = ThreadCPUClock.measure {
+            for text in texts {
+                let guarded = SpeechMarkupGuard.neutralized(text)
+                XCTAssertEqual(guarded.utf16.count, text.utf16.count)
+            }
+            XCTAssertEqual(SpeechMarkupGuard.neutralized("<" + spaces + "x"), "<" + spaces + "x", "no closing bracket, no run")
+            XCTAssertEqual(SpeechMarkupGuard.neutralized("<a" + spaces + ">"), "\(Self.open)a" + spaces + Self.close)
         }
-        XCTAssertEqual(SpeechMarkupGuard.neutralized("<" + spaces + "x"), "<" + spaces + "x", "no closing bracket, no run")
-        XCTAssertEqual(SpeechMarkupGuard.neutralized("<a" + spaces + ">"), "\(Self.open)a" + spaces + Self.close)
-        let elapsed = began.duration(to: .now)
-        XCTAssertLessThan(elapsed, .seconds(1), "four 20,000-space runs took \(elapsed)")
+        XCTAssertLessThan(elapsed, 1, "four 20,000-space runs took \(elapsed) s")
     }
 
     // MARK: - The NUL character

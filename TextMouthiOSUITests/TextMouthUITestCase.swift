@@ -540,16 +540,22 @@ class TextMouthUITestCase: XCTestCase {
         XCTAssertTrue(isEmptied, "Command-A and Delete, pressed \(presses) times, left text in the \(name):\n\(app.debugDescription)")
     }
 
-    /// Presses `key` with Command, where it may be the launch's first Command key and the system has it too, as it has
-    /// Command-B (Bold). Command-Y, which neither the app nor the system uses, goes first.
+    /// Presses a launch's first Command key: Command-Y, which neither the app nor the system uses. A test that will press
+    /// a key the system has too, as it has Command-B (Bold), calls this right after its launch and opens its screens then.
     ///
     /// UIKit may tell the system an app's key commands only when Command first goes down. Until then a key that is also a
-    /// command of the system's own goes there, and the app never hears of it. XCTest presses the letter 1 ms after Command,
-    /// and the commands came 3 ms after the letter: in merged-iphone-1 (December 25, 2026) the simulator's log shows
-    /// two tests' Command-B go to SpringBoard. Fingers are far slower than that. Launches before the simulator's first
-    /// Command key had told theirs at once, so whether such a test passed hung on the tests before it.
-    func typeCommandKey(_ key: String, in app: XCUIApplication) {
+    /// command of the system's own goes there, and the app never hears of it: in merged-iphone-1 (December 25, 2026) the
+    /// simulator's log shows two tests' Command-B go to SpringBoard. It mostly takes 5 to 20 ms, but one launch of night2's
+    /// w16b-iphone-1 took 828 ms, and Command-B, pressed 479 ms after Command-Y, was lost again. Launches before the
+    /// simulator's first Command key had told theirs at once, so whether such a test passed hung on the tests before it.
+    func pressFirstCommandKey(in app: XCUIApplication) {
         app.typeKey("y", modifierFlags: .command)
+    }
+
+    /// Presses `key` with Command, where it may be the launch's first Command key. Only for a key that the system doesn't
+    /// have: one that it has needs `pressFirstCommandKey(in:)` some seconds earlier.
+    func typeCommandKey(_ key: String, in app: XCUIApplication) {
+        pressFirstCommandKey(in: app)
         app.typeKey(key, modifierFlags: .command)
     }
 

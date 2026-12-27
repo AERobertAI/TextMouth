@@ -639,14 +639,10 @@ enum DataDirectoryMigrator {
         try stageFeedIndexes(of: migratedLibrary, at: destination, in: staging, fileManager: fileManager)
 
         let libraryURL = staging.appendingPathComponent("library.json")
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let bytes = try encoder.encode(migratedLibrary)
+        let bytes = try StoredJSON.encoder([.prettyPrinted, .sortedKeys], isoDates: true).encode(migratedLibrary)
         try SavedFile.write(bytes, to: libraryURL)
         stagedIndex(bytes)
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
+        let decoder = StoredJSON.decoder(isoDates: true)
         // library.json holds the library's own books, never a feed item's
         // row (FR11, `Library.encode(to:)`).
         guard let validated = try? decoder.decode(Library.self, from: Data(contentsOf: libraryURL)),

@@ -307,9 +307,7 @@ test("Performance: large text with many rules completes quickly") {
         SubstitutionRule(pattern: "[ \\t]{3,}", replacement: "  ", isRegex: true),
     ]
 
-    let start = Date()
-    let result = applyRules(rules, to: largeText)
-    let elapsed = Date().timeIntervalSince(start)
+    let (result, elapsed) = ThreadCPUClock.measure { applyRules(rules, to: largeText) }
 
     try assertTrue(result.count > 0, "Should produce output")
     try assertTrue(!result.contains("Dr."), "Dr. should be expanded")
@@ -321,9 +319,7 @@ test("Performance: large text with many rules completes quickly") {
 test("Performance: empty rules list is instant") {
     let largeText = String(repeating: "Hello world. ", count: 10000)
     let rules: [SubstitutionRule] = []
-    let start = Date()
-    let result = applyRules(rules, to: largeText)
-    let elapsed = Date().timeIntervalSince(start)
+    let (result, elapsed) = ThreadCPUClock.measure { applyRules(rules, to: largeText) }
     try assertEqual(result, largeText)
     try assertTrue(elapsed < 0.01, "Empty rules should be instant")
 }

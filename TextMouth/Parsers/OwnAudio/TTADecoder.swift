@@ -212,9 +212,9 @@ package struct TTADecoder: OwnAudioDecoder {
     /// table. An ID3v2 tag ahead of the header is passed over.
     /// - Throws: `OwnAudioError`.
     package init(_ bytes: OwnAudioBytes, verifiesChecksums: Bool = true) throws {
-        let start = OwnAudioLeadingTag.id3v2Length(in: bytes.readUpTo(at: 0, count: 10))
+        let start = ID3v2Header.leadingLength(in: bytes.readUpTo(at: 0, count: 10))
         let header = bytes.readUpTo(at: start, count: Self.headerLength)
-        guard header.count == Self.headerLength, OwnAudioLittleEndian.holds(header, Self.signature, at: 0),
+        guard header.count == Self.headerLength, header.holds(Self.signature),
               let format = OwnAudioLittleEndian.uint16(header, 4),
               let channels = OwnAudioLittleEndian.uint16(header, 6),
               let bits = OwnAudioLittleEndian.uint16(header, 8),

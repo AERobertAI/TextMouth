@@ -16,7 +16,7 @@ final class BrailleSettingsUITests: TextMouthUITestCase {
     private static let row = "Braille code"
     /// The default table's words, which are the row's value and the label of its choice until another is chosen.
     private static let defaultTable = "Unified English Braille, contracted (Grade 2), in English"
-    /// The section's last row: the switch that guesses a new book's braille code.
+    /// The switch that guesses a new book's braille code.
     private static let guess = "Guess the braille code of new books"
 
     /// Opens Settings from the library and scrolls to the Braille code row, which waits among the later sections.
@@ -48,6 +48,22 @@ final class BrailleSettingsUITests: TextMouthUITestCase {
         XCTAssertFalse((characters.value ?? "").isEmpty, "The braille file characters row has no value")
         XCTAssertTrue(elements.contains { $0.label == Self.guess }, Self.describe(elements))
         keepScreenshot(of: app, named: "Settings, Braille")
+        leaveSettings(in: app)
+    }
+
+    /// Print page names are opt-in. Change them from the Braille section
+    /// and reopen Settings to check the same switch and its spoken value.
+    func testPrintPageNamesAreOffUntilChosen() throws {
+        let app = try openSettingsAtTheBrailleRow(onlyReads: false)
+        let pages = app.switches["Use print page numbers in braille books"]
+        try scrollToTheRun(from: app.switches[Self.guess], through: pages, in: app)
+        XCTAssertEqual(pages.value as? String, "0")
+        press(switch: pages, expecting: true, in: app)
+        leaveSettings(in: app)
+        try scrollToTheBrailleRow(afterOpeningSettingsIn: app)
+        try scrollToTheRun(from: pages, through: pages, in: app)
+        XCTAssertEqual(pages.value as? String, "1")
+        press(switch: pages, expecting: false, in: app)
         leaveSettings(in: app)
     }
 
