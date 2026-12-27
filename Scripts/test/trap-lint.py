@@ -68,7 +68,7 @@ BYTE_LITERAL = r"(?<![\w)\]])\[(?=\s*(?:\d|UInt8\())"
 
 def short_byte_chain(lines, index):
     """Excuse an addition or literal unless its expression joins four or more parts.
-    Count additions in nested arguments, arrays and closures separately."""
+    Count additions in separate arguments, conditional branches, arrays and closures separately."""
     first = last = index
     while first and (lines[first].lstrip().startswith("+") or lines[first - 1].rstrip().endswith("+")):
         first -= 1
@@ -78,7 +78,7 @@ def short_byte_chain(lines, index):
     # Swift strings and comments are already masked by difflint.
     stack = []
     additions, literal = 0, False
-    for token in re.finditer(r"(" + BYTE_LITERAL + r")|[\[\](){};,=]|\+(?!=)", " ".join(lines[first:last + 1])):
+    for token in re.finditer(r"(" + BYTE_LITERAL + r")|[\[\](){};,:=]|\+(?!=)", " ".join(lines[first:last + 1])):
         if token[0] == "+":
             additions += 1
         elif token[0] in "([{":
@@ -718,6 +718,8 @@ SELFTEST_CASES = [
      'check([1] + a, b + c + [2], [3] + d)'),
     ("byte-chain", 'return head + body + extra + [0xFF]',
      'let data = [2] + Array(repeating: 0, count: n + m + 1) + body'),
+    ("byte-chain", 'let bytes = choose ? head : prefix + [1] + body + tail',
+     'let bytes = choose ? prefix + [1] + body : other + [0] + tail'),
     ("try-bang", "let d = try! Data(contentsOf: url)", 'let s = "try! is bad" // try! no'),
     ("as-bang", "let v = thing as! Widget", "let v = thing as? Widget"),
     ("crash-call", 'fatalError("boom")', 'let s = "fatalError(" // exit('),
