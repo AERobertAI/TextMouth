@@ -214,7 +214,7 @@ class TextMouthUITestCase: XCTestCase {
 
     /// What a plain launch shows first, and where a test that only read leaves the app for the next.
     enum FirstScreen {
-        /// The reader with Alice open, as `launchIntoTheReader()` reaches it.
+        /// The reader with Alice open in the language this class tests.
         case reader
         /// The Library with no book, as `launch(sendingTheBook: false)` shows it.
         case emptyLibrary
@@ -223,6 +223,12 @@ class TextMouthUITestCase: XCTestCase {
     /// A touch belongs to the launch too. An animated menu needs no preliminary tap if the previous
     /// test already touched the screen.
     private static var handedBack: (testClass: ObjectIdentifier, screen: FirstScreen, app: XCUIApplication, tapped: Bool)?
+
+    /// The first reader for this class. A class that always reads it in another language also supplies
+    /// its own `readersOwnButton(in:)` to recognize the reader after closing a sheet.
+    func launchReaderToRead(settingsAt section: SettingsSection?) throws -> XCUIApplication {
+        try launchIntoTheReader(settingsAt: section)
+    }
 
     /// The app on `screen`, for a test that only reads: the one that the test before it handed back, or a new launch, which
     /// takes 11 to 16 seconds on GitHub's simulator.
@@ -240,7 +246,7 @@ class TextMouthUITestCase: XCTestCase {
         guard let waiting, waiting.testClass == ObjectIdentifier(Self.self), waiting.screen == screen,
               waiting.app.launchEnvironment[Self.settingsVariable] == section?.rawValue else {
             switch screen {
-            case .reader: return try launchIntoTheReader(settingsAt: section)
+            case .reader: return try launchReaderToRead(settingsAt: section)
             case .emptyLibrary: return try launch(sendingBookAt: nil, settingsAt: section)
             }
         }
