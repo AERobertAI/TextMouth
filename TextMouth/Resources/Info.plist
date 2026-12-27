@@ -1021,7 +1021,7 @@
 		</dict>
 		<dict>
 			<key>CFBundleTypeName</key>
-			<string>XML Document (DTBook, Word 2003 XML, or PEF)</string>
+			<string>XML</string>
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>xml</string>

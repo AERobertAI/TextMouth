@@ -36,7 +36,7 @@ final class DocumentTypeDeclarationTests: XCTestCase {
                 "org.oasis-open.opendocument.text", "org.oasis-open.opendocument.text-template", "com.textmouth.fodt",
             ]
         ),
-        Declaration(name: "XML Document (DTBook, Word 2003 XML, or PEF)", extensions: ["xml"],
+        Declaration(name: "XML", extensions: ["xml"],
                     contentTypes: ["public.xml"]),
         Declaration(name: "Web Archive", extensions: ["webarchive"], contentTypes: ["com.apple.webarchive"]),
         Declaration(name: "WebVTT Transcript", extensions: ["vtt"], contentTypes: ["org.w3.webvtt"]),

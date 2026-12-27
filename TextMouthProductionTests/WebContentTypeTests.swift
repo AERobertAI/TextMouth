@@ -127,6 +127,7 @@ final class WebContentTypeTests: XCTestCase {
 
             // Without a known extension, the XML root element decides.
             let unnamed = try headers(xmlType, address: "https://books.example/get")
+            XCTAssertEqual(WebContentType.fileExtension(headers: unnamed, firstBytes: Array("<FictionBook/>".utf8)), "fb2")
             XCTAssertEqual(
                 WebContentType.fileExtension(
                     headers: unnamed,

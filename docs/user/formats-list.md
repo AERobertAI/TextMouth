@@ -60,7 +60,7 @@ Details: [EPUB books with a recorded narration](what-textmouth-reads.md#epub-boo
 
 - EPUB (.epub), versions 2 and 3: text, chapters and headings, page lists, title, author, and the rest of its metadata; iPhone: yes; Well tested.
 - EPUB 3 with Media Overlays, a read-along book with its publisher's recorded narration: an audiobook with the book's headings, and its text as the transcript; iPhone: yes; Tested with made samples.
-- FictionBook (.fb2, .fb2.zip): text, chapters and headings, emphasis, quotations, verse, tables, notes, picture descriptions, title, author, and series; iPhone: yes; Tested with made samples.
+- FictionBook (.fb2, .xml, .fb2.zip): text, chapters and headings, emphasis, quotations, verse, tables, notes, picture descriptions, title, author, and series; iPhone: yes; Tested with made samples.
 - Kindle MOBI 6 and PalmDOC (.mobi, .prc, .azw): text, chapters, emphasis, title, and author; iPhone: yes; Tested with real files.
 - Kindle KF8 (.azw3, or a .mobi that holds KF8), and a hybrid file that holds both: the same, and pages; iPhone: yes; Tested with real files.
 - Kindle KFX (.kfx, .kfx-zip, .azw8): text, chapters, headings, pages, emphasis, lists, and tables; iPhone: yes; Tested with made samples.
@@ -238,7 +238,7 @@ Each refusal names the file and says what to do next (see [Import progress and e
 - Any other file whose extension is none of the above: "Unsupported file format", with the extension.
 - For WordPerfect, Compiled HTML Help, DjVu, XPS, and copy-protected audio, the refusal adds a sentence of advice (see [Import progress and errors](import-progress-and-errors.md)).
   So does a Pages, Keynote, or Numbers file that cannot be read: an iWork '09 file without a PDF of its pages, a package kept as a folder, or a damaged file.
-- An .xml file that is not a DTBook, Word 2003 XML, PEF, TTML, or SSML file; and a file with no text to read.
+- An .xml book in a format other than DTBook, FictionBook, Word 2003 XML, PEF, TTML or SSML, and a file with no text to read.
 - A Kindle Create package (.kpf), a Kindle book that is copy-protected or has no flowing text, and a KFX part without its book: told apart, each with its own sentence.
 - A Word 1 or Word 2 document, and a password-protected Word 97-2003 or OpenDocument file.
   A PDF, a Word (.docx) document, or a ZIP-based book with a password is added locked and asks for its password when opened ([Import progress and errors](import-progress-and-errors.md)).

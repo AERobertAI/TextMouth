@@ -959,7 +959,7 @@
 				<string>xml</string>
 			</array>
 			<key>CFBundleTypeName</key>
-			<string>XML Document (DTBook, Word 2003 XML, or PEF)</string>
+			<string>XML</string>
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
 			<key>LSHandlerRank</key>

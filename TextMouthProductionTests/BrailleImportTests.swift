@@ -480,14 +480,13 @@ final class BrailleImportTests: XCTestCase {
                 + "TextMouth has no braille table named \u{201C}en-xx.ctb\u{201D}.")
     }
 
-    /// An XML file that is not a DTBook, Word 2003 XML, or a PEF is refused
-    /// by the sentence that names PEF.
+    /// The refusal of unknown XML names PEF among the supported kinds.
     func testAnotherKindOfXMLIsRefusedNamingPEF() throws {
         let url = try file(named: "catalog.xml", holding: Data("<?xml version=\"1.0\"?><catalog><item/></catalog>".utf8))
         try assertRefused(
             url,
-            saying: "Could not import “catalog.xml”. Checking its format failed: This XML file is not a DTBook book, "
-                + "a Word 2003 XML document, or a PEF braille file, the only XML TextMouth reads.")
+            saying: "Could not import “catalog.xml”. Checking its format failed: TextMouth reads XML books "
+                + "in DTBook, FictionBook, Word 2003 XML, PEF, TTML and SSML formats only.")
     }
 
     // MARK: - The Format

@@ -20,6 +20,7 @@ A build with V03 keeps such a row as it was read (Rows this TextMouth cannot rea
 A Word template or macro document (.dotx, .docm, .dotm) is a docx, which DOCXParser reads by opening only the XML parts it needs, so word/vbaProject.bin is never opened; a .dot is a doc, an .ott or .fodt an odt, and a DTBook a daisy.
 BookFormat.detect(from:) names an .xml file by XMLDocumentSniffer.bookFormat(ofFileAt:), which parses the first 64 KB (scanLength) only as far as the root element:
 - dtbook, in any namespace, gives daisy;
+- FictionBook in any namespace gives `fictionBook`.
 - wordDocument in Word 2003's namespace gives wordml;
 - pef in PEF 2008-1's namespace gives braille (FMT20);
 - tt in one of TTML's namespaces gives ttml, and speak in SSML's namespace or in none gives ssml (B156);

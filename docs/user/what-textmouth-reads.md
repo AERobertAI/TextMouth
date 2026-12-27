@@ -32,7 +32,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 ## FictionBook files
 <!-- id: fictionbook-files; keys: .fb2, .fb2.zip, FictionBook, series, notes, verse, blurb, windows-1251; src: TextMouth/Parsers/FictionBookParser.swift, TextMouth/Parsers/FictionBookContentReader.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Services/FileImportService.swift -->
 
-- TextMouth reads a FictionBook (.fb2, alone or in a ZIP) with code of its own, the same on the Mac as on iOS.
+- TextMouth reads a FictionBook (.fb2 or .xml, alone or in a ZIP) with code of its own, the same on the Mac as on iOS.
 - Its title, author, and first series (with its number) come from the book's own description and appear in Book Information.
 - A titled section is a chapter, and the titles in it are headings one level lower.
   A book with no titled section gets a chapter for each section.
@@ -50,7 +50,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   When it isn't, the book is [refused](import-errors-formats.md#xml-parts-textmouth-cant-safely-read), with what is wrong.
   If a part lacks its end, TextMouth uses the next group of chapters to tell where the next part starts.
   For a book already in your library with later parts one level too deep, use Redo Text Extraction.
-- FictionBook 3, an .fbz file, and a FictionBook named .xml aren't read.
+- FictionBook 3 and .fbz files aren't read.
 
 ## Word documents and Word templates
 <!-- id: word-documents-word-templates; keys: .docx, .dotx, .docm, .dotm, macro, vbaProject.bin, Office Open XML; src: TextMouth/Parsers/DOCXParser.swift, TextMouth/Models/Book.swift -->

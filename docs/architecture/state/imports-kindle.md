@@ -236,6 +236,7 @@ FileImportService adopts the title and author through MOBIParser.readMetadata, w
 <!-- id: fictionbook; keys: FMT26, .fb2, FictionBookParser, com.textmouth.fb2, encoding declaration, notes, wrong closing tags, FB2_TAGS_MENDED; src: TextMouth/Parsers/FictionBookParser.swift, TextMouth/Parsers/FictionBookContentReader.swift, TextMouth/Parsers/FictionBookTags.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Parsers/BookFormat.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/Web/WebContentType.swift, TextMouthModuleTests/FictionBookReaderTests.swift, TextMouthProductionTests/FictionBookImportTests.swift -->
 
 - The format: `BookFormat.fictionBook` (FMT26), extension fb2, a type the app imports as `com.textmouth.fb2`.
+  `XMLDocumentSniffer` also recognizes an .xml file with a FictionBook root element.
   A `.fb2.zip` is an archive of one book, opened as every archive of books is.
   TextMouth 0.2.1 to 0.6.10 opens a library that holds one without it.
 - `FictionBookContentReader`, written from the schema (FictionBook 2.21), reads the XML in one pass into HTML sections.

@@ -121,6 +121,26 @@ final class FictionBookImportTests: XCTestCase {
         XCTAssertTrue(allText(of: saved).contains("still unweighed."))
     }
 
+    /// A FictionBook named like a generic XML file used to be turned away
+    /// before its text or its title could be read.
+    func testAFictionBookNamedXMLImportsByItsRoot() throws {
+        let folder = try makeSandboxDirectory("FictionBook XML")
+        let file = folder.appendingPathComponent("Tales.XML")
+        try FileManager.default.copyItem(at: formatSampleURL("fb2/harbour-utf8.fb2"), to: file)
+        XCTAssertEqual(BookFormat.detect(from: file), .fictionBook)
+        let book = try importedForTest(file).book
+        XCTAssertEqual(book.format, .fictionBook)
+        XCTAssertEqual(book.title, "Harbour Notes")
+        XCTAssertFalse(allText(of: try openedContent(of: book)).isEmpty)
+
+        // The element's local name decides, as it does in a .fb2. A title,
+        // nested element or comment that happens to name it cannot decide.
+        for root in ["<FictionBook/>", "<b:FictionBook xmlns:b='urn:fb2'/>"] {
+            XCTAssertEqual(XMLDocumentSniffer.rootKind(of: Data(root.utf8)), .fictionBook)
+        }
+        XCTAssertEqual(XMLDocumentSniffer.rootKind(of: Data("<!-- FictionBook --><catalog><FictionBook/></catalog>".utf8)), .other)
+    }
+
     /// A zipped book (`.fb2.zip`), as most FictionBooks come, opens as an
     /// archive of one book, and those among an archive's other files are
     /// books of the batch, whatever the capitals of their extension and
