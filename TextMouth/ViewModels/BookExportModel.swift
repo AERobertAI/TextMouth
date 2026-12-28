@@ -542,16 +542,20 @@ final class BookExportModel: ObservableObject, Identifiable {
         }
     }
 
-    /// The headings, as the reader parses them. A missing or unreadable
-    /// cache rules out spoken audio, so check it before asking for a voice.
-    private nonisolated static func speechHeadings(
-        at markdown: URL, for book: Book, access: MaintenanceFileAccess
-    ) -> [Heading]? {
+    /// Count the words while the book is open for its headings. Nothing
+    /// in the options needs to hold on to the book's text.
+    private nonisolated static func speechContents(
+        at markdown: URL, for book: Book, access: MaintenanceFileAccess, preparation: SpeechPreparationSettings
+    ) -> ([Heading], SpeechExportText.Measure)? {
         try? access.read(markdown) {
             let bytes = try Data(contentsOf: markdown)
-            return try BookExportService.readingContent(
+            let content = try BookExportService.readingContent(
                 fromMarkdown: bytes, at: markdown, title: book.title, tables: book.tableReading
-            ).allHeadings
+            )
+            let measure = try SpeechExportText.measure(
+                content, skipping: Set(book.skippedHeadingIDs ?? []), settings: preparation, bookTitle: book.title
+            )
+            return (content.allHeadings, measure)
         }
     }
 
@@ -594,28 +598,32 @@ final class BookExportModel: ObservableObject, Identifiable {
         let layers = playbackLayers(book)
         let global = SpeechExportVoiceSettings.global(in: speechDefaults)
         let voiceInfo = speechEnvironment.voiceInfo
+        let preparation = SpeechPreparationSettings.current(substitutions: substitutionService, defaults: speechDefaults)
         let request = UUID()
         speechOptionsMaking = .making(request)
         Task { [weak self, access] in
             // Wait for the real answer, even for US English. A timeout
             // could put the wrong voice in an entire exported book.
-            let answer = await OffMainWork.run { () -> ([Heading], SpeechExportVoiceSettings, SpeechExportVoiceInfo?)? in
-                guard let headings = Self.speechHeadings(at: markdown, for: book, access: access) else { return nil }
+            let answer = await OffMainWork.run { () -> ([Heading], SpeechExportText.Measure, SpeechExportVoiceSettings, SpeechExportVoiceInfo?)? in
+                guard let (headings, measure) = Self.speechContents(
+                    at: markdown, for: book, access: access, preparation: preparation
+                ) else { return nil }
                 var chosen: SpeechExportVoiceInfo?
                 let settings = SpeechExportVoiceSettings.of(book, around: layers, global: global, isInstalled: { identifier in
                     chosen = voiceInfo(identifier)
                     return chosen != nil
                 })
-                return (headings, settings, chosen ?? settings.voiceIdentifier.flatMap(voiceInfo))
+                return (headings, measure, settings, chosen ?? settings.voiceIdentifier.flatMap(voiceInfo))
             }
             // A dialog listed again can already be waiting for another reply.
             guard let self, case .making(request) = speechOptionsMaking else { return }
-            guard let (headings, settings, voice) = answer else {
+            guard let (headings, measure, settings, voice) = answer else {
                 speechOptionsMaking = .unreadable
                 return
             }
             let options = SpeechExportOptionsState(
-                headings: headings, skippedHeadingIDs: Set(book.skippedHeadingIDs ?? []), voice: voice, settings: settings
+                headings: headings, skippedHeadingIDs: Set(book.skippedHeadingIDs ?? []), voice: voice, settings: settings,
+                measure: measure
             )
             // Before the options show, so that VoiceOver doesn't pass the line's place before the line is there.
             await tellOfKeptChapters(in: options, startingAsTheirs: true)

@@ -202,6 +202,39 @@ final class SpeechExportOptionsTests: XCTestCase {
 
     // MARK: - The State
 
+    /// Recompute both values for the selected part. The first two
+    /// headings are parent and child, and count as one range.
+    func testTheDurationAndFileSizeFollowTheRangeSpeedAndFormat() {
+        let state = SpeechExportOptionsState(
+            headings: headings, skippedHeadingIDs: [], voice: moira,
+            settings: SpeechExportVoiceSettings(voiceIdentifier: moira.identifier, wordsPerMinute: 200, pitch: 1),
+            measure: SpeechExportText.Measure(wordCounts: [200, 100, 100, 200])
+        )
+        XCTAssertEqual(state.estimate, SpeechExportWording.estimate(seconds: 181.5, bytes: 182 * 8_000))
+        state.setFrom(chapterOne.id)
+        state.setThrough(chapterOne.id)
+        XCTAssertEqual(state.estimate, SpeechExportWording.estimate(seconds: 60.5, bytes: 61 * 8_000))
+        state.wordsPerMinute = 400
+        state.format = .wav
+        XCTAssertEqual(state.estimate, SpeechExportWording.estimate(seconds: 30.5, bytes: 31 * 44_100))
+        state.format = .appleLossless
+        XCTAssertEqual(state.estimate, SpeechExportWording.estimate(seconds: 30.5, bytes: 31 * 30_870))
+    }
+
+    /// A long book gets the existing format refusal before Export is
+    /// pressed. Choosing CAF restores the estimate.
+    func testAnOversizedWAVIsExplainedInTheOptions() {
+        let state = SpeechExportOptionsState(
+            headings: [], skippedHeadingIDs: [], voice: moira,
+            settings: SpeechExportVoiceSettings(voiceIdentifier: moira.identifier, wordsPerMinute: 180, pitch: 1),
+            measure: SpeechExportText.Measure(wordCounts: [300_000])
+        )
+        state.format = .wav
+        XCTAssertEqual(state.estimate, AudioExportError.tooLarge(format: .wav, needed: 4_410_000_000).localizedDescription)
+        state.format = .caf
+        XCTAssertEqual(state.estimate, SpeechExportWording.estimate(seconds: 100_000, bytes: 4_410_000_000))
+    }
+
     /// The options start at M4B, the whole book, and the book's own speed
     /// and pitch, offering the formats a speech export can write unless
     /// others are given, the first of them chosen.

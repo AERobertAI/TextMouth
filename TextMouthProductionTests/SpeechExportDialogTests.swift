@@ -56,6 +56,8 @@ final class SpeechExportDialogTests: XCTestCase {
         XCTAssertEqual(options.headings.map(\.text), ["First", "Second", "Later"])
         XCTAssertEqual(options.format, .m4b)
         XCTAssertEqual(options.choices.range, .wholeBook)
+        let estimate = try XCTUnwrap(options.estimate)
+        XCTAssertTrue(PhoneExportOffer.speechRows(options).contains { $0.label == estimate && $0.control == .note })
 
         XCTAssertNil(model.optionsView(for: .spokenAudio), "the options showed before the kind was checked")
         model.setChecked(true, for: .spokenAudio)

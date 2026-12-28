@@ -84,6 +84,8 @@ final class SpeechExportOptionsState: ObservableObject {
     /// headings share an ID (the same text and level at the same place),
     /// where the first stands.
     private let places: [String: Int]
+    /// Counts prepared off the main thread while reading the headings.
+    private let measure: SpeechExportText.Measure?
 
     // MARK: The Choices
 
@@ -137,12 +139,14 @@ final class SpeechExportOptionsState: ObservableObject {
         skippedHeadingIDs: Set<String>,
         voice: SpeechExportVoiceInfo?,
         settings: SpeechExportVoiceSettings,
-        formats: [SpeechExportFormat] = SpeechExportFormat.availableForSpeech
+        formats: [SpeechExportFormat] = SpeechExportFormat.availableForSpeech,
+        measure: SpeechExportText.Measure? = nil
     ) {
         self.headings = headings
         self.skippedHeadingIDs = skippedHeadingIDs
         self.voice = voice
         self.formats = formats
+        self.measure = measure
         // M4B, the audiobook, comes first; should a caller offer no formats,
         // it is still the format chosen.
         format = formats.first ?? .m4b
@@ -227,6 +231,23 @@ final class SpeechExportOptionsState: ObservableObject {
     var headingCount: Int {
         guard let places = try? SpeechExportText.headingPlaces(of: choices.range, in: headings) else { return 0 }
         return headings[places].filter { !skippedHeadingIDs.contains($0.id) }.count
+    }
+
+    /// Duration and file size for this range, updated as each choice is
+    /// made. A format limit matters more than an estimate that cannot fit.
+    var estimate: String? {
+        guard let measure,
+              let range = try? SpeechExportText.headingPlaces(of: choices.range, in: headings),
+              let amount = measure.count(range, includingOpening: fromHeadingID == nil),
+              amount.chapters > 0 else { return nil }
+        let seconds = SpeechExportSpace.seconds(wordCount: amount.words, wordsPerMinute: wordsPerMinute, chapters: amount.chapters)
+        let bytes = SpeechExportSpace.bytes(forSeconds: seconds, at: SpeechExportSpace.fileBytesPerSecond(format))
+        do {
+            try AudioExportJob.checkSize(bytes, of: format)
+        } catch {
+            return error.localizedDescription
+        }
+        return SpeechExportWording.estimate(seconds: seconds, bytes: bytes)
     }
 
     /// Keep the familiar advice for the original three choices and give

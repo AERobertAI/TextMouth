@@ -327,6 +327,7 @@ enum PhoneExportOffer {
             control: .pitch, label: SpeechExportWording.pitchLabel,
             value: SpeechExportWording.pitchValue(state.pitch), hint: SpeechExportWording.pitchHint
         ))
+        if let estimate = state.estimate { rows.append(note(estimate)) }
         rows.append(note(SpeechExportWording.voiceLine(state.voice)))
         rows.append(note(SpeechExportWording.licence))
         return rows

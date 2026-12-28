@@ -98,6 +98,24 @@ final class SpeechExportTextTests: XCTestCase {
 
     // MARK: - Sections and ranges
 
+    /// The estimates count the same words as the export, including the
+    /// opening and subheadings when chosen and excluding skipped text.
+    func testTheRangeEstimateCountsExactlyTheSpokenSections() throws {
+        let content = Self.ledger
+        let skipped = try headingID("Hinges", in: content)
+        let measure = try SpeechExportText.measure(content, skipping: [skipped], settings: Self.asWritten, bookTitle: Self.bookTitle)
+        for choice in try [
+            SpeechExportRange.wholeBook, range(through: "Locks", in: content),
+            range(from: "Locks", through: "Locks", in: content), range(from: "Repairs", in: content)
+        ] {
+            let headings = try XCTUnwrap(SpeechExportText.headingPlaces(of: choice, in: content.allHeadings))
+            let estimate = try XCTUnwrap(measure.count(headings, includingOpening: choice.fromHeadingID == nil))
+            let spoken = try sections(of: content, range: choice, skipping: ["Hinges"], spokenOnly: true)
+            XCTAssertEqual(estimate.words, spoken.reduce(0) { $0 + $1.wordCount })
+            XCTAssertEqual(estimate.chapters, spoken.count)
+        }
+    }
+
     /// The whole book is the text before its first heading, under the
     /// book's title, then a section for each heading, in reading order, each
     /// ending where the next begins.

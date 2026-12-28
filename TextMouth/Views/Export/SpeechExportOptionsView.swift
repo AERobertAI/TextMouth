@@ -98,6 +98,10 @@ struct SpeechExportOptionsView: View {
                 spoken: SpeechExportWording.pitchValue(state.pitch),
                 hint: SpeechExportWording.pitchHint
             )
+            if let estimate = state.estimate {
+                Text(estimate)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Text(SpeechExportWording.voiceLine(state.voice))
                 .fixedSize(horizontal: false, vertical: true)
             Text(SpeechExportWording.licence)
