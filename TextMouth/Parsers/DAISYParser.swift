@@ -1158,8 +1158,23 @@ package enum DAISYParser {
         // paragraphs, lists. A block enclosing earlier fragments is
         // converted from a copy without them.
         let source = try ledger.containsRead(element) ? ledger.unreadCopy(of: element) : element
-        return try HTMLToMarkdownConverter.convert(source.outerHtml(), includesPages: includesPages)
+        let isWrittenAsIs = source.ownerDocument()?.outputSettings().prettyPrint() == false
+        return try HTMLToMarkdownConverter.convert(isWrittenAsIs ? rowsApart(in: source) : source.outerHtml(), includesPages: includesPages)
             .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// The HTML of `node`, with a space between its cells if it is a row of a
+    /// table or a group of rows, or a copy of one (`unreadCopy(of:)`).
+    ///
+    /// Apart from its table, a row loses the tags of its cells as it is
+    /// parsed again. The line that SwiftSoup's printer begins for each cell
+    /// kept them apart. A page of Chinese or Japanese is written without that
+    /// printer, and a line of its file that ends between them is no space.
+    private static func rowsApart(in node: Node) throws -> String {
+        guard let element = node as? SwiftSoup.Element,
+              element is SwiftSoup.Document || ["thead", "tbody", "tfoot", "tr"].contains(element.tagName().lowercased())
+        else { return try node.outerHtml() }
+        return try element.getChildNodes().filter { ($0 as? TextNode)?.isBlank() != true }.map(rowsApart).joined(separator: " ")
     }
 
     /// Markdown for a whole content file. Until some fragment of it has been
