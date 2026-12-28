@@ -894,7 +894,7 @@ enum FFmpegAudioConverter {
     /// - A CAF file of AAC-LD or AAC-ELD whose cookie describes a profile
     ///   the decoder reads. Only the copy's four-letter codec name changes
     ///   to generic AAC (B363).
-    /// - A CAF, Wave64, WAVE or AVI file of whole numbers that don't fill the
+    /// - A CAF, Wave64, WAVE, AVI or Matroska file of whole numbers that don't fill the
     ///   bytes each takes up, such as 24 bits in 4 bytes, which FFmpeg reads
     ///   as noise. The copy gives the depth of all those bytes
     ///   (`AudioSampleForm.depthForFFmpeg(bits:bytes:)`, FU58).
@@ -932,6 +932,8 @@ enum FFmpegAudioConverter {
             // A film can have several sound tracks. Use the depth FFmpeg
             // reports for the one it chooses, which may need no change.
             (changes, form) = (AVIHeader.headerChanges(fileAt: source), nil)
+        case .matroska:
+            (changes, form) = (MatroskaHeader.headerChanges(fileAt: source), nil)
         default:
             (changes, form) = (nil, nil)
         }

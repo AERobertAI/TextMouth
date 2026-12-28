@@ -427,6 +427,17 @@ final class AppleConvertedImportTests: XCTestCase {
         try await checkTones(source, bits: 32, channels: 2, using: converter(), label: "AVI")
     }
 
+    /// A_MS/ACM in Matroska has the same fault even when BitDepth already
+    /// gives the full 32 bits. Check the actual sound as for AVI (B362).
+    func testMatroskaWithWAVEAudioKeepsBothTones() async throws {
+        typealias Samples = AppleConvertedSamples
+        let track = MatroskaPCMTrack(
+            rate: Int(Samples.cafSampleRate), channels: 2, codec: "A_MS/ACM", codecPrivate: Samples.filmFormat,
+            bitDepth: 32, samples: Samples.filmSound)
+        let source = try matroskaOfPCM([track], named: "Clip.mka")
+        try await checkTones(source, bits: 32, channels: 2, using: converter(), label: "Matroska")
+    }
+
     /// Convert a second of the test tones and check its depth, length,
     /// channel separation and level, the original, and the folder's contents.
     private func checkTones(

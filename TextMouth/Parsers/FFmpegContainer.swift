@@ -590,8 +590,9 @@ package enum AVIHeader {
 
 // MARK: - The Matroska Header
 
-/// What TextMouth reads of a Matroska or WebM file's header (B19): only
-/// which of its sound is encrypted. The format is the Matroska specification,
+/// What TextMouth reads of a Matroska or WebM file's header: which sound
+/// is encrypted (B19) and which has a WAVE format to correct (B362).
+/// The format is the Matroska specification,
 /// RFC 9559 (Matroska Media Container Format, 2024), whose elements are
 /// EBML, RFC 8794 (Extensible Binary Meta Language, 2020): the identifiers,
 /// variable-size integers, and "unknown size" below are its. It puts an
@@ -633,8 +634,11 @@ package enum MatroskaHeader {
         static let tracks: UInt32 = 0x1654_AE6B
         static let trackEntry: UInt32 = 0xAE
         static let trackType: UInt32 = 0x83
+        static let codecID: UInt32 = 0x86
+        static let codecPrivate: UInt32 = 0x63A2
         static let contentEncodings: UInt32 = 0x6D80
         static let contentEncoding: UInt32 = 0x6240
+        static let contentEncodingScope: UInt32 = 0x5032
         static let contentEncodingType: UInt32 = 0x5033
         static let contentEncryption: UInt32 = 0x5035
         static let contentEncAlgo: UInt32 = 0x47E1
@@ -689,9 +693,33 @@ package enum MatroskaHeader {
         OwnAudioBytes(localFile: url).map(soundTracksEncrypted(in:)) ?? []
     }
 
-    /// `soundTracksEncrypted(fileAt:)` of the bytes of `file`. Walks the
-    /// segment's top-level elements without reading any cluster body.
+    /// The A_MS/ACM mapping stores the same WAVEFORMATEXTENSIBLE as AVI
+    /// inside CodecPrivate. Its valid bits decide the sample width even
+    /// when Matroska's own BitDepth says 32 (B362). Leave protected or
+    /// transformed private data alone.
+    package static func headerChanges(fileAt url: URL) -> [AudioHeaderChange] {
+        guard let file = OwnAudioBytes(localFile: url) else { return [] }
+        return readSoundTracks(in: file) { fields, tracks, offset in
+            let length = Int(WaveHeader.formatLength)
+            guard let codec = fields.first(where: { $0.id == ID.codecID }),
+                  tracks[codec.start..<codec.end].elementsEqual("A_MS/ACM".utf8),
+                  let data = fields.first(where: { $0.id == ID.codecPrivate }), data.end - data.start >= length,
+                  encoding(of: fields, in: tracks).plainHeader else { return nil }
+            let format = Array(tracks[data.start..<(data.start + length)])
+            return WaveHeader.embeddedDepthChange(format, at: offset + data.start)
+        }
+    }
+
+    /// Whether each audio track is encrypted, in the file's order.
     private static func soundTracksEncrypted(in file: OwnAudioBytes) -> [Bool] {
+        readSoundTracks(in: file) { fields, tracks, _ in encoding(of: fields, in: tracks).encrypted }
+    }
+
+    /// Read each audio track's fields in the bounded Tracks body, with its
+    /// starting file offset. No cluster body is needed for either question.
+    private static func readSoundTracks<Value>(
+        in file: OwnAudioBytes, reading read: ([Element], [UInt8], Int) -> Value?
+    ) -> [Value] {
         /// The header of the element that starts at `offset`, nil when the
         /// bytes there are no element's header.
         func headerAt(_ offset: Int) -> Header? {
@@ -732,7 +760,12 @@ package enum MatroskaHeader {
             if element.id == ID.tracks {
                 guard size <= UInt64(maximumTracksBytes),
                       let body = try? file.read(at: bodyAt, count: Int(size)) else { return [] }
-                return soundTracksEncrypted(listedIn: body)
+                return elements(in: body, from: 0, to: body.count).compactMap { entry in
+                    guard entry.id == ID.trackEntry else { return nil }
+                    let fields = elements(in: body, from: entry.start, to: entry.end)
+                    let type = fields.first { $0.id == ID.trackType }.flatMap { unsigned(body, $0) }
+                    return type == audioTrackType ? read(fields, body, bodyAt) : nil
+                }
             }
         }
         return []
@@ -751,37 +784,29 @@ package enum MatroskaHeader {
         return nil
     }
 
-    /// Whether each audio track of `tracks`, the body of a Tracks element,
-    /// is encrypted, in their order.
-    private static func soundTracksEncrypted(listedIn tracks: [UInt8]) -> [Bool] {
-        elements(in: tracks, from: 0, to: tracks.count).filter { $0.id == ID.trackEntry }.compactMap { entry in
-            let fields = elements(in: tracks, from: entry.start, to: entry.end)
-            let type = fields.first { $0.id == ID.trackType }.flatMap { unsigned(tracks, $0) }
-            return type == audioTrackType ? isEncrypted(trackFields: fields, in: tracks) : nil
-        }
-    }
-
     /// The ContentEncodingType's value for encryption (0, its default, is compression).
     private static let encryptionEncodingType: UInt64 = 1
 
-    /// Whether a track entry's `fields` (elements of `bytes`) hold a
-    /// ContentEncoding of type 1 (encryption) with a ContentEncryption whose
-    /// algorithm is not 0 ("not encrypted"). A ContentEncryption in an
-    /// encoding of any other type is ignored, as RFC 9559 says.
-    private static func isEncrypted(trackFields fields: [Element], in bytes: [UInt8]) -> Bool {
+    /// Encryption requires type 1 with a nonzero algorithm. Never rewrite
+    /// an encrypted track or a transformed CodecPrivate. Compression of
+    /// just the blocks (scope 1, the default) leaves that header plain.
+    private static func encoding(of fields: [Element], in bytes: [UInt8]) -> (encrypted: Bool, plainHeader: Bool) {
+        var plainHeader = true
         for encodings in fields where encodings.id == ID.contentEncodings {
             for encoding in elements(in: bytes, from: encodings.start, to: encodings.end) where encoding.id == ID.contentEncoding {
                 let parts = elements(in: bytes, from: encoding.start, to: encoding.end)
+                if let scope = parts.first(where: { $0.id == ID.contentEncodingScope }),
+                   (unsigned(bytes, scope) ?? 2) & 2 != 0 { plainHeader = false }
                 let type = parts.first { $0.id == ID.contentEncodingType }.flatMap { unsigned(bytes, $0) } ?? 0
                 guard type == encryptionEncodingType else { continue }
                 for part in parts where part.id == ID.contentEncryption {
                     let algorithm = elements(in: bytes, from: part.start, to: part.end)
                         .first { $0.id == ID.contentEncAlgo }.flatMap { unsigned(bytes, $0) }
-                    if let algorithm, algorithm != 0 { return true }
+                    if let algorithm, algorithm != 0 { return (true, false) }
                 }
             }
         }
-        return false
+        return (false, plainHeader)
     }
 
     /// The elements, in order, between `start` and `end` of `bytes`, at most
