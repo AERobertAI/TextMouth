@@ -159,7 +159,7 @@ struct EPUBNarratedDocument {
                     positions[name] = Position(element: reader?.place ?? elementCount, wordsBefore: runsOfWords)
                 }
 
-                let boundary = HTMLReadingBoundary.of(element, tag: tag)
+                let boundary = HTMLReadingBoundary.of(element, tag: tag, daisy: source.daisyVersion)
                 separate(at: boundary)
                 // The recording still plays a DAISY page number. Its
                 // label adds no timed words, even inside another clip's

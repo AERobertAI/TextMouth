@@ -270,6 +270,28 @@ final class DAISYAudioFileTests: XCTestCase {
         }
     }
 
+    /// HTML knows none of these elements of DTBook. The lines of a poem, the
+    /// columns of a list's item, a picture's note, and an author under a title
+    /// are as far apart in the timed words as in the book's text. A title that
+    /// a citation names is part of its sentence in both.
+    func testDTBooksOwnElementsDivideTheTimedWordsAsTheText() throws {
+        let book = try timedBook(.daisy3, """
+            </p><poem id="a"><title>Terns</title><author>Anna</author><linegroup>
+            <line><linenum>1</linenum>The gull is out</line><line>the tern is home</line>
+            </linegroup></poem><linegroup id="b">
+            <line>春は曙</line>
+            <line>夏は夜</line>
+            </linegroup><list id="c"><li><lic>Boats</lic><lic>12</lic></li></list>
+            <p id="d">See <cite><title>Terns</title> by <author>Anna</author></cite>.</p>
+            <p id="e">One<prodnote>a map</prodnote>two</p><sidebar id="f"><hd>Nets</hd><p>Old men</p></sidebar><p>
+            """, reading: ["a", "b", "c", "d", "e", "f"])
+        XCTAssertEqual(book.text, [
+            "枕草子", "Terns", "Anna", "1 The gull is out", "the tern is home", "春は曙", "夏は夜", "Boats 12",
+            "See Terns by Anna.", "One", "a map", "two", "Nets", "Old men",
+        ].joined(separator: "\n\n"))
+        XCTAssertEqual(book.phrases.joined(separator: "\n\n"), book.text)
+    }
+
     /// Page clips have duration but add no space inside a Japanese
     /// sentence. The first words after each keep their beginning time.
     func testTheTimedWordsAcrossAPageStillJoinThroughPunctuation() throws {
@@ -366,9 +388,9 @@ final class DAISYAudioFileTests: XCTestCase {
     /// Converts a book of one heading and one `paragraph` (its sentences are
     /// DTBook's `sent`), whose recording gives the heading and then each element
     /// of `ids` two seconds of its track.
-    /// - Returns: the words timed to each clip that has any, the book's text,
-    ///   how many seconds of the track it plays and the original start
-    ///   time of each clip with words.
+    /// - Returns: the words timed to each clip that has any, a blank line
+    ///   between two paragraphs, the book's text, how many seconds of the
+    ///   track it plays and the original start time of each clip with words.
     private func timedBook(
         _ version: DAISYVersion, _ paragraph: String, reading ids: [String], pageEntries: String = "", silentBefore: String? = nil
     ) throws -> (phrases: [String], text: String, seconds: Double, starts: [Double]) {
@@ -398,7 +420,7 @@ final class DAISYAudioFileTests: XCTestCase {
         let text = try MarkdownDocParser.parseChapter(markdown: DAISYParser.extractMarkdown(from: zip)).text
         let clipsPlayed = recording.manifest.segments?.flatMap(\.clips) ?? []
         return (
-            recording.phrases.map { $0.passages.map(\.text).joined() }, text,
+            recording.phrases.map { $0.passages.map(\.text).joined(separator: "\n\n") }, text,
             clipsPlayed.reduce(0) { $0 + $1.endTime - $1.startTime }, recording.phrases.map(\.clip.startTime)
         )
     }

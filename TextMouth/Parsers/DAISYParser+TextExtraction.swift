@@ -241,8 +241,8 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
 
     /// DTBook's blocks: the words before and after one belong to other
     /// paragraphs. A line of a poem or an address is one too, as a file with
-    /// each on a line of its own always had them. Four more depend on where
-    /// they stand (`separateAtEdge(of:)`).
+    /// each on a line of its own always had them. More rules are in
+    /// `boundary(of:isCited:)`.
     private static let paragraphElements: Set<String> = [
         "frontmatter", "bodymatter", "rearmatter",
         "level", "level1", "level2", "level3", "level4", "level5", "level6",
@@ -1046,21 +1046,37 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
         guard includesPages else { return }
         if preservedDepth > 0 || !Self.phraseElements.contains(name) { whiteSpace.finish(writeInline) }
         switch name {
-        case "lic", "linenum", "prodnote":
-            // A list item's columns, as in a table of contents, the number of
-            // a poem's line, and the words around a note, which may be
-            // read after them.
+        case "prodnote":
+            // The words around a note, which may be read after them.
             separateWords()
-        case "title", "author":
-            // Those that a citation names are words of its sentence.
-            if !elementStack.contains("cite") { ensureBlankLine() }
         case "imggroup" where isInTableCell, "caption" where isInTableCell:
             // In a table's cell a picture and its caption stay in the row. A
             // space after a picture with no description would be the cell's
             // first word.
             if openCells.last?.holdsWords ?? true { separateWords() }
         default:
-            if Self.paragraphElements.contains(name) { ensureBlankLine() }
+            switch Self.boundary(of: name, isCited: elementStack.contains("cite")) {
+            case .word: separateWords()
+            case .paragraph: ensureBlankLine()
+            default: break
+            }
+        }
+    }
+
+    /// How DTBook's element `name` separates the words around it, in the
+    /// book's text and in a recording's timed words
+    /// (`HTMLReadingBoundary.of(_:tag:daisy:)`). Nil for the elements that
+    /// have no rule here, such as a table's row or a word in italics.
+    static func boundary(of name: String, isCited: @autoclosure () -> Bool) -> HTMLReadingBoundary? {
+        switch name {
+        // A list item's columns, as in a table of contents, and the number
+        // of a poem's line.
+        case "lic", "linenum": .word
+        // Those that a citation names are words of its sentence.
+        case "title", "author": isCited() ? HTMLReadingBoundary.none : .paragraph
+        // A producer's note is paragraphs of its own (`writeNote(_:)`).
+        case "prodnote": .paragraph
+        default: paragraphElements.contains(name) ? .paragraph : nil
         }
     }
 
