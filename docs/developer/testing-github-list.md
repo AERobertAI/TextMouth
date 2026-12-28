@@ -102,7 +102,7 @@ Lists have run 386 parts in about 175 hours of GitHub's Macs.
 - `minutes` is the most the part may take, builds included (up to 300, defaulting per kind in `KINDS`); past that it is stopped as `STOPPED`.
 
 A mistake in the list, such as a test class that the version does not have, stops the send, or the plan at the latest, and never a Mac.
-So does a part that would run no test, such as one with more pieces than classes: `send` and `add` ask the scripts of its version.
+So does a part that would run no test, such as one with more pieces than classes, and an iPhone part that names a class which only the Mac's tests have: `send` and `add` ask the scripts of its version.
 A `voiceover` part's request names the versions of the app to measure, and they are pushed along with the list.
 
 **The whole suite in pieces** is one part for each piece, with the same request and `slice` counting up:

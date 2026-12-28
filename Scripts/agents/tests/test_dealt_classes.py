@@ -81,6 +81,15 @@ class DealtClassesTests(unittest.TestCase):
         self.assertIn("no area or class named 'feds'; closest: feeds", found["mistyped"])
 
 
+    def test_a_class_that_the_iphone_does_not_have_is_named(self):
+        # ShardedSuiteTests is made up, and TextMouth's own class is one whose file only the Mac's bundle compiles (TL119).
+        names = ["ReaderUITests/testIt", "VoiceOverAnnouncerTests", "ShardedSuiteTests/testIt"]
+        found = asked(REPO, "--check-limits", some=["iphone-tests", {"ios_ui_classes": names}, 1, 1],
+                      all=["iphone-tests", {"ios_ui_classes": names[:1]}, 1, 1])
+        self.assertEqual(found["some"], "the iPhone's test bundles don't have VoiceOverAnnouncerTests, ShardedSuiteTests/testIt")
+        self.assertEqual(found["all"], names[:1])
+
+
 class VersionTests(unittest.TestCase):
     """How the sender asks a commit."""
 
