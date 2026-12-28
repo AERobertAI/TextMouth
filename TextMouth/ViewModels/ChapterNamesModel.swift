@@ -170,16 +170,18 @@ final class ChapterNamesModel: ObservableObject {
     }
 
     /// Takes the naming's progress: `done` of `total` chapters heard. A naming
-    /// that runs long is announced at each quarter, and never over a book that
-    /// is playing, as an import is.
+    /// that runs long is announced at each quarter, and on the iPhone never over
+    /// a book that is playing, as an import is.
     private func reached(_ done: Int, _ total: Int, title: String, since startedAt: Date) {
         guard isWorking, total > 0 else { return }
         let line = ImportProgressWording.book(title, step: .namingChapters(done: done, of: total))
         progress = line
-        if quarters.reach(done, of: total) != nil, Date().timeIntervalSince(startedAt) >= ImportProgress.announcedAfter,
-           !library.importProgress.isBookPlaying() {
-            VoiceOverAnnouncer.announceProgress(line)
-        }
+        guard quarters.reach(done, of: total) != nil, Date().timeIntervalSince(startedAt) >= ImportProgress.announcedAfter
+        else { return }
+        #if os(iOS)
+        guard !library.importProgress.isBookPlaying() else { return }
+        #endif
+        VoiceOverAnnouncer.announceProgress(line)
     }
 
     /// Shows `words` in the sheet and says them.
