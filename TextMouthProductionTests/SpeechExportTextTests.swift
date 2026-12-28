@@ -98,6 +98,21 @@ final class SpeechExportTextTests: XCTestCase {
 
     // MARK: - Sections and ranges
 
+    /// Without headings one section can cover the entire book. Stop must
+    /// still have a chance to interrupt it between source chapters.
+    func testStopReachesTheMiddleOfASectionWithoutHeadings() {
+        let book = Self.content([Chapter(text: "One"), Chapter(text: "Two"), Chapter(text: "Three")])
+        var visits = 0
+        XCTAssertThrowsError(try SpeechExportText.sections(
+            of: book, range: .wholeBook, skippedHeadingIDs: [], settings: Self.asWritten, bookTitle: Self.bookTitle,
+            checkCancelled: {
+                visits += 1
+                if visits == 2 { throw CancellationError() }
+            }
+        )) { XCTAssertTrue($0 is CancellationError) }
+        XCTAssertEqual(visits, 2)
+    }
+
     /// The estimates count the same words as the export, including the
     /// opening and subheadings when chosen and excluding skipped text.
     func testTheRangeEstimateCountsExactlyTheSpokenSections() throws {

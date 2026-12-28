@@ -216,8 +216,12 @@ enum SpeechExportJob {
 
             // What is spoken, and by which voice: either refused before
             // anything is held or spoken.
-            let sections = try spokenSections(of: request, markdown: markdown, source: source)
+            try cancellation.checkCancelled()
+            let sections = try spokenSections(
+                of: request, markdown: markdown, source: source, checkCancelled: cancellation.checkCancelled
+            )
             counts.total = sections.count
+            try cancellation.checkCancelled()
             let voiceIdentifier = try usableVoice(of: request, lookingUp: context.environment.voiceInfo)
             // Stop pressed while the text was read ends the export before its
             // store is opened, which would let every other export's kept
@@ -226,7 +230,7 @@ enum SpeechExportJob {
 
             // The chapters an earlier export of the same speech finished are
             // kept, and this export goes on after them.
-            let plan = Plan(
+            let plan = try Plan(
                 request: request,
                 sections: sections,
                 voiceIdentifier: voiceIdentifier,
@@ -289,7 +293,8 @@ enum SpeechExportJob {
     private static func spokenSections(
         of request: SpeechExportRequest,
         markdown: Data,
-        source: URL
+        source: URL,
+        checkCancelled: () throws -> Void = {}
     ) throws -> [SpeechExportSection] {
         if request.range.isSelection == true {
             // A missing selection must never expand to the whole book.
@@ -309,7 +314,8 @@ enum SpeechExportJob {
                 range: request.range,
                 skippedHeadingIDs: request.skippedHeadingIDs,
                 settings: request.preparation,
-                bookTitle: request.bookTitle
+                bookTitle: request.bookTitle,
+                checkCancelled: checkCancelled
             )
         } catch SpeechExportText.Failure.headingNotFound(_) {
             // The book was read again with other headings after the dialog
@@ -444,10 +450,13 @@ extension SpeechExportJob {
             voiceIdentifier: String,
             environment: SpeechExportEnvironment,
             cancellation: BookExportCancellation
-        ) {
+        ) throws {
             self.request = request
             self.sections = sections
-            wordCounts = sections.map(\.wordCount)
+            wordCounts = try sections.map { section in
+                try cancellation.checkCancelled()
+                return section.wordCount
+            }
             self.voiceIdentifier = voiceIdentifier
             store = SpeechExportStore(
                 root: environment.storeRoot, key: SpeechExportJob.key(of: request, sections: sections, voiceIdentifier: voiceIdentifier)

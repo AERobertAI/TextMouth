@@ -526,10 +526,8 @@ final class SpeechExportJobTests: XCTestCase {
         XCTAssertEqual(chapters.map(\.title), Self.chapterTitles)
     }
 
-    /// An export whose Stop was pressed before it began reads the book but
-    /// holds nothing: it throws `CancellationError` before its store is
-    /// opened, speaking nothing and never keeping the Mac awake; it says it
-    /// kept nothing; and its log line counts the chapters it would have had.
+    /// Stop before the job starts leaves the book unread. There is no
+    /// chapter count yet, no store and no power assertion.
     func testAnExportStoppedBeforeItBeginsHoldsNothing() async throws {
         let sandbox = try makeSandbox()
         let fake = Self.makeFake()
@@ -549,11 +547,11 @@ final class SpeechExportJobTests: XCTestCase {
         }
 
         XCTAssertTrue(error is CancellationError, "\(String(describing: error))")
-        XCTAssertEqual(progress.values, [.ended(kept: 0, total: 4)])
+        XCTAssertEqual(progress.values, [.ended(kept: 0, total: 0)])
         XCTAssertEqual(fake.written, [])
         XCTAssertEqual(sandbox.power.entries, [])
         XCTAssertFalse(FileManager.default.fileExists(atPath: sandbox.storeRoot.path), "the store was opened")
-        XCTAssertEqual(lines, ["SPEECH_EXPORT: stopped after 0 of 4 chapters (0 kept from an earlier export) in # s"])
+        XCTAssertEqual(lines, ["SPEECH_EXPORT: stopped after 0 of 0 chapters (0 kept from an earlier export) in # s"])
     }
 
     // MARK: - Refusals

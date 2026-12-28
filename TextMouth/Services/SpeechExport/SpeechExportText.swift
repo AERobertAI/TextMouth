@@ -287,6 +287,7 @@ enum SpeechExportText {
         skippedHeadingIDs: Set<String>,
         settings: SpeechPreparationSettings,
         bookTitle: String,
+        checkCancelled: () throws -> Void = {},
         transform: (SpeechExportSection) -> Value
     ) throws -> [Value] {
         guard !content.chapters.isEmpty else { return [] }
@@ -301,7 +302,7 @@ enum SpeechExportText {
             transform(SpeechExportSection(
                 title: span.title,
                 headingID: span.headingID,
-                pieces: speech.pieces(from: span.start, to: span.end)
+                pieces: try speech.pieces(from: span.start, to: span.end, checkCancelled: checkCancelled)
             ))
         }
     }
@@ -319,14 +320,16 @@ enum SpeechExportText {
         range: SpeechExportRange,
         skippedHeadingIDs: Set<String>,
         settings: SpeechPreparationSettings,
-        bookTitle: String
+        bookTitle: String,
+        checkCancelled: () throws -> Void = {}
     ) throws -> [SpeechExportSection] {
         try mapSections(
             of: content,
             range: range,
             skippedHeadingIDs: skippedHeadingIDs,
             settings: settings,
-            bookTitle: bookTitle
+            bookTitle: bookTitle,
+            checkCancelled: checkCancelled
         ) { $0.speakable }.compactMap { $0 }
     }
 
@@ -515,10 +518,14 @@ enum SpeechExportText {
         /// chapter (from the speech's start in every other) to its end in
         /// the last (to the speech's end in every other). An `end` before
         /// `start` is taken as `start`, an empty section.
-        mutating func pieces(from start: Place, to end: Place) -> [SpeechExportSection.Piece] {
+        mutating func pieces(
+            from start: Place, to end: Place, checkCancelled: () throws -> Void
+        ) throws -> [SpeechExportSection.Piece] {
             let end = max(start, end)
             var pieces: [SpeechExportSection.Piece] = []
             for chapterIndex in start.chapterIndex...end.chapterIndex {
+                // A book without headings can be one long section.
+                try checkCancelled()
                 let speech = preparedSpeech(ofChapterAt: chapterIndex)
                 let lower = chapterIndex == start.chapterIndex ? Self.spokenOffset(of: start.offset, in: speech) : 0
                 let upper = chapterIndex == end.chapterIndex
