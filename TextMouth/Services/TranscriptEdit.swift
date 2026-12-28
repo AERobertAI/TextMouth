@@ -340,6 +340,7 @@ extension TranscriptStore {
     static func installText(
         _ marked: Data, replacing previous: (bytes: Data, stamp: FileStamp)?, for book: Book,
         at destination: URL? = nil,
+        write: (Data, URL) throws -> Void = { try $0.write(to: $1, options: .withoutOverwriting) },
         flush: (URL) throws -> Void = SavedFile.flushToDisk,
         swap: (URL, URL) -> Int32? = SavedFile.swapItems
     ) throws -> FileStamp? {
@@ -357,7 +358,7 @@ extension TranscriptStore {
         // never a loose file that sync might publish as part of the book.
         let name = url.lastPathComponent + TextMouthPaths.keptTextCopyMarker + UUID().uuidString
         let staged = url.deletingLastPathComponent().appendingPathComponent(name)
-        try marked.write(to: staged, options: .withoutOverwriting)
+        try write(marked, staged)
         var moved = false
         var disposable: Data? = marked
         defer {

@@ -304,6 +304,26 @@ final class TranscriptEditTests: XCTestCase {
         XCTAssertTrue(LibraryIndexQuarantine.existingCopies(of: cache, marker: TextMouthPaths.keptTextCopyMarker).isEmpty)
     }
 
+    /// A disk that fills up during the write itself leaves the first part of
+    /// the file. Under its name it would be listed as a kept copy, though
+    /// nobody wrote it, and Edit Text would add another at every opening.
+    func testAStagedWriteCutShortLeavesNoKeptCopy() throws {
+        let world = try makeIntegrationWorld("Staged write cut short")
+        let book = try world.makeSilentAudioBook(title: "Tickets", trackDurations: [3, 2])
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let edit = Data("First save".utf8)
+        try edit.write(to: cache)
+        let stamp = try XCTUnwrap(FileStamp(of: cache))
+        XCTAssertThrowsError(try TranscriptStore.installText(Data("Marked".utf8), replacing: (edit, stamp), for: book, write: { bytes, staged in
+            try bytes.prefix(3).write(to: staged)
+            throw POSIXError(.ENOSPC)
+        })) { error in
+            XCTAssertExportFileError(error, POSIXError(.ENOSPC))
+        }
+        XCTAssertEqual(try Data(contentsOf: cache), edit)
+        XCTAssertTrue(LibraryIndexQuarantine.existingCopies(of: cache, marker: TextMouthPaths.keptTextCopyMarker).isEmpty)
+    }
+
     /// The final exchange can fail after a successful flush. Report the
     /// disk error, and let only a vanished name count as a competing save.
     func testTranscriptExchangeReportsTheDiskError() throws {
