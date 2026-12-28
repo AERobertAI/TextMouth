@@ -63,7 +63,7 @@ Run the golden tests against a Release build with `make release-goldens` (`Scrip
 It builds with the size settings of `Scripts/size_settings.py`'s profile, light on a Mac and full on GitHub Actions, but `-internalize-at-link`, which no test bundle can link against.
 
 ## Run only some tests
-<!-- id: run-only-some-tests; keys: test-area, AREAS, areas.conf, run-area, --changed, --repeat, --needed-files, flaky test; src: Scripts/test/run-area.py, Scripts/test/needed_files.py, Scripts/test/areas.conf, Scripts/test/testkit.py, Makefile -->
+<!-- id: run-only-some-tests; keys: test-area, AREAS, areas.conf, run-area, --changed, --repeat, --needed-files, flaky test; src: Scripts/test/run-area.py, Scripts/test/github_only.py, Scripts/test/needed_files.py, Scripts/test/areas.conf, Scripts/test/testkit.py, Makefile -->
 
 Run only some tests: `python3 Scripts/test/run-area.py feeds bookmarks`, or `make test-area AREAS="feeds bookmarks"`, where `AREA_ARGS` passes options, as in `make test-area AREAS=feeds AREA_ARGS=--dry-run`.
 
@@ -77,6 +77,8 @@ Run only some tests: `python3 Scripts/test/run-area.py feeds bookmarks`, or `mak
   Each launch of the test host leaves about 23 MB in a system cache only you can purge, so never run the areas one after another.
 - It prints its result at the end, one fact per line, and last PASSED or FAILED and the time taken.
 - `--changed` picks the classes whose file mentions a type declared in a file changed since the merge-base with `--base REF` (default `main`), and runs them; it is a heuristic, so run the area or `all` before a merge.
+- `--github-only` prints the classes that hold tests which run on GitHub's Mac only (a window on the screen, an open menu), with `--changed` only those declared in changed test files.
+  A `--changed` run ends by naming its classes that skipped such a test, and writes the list and gives the `mac-list.py send` line for them (TL120).
 - `--repeat N` builds once, runs the classes and methods N times, and ends with a report of the tests that changed outcome, for a suspected flaky test.
 - `--needed-files` compiles only the test files that the chosen classes need (`needed_files.py`), about 110 of 1,300 for a few classes, and all of them if the compiler misses one.
   So it doesn't show that every test file compiles.

@@ -52,6 +52,11 @@ Options:
   --base REF          the comparison point of --changed (default main)
   --explain           with --changed: the matching type names under each class
   --limit N           with --changed: keep the first N classes
+  --github-only       print the classes that hold tests which run on GitHub's Mac only (github_only.py:
+                      a window on the screen, an open menu), one per line, then a count; no run. With
+                      --changed, only those declared in a test file that changed since --base. A --changed
+                      run also ends by naming its classes that skipped such a test, writes the list that
+                      sends them to GitHub (build/lists/github-only-<suffix>.json) and gives the line.
   --repeat N          (2 to 20) build ONCE for testing, then run the chosen classes N
                       times with test-without-building, each run to its own log
                       (<log>.1, <log>.2, ...), all while holding one build slot.
@@ -100,6 +105,7 @@ xcodebuild, areas.conf unreadable), 130 interrupted with Ctrl-C (the log is kept
 import argparse
 import contextlib
 import io
+import json
 import os
 import re
 import shlex
@@ -118,6 +124,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import difflint  # noqa: E402  (the path above must be set first)
+import github_only  # noqa: E402
 import needed_files  # noqa: E402
 import testkit  # noqa: E402  (it puts the agents' folder on the path, for the next line)
 import process_groups  # noqa: E402
@@ -158,6 +165,7 @@ def parse_args(argv):
     parser.add_argument("--no-slot", action="store_true")
     parser.add_argument("--clean", action="store_true")
     parser.add_argument("--changed", action="store_true")
+    parser.add_argument("--github-only", action="store_true")
     parser.add_argument("--base", default=DEFAULT_BASE)
     parser.add_argument("--explain", action="store_true")
     parser.add_argument("--limit", type=int)
@@ -520,6 +528,52 @@ def select_changed(root: Path, base, areas, classes, explain=False, limit=None):
              for path, found in test_file_words(root, folder.rstrip("/")).items()}
     ranked, dropped, matches = score_test_classes(names, test_paths, classes, words)
     return changed_report(ranked, dropped, matches, areas, explain, limit)
+
+
+# ---------------------------------------------------------------------------
+# The tests that only GitHub's Mac runs (TL120)
+# ---------------------------------------------------------------------------
+
+# The minutes a part for GitHub may take, its build included.
+GITHUB_ONLY_MINUTES = 40
+
+
+def github_only_lines(root: Path, classes, base=None):
+    """The lines of --github-only: each class that holds a test which runs on GitHub's Mac only, then a count. With
+    `base`, only those declared in a test file that changed since its merge-base with HEAD. Raises difflint.GitError."""
+    found = github_only.classes_with_github_only(root)
+    if base is not None:
+        folders = changed_test_folders(root)
+        changed = changed_files(base, root, folders)
+        found &= github_only.classes_declared_in(root, changed)
+    tests = sum(classes[name].test_count for name in found)
+    since = f" declared in test files changed since {base}" if base is not None else ""
+    return sorted(found) + [f"{len(found)} classes{since}, with {tests} tests, hold tests that run on GitHub's Mac only"]
+
+
+def github_only_list(root: Path, names, suffix: str):
+    """Writes the list that sends the classes `names` to GitHub, and returns the lines that say so."""
+    head = difflint.run_git(["rev-parse", "HEAD"], cwd=str(root)).strip()
+    dirty = difflint.run_git(["status", "--porcelain", "--untracked-files=no"], cwd=str(root)).strip()
+    relative = f"build/lists/github-only-{suffix}"
+    part = {"name": f"github-only-{suffix}", "kind": "mac-tests", "version": head, "minutes": GITHUB_ONLY_MINUTES,
+            "request": {"classes": names}}
+    (root / relative).parent.mkdir(parents=True, exist_ok=True)
+    (root / f"{relative}.json").write_text(json.dumps({"list_jobs": 1, "list": [part]}, indent=2) + "\n", encoding="utf-8")
+    lines = [f"{len(names)} of these classes skipped tests that run on GitHub's Mac only: {', '.join(names)}"]
+    if dirty:
+        lines.append("commit first: the list sends the last commit, without what is not committed yet")
+    lines.append(f"send them with: python3 -I -B Scripts/agents/mac-list.py send {relative}.json {relative}")
+    return lines
+
+
+def left_to_github(root: Path, log_path: str, selected, suffix: str):
+    """What a --changed run ends with when some of its classes skipped a test that runs on GitHub's Mac only: the
+    lines of github_only_list, or none."""
+    ran = {name.split("/")[0] for name in selected}
+    skipped = github_only.skipped_classes(Path(log_path).read_text(encoding="utf-8", errors="replace"))
+    names = [name for name in skipped if name in ran]
+    return github_only_list(root, names, suffix) if names else []
 
 
 # ---------------------------------------------------------------------------
@@ -1267,6 +1321,12 @@ def main(argv) -> int:
     if args.unassigned:
         print_lines(unassigned_lines(areas, classes, testkit.bundle_clashes(root)))
         return 0
+    if args.github_only:
+        try:
+            print_lines(github_only_lines(root, classes, args.base if args.changed else None))
+        except difflint.GitError as error:
+            return usage_error(f"cannot find the changed files: {error}")
+        return 0
     if args.limit is not None and args.limit < 1:
         return usage_error("--limit wants a number of 1 or more")
     if args.repeat is not None and not REPEAT_MIN <= args.repeat <= REPEAT_MAX:
@@ -1363,7 +1423,14 @@ def main(argv) -> int:
         print_lines(lines)
         return verdict
     summary = summarize_file(log_path, root, elapsed=time.monotonic() - started, status=status)
-    print_lines(testkit.format_summary(summary))
+    lines = testkit.format_summary(summary)
+    if args.changed:
+        try:
+            # Before the verdict, which stays the last line.
+            lines[-1:-1] = left_to_github(root, log_path, selected, os.environ.get("BBS_AGENT") or "area")
+        except (difflint.GitError, OSError) as error:
+            lines[-1:-1] = [f"could not write the list for GitHub: {error}"]
+    print_lines(lines)
     return 0 if summary.passed else 1
 
 

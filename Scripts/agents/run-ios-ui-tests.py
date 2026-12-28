@@ -656,8 +656,6 @@ FAILING_TEST = re.compile(r"([A-Za-z0-9_]+)\.([A-Za-z0-9_]+)\(\)")
 LISTED_FAILING = "listed among the failing tests by xcodebuild, with no failure message"
 # A failure the test process printed: "<path>:<line>: error: -[Module.Class test] : <message>".
 FAILURE_LINE = re.compile(r"^(\S.*?):(\d+): error: -\[(?:[A-Za-z0-9_]+\.)?([A-Za-z0-9_]+) ([A-Za-z0-9_]+)\] : (.*)$", re.M)
-# A skip: "<path>:<line>: -[Module.Class test] : Test skipped - <why>".
-SKIP_LINE = re.compile(r"^(?:\S.*?):\d+: -\[(?:[A-Za-z0-9_]+\.)?([A-Za-z0-9_]+) ([A-Za-z0-9_]+)\] : Test skipped - (.*)$", re.M)
 # What xcodebuild prints last when the tests passed: "** TEST SUCCEEDED **" for `test`, and, found by the full suite of
 # November 10, 2026 (run 42957244945, 34 tests with no failure judged FAILED), "** TEST EXECUTE SUCCEEDED **" for
 # `test-without-building`.
@@ -770,7 +768,7 @@ def parse_results(log_text, root=ROOT, iterations=1, run_timed_out=False, cut_of
                 message = LISTED_FAILING if name in listed else "failed"
         named = f"{name} ({bundles[name]})" if bundles[name] else name
         failures.append(f"FAILED {named} at {where}: {message}")
-    why = {f"{owner}.{test}": reason.strip()[:MESSAGE_LIMIT] for owner, test, reason in SKIP_LINE.findall(log_text)}
+    why = {f"{owner}.{test}": reason.strip()[:MESSAGE_LIMIT] for owner, test, reason in test_tries.SKIP_LINE.findall(log_text)}
     skips = [f"{name}: {why.get(name, 'no reason printed')}" for name, outcome in cases.items() if outcome == "skipped"]
     return {"cases": cases, "bundles": bundles, "failures": failures, "skips": skips,
             "tries": {name: outcome.results for name, outcome in tried.items()},
