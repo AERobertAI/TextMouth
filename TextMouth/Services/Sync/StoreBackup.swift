@@ -433,7 +433,7 @@ struct StoreBackup: Sendable {
         // where the pointer names words that the package doesn't hold, somebody put back the ones they went on from. Then a
         // version says so with the same files, or a device that has those words would send them again.
         let isPutBack = pointer?.carriedFrom?.contains { path, waiting in
-            entries.contains { $0.path == path && $0.sha256 != waiting.sha256 }
+            entries.contains { $0.path == path && $0.sha256 != waiting.sha256 && !$0.isBookFile }
         } == true
         if !changesKind, !isPutBack, let pointer, present.contains(pointer.manifest),
            pointer.files.filter(\.travels).map({ "\($0.path)\u{0}\($0.sha256)" }).sorted() == Self.travelingVersion(entries) {
@@ -526,8 +526,9 @@ struct StoreBackup: Sendable {
             entry.modified = time
             return entry
         }
-        // The book's file is that version's after all, so it wasn't made without it (FU104).
+        // The book's file is that version's after all, so it wasn't made without it (FU104), and no other waits.
         refreshed.madeWithout = refreshed.madeWithout(among: refreshed.madeFrom ?? [])
+        for file in refreshed.files where file.role == "content" && refreshed.hasWaiting(file.path) { refreshed.carriedFrom?[file.path] = nil }
         if refreshed != pointer { try StoreFetch.write(refreshed, in: package) }
         let stored = refreshed.contents
         return StoreBackupResult(

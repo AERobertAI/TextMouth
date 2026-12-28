@@ -191,24 +191,40 @@ extension StorePointer {
         Array(([manifest] + (madeFrom ?? [])).prefix(StoreManifest.mostVersionsNamed))
     }
 
-    /// Whether the words that `carriedFrom` names for `path` still have to go up: the version named here hasn't got them.
+    /// Whether the file that `carriedFrom` names for `path` still has to go up: the version named here hasn't got it. A file of
+    /// the book that stays in the place of one with another name is listed as it was before, and waits all the same.
     func hasWaiting(_ path: String) -> Bool {
         guard let waiting = carriedFrom?[path] else { return false }
-        return !files.contains { $0.path == path && $0.sha256 == waiting.sha256 }
+        return setsBookAside && !Self.correctableFiles.contains(path)
+            || !files.contains { $0.path == path && $0.sha256 == waiting.sha256 }
     }
 
     /// Earlier versions of the words just edited at this path (B366). If they had come from a different
-    /// line of versions, add this one to that line only once its pointer actually names those words.
+    /// line of versions, add this one to that line only once its pointer actually names those words. The line of the book's
+    /// own file names each version that has it, also unchanged, since somebody can have chosen it over another's there (B370).
     func textChanged(at path: String, to digest: String) -> StoreManifest.CarriedFile {
         guard let old = carriedFrom?[path] else {
             return .init(sha256: digest, versions: versionsSoFar.filter { $0 != StoreManifest.beginning })
         }
-        let versions = !hasWaiting(path) && old.sha256 != digest ? [manifest] + old.versions : old.versions
+        let isNew = old.sha256 != digest || !Self.correctableFiles.contains(path)
+        let versions = !hasWaiting(path) && isNew ? [manifest] + old.versions : old.versions
         return .init(sha256: digest, versions: Array(versions.prefix(StoreManifest.mostVersionsNamed)))
     }
 
     /// Whether a file made here stays in the place of the one that the version named here has, which was kept (FU104).
     var setsBookAside: Bool { madeWithout?.contains(manifest) == true }
+
+    /// Has the book's own file here go on without any of the versions so far, where nothing tells what it was made from. Each
+    /// device that holds one of them then keeps its file (FU104), and this one takes over no line of theirs (B370).
+    mutating func setAllVersionsAside() {
+        madeWithout = versionsSoFar.filter { $0 != StoreManifest.beginning }
+        for file in files where file.role == "content" { carriedFrom?[file.path] = nil }
+    }
+
+    /// `versionsSoFar` of the book's one file alone (`StoreManifest.bookLine`, B370).
+    var bookVersionsSoFar: [String] {
+        Array(((setsBookAside ? [] : [manifest]) + contents.bookLine).prefix(StoreManifest.mostVersionsNamed))
+    }
 
     /// Those of `versions`, which a version is made from, that its book's file was made without; nil for none.
     func madeWithout(among versions: [String]) -> [String]? {
@@ -292,6 +308,8 @@ extension StorePointer {
         }
         let listed = Dictionary(files.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
         var version = version
+        // Its line is of that file as well, and not of the one here (B370).
+        for file in version.files where file.isBookFile { version.carriedFrom?[file.path] = nil }
         version.files.removeAll { file in
             isOfBook(file) && (listed[file.path].map { $0.onThisDevice && $0.sha256 != file.sha256 } ?? true)
         }
@@ -324,6 +342,24 @@ extension StoreManifest {
         let setAside = Set(madeWithout ?? [])
         guard setAside.contains(version) else { return version }
         return madeFrom?.drop { $0 != version }.first { !setAside.contains($0) }
+    }
+
+    /// Whether the book's own file stayed in the place of the one that the version before this has (FU104).
+    var setsBookAside: Bool { madeFrom?.first.map { madeWithout?.contains($0) == true } == true }
+
+    /// The book's one file; nil for a book of several, such as an audiobook's tracks, or with none here.
+    var bookFile: File? {
+        let own = files.filter(\.isBookFile)
+        return own.count == 1 ? own[0] : nil
+    }
+
+    /// The versions that `bookFile` went on from, the newest first: its own line where a device kept it as another device's
+    /// version came (`carriedFrom`, B370), else this version's, but for those it was made without. Nothing says this of one
+    /// file among several.
+    var bookLine: [String] {
+        guard let bookFile else { return [] }
+        return carriedFrom?[bookFile.path]?.versions
+            ?? madeFrom?.filter { $0 != Self.beginning && madeWithout?.contains($0) != true } ?? []
     }
 
     /// The first of the book's own files, by path.

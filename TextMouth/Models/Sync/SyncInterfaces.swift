@@ -610,9 +610,9 @@ struct StoreManifest: Codable, Equatable, Sendable {
     /// listener is told, as where two versions were made at the same time (FU104). TextMouth 0.6.12 and earlier pass over
     /// it, and drop it from the versions they make.
     var madeWithout: [String]?
-    /// A description or transcript this version carries over from a different line of versions (B366).
-    /// Only the file of this name and digest went on from those versions. The book itself needn't have. Where words waited
-    /// here to go up with another device's book, the first version named is the one that had these very words (B369).
+    /// A description or transcript this version carries over from a different line of versions (B366), or the book's one file
+    /// (B370). Only the file of this name and digest went on from those versions. The book itself needn't have. Where it
+    /// waited to go up with another device's version, the first one named is the one that had this very file (B369).
     struct CarriedFile: Codable, Equatable, Sendable {
         var sha256: String
         var versions: [String]
@@ -662,8 +662,9 @@ struct StorePointer: Codable, Equatable, Sendable {
     /// Those of the version `manifest` names and the ones before it that the book's own file in use here was made without
     /// (`StoreManifest.madeWithout`), so that the next version says it.
     var madeWithout: [String]?
-    /// As in the manifest, including a correction that stays here while the version with the new book comes in. Where the
-    /// package has other words than those named, somebody put them back, and the next version says so (`StoreBackup.back`).
+    /// As in the manifest, including the line of a file that stays here as another device's version comes in, and waits to go
+    /// up (`hasWaiting`). Where the package has another than the one named, somebody put it back, and the next version says
+    /// so (`StoreBackup.back`).
     var carriedFrom: [String: StoreManifest.CarriedFile]?
     /// True where this device made that version itself, and nil where it took it from another. So it is the one to keep a
     /// copy of a file that only the sync folder has any more (B161).

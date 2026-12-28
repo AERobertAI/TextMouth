@@ -559,7 +559,235 @@ final class SyncBothFilesKeptTests: XCTestCase {
         }
     }
 
-    // MARK: - Files that wait to go up, and others that come (B366, B369)
+    // MARK: - An earlier file of the book in another device's version (B370)
+
+    /// The first device replaces the book's file at `path` by a second edition, which the second one takes, and then by a
+    /// third, as `name`, if one is given. The third device has seen neither, and sends a transcript last. The second takes
+    /// that, goes on with the second edition (FU20) and whatever `edit` makes of it, and sends the two together.
+    /// - Returns: the devices, the version with the second edition, and the last one, which the first device is to take.
+    private func comeBack(
+        at path: String, of texts: [String: String]? = nil, third name: String?, after edit: (Device) throws -> Void = { _ in }
+    ) async throws -> (devices: [Device], second: String, latest: String) {
+        let source = PackageFileNames.topLevelName(path), devices = try await makeDevices(3, texts: texts, source: texts == nil ? nil : source)
+        try write("Second edition.", as: path, on: devices[0])
+        let second = try send(from: devices[0], source: source)
+        try await take(second, on: devices[1], source: source)
+        if let name {
+            try replace(path, with: "Third edition.", as: name, on: devices[0])
+            try send(from: devices[0], source: PackageFileNames.topLevelName(name))
+        }
+        try write("At four.", as: TextMouthPaths.transcriptFileName, on: devices[2])
+        try await take(try send(from: devices[2], source: source), on: devices[1], source: source)
+        try edit(devices[1])
+        return (devices, second, try send(from: devices[1], source: source))
+    }
+
+    /// Has `device`, whose row names `source`, send what it holds, and the others take that. Then the only file of the book
+    /// anywhere is `name` with the third edition, with the transcript beside it, and nothing is left to send.
+    private func expectThirdEdition(as name: String, from device: Device, on devices: [Device], rows: [String]) async throws {
+        let next = try send(from: device, source: name)
+        for (other, row) in zip(devices, rows) {
+            if other.package != device.package {
+                let outcome = try await take(next, on: other, source: row)
+                XCTAssertEqual(outcome.contentPath, name)
+            }
+            XCTAssertEqual(try files(on: other), [name: "Third edition."])
+            XCTAssertEqual(text(of: TextMouthPaths.transcriptFileName, on: other), "At four.")
+            XCTAssertFalse(hasChange(other, since: next))
+        }
+    }
+
+    /// The third edition went on from the second, which nobody has changed on the way back. It stays in use, whatever its
+    /// name, and goes up again, and nobody hears of two changes. A copy of the second stays where it was passed over.
+    func testAnEarlierEditionDoesNotComeBackWithAThirdDevicesTranscript() async throws {
+        for name in [minutes, "third.txt"] {
+            let (devices, _, latest) = try await comeBack(at: minutes, third: name)
+            let outcome = try await take(latest, on: devices[0], source: name)
+            XCTAssertFalse(outcome.keptBothFiles, name)
+            XCTAssertFalse(outcome.changedContent, name)
+            XCTAssertEqual(outcome.contentPath, name)
+            XCTAssertEqual(try files(on: devices[0]), [name: "Third edition."])
+            let names = try FileManager.default.contentsOfDirectory(atPath: devices[0].package.path)
+            let copy = devices[0].package.appendingPathComponent(try XCTUnwrap(names.first(where: PackageFileNames.isKeptDownload)))
+            XCTAssertEqual(KeptCopyNote(on: copy), KeptCopyNote(path: minutes, version: latest), name)
+            try await expectThirdEdition(as: name, from: devices[0], on: devices, rows: [name, minutes, minutes])
+            XCTAssertEqual(try devices.map { try keptFiles(in: $0.package) }, [["Second edition."], [], []], name)
+        }
+    }
+
+    /// The first device has left its second edition alone, and that comes back as the same file. There is nothing to keep.
+    func testTheSameEditionIsNoEarlierOne() async throws {
+        let (devices, _, latest) = try await comeBack(at: minutes, third: nil)
+        let outcome = try await take(latest, on: devices[0])
+        XCTAssertFalse(outcome.keptBothFiles)
+        XCTAssertEqual(try files(on: devices[0]), [minutes: "Second edition."])
+        XCTAssertEqual(try keptFiles(in: devices[0].package), [])
+        XCTAssertFalse(hasChange(devices[0], since: latest))
+    }
+
+    /// The device with the third edition has taken a version in between that knows nothing of the second. So the book's own
+    /// versions no longer name the one it went on from, and only the file's do (order 3663).
+    func testAnEditionStillTellsWhatItWentOnFrom() async throws {
+        let devices = try await makeDevices(3)
+        try replace(minutes, with: "Second edition.", as: "second.txt", on: devices[0])
+        let second = try send(from: devices[0], source: "second.txt")
+        try await take(second, on: devices[1])
+        try replace("second.txt", with: "Third edition.", as: "third.txt", on: devices[1])
+        try write("An edition from the iPhone.", as: minutes, on: devices[2])
+        let between = try await take(try send(from: devices[2]), on: devices[1], source: "third.txt")
+        XCTAssertTrue(between.usesOwnFile, "both changed the file they began with")
+        let third = try stored(try send(from: devices[1], source: "third.txt"), devices[1])
+        XCTAssertEqual(third.madeFrom?.contains(second), false)
+        XCTAssertEqual(third.carriedFrom?["third.txt"]?.versions.first, second)
+
+        // The first device has heard of none of this, and sends the second edition with a transcript.
+        try write("At four.", as: TextMouthPaths.transcriptFileName, on: devices[0])
+        let outcome = try await take(try send(from: devices[0], source: "second.txt"), on: devices[1], source: "third.txt")
+        XCTAssertFalse(outcome.keptBothFiles)
+        XCTAssertEqual(try files(on: devices[1]), ["third.txt": "Third edition."])
+        try await expectThirdEdition(as: "third.txt", from: devices[1], on: devices, rows: ["second.txt", "third.txt", minutes])
+    }
+
+    /// The second device keeps a change of its own as the second edition comes, and never sends it: its listener goes back to
+    /// the first edition. Only a changed file stays in the place of another's, so this one was chosen over the second edition,
+    /// though it is the very file of the first version. A device with the second edition takes it, and keeps its own. So it
+    /// is where an older TextMouth made that version, where the second device had sent the first edition with chapters of its
+    /// own before, and with each later version that brings the file.
+    func testAnEditionChosenOverAnothersIsNoEarlierOne() async throws {
+        let first = "The first minutes.", pictures = TextMouthPaths.pictureDescriptionsFileName
+        for number in 0..<16 {
+            let (isOlder, hasSent, way) = (number & 1 != 0, number & 2 != 0, number / 4)
+            let devices = try await makeDevices(4), told = "older \(isOlder), sent \(hasSent), way \(way)"
+            let start = try XCTUnwrap(StoreFetch.pointer(in: devices[0].package)).manifest
+            if hasSent {
+                try write("{}", as: TextMouthPaths.podcastChaptersFileName, on: devices[1])
+                try send(from: devices[1])
+            }
+            try write("Second edition.", as: minutes, on: devices[0])
+            let second = try send(from: devices[0])
+            try await take(second, on: devices[2])
+            try write("At four.", as: TextMouthPaths.transcriptFileName, on: devices[2])
+            try send(from: devices[2])
+
+            try write("From the iPad.", as: minutes, on: devices[1])
+            let met = try await take(second, on: devices[1])
+            XCTAssertTrue(met.usesOwnFile, told)
+            try write(first, as: minutes, on: devices[1])
+            var back = try send(from: devices[1])
+            if isOlder { back = try asOlderTextMouthWrites(back, on: devices[1], knowsBookHistory: true) }
+            if way > 0 {
+                // A fourth device sends it with picture descriptions, its own or those that the first one sent meanwhile.
+                try await take(back, on: devices[3])
+                try write("{}", as: pictures, on: devices[way == 2 ? 0 : 3])
+                if way == 2 { try await take(try send(from: devices[0]), on: devices[3]) }
+                back = try send(from: devices[3])
+            }
+            if way == 3 {
+                // An older TextMouth did, and drops the line, which the second device still has as it goes on.
+                back = try asOlderTextMouthWrites(back, on: devices[3], knowsBookHistory: true)
+                try await take(back, on: devices[1])
+                try write("{ }", as: pictures, on: devices[1])
+                back = try send(from: devices[1])
+            }
+            XCTAssertTrue(try stored(back, devices[2]).bookLine.contains(start), told)
+
+            let outcome = try await take(back, on: devices[2])
+            XCTAssertTrue(outcome.keptBothFiles, told)
+            XCTAssertFalse(outcome.usesOwnFile, told)
+            XCTAssertEqual(try files(on: devices[2]), [minutes: first], told)
+            XCTAssertEqual(try keptFiles(in: devices[2].package), ["Second edition."], told)
+        }
+    }
+
+    /// Gives the book on `device` two more files, so that no other version is as near to the one it makes next, even without
+    /// its transcript.
+    private func addFiles(on device: Device) throws {
+        for path in [TextMouthPaths.pictureDescriptionsFileName, TextMouthPaths.podcastChaptersFileName] { try write("{}", as: path, on: device) }
+    }
+
+    /// A power cut took the pointer on a device whose file nobody else has. Nothing tells any more what that went on from, so
+    /// it doesn't take over the line of the second edition, which the version in the mended pointer has (FU80), and neither
+    /// from another version with that edition that comes before it goes up.
+    func testAnEditionOfUnknownOriginTakesOverNoLine() async throws {
+        for isBetween in [false, true] {
+            let made = try await comeBack(at: minutes, third: minutes, after: addFiles), device = made.devices[1]
+            var latest = made.latest
+            XCTAssertEqual(try stored(latest, device).bookLine.first, made.second)
+            try write("Fourth edition.", as: minutes, on: device)
+            try await losePointer(on: device, newest: latest)
+            if isBetween {
+                try await take(latest, on: made.devices[2])
+                try write("At five.", as: TextMouthPaths.transcriptFileName, on: made.devices[2])
+                latest = try send(from: made.devices[2])
+                XCTAssertEqual(try stored(latest, device).carriedFrom?[minutes]?.versions.prefix(2), [made.latest, made.second])
+                try await take(latest, on: device)
+            }
+            let next = try stored(try send(from: device), device)
+            XCTAssertEqual(next.files.first(where: \.isBookFile)?.sha256, try FileDigest.sha256(of: device.package.appendingPathComponent(minutes)))
+            XCTAssertEqual(next.madeWithout?.first, latest, "\(isBetween)")
+            XCTAssertEqual(next.bookLine, [], "\(isBetween)")
+        }
+    }
+
+    /// It came in the middle of an update, with the third edition in place and the version's transcript still to come. The
+    /// pointer then names the version of before, whose line isn't the third edition's. The update brings that.
+    func testAnEditionThatCameBeforeAStopTakesOverNoLine() async throws {
+        let words = TextMouthPaths.transcriptFileName
+        let (devices, _, held) = try await comeBack(at: minutes, third: minutes, after: addFiles), device = devices[1]
+        try await take(held, on: devices[0])
+        try write("At five.", as: words, on: devices[0])
+        let newest = try send(from: devices[0])
+        try write("Third edition.", as: minutes, on: device)
+        try await losePointer(on: device, newest: newest)
+        let mended = try XCTUnwrap(StoreFetch.pointer(in: device.package))
+        XCTAssertEqual(mended.manifest, held)
+        XCTAssertNil(mended.carriedFrom?[minutes])
+
+        let outcome = try await take(newest, on: device)
+        XCTAssertFalse(outcome.keptBothFiles)
+        XCTAssertEqual(try files(on: device), [minutes: "Third edition."])
+        XCTAssertEqual(text(of: words, on: device), "At five.")
+        XCTAssertEqual(StoreFetch.pointer(in: device.package)?.carriedFrom, try stored(newest, device).carriedFrom)
+        XCTAssertFalse(hasChange(device, since: newest))
+    }
+
+    /// Both devices changed the book's file, whether or not the two have one name. The one that stays here went on from this
+    /// device's versions alone, and says so also once another version with the other's has come before it went up. The
+    /// transcript that came with that and was corrected here did go on from it.
+    func testAFileKeptInThePlaceOfAnotherIsNotTakenForOneMadeFromIt() async throws {
+        let words = TextMouthPaths.transcriptFileName, extra = TextMouthPaths.podcastChaptersFileName
+        for (name, isBetween) in [(minutes, false), (minutes, true), ("other.txt", false), ("other.txt", true)] {
+            let devices = try await makeDevices(3), told = "\(name), \(isBetween)"
+            // The transcript has a line of its own, since a third device's version came before it went up again.
+            try write("At four.", as: words, on: devices[1])
+            try send(from: devices[1])
+            try write("{}", as: extra, on: devices[2])
+            try await take(try send(from: devices[2]), on: devices[1])
+            try write("Second edition.", as: minutes, on: devices[0])
+            let second = try send(from: devices[0]), first = try XCTUnwrap(stored(second, devices[0]).madeFrom?.first)
+            try write("Third edition.", as: minutes, on: devices[0])
+            try replace(minutes, with: "An edition from the iPhone.", as: name, on: devices[1])
+            let theirs = try send(from: devices[1], source: name)
+            let met = try await take(theirs, on: devices[0])
+            XCTAssertTrue(met.usesOwnFile, told)
+            var latest = theirs
+            if isBetween {
+                try write("{ }", as: extra, on: devices[1])
+                latest = try send(from: devices[1], source: name)
+                try await take(latest, on: devices[0])
+            }
+            try write("At five.", as: words, on: devices[0])
+            let next = try send(from: devices[0]), third = try stored(next, devices[0])
+            XCTAssertTrue(Set(third.madeWithout ?? []).isSuperset(of: [theirs, latest]), told)
+            XCTAssertEqual(third.bookLine, [second, first], told)
+            XCTAssertEqual(third.carriedFrom?[words]?.versions.first, latest, told)
+
+            let outcome = try await take(next, on: devices[1], source: name)
+            XCTAssertTrue(outcome.keptBothFiles, told)
+            XCTAssertEqual(try files(on: devices[1]), [minutes: "Third edition."], told)
+            XCTAssertEqual(try keptFiles(in: devices[1].package), ["An edition from the iPhone."], told)
+        }
+    }
 
     #if DEBUG
     /// The update that brings a file is stopped as the next one's turn comes. The file is in place then, and the line that the
@@ -567,7 +795,7 @@ final class SyncBothFilesKeptTests: XCTestCase {
     /// had asked for.
     func testAFileInPlaceBeforeAStopHasTheLineOfItsOwnVersion() async throws {
         let words = TextMouthPaths.transcriptFileName, pictures = TextMouthPaths.pictureDescriptionsFileName
-        for (path, next) in [(pictures, words)] {
+        for (path, next) in [(minutes, words), (pictures, words)] {
             // Both versions have a line for the file, since a third device's version came in between.
             let devices = try await makeDevices(3, texts: [minutes: "The first minutes.", pictures: "{}"])
             try write("Second.", as: path, on: devices[0])
@@ -596,7 +824,7 @@ final class SyncBothFilesKeptTests: XCTestCase {
     /// pointer followed it, or somebody wrote the same on both devices. Nothing waits any more, and nothing goes up.
     func testNothingWaitsBehindAFileThatIsInPlaceAlready() async throws {
         let pictures = TextMouthPaths.pictureDescriptionsFileName
-        for path in [pictures] {
+        for path in [minutes, pictures] {
             let devices = try await makeDevices(3, texts: [minutes: "First.", pictures: "First."])
             try write("Second.", as: path, on: devices[0])
             try send(from: devices[0])
@@ -611,11 +839,11 @@ final class SyncBothFilesKeptTests: XCTestCase {
         }
     }
 
-    /// A second wording waits to go up again when it is lost here, and a download brings
+    /// A second wording, of the book or of a file beside it, waits to go up again when it is lost here, and a download brings
     /// the first one, which the version has. Nobody has put that back, so the device that still has the second goes on with it.
     func testADownloadInThePlaceOfALostFilePutsNothingBack() async throws {
         let pictures = TextMouthPaths.pictureDescriptionsFileName
-        for path in [pictures] {
+        for path in [minutes, pictures] {
             let devices = try await makeDevices(3, texts: [minutes: "First.", pictures: "First."])
             try write("Second.", as: path, on: devices[0])
             try await take(try send(from: devices[0]), on: devices[1])
@@ -636,6 +864,151 @@ final class SyncBothFilesKeptTests: XCTestCase {
             }
         }
     }
+
+    /// The same as for `testAnEditionOfUnknownOriginTakesOverNoLine`, where a file is missing as well, which a download brings
+    /// before the edition goes up. The line of the version's own edition doesn't come with it.
+    func testADownloadBringsAnEditionOfUnknownOriginNoLine() async throws {
+        let (devices, _, latest) = try await comeBack(at: minutes, third: minutes, after: addFiles), device = devices[1]
+        try write("Fourth edition.", as: minutes, on: device)
+        try FileManager.default.removeItem(at: device.package.appendingPathComponent(TextMouthPaths.transcriptFileName))
+        try await losePointer(on: device, newest: latest)
+        try await device.fetch.fetch(package: device.package)
+        XCTAssertEqual(try files(on: device), [minutes: "Fourth edition."])
+        XCTAssertEqual(text(of: TextMouthPaths.transcriptFileName, on: device), "At four.")
+        let next = try stored(try send(from: device), device)
+        XCTAssertEqual(next.madeWithout?.first, latest)
+        XCTAssertEqual(next.bookLine, [])
+    }
+
+    /// Wherever something else can have happened to the second edition, the later version wins as ever, and the third
+    /// edition becomes the kept copy that its listener hears of (B161): one kept file too many rather than one too few.
+    func testInDoubtTheLaterVersionStillWins() async throws {
+        let track = "Tracks/1.mp3", tracks = [track: "First edition.", "Tracks/2.mp3": "Second track."]
+        /// The folder in the store with the book's versions.
+        func folder(_ device: Device) -> URL { device.backup.folder.bookFolder(bookID) }
+        let cases: [(
+            told: String, path: String, texts: [String: String]?, wins: String, edit: (Device) throws -> Void,
+            before: (_ devices: [Device], _ second: String, _ latest: String) async throws -> String
+        )] = [
+            ("both changed it", minutes, nil, "From the iPad.", { try self.write("From the iPad.", as: self.minutes, on: $0) }, { $2 }),
+            ("put back on purpose", minutes, nil, "Second edition.", { device in
+                try self.write("From the iPad.", as: self.minutes, on: device)
+                try self.send(from: device)
+                try self.write("Second edition.", as: self.minutes, on: device)
+            }, { $2 }),
+            ("a version that is gone", minutes, nil, "Second edition.", { _ in }, { devices, second, latest in
+                try FileManager.default.removeItem(at: folder(devices[0]).appendingPathComponent(second))
+                return latest
+            }),
+            ("a damaged version", minutes, nil, "Second edition.", { _ in }, { devices, second, latest in
+                try Data("{".utf8).write(to: folder(devices[0]).appendingPathComponent(second))
+                return latest
+            }),
+            ("an older TextMouth", minutes, nil, "Second edition.", { _ in }, { devices, _, latest in
+                try self.asOlderTextMouthWrites(latest, on: devices[1], knowsBookHistory: true)
+            }),
+            ("a freed book", minutes, nil, "Second edition.", { _ in }, { devices, _, latest in
+                let mac = devices[0]
+                let removal = StoreRemoval(folder: mac.backup.folder, storeID: mac.backup.storeID, staging: mac.backup.staging)
+                _ = try await removal.removeDownload(of: mac.package, bookID: self.bookID, mayDownload: true)
+                for item in try mac.drive.list(folder(mac)) { mac.drive.setNotDownloaded(item.name, false) }
+                return latest
+            }),
+            ("a book of several tracks", track, tracks, "Second edition.", { _ in }, { $2 }),
+        ]
+        for (told, path, texts, wins, edit, before) in cases {
+            let (devices, second, latest) = try await comeBack(at: path, of: texts, third: path, after: edit)
+            let version = try await before(devices, second, latest)
+            let outcome = try await take(version, on: devices[0], source: PackageFileNames.topLevelName(path))
+            XCTAssertTrue(outcome.keptBothFiles, told)
+            XCTAssertFalse(outcome.usesOwnFile, told)
+            XCTAssertEqual(try keptFiles(in: devices[0].package), ["Third edition."], told)
+            if StoreFetch.isMissingFiles(devices[0].package) { try await devices[0].fetch.fetch(package: devices[0].package) }
+            XCTAssertEqual(text(of: path, on: devices[0]), wins, told)
+            XCTAssertFalse(hasChange(devices[0], since: version), told)
+        }
+    }
+
+    /// The third edition has a name of TextMouth's own, for which other rules hold (B141). So the later version wins.
+    func testInDoubtAboutAReservedNameTheLaterVersionStillWins() async throws {
+        let reserved = "content.md.txt", (devices, _, latest) = try await comeBack(at: minutes, third: reserved)
+        let outcome = try await take(latest, on: devices[0], source: reserved)
+        XCTAssertTrue(outcome.keptBothFiles)
+        XCTAssertFalse(outcome.usesOwnFile)
+        XCTAssertEqual(outcome.contentPath, minutes)
+        XCTAssertEqual(try files(on: devices[0]), [minutes: "Second edition."])
+        XCTAssertEqual(try keptFiles(in: devices[0].package), ["Third edition."])
+    }
+
+    /// The book gets a second track on one device, which had changed the first as well, and another device's change of that
+    /// comes. Nothing says then which track went on from the one that both had, so the next version has no line for either.
+    func testABookThatIsOfSeveralTracksNowHasNoLine() async throws {
+        let devices = try await makeDevices(texts: ["Tapes/1.mp3": "Track 1."], source: "Tapes")
+        try write("Track 1, from the Mac.", as: "Tapes/1.mp3", on: devices[0])
+        let first = try send(from: devices[0], source: "Tapes")
+        for number in 1...2 { try write("Track \(number), from the iPhone.", as: "Tapes/\(number).mp3", on: devices[1]) }
+        let own = try await take(first, on: devices[1], source: "Tapes")
+        XCTAssertTrue(own.usesOwnFile)
+        let next = try stored(try send(from: devices[1], source: "Tapes"), devices[1])
+        XCTAssertEqual(next.files.filter(\.isBookFile).count, 2)
+        XCTAssertEqual(next.carriedFrom, [:])
+    }
+
+    /// Both devices wrote a transcript as well, which the listener hears of. That says nothing of the edition passed over, so
+    /// the device that still has it takes the third one as an ordinary change.
+    func testWordsWrittenApartDoNotSetAnEarlierEditionAside() async throws {
+        let (devices, _, latest) = try await comeBack(at: minutes, third: minutes)
+        try write("At five.", as: TextMouthPaths.transcriptFileName, on: devices[0])
+        let outcome = try await take(latest, on: devices[0])
+        XCTAssertTrue(outcome.keptBothFiles)
+        XCTAssertEqual(try keptFiles(in: devices[0].package), ["At four.", "Second edition."])
+        let next = try send(from: devices[0])
+        XCTAssertNil(try stored(next, devices[0]).madeWithout)
+        let ordinary = try await take(next, on: devices[1])
+        XCTAssertFalse(ordinary.keptBothFiles)
+        XCTAssertEqual(try files(on: devices[1]), [minutes: "Third edition."])
+        XCTAssertEqual(try keptFiles(in: devices[1].package), [])
+    }
+
+    /// The fourth edition stays here in the place of a third device's, so the version named here isn't its own. That is doubt
+    /// enough: the second edition is kept and told of, as for any two changes, though the fourth did go on from it.
+    func testInDoubtBesideAFileSetAsideTheOtherIsToldOf() async throws {
+        let (devices, _, latest) = try await comeBack(at: minutes, third: minutes)
+        try write("Fourth edition.", as: minutes, on: devices[0])
+        try write("From the iPad.", as: minutes, on: devices[2])
+        let met = try await take(try send(from: devices[2]), on: devices[0])
+        XCTAssertTrue(met.usesOwnFile)
+        let outcome = try await take(latest, on: devices[0])
+        XCTAssertTrue(outcome.keptBothFiles)
+        XCTAssertTrue(outcome.usesOwnFile)
+        XCTAssertEqual(try files(on: devices[0]), [minutes: "Fourth edition."])
+        XCTAssertEqual(try keptFiles(in: devices[0].package), ["From the iPad.", "Second edition."])
+    }
+
+    #if DEBUG
+    /// The third edition is another device's, and has only landed here in an update that was stopped. The version named here
+    /// isn't its own then, so that is doubt enough.
+    func testInDoubtAfterAStopTheLaterVersionStillWins() async throws {
+        let words = TextMouthPaths.transcriptFileName
+        let devices = try await makeDevices(4, texts: [minutes: "First edition.", words: "At four."])
+        try write("Second edition.", as: minutes, on: devices[0])
+        let second = try send(from: devices[0])
+        for device in [devices[1], devices[3]] { try await take(second, on: device) }
+        try write("Third edition.", as: minutes, on: devices[0])
+        try write("At five.", as: words, on: devices[0])
+        let phone = try await left(devices[3], by: try send(from: devices[0]), at: .lookedAt, of: words)
+        XCTAssertEqual(try files(on: phone), [minutes: "Third edition."])
+
+        try write("{}", as: TextMouthPaths.pictureDescriptionsFileName, on: devices[2])
+        try await take(try send(from: devices[2]), on: devices[1])
+        let latest = try send(from: devices[1])
+        let outcome = try await take(latest, on: phone)
+        XCTAssertTrue(outcome.keptBothFiles)
+        XCTAssertFalse(outcome.usesOwnFile)
+        XCTAssertEqual(try files(on: phone), [minutes: "Second edition."])
+        XCTAssertEqual(try keptFiles(in: phone.package), ["Third edition."])
+    }
+    #endif
 
     /// Of three devices that each changed the file, each that lost keeps its own, and none keeps a copy of a file that
     /// only went for the next change on the same device.
@@ -1473,8 +1846,11 @@ final class SyncBothFilesKeptTests: XCTestCase {
         let whole = ["Tapes/1.mp3": "Track 1.", "Tapes/2.mp3": "Track 2, from the iPhone."]
         XCTAssertEqual(try files(on: devices[1]), whole)
 
-        let next = try send(from: devices[1], source: "Tapes")
-        XCTAssertEqual(try stored(next, devices[1]).madeWithout, [first])
+        let next = try send(from: devices[1], source: "Tapes"), version = try stored(next, devices[1])
+        XCTAssertEqual(version.madeWithout, [first])
+        // Nothing says what one file of several went on from (B370).
+        XCTAssertEqual(version.carriedFrom, [:])
+        XCTAssertEqual(version.bookLine, [])
         let told = try await take(next, on: devices[0], source: "Tapes")
         XCTAssertTrue(told.keptBothFiles)
         XCTAssertFalse(told.usesOwnFile)
@@ -1591,8 +1967,8 @@ final class SyncBothFilesKeptTests: XCTestCase {
         try replace(minutes, with: "The minutes, from the iPhone.", as: minutes, on: devices[1])
         try await take(first, on: devices[1])
         try replace(minutes, with: "The minutes, from the Mac.", as: minutes, on: devices[1])
-        // Nothing is new then, and nothing is recorded (`SyncCenter`).
-        XCTAssertEqual(try devices[1].backup.back(up: devices[1].package, bookID: bookID).manifestName, first)
+        // Nothing is new then, and nothing is recorded (`SyncCenter`). Nor does the file that is gone wait any more (B370).
+        for _ in 1...2 { XCTAssertEqual(try devices[1].backup.back(up: devices[1].package, bookID: bookID).manifestName, first) }
         try replace(minutes, with: "The minutes, approved.", as: minutes, on: devices[1])
         let next = try send(from: devices[1])
         XCTAssertNil(try stored(next, devices[1]).madeWithout)
