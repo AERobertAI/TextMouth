@@ -363,9 +363,11 @@ extension PictureDescriptionRecord {
     /// A run reads the record as it starts and writes its own minutes
     /// later. In between the user can edit a description here
     /// (`takeEdits(in:at:)`), and another device's descriptions can come by
-    /// sync. So a description that the run only found and kept is as
-    /// `current` has it, and one that the run wrote gives way to the
-    /// user's words. The description of a picture that this record hasn't
+    /// sync. A person's words take precedence on either device, then a
+    /// caption made from the picture itself. Between two edits or two
+    /// captions, the one now in the package stands. For older machine
+    /// descriptions the run takes what arrived unless it wrote a new one.
+    /// The description of a picture that this record hasn't
     /// got is added, unless the run found it there: it left that one out,
     /// since the book no longer holds the picture.
     func takingChanges(in current: PictureDescriptionRecord, since existing: PictureDescriptionRecord?) -> PictureDescriptionRecord {
@@ -373,9 +375,12 @@ extension PictureDescriptionRecord {
         var merged = self
         merged.pictures = pictures.map { description in
             guard let current = now[description.digest] else { return description }
-            // An older device may only have the facts. It must not
-            // replace a caption that arrived while it was describing.
-            if current.source != .machine || current.tier == .caption { return current }
+            // An edited caption still has the caption tier. Check who
+            // wrote the words before comparing how they were generated.
+            if current.source != .machine { return current }
+            if description.source != .machine { return description }
+            if current.tier == .caption { return current }
+            if description.tier == .caption { return description }
             return found[description.digest] == description ? current : description
         }
         merged.pictures += current.pictures.filter { own[$0.digest] == nil && found[$0.digest] == nil }

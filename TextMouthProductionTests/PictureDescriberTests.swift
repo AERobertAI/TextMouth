@@ -896,6 +896,34 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertEqual(try keptCopies(in: empty), [])
     }
 
+    /// Sync can bring the older device's machine words while this run
+    /// describes another picture. Neither an edit nor a caption already
+    /// in the book may disappear when the run saves its new picture.
+    func testAnIncomingMachineDescriptionCannotUndoAnEditOrDowngradeACaption() {
+        let facts = PictureFixtures.machine("a1", "A chart.")
+        var caption = PictureFixtures.machine("a1", "The bars rise, then fall.")
+        caption.tier = .caption
+        var edited = caption
+        edited.source = .edited
+        edited.mark = ""
+        edited.text = "My description."
+        var revision = edited
+        revision.text = "My revised description."
+        let added = PictureFixtures.machine("b2", "A table.")
+
+        for kept in [edited, caption] {
+            let initial = PictureDescriptionRecord(pictures: [kept])
+            let run = PictureDescriptionRecord(pictures: [kept, added])
+            let older = PictureDescriptionRecord(pictures: [facts])
+            let later = PictureDescriptionRecord(pictures: [revision])
+            XCTAssertEqual(run.takingChanges(in: older, since: initial), run)
+            XCTAssertEqual(run.takingChanges(in: later, since: initial).pictures, [revision, added])
+        }
+        let initial = PictureDescriptionRecord(pictures: [edited])
+        let incoming = PictureDescriptionRecord(pictures: [caption])
+        XCTAssertEqual(initial.takingChanges(in: incoming, since: initial), initial)
+    }
+
     /// Another device's descriptions come by sync while a run goes on, some
     /// of them of pictures that this run didn't reach. The run's record
     /// takes them in, a person's words before all, and new ones for what
