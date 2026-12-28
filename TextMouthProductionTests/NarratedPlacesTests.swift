@@ -146,6 +146,19 @@ final class NarratedPlacesTests: XCTestCase {
         XCTAssertFalse(replaced.restsAtEnd)
     }
 
+    /// The edition without the note has every paragraph recorded. The
+    /// missing note still goes to the next chapter, as before FR113.
+    func testAnEditionWithoutTheNoteStillUsesTheNextRecordedWords() throws {
+        let (book, copy) = try copies(hasNote: false)
+        let existing = try reading(book, at: "follow the wake", marks: ["A bell rings", "brass bell", "The far shore"])
+        let replaced = try DuplicateReplacement.prepare(replacing: existing, with: copy).book
+        XCTAssertEqual(try timeOfPosition(in: replaced), 6)
+        XCTAssertEqual(try times(ofBookmarksIn: replaced), [3, 5, 7.5])
+        XCTAssertNil(replaced.readingPosition?.passage)
+        XCTAssertTrue(replaced.bookmarks.allSatisfy { $0.passage == nil })
+        XCTAssertEqual(replaced.bookmarks.map(\.label), existing.bookmarks.map(\.label))
+    }
+
     /// One device reads and adds a bookmark, then replaces the text with
     /// its recording. A later text wins elsewhere. Seconds in the recording
     /// are neither offsets in that text nor the note nobody narrated (B272).

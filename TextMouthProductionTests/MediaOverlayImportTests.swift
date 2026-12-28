@@ -100,7 +100,10 @@ final class MediaOverlayImportTests: XCTestCase {
             "tones.m4a 1000-2000 This one belongs to the second tone, 660 hertz.",
             "tones.m4a 2000-3000 And this one to the third tone, 880 hertz.",
         ])
-        XCTAssertEqual(TranscriptStore.provenance(in: book.tmbDirectory)?.source?.knownOrigin, .narration)
+        // The chapter heading alone was not timed to a tone.
+        var source = TranscriptSource.narration
+        source.passages = 1
+        XCTAssertEqual(TranscriptStore.provenance(in: book.tmbDirectory)?.source, source)
         XCTAssertFalse(TranscriptionOffers.offersTranscription(of: book))
 
         let saved = try XCTUnwrap(BookInfo.load(from: book.tmbDirectory).contentIndex)
