@@ -3,6 +3,7 @@ import CryptoKit
 import Foundation
 import os
 import TextMouthBase
+import TextMouthExport
 import TextMouthParsers
 
 /// What a speech export was asked for, noted beside the chapters it keeps

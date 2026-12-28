@@ -6,6 +6,7 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthArchives
 @testable import TextMouthBase
+@testable import TextMouthExport
 @testable import TextMouthParsers
 
 /// The parts a speech export (FMT43) stands on, each tested on its own: the
@@ -520,6 +521,19 @@ final class SpeechExportSupportTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: store.folder.path, isDirectory: &isFolder))
         XCTAssertTrue(isFolder.boolValue)
         XCTAssertEqual(try names(in: store.root), [store.key])
+    }
+
+    /// Stop while the disk is checked leaves the earlier export untouched.
+    func testStopDuringTheSpaceCheckKeepsTheOtherExport() throws {
+        let store = try makeStore()
+        let other = SpeechExportStore(root: store.root, key: "earlier")
+        try writeChapter(at: other.chapterURL(0))
+        let cancellation = BookExportCancellation()
+        XCTAssertThrowsError(try store.open(cancellation: cancellation) { _ in cancellation.cancel() }) { error in
+            XCTAssertTrue(error is CancellationError)
+        }
+        XCTAssertEqual(try names(in: store.root), [other.key])
+        XCTAssertTrue(exists(other.chapterURL(0)))
     }
 
     /// Opening removes every other export's folder and anything else in the
