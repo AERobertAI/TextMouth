@@ -162,7 +162,7 @@ package enum SlideBookReader {
         let named = names(title: deck.title, author: deck.author)
         let title = named.title.isEmpty ? url.deletingPathExtension().lastPathComponent : named.title
         let markdown = try HTMLToMarkdownConverter.convert(SlideBookWriter.html(of: deck, includesPages: true))
-        let content = try MarkdownDocParser.parse(markdown: markdown, title: title)
+        let content = try MarkdownDocParser.parse(markdown: markdown, title: title, tables: TableExtraction.current?.lines())
         return DocumentContent(
             title: title, author: named.author.isEmpty ? AuthorPlaceholder.unknownAuthor : named.author, chapters: content.chapters
         )

@@ -58,14 +58,28 @@ package final class TableExtraction: Sendable {
     /// what is said before each of its cells that has one. All of a text's
     /// names, with their marks, take no more room than a document may, or a
     /// crafted table could ask for hundreds of times its own size. A table
-    /// whose names don't fit is read without them.
+    /// whose names don't fit is read without them. A text with a name says so
+    /// in its first lines, whatever its rows are written as.
     func takesNames(_ labels: some Sequence<String>) -> Bool {
         let length = labels.reduce(Int64(0)) { $0 + Int64($1.utf8.count + ColumnNameMark.usualLength) }
-        return roomForNames.withLock { room in
+        let fit = roomForNames.withLock { room in
             guard length <= room else { return false }
             room -= length
             return true
         }
+        if fit, length > 0 { noteTable() }
+        return fit
+    }
+
+    /// The names that `header`, the rows of a table's header, gives the
+    /// table's cells, by their row and their place there. `cells` has the
+    /// columns of each, and nil for one that says no name: a cell without
+    /// words, and the header's own. Nil for a table that says none here.
+    func names(from header: [[TableColumnNames.HeaderCell]], for cells: [[Range<Int>?]]) -> [[String]]? {
+        let header = TableColumnNames(header: header)
+        guard namesColumns, header.count > 0 else { return nil }
+        let names = cells.map { row in row.map { $0.map { header.name(over: $0) } ?? "" } }
+        return takesNames(names.joined().filter { !$0.isEmpty }) ? names : nil
     }
 
     /// Remember the rule even if conversion removes every trace of the table.
@@ -181,16 +195,12 @@ struct DocumentTable {
               Self.canPad(rows, to: width) else { return nil }
         /// The columns that the cell at `place` of the row `index` stands in.
         func columns(_ index: Int, _ place: Int) -> Range<Int> { place..<place + (widths[index]?[place] ?? 1) }
-        let header = TableColumnNames(header: rows.prefix(headerRows).enumerated().map { index, row in
+        let header = rows.prefix(headerRows).enumerated().map { index, row in
             row.enumerated().map { place, cell in TableColumnNames.HeaderCell(Self.words(of: cell), over: columns(index, place)) }
-        })
-        guard header.count > 0 else { return nil }
-        let names = rows.enumerated().map { index, row in
-            row.enumerated().map { place, cell in
-                index < headerRows || !Self.readsWords(cell) ? "" : header.name(over: columns(index, place))
-            }
         }
-        return extraction.takesNames(names.joined().filter { !$0.isEmpty }) ? names : nil
+        return extraction.names(from: header, for: rows.enumerated().map { index, row in
+            row.enumerated().map { place, cell in index < headerRows || !Self.readsWords(cell) ? nil : columns(index, place) }
+        })
     }
 
     /// What `cell` says, read as the cell of a Markdown table that it is.

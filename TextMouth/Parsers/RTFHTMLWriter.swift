@@ -266,6 +266,8 @@ package enum RTFHTMLWriter {
                     html += PictureMarkdown.element(words)
                     if isDescribed { last = words.unicodeScalars.last }
                     followsPicture = isDescribed
+                case .columnName(let label):
+                    html += ColumnNameMark.element(label)
                 case .pageBreak(let number):
                     if writesPages {
                         changeLink(to: nil)

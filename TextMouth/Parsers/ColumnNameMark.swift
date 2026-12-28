@@ -64,6 +64,16 @@ package enum ColumnNameMark: Equatable, Sendable {
         label.isEmpty ? "" : MarkdownLiteral.escaped(label) + Self.end(length: label.utf16Length).markdown
     }
 
+    /// The attribute that tells a label in TextMouth's own HTML. No file's
+    /// markup can have it, since it is another at every launch.
+    static let attribute = "data-" + UUID().uuidString.lowercased()
+
+    /// `label`, what a row says before a cell, as an element of the HTML that a
+    /// reader writes for its rows; empty for none. The converter makes `said(_:)` of it.
+    static func element(_ label: String) -> String {
+        label.isEmpty ? "" : "<span \(attribute)=\"\(XMLEscaping.attribute(label))\"></span>"
+    }
+
     /// Whether `markdown` holds a mark. A book's own words can't spell one
     /// there, since their punctuation is escaped (`MarkdownLiteral.escaped`),
     /// unless they are a block of code.

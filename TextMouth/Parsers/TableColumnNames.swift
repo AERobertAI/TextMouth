@@ -96,6 +96,59 @@ package struct TableColumnNames: Sendable {
     }
 }
 
+// MARK: - The Names of a Table Read a Row at a Time
+
+/// Says the names of a table whose rows are read one at a time and never all
+/// kept, as a Pages or a Keynote table's are (FR25). Its file says how many of
+/// the first rows are the header, and nothing here of merged cells. So a
+/// header's row of which one cell alone says something is taken for a title,
+/// or for the name of some columns that aren't known, and names nothing where
+/// another row of the header does.
+struct HeaderRowNames {
+    /// The extraction that the names are for.
+    private let extraction: TableExtraction
+    /// How many of the table's first rows are its header.
+    private let headerRows: Int
+    /// The rows of the header read so far.
+    private var header: [[TableColumnNames.HeaderCell]] = []
+    /// The names that they give, once a row after them has been read.
+    private var names: TableColumnNames?
+
+    /// The names of a table with `headerRows` header rows. Nil where no
+    /// columns are named, and for a table without a header.
+    init?(headerRows: Int) {
+        guard headerRows > 0, let extraction = TableExtraction.current, extraction.namesColumns else { return nil }
+        self.extraction = extraction
+        self.headerRows = headerRows
+    }
+
+    /// What is said before each of `cells`, the words of the table's row
+    /// `index`; nil for a row that says no name, as the header's own.
+    mutating func labels(ofRow index: Int, cells: [String]) -> [String]? {
+        guard index >= headerRows else {
+            // One row past the most is enough to know that it is no header.
+            if header.count <= TableColumnNames.maximumRows {
+                header.append(cells.enumerated().map { TableColumnNames.HeaderCell($1, over: $0..<$0 + 1) })
+            }
+            return nil
+        }
+        let names = names ?? TableColumnNames(header: namingRows)
+        self.names = names
+        let labels = cells.enumerated().map { $1.isEmpty ? "" : names.label(over: $0..<$0 + 1) }
+        let said = labels.filter { !$0.isEmpty }
+        return !said.isEmpty && extraction.takesNames(said) ? labels : nil
+    }
+
+    /// The header's rows that name columns: those that say something in two
+    /// cells or more, or the last one if none does. One too deep stays whole,
+    /// and so names none.
+    private var namingRows: [[TableColumnNames.HeaderCell]] {
+        guard header.count <= TableColumnNames.maximumRows else { return header }
+        let rows = header.filter { row in row.count(where: { !$0.words.isEmpty }) > 1 }
+        return rows.isEmpty ? header.suffix(1) : rows
+    }
+}
+
 // MARK: - The Columns a Cell Stands In
 
 /// Gives each cell of a table the columns it stands in, as its rows are read

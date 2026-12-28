@@ -20,7 +20,8 @@ import Foundation
 ///   paragraphs, list items as list items at their level;
 /// - a table is read a row at a time, each row a paragraph of its cells'
 ///   words joined by ", " (an empty cell is passed over, and a row with no
-///   words is left out), as a spreadsheet's rows are read;
+///   words is left out), as a spreadsheet's rows are read, and each cell
+///   after its column's name where the book's tables are read so (FR25);
 /// - a picture is read by its description alone, as a paragraph marked as a
 ///   picture, so that the Pictures setting applies (B257). A picture without
 ///   one is there as such, and says so once the book is read whole (FR62,
@@ -105,6 +106,8 @@ package enum SlideBookWriter {
                 guard !cells.isEmpty else { return nil }
                 return .paragraph(RTFParagraph(inlines: [words(cells.joined(separator: cellSeparator))]))
             }
+        case .row(let cells, let labels):
+            return [.paragraph(RTFParagraph(row: cells.map(tidied), labels: labels))]
         case .picture(let description):
             let text = block.isUndescribedPicture ? description : PictureMarkdown.words(description: description)
             return text.isEmpty ? [] : [.paragraph(RTFParagraph(inlines: [.picture(text)]))]

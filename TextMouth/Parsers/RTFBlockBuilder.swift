@@ -505,7 +505,7 @@ package struct RTFBlockBuilder {
             let text: String
             switch inline {
             case .text(let words, _, _, _, _), .picture(let words, _): text = words
-            case .lineBreak, .pageBreak: continue
+            case .lineBreak, .pageBreak, .columnName: continue
             }
             if text.contains(where: { !$0.isWhitespace }) { resolveSectionBreak() }
             let words = Substring(text)

@@ -293,11 +293,18 @@ package final class ODPContentReader: ODTXMLReader {
             shapes[shapes.count - 1].isRecording = true
         case "table:table":
             tableDepth += 1
-            if tableDepth == 1 { table.begin() }
+            guard tableDepth == 1 else { break }
+            table.begin()
+            // The look of its first row, as Impress gives a new table one.
+            if attributes["table:use-first-row-styles"] == "true" { table.headerRows = 1 }
+        case "table:table-header-rows" where tableDepth == 1:
+            table.isInHeader = true
         case "table:table-row" where tableDepth == 1:
             table.beginRow()
         case "table:table-cell" where tableDepth == 1 && table.isInRow:
-            table.beginCell()
+            // A cell that the file repeats is read once, for all its columns.
+            let columns = ["table:number-columns-spanned", "table:number-columns-repeated"].map { TableGrid.span(attributes[$0]) }
+            table.beginCell(columns: max(columns[0], columns[1]), rows: TableGrid.span(attributes["table:number-rows-spanned"]))
         case "table:covered-table-cell" where tableDepth == 1:
             // A cell another spans holds nothing of its own.
             skipSubtree()
@@ -368,7 +375,9 @@ package final class ODPContentReader: ODTXMLReader {
             describing = nil
         case "table:table" where tableDepth > 0:
             tableDepth -= 1
-            if tableDepth == 0 { add(.table(rows: table.end())) }
+            if tableDepth == 0 { table.end().forEach(add) }
+        case "table:table-header-rows" where tableDepth == 1:
+            table.isInHeader = false
         case "table:table-row" where tableDepth == 1:
             // A row and a cell are kept even when empty, so each is counted.
             chargeDeck { try budget.spendBlock() }

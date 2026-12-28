@@ -88,7 +88,7 @@ package enum IWorkDocumentReader {
     package static func parse(url: URL, format: BookFormat) throws -> DocumentContent {
         let title = url.deletingPathExtension().lastPathComponent
         let markdown = try extract(from: url, format: format).markdown
-        let content = try MarkdownDocParser.parse(markdown: markdown, title: title)
+        let content = try MarkdownDocParser.parse(markdown: markdown, title: title, tables: TableExtraction.current?.lines())
         return DocumentContent(title: title, author: AuthorPlaceholder.unknownAuthor, chapters: content.chapters)
     }
 
@@ -166,6 +166,8 @@ package enum IWorkDocumentReader {
                 isInNotes = true
             case .paragraph(let text), .heading(let text, _):
                 add(.paragraph(SlideParagraph(text: text)))
+            case .row(let cells, let labels):
+                add(.row(cells: cells, labels: labels))
             case .picture(let description):
                 add(.picture(description: description))
             }
@@ -191,6 +193,9 @@ package enum IWorkDocumentReader {
             case .paragraph(let text):
                 let lines = text.split(separator: "\n", omittingEmptySubsequences: true).map { XMLEscaping.text(String($0)) }
                 output += "<p>\(lines.joined(separator: "<br>"))</p>\n"
+            case .row(let cells, let labels):
+                let said = zip(cells, labels).map { ColumnNameMark.element($1) + XMLEscaping.text($0) }
+                output += "<p>\(said.joined(separator: SheetBookWriter.cellSeparator))</p>\n"
             case .picture(let words):
                 output += "<p>\(PictureMarkdown.element(words))</p>\n"
             case .slide, .speakerNotes:

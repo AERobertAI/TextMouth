@@ -73,6 +73,9 @@ package enum SlideBlock: Equatable {
     /// A table: its rows, each a list of its cells' words. An empty cell is
     /// an empty string; a cell merged into another is left out.
     case table(rows: [[String]])
+    /// A row of a table whose columns are named (FR25): its cells' words, and
+    /// what is said before each cell, empty where nothing is.
+    case row(cells: [String], labels: [String])
     /// A picture, chart, or drawn shape that holds no words of its own, by
     /// the description its author gave it (its alternative text), or, for a
     /// picture without one, by what `PictureMarkdown.words` says of it then.
@@ -223,12 +226,23 @@ extension OfficeXMLReader {
 /// a cell joined to the one before. Each reader says when a table, row, and
 /// cell begin and end; this holds what they gathered.
 package struct SlideTableAccumulator {
+    /// What a cell says, and the columns it stands in.
+    private typealias Cell = (words: String, columns: Range<Int>)
+
     /// The rows of the table, once `begin()` has opened it.
-    private var rows: [[String]]?
+    private var rows: [[Cell]]?
     /// The cells of the open row.
-    private var rowCells: [String]?
+    private var rowCells: [Cell]?
     /// The words of the open cell.
     private var cellText: String?
+    /// The columns of the open cell, which `grid` gave it.
+    private var cellColumns = 0..<0
+    private var grid = TableGrid()
+    /// How many of its first rows the file says are its header, which names
+    /// the columns (FR25).
+    package var headerRows = 0
+    /// Whether the file says so of the rows that end now.
+    package var isInHeader = false
 
     /// Whether a table, a row, and a cell are open.
     package var isOpen: Bool { rows != nil }
@@ -238,26 +252,44 @@ package struct SlideTableAccumulator {
     /// A table begins, with no rows yet.
     package mutating func begin() { rows = [] }
     /// A row of the open table begins.
-    package mutating func beginRow() { rowCells = [] }
-    /// A cell of the open row begins.
-    package mutating func beginCell() { cellText = "" }
+    package mutating func beginRow() {
+        rowCells = []
+        grid.beginRow()
+    }
+
+    /// A cell of the open row begins, which covers `columns` columns and
+    /// `rows` rows. The cells merged into it are not told.
+    package mutating func beginCell(columns: Int = 1, rows: Int = 1) {
+        cellText = ""
+        cellColumns = grid.place(columns: columns, rows: max(rows, 1))
+    }
 
     /// The open cell ends, and joins its row (an empty cell too).
     package mutating func endCell() {
-        if let cellText { rowCells?.append(cellText) }
+        if let cellText { rowCells?.append((cellText, cellColumns)) }
         cellText = nil
     }
 
     /// The open row ends, and joins the table (an empty row too).
     package mutating func endRow() {
+        if isInHeader, headerRows == rows?.count { headerRows += 1 }
         if let rowCells { rows?.append(rowCells) }
         rowCells = nil
     }
 
-    /// The table ends: its rows, and nothing is left open.
-    package mutating func end() -> [[String]] {
+    /// The table ends, and nothing is left open: the table as it reads, a row
+    /// at a time where its columns are named.
+    package mutating func end() -> [SlideBlock] {
         defer { self = SlideTableAccumulator() }
-        return rows ?? []
+        let rows = rows ?? []
+        guard headerRows > 0, let extraction = TableExtraction.current, extraction.namesColumns, let names = extraction.names(
+            from: rows.prefix(headerRows).map { row in row.map { TableColumnNames.HeaderCell($0.words, over: $0.columns) } },
+            for: rows.enumerated().map { index, row in row.map { index < headerRows || $0.words.isEmpty ? nil : $0.columns } }
+        ) else { return [.table(rows: rows.map { $0.map(\.words) })] }
+        return zip(rows, names).compactMap { row, names in
+            let said = zip(row, names).filter { !$0.0.words.isEmpty }
+            return said.isEmpty ? nil : .row(cells: said.map(\.0.words), labels: said.map { TableColumnNames.label(of: $0.1) })
+        }
     }
 
     /// A paragraph of `text` ended: its words as they are read (a

@@ -314,6 +314,8 @@ package enum HTMLToMarkdownConverter {
         /// What is said before the cells of the table being converted (FR25);
         /// empty outside a table whose columns are named.
         var columnNames: [ObjectIdentifier: String] = [:]
+        /// Whether a table's cells follow their columns' names here.
+        let namesColumns = TableExtraction.current?.namesColumns == true
 
         /// This context for a buffer of its own, with memories of its own: one
         /// that is to stand at the end of `buffer`, or, without it, inside an
@@ -499,10 +501,14 @@ package enum HTMLToMarkdownConverter {
             result += documentTable(element, context: context).markdown ?? ""
 
         // A table whose cells follow the names that its header gives their columns.
-        case "table" where TableExtraction.current?.namesColumns == true:
+        case "table" where context.namesColumns:
             var inner = context
             inner.columnNames = HTMLTableNames(of: element, flow: context.readingFlow).labels
             convertNode(element, into: &result, context: inner)
+
+        // Such a name in a row that a reader of slides or Pages documents wrote.
+        case "span" where context.namesColumns && element.hasAttr(ColumnNameMark.attribute):
+            result += ColumnNameMark.said((try? element.attr(ColumnNameMark.attribute)) ?? "")
 
         // Convert a cell on its own so the paragraph wrappers Word and
         // rich text put inside it do not put every cell on another line.
