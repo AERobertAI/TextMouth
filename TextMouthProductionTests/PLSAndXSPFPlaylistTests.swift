@@ -19,9 +19,7 @@ final class PLSAndXSPFPlaylistTests: XCTestCase {
     override func setUpWithError() throws {
         sandbox = try LibraryIndexSandbox.capture()
         folderPath = "PLS XSPF Import \(UUID().uuidString.prefix(8))"
-        sources = FileManager.default.temporaryDirectory
-            .appendingPathComponent("pls-xspf-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: sources, withIntermediateDirectories: true)
+        sources = try makeSandboxDirectory("pls-xspf")
     }
 
     override func tearDownWithError() throws {

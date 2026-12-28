@@ -32,14 +32,6 @@ final class PronunciationLexiconTests: XCTestCase {
         return TextSubstitutionService(rules: rules)
     }
 
-    /// A new, empty folder under the temporary directory.
-    private func makeFolder() throws -> URL {
-        let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent("PronunciationLexicon-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return folder
-    }
-
     // MARK: - Reading
 
     /// An alias lexeme makes one rule: the grapheme as the pattern, the
@@ -225,7 +217,7 @@ final class PronunciationLexiconTests: XCTestCase {
     /// how many entries were not read.
     func testTheImportSaysHowManyEntriesWereNotRead() throws {
         let service = try makeService()
-        let file = try makeFolder().appendingPathComponent("huge.pls")
+        let file = try makeSandboxDirectory("PronunciationLexicon").appendingPathComponent("huge.pls")
         try bigLexicon(lexemes: 3, spellings: PronunciationLexicon.ruleLimit).write(to: file)
         let outcome = LexiconFileActions.importLexicon(at: file, into: service)
         XCTAssertEqual(service.rules.count, PronunciationLexicon.ruleLimit)
@@ -309,7 +301,7 @@ final class PronunciationLexiconTests: XCTestCase {
     /// Importing a lexicon file adds its rules and says how many.
     func testImportingAFileTellsWhatItAdded() throws {
         let service = try makeService()
-        let file = try makeFolder().appendingPathComponent("names.pls")
+        let file = try makeSandboxDirectory("PronunciationLexicon").appendingPathComponent("names.pls")
         try lexiconXML("""
         <lexeme><grapheme>a</grapheme><alias>b</alias></lexeme>
         <lexeme><grapheme>c</grapheme><phoneme>d</phoneme></lexeme>
@@ -327,7 +319,7 @@ final class PronunciationLexiconTests: XCTestCase {
     /// rule and say why.
     func testImportingBadFilesChangesNothing() throws {
         let service = try makeService([SubstitutionRule(pattern: "x", replacement: "y")])
-        let folder = try makeFolder()
+        let folder = try makeSandboxDirectory("PronunciationLexicon")
         let text = folder.appendingPathComponent("a.pls")
         try Data("plain".utf8).write(to: text)
         XCTAssertEqual(
@@ -357,7 +349,7 @@ final class PronunciationLexiconTests: XCTestCase {
             SubstitutionRule(pattern: "Dr.", replacement: "Doctor"),
             SubstitutionRule(pattern: "x+", replacement: "y", isRegex: true)
         ])
-        let file = try makeFolder().appendingPathComponent("rules.pls")
+        let file = try makeSandboxDirectory("PronunciationLexicon").appendingPathComponent("rules.pls")
         let outcome = LexiconFileActions.exportLexicon(from: service, to: file)
         XCTAssertEqual(outcome.title, "Rules Exported")
         XCTAssertEqual(
@@ -373,7 +365,7 @@ final class PronunciationLexiconTests: XCTestCase {
     /// With no rule a lexicon can hold, nothing is written.
     func testExportingNothingWritesNoFile() throws {
         let service = try makeService([SubstitutionRule(pattern: "x+", replacement: "y", isRegex: true)])
-        let file = try makeFolder().appendingPathComponent("none.pls")
+        let file = try makeSandboxDirectory("PronunciationLexicon").appendingPathComponent("none.pls")
         let outcome = LexiconFileActions.exportLexicon(from: service, to: file)
         XCTAssertEqual(outcome.title, "Export Failed")
         XCTAssertEqual(outcome.message, PronunciationLexiconWording.nothingToExport)

@@ -171,8 +171,7 @@ final class OfficeCryptoDecryptorTests: XCTestCase {
     /// read by the DOCX reader, refused again once released, and its password
     /// removed by rewriting the file, as a ZIP's is.
     func testAProtectedDocumentUnlocksAndReads() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("OfficeCrypto-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let folder = try makeSandboxDirectory("OfficeCrypto")
         let docx = try minimalDocx(text: "The sluice gate opens at dawn.")
         let made = TestOfficeEncryptor.agile(package: docx, password: "secret", hash: "SHA512", spinCount: 100, padInfoTo: 4200, padPackageTo: 4200)
         let url = folder.appendingPathComponent("Notes.docx")
