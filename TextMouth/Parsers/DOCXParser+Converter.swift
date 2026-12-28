@@ -239,6 +239,9 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     /// The tables being read, outermost first. A table inside a cell is read
     /// above the table holding it and, once finished, becomes part of that cell.
     private var tables: [TableInProgress] = []
+    /// Whether the cells are to be read after their columns' names (FR25), so
+    /// that it matters which of a table's rows is its header.
+    private let namesColumns = TableExtraction.current?.namesColumns == true
 
     /// Numbers the list paragraphs from the package's list definitions.
     private var listCounter: DOCXListCounter
@@ -1358,7 +1361,7 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         }
         guard !text.isEmpty else { return }
         beginFieldLink()
-        if let table = tables.indices.last, text.contains(where: { !$0.isWhitespace }) {
+        if namesColumns, let table = tables.indices.last, text.contains(where: { !$0.isWhitespace }) {
             tables[table].noteWords(areBold: paragraph.runIsBold)
         }
 

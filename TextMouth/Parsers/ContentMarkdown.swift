@@ -455,7 +455,8 @@ package struct TableRowMarkdown {
             }
         }
         let (text, silent) = Self.splittingSilentEnd(of: ownWords)
-        row += opening + ColumnNameMark.said(label) + text
+        if !label.isEmpty { row += opening + ColumnNameMark.said(label) }
+        row += text
         waiting = silent
     }
 
