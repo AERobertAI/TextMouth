@@ -512,6 +512,7 @@ struct SyncProjection: Equatable, Sendable {
         }
         var values: SyncOwnList<Pair>
         var byHand: SyncOwnList<SyncKey>
+        var indexNumber: Int64?
     }
 }
 
@@ -519,7 +520,7 @@ extension SyncProjection: Codable {
     /// Reads a baseline written by `encode(to:)`.
     init(from decoder: Decoder) throws {
         let stored = try Stored(from: decoder)
-        indexNumber = Library.IndexNumber.read(from: decoder)
+        indexNumber = stored.indexNumber
         values = Dictionary(stored.values.known.map { ($0.key, $0.value) }, uniquingKeysWith: { _, last in last })
         byHand = Set(stored.byHand.known)
         laterValues = stored.values.later
@@ -531,10 +532,10 @@ extension SyncProjection: Codable {
         let pairs = values.sorted { $0.key.text < $1.key.text }.map { Stored.Pair(key: $0.key, value: $0.key.wireValue($0.value)) }
         let stored = Stored(
             values: SyncOwnList(known: pairs, later: laterValues),
-            byHand: SyncOwnList(known: byHand.sorted { $0.text < $1.text }, later: laterByHand)
+            byHand: SyncOwnList(known: byHand.sorted { $0.text < $1.text }, later: laterByHand),
+            indexNumber: indexNumber
         )
         try stored.encode(to: encoder)
-        if let indexNumber { try Library.IndexNumber(indexNumber: indexNumber).encode(to: encoder) }
     }
 }
 

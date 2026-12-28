@@ -99,6 +99,8 @@ final class LibraryIndexPersistenceTests: XCTestCase {
     @MainActor
     func testOnlyCompletedIndexWritesAdvanceTheNumber() throws {
         let source = try makeCurrentDataDirectory("Index Number")
+        // A folder spelled by hand. A move spells it another way, and must go on from its number all the same.
+        StorageBoundary.shared.publish(root: source.appendingPathComponent("Library/.."))
         var library = Library()
         /// Inspect the actual file, independently of the save queue's memory of it.
         func number() throws -> Int {
@@ -127,14 +129,15 @@ final class LibraryIndexPersistenceTests: XCTestCase {
     /// The old format and a damaged number do not make a readable library enter recovery.
     /// Neither can vouch for its age, and the largest integer must not trap on the next save.
     func testAFileWithNoUsableNumberStillReads() throws {
-        let library = Library(folders: [BookFolder(name: "A")])
+        // The member's own name, as a folder's name and as the key of its sort setting.
+        let library = Library(folders: [BookFolder(name: "indexNumber")], folderSortSettings: ["indexNumber": .recentDefault])
         let data = try LibraryPersistenceService.encodedIndex(library)
         var object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
         let unusable: [Any?] = [nil, -1, 0, "later"]
         for field in unusable {
             object["indexNumber"] = field
             try JSONSerialization.data(withJSONObject: object).write(to: sandbox.indexURL, options: .atomic)
-            XCTAssertEqual(LibraryPersistenceService.load().library?.folders.first?.name, "A")
+            XCTAssertEqual(LibraryPersistenceService.load().library?.folders.first?.name, "indexNumber")
             XCTAssertNil(LibraryPersistenceService.savedIndexNumber(in: TextMouthPaths.root))
         }
         XCTAssertEqual(Library.IndexNumber.next(after: .max), .max)
@@ -561,15 +564,31 @@ final class LibraryIndexPersistenceTests: XCTestCase {
 
     /// The first save after a load of a valid index writes nothing when it
     /// changes nothing, the bytes read being noted as the feed indexes' are.
+    /// The number (B120) is last in a file of this version. 0.6.17 passed it
+    /// through in its place by the alphabet. A change is written over either,
+    /// with the next number.
     func testTheFirstSaveAfterLoadingAValidIndexWritesNothing() throws {
-        try sandbox.stageValid(LibraryIndexSandbox.sampleLibrary(), at: sandbox.indexURL)
-        let past = try backdateIndex()
+        let library = LibraryIndexSandbox.sampleLibrary()
+        let index = String(decoding: try LibraryPersistenceService.encodedIndex(library), as: UTF8.self)
+        let last = String(decoding: try LibraryPersistenceService.encodedIndex(library, number: 7), as: UTF8.self)
+        let sorted = index.replacingOccurrences(of: ",\"readingList\":", with: ",\"indexNumber\":7,\"readingList\":")
+        XCTAssertTrue(last.hasSuffix(",\"indexNumber\":7}"))
+        for file in [index, last, sorted] {
+            try Data(file.utf8).write(to: sandbox.indexURL, options: .atomic)
+            let past = try backdateIndex()
 
-        let loaded = try XCTUnwrap(LibraryPersistenceService.load().library)
-        LibraryPersistenceService.save(loaded)
-        LibraryPersistenceService.flushPendingSave()
+            var loaded = try XCTUnwrap(LibraryPersistenceService.load().library)
+            let number = LibraryPersistenceService.savedIndexNumber(in: TextMouthPaths.root)
+            XCTAssertEqual(number, file == index ? nil : 7)
+            LibraryPersistenceService.save(loaded)
+            LibraryPersistenceService.flushPendingSave()
+            XCTAssertEqual(try modificationDate(of: sandbox.indexURL), past, "library.json was written again")
 
-        XCTAssertEqual(try modificationDate(of: sandbox.indexURL), past, "library.json was written again")
+            loaded.folders[0].name += " Renamed"
+            XCTAssertTrue(LibraryPersistenceService.saveAndWait(loaded))
+            let next = Library.IndexNumber.next(after: number ?? 0)
+            XCTAssertEqual(try Data(contentsOf: sandbox.indexURL), try LibraryPersistenceService.encodedIndex(loaded, number: next))
+        }
     }
 
     /// An index an older version wrote pretty-printed differs from what is

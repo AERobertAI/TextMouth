@@ -633,7 +633,7 @@ final class SyncEngineTests: XCTestCase {
         let feedIndex = FeedPaths.indexFile(of: show.id, in: TextMouthPaths.root)
         let oldIndex = try Data(contentsOf: index)
         let oldItems = try Data(contentsOf: feedIndex)
-        XCTAssertNil(Library.IndexNumber.read(from: oldItems))
+        XCTAssertNil(Library.IndexNumber.taken(from: oldItems).number)
 
         library.edit(episode.id) { $0.readingPosition = ReadingPosition(characterOffset: 57) }
         XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
@@ -761,7 +761,7 @@ final class SyncEngineTests: XCTestCase {
         var older = try StoredJSON.decoder(isoDates: true).decode(BeforeNumbering.self, from: Data(contentsOf: index))
         older.library.edit(pair.book.id) { $0.localWPM = 259 }
         let edited = try LibraryPersistenceService.encodedIndex(older.library)
-        XCTAssertEqual(Library.IndexNumber.read(from: edited), 2)
+        XCTAssertEqual(Library.IndexNumber.taken(from: edited).number, 2)
         try edited.write(to: index, options: .atomic)
         let model = LibraryViewModel(initializeServices: false)
         model.loadLibraryIndex()

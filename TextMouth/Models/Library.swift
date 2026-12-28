@@ -383,51 +383,31 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
         case books, folders, folderSortSettings, readingList, indexNumber
     }
 
-    /// The number is a property of an atomic write, outside the library a reader can edit.
-    /// In particular, saving it does not change Library equality or invalidate an edit in progress.
-    struct IndexFile: Codable {
-        let library: Library
-        let number: Int64?
-
-        /// An unnumbered file has exactly the layout used before 0.6.18.
-        init(_ library: Library, number: Int64?) {
-            self.library = library
-            self.number = number
-        }
-
-        /// A damaged counter says nothing about the age of an otherwise readable library.
-        init(from decoder: Decoder) throws {
-            library = try Library(from: decoder)
-            number = IndexNumber.read(from: decoder)
-        }
-
-        /// Write the number beside the books, in the very same JSON object and atomic save.
-        func encode(to encoder: Encoder) throws {
-            try library.encode(to: encoder)
-            if let number { try IndexNumber(indexNumber: number).encode(to: encoder) }
-        }
-    }
-
-    /// The one field common to the local sync record and the file it recorded (B120).
-    /// Reading just this field avoids decoding every sync entry on an ordinary launch.
-    struct IndexNumber: Codable {
-        let indexNumber: Int64
-
-        /// Missing, malformed and nonpositive numbers never prove that a copy is older.
-        static func read(from decoder: Decoder) -> Int64? {
-            guard let field = try? IndexNumber(from: decoder), field.indexNumber > 0 else { return nil }
-            return field.indexNumber
-        }
-
-        /// A move and the launch check need only the number in bytes they already have.
-        static func read(from data: Data) -> Int64? {
-            guard let field = try? JSONDecoder().decode(Self.self, from: data), field.indexNumber > 0 else { return nil }
-            return field.indexNumber
-        }
+    /// The count of library.json's completed writes (B120), a member beside its sections. It belongs to a write, not to
+    /// the library: a save changes nothing a reader edits. This device's sync record holds the number of the index it
+    /// was made beside.
+    enum IndexNumber {
+        /// The member's name in the file. Inside a string its quotes would be escaped.
+        private static let name = Data("\"\(CodingKeys.indexNumber.rawValue)\"".utf8)
 
         /// Even a damaged file at the integer limit must never wrap back to an older number or trap.
         static func next(after number: Int64) -> Int64 {
             number == .max ? .max : number + 1
+        }
+
+        /// `index`, encoded without a number, with `number` as its last member: a save encodes the library once.
+        static func added(_ number: Int64, to index: Data) -> Data {
+            index.dropLast() + Data(",".utf8) + name + Data(":\(number)}".utf8)
+        }
+
+        /// The number in `file`, and the file without it, wherever the member stands: 0.6.11–0.6.17 pass it through in
+        /// its place by the alphabet. A missing, malformed or nonpositive number never proves that a copy is older.
+        static func taken(from file: Data) -> (number: Int64?, index: Data) {
+            guard let name = file.range(of: Self.name, options: .backwards) else { return (nil, file) }
+            let value = file[name.upperBound...].drop { ": ".utf8.contains($0) }.prefix { !",} \n".utf8.contains($0) }
+            guard let number = Int64(String(decoding: value, as: UTF8.self)), number > 0 else { return (nil, file) }
+            // The comma before it goes with it.
+            return (number, file[..<name.lowerBound].dropLast() + file[value.endIndex...])
         }
     }
 

@@ -358,7 +358,7 @@ MAC_LOGS = Path("Library") / "Logs" / "TextMouth"
 INDEX = "library.json"
 IDENTITY = "library-identity.json"
 UNREADABLE_MARK = ".unreadable-"
-# An empty library on its first save (Library.IndexFile.encode, ReadingList.encode).
+# An empty library on its first save (Library.encode, Library.IndexNumber.added, ReadingList.encode).
 EMPTY_LIBRARY = {"books": [], "folders": [], "folderSortSettings": {}, "indexNumber": 1,
                  "readingList": {"bookIDs": [], "continuation": "playBookBelow", "removesFinished": False, "skipsFinished": True}}
 # How many of the paths an app added a launch that is not good names.

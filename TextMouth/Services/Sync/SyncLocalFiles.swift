@@ -281,7 +281,7 @@ struct SyncLocalFiles: Sendable {
               let installation = SyncPreferences.installID.read(from: preferences) else { return nil }
         return DatalessFiles.withoutDownloading {
             guard let data = try? Data(contentsOf: files.baselineURL, options: .mappedIfSafe),
-                  let number = Library.IndexNumber.read(from: data), number > indexNumber,
+                  let number = Library.IndexNumber.taken(from: data).number, number > indexNumber,
                   let device = files.loadDevice(), device.installID == installation,
                   SyncCenterEnvironment.liveLocate(dataDirectory) == .local,
                   let baseline = try? SyncValueCoding.makeDecoder().decode(SyncProjection.self, from: data),
