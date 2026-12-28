@@ -548,21 +548,30 @@ final class PictureDescriberTests: XCTestCase {
     /// Cancel while recognition is in progress. The picture in hand
     /// remains eligible for the next run, as do all the pictures after it.
     func testCancellationSavesOnlyCompletedPictures() async throws {
-        let writer = ScriptedSentenceWriter(outcome: .refused, captionOutcome: .sentence("A bar chart."))
-        let reader = ScriptedEvidenceReader { _, _ in
-            if writer.captionCount == 1 { withUnsafeCurrentTask { $0?.cancel() } }
-            return PictureFixtures.chart
-        }
-        let describer = PictureFixtures.describer(reader: reader, writer: writer)
         let pictures = [try picture(gray: 0.2), try picture(gray: 0.5), try picture(gray: 0.8)]
-        let result = try await value { try await describer.describing(pictures, beside: nil) }
-        XCTAssertTrue(result.wasCancelled)
-        XCTAssertEqual(result.leftCount, 2)
-        XCTAssertEqual(result.describedCount, 1)
-        XCTAssertEqual(result.record.pictures.map(\.digest), pictures.prefix(1).map(\.digest))
-        XCTAssertEqual(reader.askedCount, 2)
-        XCTAssertEqual(writer.captionCount, 1)
-        XCTAssertTrue(writer.requests.isEmpty)
+        // A late result and a late recognition failure should both give
+        // the listener the same partial save and the same count left.
+        let failures: [PDFTextRecognitionError?] = [nil, .unavailable("offline"), .stopped("interrupted")]
+        for failure in failures {
+            let writer = ScriptedSentenceWriter(outcome: .refused, captionOutcome: .sentence("A bar chart."))
+            let reader = ScriptedEvidenceReader { _, _ in
+                if writer.captionCount == 1 {
+                    withUnsafeCurrentTask { $0?.cancel() }
+                    if let failure { throw failure }
+                }
+                return PictureFixtures.chart
+            }
+            let describer = PictureFixtures.describer(reader: reader, writer: writer)
+            let result = try await value { try await describer.describing(pictures, beside: nil) }
+            XCTAssertTrue(result.wasCancelled)
+            XCTAssertNil(result.recognitionStop)
+            XCTAssertEqual(result.leftCount, 2)
+            XCTAssertEqual(result.describedCount, 1)
+            XCTAssertEqual(result.record.pictures.map(\.digest), pictures.prefix(1).map(\.digest))
+            XCTAssertEqual(reader.askedCount, 2)
+            XCTAssertEqual(writer.captionCount, 1)
+            XCTAssertTrue(writer.requests.isEmpty)
+        }
     }
 
     /// The menu cancels only its own book. The next run stays unavailable

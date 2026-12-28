@@ -168,6 +168,10 @@ struct PictureDescriber: Sendable {
                 } else if Task.isCancelled {
                     break
                 }
+            } catch where Task.isCancelled {
+                // Recognition can fail while the phone backgrounds.
+                // Keep completed pictures and retry the interrupted one.
+                break
             } catch where PDFTextRecognitionError.isStop(error) {
                 stops.pageFailed()
                 unread += 1
