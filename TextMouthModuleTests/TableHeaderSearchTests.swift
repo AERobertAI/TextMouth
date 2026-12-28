@@ -114,20 +114,24 @@ final class TableHeaderSearchTests: XCTestCase {
     }
 
     /// A document is told by what declares a header in its kind. An old Word, a
-    /// Pages, and a Keynote document aren't looked into, and a Markdown table
-    /// always has a header.
+    /// Pages, and a Keynote document aren't looked into, a Markdown table always
+    /// has a header, and a deck that says its first row is none is read again
+    /// too, for its value isn't looked at.
     func testADocument() throws {
         for kind in TableDocument.allCases {
             for headerRows in [0, 1] {
                 let table = TableDocument.Table(rows: [["Name", "Oars"], ["Tern", "4"]], headerRows: headerRows)
                 let file = try makeTableDocument([.heading("Boats"), .table(table)], as: kind)
-                let found = headerRows == 1 || [.oldWord, .markdown, .pages, .keynote].contains(kind)
+                let found = headerRows == 1 || [.oldWord, .markdown, .pages, .keynote, .powerPoint].contains(kind)
                 XCTAssertEqual(TableHeaderSearch.mayFindHeader(in: file, format: kind.format), found, "\(kind), \(headerRows)")
             }
         }
         // The look that Word gives every new table may be a header's
         let look = TableDocument.wordMarkup(TableDocument.Table(rows: [["Name", "Oars"]], headerRows: 0), properties: "<w:tblLook w:val=\"04A0\"/>")
         XCTAssertTrue(TableHeaderSearch.mayFindHeader(in: try makeDOCXPackage(document: docxDocumentXML(look)), format: .docx))
+        // A deck whose table says nothing of its first row has no header
+        let deck = try makePPTXPackage(slides: [pptxSlideXML("<a:tbl><a:tblPr bandRow=\"1\"/><a:tr/></a:tbl>")])
+        XCTAssertFalse(TableHeaderSearch.mayFindHeader(in: deck, format: .slides))
     }
 
     /// An OpenDocument text or deck that is one flat file, rich text in a folder
