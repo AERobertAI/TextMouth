@@ -95,8 +95,12 @@ final class SpeechExportDialogTests: XCTestCase {
         let file = try XCTUnwrap(outcome.exported.first)
         XCTAssertEqual(file.lastPathComponent, "\(BookExportService.fileNameStem(for: dialog.book.title)) - Selected text.flac")
         XCTAssertEqual(dialog.synthesizer.written.map(\.text).joined(), "Quattro five")
-        let chapters = await AudioPlaybackService.extractChapters(from: file)
-        XCTAssertEqual(chapters.map(\.title), [dialog.book.title])
+        // A reader may fold a lone marker into a book title. Check the
+        // FLAC comments themselves for exactly one marker at the start.
+        let bytes = try Data(contentsOf: file)
+        XCTAssertNotNil(bytes.range(of: Data("CHAPTER001=00:00:00.000".utf8)))
+        XCTAssertNotNil(bytes.range(of: Data("CHAPTER001NAME=\(dialog.book.title)".utf8)))
+        XCTAssertNil(bytes.range(of: Data("CHAPTER002=".utf8)))
     }
 
     /// A caret or a selection of white space alone leaves all the familiar

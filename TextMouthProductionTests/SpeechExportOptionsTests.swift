@@ -799,6 +799,33 @@ final class SpeechExportOptionsTests: XCTestCase {
         }
     }
 
+    /// VoiceOver can choose the selection and return to the same heading
+    /// range with the same checkbox. The From and To pop-ups go away only
+    /// while the selection takes their place.
+    func testSelectedTextIsACheckboxThatRestoresTheRange() throws {
+        let state = SpeechExportOptionsState(
+            headings: headings, skippedHeadingIDs: [], voice: moira,
+            settings: SpeechExportVoiceSettings(voiceIdentifier: moira.identifier, wordsPerMinute: 200, pitch: 1),
+            measure: SpeechExportText.Measure(wordCounts: [0, 200, 100, 100], selectedWords: 20)
+        )
+        state.setFrom(notes.id)
+        let range = state.choices.range
+        try withOptionsView(state, popUps: 3) { hosting in
+            for checked in [false, true] {
+                let box = try control(labelled: SpeechExportWording.selectedText, in: accessibleControls(in: hosting))
+                XCTAssertEqual(box.role, .checkBox)
+                XCTAssertEqual(box.hint, SpeechExportWording.selectedTextHint)
+                XCTAssertEqual((box.element.accessibilityValue() as? NSNumber)?.boolValue, checked)
+                XCTAssertTrue(box.element.accessibilityPerformPress())
+                XCTAssertTrue(waitUntil {
+                    hosting.layoutSubtreeIfNeeded()
+                    return self.clientPopUps(in: hosting).count == (checked ? 3 : 1)
+                })
+                XCTAssertEqual(state.choices.range, checked ? range : .selectedText)
+            }
+        }
+    }
+
     /// The line about chapters kept comes first, then the button that discards them, then Format. Both go as the button is
     /// pressed, so in the middle of the press VoiceOver is brought from it to Format, and hears there what has come of it.
     /// Chapters that couldn't be deleted keep the line, the button, and VoiceOver, which hears why at once (FR29).
