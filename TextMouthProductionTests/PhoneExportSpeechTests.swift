@@ -215,6 +215,32 @@ final class PhoneExportSpeechTests: XCTestCase {
         XCTAssertTrue(rows.allSatisfy { $0.control != .note || ($0.value == nil && $0.hint.isEmpty) })
     }
 
+    /// While chapters are kept, their line is the first row, as on the Mac, and stays the same row as its words change with the
+    /// options, so that VoiceOver stays on it (FR29).
+    func testTheLineAboutKeptChaptersIsTheFirstRow() {
+        let state = makeState()
+        let note = SpeechExportNote(
+            bookID: UUID(), bookTitle: "Routes", range: .wholeBook, wordsPerMinute: 200, pitch: 1, format: .m4b, chapterCount: 12
+        )
+        state.keptChapters = SpeechExportOptionsState.KeptChapters(
+            kept: SpeechExportKept(key: "kept", note: note, spoken: 5, byteCount: 310_000_000), areAnotherBooks: false, range: .wholeBook, fit: true
+        )
+
+        let rows = PhoneExportOffer.speechRows(state)
+        XCTAssertEqual(rows.map(\.control), [
+            .keptChapters, .choice(.format), .choice(.from), .choice(.through), .speed, .pitch, .note, .note
+        ])
+        let first = rows.first
+        XCTAssertEqual(first?.label, "Chapters already spoken: 5 of 12, 310 MB. With these options, the export goes on from chapter 6.")
+        XCTAssertNil(first?.value)
+        XCTAssertEqual(first?.hint, "")
+        state.wordsPerMinute = 225
+        let changed = PhoneExportOffer.speechRows(state).first
+        XCTAssertNotEqual(changed?.label, first?.label)
+        XCTAssertEqual(changed?.id, first?.id)
+        XCTAssertEqual(Set(rows.map(\.id)).count, rows.count, "two rows share an identity")
+    }
+
     /// The choices the rows name are the options' own: choosing a heading for From changes the From row's value, and one
     /// past the To moves the To with it, as on the Mac.
     func testTheFromAndToRowsFollowTheRangeInReadingOrder() throws {

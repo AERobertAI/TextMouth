@@ -1,11 +1,14 @@
 import Combine
 import Foundation
+import TextMouthBase
 import TextMouthParsers
 
 /// The spoken audio options of the Export dialog for one text book (FMT43):
 /// the format of the one audio file the export makes, the part of the book
 /// it speaks (from the beginning or a heading, to a heading or the end), and
-/// the speed and pitch it speaks at, which start at the book's own. It holds
+/// the speed and pitch it speaks at, which start at the book's own. After an
+/// export of the book that was cut short, all of them start as that export's,
+/// and one line tells of the chapters it left (FR29). It holds
 /// the book's headings as the From and To pop-ups list them, and the voice
 /// that speaks. `SpeechExportOptionsView` shows and sets the options; an
 /// export takes them as `choices`, and names its file with
@@ -43,6 +46,22 @@ final class SpeechExportOptionsState: ObservableObject {
         let title: String
         /// The item's identity in the pop-up's list: its tag.
         var id: String { tag }
+    }
+
+    /// The chapters an earlier export left, as these options look at them.
+    struct KeptChapters: Equatable {
+        /// The chapters, and what they are of.
+        let kept: SpeechExportKept
+        /// Whether they are of another book, whose chapters this book's
+        /// export deletes.
+        let areAnotherBooks: Bool
+        /// The range `fit` was found for. Finding it takes a moment, so the
+        /// listener may have chosen another meanwhile.
+        let range: SpeechExportRange
+        /// Whether an export of `range`, at the speed and the pitch they were
+        /// spoken at, goes on from them; nil when it would refuse before it
+        /// touched them, as without a voice.
+        let fit: Bool?
     }
 
     // MARK: The Book
@@ -95,10 +114,16 @@ final class SpeechExportOptionsState: ObservableObject {
     @Published var pitch: Double {
         didSet {
             // As for the speed.
-            let held = SettingsPolicy.pitchMultiplier.validated(pitch)
+            let held = Self.held(pitch: pitch)
             if held != pitch { pitch = held }
         }
     }
+    /// The chapters an earlier export left, which `keptWords` tells of; nil
+    /// while there are none, and while an export runs (`BookExportModel`).
+    @Published var keptChapters: KeptChapters?
+    /// Hears that the range was chosen anew, which changes the chapters that
+    /// Export would go on from.
+    var rangeChosen: () -> Void = {}
 
     // MARK: Making the Options
 
@@ -124,7 +149,7 @@ final class SpeechExportOptionsState: ObservableObject {
         // An initializer runs no observer, so the speed and pitch are held
         // here as their observers hold them.
         wordsPerMinute = SettingsPolicy.wordsPerMinute.validated(settings.wordsPerMinute)
-        pitch = SettingsPolicy.pitchMultiplier.validated(settings.pitch)
+        pitch = Self.held(pitch: settings.pitch)
 
         // Each heading is listed once, at its first place: a pop-up's items
         // need tags of their own, and two headings that share an ID are the
@@ -141,6 +166,26 @@ final class SpeechExportOptionsState: ObservableObject {
         self.places = places
         fromItems = [Item(tag: "", title: SpeechExportWording.beginningOfBook)] + headingItems
         throughItems = headingItems + [Item(tag: "", title: SpeechExportWording.endOfBook)]
+    }
+
+    /// `pitch` within the pitches Settings offers, to nine places: the iPhone's
+    /// slider counts its steps to 1.2000000000000002, which sounds as 1.2 does
+    /// but would not find the chapters spoken at 1.2 (`SpeechExportStore.key`).
+    private static func held(pitch: Double) -> Double {
+        SettingsPolicy.toNinePlaces(SettingsPolicy.pitchMultiplier.validated(pitch))
+    }
+
+    /// Chooses what the export that `note` tells of was asked for, so that the
+    /// listener need not remember it (FR29): all but a format not offered, or a
+    /// range the book no longer has.
+    func start(as note: SpeechExportNote) {
+        if formats.contains(note.format) { format = note.format }
+        if has(note.range) {
+            setFrom(note.range.fromHeadingID ?? "")
+            setThrough(note.range.throughHeadingID ?? "")
+        }
+        wordsPerMinute = note.wordsPerMinute
+        pitch = note.pitch
     }
 
     // MARK: Reading the Options
@@ -192,6 +237,34 @@ final class SpeechExportOptionsState: ObservableObject {
         return SpeechExportWording.mp3ChapterLimit(headings: headingCount)
     }
 
+    /// The line the options begin with while chapters are kept (FR29): how many
+    /// are spoken, and whether Export goes on from them as the options stand,
+    /// or deletes them. Of another book's chapters, only that Export deletes
+    /// them. Nil when there is nothing to tell.
+    var keptWords: String? {
+        guard let chapters = keptChapters else { return nil }
+        guard !chapters.areAnotherBooks else {
+            return chapters.fit == nil ? nil : SpeechExportWording.deletesAnotherBooks(chapters.kept)
+        }
+        let count = SpeechExportWording.alreadySpoken(chapters.kept)
+        return outcome(for: chapters).map { SentenceWording.joined([count, $0]) } ?? count
+    }
+
+    /// What Export does with the book's own `chapters` as the options stand;
+    /// nil while that isn't known. The speed and the pitch are only compared
+    /// with those of the chapters, so that a slider moves as fast as ever.
+    private func outcome(for chapters: KeptChapters) -> String? {
+        let (note, range) = (chapters.kept.note, choices.range)
+        guard let fit = chapters.fit, chapters.range == range else { return nil }
+        guard fit else {
+            // Where not even their own range gives them again, no option does.
+            return range == note.range || !has(note.range) ? SpeechExportWording.startsOverAsChanged : SpeechExportWording.startsOver
+        }
+        guard wordsPerMinute == note.wordsPerMinute, pitch == note.pitch else { return SpeechExportWording.startsOver }
+        return chapters.kept.spoken < note.chapterCount
+            ? SpeechExportWording.goesOn(fromChapter: chapters.kept.spoken + 1) : SpeechExportWording.onlyFileLeft
+    }
+
     // MARK: Choosing the Range
 
     /// Chooses where the spoken audio begins, by a From item's tag: "" for
@@ -204,6 +277,7 @@ final class SpeechExportOptionsState: ObservableObject {
         if fromPlace > throughPlace {
             throughHeadingID = fromHeadingID
         }
+        rangeChosen()
     }
 
     /// Chooses where the spoken audio ends, by a To item's tag: "" for the
@@ -216,12 +290,18 @@ final class SpeechExportOptionsState: ObservableObject {
         if fromPlace > throughPlace {
             fromHeadingID = throughHeadingID
         }
+        rangeChosen()
     }
 
     /// Whether a pop-up's `tag` can be chosen: "" (the book's beginning or
     /// end) or the ID of one of the book's headings.
     private func isChoice(_ tag: String) -> Bool {
         tag.isEmpty || places[tag] != nil
+    }
+
+    /// Whether both ends of `range` can be chosen in the book as it is now.
+    private func has(_ range: SpeechExportRange) -> Bool {
+        isChoice(range.fromHeadingID ?? "") && isChoice(range.throughHeadingID ?? "")
     }
 
     /// The heading ID a pop-up's `tag` stands for: nil for "", the book's

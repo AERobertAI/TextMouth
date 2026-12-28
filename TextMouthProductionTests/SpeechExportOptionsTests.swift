@@ -133,13 +133,11 @@ final class SpeechExportOptionsTests: XCTestCase {
         XCTAssertEqual(SpeechExportWording.speedValue(200), "200 words per minute")
         // A speed between whole words is spoken rounded, a half up.
         XCTAssertEqual(SpeechExportWording.speedValue(212.5), "213 words per minute")
-        XCTAssertEqual(SpeechExportWording.speedHint, "How fast the voice speaks in the file. It starts at the "
-                                                          + "book's speed.")
+        XCTAssertEqual(SpeechExportWording.speedHint, "How fast the voice speaks in the file.")
         XCTAssertEqual(SpeechExportWording.pitchLabel, "Pitch")
         XCTAssertEqual(SpeechExportWording.pitchValue(1), "Normal (1.0x)")
         XCTAssertEqual(SpeechExportWording.pitchValue(1.5), "1.5x")
-        XCTAssertEqual(SpeechExportWording.pitchHint, "How high the voice sounds in the file. It starts at the "
-                                                          + "book's pitch.")
+        XCTAssertEqual(SpeechExportWording.pitchHint, "How high the voice sounds in the file.")
 
         XCTAssertEqual(
             SpeechExportWording.licence,
@@ -358,6 +356,133 @@ final class SpeechExportOptionsTests: XCTestCase {
         state.setThrough(chapterOne.id)
         XCTAssertEqual(state.choices.range, .wholeBook)
         XCTAssertEqual(state.fileTitle(bookTitle: "Middlemarch"), "Middlemarch - Audio")
+    }
+
+    // MARK: - Chapters Already Spoken
+
+    /// The first sentence of the line about the chapters `keep` makes.
+    private static let spokenCount = "Chapters already spoken: 5 of 12, 310 MB."
+
+    /// Has `state` tell of chapters kept, `spoken` of 12, by an export of `range` at 225 words per minute and a pitch of 1.2,
+    /// compared with an export of `compared`, or else of the range `state` has.
+    private func keep(
+        spoken: Int = 5,
+        of range: SpeechExportRange = .wholeBook,
+        comparedWith compared: SpeechExportRange? = nil,
+        fit: Bool?,
+        areAnotherBooks: Bool = false,
+        in state: SpeechExportOptionsState
+    ) {
+        let note = SpeechExportNote(
+            bookID: UUID(), bookTitle: "The Quayside Almanac", range: range, wordsPerMinute: 225, pitch: 1.2, format: .m4a, chapterCount: 12
+        )
+        state.keptChapters = SpeechExportOptionsState.KeptChapters(
+            kept: SpeechExportKept(key: "kept", note: note, spoken: spoken, byteCount: 310_000_000), areAnotherBooks: areAnotherBooks,
+            range: compared ?? state.choices.range, fit: fit
+        )
+    }
+
+    /// While chapters are kept, one line says how many are spoken, their size, and that the export goes on from the next, or
+    /// has only the file to make. With another speed or pitch it says that the export starts over, and once the slider is
+    /// back, however it counted its steps, that it goes on; the format changes nothing (FR29).
+    func testTheLineSaysWhatTheExportDoesWithTheChaptersSpoken() {
+        let state = makeState()
+        XCTAssertNil(state.keptWords, "a line stood there with no chapters kept")
+        let goesOn = Self.spokenCount + " With these options, the export goes on from chapter 6."
+        let startsOver = Self.spokenCount + " With these options, the export deletes them and starts over."
+
+        keep(fit: true, in: state)
+        XCTAssertEqual(state.keptWords, goesOn)
+        state.format = .mp3
+        XCTAssertEqual(state.keptWords, goesOn, "the format changed what is kept")
+        state.wordsPerMinute = 250
+        XCTAssertEqual(state.keptWords, startsOver)
+        state.wordsPerMinute = 225
+        XCTAssertEqual(state.keptWords, goesOn)
+        state.pitch = 1.3
+        XCTAssertEqual(state.keptWords, startsOver)
+        // 1.2 as the iPhone's slider counts back to it.
+        state.pitch = 0.5 + 7 * 0.1
+        XCTAssertEqual(state.pitch, 1.2)
+        XCTAssertEqual(state.keptWords, goesOn)
+
+        keep(spoken: 12, fit: true, in: state)
+        XCTAssertEqual(state.keptWords, "Chapters already spoken: 12 of 12, 310 MB. With these options, only the audio file is left to make.")
+    }
+
+    /// The line promises nothing it doesn't know: until the range just chosen is compared, and where the export would refuse
+    /// before it touched the chapters, it only counts them. Where the chapters don't fit, it says that the options are
+    /// others, or, with the range they were spoken for or without its headings in the book, that the book has changed (FR29).
+    func testTheLinePromisesNothingItDoesNotKnow() {
+        let state = makeState()
+        let startsOver = Self.spokenCount + " With these options, the export deletes them and starts over."
+        let changed = Self.spokenCount + " The book's text or the way it is spoken has changed, so the export deletes them and starts over."
+        keep(fit: nil, in: state)
+        XCTAssertEqual(state.keptWords, Self.spokenCount)
+
+        keep(fit: false, in: state)
+        XCTAssertEqual(state.keptWords, changed)
+        state.setFrom(notes.id)
+        XCTAssertEqual(state.keptWords, Self.spokenCount, "the line spoke of a range not compared")
+        keep(fit: false, in: state)
+        XCTAssertEqual(state.keptWords, startsOver)
+        keep(of: SpeechExportRange(fromHeadingID: "gone", throughHeadingID: nil), fit: false, in: state)
+        XCTAssertEqual(state.keptWords, changed)
+        // Another range can hold the very same words, as from the first heading of a book that begins with it.
+        keep(fit: true, in: state)
+        XCTAssertEqual(state.keptWords, Self.spokenCount + " With these options, the export goes on from chapter 6.")
+    }
+
+    /// Of another book's chapters the line says that this book's export deletes them, whatever the range; and nothing where
+    /// the export would refuse before it did (FR29).
+    func testTheLineSaysThatTheExportDeletesAnotherBooksChapters() {
+        let state = makeState()
+        let deletes = "Exporting this book deletes the chapters already spoken of “The Quayside Almanac”: 5 of 12, 310 MB."
+        keep(fit: false, areAnotherBooks: true, in: state)
+        XCTAssertEqual(state.keptWords, deletes)
+        state.setFrom(notes.id)
+        XCTAssertEqual(state.keptWords, deletes)
+        keep(fit: nil, areAnotherBooks: true, in: state)
+        XCTAssertNil(state.keptWords)
+    }
+
+    /// The options start as the kept export's: its format, range, speed, and pitch, held as ever to those Settings offers. A
+    /// format not offered, and a range whose headings the book no longer has, leave theirs as they were (FR29).
+    func testTheOptionsStartAsTheKeptExports() {
+        let state = makeState()
+        let range = SpeechExportRange(fromHeadingID: notes.id, throughHeadingID: chapterTwo.id)
+        var note = SpeechExportNote(
+            bookID: UUID(), bookTitle: "The Quayside Almanac", range: range, wordsPerMinute: 300, pitch: 0.9, format: .m4a, chapterCount: 2
+        )
+        state.start(as: note)
+        XCTAssertEqual(state.choices, SpeechExportOptionsState.Choices(format: .m4a, range: range, wordsPerMinute: 300, pitch: 0.9))
+
+        let onlyM4B = SpeechExportOptionsState(
+            headings: headings, skippedHeadingIDs: [], voice: moira,
+            settings: SpeechExportVoiceSettings(voiceIdentifier: moira.identifier, wordsPerMinute: 225, pitch: 1.2), formats: [.m4b]
+        )
+        note.range = SpeechExportRange(fromHeadingID: notes.id, throughHeadingID: "gone")
+        note.wordsPerMinute = 2_000
+        onlyM4B.start(as: note)
+        XCTAssertEqual(
+            onlyM4B.choices, SpeechExportOptionsState.Choices(format: .m4b, range: .wholeBook, wordsPerMinute: 650, pitch: 0.9)
+        )
+    }
+
+    /// Only a range chosen anew has the chapters compared again: neither a slider's step nor the format does, so the
+    /// sliders stay as quick as ever (FR29).
+    func testOnlyANewRangeHasTheChaptersComparedAgain() {
+        let state = makeState()
+        var chosen = 0
+        state.rangeChosen = { chosen += 1 }
+        state.wordsPerMinute = 300
+        state.pitch = 0.9
+        state.format = .mp3
+        state.setFrom("no such heading")
+        XCTAssertEqual(chosen, 0)
+        state.setFrom(notes.id)
+        state.setThrough(chapterTwo.id)
+        XCTAssertEqual(chosen, 2)
     }
 
     // MARK: - The File's Name

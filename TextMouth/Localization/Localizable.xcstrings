@@ -784861,6 +784861,942 @@
         }
       }
     },
+    "speechExport.alreadySpoken.anotherBook" : {
+      "comment" : "The spoken audio options in the Export dialog begin with this sentence when a spoken audio export of another book was cut short: exporting this book deletes the chapters spoken of that one. %1$@ is the other book's title, %2$@ how many of its chapters are spoken, and %3$@ how many there are, both written without digit grouping; %4$@ is the size of the spoken ones, as in \"310 MB\". The counts follow a label, so no word has to agree with them.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تصدير هذا الكتاب يحذف الفصول المنطوقة بالفعل من “%1$@”: %2$@ من %3$@، %4$@."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই বইটি রপ্তানি করলে “%1$@”-এর ইতিমধ্যে পড়ে শোনানো অধ্যায়গুলো মুছে যায়: %3$@-এর মধ্যে %2$@, %4$@।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Der Export dieses Buchs löscht die bereits gesprochenen Kapitel von „%1$@“: %2$@ von %3$@, %4$@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exporting this book deletes the chapters already spoken of “%@”: %@ of %@, %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Al exportar este libro se eliminan los capítulos ya leídos de “%1$@”: %2$@ de %3$@, %4$@."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "صادر کردن این کتاب فصل‌های گفته‌شده‌ی «%1$@» را حذف می‌کند: %2$@ از %3$@، %4$@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Exporter ce livre supprime les chapitres déjà lus de « %1$@ » : %2$@ sur %3$@, %4$@."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ייצוא הספר הזה מוחק את הפרקים שכבר הוקראו מתוך “%1$@”: %2$@ מתוך %3$@, %4$@."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस पुस्तक को निर्यात करने से “%1$@” के अब तक बोले गए अध्याय मिट जाते हैं: %3$@ में से %2$@, %4$@।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mengekspor buku ini akan menghapus bab “%1$@” yang sudah diucapkan: %2$@ dari %3$@, %4$@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "L’esportazione di questo libro elimina i capitoli già letti di “%1$@”: %2$@ su %3$@, %4$@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このブックを書き出すと、「%1$@」の読み上げ済みの章が削除されます: %3$@章のうち%2$@章、%4$@。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 책을 내보내면 “%1$@”의 이미 음성으로 만든 챕터가 삭제됩니다: %3$@개 중 %2$@개, %4$@."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Als je dit boek exporteert, worden de al uitgesproken hoofdstukken van “%1$@” verwijderd: %2$@ van %3$@, %4$@."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Eksport tej książki usuwa już odczytane rozdziały książki „%1$@”: %2$@ z %3$@, %4$@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Exportar este livro exclui os capítulos já falados de “%1$@”: %2$@ de %3$@, %4$@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Экспорт этой книги удалит уже озвученные главы книги «%1$@»: %2$@ из %3$@, %4$@."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Om du exporterar den här boken raderas de redan upplästa kapitlen i ”%1$@”: %2$@ av %3$@, %4$@."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "การส่งออกหนังสือเล่มนี้จะลบบทที่อ่านออกเสียงแล้วของ “%1$@”: %2$@ จาก %3$@ ขนาด %4$@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu kitabı dışa aktarmak “%1$@” kitabının seslendirilmiş bölümlerini siler: %3$@ bölümden %2$@, %4$@."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Експорт цієї книги видалить уже озвучені розділи книги «%1$@»: %2$@ з %3$@, %4$@."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "یہ کتاب برآمد کرنے سے “%1$@” کے اب تک بولے گئے ابواب حذف ہو جاتے ہیں: %3$@ میں سے %2$@، %4$@۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Xuất sách này sẽ xóa các chương đã đọc của “%1$@”: %2$@ trên %3$@, %4$@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "导出此图书会删除“%1$@”已朗读的章节：共 %3$@ 章中的 %2$@ 章，%4$@。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "輸出此書籍會刪除「%1$@」已朗讀的章節：共 %3$@ 章中的 %2$@ 章，%4$@。"
+          }
+        }
+      }
+    },
+    "speechExport.alreadySpoken.changed" : {
+      "comment" : "Follows \"Chapters already spoken: 5 of 12, 310 MB.\" in the Export dialog when the book's text, its voice, or how its speech is prepared has changed since; \"them\" are the chapters.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تغيّر نص الكتاب أو طريقة نطقه، لذا يحذفها التصدير ويبدأ من جديد."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "বইয়ের টেক্সট বা সেটি পড়ে শোনানোর ধরন বদলেছে, তাই রপ্তানি সেগুলো মুছে ফেলে এবং আবার শুরু থেকে শুরু হয়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Der Text des Buchs oder die Art, wie es gesprochen wird, hat sich geändert, daher löscht der Export die Kapitel und beginnt von vorn."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The book's text or the way it is spoken has changed, so the export deletes them and starts over."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "El texto del libro o la forma en que se lee ha cambiado, así que la exportación los elimina y empieza de nuevo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "متن کتاب یا شیوه‌ی گفتن آن تغییر کرده است، بنابراین صادر کردن آن‌ها را حذف می‌کند و از نو شروع می‌شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Comme le texte du livre ou la façon dont il est lu a changé, l’exportation les supprime et recommence depuis le début."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הטקסט של הספר או אופן ההקראה שלו השתנה, ולכן הייצוא מוחק אותם ומתחיל מחדש."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "पुस्तक का टेक्स्ट या उसे बोलने का तरीका बदल गया है, इसलिए निर्यात उन्हें मिटाकर फिर शुरू से शुरू होता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Teks buku atau cara pengucapannya telah berubah, jadi ekspor menghapusnya dan mulai lagi dari awal."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Il testo del libro o il modo in cui viene letto è cambiato, quindi l’esportazione li elimina e ricomincia da capo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ブックのテキストまたは読み上げ方が変わったため、書き出すとそれらの章は削除され、最初からやり直しになります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "책의 텍스트나 음성으로 만드는 방식이 바뀌었으므로, 내보내면 해당 챕터가 삭제되고 처음부터 다시 시작합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De tekst van het boek of de manier waarop het wordt uitgesproken is veranderd, dus verwijdert de export deze hoofdstukken en begint alles opnieuw."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tekst książki lub sposób jej odczytywania się zmienił, więc eksport usuwa te rozdziały i zaczyna od początku."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O texto do livro ou o modo como ele é falado mudou, então a exportação exclui esses capítulos e recomeça do início."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Изменился текст книги или способ её озвучивания, поэтому экспорт удалит эти главы и начнёт с начала."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bokens text eller sättet den läses upp på har ändrats, så exporten raderar kapitlen och börjar om från början."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ข้อความของหนังสือหรือวิธีอ่านออกเสียงเปลี่ยนไป การส่งออกจึงจะลบบทเหล่านั้นแล้วเริ่มใหม่ตั้งแต่ต้น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kitabın metni veya seslendirilme şekli değişti, bu yüzden dışa aktarma bu bölümleri siler ve baştan başlar."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Змінився текст книги або спосіб її озвучування, тому експорт видалить ці розділи й почне спочатку."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کتاب کا متن یا اسے بولنے کا طریقہ بدل گیا ہے، اس لیے برآمد ان ابواب کو حذف کر کے دوبارہ شروع سے شروع ہوتی ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Văn bản của sách hoặc cách đọc sách đã thay đổi, nên quá trình xuất sẽ xóa các chương đó và bắt đầu lại từ đầu."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "图书的文本或朗读方式已更改，因此导出会删除这些章节并从头开始。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "書籍的文字或朗讀方式已更改，因此輸出會刪除這些章節並從頭開始。"
+          }
+        }
+      }
+    },
+    "speechExport.alreadySpoken.count" : {
+      "comment" : "The spoken audio options in the Export dialog begin with this sentence when an earlier export of the book was cut short. %1$@ is how many chapters are spoken already and %2$@ how many there are, both written without digit grouping; %3$@ is the size of the spoken ones, as in \"310 MB\". The counts follow a label, so no word has to agree with them.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "الفصول المنطوقة بالفعل: %1$@ من %2$@، %3$@."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ইতিমধ্যে পড়ে শোনানো অধ্যায়: %2$@-এর মধ্যে %1$@, %3$@।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bereits gesprochene Kapitel: %1$@ von %2$@, %3$@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chapters already spoken: %@ of %@, %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Capítulos ya leídos: %1$@ de %2$@, %3$@."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فصل‌های گفته‌شده: %1$@ از %2$@، %3$@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chapitres déjà lus : %1$@ sur %2$@, %3$@."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "פרקים שכבר הוקראו: %1$@ מתוך %2$@, %3$@."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "अब तक बोले गए अध्याय: %2$@ में से %1$@, %3$@।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bab yang sudah diucapkan: %1$@ dari %2$@, %3$@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Capitoli già letti: %1$@ su %2$@, %3$@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "読み上げ済みの章: %2$@章のうち%1$@章、%3$@。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이미 음성으로 만든 챕터: %2$@개 중 %1$@개, %3$@."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Al uitgesproken hoofdstukken: %1$@ van %2$@, %3$@."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Rozdziały już odczytane: %1$@ z %2$@, %3$@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Capítulos já falados: %1$@ de %2$@, %3$@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Уже озвученные главы: %1$@ из %2$@, %3$@."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Redan upplästa kapitel: %1$@ av %2$@, %3$@."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "บทที่อ่านออกเสียงแล้ว: %1$@ จาก %2$@ ขนาด %3$@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Seslendirilmiş bölümler: %2$@ bölümden %1$@, %3$@."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Уже озвучені розділи: %1$@ з %2$@, %3$@."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اب تک بولے گئے ابواب: %2$@ میں سے %1$@، %3$@۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Các chương đã đọc: %1$@ trên %2$@, %3$@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "已朗读的章节：共 %2$@ 章中的 %1$@ 章，%3$@。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "已朗讀的章節：共 %2$@ 章中的 %1$@ 章，%3$@。"
+          }
+        }
+      }
+    },
+    "speechExport.alreadySpoken.goesOn" : {
+      "comment" : "Follows \"Chapters already spoken: 5 of 12, 310 MB.\" in the Export dialog. %@ is the number of the first chapter still to be spoken, written without digit grouping.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "بهذه الخيارات، يتابع التصدير من الفصل %@."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই বিকল্পগুলোতে রপ্তানি %@ নম্বর অধ্যায় থেকে চলতে থাকে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mit diesen Optionen macht der Export bei Kapitel %@ weiter."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With these options, the export goes on from chapter %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Con estas opciones, la exportación continúa desde el capítulo %@."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "با این گزینه‌ها، صادر کردن از فصل %@ ادامه می‌یابد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Avec ces options, l’exportation reprend au chapitre %@."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "עם האפשרויות האלה, הייצוא ממשיך מפרק %@."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इन विकल्पों के साथ निर्यात अध्याय %@ से आगे बढ़ता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dengan opsi ini, ekspor dilanjutkan dari bab %@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Con queste opzioni, l’esportazione prosegue dal capitolo %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "これらのオプションで書き出すと、%@章から続きます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 옵션으로 내보내면 %@번 챕터부터 이어집니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Met deze opties gaat de export verder vanaf hoofdstuk %@."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Z tymi opcjami eksport kontynuuje od rozdziału %@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Com estas opções, a exportação continua a partir do capítulo %@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "С этими параметрами экспорт продолжится с главы %@."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Med de här alternativen fortsätter exporten från kapitel %@."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เมื่อใช้ตัวเลือกเหล่านี้ การส่งออกจะทำต่อจากบทที่ %@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu seçeneklerle dışa aktarma %@. bölümden devam eder."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "З цими параметрами експорт продовжиться з розділу %@."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ان اختیارات کے ساتھ برآمد باب %@ سے آگے بڑھتی ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Với các tùy chọn này, quá trình xuất sẽ tiếp tục từ chương %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "使用这些选项时，导出会从第 %@ 章继续。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "使用這些選項時，輸出會從第 %@ 章繼續。"
+          }
+        }
+      }
+    },
+    "speechExport.alreadySpoken.onlyFile" : {
+      "comment" : "Follows \"Chapters already spoken: 12 of 12, 740 MB.\" in the Export dialog: every chapter is spoken, and only the audio file has not been made from them yet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "بهذه الخيارات، لم يتبقَّ سوى إنشاء الملف الصوتي."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই বিকল্পগুলোতে শুধু অডিও ফাইলটি বানানো বাকি।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mit diesen Optionen muss nur noch die Audiodatei erstellt werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With these options, only the audio file is left to make."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Con estas opciones, solo falta crear el archivo de audio."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "با این گزینه‌ها، فقط ساختن فایل صوتی مانده است."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Avec ces options, il ne reste qu’à créer le fichier audio."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "עם האפשרויות האלה, נותר רק ליצור את קובץ השמע."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इन विकल्पों के साथ केवल ऑडियो फ़ाइल बनाना बाकी है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dengan opsi ini, tinggal file audio yang perlu dibuat."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Con queste opzioni, resta solo da creare il file audio."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "これらのオプションでは、あとはオーディオファイルを作るだけです。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 옵션으로는 오디오 파일을 만드는 일만 남았습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Met deze opties hoeft alleen het audiobestand nog te worden gemaakt."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Z tymi opcjami pozostaje tylko utworzyć plik audio."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Com estas opções, só falta criar o arquivo de áudio."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "С этими параметрами осталось только создать аудиофайл."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Med de här alternativen återstår bara att skapa ljudfilen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เมื่อใช้ตัวเลือกเหล่านี้ จะเหลือเพียงการสร้างไฟล์เสียง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu seçeneklerle geriye yalnızca ses dosyasını oluşturmak kalır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "З цими параметрами залишилося тільки створити аудіофайл."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ان اختیارات کے ساتھ صرف آڈیو فائل بنانا باقی ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Với các tùy chọn này, chỉ còn phải tạo tệp âm thanh."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "使用这些选项时，只剩制作音频文件这一步。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "使用這些選項時，只剩製作音訊檔案這一步。"
+          }
+        }
+      }
+    },
+    "speechExport.alreadySpoken.startsOver" : {
+      "comment" : "Follows \"Chapters already spoken: 5 of 12, 310 MB.\" in the Export dialog while other options are chosen than those chapters were spoken with; \"them\" are the chapters.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "بهذه الخيارات، يحذفها التصدير ويبدأ من جديد."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই বিকল্পগুলোতে রপ্তানি সেগুলো মুছে ফেলে এবং আবার শুরু থেকে শুরু হয়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mit diesen Optionen löscht der Export sie und beginnt von vorn."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With these options, the export deletes them and starts over."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Con estas opciones, la exportación los elimina y empieza de nuevo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "با این گزینه‌ها، صادر کردن آن‌ها را حذف می‌کند و از نو شروع می‌شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Avec ces options, l’exportation les supprime et recommence depuis le début."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "עם האפשרויות האלה, הייצוא מוחק אותם ומתחיל מחדש."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इन विकल्पों के साथ निर्यात उन्हें मिटाकर फिर शुरू से शुरू होता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dengan opsi ini, ekspor menghapusnya dan mulai lagi dari awal."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Con queste opzioni, l’esportazione li elimina e ricomincia da capo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "これらのオプションで書き出すと、それらの章は削除され、最初からやり直しになります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 옵션으로 내보내면 해당 챕터가 삭제되고 처음부터 다시 시작합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Met deze opties verwijdert de export deze hoofdstukken en begint alles opnieuw."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Z tymi opcjami eksport usuwa je i zaczyna od początku."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Com estas opções, a exportação os exclui e recomeça do início."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "С этими параметрами экспорт удалит их и начнёт с начала."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Med de här alternativen raderar exporten dem och börjar om från början."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เมื่อใช้ตัวเลือกเหล่านี้ การส่งออกจะลบบทเหล่านั้นแล้วเริ่มใหม่ตั้งแต่ต้น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu seçeneklerle dışa aktarma onları siler ve baştan başlar."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "З цими параметрами експорт видалить їх і почне спочатку."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ان اختیارات کے ساتھ برآمد انہیں حذف کر کے دوبارہ شروع سے شروع ہوتی ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Với các tùy chọn này, quá trình xuất sẽ xóa chúng và bắt đầu lại từ đầu."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "使用这些选项时，导出会删除这些章节并从头开始。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "使用這些選項時，輸出會刪除這些章節並從頭開始。"
+          }
+        }
+      }
+    },
     "speechExport.beginningName" : {
       "comment" : "Part of a spoken audio export's file name: the beginning of the book as one end of the range, as in \"Middlemarch - Beginning to Chapter 2\".",
       "extractionState" : "manual",
@@ -788060,151 +788996,151 @@
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "مدى ارتفاع طبقة الصوت في الملف. تبدأ بطبقة صوت الكتاب."
+            "value" : "مدى ارتفاع طبقة الصوت في الملف."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ফাইলে ভয়েস কত উঁচু শোনায়। এটি বইয়ের পিচ থেকে শুরু হয়।"
+            "value" : "ফাইলে ভয়েস কত উঁচু শোনায়।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Wie hoch die Stimme in der Datei klingt. Voreingestellt ist die Tonhöhe des Buchs."
+            "value" : "Wie hoch die Stimme in der Datei klingt."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "How high the voice sounds in the file. It starts at the book's pitch."
+            "value" : "How high the voice sounds in the file."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Qué tan aguda suena la voz en el archivo. Empieza con el tono del libro."
+            "value" : "Qué tan aguda suena la voz en el archivo."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "زیر و بمی صدا در فایل. از زیر و بمی کتاب شروع می‌شود."
+            "value" : "زیر و بمی صدا در فایل."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Hauteur de la voix dans le fichier. Elle part de la hauteur du livre."
+            "value" : "Hauteur de la voix dans le fichier."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "כמה גבוה הקול נשמע בקובץ. מתחיל בגובה הצליל של הספר."
+            "value" : "כמה גבוה הקול נשמע בקובץ."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "फ़ाइल में आवाज़ कितनी ऊँची लगती है। यह पुस्तक की पिच से शुरू होती है।"
+            "value" : "फ़ाइल में आवाज़ कितनी ऊँची लगती है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Seberapa tinggi suara terdengar dalam file. Dimulai dari nada buku."
+            "value" : "Seberapa tinggi suara terdengar dalam file."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Quanto è acuta la voce nel file. Parte dal tono del libro."
+            "value" : "Quanto è acuta la voce nel file."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ファイル内で声が聞こえる高さです。初期値はブックのピッチです。"
+            "value" : "ファイル内で声が聞こえる高さです。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "파일에서 음성이 얼마나 높게 들리는지 정합니다. 책의 음높이에서 시작합니다."
+            "value" : "파일에서 음성이 얼마나 높게 들리는지 정합니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Hoe hoog de stem klinkt in het bestand. Begint op de toonhoogte van het boek."
+            "value" : "Hoe hoog de stem klinkt in het bestand."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Jak wysoko brzmi głos w pliku. Zaczyna od wysokości głosu książki."
+            "value" : "Jak wysoko brzmi głos w pliku."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Quão aguda a voz soa no arquivo. Começa no tom do livro."
+            "value" : "Quão aguda a voz soa no arquivo."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Насколько высоко звучит голос в файле. Начальное значение — высота тона книги."
+            "value" : "Насколько высоко звучит голос в файле."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Hur ljus eller mörk rösten låter i filen. Från början gäller bokens tonhöjd."
+            "value" : "Hur ljus eller mörk rösten låter i filen."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ความสูงต่ำของเสียงในไฟล์ เริ่มจากความสูงต่ำของเสียงของหนังสือ"
+            "value" : "ความสูงต่ำของเสียงในไฟล์"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Dosyada sesin ne kadar tiz çıktığı. Kitabın perdesinde başlar."
+            "value" : "Dosyada sesin ne kadar tiz çıktığı."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Наскільки високо звучить голос у файлі. Починається з висоти тону книги."
+            "value" : "Наскільки високо звучить голос у файлі."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "فائل میں آواز کتنی باریک یا بھاری لگتی ہے۔ یہ کتاب کی پچ سے شروع ہوتی ہے۔"
+            "value" : "فائل میں آواز کتنی باریک یا بھاری لگتی ہے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Độ cao của giọng nói trong tệp. Bắt đầu bằng cao độ của sách."
+            "value" : "Độ cao của giọng nói trong tệp."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "语音在文件中的高低。初始值为图书的音调。"
+            "value" : "语音在文件中的高低。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "檔案中語音聽起來有多高。起始值為書籍的音調。"
+            "value" : "檔案中語音聽起來有多高。"
           }
         }
       }
@@ -788684,151 +789620,151 @@
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "مدى سرعة نطق الصوت في الملف. تبدأ بسرعة الكتاب."
+            "value" : "مدى سرعة نطق الصوت في الملف."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ফাইলে ভয়েস কত দ্রুত বলে। এটি বইয়ের গতি থেকে শুরু হয়।"
+            "value" : "ফাইলে ভয়েস কত দ্রুত বলে।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Wie schnell die Stimme in der Datei spricht. Voreingestellt ist die Geschwindigkeit des Buchs."
+            "value" : "Wie schnell die Stimme in der Datei spricht."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "How fast the voice speaks in the file. It starts at the book's speed."
+            "value" : "How fast the voice speaks in the file."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Con qué rapidez habla la voz en el archivo. Empieza con la velocidad del libro."
+            "value" : "Con qué rapidez habla la voz en el archivo."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "سرعت گفتار صدا در فایل. از سرعت کتاب شروع می‌شود."
+            "value" : "سرعت گفتار صدا در فایل."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Vitesse de la voix dans le fichier. Elle part de la vitesse du livre."
+            "value" : "Vitesse de la voix dans le fichier."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "באיזו מהירות הקול מדבר בקובץ. מתחיל במהירות הספר."
+            "value" : "באיזו מהירות הקול מדבר בקובץ."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "फ़ाइल में आवाज़ कितनी तेज़ बोलती है। यह पुस्तक की गति से शुरू होती है।"
+            "value" : "फ़ाइल में आवाज़ कितनी तेज़ बोलती है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Seberapa cepat suara berbicara dalam file. Dimulai dari kecepatan buku."
+            "value" : "Seberapa cepat suara berbicara dalam file."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Quanto veloce parla la voce nel file. Parte dalla velocità del libro."
+            "value" : "Quanto veloce parla la voce nel file."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ファイル内で声が話す速さです。初期値はブックの速度です。"
+            "value" : "ファイル内で声が話す速さです。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "파일에서 음성이 말하는 속도입니다. 책의 속도에서 시작합니다."
+            "value" : "파일에서 음성이 말하는 속도입니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Hoe snel de stem spreekt in het bestand. Begint op de snelheid van het boek."
+            "value" : "Hoe snel de stem spreekt in het bestand."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Jak szybko głos mówi w pliku. Zaczyna od prędkości książki."
+            "value" : "Jak szybko głos mówi w pliku."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "A rapidez com que a voz fala no arquivo. Começa na velocidade do livro."
+            "value" : "A rapidez com que a voz fala no arquivo."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Как быстро голос говорит в файле. Начальное значение — скорость книги."
+            "value" : "Как быстро голос говорит в файле."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Hur snabbt rösten talar i filen. Från början gäller bokens hastighet."
+            "value" : "Hur snabbt rösten talar i filen."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ความเร็วที่เสียงพูดในไฟล์ เริ่มจากความเร็วของหนังสือ"
+            "value" : "ความเร็วที่เสียงพูดในไฟล์"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Dosyada sesin ne kadar hızlı konuştuğu. Kitabın hızında başlar."
+            "value" : "Dosyada sesin ne kadar hızlı konuştuğu."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Як швидко голос говорить у файлі. Починається зі швидкості книги."
+            "value" : "Як швидко голос говорить у файлі."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "فائل میں آواز کتنی تیز بولتی ہے۔ یہ کتاب کی رفتار سے شروع ہوتی ہے۔"
+            "value" : "فائل میں آواز کتنی تیز بولتی ہے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Tốc độ giọng nói trong tệp. Bắt đầu bằng tốc độ của sách."
+            "value" : "Tốc độ giọng nói trong tệp."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "语音在文件中朗读的快慢。初始值为图书的速度。"
+            "value" : "语音在文件中朗读的快慢。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "檔案中語音朗讀的速度。起始值為書籍的速度。"
+            "value" : "檔案中語音朗讀的速度。"
           }
         }
       }

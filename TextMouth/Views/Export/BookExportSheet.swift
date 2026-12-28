@@ -78,7 +78,8 @@ struct BookExportSheet: View {
         }
         .padding(20)
         .frame(minWidth: 460, alignment: .leading)
-        .background(WindowAccessor(onWindowFound: { window = $0 }))
+        // The substitutions, the pauses, or the kept chapters may have changed while the listener was in another window.
+        .background(WindowAccessor(onWindowFound: { window = $0 }, onWindowBecameKey: { model.lookAtKeptChapters() }))
         // However the dialog closes, an export still under way, or still
         // waiting for a braille table's check, stops (review F3), and the
         // files of a share go (FR72).

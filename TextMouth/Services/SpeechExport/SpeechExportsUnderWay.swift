@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import TextMouthBase
 import TextMouthExport
@@ -26,6 +27,9 @@ final class SpeechExportsUnderWay {
 
     /// Each export under way's Stop, by an ID of its own.
     private var stops: [UUID: BookExportCancellation] = [:]
+    /// Says that an export has begun or ended, which changes the chapters kept:
+    /// every open Export dialog tells of them (FR29).
+    let changed = PassthroughSubject<Void, Never>()
     /// Those waiting for every export under way to have ended.
     private var waiters: [CheckedContinuation<Void, Never>] = []
 
@@ -42,6 +46,7 @@ final class SpeechExportsUnderWay {
     func begin(_ cancellation: BookExportCancellation) -> UUID {
         let id = UUID()
         stops[id] = cancellation
+        changed.send()
         return id
     }
 
@@ -49,6 +54,7 @@ final class SpeechExportsUnderWay {
     /// none is under way, whoever waits for them goes on.
     func ended(_ id: UUID) {
         stops[id] = nil
+        changed.send()
         guard stops.isEmpty else { return }
         let waiting = waiters
         waiters = []

@@ -264,6 +264,8 @@ enum PhoneExportOffer {
             case pitch
             /// A line of words: the MP3 note, the missing headings, the voice, the licence. Its label is the words.
             case note
+            /// The line about the chapters an earlier export left (FR29). Its label is the words, which change with the options.
+            case keptChapters
         }
 
         /// What the row is.
@@ -274,14 +276,18 @@ enum PhoneExportOffer {
         let value: String?
         /// What VoiceOver says of what the row does; empty for a note.
         let hint: String
+        /// What tells the row from the others while the rows change: a line whose words change stays the same row, on which
+        /// VoiceOver stays.
+        var id: String { control == .keptChapters ? "keptChapters" : label }
     }
 
     /// How far the Pitch slider moves in one step, as the reader's and Settings' pitch sliders move.
     static let pitchStep = SettingsPolicy.pitchStep
 
-    /// The spoken audio rows for `state`, in the Mac's order (`SpeechExportOptionsView`): the format, the MP3 note while a
-    /// range of more than 255 headings is MP3, From and To (or the line saying the whole book is exported), the speed and
-    /// the pitch, the voice, and the licence line, each in the iPhone's words where they differ.
+    /// The spoken audio rows for `state`, in the Mac's order (`SpeechExportOptionsView`): the line about chapters an earlier
+    /// export left (FR29), the format, the MP3 note while a range of more than 255 headings is MP3, From and To (or the line
+    /// saying the whole book is exported), the speed and the pitch, the voice, and the licence line, each in the iPhone's words
+    /// where they differ.
     @MainActor
     static func speechRows(_ state: SpeechExportOptionsState) -> [SpeechRow] {
         func title(of items: [SpeechExportOptionsState.Item], tag: String) -> String {
@@ -290,9 +296,11 @@ enum PhoneExportOffer {
         func note(_ words: String) -> SpeechRow {
             SpeechRow(control: .note, label: words, value: nil, hint: "")
         }
-        var rows = [
-            SpeechRow(control: .choice(.format), label: SpeechExportWording.formatLabel, value: state.format.title, hint: SpeechExportWording.formatHint)
-        ]
+        var rows: [SpeechRow] = []
+        if let words = state.keptWords { rows.append(SpeechRow(control: .keptChapters, label: words, value: nil, hint: "")) }
+        rows.append(SpeechRow(
+            control: .choice(.format), label: SpeechExportWording.formatLabel, value: state.format.title, hint: SpeechExportWording.formatHint
+        ))
         if let mp3Note = state.mp3ChapterNote { rows.append(note(mp3Note)) }
         if state.hasHeadings {
             rows.append(SpeechRow(

@@ -15,6 +15,48 @@ import TextMouthParsers
 /// sentence's own plural string, or, for a limit that never varies (the
 /// MP3's 255 chapters), a written number.
 enum SpeechExportWording {
+    // MARK: Chapters Already Spoken
+
+    /// How many chapters an earlier export of the book left spoken, and their
+    /// size (FR29); a sentence saying what Export does with them follows.
+    static func alreadySpoken(_ kept: SpeechExportKept) -> String {
+        // Translators: The spoken audio options in the Export dialog begin with this sentence when an earlier export of the book was cut short. %1$@ is how many chapters are spoken already and %2$@ how many there are, both written without digit grouping; %3$@ is the size of the spoken ones, as in "310 MB". The counts follow a label, so no word has to agree with them.
+        InterfaceText.line("speechExport.alreadySpoken.count", "Chapters already spoken: \(String(kept.spoken)) of \(String(kept.note.chapterCount)), \(kept.byteCount.interfaceFileSize()).")
+    }
+
+    /// Export speaks only the chapters after those kept.
+    static func goesOn(fromChapter number: Int) -> String {
+        // Translators: Follows "Chapters already spoken: 5 of 12, 310 MB." in the Export dialog. %@ is the number of the first chapter still to be spoken, written without digit grouping.
+        InterfaceText.line("speechExport.alreadySpoken.goesOn", "With these options, the export goes on from chapter \(String(number)).")
+    }
+
+    /// Every chapter is spoken, and Export only encodes them.
+    static var onlyFileLeft: String {
+        // Translators: Follows "Chapters already spoken: 12 of 12, 740 MB." in the Export dialog: every chapter is spoken, and only the audio file has not been made from them yet.
+        InterfaceText.line("speechExport.alreadySpoken.onlyFile", "With these options, only the audio file is left to make.")
+    }
+
+    /// The options differ from those the chapters were spoken with.
+    static var startsOver: String {
+        // Translators: Follows "Chapters already spoken: 5 of 12, 310 MB." in the Export dialog while other options are chosen than those chapters were spoken with; "them" are the chapters.
+        InterfaceText.line("speechExport.alreadySpoken.startsOver", "With these options, the export deletes them and starts over.")
+    }
+
+    /// The options are those the chapters were spoken with, but the book would
+    /// sound different now: its voice, text, skipped headings, substitutions,
+    /// or pauses have changed.
+    static var startsOverAsChanged: String {
+        // Translators: Follows "Chapters already spoken: 5 of 12, 310 MB." in the Export dialog when the book's text, its voice, or how its speech is prepared has changed since; "them" are the chapters.
+        InterfaceText.line("speechExport.alreadySpoken.changed", "The book's text or the way it is spoken has changed, so the export deletes them and starts over.")
+    }
+
+    /// The chapters kept are another book's, and this book's export deletes
+    /// them.
+    static func deletesAnotherBooks(_ kept: SpeechExportKept) -> String {
+        // Translators: The spoken audio options in the Export dialog begin with this sentence when a spoken audio export of another book was cut short: exporting this book deletes the chapters spoken of that one. %1$@ is the other book's title, %2$@ how many of its chapters are spoken, and %3$@ how many there are, both written without digit grouping; %4$@ is the size of the spoken ones, as in "310 MB". The counts follow a label, so no word has to agree with them.
+        InterfaceText.line("speechExport.alreadySpoken.anotherBook", "Exporting this book deletes the chapters already spoken of “\(kept.note.bookTitle)”: \(String(kept.spoken)) of \(String(kept.note.chapterCount)), \(kept.byteCount.interfaceFileSize()).")
+    }
+
     // MARK: The Format
 
     /// The label of the pop-up that chooses the kind of audio file. Its items
@@ -140,7 +182,7 @@ enum SpeechExportWording {
     /// What the Speed slider sets.
     static var speedHint: String {
         // Translators: The hint of the Speed slider in the Export dialog's spoken audio options.
-        InterfaceText.line("speechExport.speedHint", "How fast the voice speaks in the file. It starts at the book's speed.")
+        InterfaceText.line("speechExport.speedHint", "How fast the voice speaks in the file.")
     }
 
     /// The label of the slider that sets how high the voice sounds.
@@ -156,7 +198,7 @@ enum SpeechExportWording {
     /// What the Pitch slider sets.
     static var pitchHint: String {
         // Translators: The hint of the Pitch slider in the Export dialog's spoken audio options.
-        InterfaceText.line("speechExport.pitchHint", "How high the voice sounds in the file. It starts at the book's pitch.")
+        InterfaceText.line("speechExport.pitchHint", "How high the voice sounds in the file.")
     }
 
     // MARK: The Voice and the Licence

@@ -1,11 +1,11 @@
 import SwiftUI
 
 /// The spoken audio options of the Export dialog (FMT43), shown under its
-/// "Text as spoken audio" checkbox while it is checked: the Format pop-up;
+/// "Text as spoken audio" checkbox while it is checked: the line about chapters
+/// an earlier export left, if there are any (FR29); the Format pop-up;
 /// the From and To pop-ups choosing the range of headings, or, for a book
 /// without headings, a line saying the whole book is exported; the Rate and
-/// Pitch sliders, which start at the book's own speed and pitch; the line
-/// naming the voice; and the line about Apple's licence.
+/// Pitch sliders; the line naming the voice; and the line about Apple's licence.
 ///
 /// The options are not a group of their own. They follow their checkbox in
 /// the dialog's list of choices, as the braille options do, so VoiceOver
@@ -33,6 +33,10 @@ struct SpeechExportOptionsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if let words = state.keptWords {
+                Text(words)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             formatPicker
             // Right after the pop-up, so VoiceOver reads it next.
             if let note = state.mp3ChapterNote {
