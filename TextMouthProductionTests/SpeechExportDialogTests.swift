@@ -546,7 +546,8 @@ final class SpeechExportDialogTests: XCTestCase {
         let defaults = makeSandboxedPreferences("Speech Dialog Changed Pauses")
         let open = try await reopen(dialog, defaults: defaults)
         XCTAssertEqual(open.speechOptions?.keptWords, goesOn)
-        defaults.set(2.0, forKey: SettingsPolicy.punctuationPauseLevel.key)
+        // The chapters are a sentence each, so of the pauses they get only the third level's, after a paragraph.
+        defaults.set(3.0, forKey: SettingsPolicy.punctuationPauseLevel.key)
         open.lookAtKeptChapters()
         let isSeen = await eventually { open.speechOptions?.keptWords == changed }
         XCTAssertTrue(isSeen, "new pauses: \(String(describing: open.speechOptions?.keptWords))")
