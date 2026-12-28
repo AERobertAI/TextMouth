@@ -1850,17 +1850,20 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     }
 
     /// How a reading of this book's file reads its tables (B26, FR58): as its
-    /// row says, or, for a spreadsheet whose row records nothing, as its
-    /// package's record does, so a row an older index or build left without
-    /// its reading doesn't lose its columns' names. (Any other book's
-    /// content.md says the same of itself, `ContentMarkdown.TableLines`.)
-    /// Rich text and OpenDocument have commas at least (FR125).
+    /// row says, or, when the row records nothing, as a spreadsheet's package
+    /// records and as any other book's content.md says of itself
+    /// (`ContentMarkdown.TableLines`), so a row an older index or build left
+    /// without its reading doesn't lose its columns' names. Rich text and
+    /// OpenDocument have commas at least (FR125).
     ///
     /// `changesRows` is whether that reads a spreadsheet's rows another way
     /// than its text now has them, which the record describes until the new
     /// text is committed: the places then go by their cells (`TableCellMap`).
     func tableReadingForReading() -> (reading: TableReading?, changesRows: Bool) {
-        guard format.isSpreadsheet else { return (tableReading ?? (format.alwaysReadsTableCommas ? .commas : nil), false) }
+        guard format.isSpreadsheet else {
+            let reading = tableReading ?? MarkdownCacheService.presentTableReading(of: self)
+            return (reading ?? (format.alwaysReadsTableCommas ? .commas : nil), false)
+        }
         let recorded = ownStoredMetadata()?.tableReading
         let reading = tableReading ?? recorded
         return (reading, (reading == .columnNames) != (recorded == .columnNames))
@@ -1881,8 +1884,8 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// the package, so ask off the main thread.
     var saysColumnNames: Bool {
         guard format.mayNameColumns else { return false }
-        let ownWords = format.isSpreadsheet ? nil : MarkdownCacheService.presentTableReading(of: self)
-        return (ownWords ?? tableReadingForReading().reading) == .columnNames
+        if format.isSpreadsheet { return tableReadingForReading().reading == .columnNames }
+        return (MarkdownCacheService.presentTableReading(of: self) ?? tableReading) == .columnNames
     }
 
     /// What a reading of this book's file reads of its margins (DR15, DR16):

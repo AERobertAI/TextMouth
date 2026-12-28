@@ -571,16 +571,15 @@ enum MarkdownCacheService {
         adoptingTableCommas: Bool = false, keepingSheetRows: Bool = false, kindleHalf: MOBIBook.HybridChoice? = nil,
         keeping earlierRecognizedText: String? = nil, gradedBraille: EBrailleReader.Structure? = nil
     ) throws -> ExtractedCache {
-        // The book's own reading (B26) decides first: its row and record
-        // keep it when content.md is lost, emptied, or only in the cloud,
-        // where its first lines cannot be read. They still count, for a
-        // row that lost the reading its text was written in.
+        // The book's own reading (B26) decides: its row keeps it when content.md
+        // is lost, emptied, or only in the cloud, where its first lines cannot
+        // be read, and those lines keep it for a row that lost it.
         // A spreadsheet's cells are joined by commas whatever it records, and
         // follow their columns' names when it records that (FR58).
         let (recorded, changesRows) = book.tableReadingForReading()
         let asNew = adoptingTableCommas && !book.format.isSpreadsheet
             ? SpreadsheetPreferences.tableReading(ofNew: book.format, in: TextMouthRuntime.current.preferences) : nil
-        let reading = asNew ?? recorded ?? presentTableReading(of: book)
+        let reading = asNew ?? recorded
         // The rows are kept both ways where a text read the other way is
         // about to be replaced; a book just added has none yet.
         let keepsRows = keepingSheetRows || (changesRows && cacheExists(for: book))
