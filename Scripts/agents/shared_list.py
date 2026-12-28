@@ -111,11 +111,13 @@ END_GAIN_MINUTES = 30
 
 
 class ActiveMac(NamedTuple):
-    """One Mac still alive in a running list: minutes left on its current part (0 if idle/queued), and minutes left of
-    LIST_MINUTES from now."""
+    """One Mac still alive in a running list: minutes left on its current part (0 if idle/queued), minutes left of
+    LIST_MINUTES from now, its job's number, and the name of the part it is at ("" for none)."""
 
     busy: float
     left: float
+    number: int = 0
+    part: str = ""
 
 
 class MailDecision(NamedTuple):
@@ -412,7 +414,7 @@ def active_macs(jobs, marks, listed, now):
             continue
         if state == "waiting":
             waiting += 1
-            macs.append(ActiveMac(0.0, float(LIST_MINUTES)))
+            macs.append(ActiveMac(0.0, float(LIST_MINUTES), number))
             continue
         job_claims = [claim for claim in marks.claims if claim.job == number]
         active = [claim for claim in job_claims if claim.part not in marks.done
@@ -424,8 +426,8 @@ def active_macs(jobs, marks, listed, now):
             busy = max(0.0, minutes_by_name.get(claim.part, 0) - max(0.0, (now - claim.at) / 60.0))
             at_work.append(claim.part)
         else:
-            busy = 0.0
-        macs.append(ActiveMac(busy, left))
+            claim, busy = None, 0.0
+        macs.append(ActiveMac(busy, left, number, claim.part if claim else ""))
     return macs, at_work, len(list_jobs), waiting
 
 
