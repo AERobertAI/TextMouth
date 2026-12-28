@@ -55,3 +55,14 @@ E2 merged 977670606 on December 8: an .ebrl file, an .epub whose dc:format names
 ### 2026-12-26, neon-triage, at efb3a92ad (main), 1 line
 
 Compared with the code on December 26, 2026 (0.6.14 and what has joined for 0.6.15), and not checked by anyone else. Done: E1 (eBraille reader: `TextMouth/Parsers/EBraillePackage.swift`, `EBrailleTableChoice.swift`, `EBrailleReader.swift`, commit `5fe50c73b`) and E2 (importing `.ebrl`, eBraille `.epub`, and eBraille folders on Mac and iPhone, commit `977670606`). Left: E3 (sending the book's own braille cells to a braille display through `AXSpeechAttributeSSML`).
+
+### 2026-12-28, orchestrator, at d8c7d4cde (main), 8 lines
+
+**E3, first look at VoiceOver's braille line** (GitHub's Mac, macOS 27.0.1, December 28, 2026; a small test app of its own, `lab-cells`). VoiceOver's braille panel comes up there without a display, and its dots can be read from a picture, so what a display would get can be tested now.
+
+- The table was VoiceOver's own choice for English, uncontracted: "Open the next window btn", "The knowledge of braille".
+- Braille characters in a text come out as blank cells: a text that said only `⠵⠑⠃⠗⠁`, and the lines of a text view.
+- Speech in a text view works as Apple's header says: each line held cells alone, with the words to speak in `AXSpeechAttributeSSML` (`accessibilityAttributedString(for:)`), and VoiceOver said "Line two" in 0.26 seconds. Given through SwiftUI's label the attribute was lost: the cells took 1.36 seconds, as without it.
+- In a web page `aria-braillelabel` reaches the display in place of the words: the panel printed the label's cells under the line, but the line's dots for them were blank too.
+
+So the way planned for E3 gives an empty line with that table. Whether other tables keep the cells is being tried (`lab-tables`). VoiceOver's own Braille Access opens BRF files from a folder it makes, "BRF Files" in iCloud Drive (Apple's VoiceOver guide for macOS 27); the guide doesn't say whether it shows their cells as they are, nor whether a file put there by another app opens.
