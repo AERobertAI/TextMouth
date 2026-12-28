@@ -5533,8 +5533,7 @@ enum FileImportService {
 
     /// Where `book`'s package belongs in the library folder `libraryDir`, as its row says.
     private static func packagePlace(of book: Book, in libraryDir: URL) -> URL {
-        libraryDir.appendingPathComponent(book.folderPath, isDirectory: true)
-            .appendingPathComponent(book.tmbDirectoryName, isDirectory: true)
+        TextMouthPaths.tmbPath(folderPath: book.folderPath, tmbName: book.tmbDirectoryName, in: libraryDir)
     }
 
     /// When the record in the package at `url` was last written, in
