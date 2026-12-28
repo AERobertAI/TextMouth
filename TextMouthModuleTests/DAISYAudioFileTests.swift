@@ -385,6 +385,23 @@ final class DAISYAudioFileTests: XCTestCase {
         }
     }
 
+    /// A chapter's name is often its number, and the first chapter begins on
+    /// page 1. When the page's entry points at that heading, or at the
+    /// sentence that is all of it, the name is heard and timed. The number of
+    /// the page inside a heading is not, nor a heading of a page class.
+    func testAPageEntryNeverTakesAChaptersNumber() throws {
+        let entry = "<span class=\"page-normal\"><a href=\"livre.smil#p2\">1</a></span>"
+        for (heading, words) in [
+            ("<h2 id=\"n\">1</h2>", ["1"]), ("<h2 id=\"n\">I.</h2>", ["I."]), ("<h2><sent id=\"n\">1</sent></h2>", ["1"]),
+            ("<h2 id=\"n\" class=\"page-normal\">1</h2>", []),
+            ("<h2><span class=\"page-normal\" id=\"n\">1</span><sent id=\"s\">Boats</sent></h2>", ["Boats"]),
+        ] {
+            let book = try timedBook(.daisy202, "</p>\(heading)<p>", reading: heading.contains("Boats") ? ["n", "s"] : ["n"], pageEntries: entry)
+            XCTAssertEqual(book.text, (["枕草子"] + words).joined(separator: "\n\n"), heading)
+            XCTAssertEqual(book.phrases, ["枕草子"] + words, heading)
+        }
+    }
+
     /// The class alone identifies a number inside a narrated sentence,
     /// even in a book whose NCC has no page list. A similar class, a
     /// non-span, and an EPUB's use of the same class keep their words.

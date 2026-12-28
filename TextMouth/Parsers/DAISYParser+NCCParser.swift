@@ -149,12 +149,21 @@ package struct DAISY202NCCParser {
     /// words `labels` point, says no more than the page's number, so that it
     /// isn't read (`MarkdownPageMarker.isNoMoreThanLabel`). A link can be
     /// faulty, so any other words are heard: a caption such as "Page 12" or
-    /// the description of a picture.
+    /// the description of a picture. So is a heading, since a chapter may
+    /// have the number of its page ("1" on page 1), unless its class calls
+    /// it a page.
     static func isPageNumber(_ element: Element, labels: [String]) -> Bool {
-        guard !labels.isEmpty else { return false }
-        let words = element.tagName().lowercased() == "img"
-            ? HTMLReadingText.alternativeText(of: element) ?? "" : HTMLReadingText.inlineText(of: element)
-        return labels.contains { MarkdownPageMarker.isNoMoreThanLabel(words, label: $0) }
+        /// Whether one of the labels is all that `element` says.
+        func saysLabel(_ element: Element) -> Bool {
+            let words = element.tagName().lowercased() == "img"
+                ? HTMLReadingText.alternativeText(of: element) ?? "" : HTMLReadingText.inlineText(of: element)
+            return labels.contains { MarkdownPageMarker.isNoMoreThanLabel(words, label: $0) }
+        }
+        guard !labels.isEmpty, saysLabel(element) else { return false }
+        guard !isPageEntry(element) else { return true }
+        // The link may name the sentence that is all of the heading.
+        let heading = sequence(first: element, next: { $0.parent() }).first { headingLevels[$0.tagName().lowercased()] != nil }
+        return heading.map { !saysLabel($0) } ?? true
     }
 
     /// The navigation entry for a page: its words and the destination of its
