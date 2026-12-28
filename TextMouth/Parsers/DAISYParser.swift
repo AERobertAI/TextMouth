@@ -1069,14 +1069,14 @@ package enum DAISYParser {
                 guard let data = try provider.readFileIfPresent(at: split.path), !data.isEmpty else { continue }
                 html = TextFileDecoder.markupText(data)
                 doc = try MarkupGuard.parse(html)
-                // The lines of Chinese and Japanese are joined in the page
-                // itself, since a sentence read as plain words has none left.
-                // Its other parts are written out as the file has them, or
-                // each tag in a `div` would begin a line, whose end is none
-                // of the file's. Without pages the text is what it was.
-                if includesPages, let body = doc.body(), try body.text().unicodeScalars.contains(where: WordScript.joinsAcrossLines) {
-                    HTMLReadingText.joinLines(in: body, flow: PublicationSemantics.ReadingFlow(source: html))
+                // SwiftSoup indents each tag in a div. Its line endings
+                // would split words such as T<b>he</b> in any language
+                // (B365). Keep the old printer only for pre-page comparisons.
+                if includesPages, let body = doc.body() {
                     doc.outputSettings().prettyPrint(pretty: false)
+                    // Join real source lines before taking plain sentences
+                    // apart. The reading flow decides if a walk is needed.
+                    HTMLReadingText.joinLines(in: body, flow: PublicationSemantics.ReadingFlow(source: html))
                 }
                 documents[split.path] = doc
                 htmlByPath[split.path] = html

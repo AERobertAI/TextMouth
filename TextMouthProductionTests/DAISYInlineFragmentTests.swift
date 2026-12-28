@@ -9,6 +9,9 @@ import XCTest
 /// read the same words twice.
 final class DAISYInlineFragmentTests: XCTestCase {
 
+    /// The inline tags used to divide words in these DAISY 2.02 books.
+    private let wordTags = ["b", "i", "em", "strong", "span", "a", "sup"]
+
     // MARK: - Inline Containers
 
     /// The case the TODO names: text beside emphasized children.
@@ -95,6 +98,57 @@ final class DAISYInlineFragmentTests: XCTestCase {
 
         XCTAssertEqual(markdown, "## Tidal Streams\n\nEbb and flood\\.")
         XCTAssertEqual(try spokenText(of: markdown), "Tidal Streams\n\nEbb and flood.")
+    }
+
+    /// A div gets no extra line before a tag that begins inside a word
+    /// (B365). Cover either side of a tag, two tags touching, a real
+    /// space, and the old reading used only to compare pre-page caches.
+    func testTagsInsideAWordAddNoSpace() throws {
+        for tag in wordTags {
+            let opening = tag == "a" ? #"<a href="trip.smil#t">"# : "<\(tag)>"
+            let html = """
+            <div id="d">\(opening)T</\(tag)>he f\(opening)er</\(tag)>ry \
+            <span>w</span>\(opening)as</\(tag)> \(opening)late</\(tag)>.</div>
+            """
+            XCTAssertEqual(try spokenText(of: extract(["d"], from: html)), "The ferry was late.", tag)
+            XCTAssertEqual(try spokenText(of: extract(["d"], from: html, includesPages: false)), "The f erry w as late.", tag)
+        }
+    }
+
+    /// Compare 336 small talking books byte for byte with their unprinted
+    /// source. With no page, picture or forced break, the legacy block path
+    /// also gives the previous reader's bytes. Only the 56 divs with no
+    /// space before the tag should change.
+    func testBlockReferencesReadExactlyAsTheSourceDoes() throws {
+        for tag in wordTags {
+            for block in ["div", "p"] {
+                for prefix in ["T", "<span>T</span>", "Here ", "Here\n", "Here\t", "Here&#32;"] {
+                    for suffix in ["", "!", "re", " ferry"] {
+                        let html = "<\(block) id=\"d\">\(prefix)<\(tag)>he</\(tag)>\(suffix)</\(block)>"
+                        let book = InMemoryDAISYPackage([
+                            "ncc.html": #"<html><body><h1><a href="p.smil#r">Trip</a></h1></body></html>"#,
+                            "p.smil": #"<smil><body><par id="r"><text src="text.html#d"/></par></body></smil>"#,
+                            "text.html": html,
+                        ])
+                        let old = try DAISYParser.extractDAISY202Markdown(from: book, includesPages: false)
+                        let now = try DAISYParser.extractDAISY202Markdown(from: book)
+                        let source = try HTMLToMarkdownConverter.convert(html)
+                        XCTAssertEqual(Data(now.utf8), Data(source.utf8), html)
+                        let split = block == "div" && (prefix == "T" || prefix == "<span>T</span>")
+                        XCTAssertEqual(!old.utf8.elementsEqual(now.utf8), split, html)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Both a block and a whole file read after one of their children go
+    /// through a copy. The copy must keep the same spacing as the original.
+    func testRemovingAReadSentenceDoesNotSplitTheNextWord() throws {
+        let html = #"<div id="d"><span id="s">At noon.</span><b>T</b><i>he</i> fer<span>ry</span> left.</div>"#
+        for rest in ["d", ""] {
+            XCTAssertEqual(try spokenText(of: extract(["s", rest], from: html)), "At noon.\n\nThe ferry left.", rest)
+        }
     }
 
     /// A number, a minus sign, a word in angle brackets, and asterisks are
@@ -228,6 +282,6 @@ final class DAISYInlineFragmentTests: XCTestCase {
 
     /// The words a reader hears for `markdown`.
     private func spokenText(of markdown: String) throws -> String {
-        try MarkdownDocParser.parse(markdown: markdown).chapters[0].text
+        try XCTUnwrap(MarkdownDocParser.parse(markdown: markdown).chapters.first).text
     }
 }
