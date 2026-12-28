@@ -11,10 +11,10 @@ The second half of [Library sync: the folder, the outbox, and the merge](library
 A book another device added, and this one hasn't fetched, is a placeholder: a package holding only its bookInfo.json, made from the row the merge gave it, and `.storeCopy.json`, its pointer.
 The pointer (`StorePointer`) names the store, the book's manifest, the manifest's `uploaded` copy, and each file with its digest, size, modification time, and whether it is `onThisDevice`.
 `onThisDevice` false means that only the sync folder has the file.
-A file marked true that the package lacks counts as away too: `StoreFetch.pointer(in:)` corrects it at each read (`StorePointer.markingMissingFilesAway`, B149, B203), so no version goes up without it, and a download brings it back.
+One marked true that the package lacks counts as away too: `StoreFetch.pointer(in:)` corrects it at each read (`StorePointer.markingMissingFilesAway`, B149, B203), so no version goes up without it, and a download brings it.
 Only what TextMouth itself deletes is a deletion that the book's next version uploads (B38).
 Code that deletes a file inside a package says so right after, with `StoreFetch.noteDeleted(_:replacedBy:in:)`: the pointer's `deleted` then holds the file's path, with the path of the file that took its place, or an empty string.
-A stop before the note leaves a file that comes back.
+After a stop before the note, the file comes back.
 
 TextMouth 0.6.10 and earlier noted nothing, so an update can meet a book that one of them replaced or edited and had not sent (B235).
 Only a pointer that such a version wrote last can hide one: the first pointer that a later version writes has `notesDeletions`, a key that 0.6.10 drops again, and from then on a file gone without a note was lost.
@@ -23,7 +23,7 @@ Each must be here, or have been edited in its turn, and a missing file then coun
 - an audio file, when a new one has its name with another extension, as an edit or a conversion gives it, and took no other file's place: with two such files gone, neither counts;
 - where no such edit shows, any file that the record and the index no longer name, a transcript or picture description included, when the book opens nothing that is as the pointer lists it (`StoreBackup.isAsRecorded`), as Replace Existing leaves a book.
 
-Otherwise the file is away and a download brings it back: a loose file proves nothing, nor does an index that no longer names a track, since a save in the audio editor makes it afresh from the tracks that are here.
+Otherwise the file is away and a download brings it: a loose file proves nothing, nor does an index that no longer names a track, since a save in the audio editor makes it afresh from the tracks here.
 
 A note ends once its file is back, once the file that took its place is gone too, or once none of the book's own files is left.
 Replace Existing, a saved audio edit, a conversion, the sweeps of kept originals, unused takes and stopped saves, podcast chapters set aside or put back, and the transcript's commands all note what they delete.
@@ -33,7 +33,7 @@ Its dot keeps it out of `isPackageContentName`, export, and an older TextMouth's
 
 So every file-level check reads a placeholder as a book not downloaded, and the cloud machinery is reused:
 - `StoreBookStorage` is a `BookCloudStorage` over the live one: it answers `notDownloaded` for a placeholder and fetches it on `download(_:)`, keeping the state of a fetch under way or failed, which the package's own files can't say.
-- A book's downloads fetch one at a time: each waits until the fetch before it has stopped, its work and not only its progress, then looks again, and fetches nothing when the files are here (B51, B52).
+- A book's downloads fetch one at a time: each waits until the one before has stopped, its work and not only its progress, then looks again, and fetches nothing if the files are here (B51, B52).
 - So the row says In Cloud, Download Now and the reader's download view (with Cancel and Try Again) fetch it, and `MaintenanceFileAccess` leaves it alone.
 - `BookCloudStates.showsCloudNotes` holds while sync is on.
 - Orphan adoption keeps a placeholder (`orphanedBook`), and the path repair names its file in its package, as any book's.
@@ -41,9 +41,9 @@ So every file-level check reads a placeholder as a book not downloaded, and the 
   The host fetches the address even with sync off (`loadWebBookForSync`, B196), and for `awaitsFirstLoad` both devices show and speak the web note alone (`BookRow.cloudNoteState`, FU37).
 
 A pointer is read only while sync is on (R1), but for Replace Existing, which hands it on with sync off too (B238): `SyncActivity.isOn` is readable from any thread.
-After each sync the host records every book whose files are away (`SyncPlaceholder.filesAreAway`) as In Cloud, and stops that once they are back (`LibraryViewModel.syncDidApply`), since the cloud refresher runs only while a Mac Library window is open.
-A book that lost files outside TextMouth, some or all (`StoreFetch.wereFilesDeleted`), also gets Remove Download's mark (`LibraryCloudCommands.leaveInCloud`), so under All books it stays in the cloud until it is opened or asked for.
-Neither a kept book nor one whose download stopped part way gets the mark, so both download again.
+After each sync the host records every book whose files are away (`SyncPlaceholder.filesAreAway`) as In Cloud until they are back (`LibraryViewModel.syncDidApply`), since the cloud refresher runs only while a Mac Library window is open.
+A book that lost any file outside TextMouth (`StoreFetch.wereFilesDeleted`) also gets Remove Download's mark (`LibraryCloudCommands.leaveInCloud`), so under All books it stays in the cloud until it is opened or asked for.
+A kept book and one whose download stopped part way don't get the mark, and download again.
 A book whose whole package is gone gets its placeholder back ([what each device holds](library-sync-devices.md)).
 
 ## Copies that stay on one device
@@ -205,7 +205,7 @@ The baseline and the registers part ways here.
 A listed key stays out of `appliedKeys` until its files are here, so the baseline always says which version the device holds.
 
 Taking it (`SyncCenter.updateContents`, `StoreFetch.update`, `StoreUpdatePlan.make`), for each book:
-- it waits while the book is in use, while its own copy is queued or on its way up, while sync may not run, and while the files can't be fetched: offline, not downloaded, no room, or a path the download rule holds back (`mayDownload(asked:)`, under The moments);
+- it waits while the book is in use, its own copy is queued or on its way up, sync may not run, or the files can't be fetched: offline, not downloaded, no room, or a path the download rule holds back (`mayDownload(asked:)`, under The moments);
 - a file whose digest the pointer names stays; a changed one that is away stays away; any other changed file is fetched, a dropped one removed;
 - one that this device changed too and hasn't uploaded stays for the next backup (`keptLocalChanges`), with the other device's descriptions or transcript as a kept download (B369);
 - a version that names none of the book's own files deletes none, since an older TextMouth can upload one after someone deleted them (`readManifest`, B38);
@@ -232,11 +232,11 @@ When two devices record versions before either sees the other's, the registers k
 `StoreFetch.update` first puts the pointer right after a stop (`afterStop`), so TextMouth's own files don't pass for a person's change (B236):
 - `recording` names the version made here that is about to be recorded.
   It counts only if the version to take is that one or was made from it, and a download or an update clears it.
-  Until then `deleted` keeps the note of every file that is gone, listed or not: a file of that version that an edit replaced after the stop would otherwise count as lost, and come back in the place of the new one.
+  Meanwhile `deleted` notes unlisted files too, or one replaced after the stop would come back as lost.
 - `arriving` lists the files of another device's version on their way in, each known by its bytes, and whether both devices' files are kept.
   `landed` names the book's own files that came under new names: if the book is changed here before the update goes on, they go again (`takingBackLanded`).
 - `keptBothUsingOwnFile` stays until the listener has been told of the [other file that was kept](library-sync-devices.md#a-file-changed-on-two-devices-at-once), and is cleared only for the same book, store and manifest (`reportedKeptFiles`, FU109).
-- `readingFilesChanged` says that new picture descriptions or Kindle page numbers came, so the text is still read again after a stop or a failed save of the row.
+- `readingFilesChanged` says that new picture descriptions or Kindle page numbers came: the text is read again even after a stop or a failed save.
 
 An older TextMouth drops the keys it doesn't know when it writes the pointer: 0.6.12 and earlier all four and `unheld`, 0.6.13 the last two, and 0.6.16 and earlier `landed`.
 
