@@ -517,6 +517,7 @@ final class PictureDescriberTests: XCTestCase {
         let outcome = try await value { try await describer.describing(pictures, beside: nil) }
 
         XCTAssertEqual([outcome.describedCount, outcome.leftCount], [1, 5])
+        XCTAssertEqual(outcome.nextPicture, pictures.dropFirst().first?.digest)
         XCTAssertEqual(outcome.record.pictures.map(\.digest), [pictures[0].digest])
         XCTAssertFalse(outcome.wasCancelled, "nobody cancelled it")
         XCTAssertEqual(read.withLock { $0 }, 4, "no picture is tried after three in a row failed")
@@ -756,6 +757,43 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertEqual(writer.captionCount, 0)
     }
 
+    /// A decoration has no record even after a run examined it. With
+    /// one slot per run it must not indefinitely block either a new
+    /// picture or an older description waiting for a caption.
+    @MainActor
+    func testTheCommandResumesPastAnEntireBatchOfDecoration() async throws {
+        let rule = try DrawnPictures.plainPNG(width: 90, height: 3)
+        let chart = try DrawnPictures.plainPNG(width: 120, height: 90)
+        let epub = try writePictureEPUB(
+            chapters: [#"<h1>Sales</h1><p><img src="../images/rule.png"/></p><p><img src="../images/chart.png"/></p>"#],
+            pictures: ["rule.png": rule, "chart.png": chart]
+        )
+        let digest = BookPicture.digest(of: chart)
+        for upgrading in [false, true] {
+            var book = try makeBook(holding: epub)
+            if upgrading {
+                let old = PictureDescription(digest: digest, text: "A chart.", createdAt: PictureFixtures.date, evidence: PictureFixtures.chart)
+                try PictureDescriptionStore.write(PictureDescriptionRecord(pictures: [old]), into: book.tmbDirectory)
+            }
+            XCTAssertNotNil(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &book))
+            let library = LibraryViewModel(initializeServices: false)
+            library.library = Library(books: [book])
+            let writer = ScriptedSentenceWriter(outcome: .refused, captionOutcome: .sentence("The bars rise."))
+            var describer = PictureFixtures.describer(reader: ScriptedEvidenceReader.finding(PictureFixtures.chart), writer: writer)
+            describer.picturesPerRun = 1
+
+            let start = await library.describePictures(of: book, describer: describer)
+            XCTAssertEqual(start, PictureWording.finished(described: 0, left: 1))
+            XCTAssertEqual(writer.captionCount, 0)
+            let finish = await library.describePictures(of: book, describer: describer)
+            XCTAssertEqual(finish, PictureWording.finished(described: 1, left: 0, keptPrevious: upgrading))
+            let saved = PictureDescriptionStore.read(from: book.tmbDirectory).record
+            XCTAssertEqual(saved?.description(forDigest: digest)?.tier, .caption)
+            XCTAssertEqual(writer.captionCount, 1)
+            XCTAssertNil(PictureDescriptionJobs.shared.nextPicture[book.id])
+        }
+    }
+
     /// A full batch of refusals must not keep a long book's later
     /// pictures out of reach. No retry state goes in the book itself.
     func testRefusalsDoNotBlockTheNextBatchOfEarlierDescriptions() async throws {
@@ -772,17 +810,17 @@ final class PictureDescriberTests: XCTestCase {
         let limited = describer
         let start = try await value { try await limited.describing(pictures, beside: earlier) }
         XCTAssertEqual(start.record.pictures, earlier.pictures)
-        XCTAssertEqual(start.nextUpgrade, second.digest)
+        XCTAssertEqual(start.nextPicture, second.digest)
         XCTAssertEqual(start.leftCount, 1)
 
-        describer.resumeUpgradesAt = start.nextUpgrade
+        describer.resumeAt = start.nextPicture
         describer.sentenceWriter = ScriptedSentenceWriter(outcome: .refused, captionOutcome: .sentence("A sailboat."))
         let resumed = describer
         let finish = try await value { try await resumed.describing(pictures, beside: start.record) }
         XCTAssertEqual(finish.record.description(forDigest: first.digest), earlier.description(forDigest: first.digest))
         XCTAssertEqual(finish.record.description(forDigest: second.digest)?.tier, .caption)
         XCTAssertEqual(finish.leftCount, 0)
-        XCTAssertNil(finish.nextUpgrade)
+        XCTAssertNil(finish.nextPicture)
     }
 
     /// A long book's undescribed pictures go first. The earlier record

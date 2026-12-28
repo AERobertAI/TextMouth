@@ -47,9 +47,9 @@ final class PictureDescriptionJobs: ObservableObject {
     @Published private(set) var cancellable: [UUID: Task<String, Never>] = [:]
     /// Keep refusing a second run through the save and text rewrite.
     private var bookIDs: Set<UUID> = []
-    /// Resume a long book's upgrades in this app session. Leave the
+    /// Resume a long book's next batch in this app session. Leave the
     /// on-disk and synced records free of device-specific retry state.
-    var nextUpgrade: [UUID: String] = [:]
+    var nextPicture: [UUID: String] = [:]
     /// The iPhone stops looking at pictures when it leaves the screen.
     private var inBackground = false
     private var endHold: (@MainActor () -> Void)?
@@ -170,7 +170,7 @@ extension LibraryViewModel {
         announce: (@MainActor (String) -> Void)?
     ) async -> String {
         var describer = describer ?? PictureDescriber.current(preferences: TextMouthRuntime.current.preferences)
-        describer.resumeUpgradesAt = jobs.nextUpgrade[book.id]
+        describer.resumeAt = jobs.nextPicture[book.id]
         let places: [BookPicturePlace]
         let existing: PictureDescriptionRecord?
         switch await Self.pictureDescriptionReadiness(of: book) {
@@ -197,14 +197,10 @@ extension LibraryViewModel {
         let changed = outcome.describedCount > 0 || record.pictures != (existing?.pictures ?? [])
         // Never rewrite the record or the text for a cancellation before
         // the first result, even if some pictures have since gone away.
-        guard !(outcome.wasCancelled && outcome.describedCount == 0), changed || !record.pictures.isEmpty else {
-            return PictureWording.finished(
-                described: 0, left: outcome.leftCount, stop: outcome.recognitionStop, cancelled: outcome.wasCancelled
-            )
-        }
+        let needsText = !(outcome.wasCancelled && outcome.describedCount == 0) && (changed || !record.pictures.isEmpty)
 
         var keptPrevious = false
-        if changed {
+        if changed && needsText {
             // The record is written as storage work, in the package where
             // the book is now, before the text that is written from it,
             // and with what came in there while the run went on.
@@ -226,8 +222,14 @@ extension LibraryViewModel {
             )
         }
 
-        // Only skip a batch on the next run once its results are safe.
-        jobs.nextUpgrade[book.id] = outcome.nextUpgrade
+        // Remember the next picture only after a successful save or a
+        // batch with nothing to save, such as a page of tiny ornaments.
+        jobs.nextPicture[book.id] = outcome.nextPicture
+        guard needsText else {
+            return PictureWording.finished(
+                described: 0, left: outcome.leftCount, stop: outcome.recognitionStop, cancelled: outcome.wasCancelled
+            )
+        }
 
         // Describing takes time, in which the user may have edited the
         // book's text: writing the text anew would replace that edit, so it
