@@ -94,7 +94,7 @@ It drops the draft if the stored choice changes or a feed returns to the global 
 - With sync off every handler does nothing (R1).
 
 ## A file changed on two devices at once
-<!-- id: library-sync-both-files-kept; keys: B161, madeFrom, madeHere, StoreManifest.fork, withoutRivals, keptBothFiles, conflict, Kept Copies; src: TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Models/Sync/SyncInterfaces.swift, TextMouth/Models/Sync/SyncWording.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouthProductionTests/SyncBothFilesKeptTests.swift -->
+<!-- id: library-sync-both-files-kept; keys: B161, B366, carriedFrom, madeFrom, madeHere, StoreManifest.fork, withoutRivals, keptBothFiles, conflict, Kept Copies; src: TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Models/Sync/SyncInterfaces.swift, TextMouth/Models/Sync/SyncWording.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouthProductionTests/SyncBothFilesKeptTests.swift -->
 
 A content register says which version is newest, not what it was made from, so the versions say it themselves (B161).
 A manifest's `madeFrom` names the versions before it, the newest first, at most 100, and `beginning` after the book's first.
@@ -118,7 +118,7 @@ Uploaded or not, what only this device's version changed stays, too (FU20).
 A file the later version left as it was, and this one changed, added or deleted, counts as a change yet to go up, so the next version has both devices' work.
 A file both changed goes to the later version, and the other is kept as above.
 A file that is away says nothing of the others, unless it is a new one of the book's own: then the later version wins whole.
-Without the version both were made from, the later one wins whole.
+Without the version both were made from, the later one wins unless the earlier wording can still be identified as below.
 Where both versions still share a track of an audiobook, each side's new tracks join as before.
 
 `StoreUpdateOutcome.keptBothFiles` has `syncDidUpdateContent` announce once where the other file is (`SyncWording.keptBothFiles`), with `StoreUpdateOutcome.usesOwnFile` saying which words are said.
@@ -128,6 +128,18 @@ The copy is a whole file on that device, so nothing in the sync folder has to st
 
 TextMouth 0.6.10 and earlier pass over both keys, and leave them out of what they write.
 So a version from them is taken as an ordinary one, and a file it displaces is kept only where the change here wasn't uploaded yet.
+
+A third device's book can bring back a draft of picture descriptions or a transcript (B366).
+If the file matches one this device has since corrected, by path and digest, the correction counts as unsent too.
+Only the versions since the two parted count, since a writer can have put an earlier wording back on purpose.
+Where a missing or damaged version leaves this in doubt, the device keeps a copy before replacing or removing the file.
+
+Both writers can take the third device's book before either hears of the other's new version.
+The pointer and manifest then keep the earlier versions of each file carried over in `carriedFrom`, by path.
+Each entry gives the file's `sha256` and the names of at most 100 earlier manifests in `versions`, newest first.
+The book's own `madeFrom` and `madeWithout` stay as they were.
+TextMouth 0.6.17 and earlier pass over the optional key and drop it when writing.
+The correcting device can still recognize a draft in its own `madeFrom`.
 
 ### Versions made without another device's file
 <!-- id: library-sync-made-without; keys: FU104, madeWithout, filesBeforeSetAside, leavingOutFilesSetAside, newestSeen, usesOwnFile, KeptCopyNote; src: TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/KeptCopyNote.swift, TextMouth/Models/Sync/SyncInterfaces.swift, TextMouthProductionTests/SyncBothFilesKeptTests.swift -->

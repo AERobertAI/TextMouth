@@ -1197,6 +1197,20 @@ final class OnDiskContractTests: XCTestCase {
         var setAside = pointer
         setAside.madeWithout = ["l"]
         XCTAssertEqual(Set(try Self.object(from: SyncFormats.encode(setAside)).keys).subtracting(pointerKeys.keys), ["madeWithout"])
+        // Only a carried correction names earlier versions of that file alone. Older apps pass over it (B366).
+        var combined = manifest, holding = pointer
+        let path = TextMouthPaths.transcriptFileName
+        combined.carriedFrom = [path: .init(sha256: "b", versions: ["l"])]
+        holding.carriedFrom = combined.carriedFrom
+        for (data, usual) in [(try SyncFormats.encode(combined), manifestKeys), (try SyncFormats.encode(holding), pointerKeys)] {
+            let encoded = try Self.object(from: data)
+            XCTAssertEqual(Set(encoded.keys), Set(usual.keys).union(["carriedFrom"]))
+            let files = try XCTUnwrap(encoded["carriedFrom"] as? [String: [String: Any]])
+            let entry = try XCTUnwrap(files[path])
+            XCTAssertEqual(Set(entry.keys), ["sha256", "versions"])
+            XCTAssertEqual(entry["sha256"] as? String, "b")
+            XCTAssertEqual(entry["versions"] as? [String], ["l"])
+        }
         // Only while a step is under way that a stop can leave half done. 0.6.11 and earlier pass over them (B236).
         var underWay = pointer
         underWay.recording = StorePointer.Recording(manifest: "n", isReplaced: true)

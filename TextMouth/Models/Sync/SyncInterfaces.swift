@@ -610,6 +610,14 @@ struct StoreManifest: Codable, Equatable, Sendable {
     /// listener is told, as where two versions were made at the same time (FU104). TextMouth 0.6.12 and earlier pass over
     /// it, and drop it from the versions they make.
     var madeWithout: [String]?
+    /// A description or transcript this version carries over from a different line of versions (B366).
+    /// Only the file of this name and digest went on from those versions. The book itself needn't have.
+    struct CarriedFile: Codable, Equatable, Sendable {
+        var sha256: String
+        var versions: [String]
+    }
+    /// By path, the earlier versions of just these files. Older apps pass over the key and drop it on writing.
+    var carriedFrom: [String: CarriedFile]?
     /// The file that opens the book on the device that made this version, by its name at the top of the package. Only where
     /// the version holds several that could (`rowNames(in:)`), so that the others open the same one (B237). TextMouth
     /// 0.6.11 and earlier pass over it, and open the first by name.
@@ -651,6 +659,8 @@ struct StorePointer: Codable, Equatable, Sendable {
     /// Those of the version `manifest` names and the ones before it that the book's own file in use here was made without
     /// (`StoreManifest.madeWithout`), so that the next version says it.
     var madeWithout: [String]?
+    /// As in the manifest, including a correction that stays here while the version with the new book comes in.
+    var carriedFrom: [String: StoreManifest.CarriedFile]?
     /// True where this device made that version itself, and nil where it took it from another. So it is the one to keep a
     /// copy of a file that only the sync folder has any more (B161).
     var madeHere: Bool?
