@@ -107,12 +107,20 @@ While BRF or PEF is chosen, these rows follow Convert to, in the Mac's order and
   Its card is at the top of the Library."
 
 ## Spoken audio
-<!-- id: iphone-export-spoken-audio; keys: Text as spoken audio, Format, From, To, Speed, Pitch, card, Live Activity; src: TextMouth/Platform/iOS/Views/Export/PhoneSpeechExportRows.swift, TextMouth/Phone/PhoneExportSession.swift, TextMouth/Platform/iOS/Services/PhoneExportBackgroundTask.swift, TextMouth/Platform/iOS/Views/Library/PhoneExportProgressCard.swift, TextMouth/Phone/PhoneExportOffer.swift -->
+<!-- id: iphone-export-spoken-audio; keys: Text as spoken audio, Format, Selected text, Speed, Pitch, estimate, card, Live Activity; src: TextMouth/Platform/iOS/Views/Export/PhoneSpeechExportRows.swift, TextMouth/Phone/PhoneExportSession.swift, TextMouth/Platform/iOS/Services/PhoneExportBackgroundTask.swift, TextMouth/Platform/iOS/Views/Library/PhoneExportProgressCard.swift, TextMouth/Phone/PhoneExportOffer.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Platform/iOS/Views/Reader/PhoneBookTextView.swift -->
 
-"Text as spoken audio" is the last switch, for a text book, one book at a time, as on the Mac.
-Its rows follow it, in the Mac's words: "Format" (M4B, M4A, or MP3), "From" and "To" (or the line saying the book has no headings), "Speed" and "Pitch" (adjustable), "Voice: Moira", and a line about Apple's licence in the iPhone's words.
-A Personal Voice, or no voice, is refused before anything is spoken, in sentences that name the iPhone's own Settings.
+"Text as spoken audio" is available for one text book at a time.
+For a passage, select words in Plain Text or Formatted Text before choosing Export in the reader's Book Actions.
 
+- Turn on "Text as spoken audio".
+  Format offers M4B, M4A, MP3, Apple Lossless, FLAC, WAV, AIFF, and CAF (see [Formats and chapters](exporting-spoken-audio.md#formats-and-chapters)).
+- Turn on "Selected text" to make one chapter of the passage.
+  With it off, From and To choose a range of headings, or the whole book is exported if there are no headings.
+- Adjust Speed and Pitch.
+  The next row gives the estimated playing time and file size, followed by the voice and a line about Apple's licence.
+  If you choose a Personal Voice or have no voice installed, the refusal names the iPhone's Settings.
+- TextMouth writes each finished chapter into the file while the voice speaks the next one.
+  Progress tells you which chapter the voice has reached.
 - The export goes on with the screen locked, and a save's with the sheet closed.
   Once the audio file is being made, Close takes Stop's place in the bar, hinted "Closes Export.
   The export goes on, and the Library shows how far it has come."
@@ -129,6 +137,7 @@ A Personal Voice, or no voice, is refused before anything is spoken, in sentence
   Once you close the card, focus goes to the Library's first row.
 - Stop keeps the chapters already spoken for a week, through closing the app.
   When you turn the switch on for that book again, its rows are set as that export's were.
+  For a selection, select the same words in the reader again before opening Export.
   The first says how many chapters are spoken and what Export does with them, and the second is Discard Spoken Chapters, as on the Mac (see [Going on with an export](exporting-spoken-audio.md#going-on-with-an-export)).
 - When iOS stops the export, by its expiry or by Cancel in the Live Activity, the end begins "iOS stopped this export.", which your own Stop never says.
   The kept chapters are told as for any Stop.
