@@ -652,13 +652,20 @@ extension LibraryViewModel: SyncLibraryHost {
 
     /// Takes the chapter names that another device gave a talking book (FMT63): its manifest came with them, and the
     /// book's headings are in this device's record. Without this they would show only when the book is next opened.
-    private func takeArrivedSectionNames(of bookID: UUID, at paths: [String]) {
+    ///
+    /// Only a talking book is looked at. A look takes what it finds, so one at a book of tracks would commit the arrived
+    /// arrangement where neither the row nor an open reader hears of it: that book keeps to its reader's or editor's look.
+    /// - Returns: The work under way, or nil when no manifest of an audiobook arrived.
+    @discardableResult
+    func takeArrivedSectionNames(of bookID: UUID, at paths: [String]) -> Task<Void, Never>? {
         guard paths.contains(where: { ($0 as NSString).lastPathComponent == AudioManifest.fileName }),
-              let book = bookByID(bookID), book.format.isAudio else { return }
-        BookManifestEditSessions.shared.scheduleLook(at: book, showingPauses: nil) { [weak self] found in
-            // Only a talking book's names: what else a look takes is left to the reader and the editor.
-            guard case .adopted(let edit) = found, edit.index.audioLayout == .segmented else { return }
-            Task { @MainActor [weak self] in self?.commitManifestEdit(edit) }
+              let book = bookByID(bookID), book.format.isAudio else { return nil }
+        return Task { [weak self] in
+            guard await OffMainWork.run({ ChapterRenaming.read(book) != nil }) else { return }
+            BookManifestEditSessions.shared.scheduleLook(at: book, showingPauses: nil) { found in
+                guard case .adopted(let edit) = found else { return }
+                Task { @MainActor [weak self] in self?.commitManifestEdit(edit) }
+            }
         }
     }
 

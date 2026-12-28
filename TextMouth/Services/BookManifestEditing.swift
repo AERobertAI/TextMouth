@@ -942,9 +942,13 @@ final class BookManifestEditSessions: Sendable {
         guard let shown = read.record.contentIndex else { return .missing }
         // A talking book's sections change their names alone (FMT63): a
         // naming made on another device, or a name typed in the manifest.
+        // Sections reordered or retimed by hand are not taken: the places
+        // would stay behind, on other words.
         if shown.audioLayout == .segmented {
-            guard let sections = (try? AudioManifest.decoded(from: read.bytes))?.segments, sections.count == shown.chapters.count,
-                  sections.map(\.title) != shown.chapters.map(\.title) else { return .unchanged }
+            guard let sections = (try? AudioManifest.decoded(from: read.bytes))?.segments,
+                  let played = shown.restoredAudioSegments(),
+                  playsTheSameAudio(sections, at: location, as: played) else { return .missing }
+            guard sections.map(\.title) != played.map(\.title) else { return .unchanged }
             guard !hasTrackOnlyInCloud(read.tracks, of: book, isDataless: isDataless) else { return .inCloud }
             return ReadingNotes.whileReading(book) {
                 take(book, manifestAt: location, digest: hasher.digestOfData(read.bytes), owed: owed, renamingSections: true)
@@ -1004,6 +1008,18 @@ final class BookManifestEditSessions: Sendable {
             return false
         }
         return true
+    }
+
+    /// Whether the sections a manifest at `location` gives play, one by one,
+    /// the files the record's `played` sections do, from the same starts.
+    private static func playsTheSameAudio(
+        _ sections: [AudioSegment], at location: AudioManifestLocation, as played: [AudioSegment]
+    ) -> Bool {
+        sections.count == played.count && zip(sections, played).allSatisfy { given, held in
+            given.clips.count == held.clips.count && zip(given.clips, held.clips).allSatisfy {
+                location.path(ofTrackNamed: $0.file) == $1.file && abs($0.startTime - $1.startTime) < 0.001
+            }
+        }
     }
 
     /// Looks at `book`'s manifest for an edit made outside a session

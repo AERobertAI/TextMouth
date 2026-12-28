@@ -335,13 +335,22 @@ package enum ChapterNameRules {
     /// letters is taken for a code, not a name.
     private static func languageCode(namedBy name: String?) -> String? {
         guard let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), name.count > 3 else { return nil }
+        return codesByName[name.lowercased()]
+    }
+
+    /// Every two-letter code by its language's names, lowercased. Built once,
+    /// and only for a book that names its language in words: it asks the
+    /// system for two names of each of some 180 languages, and the rules ask
+    /// for a book's language again for every chapter heard.
+    private static let codesByName: [String: String] = {
         let english = Locale(identifier: "en_US")
-        return Locale.LanguageCode.isoLanguageCodes.lazy.map(\.identifier).first { code in
-            code.count == 2 && [english, Locale(identifier: code)].contains { locale in
-                locale.localizedString(forLanguageCode: code)?.caseInsensitiveCompare(name) == .orderedSame
+        let pairs = Locale.LanguageCode.isoLanguageCodes.map(\.identifier).filter { $0.count == 2 }.flatMap { code in
+            [english, Locale(identifier: code)].compactMap { locale in
+                locale.localizedString(forLanguageCode: code).map { ($0.lowercased(), code) }
             }
         }
-    }
+        return Dictionary(pairs, uniquingKeysWith: { first, _ in first })
+    }()
 
     /// The bibliographic three-letter codes whose two-letter language `Locale`
     /// does not map from them.
