@@ -28,16 +28,19 @@ final class PhoneBookTextViewTests: XCTestCase {
     }
 
     /// A transcript of the sentences, naming `place`, whose text has the digest `digest`. Nobody recorded the words of
-    /// sentence `unrecorded` (FR113).
-    private func transcript(place: String = "harbour", digest: String = "first", unrecorded: Int? = nil) -> TranscriptText {
+    /// the sentences in `unrecorded` (FR113). Those sentences share a time.
+    private func transcript(
+        place: String = "harbour", digest: String = "first", unrecorded: ClosedRange<Int>? = nil
+    ) -> TranscriptText {
         var text = ""
         let sentences = (0..<Self.sentenceCount).map { second in
             let words = sentence(second, place: place)
+            let printed = unrecorded.flatMap { $0.contains(second) ? $0.lowerBound : nil }
             defer { text += words + " " }
             return BookContentSentenceIndex(
                 characterOffset: text.utf16.count, characterCount: words.utf16.count,
-                startMilliseconds: second * 1_000, endMilliseconds: (second == unrecorded ? second : second + 1) * 1_000,
-                unrecorded: second == unrecorded ? .text : nil
+                startMilliseconds: (printed ?? second) * 1_000, endMilliseconds: (printed ?? (second + 1)) * 1_000,
+                unrecorded: printed == nil ? nil : .text
             )
         }
         let chapters = [Chapter(title: "Harbour Survey", text: text)]
@@ -172,7 +175,7 @@ final class PhoneBookTextViewTests: XCTestCase {
     /// them.
     func testListenFromHereStartsWithWordsThatNobodyRecorded() throws {
         let (view, reader) = makeView()
-        replaceTranscript(of: reader, with: transcript(digest: "second", unrecorded: 7), in: view)
+        replaceTranscript(of: reader, with: transcript(digest: "second", unrecorded: 7...7), in: view)
 
         try listen(from: 7, in: view)
 
@@ -180,6 +183,23 @@ final class PhoneBookTextViewTests: XCTestCase {
             chapter: 0, offset: 7 * Self.unitsPerSecond, passage: TranscriptPassagePlace(entry: 7, offset: 0)
         ))
         XCTAssertEqual(plays, 1)
+    }
+
+    /// Two choices under the VoiceOver cursor have the same recording time.
+    /// Go Back has to move the text between them even with no change of time.
+    func testListenAndGoBackDistinguishTwoParagraphsAtTheSameTime() throws {
+        let (view, reader) = makeView()
+        replaceTranscript(of: reader, with: transcript(digest: "second", unrecorded: 7...8), in: view)
+        try listen(from: 7, in: view)
+        let first = reader.cursorPlace
+        try listen(from: 8, in: view)
+        XCTAssertEqual(reader.currentCharacterOffset, 7 * Self.unitsPerSecond)
+        XCTAssertEqual(reader.passageCursor, .init(entry: 8, offset: 0))
+        XCTAssertEqual(plays, 2)
+        try XCTUnwrap(model).returnToPreviousPlace()
+        XCTAssertEqual(reader.cursorPlace, first)
+        assertBegins(view, with: sentence(7))
+        XCTAssertEqual(plays, 2)
     }
 
     /// While VoiceOver is in a transcript that has been replaced, by one whose sentences are a letter shorter, its places
