@@ -125,7 +125,7 @@ A difference leaves the file alone and names the reason in `TEXT_EDIT_KEPT`.
 The iPhone edits content.md, manifest.json, interface_text.json, and the [transcript cleanup's rules](transcript-cleanup.md#clean-up-transcript-on-the-iphone) in one screen (FR84).
 - Owner: `PhoneFileEditorHub.shared` holds the one `PhoneFileEditorModel` on screen; a `PhoneFileEditorDocument` gives its text, save, and close.
 - `PhoneBookTextEditing` starts a session from `LibraryViewModel.textEditBaseline`, and `PhoneBookManifestEditing` from `BookManifestFile.prepare`.
-  Only an opening within the editor's size limit can [shorten the Markdown](#backslashes-in-edit-text).
+  Only an opening within the editor's size limit, with no unsaved changes kept for the book, can [shorten the Markdown](#backslashes-in-edit-text).
   Put Back and a resumed Save compare with the bytes already in the package.
   Save writes the file as a person's editor would and has the session check it, so the take, the commit, and the refreshes are the code above.
 - Save first keeps the submitted text as the draft and the previous bytes under Kept Copies (`PhoneBookTextEditing.SaveRecovery`), a file of this save's own that goes once the edit is taken or the old text is back (B75).
