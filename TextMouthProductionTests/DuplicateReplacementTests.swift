@@ -944,9 +944,9 @@ final class DuplicateReplacementTests: XCTestCase {
     /// pointer to hand on. A transcript that was never downloaded, and a
     /// pointer that can't be read, stop the replacement then. With sync off
     /// nothing can bring the transcript: the new copy's pointer says that it
-    /// is away, so that it is deleted on no other device (B255). Only the
-    /// damaged pointer is left behind.
-    func testReplacementNeedsNoPointerAndLeavesOnlyADamagedOneWhileSyncIsOff() throws {
+    /// is away, so that it is deleted on no other device (B255). A damaged
+    /// one goes along as it is, for the next sync to write anew (FU80).
+    func testReplacementNeedsNoPointerAndTakesADamagedOneAlongWhileSyncIsOff() throws {
         let scene = try makeScene()
         let existing = try scene.importText(Self.oldWords, named: "Earlier Atlas", into: scene.shelf)
         let copy = try scene.importText(Self.newWords, named: "Revised Atlas", into: scene.imports)
@@ -979,9 +979,11 @@ final class DuplicateReplacementTests: XCTestCase {
             XCTAssertEqual(carried.unheld?.map(\.path), [transcript])
             XCTAssertNil(carried.deleted?[transcript], "the transcript would go from the other devices")
         }
-        try Data("{".utf8).write(to: existing.tmbDirectory.appendingPathComponent(StorePointer.fileName))
+        let damaged = Data("{".utf8)
+        try damaged.write(to: existing.tmbDirectory.appendingPathComponent(StorePointer.fileName))
         try replaceOffline("a damaged pointer") { package in
-            XCTAssertFalse(try entries(of: package).contains(StorePointer.fileName))
+            let carried = try Data(contentsOf: package.appendingPathComponent(StorePointer.fileName))
+            XCTAssertEqual(carried, damaged, "the new copy would never go up")
         }
     }
 
