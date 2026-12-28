@@ -1,6 +1,7 @@
 import Combine
 import Foundation
 import TextMouthBase
+import TextMouthParsers
 
 // LibraryViewModel+Sync.swift: the library's side of syncing it between
 // devices (FR43, sections 6 and 9 of the build plan). `LibraryViewModel` is
