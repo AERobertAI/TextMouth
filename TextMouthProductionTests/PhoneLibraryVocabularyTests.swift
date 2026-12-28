@@ -86,7 +86,7 @@ final class PhoneLibraryVocabularyTests: XCTestCase {
             XCTAssertTrue(sheet.contains(pair.shown), "The sheet no longer says \(pair.shown)")
         }
         let phone = try Self.source("Platform/iOS/Views/Library/PhoneBookDetailsEditor.swift")
-        XCTAssertTrue(phone.contains("PhoneActionButton(title: CommonWording.save)"))
+        XCTAssertTrue(phone.contains("PhoneSheetButton(title: CommonWording.save,"))
         XCTAssertTrue(phone.contains("PhoneSheetButton(title: CommonWording.cancel)"))
         XCTAssertTrue(sheet.contains("Button(CommonWording.save, action: save)"))
         XCTAssertTrue(sheet.contains("Button(CommonWording.cancel)"))
