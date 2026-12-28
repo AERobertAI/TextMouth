@@ -232,10 +232,11 @@ If they still can't be had, the heading goes back to Library Not Available, the 
 Try Again starts over, and a file that turns up late still opens the library.
 
 ### Try Again
-<!-- id: try-again; keys: retry, reopen the library, newer reading positions; src: TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Views/Library/DataDirectoryUnavailableView.swift -->
+<!-- id: try-again; keys: retry, reopen the library, newer reading positions; src: TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibraryViewModel+IndexRecovery.swift, TextMouth/Views/Library/DataDirectoryUnavailableView.swift -->
 
 Try Again opens the library once it is back.
 When the library went missing while TextMouth was open, library.json is read afresh, and the session's newer reading positions are carried into it.
+If you put back an older library.json while sync was on, see [Restoring an older library index](syncing-your-library.md#restoring-an-older-library-index).
 
 ### Storage settings when the library is missing
 <!-- id: storage-settings-when-library-missing; keys: Choose Another Library, Use Default Location, switch library; src: TextMouth/Views/Settings/StorageSettingsView.swift, TextMouth/Views/Library/DataDirectoryUnavailableView.swift -->

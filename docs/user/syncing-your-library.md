@@ -73,6 +73,18 @@ A changed book follows the usual [connection setting](#when-sync-runs), and a li
 If a book had changes that hadn't synced when the backup was made, they are in use again, and a newer book file, descriptions, or transcript stays as a copy.
 An older TextMouth on another device reads the book's record as before but has no part in this.
 
+### Restoring an older library index
+<!-- id: sync-older-library-index; keys: library.json, backup, Time Machine, undo, B120; src: TextMouth/ViewModels/LibraryViewModel+IndexRecovery.swift, TextMouth/Services/Sync/SyncLocalFiles.swift, TextMouth/Models/Sync/SyncProjection.swift -->
+
+With sync on, if you put back just an older library.json from a backup, TextMouth uses the newer choices this device recorded for sync, even offline.
+For example, you keep the newer titles, folders and Reading List, and the older ones don't go to your other devices.
+What stays on this device alone, such as the order you gave books by hand, comes from the copy you put back.
+To undo a change that sync carries, make the change you want in TextMouth after the library opens.
+
+Starting with 0.6.18, TextMouth can tell that a copy is older when its save number is lower than the one this device recorded for sync.
+If either number is missing, or the two match, TextMouth uses the index you put back as usual.
+The numbers can match when you restore the whole data directory together or save the library in an earlier TextMouth.
+
 ### Your place when a recording changes
 <!-- id: sync-places-recording; keys: recording, bookmarks, Replace Existing, track order, B213, B250; src: TextMouth/Models/AudioEditPlaces.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Services/NarratedPlaces.swift -->
 
