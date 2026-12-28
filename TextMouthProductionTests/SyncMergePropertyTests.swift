@@ -1180,6 +1180,58 @@ extension SyncMergePropertyTests {
         XCTAssertEqual(Fixtures.registers(phone.entries), sent)
     }
 
+    /// The listener stops in a passage that nobody recorded (FR113), beside a note on it. Another device takes both word
+    /// for word. An earlier TextMouth there has only their time: it renames the note and listens on, and back on the phone
+    /// the note still names its words. It has them there too, once that TextMouth is updated and syncs.
+    func testANoteInAPassageComesBackFromAnOlderDevice() async throws {
+        let root = try makeSandboxDirectory("sync-passage")
+        var book = Fixtures.book(format: .audio, md5: "novel")
+        var phone = try SyncHistory.Device(1, root: root, library: Fixtures.library(books: [book]), time: 1_000)
+        var mac = try SyncHistory.Device(2, root: root, library: phone.library, time: 1_000)
+        let words = TranscriptPassageMark(chapter: 0, cursor: 24, entry: 2, offset: 7, words: "digest")
+        var position = ReadingPosition(characterOffset: 24)
+        position.lastUpdated = Date(timeIntervalSince1970: 950)
+        position.passage = words
+        var note = Bookmark(number: 1, chapterIndex: 0, characterOffset: 24, label: "Who rows?", dateCreated: position.lastUpdated)
+        note.passage = words
+        book.readingPosition = position
+        book.bookmarks = [note]
+        phone.library.books = [book]
+        try await phone.record()
+        let key = SyncKey.bookmark(book: book.id, id: note.id), beside = try XCTUnwrap(key.passageKey)
+        let sent = Fixtures.registers(phone.entries)
+        XCTAssertNil(sent.entries[key]?.value["passage"])
+        XCTAssertEqual(sent.entries[beside]?.value, SyncValueCoding.json(words))
+        XCTAssertEqual(sent.entries[beside]?.stamp, sent.entries[key]?.stamp)
+        try await mac.receive(phone.entries, time: 1_010)
+        XCTAssertEqual(mac.library.books.first?.readingPosition, position)
+        XCTAssertEqual(mac.library.books.first?.bookmarks, [note])
+        XCTAssertEqual(Fixtures.registers(mac.entries), sent, "Nothing to answer")
+
+        // The earlier version has the note without its words.
+        mac.library.edit(book.id) { row in
+            note.passage = nil
+            note.label = "Who is rowing?"
+            row.bookmarks = [note]
+            row.readingPosition = ReadingPosition(characterOffset: 300)
+            row.readingPosition?.lastUpdated = Date(timeIntervalSince1970: 1_020)
+        }
+        try mac.reopen(1_025)
+        try await mac.record()
+        let answer = Fixtures.registers(mac.entries)
+        XCTAssertEqual(answer.entries[beside], sent.entries[beside], "The words stay as the phone sent them")
+        try await phone.receive(mac.entries, time: 1_030)
+        try await mac.receive(phone.entries, time: 1_040)
+        for device in [phone, mac] {
+            let row = try XCTUnwrap(device.library.books.first)
+            XCTAssertEqual(row.bookmarks.map(\.label), ["Who is rowing?"])
+            XCTAssertEqual(row.bookmarks.first?.passage, words)
+            XCTAssertEqual(row.readingPosition?.characterOffset, 300)
+            XCTAssertNil(row.readingPosition?.passage)
+            XCTAssertEqual(Fixtures.registers(device.entries), answer, "Neither has anything to answer")
+        }
+    }
+
     /// Two devices can play the very same track under different chapter
     /// numbers. Neither may answer the other with its own numbering (B213).
     func testListeningAfterARearrangementUsesTheTrackOnce() throws {

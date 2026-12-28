@@ -1971,6 +1971,36 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertEqual(without.saved?.passage, saved.passage)
     }
 
+    /// A reader at rest goes to the passage that another device stopped in,
+    /// and says so. The same place in it, saved again later, moves nothing.
+    func testAReaderAtRestTakesAnotherDevicesPlaceInAPassage() throws {
+        let world = try makeIntegrationWorld("Passages synced")
+        let (book, transcript) = try makeNarratedBookWithPassages(in: world)
+        let text = try TranscriptStore.install(transcript, for: book).text
+        let reader = world.openReader(for: book)
+        waitForReaderToLoad(reader)
+        defer { reader.stop() }
+        /// What the reader says as the place `offset` letters into "See the
+        /// chart." comes, saved `seconds` from now on the iPhone.
+        func saidAsPlaceComes(_ offset: Int, savedIn seconds: TimeInterval) throws -> [String] {
+            let place = TextPlace(chapter: 0, offset: 24, passage: TranscriptPassagePlace(entry: 3, offset: offset))
+            var position = ReadingPosition(characterOffset: place.offset)
+            position.lastUpdated += seconds
+            position.passage = place.passageMark(in: text)
+            var state = try XCTUnwrap(world.library.bookByID(book.id)).readingState
+            state.readingPosition = position
+            let recorder = recordingAnnouncements {
+                world.library.syncedReadingStates.send(SyncedReadingState(bookID: book.id, state: state, device: "iPhone"))
+            }
+            XCTAssertEqual(reader.cursorPlace, place)
+            return recorder.announcements.map(\.message)
+        }
+        let moved = [SyncWording.announceMovedToPlace(from: "iPhone")]
+        XCTAssertEqual(try saidAsPlaceComes(8, savedIn: 60), moved)
+        XCTAssertEqual(try saidAsPlaceComes(8, savedIn: 120), [])
+        XCTAssertEqual(try saidAsPlaceComes(4, savedIn: 180), moved)
+    }
+
     /// Passages in a row share one time, and a bookmark in one is as far
     /// from the others as its words are: Next and Previous Bookmark reach
     /// each in its turn, the iPhone lists them so, and only the one at the

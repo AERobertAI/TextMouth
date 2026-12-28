@@ -1,6 +1,7 @@
 import Foundation
 import TextMouthBase
 import TextMouthFeeds
+import TextMouthParsers
 
 extension SyncMerge {
     /// What the merged state `winners` does to `library`: the library as it
@@ -332,12 +333,23 @@ private struct SyncApplier {
         guard case .object(var fields) = entry.value, fields["anchor"] == nil else { return entry.value }
         // A rename from a legacy device advances only the bookmark. Its
         // identity and both numbers must still agree with the earlier mark.
-        if let key = entry.key.audioPlaceKey, let other = entries[key], other.stamp <= entry.stamp, other.value != .null {
-            fields["audioPlace"] = other.value
+        func companion(_ key: SyncKey?) -> JSONValue? {
+            guard let key, let other = entries[key], other.stamp <= entry.stamp, other.value != .null else { return nil }
+            return other.value
         }
+        // The words of a passage that nobody recorded (FR113) need no look
+        // at the recording: the reader finds them in the text it shows.
+        if book.format.isAudio, let raw = companion(entry.key.passageKey),
+           let words = SyncValueCoding.decode(TranscriptPassageMark.self, from: raw),
+           fields["chapterIndex"] == .integer(Int64(words.chapter)),
+           fields["characterOffset"] == .integer(Int64(words.cursor)) {
+            fields["passage"] = raw
+        }
+        let named = JSONValue.object(fields)
+        if let raw = companion(entry.key.audioPlaceKey) { fields["audioPlace"] = raw }
         guard let raw = fields["audioPlace"], let mark = SyncValueCoding.decode(AudioEditPlaces.Mark.self, from: raw),
               fields["chapterIndex"] == .integer(Int64(mark.at.chapter)),
-              fields["characterOffset"] == .integer(Int64(mark.at.offset)) else { return entry.value }
+              fields["characterOffset"] == .integer(Int64(mark.at.offset)) else { return named }
         if !book.format.isAudio {
             // A text won after another device had already converted these
             // words to a time (B272). Restore only that conversion. A new
@@ -403,6 +415,8 @@ private struct SyncApplier {
     private func shouldTake(_ value: JSONValue, over local: JSONValue, for key: SyncKey) -> Bool {
         if !SyncValueCoding.isSame(local, value, for: key) { return true }
         guard key.isSavedPlace else { return false }
+        // An older TextMouth here took the bookmark without its words.
+        if let words = value["passage"], local["passage"] != words { return true }
         if let mark = value["audioPlace"] { return local["audioPlace"] != mark }
         // Another device may already have restored this time to text at
         // exactly the same number. Accept its words or an explicit clear
@@ -494,6 +508,7 @@ private struct SyncApplier {
                     bookmark.dateCreated = value.dateCreated
                     bookmark.anchor = value.anchor
                     bookmark.audioPlace = value.audioPlace
+                    bookmark.passage = value.passage
                     book.bookmarks[position] = bookmark
                     changed = true
                 }

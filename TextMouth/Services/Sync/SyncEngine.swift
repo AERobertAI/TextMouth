@@ -260,6 +260,12 @@ actor SyncEngine {
             if let key = pair.key.audioPlaceKey, pair.value["audioPlace"] != nil || registers.entries[key] != nil {
                 companions.append(SyncEntry(key: key, value: pair.value["audioPlace"] ?? .null, stamp: stamp, byHand: false))
             }
+            // The unrecorded words a bookmark names say themselves which
+            // time they belong to, so nothing clears them (FR113). An app
+            // just updated doesn't have them in its row before a merge.
+            if let key = pair.key.passageKey, let words = pair.value["passage"] {
+                companions.append(SyncEntry(key: key, value: words, stamp: stamp, byHand: false))
+            }
             // The same stamp as the backup, so this hint can never bring
             // back a removed book that the backup itself wouldn't.
             if case .book(let id, .content) = pair.key, let original = pair.value["audioImportHash"],
