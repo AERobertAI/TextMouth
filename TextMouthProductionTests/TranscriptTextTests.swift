@@ -2271,6 +2271,31 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertTrue(reader.hasFinishedBook)
     }
 
+    /// Before the first clock tick of each recording, its words already
+    /// belong to Where Am I, the highlight and a bookmark saved right now.
+    func testTheRecordedWordsTakeOverAsSoonAsThePassageEnds() throws {
+        let world = try makeIntegrationWorld("First recorded word")
+        let (book, transcript) = try makeNarratedBookWithPassages(in: world)
+        let words = try TranscriptStore.install(transcript, for: book).text
+        let text = try XCTUnwrap(words.chapterText(0))
+        let reader = world.openReader(for: book)
+        waitForReaderToLoad(reader)
+        defer { reader.stop() }
+        reader.play()
+        try endTurn(of: reader)
+        XCTAssertEqual(reader.heardTranscriptSentence, "Quillwort grows by the ferry slip.")
+        XCTAssertEqual(reader.cursorInShownText, try start(of: "Quillwort grows", in: text))
+        let saved = try XCTUnwrap(reader.addBookmarkAtCurrentPosition(label: "First line"))
+        XCTAssertEqual(saved.textPlace(in: words).passage, .init(entry: 1, offset: 0))
+        try endTurn(of: reader)
+        try endTurn(of: reader)
+        XCTAssertEqual(reader.heardTranscriptSentence, "Tide tables hang in the harbor office.")
+        XCTAssertEqual(reader.cursorInShownText, try start(of: "Tide tables", in: text))
+        XCTAssertEqual(reader.cursorPlace, TextPlace(chapter: 0, offset: 24))
+        reader.navigateToBookmark(saved)
+        XCTAssertEqual(turn(of: reader), "0.0 to 2.4")
+    }
+
     /// A passage between two playings of one clip is read between them, and
     /// one where the last clip ends is the last thing heard.
     func testThePassagesOfARepeatedClipAreReadInTheirTurn() throws {

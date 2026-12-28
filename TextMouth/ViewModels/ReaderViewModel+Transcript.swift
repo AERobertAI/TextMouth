@@ -186,7 +186,17 @@ extension ReaderViewModel {
         let entries = narratedEntries
         guard let content, content.chapters.indices.contains(currentChapterIndex), entries.indices.contains(last)
         else { return false }
-        passageCursor = TranscriptPassagePlace(entry: last, offset: entries[last].characterCount)
+        // On a shared boundary the highlight, Where Am I and a new mark
+        // must already refer to the next recorded words. At zero or on a
+        // partial tick their time alone can still point to the passage.
+        if let next = entries.dropFirst(last + 1).first, next.unrecorded == nil,
+           next.startMilliseconds == entries[last].startMilliseconds {
+            passageCursor = content.transcript?.passage(
+                atTextOffset: next.characterOffset, heardAt: currentCharacterOffset, inChapter: currentChapterIndex
+            )
+        } else {
+            passageCursor = TranscriptPassagePlace(entry: last, offset: entries[last].characterCount)
+        }
         guard last + 1 < entries.count
             || currentCharacterOffset < content.chapters[currentChapterIndex].text.utf16.count - 1 else { return false }
         playAudioChapter()
