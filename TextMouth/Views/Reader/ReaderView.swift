@@ -504,7 +504,7 @@ struct ReaderBookContent: View {
         #if os(macOS)
         guard let window = viewModel.hostWindow else { return }
         let landing = VoiceOverLanding.shared, panel = JumpFieldPanel.accessibilityID
-        var hidesPanel: VoiceOverLanding.TextHider?
+        var hidesPanel: VoiceOverLanding.PlaceHider?
         if landing.isInside(panel, in: window) || VoiceOverLanding.keyboardIsInside(panel, in: window) {
             hidesPanel = { viewModel.jumpPanelIsHidden = $0 }
         }
@@ -542,7 +542,7 @@ struct ReaderBookContent: View {
         viewModel.formattedText?.focusWentElsewhere()
         #if os(macOS)
         guard let window = viewModel.hostWindow else { return }
-        var hidesText: VoiceOverLanding.TextHider?
+        var hidesText: VoiceOverLanding.PlaceHider?
         if shownMode == .plain { hidesText = { plainTextIsHidden = $0 } }
         ReaderControlsFocus.place(in: window, hidesText: hidesText)
         #endif

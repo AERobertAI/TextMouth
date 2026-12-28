@@ -190,22 +190,23 @@ final class VoiceOverFocusTriggerView: NSView {
     }
 }
 
-/// A book's text that VoiceOver can't see while it goes from there to Play (`VoiceOverLanding.moveToMarkedElement(in:leavesText:hidesText:)`).
+/// What VoiceOver can't see while it goes from there to another place: a book's text on the way to Play
+/// (`VoiceOverLanding.moveToMarkedElement(in:leavesText:hidesText:)`), or an open panel on the way into the text (`move(toElement:in:hidesPanel:)`).
 /// It is hidden from the start, and shown once, by whoever asks first. Nobody has to: its own timer keeps it and shows it.
 @MainActor
-private final class HiddenText {
-    /// Hides the text or shows it; nil once it has been shown.
-    private var setHidden: VoiceOverLanding.TextHider?
-    /// Whether the text is still hidden.
+private final class HiddenPlace {
+    /// Hides the place or shows it; nil once it has been shown.
+    private var setHidden: VoiceOverLanding.PlaceHider?
+    /// Whether the place is still hidden.
     var isHidden: Bool { setHidden != nil }
 
-    init(_ setHidden: @escaping VoiceOverLanding.TextHider) {
+    init(_ setHidden: @escaping VoiceOverLanding.PlaceHider) {
         self.setHidden = setHidden
         setHidden(true)
         DispatchQueue.main.asyncAfter(deadline: .now() + VoiceOverLanding.longestHiding) { self.show() }
     }
 
-    /// Lets VoiceOver see the text again. Not to be called while SwiftUI updates a view: it loses the change then, and the text stays hidden
+    /// Lets VoiceOver see the place again. Not to be called while SwiftUI updates a view: it loses the change then, and the place stays hidden
     /// (macOS 27.2). A sheet over the window is no such case, since SwiftUI begins it after the update.
     func show() {
         setHidden?(false)
@@ -241,8 +242,8 @@ final class VoiceOverLanding: NSObject {
     /// Moves VoiceOver, and the keyboard where the target is a view, to `target` in `window`.
     typealias Mover = @MainActor (_ target: Any, _ window: NSWindow) -> Void
 
-    /// Hides a window's text from VoiceOver, or shows it again.
-    typealias TextHider = @MainActor (_ isHidden: Bool) -> Void
+    /// Hides a window's text or open panel from VoiceOver, or shows it again.
+    typealias PlaceHider = @MainActor (_ isHidden: Bool) -> Void
 
     /// What moves VoiceOver. A process that hosts tests moves nothing, so a test never takes the VoiceOver of whoever
     /// runs the suite; a test may put a recorder here, and puts the previous value back.
@@ -301,10 +302,10 @@ final class VoiceOverLanding: NSObject {
     /// Each window's identifiers around the element that VoiceOver landed on last there (`isInside(_:in:)`): its own, and those of
     /// the elements that hold it.
     private var landedInside: [ObjectIdentifier: Set<String>] = [:]
-    /// The longest that a text is hidden from VoiceOver, in seconds: what B249's cure was measured with.
+    /// The longest that a text or a panel is hidden from VoiceOver, in seconds: what B249's cure was measured with.
     static let longestHiding: TimeInterval = 1.5
-    /// The text of each window that was hidden last. It may have been shown since.
-    private var hiddenTexts: [ObjectIdentifier: HiddenText] = [:]
+    /// What was hidden last in each window. It may have been shown since.
+    private var hiddenPlaces: [ObjectIdentifier: HiddenPlace] = [:]
     /// Whether a window's wait is just being told of a landing: if the wait ends now, VoiceOver is on a control.
     private var hearsOfLanding = false
     /// The element VoiceOver stood on when each window's sheet began.
@@ -426,7 +427,7 @@ final class VoiceOverLanding: NSObject {
         returnPoints[ObjectIdentifier(window)] = nil
         arrivalCounts[ObjectIdentifier(window)] = nil
         landedInside[ObjectIdentifier(window)] = nil
-        hiddenTexts[ObjectIdentifier(window)] = nil
+        hiddenPlaces[ObjectIdentifier(window)] = nil
         keyboards[ObjectIdentifier(window)] = nil
         if lastLanding?.window.element === window { lastLanding = nil }
         if (pageLandings?.page.element as? NSView)?.window === window { pageLandings = nil }
@@ -516,10 +517,10 @@ final class VoiceOverLanding: NSObject {
 
     /// Begins the arrival of VoiceOver in `window` at what `target` finds there, ready from the start. It waits for a landing
     /// of VoiceOver's before it asks, or asks `immediately`, wherever VoiceOver is. When it `leavesText`, the keyboard waits
-    /// before it leads, and `hidesText` hides that text where VoiceOver is asked (`moveToMarkedElement(in:leavesText:hidesText:)`).
+    /// before it leads, and `hidesPlace` hides what VoiceOver leaves where it is asked (`moveToMarkedElement(in:leavesText:hidesText:)`).
     /// With `inside`, a landing within the element that has this identifier is one on the target.
     private func begin(
-        in window: NSWindow, immediately: Bool = false, leavesText: Bool = false, hidesText: TextHider? = nil, inside: String? = nil,
+        in window: NSWindow, immediately: Bool = false, leavesText: Bool = false, hidesPlace: PlaceHider? = nil, inside: String? = nil,
         target: @escaping @MainActor (NSWindow) -> Any?
     ) {
         start()
@@ -566,8 +567,8 @@ final class VoiceOverLanding: NSObject {
                 // VoiceOver is told first which window it is in when it came from beneath to a control that can't have the
                 // keyboard, such as a text, and at the second time, after a request or a keyboard that it didn't follow.
                 if isSecond || self.enteredFromBeneath.contains(window) { Self.windowTeller(window) }
-                if let hidesText, self.hiddenTexts[ObjectIdentifier(window)]?.isHidden != true {
-                    self.hiddenTexts[ObjectIdentifier(window)] = HiddenText(hidesText)
+                if let hidesPlace, self.hiddenPlaces[ObjectIdentifier(window)]?.isHidden != true {
+                    self.hiddenPlaces[ObjectIdentifier(window)] = HiddenPlace(hidesPlace)
                 }
                 self.move(to: found, in: window)
             },
@@ -576,8 +577,8 @@ final class VoiceOverLanding: NSObject {
                 self.endCourse(in: window)
                 self.keyboardComes(to: window, after: Self.keyboardDelay)
                 // Only where VoiceOver is known to be: on the target, or on another control that a landing has just named. A wait that ends
-                // with a request which VoiceOver hasn't followed yet leaves the text hidden for the landing to come, or for its own time (B303).
-                if isOnTarget || self.hearsOfLanding { self.showHiddenTextSoon(in: window) }
+                // with a request which VoiceOver hasn't followed yet leaves it hidden for the landing to come, or for its own time (B303).
+                if isOnTarget || self.hearsOfLanding { self.showHiddenPlaceSoon(in: window) }
             },
             stillHere: { [weak window] in
                 guard let window else { return false }
@@ -640,12 +641,12 @@ final class VoiceOverLanding: NSObject {
         }
     }
 
-    /// Lets VoiceOver see the hidden text of `window` again `keyboardDelay` from now, if it has one: VoiceOver has landed on a control. SwiftUI tells
+    /// Lets VoiceOver see what is hidden in `window` again `keyboardDelay` from now, if anything is: VoiceOver has landed elsewhere. SwiftUI tells
     /// VoiceOver that a text is back, which sooner could break off the name of the control it has just come to: Play, or another one that the
     /// listener has gone on to.
-    private func showHiddenTextSoon(in window: NSWindow) {
-        guard let text = hiddenTexts[ObjectIdentifier(window)], text.isHidden else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.keyboardDelay) { text.show() }
+    private func showHiddenPlaceSoon(in window: NSWindow) {
+        guard let place = hiddenPlaces[ObjectIdentifier(window)], place.isHidden else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.keyboardDelay) { place.show() }
     }
 
     /// The second request for what `targetElement` finds in `window` is about to be made: the debug log is told that the first wasn't followed, and,
@@ -714,7 +715,7 @@ final class VoiceOverLanding: NSObject {
         if delayed.removeValue(forKey: key) != nil { watchListener() }
         guard let course = courses[key] else {
             // The landing that a request brought after its wait was over.
-            showHiddenTextSoon(in: window)
+            showHiddenPlaceSoon(in: window)
             // The listener has moved on before the keyboard came: it would take VoiceOver back.
             if Self.voiceOverRuns(), keyboards[key] != nil, let marked = Self.markedElement(in: window), !Self.isSame(element, marked) {
                 keyboards[key] = nil
@@ -881,7 +882,7 @@ final class VoiceOverLanding: NSObject {
     /// Ends the arrival in `window`, if one is under way, for something else that comes in its place: a text that was hidden for it is there again.
     private func end(_ window: NSWindow) {
         endCourse(in: window)
-        hiddenTexts[ObjectIdentifier(window)]?.show()
+        hiddenPlaces[ObjectIdentifier(window)]?.show()
     }
 
     /// Ends the arrival in `window`, and nothing else.
@@ -940,11 +941,11 @@ final class VoiceOverLanding: NSObject {
     /// (B249). `hidesText` hides such a text and shows it again: half a second after VoiceOver's landing there or on another control that the
     /// listener went on to, at once when something else comes in between, and after `longestHiding` at the latest.
     @discardableResult
-    func moveToMarkedElement(in window: NSWindow, leavesText: Bool = false, hidesText: TextHider? = nil) -> Bool {
+    func moveToMarkedElement(in window: NSWindow, leavesText: Bool = false, hidesText: PlaceHider? = nil) -> Bool {
         end(window)
         guard let target = Self.markedElement(in: window) else { return false }
         if Self.voiceOverRuns(), hidesText != nil || keyboardMayLead(to: target, in: window) {
-            begin(in: window, immediately: true, leavesText: leavesText, hidesText: hidesText) { Self.markedElement(in: $0) }
+            begin(in: window, immediately: true, leavesText: leavesText, hidesPlace: hidesText) { Self.markedElement(in: $0) }
             return true
         }
         if let view = target as? NSView { Self.giveKeyboard(to: view, in: window) }
@@ -965,14 +966,14 @@ final class VoiceOverLanding: NSObject {
     /// keyboard, 22 of 22, or not, 18 of 18 (`final-tab-out`, B355). `hidesPanel` hides the panel meanwhile, as a text is hidden on the way to Play
     /// (`moveToMarkedElement(in:leavesText:hidesText:)`). The keyboard leaves the panel too: the text can't have it, and the reader's keys, such as
     /// Space to play, would be typed into the field.
-    func move(toElement identifier: String, in window: NSWindow, hidesPanel: TextHider? = nil) {
+    func move(toElement identifier: String, in window: NSWindow, hidesPanel: PlaceHider? = nil) {
         guard Self.voiceOverRuns(), Self.isFront(window), let content = window.contentView else { return }
         end(window)
         // A text that was hidden until now is an element again once SwiftUI has laid the window out, and not a turn later (macOS 27.2).
         content.layoutSubtreeIfNeeded()
         if let hidesPanel {
             window.makeFirstResponder(nil)
-            return begin(into: identifier, in: window, hidesText: hidesPanel)
+            return begin(into: identifier, in: window, hidesPlace: hidesPanel)
         }
         guard let target = Self.element(marked: identifier, under: content, depth: 0) else { return }
         move(to: target, in: window)
@@ -980,8 +981,8 @@ final class VoiceOverLanding: NSObject {
 
     /// Begins VoiceOver's way into the element of `window` whose accessibility identifier is `identifier`, such as the book's plain text: it is asked
     /// at once, and a landing on anything in there is one on the target.
-    private func begin(into identifier: String, in window: NSWindow, hidesText: TextHider? = nil) {
-        begin(in: window, immediately: true, hidesText: hidesText, inside: identifier) { window in
+    private func begin(into identifier: String, in window: NSWindow, hidesPlace: PlaceHider? = nil) {
+        begin(in: window, immediately: true, hidesPlace: hidesPlace, inside: identifier) { window in
             window.contentView.flatMap { Self.element(marked: identifier, under: $0, depth: 0) }
         }
     }
