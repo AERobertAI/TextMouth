@@ -232,6 +232,7 @@ When two devices record versions before either sees the other's, the registers k
 `StoreFetch.update` first puts the pointer right after a stop (`afterStop`), so TextMouth's own files don't pass for a person's change (B236):
 - `recording` names the version made here that is about to be recorded.
   It counts only if the version to take is that one or was made from it, and a download or an update clears it.
+  Until then `deleted` keeps the note of every file that is gone, listed or not: a file of that version that an edit replaced after the stop would otherwise count as lost, and come back in the place of the new one.
 - `arriving` lists the files of another device's version on their way in, each known by its bytes, and whether both devices' files are kept.
   `landed` names the book's own files that came under new names: if the book is changed here before the update goes on, they go again (`takingBackLanded`).
 - `keptBothUsingOwnFile` stays until the listener has been told of the [other file that was kept](library-sync-devices.md#a-file-changed-on-two-devices-at-once), and is cleared only for the same book, store and manifest (`reportedKeptFiles`, FU109).

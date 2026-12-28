@@ -713,6 +713,8 @@ struct StoreBackup: Sendable {
             files: entries.map { entry in
                 entry.pointerEntry(here: found.contains(entry.path) || !away.contains(entry.path), modified: times[entry.path] ?? 0)
             } + retained,
+            // Of a deletion made before TextMouth was last started, only this tells (`StoreFetch.afterStop`).
+            deleted: previous?.deleted,
             // A restored library's copy, which didn't change, stays the version of the device that made it.
             madeFrom: contents.madeFrom, madeWithout: contents.madeWithout, carriedFrom: contents.carriedFrom,
             madeHere: previous?.manifest == manifest ? previous?.madeHere : true,

@@ -1786,6 +1786,50 @@ final class StoreUpdateTests: XCTestCase {
         XCTAssertEqual(next.manifest.madeFrom?.first, recorded.manifestName)
     }
 
+    /// After such a stop the book's file is replaced, as an audio edit or a conversion does it, and TextMouth is quit before
+    /// the next sync. The replaced file stays replaced, whether only the recorded version has it or the one before too. It
+    /// counted as lost: a download brought it back, and it opened, with the new one beside it that nothing showed. Where
+    /// another device went on from the recorded version meanwhile, its file is kept beside this one (B236).
+    func testAFileReplacedAfterAStopStaysReplaced() async throws {
+        for (isNew, wentOn) in [(true, false), (true, true), (false, false), (false, true)] {
+            let world = try await makeWorld(), told = "new: \(isNew), went on: \(wentOn)"
+            let own = StoreFetch(folder: world.fetch.folder, storeID: world.storeID, staging: world.backup.staging)
+            let before = isNew ? "second.txt" : Name.book
+            if isNew {
+                try write("The book, second edition.", as: before, in: world.first)
+                try deleteInTextMouth([Name.book], replacedBy: before, in: world.first)
+            } else {
+                try write("{\"pictures\":2}", as: Name.descriptions, in: world.first)
+            }
+            let recorded = try world.backup.back(up: world.first, bookID: bookID, source: before)
+            try StoreFetch.noteRecording(recorded.manifestName, in: world.first)
+            // It was replaced twice, and the first new file went with the second.
+            for name in ["third.txt", "fourth.txt"] {
+                try write("The book, as \(name).", as: name, in: world.first)
+                try deleteInTextMouth([name == "third.txt" ? before : "third.txt"], replacedBy: name, in: world.first)
+            }
+            // What TextMouth has in memory of a package goes by its path, so this one is as after a new start.
+            let package = world.first.deletingLastPathComponent().appendingPathComponent("Started.tmb", isDirectory: true)
+            try FileManager.default.moveItem(at: world.first, to: package)
+
+            var newest = recorded.manifestName
+            if wentOn {
+                _ = try await world.fetch.update(package: world.second, to: newest, takesDerivedText: false)
+                try write("The book, from the second device.", as: before, in: world.second)
+                newest = try world.secondBackup.back(up: world.second, bookID: bookID, source: before).manifestName
+            }
+            let outcome = try await own.update(package: package, to: newest, takesDerivedText: false, source: "fourth.txt")
+            XCTAssertEqual(outcome.keptBothFiles, wentOn, told)
+            XCTAssertEqual(outcome.usesOwnFile, wentOn, told)
+            XCTAssertFalse(outcome.changedContent, told)
+            XCTAssertEqual(try keptFiles(in: package), wentOn ? ["The book, from the second device."] : [], told)
+            XCTAssertFalse(StoreFetch.isMissingFiles(package), "\(told): a download would bring the replaced file back")
+            let next = try world.backup.back(up: package, bookID: bookID, source: "fourth.txt")
+            XCTAssertEqual(next.manifest.files.filter { $0.role == "content" && !PackageFileNames.isKeptCopy($0.path) }.map(\.path), ["fourth.txt"], told)
+            XCTAssertEqual(next.manifest.madeFrom?.first, newest, told)
+        }
+    }
+
     /// Replace Existing, and a reload, put a new package in a book's place: the old package's pointer goes
     /// with it, so the new copy is found changed and uploaded, and never reads as a book with files away.
     func testAReplacedPackageCarriesThePointerAndIsUploaded() async throws {
