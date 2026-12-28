@@ -253,10 +253,10 @@ final class SyncBothFilesKeptTests: XCTestCase {
             (TextMouthPaths.transcriptFileName, #"{"segments":["at four"]}"#, #"{"segments":["at a quarter to four"]}"#),
         ]
         for (path, draft, corrected) in changes {
-            for aFirst in [true, false] {
+            for (aFirst, delayed) in [(true, false), (false, false), (true, true), (false, true)] {
                 let devices = try await makeDevices(3, texts: [minutes: "The first minutes.", path: "{}"])
                 let a = try XCTUnwrap(devices.first), b = try XCTUnwrap(devices.dropFirst().first), c = try XCTUnwrap(devices.last)
-                let order = "\(path), \(aFirst ? "A" : "B") takes C's version first"
+                let order = "\(path), \(aFirst ? "A" : "B")'s version arrives first, delayed delivery \(delayed)"
                 try write(draft, as: path, on: a)
                 try await take(try send(from: a), on: b)
                 try write(corrected, as: path, on: b)
@@ -264,6 +264,13 @@ final class SyncBothFilesKeptTests: XCTestCase {
                 try write("The minutes with an appendix.", as: minutes, on: c)
                 var latest = try send(from: c)
 
+                // Both devices can take C and send their own combinations before either learns of the other's.
+                // Let the earlier send reach the other device only after it has sent the version that wins.
+                if delayed {
+                    let device = aFirst ? b : a
+                    try await take(latest, on: device)
+                    try send(from: device)
+                }
                 // Each takes the latest version and sends what only it changed, just as the next backup does.
                 for device in aFirst ? [a, b] : [b, a] {
                     try await take(latest, on: device)
@@ -479,19 +486,26 @@ final class SyncBothFilesKeptTests: XCTestCase {
     /// The version both devices started from is damaged in the store, or not there at all. Nothing tells then that the file
     /// going was in both, so it is kept, and the update goes on rather than wait for a version that may never come.
     func testAFileIsKeptWhereTheVersionBothStartedFromCannotBeRead() async throws {
+        let pictures = TextMouthPaths.pictureDescriptionsFileName, words = TextMouthPaths.transcriptFileName
         for isDamaged in [false, true] {
-            let devices = try await makeDevices()
-            let first = devices[0].backup.folder.bookFolder(bookID).appendingPathComponent(try XCTUnwrap(StoreFetch.pointer(in: devices[0].package)).manifest)
-            try replace(minutes, with: "The minutes, from the Mac.", as: minutes, on: devices[0])
-            try send(from: devices[0])
-            try replace(minutes, with: "The minutes, from the iPhone.", as: minutes, on: devices[1])
-            let later = try send(from: devices[1])
+            let devices = try await makeDevices(texts: [minutes: "The first minutes.", pictures: "Two doors."])
+            let mac = try XCTUnwrap(devices.first), phone = try XCTUnwrap(devices.last)
+            let version = try XCTUnwrap(StoreFetch.pointer(in: mac.package)).manifest
+            let first = mac.backup.folder.bookFolder(bookID).appendingPathComponent(version)
+            try replace(minutes, with: "The minutes, from the Mac.", as: minutes, on: mac)
+            // One file gives way to the other version's descriptions and one to the lack of a transcript (B366).
+            try write("Three doors.", as: pictures, on: mac)
+            try write("At a quarter to four.", as: words, on: mac)
+            try send(from: mac)
+            try replace(minutes, with: "The minutes, from the iPhone.", as: minutes, on: phone)
+            let later = try send(from: phone)
             if isDamaged { try Data("{".utf8).write(to: first) } else { try FileManager.default.removeItem(at: first) }
 
-            let outcome = try await take(later, on: devices[0])
+            let outcome = try await take(later, on: mac)
             XCTAssertTrue(outcome.keptBothFiles)
-            XCTAssertEqual(try files(on: devices[0]), [minutes: "The minutes, from the iPhone."])
-            XCTAssertEqual(try keptFiles(in: devices[0].package), ["The minutes, from the Mac."])
+            XCTAssertEqual(try files(on: mac), [minutes: "The minutes, from the iPhone."])
+            XCTAssertEqual(try keptFiles(in: mac.package), ["At a quarter to four.", "The minutes, from the Mac.", "Three doors."])
+            XCTAssertEqual(try keptNames(on: mac), [pictures, minutes, words].sorted())
         }
     }
 
