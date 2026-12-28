@@ -271,7 +271,7 @@ struct SpeechExportStore: Sendable {
     /// export goes on from them all the same, and only the dialog can't tell of
     /// them, so an export goes on when it can't be written.
     func write(_ note: SpeechExportNote) {
-        try? JSONEncoder().encode(note).write(to: noteURL, options: .atomic)
+        try? SavedFile.write(JSONEncoder().encode(note), to: noteURL)
     }
 
     /// The chapters kept under `root`, for the Export dialog to tell of; nil
