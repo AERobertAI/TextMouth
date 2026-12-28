@@ -118,6 +118,10 @@ Measured on the Mac in a small test app of its own (four runs, 770 tries, macOS 
     VoiceOver is on nothing in that moment (`VoiceOverAnnouncer.place`), and it was on an element at the end of 14 of 14 that nothing disturbed.
   - One that waits behind a name is dropped, 14 of 14, and "not said" comes as VoiceOver lands.
   - `VoiceOverAnnouncer.onceLanded` holds back words that come between the two moments (B232).
+- As a page of a navigation stack comes in or goes, a sentence that has begun falls silent about 0.1 seconds later (measured, iOS 27.2, `vo-pushes`, 47 sentences).
+  The app is told that it was said, 47 of 47, and up to 0.15 seconds later VoiceOver lands on the new page.
+  Until then it is on an element of the old one, so its place tells nothing.
+  UIKit knows that a page is on its way (`VoiceOverLanding.screenIsChanging`).
 - The listener's own flick cuts a sentence off at once, and the app is told "said" in 32 of 39 (measured, `vo-movers`, `vo-screens`).
   One that waits behind a name is dropped, and "not said" comes at once in 31 of 34 (`vo-asks`).
 - A request that names the element VoiceOver is on already, or a change without an element, disturbs no sentence, and VoiceOver lands nowhere anew: 64 of 64 (measured, `vo-again`).
@@ -127,6 +131,7 @@ Measured on the Mac in a small test app of its own (four runs, 770 tries, macOS 
 - So the app can't go by iOS's word alone (Apple says that it tells whether an announcement was said to its end).
   `PhoneAnnouncementWait` weighs it with VoiceOver's landings, and TextMouth posts a lost result again, three times at most (`AnnouncementResults`).
   A result that a new screen cut off is then heard whole in 16 of 16, against 0 of 16 by iOS's word alone, and one dropped as the app moved VoiceOver in 15 of 15, against 0 of 15 (measured, `vo-results`).
+  One that a page cut off came again on the new page in 46 of 46 (measured, `vo-results-pages`).
   One that another announcement follows is said once in 15 of 15, where it was said twice in 16 of 16.
 - A control with the trait `startsMediaSession` starts sound "that should not be interrupted by output" of VoiceOver's (Apple says); the iPhone's Play has it.
 
