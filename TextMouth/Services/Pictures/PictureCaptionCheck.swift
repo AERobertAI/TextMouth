@@ -11,10 +11,13 @@ enum PictureCaptionCheck {
     /// answer. Check line breaks before cleaning can join two answers.
     static func checked(_ raw: String, against evidence: PictureEvidence, language: String) -> String? {
         let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        // A soft hyphen or a zero-width separator can hide a word
+        // such as "says", "named" or "three" from the checks below.
         guard line.count <= PictureEvidenceCheck.maximumLength, !line.contains(where: \.isNewline),
-              !line.contains(quotation), !line.contains(where: \.isDirectionControl),
-              !line.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }),
-              !PictureNoteMark.isIn(line) else { return nil }
+              !line.contains(quotation), !PictureNoteMark.isIn(line),
+              !line.unicodeScalars.contains(where: {
+                  $0.properties.isDefaultIgnorableCodePoint || $0.properties.generalCategory == .control
+              }) else { return nil }
         let words = PictureEvidenceCheck.words(of: line)
         guard !words.isEmpty, words.count <= PictureEvidenceCheck.maximumWords else { return nil }
 
