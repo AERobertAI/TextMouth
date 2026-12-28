@@ -1107,6 +1107,31 @@ final class SyncBothFilesKeptTests: XCTestCase {
         }
     }
 
+    /// The power cut that damaged the pointer cut short the copy of the words, too, that had just gone up. That leaves nothing
+    /// to keep, and no later sync finds it whole. So the book syncs again without it, and comes down again where the words
+    /// count as away.
+    func testADamagedCopyOfTheWordsHoldsNothingUp() async throws {
+        for path in corrected {
+            for isAway in [false, true] {
+                let devices = try await makeDevices(texts: [minutes: "The first minutes.", path: "The first words."])
+                let here = try XCTUnwrap(devices.first), there = try XCTUnwrap(devices.last), told = "\(path), away: \(isAway)"
+                let version = try XCTUnwrap(StoreFetch.pointer(in: here.package)).manifest
+                if isAway {
+                    try FileManager.default.removeItem(at: here.package.appendingPathComponent(path))
+                    try await losePointer(on: here, newest: version)
+                }
+                let blob = try XCTUnwrap(stored(version, here).files.first { $0.path == path }?.blob)
+                try here.drive.write(Data("The".utf8), to: here.fetch.folder.bookFolder(bookID).appendingPathComponent(blob), replacing: true)
+                try write("Corrected words.", as: path, on: here)
+
+                if isAway { try await here.fetch.fetch(package: here.package) } else { try await losePointer(on: here, newest: version) }
+                try await take(try send(from: here), on: there)
+                XCTAssertEqual(text(of: path, on: there), "Corrected words.", told)
+                XCTAssertEqual(try keptFiles(in: here.package), [], told)
+            }
+        }
+    }
+
     /// The words here are gone, and nothing tells why, so they count as away. A person writes new ones, before or after
     /// another device's come. Both stay, though those were never here: the new ones went up in their place without a copy.
     /// They did so after a Remove Download too, which took the new words for the ones that are away.

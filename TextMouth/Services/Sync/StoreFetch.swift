@@ -867,9 +867,12 @@ struct StoreFetch: Sendable {
             // time for a local edit. The next backup must hash it even at the same size.
             case .changedHere:
                 modified = 0
-                // Whoever wrote words here while these were away never saw them. They stay beside those here (B369).
+                // Whoever wrote words here while these were away never saw them. They stay beside those here (B369). A damaged
+                // copy leaves nothing to keep, and the book must not stay away for it.
                 if StorePointer.correctableFiles.contains(file.path) {
-                    try await keepCopies(of: [file], from: pointer.manifest, of: pointer.bookID, in: package, holding: pointer)
+                    do {
+                        try await keepCopies(of: [file], from: pointer.manifest, of: pointer.bookID, in: package, holding: pointer)
+                    } catch SyncProblem.damaged {}
                 }
             }
             let entry = file.pointerEntry(here: true, modified: modified)

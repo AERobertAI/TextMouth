@@ -149,7 +149,7 @@ The device that made the version right before theirs then keeps its words, witho
 A version without the key `carriedFrom` is such a TextMouth's: every other has it, empty where there is nothing to say.
 
 Nothing tells which words those here went on from once a power cut damaged the pointer, or where it lists the file as away.
-What a person wrote in the version's is then kept too, again without a sentence (`mendPointer`, `StoreFetch.fetch`).
+What a person wrote in the version's is then kept too, again without a sentence, unless its copy is damaged (`mendPointer`, `StoreFetch.fetch`).
 
 ### A draft that returns with another device's book
 <!-- id: library-sync-carried-text; keys: B366, carriedFrom, CarriedFile, countCorrectionsAsUnsent, picture descriptions, transcript; src: TextMouth/Models/Sync/SyncInterfaces.swift, TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreRemoval.swift, TextMouthProductionTests/SyncBothFilesKeptTests.swift, TextMouthProductionTests/OnDiskContractTests.swift -->

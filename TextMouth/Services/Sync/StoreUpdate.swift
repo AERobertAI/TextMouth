@@ -1038,7 +1038,9 @@ extension StoreFetch {
                   all.isDisjoint(with: StoreBackup.travelingVersion([file.manifestEntry])) else { continue }
             guard mayFetch(file.size) else { throw UpdateDeferred() }
             try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
-            let staged = try await stage(file.manifestEntry, from: folder.bookFolder(bookID))
+            let staged: URL
+            // A damaged copy leaves nothing to keep. Waiting for a whole one, the book might never sync again.
+            do { staged = try await stage(file.manifestEntry, from: folder.bookFolder(bookID)) } catch SyncProblem.damaged { continue }
             defer { try? FileManager.default.removeItem(at: staged) }
             guard Self.isPointerDamaged(in: package) else { throw UpdateDeferred() }
             let place = package.appendingPathComponent(file.path)
