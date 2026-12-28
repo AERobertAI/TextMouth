@@ -663,6 +663,67 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertFalse(String(decoding: try SyncFormats.encode(pair.files.loadRegisters()), as: UTF8.self).contains("indexNumber"))
     }
 
+    /// The 0.6.17 change and snapshot readers are still the readers here. Give
+    /// the older peer an unnumbered record. Both edits must cross the drive,
+    /// even though no shared file carries this device's number.
+    @MainActor
+    func testNumberedAndUnnumberedPeersExchangeEditsBothWays() async throws {
+        let files = try joinedLibrary()
+        let scratch = try makeSandboxDirectory("Two versions")
+        let oldFiles = local(scratch, "Unnumbered")
+        let (drive, folder) = makeDrive(scratch)
+        let here = try SyncEngine(local: files, identity: SyncDeviceIdentity(
+            name: "Mac", platform: "macos", appVersion: "0.6.18", installID: identity().installID
+        ))
+        let there = try SyncEngine(local: oldFiles, identity: SyncDeviceIdentity(
+            name: "Phone", platform: "ios", appVersion: "0.6.17", installID: "another"
+        ))
+        let row = SyncTestFixtures.book()
+        var current = Library(books: [row])
+        let first = current
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(current))
+        let file = TextMouthPaths.libraryIndexFile
+        let copy = try Data(contentsOf: file)
+        try await here.record(library: current)
+        try await there.record(library: first)
+        current.edit(row.id) { $0.localWPM = 230 }
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(current))
+        try await here.record(library: current)
+        _ = try await here.exchange(in: folder)
+        _ = try await there.exchange(in: folder)
+        let received = await there.application(for: first, voices: nil)
+        XCTAssertEqual(received.library.books.first?.localWPM, 230)
+        try await there.didApply(received, keys: received.appliedKeys)
+        var answer = received.library
+        answer.edit(row.id) {
+            $0.title = "Changed on the phone"
+            $0.markEditedByHand([.title])
+        }
+        try await there.record(library: answer)
+        XCTAssertNil(oldFiles.loadBaseline().indexNumber)
+        _ = try await there.exchange(in: folder)
+        _ = try await here.exchange(in: folder)
+        let landed = await here.application(for: current, voices: nil)
+        XCTAssertEqual(landed.library.books.first?.title, "Changed on the phone")
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(landed.library))
+        try await here.didApply(landed, keys: landed.appliedKeys)
+        XCTAssertEqual(files.loadBaseline().indexNumber, 3)
+        let own = folder.deviceFolder(await here.deviceID)
+        let names = try drive.list(own).map(\.name)
+        XCTAssertTrue(names.contains { $0.hasSuffix(".snapshot.json") })
+        XCTAssertTrue(names.contains { $0.hasSuffix(".changes.json") })
+        for name in names {
+            let bytes = try Data(contentsOf: own.appendingPathComponent(name))
+            XCTAssertFalse(String(decoding: bytes, as: UTF8.self).contains("indexNumber"), name)
+        }
+
+        try copy.write(to: file, options: .atomic)
+        let model = LibraryViewModel(initializeServices: false)
+        model.loadLibraryIndex()
+        XCTAssertEqual(model.library.books.first?.title, "Changed on the phone")
+        XCTAssertEqual(model.library.books.first?.localWPM, 230)
+    }
+
     /// An older local baseline has no number. Neither does an old enough index.
     /// Both stay editable. The first numbered write must not date the latter as a backup.
     @MainActor
