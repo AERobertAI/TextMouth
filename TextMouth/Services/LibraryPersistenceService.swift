@@ -835,7 +835,8 @@ enum LibraryPersistenceService {
     ///
     /// A result is dropped, with one CONTENT_ANALYSIS_DROPPED line in the
     /// debug log, when the latest state describes other content than was
-    /// analyzed (`contentChange(from:to:)`), or when it would have to be
+    /// analyzed (`contentChange(from:to:)`), when content.md has another text
+    /// by now (`isOvertaken(_:of:)`), or when it would have to be
     /// merged into a record only in the cloud (FR02), which is never read;
     /// a later pass tries again once the record is on this Mac. A result for
     /// a book removed with Remove from Library Only while it was being
@@ -892,6 +893,8 @@ enum LibraryPersistenceService {
                     return nil
                 }
             }
+            // An edit just taken brings the index of its own text.
+            if editedText == nil, isOvertaken(index, of: state.book) { return nil }
 
             var merged = state.latest
             merged.applyContentAnalysis(index, cacheFormatVersion: cacheFormatVersion)
@@ -1184,6 +1187,22 @@ enum LibraryPersistenceService {
         return nil
     }
 
+    /// Whether `index` was read from another text than the one `book`'s
+    /// content.md holds and its record describes, which the debug log then
+    /// says: by a load that began before Edit Text shortened the text, or
+    /// took an edit, and ended after it. Recorded, it would have the next
+    /// launch take that text for an edit of the listener's (V06). A rebuild
+    /// writes content.md before its index comes here, so its own passes. Must
+    /// run on bookInfoSaveQueue, where the record can't change meanwhile.
+    private static func isOvertaken(_ index: BookContentIndex, of book: Book) -> Bool {
+        guard let read = index.textCacheFingerprint?.cache.digest,
+              let recorded = BookTextEditSessions.recordedTextCacheFingerprint(of: book, access: recordAccess)?.cache.digest,
+              recorded != read,
+              (try? recordAccess.hasher.digestOfFile(MarkdownCacheService.cacheURL(for: book))) == recorded else { return false }
+        logDroppedAnalysis(of: book, because: "its text changed meanwhile") // l10n: no (debug log text)
+        return true
+    }
+
     /// Records in the console and the debug log that an analysis of `book`
     /// was dropped because of `change`, as the single line
     /// `CONTENT_ANALYSIS_DROPPED: book <ID prefix> "<title>": <change>; ...`.
@@ -1237,6 +1256,8 @@ enum LibraryPersistenceService {
     /// or it left the library, after this write was queued. Must run on
     /// bookInfoSaveQueue.
     private static func writeQueuedBookInfo(_ book: Book, contentIndex: BookContentIndex?) {
+        // The place and the rest of the row are saved all the same.
+        let contentIndex = contentIndex.flatMap { isOvertaken($0, of: book) ? nil : $0 }
         do {
             guard try writeBookInfo(book, contentIndex: contentIndex) != nil else { return }
             failureCenter.recordSuccess(.book(book.id))
