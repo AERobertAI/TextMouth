@@ -1,6 +1,7 @@
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthExport
 
 // MARK: - Streams Written by Hand
 
