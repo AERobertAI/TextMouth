@@ -127,10 +127,11 @@ Measured on the Mac in a small test app of its own (eight runs, 1,600 tries, mac
     VoiceOver is on nothing in that moment (`VoiceOverAnnouncer.place`), and it was on an element at the end of 14 of 14 that nothing disturbed.
   - One that waits behind a name is dropped, 14 of 14, and "not said" comes as VoiceOver lands.
   - `VoiceOverAnnouncer.onceLanded` holds back words that come between the two moments (B232).
-- As a page of a navigation stack comes in or goes, a sentence that has begun falls silent about 0.1 seconds later (measured, iOS 27.2, `vo-pushes`, 47 sentences).
-  The app is told that it was said, 47 of 47, and up to 0.15 seconds later VoiceOver lands on the new page.
-  Until then it is on an element of the old one, so its place tells nothing.
-  UIKit knows that a page is on its way (`VoiceOverLanding.screenIsChanging`).
+- As a page of a navigation stack comes in or goes, a sentence that has begun falls silent, and the app is told that it was said, 127 of 127 (measured, iOS 27.2).
+  In a stack of SwiftUI's, as all of the app's are, that happens as the page comes to rest, 0.5 to 0.65 seconds after it was chosen (`vo-stacks`, 80 sentences).
+  In one that UIKit alone made it happens after 0.1 seconds, with the page still on its way (`vo-pushes`, 47).
+  VoiceOver may still be on an element of the old page then, so its place tells nothing.
+  Another page is in front than as the sentence was posted, or none yet (`VoiceOverLanding.pageInFront`).
 - The listener's own flick cuts a sentence off at once, and the app is told "said" in 32 of 39 (measured, `vo-movers`, `vo-screens`).
   One that waits behind a name is dropped, and "not said" comes at once in 31 of 34 (`vo-asks`).
 - A request that names the element VoiceOver is on already, or a change without an element, disturbs no sentence, and VoiceOver lands nowhere anew: 64 of 64 (measured, `vo-again`).

@@ -221,9 +221,8 @@ enum VoiceOverAnnouncer {
     }
 
     #if os(iOS)
-    /// Whether the screen in front is changing in this moment. A test says so
-    /// itself.
-    static var screenIsChanging: @MainActor () -> Bool = VoiceOverLanding.screenIsChanging
+    /// The page in front, nil while it changes. A test says so itself.
+    static var pageInFront: @MainActor () -> ObjectIdentifier? = VoiceOverLanding.pageInFront
     #endif
 
     /// How long an answer waits between two looks at where VoiceOver is, in
@@ -666,8 +665,9 @@ final class AnnouncementAfterSheet {
 /// As a sheet opens or closes, VoiceOver falls silent in the middle of the
 /// words, and iOS tells that they were said (72 of 72). VoiceOver is on
 /// nothing in that moment, as it isn't at the end of words that were said.
-/// iOS tells the same as a page of a navigation stack comes in or goes (47 of
-/// 47), but while VoiceOver is still on the old one. UIKit knows of the page.
+/// iOS tells the same as a page of a navigation stack comes in or goes (127 of
+/// 127), but while VoiceOver is still on the old one. Then another page is in
+/// front than at the post, or one is still on its way.
 /// The observers are on the main queue, as every observer of the iPhone app is.
 @MainActor
 final class PhoneAnnouncementWait {
@@ -677,8 +677,9 @@ final class PhoneAnnouncementWait {
     static let noticeDelay: TimeInterval = 1
     /// The words waited for.
     private let words: String
-    /// Where VoiceOver was as the words were posted, nil if they come later.
-    private let start: VoiceOverAnnouncer.Place?
+    /// Where VoiceOver was as the words were posted, and the page in front,
+    /// nil if they come later.
+    private let start: (place: VoiceOverAnnouncer.Place, page: ObjectIdentifier?)?
     /// The notification center observed for VoiceOver's finished announcement.
     private let notificationCenter: NotificationCenter
     /// The work to run, nil once it has.
@@ -698,7 +699,7 @@ final class PhoneAnnouncementWait {
     /// A wait for `words` on `notificationCenter`, to run `work`.
     private init(
         words: String,
-        start: VoiceOverAnnouncer.Place?,
+        start: (place: VoiceOverAnnouncer.Place, page: ObjectIdentifier?)?,
         notificationCenter: NotificationCenter,
         work: @escaping @MainActor (_ isWhole: Bool) -> Void
     ) {
@@ -723,7 +724,7 @@ final class PhoneAnnouncementWait {
         isPosted: Bool = false,
         notificationCenter: NotificationCenter
     ) {
-        let start = isPosted ? VoiceOverAnnouncer.place() : nil
+        let start = isPosted ? (place: VoiceOverAnnouncer.place(), page: VoiceOverAnnouncer.pageInFront()) : nil
         let wait = PhoneAnnouncementWait(words: words, start: start, notificationCenter: notificationCenter, work: work)
         wait.followsDropped = running.values.contains {
             $0.work == nil && $0.words == words && $0.notificationCenter === notificationCenter
@@ -745,7 +746,7 @@ final class PhoneAnnouncementWait {
                 forName: UIAccessibility.elementFocusedNotification, object: nil, queue: .main
             ) { [weak wait] _ in
                 MainActor.assumeIsolated {
-                    guard let wait, wait.work != nil, VoiceOverAnnouncer.place() != wait.start else { return }
+                    guard let wait, wait.work != nil, VoiceOverAnnouncer.place() != wait.start?.place else { return }
                     wait.finish(isWhole: false, after: noticeDelay)
                 }
             })
@@ -776,10 +777,11 @@ final class PhoneAnnouncementWait {
         for observer in observers { notificationCenter.removeObserver(observer) }
         observers = []
         Self.running[ObjectIdentifier(self)] = nil
-        // Whether VoiceOver has left its screen since the post, and is on nothing yet, or is about to leave it for a page.
-        let isGone = start != nil
-            && (start != .nowhere && VoiceOverAnnouncer.place() == .nowhere || VoiceOverAnnouncer.screenIsChanging())
-        finish(isWhole: isWhole && !isGone)
+        // Whether VoiceOver has left its screen since the post and is on nothing yet, or leaves the page that was in front.
+        let isGone = start.map {
+            $0.place != .nowhere && VoiceOverAnnouncer.place() == .nowhere || $0.page != VoiceOverAnnouncer.pageInFront()
+        }
+        finish(isWhole: isWhole && isGone != true)
     }
 
     /// Finishes after `seconds` without a notice.

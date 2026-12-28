@@ -561,13 +561,19 @@ final class PhoneSheetFarewellTests: XCTestCase {
 
     /// A page of a navigation stack that comes in or goes cuts a result off as
     /// well, and iOS tells that it was said while VoiceOver is still on the old
-    /// page (B372). The result is said again. Without such a page it was said.
+    /// page (B372). The result is said again: if another page is there by then,
+    /// or is on its way, and also if the result was posted as one was on its
+    /// way. With the same page in front it was said.
     func testAResultThatANewPageCutsOffIsSaidAgain() {
-        let (place, isChanging) = (VoiceOverAnnouncer.place, VoiceOverAnnouncer.screenIsChanging)
-        defer { (VoiceOverAnnouncer.place, VoiceOverAnnouncer.screenIsChanging) = (place, isChanging) }
+        let (place, pageInFront) = (VoiceOverAnnouncer.place, VoiceOverAnnouncer.pageInFront)
+        defer { (VoiceOverAnnouncer.place, VoiceOverAnnouncer.pageInFront) = (place, pageInFront) }
         VoiceOverAnnouncer.place = { .element(ObjectIdentifier(UIButton.self)) }
-        for (changes, expected) in [(true, 2), (false, 1)] {
-            VoiceOverAnnouncer.screenIsChanging = { false }
+        let (library, reader) = (ObjectIdentifier(UITableView.self), ObjectIdentifier(UITextView.self))
+        let tries: [(before: ObjectIdentifier?, after: ObjectIdentifier?, expected: Int)] = [
+            (library, reader, 2), (library, nil, 2), (nil, reader, 2), (library, library, 1), (nil, nil, 1),
+        ]
+        for (before, after, expected) in tries {
+            VoiceOverAnnouncer.pageInFront = { before }
             var posts = 0
             let queue = AnnouncementResults(
                 reports: { true }, playing: { false },
@@ -578,19 +584,18 @@ final class PhoneSheetFarewellTests: XCTestCase {
                 settle: { $0() }
             )
             queue.say("Bookmark added.", post: { _ in posts += 1 })
-            VoiceOverAnnouncer.screenIsChanging = { changes }
+            VoiceOverAnnouncer.pageInFront = { after }
             postFinished("Bookmark added.")
-            XCTAssertEqual(posts, expected, "changes: \(changes)")
-            VoiceOverAnnouncer.screenIsChanging = { false }
+            XCTAssertEqual(posts, expected, "before: \(String(describing: before)), after: \(String(describing: after))")
             postFinished("Bookmark added.")
             XCTAssertEqual(posts, expected)
             XCTAssertFalse(queue.waitForResults {}, "The result was said, and still holds its place")
         }
     }
 
-    /// UIKit tells of a page of SwiftUI's navigation stack for as long as it
-    /// comes in or goes, and not once it is there.
-    func testAPageOfANavigationStackChangesTheScreen() throws {
+    /// No page is in front for as long as one of SwiftUI's navigation stack
+    /// comes in or goes. Then it is another one, and after Back the first again.
+    func testThePageInFrontIsTheStacksLastOne() throws {
         /// A stack whose pages a test chooses, and the page that came last.
         final class Pages: ObservableObject {
             @Published var shown: [Int] = []
@@ -617,13 +622,18 @@ final class PhoneSheetFarewellTests: XCTestCase {
         pages.shown = [1]
         XCTAssertTrue(runMainLoop(for: 10) { pages.arrived == 1 }, "The stack never came")
         _ = runMainLoop(for: 1) { false }
+        var inFront = [VoiceOverLanding.pageInFront()]
         for shown in [[], [2], []] {
             pages.shown = shown
-            XCTAssertTrue(runMainLoop(for: 10) { VoiceOverLanding.screenIsChanging() }, "Nothing told of the page: \(shown)")
-            XCTAssertTrue(runMainLoop(for: 10) { !VoiceOverLanding.screenIsChanging() }, "The page never came to rest: \(shown)")
+            XCTAssertTrue(runMainLoop(for: 10) { VoiceOverLanding.pageInFront() == nil }, "Nothing told of the page: \(shown)")
+            XCTAssertTrue(runMainLoop(for: 10) { VoiceOverLanding.pageInFront() != nil }, "The page never came to rest: \(shown)")
             // SwiftUI can tell of a page only after it has come to rest.
             XCTAssertTrue(runMainLoop(for: 10) { pages.arrived == shown.last ?? 0 }, "Another page came: \(shown)")
+            inFront.append(VoiceOverLanding.pageInFront())
         }
+        XCTAssertEqual(inFront[1], inFront[3], "After Back another page than the first was in front")
+        XCTAssertNotEqual(inFront[0], inFront[1])
+        XCTAssertNotEqual(inFront[1], inFront[2])
     }
 
     /// A sheet's farewell is posted a moment after its wait begins. Until

@@ -131,14 +131,21 @@ final class VoiceOverLanding: NSObject {
         UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).first(where: \.isKeyWindow)
     }
 
-    /// Whether the screen in front is changing in this moment: a page of a
-    /// navigation stack comes in or goes, or a sheet does.
-    static func screenIsChanging() -> Bool {
-        /// Whether `controller` takes part in that, or one inside it, as SwiftUI's stacks are.
+    /// The page in front: the last one of a navigation stack, or else the
+    /// sheet, or the window's own screen. Nil while a page or a sheet comes in
+    /// or goes.
+    static func pageInFront() -> ObjectIdentifier? {
+        /// Whether `controller` comes in or goes, or one inside it, as SwiftUI's stacks are.
         func isChanging(_ controller: UIViewController) -> Bool {
             controller.transitionCoordinator != nil || controller.children.contains(where: isChanging)
         }
-        return keyWindow()?.frontController.map(isChanging) ?? false
+        /// The last page of the stack that `controller` is or has inside it, if there is one.
+        func lastPage(in controller: UIViewController) -> UIViewController? {
+            let last = (controller as? UINavigationController)?.topViewController
+            return (last.map { [$0] } ?? controller.children).lazy.compactMap(lastPage).first ?? last
+        }
+        guard let front = keyWindow()?.frontController, !isChanging(front) else { return nil }
+        return ObjectIdentifier(lastPage(in: front) ?? front)
     }
 
     /// Whether VoiceOver runs. A test answers in its place.
