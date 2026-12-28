@@ -354,9 +354,9 @@ extension ReaderViewModel {
     /// paused need not start a new play to replace the old end callback.
     func stopTranscriptPlay() {
         // The stretch after the final passage has no stop of its own, but
-        // a paused jump away from it discards that player's end too.
-        guard transcriptPlay != nil || recordingGivesWayAt != nil
-            || (audioPlaybackService.isPlaying && takesPassageTurns) else { return }
+        // a paused jump or a failure discards that player's end too.
+        // On failure the service has already released its player.
+        guard transcriptPlay != nil || recordingGivesWayAt != nil || takesPassageTurns else { return }
         chapterPlaybackGeneration += 1
         recordingGivesWayAt = nil
         guard transcriptPlay != nil else { return }

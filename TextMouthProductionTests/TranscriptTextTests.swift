@@ -2772,6 +2772,17 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertEqual(reader.cursorPlace, TextPlace(chapter: 0, offset: 10))
         reader.retryAudioPlayback()
         XCTAssertEqual(turn(of: reader), "1.0 to 2.4")
+
+        // After the last passage there is no further cut to invalidate.
+        // The service releases its player before reporting this failure too.
+        reader.navigateTo(chapterIndex: 0, characterOffset: 75)
+        XCTAssertEqual(turn(of: reader), "7.5 to the end")
+        let after = try XCTUnwrap(service.onPlaybackFinished)
+        service.stop()
+        recordingAnnouncements { failed(AudioPlaybackFailure(reason: .stalled, url: url)) }
+        after()
+        XCTAssertEqual(turn(of: reader), "nothing")
+        XCTAssertEqual(reader.cursorPlace, TextPlace(chapter: 0, offset: 75))
     }
 
     /// Finishes from either side of the handover belong to that play
