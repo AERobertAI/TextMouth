@@ -161,14 +161,22 @@ final class DAISYInlineFragmentTests: XCTestCase {
         <tr id="next"><td><div>Fer<b>ry</b></div></td><td>8</td></tr></tbody>\
         <tfoot id="foot"><tr><td>Ships</td><td>2</td></tr></tfoot></table>
         """
-        let japanese = #"<table><tr id="r"><td>舟</td><td>櫂</td></tr></table>"#
+        let japanese = [
+            "<td>舟</td><td>櫂</td>", "<td>舟</td>\n <td>櫂</td>",
+            "<td>舟\n</td>\n <td>\n 櫂</td>", "<td><em>舟\n</em></td><td><b>\n 櫂</b></td>",
+        ]
         XCTAssertEqual(try spokenText(of: extract(["r"], from: html, includesPages: false)), "Tern 4")
         for tables in [nil, TableExtraction()] {
             try TableExtraction.$current.withValue(tables) {
                 XCTAssertEqual(try spokenText(of: extract(["r"], from: html)), "Tern 4")
                 XCTAssertEqual(try spokenText(of: extract(["head"], from: html)), "Boat Pier")
                 XCTAssertEqual(try spokenText(of: extract(["foot"], from: html)), "Ships 2")
-                XCTAssertEqual(try spokenText(of: extract(["r"], from: japanese)), "舟 櫂")
+                for cells in japanese {
+                    let table = "<table><tbody id=\"body\"><tr id=\"r\">\n\(cells)\n</tr></tbody></table>"
+                    for id in ["r", "body"] {
+                        XCTAssertEqual(try spokenText(of: extract([id], from: table)), "舟 櫂", table)
+                    }
+                }
                 XCTAssertEqual(try spokenText(of: extract(["next", "body"], from: html)), "Ferry\n\n8\n\nTern 4")
             }
         }

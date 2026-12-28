@@ -1159,21 +1159,31 @@ package enum DAISYParser {
         // paragraphs, lists. A block enclosing earlier fragments is
         // converted from a copy without them.
         let source = try ledger.containsRead(element) ? ledger.unreadCopy(of: element) : element
-        let html = try includesPages ? fragmentHTML(of: source) : source.outerHtml()
-        return try HTMLToMarkdownConverter.convert(html, includesPages: includesPages)
+        let row = includesPages && rowElements.contains(element.tagName().lowercased())
+        let html = try row ? rowHTML(of: source) : source.outerHtml()
+        // The first pass joined the lines inside each cell. Without the
+        // surrounding table, a second pass would take the end of one
+        // cell's line for a wrap into the next cell (舟 櫂 became 舟櫂).
+        return try HTMLToMarkdownConverter.convert(
+            document: MarkupGuard.parse(html), readingFlow: PublicationSemantics.ReadingFlow(source: html),
+            includesPages: includesPages, linesJoined: row
+        )
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
+
+    /// A reference to one of these elements can include several cells.
+    private static let rowElements: Set<String> = ["thead", "tbody", "tfoot", "tr"]
 
     /// A row or row group referenced apart from its table loses its
     /// table tags when parsed as HTML. The printer used to put its own
     /// lines between the cells (B365). Supply just those spaces, keeping
     /// the old reading of a row on its own. A whole table still goes to
     /// the table reader. The ledger wraps its copies in a document.
-    private static func fragmentHTML(of node: Node) throws -> String {
+    private static func rowHTML(of node: Node) throws -> String {
         guard let element = node as? SwiftSoup.Element,
-              element is SwiftSoup.Document || ["thead", "tbody", "tfoot", "tr"].contains(element.tagName().lowercased())
+              element is SwiftSoup.Document || rowElements.contains(element.tagName().lowercased())
         else { return try node.outerHtml() }
-        return try element.getChildNodes().map(fragmentHTML).joined(separator: " ")
+        return try element.getChildNodes().map(rowHTML).joined(separator: " ")
     }
 
     /// Use the same joined lines for a whole file and for its fragments.
@@ -1188,7 +1198,8 @@ package enum DAISYParser {
     ) -> String {
         guard ledger.containsRead(body) else {
             return (try? HTMLToMarkdownConverter.convert(
-                document: document, readingFlow: PublicationSemantics.ReadingFlow(source: html), includesPages: includesPages
+                document: document, readingFlow: PublicationSemantics.ReadingFlow(source: html),
+                includesPages: includesPages, linesJoined: includesPages
             )) ?? ""
         }
         return (try? HTMLToMarkdownConverter.convert(

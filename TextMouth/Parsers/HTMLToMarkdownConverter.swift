@@ -83,6 +83,8 @@ package enum HTMLToMarkdownConverter {
     /// other reasons need not parse it again. Removing duplicate navigation
     /// changes `document`. Only the rich text and OpenDocument readers
     /// supply `fromRichDocument`, for the markup they generate themselves.
+    /// The DAISY reader can have joined lines already, before separating
+    /// a row from its table and losing the boundaries of the cells.
     package static func convert(
         document: Document,
         readingFlow: PublicationSemantics.ReadingFlow,
@@ -91,13 +93,14 @@ package enum HTMLToMarkdownConverter {
         pages: HTMLPageTargets = HTMLPageTargets(),
         includesPages: Bool = true,
         notesPictures: Bool? = nil,
-        fromRichDocument: Bool = false
+        fromRichDocument: Bool = false,
+        linesJoined: Bool = false
     ) throws -> String {
         let body = document.body() ?? document
         if stripDuplicateNavigation {
             try removeDuplicateNavigation(from: body, readingFlow: readingFlow)
         }
-        if !fromRichDocument { HTMLReadingText.joinLines(in: body, flow: readingFlow) }
+        if !fromRichDocument && !linesJoined { HTMLReadingText.joinLines(in: body, flow: readingFlow) }
 
         var result = ""
         convertNode(
