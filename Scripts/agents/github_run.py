@@ -125,8 +125,19 @@ RECORDING_FILE = ".recording.json"
 # What the message of a push's last commit must hold for GitHub to start no run for it (its page "Skip workflow runs"). GitHub's
 # announcement of 2021 says "any commit", but run 51652505945 started though a commit behind its own had the words.
 STARTS_NO_RUN = "[skip ci]"
-# The VoiceOver bench, which not every version has.
-BENCH = "Scripts/agents/runner_voiceover_focus.py"
+# What check_bench runs with the scripts of a version, whose folder is its argument: that version's own look at the VoiceOver parts
+# given on its input. It ends with BENCH_REFUSED, and says why, when they can't run.
+BENCH_REFUSED = 3
+BENCH_CHECK = f"""
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import shared_list
+try:
+    shared_list.check_voiceover([shared_list.read_part(entry) for entry in json.load(sys.stdin)])
+except ValueError as refusal:
+    print(refusal)
+    sys.exit({BENCH_REFUSED})
+"""
 # How often to ask GitHub how the run is going.
 POLL_SECONDS = 30
 # The lock every push holds (see `push`): its file's name, in the repository's common git folder, which all worktrees share.
@@ -1205,16 +1216,34 @@ def has_sender(destination):
         return True
 
 
+def export(cwd, source, names, folder):
+    """Puts the files `names` of `source`, a commit or tree, into the empty `folder`."""
+    git(cwd, "archive", "--format=tar", f"--output={folder}/files.tar", source, "--", *names)
+    unpacked = call(["tar", "-xf", "files.tar"], cwd=folder)
+    if unpacked.returncode:
+        raise RemoteFailure(f"the files of {source[:9]} can't be unpacked: {unpacked.stderr.strip()[:300]}")
+
+
 def check_bench(cwd, source, listed):
     """Refuses VoiceOver parts among `listed` that the bench they are done with wouldn't take: that of their own version, or else of
     `source`, a commit or tree. The plan would refuse the whole list for one of the latter, and a Mac would find out about one of the
-    former. This checkout's bench is asked, so theirs must be the same."""
-    shared_list.check_voiceover(listed)
-    for source in {part.version or source for part in listed if part.kind == "voiceover"}:
-        there = call(["git", "rev-parse", "--verify", "--quiet", f"{source}:{BENCH}"], cwd=cwd).stdout.strip()
-        if there != git(cwd, "hash-object", BENCH):
-            raise RemoteFailure(f"{source[:9]} has another VoiceOver bench than this checkout, or none: add the parts from a checkout of "
-                                "the version that they are to be done with, and name that version")
+    former. Each version's own scripts judge its parts, as for the classes a part runs (dealt)."""
+    # Without a bench: a part that asks for one under another kind.
+    shared_list.check_voiceover([part for part in listed if part.kind != "voiceover"])
+    by_version = {}
+    for part in listed:
+        if part.kind == "voiceover":
+            entry = {"name": part.name, "kind": part.kind, "request": part.request, "slice": list(part.slice)}
+            by_version.setdefault(part.version or source, []).append(entry)
+    for version, entries in by_version.items():
+        if not git(cwd, "ls-tree", "--name-only", version, "--", "Scripts/agents/shared_list.py"):
+            raise RemoteFailure(f"{entries[0]['name']}: this commit has no VoiceOver bench ({version[:9]})")
+        with tempfile.TemporaryDirectory() as folder:
+            export(cwd, version, ["Scripts"], folder)
+            said = call([sys.executable, "-I", "-B", "-c", BENCH_CHECK, f"{folder}/Scripts/agents"], input_text=json.dumps(entries))
+        if said.returncode:
+            why = (said.stdout if said.returncode == BENCH_REFUSED else said.stderr).strip().splitlines()[-1:]
+            raise RemoteFailure(f"the VoiceOver parts of {version[:9]} were refused: {' '.join(why)[:300]}")
 
 
 def dealt(cwd, source, asked):
@@ -1224,13 +1253,12 @@ def dealt(cwd, source, asked):
     with tempfile.TemporaryDirectory() as folder:
         files = [name for name in git(cwd, "ls-tree", "--name-only", source).splitlines()
                  if name in ("Scripts", "project.yml") or name.endswith("Tests")]
-        git(cwd, "archive", "--format=tar", f"--output={folder}/files.tar", source, "--", *files)
-        unpacked = call(["tar", "-xf", "files.tar"], cwd=folder)
+        export(cwd, source, files, folder)
         parts = {part.name: [part.kind, part.request, *part.slice] for part in asked}
         said = call([sys.executable, "-I", "-B", str(Path(__file__).resolve().parent / "dealt_classes.py"), folder, "--check-limits"],
                     input_text=json.dumps(parts))
-    if unpacked.returncode or said.returncode:
-        why = (unpacked.stderr or said.stderr).strip().splitlines()[-1:]
+    if said.returncode:
+        why = said.stderr.strip().splitlines()[-1:]
         raise RemoteFailure(f"{source[:9]} can't say which tests its parts would run: {' '.join(why)[:300]}")
     return json.loads(said.stdout)
 

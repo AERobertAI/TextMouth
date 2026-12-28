@@ -160,8 +160,8 @@ A Mac takes an added part when it has ended the one it is at, so put it in front
   A part that needs a Mac waits for the next run if this one has only practice parts, and so is on Linux.
 - A part can have a `version`, a commit of its own.
   The job puts that commit's files in place, all but `.github`, so only what differs is compiled, and takes the run's `Scripts` back afterwards.
-- `send` and `add` ask the VoiceOver bench of their own checkout about a `voiceover` part, and refuse one whose version has another bench.
-  Add that one with the copy of `mac-list.py` in a checkout of its version; an older copy has no `--wait`.
+- `send`, `add` and `relist` ask the VoiceOver bench of a `voiceover` part's own version about it, or else of the list's commit.
+  Any one checkout can so hand in parts of several benches; a version without a bench is refused.
 - Parts that come too late for the run are in the next ordinary one.
   When most Macs have ended and a new run with all its Macs would finish sooner, the sender keeps them for the next run and logs both times; `--now` mails them anyway (TL108).
   If `origin/main`'s workflow files change while a run goes on, letters matching `TestBuild`'s tip still go through, while a new run stops and asks for the rest as a new list from a version with main's workflow files (TL109).
@@ -192,7 +192,7 @@ Without `--do` it says what every Mac takes next, and changes nothing.
 - Parts that are done or at work stay by themselves, also one that a Mac took a moment ago.
 - A Mac keeps the order it knows, so a part that has to move gets a new name (`NAME-r2`, then `-r3`); the command says which.
 - A plan that would leave a Mac without a part is refused, since that Mac would end for good.
-- New parts are checked as `send` checks them; run it from a checkout of a `voiceover` part's own version.
+- New parts are checked as `send` checks them; a part that only gets a new name isn't checked again.
 - After it the sender mails nothing more to that run, and goes on collecting; parts added then wait for the next run.
   The list's folder says so before the letter is pushed, so a sender that is started again agrees, and `status` names what was left out.
 - A new run takes the first 20 parts that are missing, and the rest follow by mail or in the run after it.
