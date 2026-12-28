@@ -138,58 +138,16 @@ final class PhoneShortcutTests: XCTestCase {
     func testAReleaseThatOnlyTheApplicationSeesFreesTheKey() throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = MagicTapWindow(windowScene: scene)
-        let first = CommandSlash(.began, at: 1)
+        let first = CommandPress.slash(.began, at: 1)
         _ = window.beforeKeyDispatch(first.event)
         XCTAssertTrue(window.permits(first))
-        let second = CommandSlash(.began, at: 4)
+        let second = CommandPress.slash(.began, at: 4)
         XCTAssertFalse(window.permits(second), "No release was seen, and yet the key is free")
 
         // The release reaches the application alone. Nothing calls the window's pressesEnded.
-        _ = window.beforeKeyDispatch(CommandSlash(.ended, at: 1.1).event)
+        _ = window.beforeKeyDispatch(CommandPress.slash(.ended, at: 1.1).event)
         _ = window.beforeKeyDispatch(second.event)
         XCTAssertTrue(window.permits(second), "The second press still counts as a repeat of the first")
-    }
-
-    /// One stage of a hardware press of Command-Slash, as the application
-    /// gets it from UIKit, which has not given it a window yet.
-    private final class CommandSlash: UIPress {
-        /// The key, held with Command.
-        private final class Slash: UIKey {
-            override var keyCode: UIKeyboardHIDUsage { .keyboardSlash }
-            override var modifierFlags: UIKeyModifierFlags { .command }
-            override var characters: String { "/" }
-            override var charactersIgnoringModifiers: String { "/" }
-        }
-
-        /// The event that brings this one press.
-        private final class Event: UIPressesEvent {
-            private let press: UIPress
-            override var allPresses: Set<UIPress> { [press] }
-
-            /// Holds `press`, as UIKit's event holds its presses.
-            init(_ press: UIPress) {
-                self.press = press
-                super.init()
-            }
-        }
-
-        private let stage: UIPress.Phase
-        private let time: TimeInterval
-        private let slash: UIKey
-        override var phase: UIPress.Phase { stage }
-        override var timestamp: TimeInterval { time }
-        override var key: UIKey? { slash }
-
-        /// The key going down or coming up at `time`, in seconds.
-        @MainActor init(_ stage: UIPress.Phase, at time: TimeInterval) {
-            self.stage = stage
-            self.time = time
-            slash = Slash()
-            super.init()
-        }
-
-        /// What `PhoneApplication.sendEvent` would be given for it.
-        @MainActor var event: UIPressesEvent { Event(self) }
     }
 
     /// UIKit can omit the flags on a key even when the app saw the
