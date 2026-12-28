@@ -575,8 +575,10 @@ class Job:
         """Runs the command in a process group of its own; returns its exit status. Its processes end with this script."""
         settings = load_settings()[0]
         command = ["/usr/sbin/taskpolicy", "-c", "utility", *with_few_jobs(self.record["command"])]
+        # At 15, or lower if this script stands lower. macOS refuses even os.nice(0) at 20, the lowest (TL116).
+        priority = max(15, os.getpriority(os.PRIO_PROCESS, 0))
         child = subprocess.Popen(command, start_new_session=True,
-                                 preexec_fn=lambda: os.nice(max(0, 15 - os.nice(0))),
+                                 preexec_fn=lambda: os.setpriority(os.PRIO_PROCESS, 0, priority),
                                  env={**os.environ, INSIDE: self.record["lane"]})
         seen = {}
         keeper = Keeper(child.pid, settings["grace_seconds"])
