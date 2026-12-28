@@ -296,6 +296,7 @@ extension LibraryViewModel {
     func loadLibraryIndex() {
         let result = LibraryPersistenceService.load()
         var record: SyncLocalFiles.IndexRecord?
+        var rebuilding = false
         switch result {
         case .loaded(let loaded):
             record = newerIndexRecord()
@@ -303,15 +304,11 @@ extension LibraryViewModel {
         case .missing:
             // No library.json, but each feed's index may be there (FR11).
             library = Library(feedShelf: LibraryPersistenceService.loadFeedShelf())
+            rebuilding = true
         case .unreadable(let failure):
             beginIndexRecovery(failure)
         }
-        migrateOldBooksIfNeeded(restoring: record)
-        // The repair just made a library without an index again from the
-        // books on disk, as the provisional one is made.
-        if case .missing = result, takeArrangementFromSync(readingList: true) {
-            save()
-        }
+        migrateOldBooksIfNeeded(restoring: record, rebuildingMissingIndex: rebuilding)
     }
 
     /// A smaller positive number proves an older copy (B120). An unnumbered
@@ -492,7 +489,7 @@ extension LibraryViewModel {
     /// Without it, the next sync would send the loss to every other device:
     /// an emptied reading list, and every book in a folder moved into a new
     /// folder of the same name.
-    private func takeArrangementFromSync(readingList: Bool) -> Bool {
+    func takeArrangementFromSync(readingList: Bool) -> Bool {
         guard let recorded = SyncLocalFiles.lastRecordedLibrary(
             in: TextMouthPaths.root,
             preferences: TextMouthRuntime.current.preferences

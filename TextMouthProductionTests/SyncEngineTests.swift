@@ -550,11 +550,17 @@ final class SyncEngineTests: XCTestCase {
         try await engine.record(library: library)
         let index = TextMouthPaths.libraryIndexFile
         try FileManager.default.moveItem(at: index, to: index.appendingPathExtension("gone"))
+        // A fresh process has no in-memory number to rescue the rebuild.
+        let root = TextMouthPaths.root
+        _ = try makeCurrentDataDirectory("Between launches")
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(Library()))
+        StorageBoundary.shared.publish(root: root)
+        XCTAssertNil(files.savedIndexNumber)
         let model = LibraryViewModel(initializeServices: false)
         model.loadLibraryIndex()
         LibraryPersistenceService.flushPendingSave()
         XCTAssertEqual(model.library.readingList, library.readingList)
-        XCTAssertGreaterThan(try XCTUnwrap(files.savedIndexNumber), 2)
+        XCTAssertEqual(files.savedIndexNumber, 3, "The first write already includes the recovered arrangement")
         let again = LibraryViewModel(initializeServices: false)
         again.loadLibraryIndex()
         XCTAssertEqual(again.library.books.first?.title, row.title)

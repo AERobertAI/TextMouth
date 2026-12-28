@@ -32,7 +32,12 @@ extension LibraryViewModel {
     /// - Parameter access: How the repair reaches the books' files: `live`
     ///   in the app; tests pass one that pretends files are in the cloud.
     /// - Parameter record: A local sync record newer than the copy just loaded (B120).
-    func migrateOldBooksIfNeeded(access: MaintenanceFileAccess = .live, restoring record: SyncLocalFiles.IndexRecord? = nil) {
+    /// - Parameter rebuildingMissingIndex: The walk is the only source of books at this launch (B98).
+    func migrateOldBooksIfNeeded(
+        access: MaintenanceFileAccess = .live,
+        restoring record: SyncLocalFiles.IndexRecord? = nil,
+        rebuildingMissingIndex: Bool = false
+    ) {
         // Take interrupted phone moves into account before any adoption,
         // but don't save until repair has taken every newer checkpoint.
         // An earlier save would clear the journal for unrelated readers.
@@ -41,21 +46,29 @@ extension LibraryViewModel {
             do { finish = try bin.store.reconcile(&library) }
             catch { presentAlert(RecentlyDeletedWording.problem(error)) }
         }
-        DatalessFiles.withoutDownloading {
+        let repaired = DatalessFiles.withoutDownloading {
             repairLibrary(access: access, restoring: record)
         }
+        // Recover the arrangement and its number before even queuing a save.
+        // Otherwise a slow read or an interrupted phone move can leave a
+        // rebuild on disk looking like an older library on the next launch.
+        let arranged = rebuildingMissingIndex && takeArrangementFromSync(readingList: true)
         // Complete the repair, including journaled places, before advancing the number.
         // Another launch before the next sync must accept any edits made from now on.
-        if (finish != nil || record != nil), indexRecovery == nil, LibraryPersistenceService.saveAndWait(library) {
-            do { try finish?() }
-            catch { presentAlert(RecentlyDeletedWording.problem(error)) }
+        if finish != nil || record != nil {
+            if indexRecovery == nil, LibraryPersistenceService.saveAndWait(library) {
+                do { try finish?() }
+                catch { presentAlert(RecentlyDeletedWording.problem(error)) }
+            }
+        } else if repaired || arranged {
+            save()
         }
         recentlyDeleted?.refresh(sweep: indexRecovery == nil)
     }
 
     /// The work of `migrateOldBooksIfNeeded(access:)`, run with dataless
-    /// files left in the cloud.
-    private func repairLibrary(access: MaintenanceFileAccess, restoring record: SyncLocalFiles.IndexRecord?) {
+    /// files left in the cloud. Returns whether the repair needs a save.
+    private func repairLibrary(access: MaintenanceFileAccess, restoring record: SyncLocalFiles.IndexRecord?) -> Bool {
         // Before any repair looks for a book: those of a folder that a
         // stopped rename left hidden would be missing (FU87).
         TextMouthPaths.undoStoppedRespellings(in: Set(library.folders.map(\.parentPath)).union([""]))
@@ -73,7 +86,7 @@ extension LibraryViewModel {
         guard indexRecovery == nil else {
             buildProvisionalLibrary()
             joinFeedItems(journaled: journaled, access: access, skips: nil)
-            return
+            return false
         }
 
         let skips = CloudSkips(.startupRepair)
@@ -175,12 +188,9 @@ extension LibraryViewModel {
         // can edit the reading list or open a reader (FR11).
         if joinFeedItems(journaled: journaled, access: access, skips: skips) { needsSave = true }
 
-        if needsSave && record == nil {
-            save()
-        }
-
         // Once, after the whole repair, so one alert covers every book.
         showLegacyMigrationIssues(migration)
+        return needsSave
     }
 
     /// Only a readable record in the row's own managed package can prove a
