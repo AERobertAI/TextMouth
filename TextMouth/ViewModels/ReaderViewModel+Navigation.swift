@@ -788,7 +788,8 @@ extension ReaderViewModel {
     }
 
     /// Skip by a specific number of characters (used for audio book time-based skipping).
-    /// For audio books, 10 characters = 1 second.
+    /// For audio books, 10 characters = 1 second. Passages that the voice
+    /// reads in a narrated book count too (`place(skipping:from:in:ticksPerCharacter:)`).
     func skipCharacters(count: Int) {
         guard let content = content,
               currentChapterIndex < content.chapters.count else { return }
@@ -796,10 +797,9 @@ extension ReaderViewModel {
         // sleep timer waits for ends, ends the timer (finding #787).
         defer { endSleepTimerIfMoveReachedHeadingEnd() }
 
-        let place = Self.normalizedPlace(
-            chapterIndex: currentChapterIndex, offset: currentCharacterOffset.clampedPlus(count), in: content
-        )
-        moveAudioCursor(to: place)
+        moveAudioCursor(to: Self.place(
+            skipping: count, from: cursorPlace, in: content, ticksPerCharacter: narrationTicksPerCharacter
+        ))
         savePosition()
     }
 

@@ -246,6 +246,70 @@ extension ReaderViewModel {
         speechService.setPitchRealtime(settingsViewModel.pitchMultiplier * audioPitch)
     }
 
+    /// About how many ticks of the recording's clock the voice takes for a
+    /// character of the book's text. The speed changes both alike.
+    var narrationTicksPerCharacter: Double {
+        let wordsPerMinute = settingsViewModel.wordsPerMinute
+        guard let index = content?.transcript?.index, index.totalCharacterCount > 0, wordsPerMinute > 0 else { return 0 }
+        let words = Double(index.totalWordCount) / Double(index.totalCharacterCount)
+        return words / wordsPerMinute * 60 * Self.audioCharsPerSecond
+    }
+
+    /// Where a skip of `count` ticks leads from `place` in an audiobook. The
+    /// passages of a narrated book that nobody recorded (FR113) count as if
+    /// the recording had them, `ticksPerCharacter` for each character: a
+    /// skip leads into them, through them, and out again, both ways.
+    nonisolated static func place(
+        skipping count: Int, from place: TextPlace, in content: DocumentContent, ticksPerCharacter: Double
+    ) -> TextPlace {
+        func ticks(_ characters: Int) -> Int { Int(Double(characters) * ticksPerCharacter) }
+        let recorded = content.chapterStartOffset(place.chapter).clampedPlus(place.offset)
+        // The first passage of the chapter still to be read. A finished
+        // book, whose cursor is past its last tick, has read them all.
+        let isFinished = recorded >= content.chapterStartOffset(place.chapter + 1)
+        let next = isFinished ? nil : content.transcript?.passageTurn(
+            atAudioOffset: place.offset, passage: place.passage, inChapter: place.chapter
+        )?.entries.lowerBound
+
+        // Where the skip ends, counted from the start of the book through
+        // all the passages on the way as well.
+        var end = recorded.clampedPlus(count)
+        if let named = place.passage, named.entry == next { end += ticks(named.offset) }
+        var passages: [(start: TextPlace, words: BookContentSentenceIndex)] = []
+        for (chapter, (audio, text)) in zip(content.chapters, content.transcript?.index.chapters ?? []).enumerated() {
+            for (entry, words) in text.sentences.enumerated() where words.stopsRecording {
+                let tick = narrationTick(
+                    at: words.characterOffset, among: text.sentences, from: 0, length: audio.text.utf16Length
+                )
+                passages.append((
+                    TextPlace(chapter: chapter, offset: tick, passage: TranscriptPassagePlace(entry: entry, offset: 0)), words
+                ))
+                if (chapter, entry) < (place.chapter, next ?? .max) { end += ticks(words.characterCount) }
+            }
+        }
+
+        // That leaves the recording's own clock, less each passage passed.
+        var passed: TextPlace?
+        for (start, words) in passages {
+            var found = start
+            let into = end - content.globalOffset(chapterIndex: start.chapter, localOffset: start.offset)
+            guard into >= 0 else { break }
+            guard into >= ticks(words.characterCount) else {
+                let text = content.transcript?.text(of: words, inChapter: start.chapter) ?? ""
+                found.passage?.offset = text.snappedWordStart(at: Int(Double(into) / ticksPerCharacter))
+                return found
+            }
+            end -= ticks(words.characterCount)
+            found.passage?.offset = words.characterCount
+            passed = found
+        }
+        let landed = normalizedPlace(chapterIndex: 0, offset: end, in: content)
+        // Right after a passage its own moment goes on, so the place says
+        // that the passage has been read.
+        if let passed, (passed.chapter, passed.offset) == (landed.chapter, landed.offset) { return passed }
+        return landed
+    }
+
     /// Invalidate speech before stopping it so a late end cannot turn a page.
     func stopTranscriptPlay() {
         guard transcriptPlay != nil else { return }
