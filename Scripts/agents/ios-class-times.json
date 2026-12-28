@@ -73,6 +73,7 @@
 "FlatODTReaderTests": 1.4,
 "FolderSafetyTests": 2.3,
 "FormattedBookSourceTests": 21.5,
+"FormattedTextLinksVoiceOverUITests": 0.1,
 "FormattedTextPagesVoiceOverUITests": 0.5,
 "FormattedTextSkipsVoiceOverUITests": 0.5,
 "FormattedTextVoiceOverUITests": 0.9,
