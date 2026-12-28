@@ -1787,6 +1787,10 @@ class Collector:
         # While a job still waits for a Mac, one may come. With no part at work there is none for the letter to list.
         if queued or not at_work:
             return
+        # A Mac without a part is between two: it takes its next one before a letter can reach it, and that may be the longest of all.
+        # The next look finds its mark and counts with it (TL121).
+        if not all(mac.part for mac in macs):
+            return
         # Not twice without a part finished that was neither done nor at work at the last time: else a day without free Macs would
         # end in runs of one part each.
         if ended and not done - set(ended["spent"]):
