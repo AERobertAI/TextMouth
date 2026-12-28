@@ -725,7 +725,7 @@ extension AudioEditorLauncher.Services {
                     player: PhoneAudioEditorPlayer(wrapping: hub.makePlayer(), audioMayStart: { [weak hub] in hub?.audioMayStart() ?? true }),
                     store: TextMouthRuntime.current.preferences,
                     recorder: hub.makeRecorder(),
-                    announce: { [weak hub] sentence in hub?.announce(sentence) }
+                    announce: { [weak hub] sentence, _ in hub?.announce(sentence) }
                 )
                 hub.present(model)
             },

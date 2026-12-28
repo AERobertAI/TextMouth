@@ -160,8 +160,8 @@ final class AudioEditorModel: ObservableObject {
 
     // MARK: Collaborators
 
-    /// Makes VoiceOver speak a sentence.
-    private let announcer: @MainActor (String) -> Void
+    /// Makes VoiceOver speak a sentence, at a priority.
+    private let announcer: @MainActor (String, NSAccessibilityPriorityLevel) -> Void
     /// Forwards the session's changes, so the window follows its undo
     /// names, its length, and its chapter markers.
     private var sessionChanges: AnyCancellable?
@@ -198,7 +198,7 @@ final class AudioEditorModel: ObservableObject {
         recorder: AudioEditorRecorder,
         clipFolder: URL = AudioEditCaches.newClipFolder(),
         freeSpace: @escaping AudioEditorClip.FreeSpaceReader = AudioEditorClip.systemFreeSpace(at:),
-        announce: @escaping @MainActor (String) -> Void
+        announce: @escaping @MainActor (String, NSAccessibilityPriorityLevel) -> Void
     ) {
         self.bookID = bookID
         self.bookTitle = bookTitle
@@ -370,7 +370,14 @@ final class AudioEditorModel: ObservableObject {
     /// Says `sentence` through VoiceOver and shows it on the message line.
     func announce(_ sentence: String) {
         lastMessage = sentence
-        announcer(sentence)
+        announcer(sentence, .high)
+    }
+
+    /// Shows why a field didn't take what was typed, and says it after
+    /// VoiceOver's own word that the field's text is selected again (B368).
+    func announceRefusal(_ problem: String) {
+        lastMessage = problem
+        VoiceOverAnnouncer.afterFieldSelectsItsText { [announcer] in announcer(problem, .medium) }
     }
 
     /// Says why a command couldn't be carried out, and notes it in the debug

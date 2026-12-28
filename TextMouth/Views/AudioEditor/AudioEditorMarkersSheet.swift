@@ -168,7 +168,7 @@ struct AudioEditorMarkersSheet: View {
     /// a blank title is refused, saying why.
     private func saveTitle(at start: TimeInterval) {
         let title = newName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !title.isEmpty else { return model.announce(AudioEditorWording.chapterNeedsTitle) }
+        guard !title.isEmpty else { return model.announceRefusal(AudioEditorWording.chapterNeedsTitle) }
         renamingChapter = nil
         Task { await model.renameChapter(at: start, to: title) }
     }
