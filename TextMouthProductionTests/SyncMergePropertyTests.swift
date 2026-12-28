@@ -479,10 +479,10 @@ private struct SyncHistory {
         for device in devices { try await device.engine.record(library: device.library) }
         for row in rows { try await devices[0].engine.recordContent(F.content(of: row), for: row.id, joining: true) }
         var earlier = [[start], [start]]
-        /// What another library than `library` is told by, for a message.
+        /// The keys of what syncs whose values are not the same in both libraries.
         func differences(_ library: Library, _ other: Library) -> [String] {
-            let one = SyncProjection.of(library, contents: [:]), two = SyncProjection.of(other, contents: [:])
-            return SyncMerge.changes(from: one, to: two, atLaunch: false).keys.map(\.text).sorted()
+            let one = SyncProjection.of(library, contents: [:]).values, two = SyncProjection.of(other, contents: [:]).values
+            return Set(one.keys).union(two.keys).filter { one[$0] != two[$0] }.map(\.text).sorted()
         }
 
         for step in 1...40 {
