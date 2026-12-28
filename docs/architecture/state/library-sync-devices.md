@@ -137,6 +137,9 @@ Where a missing or damaged version leaves this in doubt, the device keeps a copy
 Both writers can take the third device's book before either hears of the other's new version.
 The pointer and manifest then keep the earlier versions of each file carried over in `carriedFrom`, by path.
 Each entry gives the file's `sha256` and the names of at most 100 earlier manifests in `versions`, newest first.
+Another correction goes on from those versions too.
+If this device had written its words before the other version came, only its own earlier versions count for those words.
+When the other wording comes back with a third device's book, the two changes are independent, so the later file is used and the other stays in Kept Copies.
 The book's own `madeFrom` and `madeWithout` stay as they were.
 TextMouth 0.6.17 and earlier pass over the optional key and drop it when writing.
 The correcting device can still recognize a draft in its own `madeFrom`.
