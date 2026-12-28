@@ -244,6 +244,17 @@ final class DAISYInlineFragmentTests: XCTestCase {
         }
     }
 
+    /// The recording can point at a row of a table as a whole, or at a group of rows, and a cell of it can have been read before. Its cells stay
+    /// apart, whether or not the file has each on a line of its own.
+    func testCellsOfAChineseOrJapaneseRowStayApart() throws {
+        let inOneLine = #"<table><tbody id="b"><tr id="r"><td>舟</td><td>櫂</td></tr><tr id="n"><td id="c">帆</td><td>綱</td><td>錨</td></tr></tbody></table>"#
+        for html in [inOneLine, inOneLine.replacingOccurrences(of: "><", with: ">\n<")] {
+            XCTAssertEqual(try spokenText(of: extract(["r"], from: html)), "舟 櫂", html)
+            XCTAssertEqual(try spokenText(of: extract(["b"], from: html)), "舟 櫂 帆 綱 錨", html)
+            XCTAssertEqual(try spokenText(of: extract(["c", "n"], from: html)), "帆\n\n綱 錨", html)
+        }
+    }
+
     // MARK: - Overlapping References
 
     /// A sentence, then a word inside it: the word is already read.

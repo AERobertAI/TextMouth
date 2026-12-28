@@ -488,6 +488,40 @@ final class PhoneShortcutKeysTests: XCTestCase {
         XCTAssertEqual(saves, 1, "The covered sheet saved")
     }
 
+    /// UIKit can give Command-Return to the title being typed in and run no command for it. The application then saves once the key has been
+    /// delivered (B358). A command that comes as well, before that or after it, saves no second time; the next press does.
+    func testCommandReturnSavesOnceHoweverUIKitDeliversIt() throws {
+        /// What the application does after UIKit's delivery of Command-Return going down at `time`, in `window`.
+        @MainActor func fallback(at time: TimeInterval, in window: MagicTapWindow) -> (@MainActor () -> Void)? {
+            _ = window.beforeKeyDispatch(CommandPress.return(.ended, at: time - 0.1).event)
+            return window.beforeKeyDispatch(CommandPress.return(.began, at: time).event)
+        }
+        var saves = 0
+        let screen = UIViewController()
+        let window = try keyWindow(showing: screen)
+        XCTAssertNil(fallback(at: 1, in: window), "The screen has no Save")
+
+        let editor = UIHostingController(rootView: Color.clear.phoneSheetEscape(save: { saves += 1 }) {})
+        screen.present(editor, animated: false)
+        XCTAssertTrue(waitUntil(within: 20) { menuCommand("\r", of: window) != nil }, "The sheet's Save has no key")
+        let command = try XCTUnwrap(menuCommand("\r", of: window))
+        for (number, comes) in ["never", "first", "later"].enumerated() {
+            let save = try XCTUnwrap(fallback(at: Double(number) + 2, in: window), comes)
+            if comes == "first" { try press(command, in: window) }
+            save()
+            if comes == "later" { try press(command, in: window) }
+            XCTAssertEqual(saves, number + 1, "the command comes: \(comes)")
+        }
+
+        let late = try XCTUnwrap(fallback(at: 6, in: window))
+        let question = UIHostingController(rootView: Color.clear.phoneSheetEscape {})
+        editor.present(question, animated: false)
+        XCTAssertTrue(waitUntil(within: 20) { question.view.belongsToFrontScreen }, "The second sheet didn't open")
+        late()
+        XCTAssertNil(fallback(at: 7, in: window), "The covered sheet kept the key")
+        XCTAssertEqual(saves, 3, "The covered sheet saved")
+    }
+
     /// The list a screen shows at Command-Slash names the keys that can't be
     /// changed: its own, and those of the screens it opens, which have no list
     /// (FR123). Each is a key a button can have.
