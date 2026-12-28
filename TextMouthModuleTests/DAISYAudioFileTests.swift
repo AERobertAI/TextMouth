@@ -241,9 +241,7 @@ final class DAISYAudioFileTests: XCTestCase {
                     細くたなびきたる。</sent>
                 """, reading: ["s1", "s2"])
             XCTAssertEqual(book.phrases, sentences, "\(version)")
-            // DAISY 2.02 makes a paragraph of each sentence.
-            let paragraphs = version == .daisy3 ? [sentences[0], sentences[1] + sentences[2]] : sentences
-            XCTAssertEqual(book.text, paragraphs.joined(separator: "\n\n"), "\(version)")
+            XCTAssertEqual(book.text, sentences[0] + "\n\n" + sentences[1] + sentences[2], "\(version)")
         }
     }
 
@@ -303,9 +301,7 @@ final class DAISYAudioFileTests: XCTestCase {
             for wrap in ["", "\n"] {
                 let passage = "<sent id=\"s1\">春<span>—</span>\nは</sent>\(number)<sent id=\"s2\"><span>“</span>\(wrap)曙。”</sent>"
                 let book = try timedBook(version, passage, reading: ["s1", "n", "s2"], pageEntries: entry)
-                // DAISY 2.02 gives each sentence a paragraph of its own.
-                let line = version == .daisy3 ? "" : "\n\n"
-                XCTAssertEqual(book.text, "枕草子\n\n春—は\(line)“曙。”", "\(version)")
+                XCTAssertEqual(book.text, "枕草子\n\n春—は“曙。”", "\(version)")
                 XCTAssertEqual(book.phrases, ["枕草子", "春—は", "“曙。”"], "\(version)")
                 XCTAssertEqual(book.seconds, 8, "\(version)")
                 XCTAssertEqual(book.starts, [0, 2, 6], "\(version)")
@@ -342,7 +338,7 @@ final class DAISYAudioFileTests: XCTestCase {
             let entry = "<span class=\"page-\(kind)\"><a href=\"livre.smil#p3\">\(label)</a></span>"
             let book = try timedBook(.daisy202, paragraph, reading: ["s1", "n", "s2"], pageEntries: entry)
             XCTAssertEqual(book.phrases, ["枕草子", "The ferry", " was late."], kind)
-            XCTAssertEqual(book.text, "枕草子\n\nThe ferry\n\nwas late.", kind)
+            XCTAssertEqual(book.text, "枕草子\n\nThe ferry was late.", kind)
             XCTAssertEqual(book.starts, [0, 2, 6], kind)
             XCTAssertEqual(book.seconds, 8, kind)
         }
@@ -367,7 +363,7 @@ final class DAISYAudioFileTests: XCTestCase {
             .daisy202, paragraph, reading: ["s1", "a", "b", "s2", "s3", "s4"], pageEntries: entries, silentBefore: "s4"
         )
         XCTAssertEqual(book.phrases, ["枕草子", "At noon.", " Page 12", " 1984", " 14"])
-        XCTAssertEqual(book.text, "枕草子\n\nAt noon.\n\nPage 12\n\n1984\n\n14")
+        XCTAssertEqual(book.text, "枕草子\n\nAt noon. Page 12 1984 14")
         XCTAssertEqual(book.starts, [0, 2, 8, 10, 12])
         XCTAssertEqual(book.seconds, 14)
     }
@@ -379,7 +375,7 @@ final class DAISYAudioFileTests: XCTestCase {
         for (words, heard) in [("12", []), ("xii", []), ("Page 12", []), ("13", ["13"])] {
             let paragraph = "<sent id=\"s\">At noon.</sent> <sent id=\"n\">\(words)</sent>"
             let book = try timedBook(.daisy202, paragraph, reading: ["s", "n"], pageEntries: entry)
-            XCTAssertEqual(book.text, (["枕草子", "At noon."] + heard).joined(separator: "\n\n"), words)
+            XCTAssertEqual(book.text, "枕草子\n\n" + (["At noon."] + heard).joined(separator: " "), words)
             XCTAssertEqual(book.phrases, ["枕草子", "At noon."] + heard.map { " " + $0 }, words)
         }
     }
@@ -394,7 +390,9 @@ final class DAISYAudioFileTests: XCTestCase {
             ("<img id=\"n\" src=\"map.png\" alt=\"Map\"/>", ["Map"]), ("<sent id=\"n\"><img src=\"two.png\" alt=\"2\"/></sent>", []),
         ] {
             let book = try timedBook(.daisy202, "<sent id=\"s\">At noon.</sent> \(picture)", reading: ["s", "n"], pageEntries: entry)
-            XCTAssertEqual(book.text, (["枕草子", "At noon."] + words).joined(separator: "\n\n"), picture)
+            // A picture that the recording points at itself is a paragraph of its own.
+            let space = picture.hasPrefix("<img") ? "\n\n" : " "
+            XCTAssertEqual(book.text, "枕草子\n\n" + (["At noon."] + words).joined(separator: space), picture)
             XCTAssertEqual(book.phrases, ["枕草子", "At noon."] + words.map { " " + $0 }, picture)
         }
     }
@@ -440,7 +438,7 @@ final class DAISYAudioFileTests: XCTestCase {
             let paragraph = "<sent id=\"s\">At noon.</sent> <span class=\"page-normal\" id=\"n\">\(words)</span>"
             let book = try timedBook(.daisy202, paragraph, reading: ["s", "n"])
             XCTAssertEqual(book.phrases, ["枕草子", "At noon."] + heard)
-            XCTAssertEqual(book.text, "枕草子\n\nAt noon.\n\n" + words)
+            XCTAssertEqual(book.text, "枕草子\n\nAt noon. " + words)
             XCTAssertEqual(book.seconds, 6)
         }
     }

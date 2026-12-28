@@ -137,8 +137,10 @@ enum PageReaderVersions {
             // tags (B365), and the heading of a chapter named only by its
             // page's number and the description of a picture that begins a
             // page, and leaves out the number under an entry that says
-            // "Page 12" (FR113). A stored space can be the printer's or the
-            // author's, so compare candidates before replacing any text.
+            // "Page 12" (FR113). It also puts the sentences of a paragraph or
+            // a heading together that the recording points at one by one
+            // (B373). A stored space can be the printer's or the author's,
+            // so compare candidates before replacing any text.
             return "1.0.5"
         case .docx:
             // The DOCX reader follows the policy every document reader of

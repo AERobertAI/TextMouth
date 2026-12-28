@@ -155,20 +155,22 @@ final class DAISYPageTests: XCTestCase {
         XCTAssertEqual(content.pages.breaks.map(\.label), ["1", "2"])
         XCTAssertFalse(without.contains("<!-- page:"))
 
-        // With pages: the same paragraphs, less the two page numbers, plus
-        // the two markers; each marker stands where its number was. The marks
-        // among the words are escaped only with pages (B201).
-        let paragraphsWithout = without.replacingOccurrences(of: "\\", with: "").components(separatedBy: "\n\n")
-        let paragraphsWith = withPages.replacingOccurrences(of: "\\", with: "").components(separatedBy: "\n\n")
-        let markers = paragraphsWith.filter { $0.hasPrefix("<!-- page:") }
-        XCTAssertEqual(markers, ["<!-- page: 1 -->", "<!-- page: 2 -->"])
-        let numbers = paragraphsWithout.enumerated().filter { $0.element == "1" || $0.element == "2" }
+        // With pages: the same words, less the two page numbers, plus the two
+        // markers; each marker stands where its number was. The marks among
+        // the words are escaped only with pages (B201), and only there are the
+        // pieces of a sentence that the recording points at one paragraph (B373).
+        // The one link in such a piece, back to the recording, is its words.
+        var pieces = without.replacingOccurrences(of: "\\", with: "")
+            .replacingOccurrences(of: "[UN](<d202_6.smil#txt_62>)", with: "UN").components(separatedBy: "\n\n")
+        let numbers = pieces.enumerated().filter { $0.element == "1" || $0.element == "2" }
         XCTAssertEqual(numbers.map(\.element), ["1", "2"])
-        var replaced = paragraphsWithout
-        for (index, element) in numbers.reversed() {
-            replaced[index] = "<!-- page: \(element) -->"
-        }
-        XCTAssertEqual(paragraphsWith, replaced)
+        for (index, element) in numbers { pieces[index] = "<!-- page: \(element) -->" }
+        let paragraphs = withPages.replacingOccurrences(of: "\\", with: "").components(separatedBy: "\n\n")
+        XCTAssertEqual(paragraphs.joined(separator: " "), pieces.joined(separator: " "))
+        XCTAssertEqual(paragraphs.filter { $0.hasPrefix("<!-- page:") }, ["<!-- page: 1 -->", "<!-- page: 2 -->"])
+        XCTAssertLessThan(paragraphs.count, pieces.count)
+        XCTAssertTrue(paragraphs.contains("The Contracting Parties,"))
+        XCTAssertEqual(content.chapters.first?.headings.count, 23)
     }
 
     // MARK: - DAISY 2.02 resolution
@@ -224,6 +226,28 @@ final class DAISYPageTests: XCTestCase {
             "3: Delta"
         ])
         XCTAssertEqual(spokenText(of: content), "Chapter\n\nAlpha words\n\nBeta words\n\nGamma words\n\nDelta words")
+    }
+
+    /// Where a recording goes from sentence to sentence, a page can begin
+    /// inside a paragraph, which goes on after it (B373). One that begins
+    /// inside a heading begins with the heading.
+    func testAPageBeginsBetweenTwoSentencesOfAParagraph() throws {
+        let page = """
+        <html><body><h1><span id="h1">The</span> <span id="p1">1</span> <span id="h2">Pier</span></h1>
+        <p><span id="s1">Low tide.</span> <span id="p2">2</span> <span id="s2">High tide.</span></p><span id="p3">3</span>
+        <p><span id="s3">The boat</span><span id="p4">4</span><span id="s4">sank.</span></p><p><span id="p5">5</span></p></body></html>
+        """
+        let ids = ["h1", "p1", "h2", "s1", "p2", "s2", "p3", "s3", "p4", "s4", "p5"]
+        let entries = ids.filter { $0.hasPrefix("p") }.map { "<span class=\"page-normal\"><a href=\"s.smil#par_\($0)\">\($0.dropFirst())</a></span>" }
+        let content = parsed(try DAISYParser.extractDAISY202Markdown(from: InMemoryDAISYPackage([
+            "ncc.html": "<html><body><h1><a href=\"s.smil#par_h1\">The Pier</a></h1>\(entries.joined())</body></html>",
+            "s.smil": "<smil><body><seq>" + ids.map { "<par id=\"par_\($0)\"><text src=\"c.html#\($0)\"/></par>" }.joined() + "</seq></body></smil>",
+            "c.html": page,
+        ])))
+
+        XCTAssertEqual(spokenText(of: content), "The Pier\n\nLow tide. High tide.\n\nThe boat sank.")
+        XCTAssertEqual(content.chapters.first?.headings.map(\.text), ["The Pier"])
+        XCTAssertEqual(pageLines(of: content, opening: 6), ["1: The Pi", "2: High t", "3: The bo", "4: sank.", "5: "])
     }
 
     /// Without pages the 2.02 book is read exactly as before: every page
