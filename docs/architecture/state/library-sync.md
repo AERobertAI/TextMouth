@@ -59,7 +59,7 @@ A blob altered at its full length isn't found, nor one of size 0 that is only in
 In `Sync/<store id>/` of the data directory (`TextMouthPaths.syncDir`), on the device's own disk and never in iCloud Drive:
 - `device.json` (`deviceID`, `incarnation`, `installID`, `lastSeq`, and when the last snapshot was made), `clock.json`, and `cursors.json`, each other device's last `seq` merged;
 - `registers.json`, every key's winning entry, with `throughSeq`, the last outbox file in it;
-- `baseline.json`, the library's values as last recorded or applied, and the number of [the library.json beside it](#an-older-libraryjson);
+- `baseline.json`, the library's values as last recorded or applied, and the number of [the library.json beside it](library-sync-devices.md#an-older-libraryjson);
 - `Removals/`, one [book removal receipt](#book-removal-receipts) per request, named by its UUID.
 - `Outbox/`, with `outbox.json` giving each file's state, and `Staging/`, where files are made whole before they move.
 
@@ -72,22 +72,6 @@ A library restored onto another install (another `installID`), or a copy that fi
 
 `SyncOwnList` keeps unknown entries of registers.json and baseline.json for the next write.
 Snapshots omit them until a version understands them.
-
-### An older library.json
-<!-- id: library-sync-older-index; keys: B120, indexNumber, backup, Time Machine, LibraryLoadResult.older, IndexMemory; src: TextMouth/Models/Library.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/Sync/SyncLocalFiles.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/ViewModels/LibraryViewModel+IndexRecovery.swift -->
-
-A library.json put back from a backup differs from the baseline, so the next recording would send its values as the listener's newest.
-`SyncEngine.saveBaseline` therefore notes the `indexNumber` that this process last read, wrote or tried to write.
-A write that failed counts too, since what is recorded after it is newer than the file.
-
-`LibraryPersistenceService.load` takes an index with a smaller number, or with none, for older (`.older`) and makes the library again:
-- the rows from the packages' records, as for an index that is gone; a package whose record can't be read keeps the copy's row;
-- the folders and the Reading List from the baseline (`SyncProjection.restoringArrangement(ofOlder:)`);
-- from the copy only what neither holds: sort settings, folders' listening options, feed items on the list, and [rows this TextMouth can't read](library-index.md#rows-this-textmouth-cannot-read).
-
-An index taken for older by mistake costs only that rebuild.
-`load` doesn't save it: a save before launch's repair would clear the [checkpoint journal](library-index.md#who-may-write-the-library), so `loadLibraryIndex` saves after it.
-Neither a baseline without a number, from before 0.6.19, nor sync that is off, nor a library in a cloud folder makes an index older.
 
 ## The outbox
 <!-- id: library-sync-outbox; keys: Outbox, outbox.json, written, copied, uploaded, retireUploaded, offline, unconfirmedStay; src: TextMouth/Services/Sync/SyncOutbox.swift, TextMouth/Services/Sync/SyncEngine.swift -->
