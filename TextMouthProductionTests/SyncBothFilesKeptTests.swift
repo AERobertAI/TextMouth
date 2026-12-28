@@ -1107,6 +1107,32 @@ final class SyncBothFilesKeptTests: XCTestCase {
         }
     }
 
+    /// The words here are gone, and nothing tells why, so they count as away. A person writes new ones, before or after
+    /// another device's come. Both stay, though those were never here: the new ones went up in their place without a copy.
+    func testWordsWrittenWhileTheOthersAreAwayLoseNobodysWords() async throws {
+        let ours = "Words from here.", theirs = "Words from there."
+        for path in corrected {
+            for isWrittenFirst in [true, false] {
+                let devices = try await makeDevices(texts: [minutes: "The first minutes.", path: "The first words."])
+                let here = try XCTUnwrap(devices.first), there = try XCTUnwrap(devices.last), told = "\(path), written first: \(isWrittenFirst)"
+                try FileManager.default.removeItem(at: here.package.appendingPathComponent(path))
+                try await losePointer(on: here, newest: XCTUnwrap(StoreFetch.pointer(in: here.package)).manifest)
+                XCTAssertTrue(StoreFetch.isMissingFiles(here.package), told)
+
+                if isWrittenFirst { try write(ours, as: path, on: here) }
+                try write(theirs, as: path, on: there)
+                try await take(try send(from: there), on: here)
+                if !isWrittenFirst { try write(ours, as: path, on: here) }
+                try await here.fetch.fetch(package: here.package)
+                XCTAssertEqual(text(of: path, on: here), ours, told)
+                XCTAssertEqual(try keptFiles(in: here.package), [theirs], told)
+
+                try await take(try send(from: here), on: there)
+                XCTAssertEqual(text(of: path, on: there), ours, told)
+            }
+        }
+    }
+
     // MARK: - One change was not sent yet
 
     /// The other device's version comes before this one sent its own change: the file here stays the book, and the other's

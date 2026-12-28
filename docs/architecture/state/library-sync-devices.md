@@ -134,7 +134,7 @@ TextMouth 0.6.10 and earlier pass over both keys, and leave them out of what the
 So a version from them is taken as an ordinary one, and a file it displaces is kept only where the change here wasn't uploaded yet.
 
 ### Descriptions and a transcript written on two devices
-<!-- id: library-sync-words-apart; keys: B369, countCorrectionsAsUnsent, WordsGivingWay, isByHand, wordsPassedOver, picture descriptions, transcript, older TextMouth; src: TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Phone/PhoneKeptCopy.swift, TextMouthProductionTests/SyncBothFilesKeptTests.swift -->
+<!-- id: library-sync-words-apart; keys: B369, countCorrectionsAsUnsent, WordsGivingWay, isByHand, wordsPassedOver, mendPointer, picture descriptions, transcript; src: TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Phone/PhoneKeptCopy.swift, TextMouthProductionTests/SyncBothFilesKeptTests.swift -->
 
 The picture descriptions and the transcript are kept too, where neither device's words went on from the other's (`countCorrectionsAsUnsent`, B369).
 The file's own history tells, or the book's where it has none.
@@ -146,6 +146,9 @@ Kept Copies calls each by what it holds (`KeptCopyWording.name`), never by the n
 TextMouth 0.6.17 and earlier put descriptions or a transcript of their own that haven't gone up over another device's, and keep no copy.
 The device that made the version right before theirs then keeps its words, without a sentence, since they may as well have been corrected there on purpose (`wordsPassedOver`).
 A version without the key `carriedFrom` is such a TextMouth's: every other has it, empty where there is nothing to say.
+
+Nothing tells which words those here went on from once a power cut damaged the pointer, or where it lists the file as away.
+What a person wrote in the version's is then kept too, again without a sentence (`mendPointer`, `StoreFetch.fetch`).
 
 ### A draft that returns with another device's book
 <!-- id: library-sync-carried-text; keys: B366, carriedFrom, CarriedFile, countCorrectionsAsUnsent, picture descriptions, transcript; src: TextMouth/Models/Sync/SyncInterfaces.swift, TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreRemoval.swift, TextMouthProductionTests/SyncBothFilesKeptTests.swift, TextMouthProductionTests/OnDiskContractTests.swift -->

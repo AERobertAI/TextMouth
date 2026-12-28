@@ -865,7 +865,12 @@ struct StoreFetch: Sendable {
             case .install, .keepBeforeInstalling: modified = Self.modified(destination)
             // Like StoreUpdatePlan, keep the manifest digest but no matching
             // time for a local edit. The next backup must hash it even at the same size.
-            case .changedHere: modified = 0
+            case .changedHere:
+                modified = 0
+                // Whoever wrote words here while these were away never saw them. They stay beside those here (B369).
+                if StorePointer.correctableFiles.contains(file.path) {
+                    try await keepCopies(of: [file], from: pointer.manifest, of: pointer.bookID, in: package, holding: pointer)
+                }
             }
             let entry = file.pointerEntry(here: true, modified: modified)
             if let existing { pointer.files[existing] = entry } else { pointer.files.append(entry) }
