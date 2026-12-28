@@ -372,6 +372,18 @@ final class DAISYAudioFileTests: XCTestCase {
         XCTAssertEqual(book.seconds, 14)
     }
 
+    /// An NCC entry can say "Page 12" where the book has only the number, in
+    /// either numbering. That is the page's own label, another number isn't.
+    func testANumberUnderAnEntryThatSaysPageIsNotRead() throws {
+        let entry = "<span class=\"page-normal\"><a href=\"livre.smil#p3\">Page 12</a></span>"
+        for (words, heard) in [("12", []), ("xii", []), ("Page 12", []), ("13", ["13"])] {
+            let paragraph = "<sent id=\"s\">At noon.</sent> <sent id=\"n\">\(words)</sent>"
+            let book = try timedBook(.daisy202, paragraph, reading: ["s", "n"], pageEntries: entry)
+            XCTAssertEqual(book.text, (["枕草子", "At noon."] + heard).joined(separator: "\n\n"), words)
+            XCTAssertEqual(book.phrases, ["枕草子", "At noon."] + heard.map { " " + $0 }, words)
+        }
+    }
+
     /// A page entry can point at a picture. Its description is heard and
     /// timed, unless it is just the number of the page.
     func testAPageEntryNeverTakesAPicturesDescription() throws {

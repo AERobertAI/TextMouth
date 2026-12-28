@@ -153,11 +153,13 @@ package struct DAISY202NCCParser {
     /// have the number of its page ("1" on page 1), unless its class calls
     /// it a page.
     static func isPageNumber(_ element: Element, labels: [String]) -> Bool {
-        /// Whether one of the labels is all that `element` says.
+        /// Whether one of the labels is all that `element` says. Under the
+        /// entry "Page 12" the number alone is the page's too.
         func saysLabel(_ element: Element) -> Bool {
             let words = element.tagName().lowercased() == "img"
                 ? HTMLReadingText.alternativeText(of: element) ?? "" : HTMLReadingText.inlineText(of: element)
-            return labels.contains { MarkdownPageMarker.isNoMoreThanLabel(words, label: $0) }
+            return labels.flatMap { [$0, MarkdownPageMarker.withoutPagePrefix($0)] }
+                .contains { MarkdownPageMarker.isNoMoreThanLabel(words, label: $0) }
         }
         guard !labels.isEmpty, saysLabel(element) else { return false }
         guard !isPageEntry(element) else { return true }

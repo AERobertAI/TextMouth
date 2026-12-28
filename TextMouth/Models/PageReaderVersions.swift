@@ -136,7 +136,8 @@ enum PageReaderVersions {
             // "1.0.5" keeps a DAISY 2.02 block's words together across
             // tags (B365), and the heading of a chapter named only by its
             // page's number and the description of a picture that begins a
-            // page (FR113). A stored space can be the printer's or the
+            // page, and leaves out the number under an entry that says
+            // "Page 12" (FR113). A stored space can be the printer's or the
             // author's, so compare candidates before replacing any text.
             return "1.0.5"
         case .docx:
