@@ -340,6 +340,29 @@ final class PictureDescriberTests: XCTestCase {
         }
     }
 
+    /// A longer opening must not push a previously audible total off
+    /// the end of the description. The table fits Vision's normal limits.
+    func testAddingACaptionKeepsTheEndOfALongTable() async throws {
+        let picture = try picture(gray: 0.5)
+        let cell = String(repeating: "x", count: 64)
+        let total = String(repeating: "y", count: 58) + " 93.75"
+        let rows = Array(repeating: [cell, cell, cell], count: 19) + [[cell, cell, total]]
+        let evidence = PictureEvidence(kind: .table, tables: [PictureTable(rows: rows)])
+        let text = PictureDescriptionText.description(of: evidence)
+        XCTAssertTrue(text.hasSuffix("93.75."))
+        let old = PictureDescriptionRecord(pictures: [
+            PictureDescription(digest: picture.digest, text: text, createdAt: PictureFixtures.date, evidence: evidence),
+        ])
+        let caption = "A table with a bold heading across the top and alternating shaded rows."
+        let writer = ScriptedSentenceWriter(outcome: .refused, captionOutcome: .sentence(caption))
+        let describer = PictureFixtures.describer(reader: ScriptedEvidenceReader.finding(evidence), writer: writer)
+        let improved = try await value { try await describer.describing([picture], beside: old) }
+        let entry = try XCTUnwrap(improved.record.pictures.first)
+        XCTAssertEqual(entry.tier, .caption)
+        XCTAssertEqual(entry.text, caption + " " + PictureDescriptionText.findings(of: evidence))
+        XCTAssertNil(improved.record.validationFailure())
+    }
+
     /// An unsafe answer or a refusal leaves the same choices as a device
     /// with a text-only writer. No text-only request can invent a scene.
     func testRejectedCaptionsUseTheOriginalFallbacks() async throws {

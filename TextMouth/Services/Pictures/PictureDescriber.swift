@@ -202,7 +202,9 @@ struct PictureDescriber: Sendable {
         // The listener may change languages while a long book is being
         // described. Keep the mark and findings in the requested language.
         return InterfaceLanguage.$scopedLanguage.withValue(InterfaceLanguage.resolve(language)) {
-            let text = PictureDescriptionText.description(of: evidence, opening: written?.sentence)
+            let text = PictureDescriptionText.description(
+                of: evidence, opening: written?.sentence, isCaption: written?.tier == .caption
+            )
             return PictureDescription(
                 digest: picture.digest, chapter: picture.chapter, order: picture.order, source: .machine,
                 mark: text.isEmpty ? PictureWording.noDescription : PictureWording.machineMark,
