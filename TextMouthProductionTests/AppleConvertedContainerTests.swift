@@ -346,6 +346,43 @@ final class AppleConvertedContainerTests: XCTestCase {
 
     // MARK: - The Copy FFmpeg Reads
 
+    /// Neither the clone nor the new CAF writer may overwrite or remove
+    /// someone else's file, even when a link to it takes the scratch name.
+    func testTakenReadableCopyNamesSurviveFailure() throws {
+        let folder = try makeSandboxDirectory("readable-copy-collision")
+        let film = try AppleConvertedSamples.avi(in: folder)
+        let voice = folder.appendingPathComponent("Voice.aifc")
+        try FileManager.default.copyItem(at: requireFile("format-samples/aifc/tones-ilbc.aifc"), to: voice)
+        let taken = ImportAudioConverter.readableCopyURL(beside: film)
+        let link = ImportAudioConverter.readableCopyURL(beside: film)
+        let kept = Data("already here".utf8)
+        try kept.write(to: taken)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: taken)
+
+        for (source, kind) in [(film, FFmpegContainer.avi), (voice, .aiff)] {
+            let before = try Data(contentsOf: source)
+            for destination in [taken, link, source] {
+                XCTAssertThrowsError(try FFmpegAudioConverter.readableCopy(of: source, as: kind, at: destination))
+                XCTAssertEqual(try Data(contentsOf: source), before)
+                XCTAssertEqual(try Data(contentsOf: taken), kept)
+                XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: link.path), taken.path)
+            }
+        }
+    }
+
+    /// The decoder may have the file open for hours. Cleanup must leave
+    /// a replacement alone even when its name still looks like a copy.
+    func testCleanupLeavesAReplacementAtTheCopyName() throws {
+        let folder = try makeSandboxDirectory("readable-copy-replaced")
+        let film = try AppleConvertedSamples.avi(in: folder)
+        let copy = try XCTUnwrap(try FFmpegAudioConverter.readableCopy(of: film, as: .avi))
+        try FileManager.default.moveItem(at: copy.file, to: folder.appendingPathComponent("Moved.avi"))
+        let kept = Data("replacement".utf8)
+        try kept.write(to: copy.file)
+        copy.remove()
+        XCTAssertEqual(try Data(contentsOf: copy.file), kept)
+    }
+
     /// AVI can have a picture stream, more than one sound stream, and
     /// unrelated chunks with the same bytes as a sound header. Only a
     /// matching strf in each audio stream changes (B362).
@@ -510,9 +547,10 @@ final class AppleConvertedContainerTests: XCTestCase {
             // As one from a CD is (B340). TextMouth writes into the copy.
             XCTAssertEqual(chmod(source.path, 0o444), 0)
 
-            let (copy, container, bits) = try XCTUnwrap(try FFmpegAudioConverter.readableCopy(of: source, as: .caf), sample)
-            XCTAssertNil(bits, "\(sample): a depth of coded sound")
-            XCTAssertEqual(container, .caf, sample)
+            let readable = try XCTUnwrap(try FFmpegAudioConverter.readableCopy(of: source, as: .caf), sample)
+            let copy = readable.file
+            XCTAssertNil(readable.bits, "\(sample): a depth of coded sound")
+            XCTAssertEqual(readable.container, .caf, sample)
             XCTAssertEqual(copy.deletingLastPathComponent().path, source.deletingLastPathComponent().path, sample)
             XCTAssertTrue(ImportAudioConverter.isTemporaryName(copy.lastPathComponent), sample)
             XCTAssertEqual(try Data(contentsOf: copy), changed(before, by: changes), sample)
@@ -551,11 +589,12 @@ final class AppleConvertedContainerTests: XCTestCase {
             try FileManager.default.copyItem(at: try requireFile("format-samples/aifc/\(name)"), to: source)
             let before = try Data(contentsOf: source)
 
-            let (copy, container, bits) = try XCTUnwrap(try FFmpegAudioConverter.readableCopy(of: source, as: .aiff), name)
-            XCTAssertNil(bits, "\(name): a depth of coded sound")
+            let readable = try XCTUnwrap(try FFmpegAudioConverter.readableCopy(of: source, as: .aiff), name)
+            let copy = readable.file
+            XCTAssertNil(readable.bits, "\(name): a depth of coded sound")
             XCTAssertEqual(copy.deletingLastPathComponent().path, folder.path, name)
             XCTAssertTrue(ImportAudioConverter.isTemporaryName(copy.lastPathComponent), name)
-            XCTAssertEqual([container, FFmpegContainer.ofAppleConverted(fileAt: copy)], [.caf, .caf], name)
+            XCTAssertEqual([readable.container, FFmpegContainer.ofAppleConverted(fileAt: copy)], [.caf, .caf], name)
             let read = try XCTUnwrap(CAFMarkerReader.read(at: copy), name)
             XCTAssertEqual(read.sampleRate, 8_000, name)
             XCTAssertEqual(read.duration, seconds, accuracy: 0.000_001, name)

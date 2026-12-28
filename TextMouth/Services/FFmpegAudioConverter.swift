@@ -795,7 +795,7 @@ enum FFmpegAudioConverter {
         // before starting the copy, or remove it before starting the probe.
         try Task.checkCancellation()
         let copy = try readableCopy(of: source, as: container, matroska: matroska)
-        defer { if let copy { try? FileManager.default.removeItem(at: copy.file) } }
+        defer { copy?.remove() }
         try Task.checkCancellation()
         let report: FFmpegReport
         do {
@@ -885,7 +885,18 @@ enum FFmpegAudioConverter {
     /// A file the session reads in another's place, as which container, and
     /// the depth afinfo gives the other's whole numbers, which the .m4a gets
     /// though the copy may state a greater one; nil for any other sound.
-    typealias ReadableCopy = (file: URL, container: FFmpegContainer, bits: Int?)
+    struct ReadableCopy: Sendable {
+        let file: URL
+        let container: FFmpegContainer
+        let bits: Int?
+        fileprivate let identity: FileIdentity
+
+        /// A failed or cancelled import removes only the file it created.
+        /// A link or another file put at the same name belongs to someone else.
+        func remove() {
+            if FileIdentity(itemAt: file) == identity { unlink(file.path) }
+        }
+    }
 
     /// The copy of `source`, read as `container`, that the session reads in
     /// its place, or nil when it reads `source` itself. These files
@@ -915,14 +926,18 @@ enum FFmpegAudioConverter {
     /// The copy is beside `source` (`ImportAudioConverter.readableCopyURL(beside:)`)
     /// and the caller removes it. The source is never changed.
     /// Pass `matroska` when the protection check already read this file's tracks.
+    /// Tests supply a destination to exercise a taken name.
     /// - Throws: `ImportAudioConverter.Failure.notEnoughSpace` when a film
     ///   would take the disk's reserve, or `unreadable` when the copy
     ///   fails, the reason logged. On the iPhone, the usual
     ///   `undecodedSound` refusal for unsupported low-delay AAC.
     static func readableCopy(
-        of source: URL, as container: FFmpegContainer, matroska: MatroskaHeader.SoundTracks? = nil
+        of source: URL, as container: FFmpegContainer, matroska: MatroskaHeader.SoundTracks? = nil,
+        at destination: URL? = nil
     ) throws -> ReadableCopy? {
         let changes: [AudioHeaderChange]?, form: AudioSampleForm?
+        var ilbc: AIFFMarkerReader.ILBCSound?
+        var header = Data()
         switch container {
         case .caf:
             let file = CAFMarkerReader.read(at: source)
@@ -945,51 +960,99 @@ enum FFmpegAudioConverter {
         case .matroska:
             let tracks = matroska ?? MatroskaHeader.soundTracks(fileAt: source)
             (changes, form) = (tracks.headerChanges, nil)
-        default:
+        case .aiff:
+            guard let file = AIFFMarkerReader.read(at: source), let sound = file.ilbcSound else { return nil }
+            ilbc = sound
+            header = cafHeader(of: sound, sampleRate: file.sampleRate)
             (changes, form) = (nil, nil)
-        }
-        let make: (_ copy: URL) throws -> Void
-        if let changes, !changes.isEmpty {
-            // A link would be copied as a link, and the writes below would
-            // follow it into the file it names.
-            let original = source.resolvingSymlinksInPath()
-            if container == .avi || container == .matroska {
-                // Allow for the entire film on a disk that cannot clone it.
-                // As for importing a folder, keep the reserve and let the
-                // copy try when the system cannot tell the free space.
-                let limits = ArchiveLimits.current
-                let folder = source.deletingLastPathComponent()
-                if !limits.copyIsClone(original, folder), let free = limits.freeSpace(folder) {
-                    let needed = ImportAudioConverter.fileSize(of: original).clampedPlus(limits.freeSpaceReserve)
-                    guard free >= needed else {
-                        throw ImportAudioConverter.Failure.notEnoughSpace(fileName: source.lastPathComponent, bytesNeeded: needed)
-                    }
-                }
-            }
-            make = { copy in
-                try FileManager.default.copyItem(at: original, to: copy)
-                SavedFile.unlock(copy)
-                let handle = try FileHandle(forWritingTo: copy)
-                defer { try? handle.close() }
-                for change in changes {
-                    try handle.seek(toOffset: change.offset)
-                    try handle.write(contentsOf: change.bytes)
-                }
-            }
-        } else if container == .aiff, let file = AIFFMarkerReader.read(at: source), let sound = file.ilbcSound {
-            make = { copy in try writeCAF(of: sound, sampleRate: file.sampleRate, in: source, to: copy) }
-        } else {
+        default:
             return nil
         }
-        let copy = ImportAudioConverter.readableCopyURL(beside: source)
+        guard ilbc != nil || changes?.isEmpty == false else { return nil }
+        let file = destination ?? ImportAudioConverter.readableCopyURL(beside: source)
         do {
-            try make(copy)
+            // Clone the open regular file, never a link to it. A clone and
+            // an exclusive create both fail if the name is already taken.
+            let reader = try FileHandle(forReadingFrom: source)
+            defer { try? reader.close() }
+            var original = stat()
+            guard fstat(reader.fileDescriptor, &original) == 0, original.st_mode & S_IFMT == S_IFREG,
+                  original.st_size >= 0 else { throw CocoaError(.fileReadUnknown) }
+            let limits = ArchiveLimits.current
+            let folder = file.deletingLastPathComponent()
+            let cloned = ilbc == nil && limits.copyIsClone(source.resolvingSymlinksInPath(), folder)
+                && fclonefileat(reader.fileDescriptor, AT_FDCWD, file.path, UInt32(CLONE_NOOWNERCOPY)) == 0
+            // Even on a volume that offers clones, this particular copy
+            // may need all the bytes. Leave the usual import reserve.
+            if !cloned, container == .avi || container == .matroska, let free = limits.freeSpace(folder) {
+                let needed = original.st_size.clampedPlus(limits.freeSpaceReserve)
+                guard free >= needed else {
+                    throw ImportAudioConverter.Failure.notEnoughSpace(fileName: source.lastPathComponent, bytesNeeded: needed)
+                }
+            }
+            let bits = form.flatMap { $0.isFloat ? nil : $0.bits }
+            return try newCopy(at: file, as: ilbc == nil ? container : .caf, bits: bits,
+                               cloned: cloned, original: FileIdentity(original)) { writer in
+                if !cloned {
+                    if let ilbc {
+                        try writer.write(contentsOf: header)
+                        try reader.seek(toOffset: ilbc.offset)
+                    }
+                    try transfer(ilbc?.length ?? UInt64(original.st_size), from: reader, to: writer)
+                }
+                for change in changes ?? [] {
+                    try writer.seek(toOffset: change.offset)
+                    try writer.write(contentsOf: change.bytes)
+                }
+            }
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let failure as ImportAudioConverter.Failure {
+            throw failure
         } catch {
-            try? FileManager.default.removeItem(at: copy)
             DiagnosticLog.event(.storage, "\(readableCopyLogTag): \(source.lastPathComponent): \(error.logSummary)")
             throw ImportAudioConverter.Failure.unreadable(fileName: source.lastPathComponent)
         }
-        return (copy, container == .aiff ? .caf : container, form.flatMap { $0.isFloat ? nil : $0.bits })
+    }
+
+    /// Take responsibility for a new file only once it exists. Keep its
+    /// identity through a short write, a failed close and the whole decode.
+    private static func newCopy(
+        at file: URL, as container: FFmpegContainer, bits: Int?, cloned: Bool, original: FileIdentity,
+        write: (FileHandle) throws -> Void
+    ) throws -> ReadableCopy {
+        var status = stat()
+        let descriptor: Int32
+        if cloned {
+            guard lstat(file.path, &status) == 0, status.st_mode & S_IFMT == S_IFREG,
+                  status.st_nlink == 1, FileIdentity(status) != original else { throw CocoaError(.fileWriteUnknown) }
+            SavedFile.unlock(file)
+            descriptor = open(file.path, O_WRONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        } else {
+            descriptor = open(file.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, S_IRUSR | S_IWUSR)
+            guard descriptor >= 0 else { throw POSIXError(errno: errno) }
+            guard fstat(descriptor, &status) == 0 else {
+                close(descriptor)
+                throw CocoaError(.fileWriteUnknown)
+            }
+        }
+        let copy = ReadableCopy(file: file, container: container, bits: bits, identity: FileIdentity(status))
+        do {
+            guard descriptor >= 0 else { throw POSIXError(errno: errno) }
+            let writer = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+            // A clone had to be reopened after unlocking. Check the open
+            // file before the first write, even if a hard link took its name.
+            if cloned {
+                guard fstat(descriptor, &status) == 0, FileIdentity(status) == copy.identity else { throw CocoaError(.fileWriteUnknown) }
+            }
+            try write(writer)
+            try writer.close()
+            guard FileIdentity(itemAt: file) == copy.identity else { throw CocoaError(.fileWriteUnknown) }
+            return copy
+        } catch {
+            copy.remove()
+            throw error
+        }
     }
 
     /// `value`'s bytes, the most significant first, as a CAF file holds numbers.
@@ -997,13 +1060,11 @@ enum FFmpegAudioConverter {
         withUnsafeBytes(of: value.bigEndian) { Data($0) }
     }
 
-    /// Writes a new CAF file at `url` that holds `sound`, the iLBC packets of
-    /// the AIFF-C file `source` at `sampleRate`, as they are: the file's
+    /// The header of a CAF that holds the AIFF-C file's iLBC packets
+    /// at their own sample rate, as they are: the file's
     /// header, a `desc` chunk that describes the packets, and a `data` chunk
     /// of them (Apple's CAF specification).
-    private static func writeCAF(
-        of sound: AIFFMarkerReader.ILBCSound, sampleRate: Double, in source: URL, to url: URL
-    ) throws {
+    private static func cafHeader(of sound: AIFFMarkerReader.ILBCSound, sampleRate: Double) -> Data {
         let header: [Data] = [
             // Version 1, without flags.
             Data("caff".utf8), bigEndian(UInt16(1)), bigEndian(UInt16(0)),
@@ -1014,15 +1075,15 @@ enum FFmpegAudioConverter {
             // A count of edits, which the chunk's size takes in, and then the sound.
             Data("data".utf8), bigEndian(sound.length + 4), bigEndian(UInt32(0)),
         ]
-        try Data(header.joined()).write(to: url)
-        let reader = try FileHandle(forReadingFrom: source)
-        defer { try? reader.close() }
-        let writer = try FileHandle(forWritingTo: url)
-        defer { try? writer.close() }
-        try reader.seek(toOffset: sound.offset)
-        try writer.seekToEnd()
-        var left = sound.length
+        return Data(header.joined())
+    }
+
+    /// Copy a film on a volume without clones, or just the packets of
+    /// an AIFF-C file. Stop between pieces even on a long recording.
+    private static func transfer(_ length: UInt64, from reader: FileHandle, to writer: FileHandle) throws {
+        var left = length
         while left > 0 {
+            try Task.checkCancellation()
             // Each piece in an autorelease pool of its own, so a long recording never fills memory.
             let copied = try autoreleasepool {
                 guard let piece = try reader.read(upToCount: Int(min(left, UInt64(FileDigest.chunkSize)))), !piece.isEmpty else {
