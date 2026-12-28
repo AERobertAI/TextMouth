@@ -43,7 +43,7 @@ build.SHARED_SOURCES = None
 # Where these tests write: a fixed, gitignored folder, overwritten each run.
 SCRATCH = build.REPOSITORY / "build" / "test-ffmpeg-build"
 
-# The SHA-256 of FFmpeg 9.0.2's LICENSE.md and COPYING.LGPLv2.1, as the release holds them: the
+# The SHA-256 of FFmpeg 9.0.3's LICENSE.md and COPYING.LGPLv2.1, as the release holds them: the
 # copies both apps ship must stay the release's own text.
 RELEASE_NOTICE_DIGESTS = {
     "LICENSE.md": "2e1d16c72fd74e12063776371da757322f8b77589386532f4fd8634bde7de1af",
@@ -311,10 +311,16 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn(build.FFMPEG_URL, text)
         self.assertIn(build.GITHUB_URL, text)
         self.assertIn(build.GITHUB_SHA256, text)
-        # The README says the release is changed, and how: each patch by its commit, CVE, and digest.
-        self.assertNotIn("unmodified", text)
-        self.assertIn(f"FFmpeg {build.FFMPEG_VERSION} with {len(build.PATCHES)} upstream patches", text)
-        for commit, cve, digest in build.PATCHES:
+        self.assertIn("TextMouth does not change the release", text)
+        self.assertNotIn("upstream patches", text)
+
+    def test_the_readme_of_patches_names_each_one(self):
+        # A changed library says how: each patch by its commit, CVE, and digest.
+        pins = [("a" * 40, "CVE-0000-1", "1" * 64), ("b" * 40, "CVE-0000-2", "2" * 64)]
+        with mock.patch.object(build, "PATCHES", pins):
+            text = build.readme_text()
+        self.assertIn(f"FFmpeg {build.FFMPEG_VERSION} with 2 upstream patches", text)
+        for commit, cve, digest in pins:
             self.assertIn(f"{cve}: {commit}", text)
             self.assertIn(digest, text)
 
@@ -382,7 +388,7 @@ class SecondSourceTests(unittest.TestCase):
             with pins[0], pins[1], pins[2], pins[3], pins[4], mock.patch.object(build, "download", download):
                 found, source = build.release_tarball(work)
             self.assertEqual(calls, [build.FFMPEG_URL, build.GITHUB_URL], first_gives)
-            self.assertEqual((found.name, source["name"]), ("ffmpeg-9.0.2-github.tar.gz", "github.com"))
+            self.assertEqual((found.name, source["name"]), ("ffmpeg-9.0.3-github.tar.gz", "github.com"))
             self.assertEqual(found.read_bytes(), second.read_bytes())
 
     def test_the_second_source_is_not_asked_when_the_first_gives_the_release(self):
@@ -431,16 +437,7 @@ class SecondSourceTests(unittest.TestCase):
 
 
 class PatchTests(unittest.TestCase):
-    """The five upstream patches applied to the release."""
-
-    # The fixes of FFmpeg's development branch that NVD cites for the CVEs open in 9.0.2.
-    EXPECTED = [
-        ("968e9e948ed8c9ba90dbc875e60b843c755cf4ba", "CVE-2026-125104"),
-        ("5d59b7c45d7142bddd13ddc8891e72c5c7dc991b", "CVE-2026-125171"),
-        ("7145d13201c9f9c5253f40295714faa4f4ada1a0", "CVE-2026-125182"),
-        ("972fe1ccd326538fe9a6b5d5094b7880b5443429", "CVE-2026-125221"),
-        ("90f5e61a1da2dcc0050169af8ca593530f26071b", "CVE-2026-125224"),
-    ]
+    """Upstream patches applied to the release."""
 
     # A one-line patch of a made-up file, in the form GitHub gives (git's unified diff).
     TINY_PATCH = (
@@ -466,12 +463,12 @@ class PatchTests(unittest.TestCase):
         (folder / "a.c").write_text("line one\nline two\nline three\n", encoding="utf-8")
         return folder
 
-    def test_the_five_fixes_are_pinned_in_order_by_their_digests(self):
-        self.assertEqual([(commit, cve) for commit, cve, _ in build.PATCHES], self.EXPECTED)
+    def test_every_pinned_patch_is_in_the_folder_and_nothing_else_is(self):
+        # None is pinned for 9.0.3; a file left behind, or a pin without its file, fails.
+        found = sorted(path.stem for path in build.PATCHES_FOLDER.glob("*.patch"))
+        self.assertEqual(found, sorted(commit for commit, _, _ in build.PATCHES))
         for commit, cve, digest in build.PATCHES:
             path = build.PATCHES_FOLDER / f"{commit}.patch"
-            self.assertTrue(path.is_file(), path)
-            self.assertRegex(digest, r"^[0-9a-f]{64}$")
             self.assertEqual(build.digest_of(path), digest, f"{commit} ({cve}) is not the pinned file")
 
     def test_the_patches_are_applied_in_order_and_are_part_of_the_key(self):
@@ -488,13 +485,16 @@ class PatchTests(unittest.TestCase):
         with mock.patch.object(build, "PATCHES", pins):
             self.assertEqual(build.build_key("macosx", "clang 1"), with_patch)
             self.assertNotEqual(build.unpacked_parent(SCRATCH / "work-keys"), none_folder)
+            self.assertNotEqual(build.patches_digest(), "none")
         self.assertNotEqual(with_patch, none)
-        self.assertNotEqual(build.patches_digest(), "none")
 
     def test_the_order_of_the_patches_changes_the_key(self):
-        forward = build.build_key("macosx", "clang 1")
-        with mock.patch.object(build, "PATCHES", list(reversed(build.PATCHES))):
-            self.assertNotEqual(build.build_key("macosx", "clang 1"), forward)
+        pins = [("a" * 40, "CVE-0000-1", "1" * 64), ("b" * 40, "CVE-0000-2", "2" * 64)]
+        keys = []
+        for order in (pins, list(reversed(pins))):
+            with mock.patch.object(build, "PATCHES", order):
+                keys.append(build.build_key("macosx", "clang 1"))
+        self.assertNotEqual(keys[0], keys[1])
 
     def test_a_patch_that_does_not_apply_fails_the_build(self):
         folder, pins = self.patch_folder("patches-bad", [("b" * 40, self.TINY_PATCH)])
@@ -523,9 +523,9 @@ class PatchTests(unittest.TestCase):
             with self.assertRaises(build.BuildError):
                 build.apply_patches(self.tree("tree-missing"))
 
-    def test_the_patches_apply_cleanly_to_the_release_in_a_scratch_copy_when_it_is_at_hand(self):
+    def test_the_release_unpacks_and_takes_its_patches_in_a_scratch_copy_when_it_is_at_hand(self):
         # The real proof, when the release is in the shared download folder: unpack it and patch
-        # it (in WORK-sized scratch), every one of the five applying with no fuzz.
+        # it (in WORK-sized scratch), every pinned patch applying with no fuzz.
         shared = build.SHARED_DOWNLOADS
         release = shared / build.tarball_name() if shared is not None else None
         if release is None or not build.is_the_release(release):

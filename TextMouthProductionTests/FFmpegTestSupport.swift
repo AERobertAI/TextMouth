@@ -28,7 +28,7 @@ enum FFmpegTestStream {
 
     /// HEAD of protocol `version` (4, the one the app reads).
     static func head(version: UInt32 = 4) -> [UInt8] {
-        record("HEAD", littleEndian(version) + Array("9.0.2".utf8))
+        record("HEAD", littleEndian(version) + Array("9.0.3".utf8))
     }
 
     /// INFO of `pairs`, one "key=value" line each.

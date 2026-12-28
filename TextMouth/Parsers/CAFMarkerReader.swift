@@ -249,7 +249,7 @@ package enum CAFMarkerReader {
             case .ordinary: break
             case .requiresMac: requiresAppleAAC = true
             case .lowDelay:
-                // FFmpeg 9.0.2 knows aacl. Any of the names can come with
+                // FFmpeg 9.0.3 knows aacl. Any of the names can come with
                 // an unprefixed cookie that needs its descriptor moved.
                 if description.codec == aacELD {
                     headerChanges.append(AudioHeaderChange(offset: description.offset, bytes: Array("aac ".utf8)))
@@ -266,7 +266,7 @@ package enum CAFMarkerReader {
     // MARK: - Reading the chunks
 
     /// The tested low-delay rates and the channel configurations the
-    /// FFmpeg 9.0.2 error-resilient frame decoder reads (ISO/IEC 14496-3).
+    /// FFmpeg 9.0.3 error-resilient frame decoder reads (ISO/IEC 14496-3).
     /// Configuration zero puts a program config element in the LD header.
     /// The decoder reads that header but gives silence for every packet.
     private static let rates: [Int: Double] = [3: 48_000, 4: 44_100, 5: 32_000, 6: 24_000, 7: 22_050]
