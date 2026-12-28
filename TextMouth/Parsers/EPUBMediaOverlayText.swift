@@ -197,13 +197,13 @@ struct EPUBNarratedDocument {
 
     /// A faulty NCC link to a heading or caption cannot take its words
     /// away. Compare the element with the page's label as the text reader
-    /// does. Without that link a page span identifies itself.
+    /// does. Without that link a page span identifies itself, but only its
+    /// length can tell its number from a sentence.
     private static func isPageNumber(_ element: Element, tag: String, source: Source) -> Bool {
         guard case .daisy202(let labels) = source else { return false }
-        guard let names = labels[element.id()] else {
-            return tag == "span" && DAISY202NCCParser.isPageEntry(element)
-        }
-        return DAISY202NCCParser.isPageNumber(element, labels: names)
+        return DAISY202NCCParser.isPageNumber(
+            element, labels: labels[element.id()] ?? (tag == "span" && DAISY202NCCParser.isPageEntry(element) ? [""] : [])
+        )
     }
 
     /// A step of the walk through a document.

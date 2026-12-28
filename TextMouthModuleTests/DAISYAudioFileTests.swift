@@ -417,6 +417,20 @@ final class DAISYAudioFileTests: XCTestCase {
         XCTAssertEqual(epub.passages["n"]?.map(\.text), ["11"])
     }
 
+    /// A span of a page class that the NCC doesn't list can hold a sentence,
+    /// as one does that its page forgot to close. Only a name as short as a
+    /// page's leaves the timed words by its class.
+    func testASentenceInAPageSpanKeepsItsTimedWords() throws {
+        let sentence = "Page 12 of the printed book holds a map of the harbour."
+        for (words, heard) in [(sentence, [" " + sentence]), ("Page 12", [])] {
+            let paragraph = "<sent id=\"s\">At noon.</sent> <span class=\"page-normal\" id=\"n\">\(words)</span>"
+            let book = try timedBook(.daisy202, paragraph, reading: ["s", "n"])
+            XCTAssertEqual(book.phrases, ["枕草子", "At noon."] + heard)
+            XCTAssertEqual(book.text, "枕草子\n\nAt noon.\n\n" + words)
+            XCTAssertEqual(book.seconds, 6)
+        }
+    }
+
     /// Converts a book of one heading and one `paragraph` (its sentences are
     /// DTBook's `sent`), whose recording gives the heading and then each element
     /// of `ids` two seconds of its track.
