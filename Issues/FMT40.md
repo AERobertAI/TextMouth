@@ -66,3 +66,11 @@ Compared with the code on December 26, 2026 (0.6.14 and what has joined for 0.6.
 - In a web page `aria-braillelabel` reaches the display in place of the words: the panel printed the label's cells under the line, but the line's dots for them were blank too.
 
 So the way planned for E3 gives an empty line with that table. Whether other tables keep the cells is being tried (`lab-tables`). VoiceOver's own Braille Access opens BRF files from a folder it makes, "BRF Files" in iCloud Drive (Apple's VoiceOver guide for macOS 27); the guide doesn't say whether it shows their cells as they are, nor whether a file put there by another app opens.
+
+### 2026-12-28, orchestrator, at d640df9f6 (main), 5 lines
+
+Which tables keep braille characters: macOS brings the tables of five translators. VoiceOver's own choice for English gives blank cells for them (measured, see above). The liblouis tables have a rule that keeps each character as its cell (`braille-patterns.cti`, taken in by 159 of their files, among them `en-ueb-g1.ctb` and `en-us-g1.ctb`; read in the files, not measured with VoiceOver).
+
+`AXBrailleTable` gave no table at all to an interface test's process on GitHub's Mac, so the list by translator is still missing. It wouldn't settle the design either: the interface names a locale's default table, not the one that the listener chose.
+
+So E3 as a text of braille characters could only be a choice that is off by itself. The two checks with the user's own display (`humanQuestions/2026-12-28.md`) come first.
