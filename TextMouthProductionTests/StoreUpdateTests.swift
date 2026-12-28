@@ -1009,6 +1009,103 @@ final class StoreUpdateTests: XCTestCase {
         }
     }
 
+    /// A save can come after even the last look at its file, just before the update replaces or drops it (B350), and another
+    /// one while the first gets its place back. Neither is lost: one has the file's name, and the other is a kept copy.
+    func testASaveAtTheLastMomentOutlivesTheUpdate() async throws {
+        let saved = "Corrected here at the last moment", again = "And corrected once more"
+        for (dropped, twice) in [(false, false), (true, false), (false, true), (true, true)] {
+            let world = try await makeWorld(), told = "dropped: \(dropped), twice: \(twice)"
+            let next = try nextVersion(world) { package in
+                if dropped { try FileManager.default.removeItem(at: package.appendingPathComponent(Name.book)) }
+                try self.write("Their edition", as: dropped ? "edition.txt" : Name.book, in: package)
+            }
+            var fetch = world.fetch
+            fetch.atStep = { step, place in
+                guard place.lastPathComponent == Name.book, step == .lookedAt || step == .puttingBack && twice else { return }
+                try? Data((step == .lookedAt ? saved : again).utf8).write(to: place, options: .atomic)
+            }
+            do {
+                _ = try await fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
+                XCTFail("The update went on over a save, \(told)")
+            } catch is StoreFetch.UpdateDeferred {}
+
+            let names = try FileManager.default.contentsOfDirectory(atPath: world.second.path)
+            let texts = names.filter { $0 == Name.book || PackageFileNames.isKeptDownload($0) }.map { text(of: $0, in: world.second) }
+            XCTAssertEqual(Set(texts), twice ? [saved, again] : [saved], told)
+            XCTAssertEqual(names.filter { $0.contains(".nosync") }, [], "a file is left under a private name, \(told)")
+            XCTAssertEqual(StoreFetch.pointer(in: world.second)?.manifest, world.manifest, told)
+            // The next update keeps the save as it does any change made here.
+            let inUse = text(of: Name.book, in: world.second)
+            let retry = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
+            XCTAssertTrue(retry.keptLocalChanges, told)
+            XCTAssertEqual(text(of: Name.book, in: world.second), inUse, told)
+            XCTAssertTrue(hasChange(world.second, world, recorded: next.manifestName, held: next.manifestName), told)
+        }
+    }
+
+    /// A stop just before the old file goes, which has a private name by then (B350). The next update goes on from there, and
+    /// neither it nor a backup takes what was left for a file of the book's, or anything for a change made here.
+    func testAStopBeforeTheOldFileGoesLosesNothing() async throws {
+        for dropped in [false, true] {
+            let world = try await makeWorld(), name = dropped ? "edition.txt" : Name.book
+            let next = try nextVersion(world) { package in
+                if dropped { try FileManager.default.removeItem(at: package.appendingPathComponent(Name.book)) }
+                try self.write("Their edition", as: name, in: package)
+            }
+            // A stop does nothing more, so the update goes on with a copy of the package as that moment left it.
+            let package = world.second, stopped = package.deletingLastPathComponent().appendingPathComponent("Stopped.tmb")
+            var fetch = world.fetch
+            fetch.atStep = { step, place in
+                guard step == .setAside, place.lastPathComponent == Name.book else { return }
+                try? FileManager.default.copyItem(at: package, to: stopped)
+            }
+            _ = try await fetch.update(package: package, to: next.manifestName, takesDerivedText: false)
+            let left = try FileManager.default.contentsOfDirectory(atPath: stopped.path).filter { $0.contains(".nosync") }
+            XCTAssertEqual(left.map { text(of: $0, in: stopped) }, ["The book, as it was first imported."], "dropped: \(dropped)")
+
+            let outcome = try await world.fetch.update(package: stopped, to: next.manifestName, takesDerivedText: false)
+            XCTAssertFalse(outcome.keptLocalChanges || outcome.keptBothFiles, "dropped: \(dropped)")
+            for place in [package, stopped] {
+                XCTAssertEqual(text(of: name, in: place), "Their edition", "dropped: \(dropped)")
+                XCTAssertEqual(text(of: Name.book, in: place), dropped ? nil : "Their edition")
+                XCTAssertEqual(StoreFetch.pointer(in: place)?.files.map(\.path), StoreFetch.pointer(in: world.first)?.files.map(\.path))
+                XCTAssertEqual(try world.secondBackup.back(up: place, bookID: bookID).manifestName, next.manifestName, "dropped: \(dropped)")
+            }
+        }
+    }
+
+    /// The new file has the old one's tags. The old one may be read-only, and have another name elsewhere, whose file stays as
+    /// it is (B340). So does a file that gets its place back.
+    func testAnUpdateReplacesAReadOnlyFileThatHasAnotherName() async throws {
+        for savedMeanwhile in [false, true] {
+            let world = try await makeWorld()
+            let next = try nextVersion(world) { try self.write("Their edition", as: Name.book, in: $0) }
+            let file = world.second.appendingPathComponent(Name.book)
+            let other = world.second.deletingLastPathComponent().appendingPathComponent("Other.txt")
+            // The system keeps the Finder's tags as it keeps this.
+            let tag = KeptCopyNote(path: Name.book, version: "a tag")
+            tag.write(on: file)
+            try FileManager.default.linkItem(at: file, to: other)
+            XCTAssertEqual(chmod(file.path, 0o444), 0)
+            let old = try Data(contentsOf: other)
+            var fetch = world.fetch
+            fetch.atStep = { step, place in
+                // A new date is all that a save of the same words changes.
+                if savedMeanwhile, step == .lookedAt { utimes(place.path, nil) }
+            }
+            do {
+                _ = try await fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
+                XCTAssertFalse(savedMeanwhile)
+            } catch is StoreFetch.UpdateDeferred { XCTAssertTrue(savedMeanwhile) }
+
+            XCTAssertEqual(try Data(contentsOf: file), savedMeanwhile ? old : Data("Their edition".utf8))
+            XCTAssertEqual(KeptCopyNote(on: file), tag)
+            XCTAssertEqual(FileManager.default.isWritableFile(atPath: file.path), !savedMeanwhile)
+            XCTAssertEqual(try Data(contentsOf: other), old)
+            XCTAssertFalse(FileManager.default.isWritableFile(atPath: other.path))
+        }
+    }
+
     /// Another program saves over a file while TextMouth reads it and finds the bytes it looks for. The pointer never
     /// takes the save for those bytes, by a date read after them: the next backup finds it, and it goes up.
     func testASaveWhileAFileIsReadIsFoundByTheNextBackup() async throws {

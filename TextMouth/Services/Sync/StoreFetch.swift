@@ -369,6 +369,20 @@ struct StoreFetch: Sendable {
     /// file here, after it was read.
     var digestOfLeftover: @Sendable (URL) throws -> String = { try FileDigest.sha256(of: $0) }
 
+    /// The moments at which another program can save a file that an update replaces or removes, or a stop can come (B350):
+    /// after the last look at it, once it has a private name, and before it gets its own back.
+    enum Step { case lookedAt, setAside, puttingBack }
+    #if DEBUG
+    /// What a test does at such a moment, with the file's place in the package.
+    var atStep: @Sendable (Step, URL) -> Void = { _, _ in }
+    #endif
+    /// Tells a test that `step` is reached for the file at `place`. In a release build this does nothing.
+    func reached(_ step: Step, _ place: URL) {
+        #if DEBUG
+        atStep(step, place)
+        #endif
+    }
+
     // MARK: Placeholders
 
     /// A pointer for a book none of whose files are on this device: what a
@@ -596,7 +610,7 @@ struct StoreFetch: Sendable {
     /// Inspect the package and every existing component without following
     /// links. Only the final installation can make a missing subfolder.
     /// A missing package stays gone, even after a download has started.
-    private static func localDestination(
+    static func localDestination(
         _ path: String, in package: URL, creatingFolders: Bool = false
     ) throws -> (url: URL, file: stat?) {
         let url = package.appendingPathComponent(path)
@@ -1191,14 +1205,26 @@ struct StoreFetch: Sendable {
         guard let item, item.st_nlink > 1 else { return try SavedFile.moveReplacing(staged, destination) }
 
         // moveReplacing makes the old file writable. With another hard link,
-        // let it take the tags and creation date from a private copy of the
-        // metadata, then replace just this name in the package.
-        let temporary = destination.deletingLastPathComponent().appendingPathComponent(SavedFile.temporaryName())
+        // replace just this name in the package.
+        let ready = try readied(staged, for: destination)
+        defer { try? FileManager.default.removeItem(at: ready) }
+        try SavedFile.renameReplacing(ready, destination)
+    }
+
+    /// Moves `staged` to a private name beside the file at `destination`, whose tags and creation date it takes from a copy of
+    /// the metadata: that file itself isn't touched. A backup, a sync, and a move of the library leave such a name out
+    /// (`SaveTemporaryNames`), so what a stop leaves there is no file of the book's.
+    static func readied(_ staged: URL, for destination: URL) throws -> URL {
+        let ready = destination.deletingLastPathComponent().appendingPathComponent(SavedFile.temporaryName())
         let flags = copyfile_flags_t(COPYFILE_METADATA | COPYFILE_EXCL | COPYFILE_NOFOLLOW)
-        guard copyfile(destination.path, temporary.path, nil, flags) == 0 else { throw POSIXError(errno: errno) }
-        defer { try? FileManager.default.removeItem(at: temporary) }
-        try SavedFile.moveReplacing(staged, temporary)
-        try SavedFile.renameReplacing(temporary, destination)
+        do {
+            guard copyfile(destination.path, ready.path, nil, flags) == 0 else { throw POSIXError(errno: errno) }
+            try SavedFile.moveReplacing(staged, ready)
+            return ready
+        } catch {
+            try? FileManager.default.removeItem(at: ready)
+            throw error
+        }
     }
 
     /// A file's modification time in milliseconds, as a pointer records it; 0 when it can't be told.

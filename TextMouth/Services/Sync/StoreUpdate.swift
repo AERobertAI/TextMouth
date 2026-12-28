@@ -877,15 +877,78 @@ extension StoreFetch {
         guard let source, let name = manifest.contentPath,
               let new = manifest.files.first(where: { $0.path == name }),
               try Self.localFile(at: name, in: package) == .holding(sha256: new.sha256) else { return nil }
+        let old = package.appendingPathComponent(source), date = Self.modified(old)
         guard case .holding(let digest) = try Self.localFile(at: source, in: package) else { return source }
-        let old = package.appendingPathComponent(source)
         let checked = pointer.files.first { $0.path == source && $0.isCacheNamedSource }
         if digest != checked?.sha256, digest != new.sha256 {
             try keep(old, digest: digest, as: KeptCopyNote(path: source, version: pointer.manifest), in: package)
         }
         guard try FileDigest.sha256(of: old) == digest else { throw UpdateDeferred() }
-        try FileManager.default.removeItem(at: old)
+        try remove(source, dated: date, of: pointer.manifest, from: package)
         return source
+    }
+
+    /// Moves the checked file `staged` in as `file`, as `moveIn` does, over the one there.
+    ///
+    /// Any program can save over that one until the very moment it goes (B350). So the two are exchanged in one step, and
+    /// only then does the date of the old one, which has a private name by now, say whether it may go. One that was saved
+    /// meanwhile gets its place back, and the update waits.
+    /// - Parameters:
+    ///   - date: the old file's date from before its bytes were read for the plan; nil where that asks for none.
+    ///   - version: the version that the package holds.
+    /// - Returns: The new file's date from before it had its place, so that the next backup finds a save that comes later.
+    private func install(
+        _ staged: URL, as file: StoreManifest.File, over date: Int64?, of version: String, in package: URL
+    ) throws -> Int64 {
+        let place = package.appendingPathComponent(file.path)
+        // Nothing takes the place of a locked file, and `moveIn` says so. Where a volume can't exchange files, the new one
+        // takes the other's place unasked, as it always did.
+        guard let date, try Self.localDestination(file.path, in: package).file != nil,
+              !SavedFile.isLocked(place), SavedFile.canSwapItems(at: place) else {
+            try Self.moveIn(staged, to: file.path, in: package)
+            return Self.modified(place)
+        }
+        try SavedFile.flushAllToDisk(at: staged)
+        let beside = try Self.readied(staged, for: place), arrived = Self.modified(beside)
+        reached(.lookedAt, place)
+        if let failure = SavedFile.swapItems(beside, place) {
+            try? FileManager.default.removeItem(at: beside)
+            // The next update finds out what became of a file that is gone.
+            throw failure == ENOENT ? UpdateDeferred() as Error : POSIXError(errno: failure)
+        }
+        reached(.setAside, place)
+        guard Self.modified(beside) == date else { try putBack(beside, to: file.path, of: version, for: file.sha256, in: package) }
+        try FileManager.default.removeItem(at: beside)
+        return arrived
+    }
+
+    /// Removes the file at `path` from `package`, unless another program has saved it since its date was `date` (B350): as in
+    /// `install`, it is looked at once more when it has a private name.
+    private func remove(_ path: String, dated date: Int64?, of version: String, from package: URL) throws {
+        let place = package.appendingPathComponent(path)
+        let beside = place.deletingLastPathComponent().appendingPathComponent(SavedFile.temporaryName())
+        reached(.lookedAt, place)
+        try FileManager.default.moveItem(at: place, to: beside)
+        reached(.setAside, place)
+        guard date == nil || Self.modified(beside) == date else { try putBack(beside, to: path, of: version, in: package) }
+        try FileManager.default.removeItem(at: beside)
+    }
+
+    /// Gives the file at `beside`, which another program saved just before it got that private name, its place at `path` back,
+    /// and puts the update off. If someone has saved there again, one of the two has the place, and the other becomes a kept
+    /// copy.
+    /// - Parameter digest: the SHA-256 of the new file, where that has taken the place.
+    private func putBack(_ beside: URL, to path: String, of version: String, for digest: String? = nil, in package: URL) throws -> Never {
+        let place = package.appendingPathComponent(path)
+        reached(.puttingBack, place)
+        // This replaces nothing.
+        if (try? FileManager.default.moveItem(at: beside, to: place)) != nil { throw UpdateDeferred() }
+        if digest != nil { _ = SavedFile.swapItems(beside, place) }
+        // The private name is now that of the new file, which the store has too, or of one of the two saves.
+        let found = try FileDigest.sha256(of: beside)
+        if found != digest { try keep(beside, digest: found, as: KeptCopyNote(path: path, version: version), in: package) }
+        try FileManager.default.removeItem(at: beside)
+        throw UpdateDeferred()
     }
 
     /// Brings the book at `package`, which this device holds in whole or in part, to the version the
@@ -1127,10 +1190,9 @@ extension StoreFetch {
         }
         var here = plan.present.map { $0.pointerEntry(here: true, modified: seen[$0.path] ?? 0) }
         for item in arriving {
-            let destination = package.appendingPathComponent(item.file.path)
             try requireUnchanged(item.file.path)
-            try Self.moveIn(item.url, to: item.file.path, in: package)
-            let entry = item.file.pointerEntry(here: true, modified: Self.modified(destination))
+            let arrived = try install(item.url, as: item.file, over: seen[item.file.path], of: pointer.manifest, in: package)
+            let entry = item.file.pointerEntry(here: true, modified: arrived)
             here.append(entry)
             following.files.removeAll { $0.path == entry.path }
             following.files.append(entry)
@@ -1142,7 +1204,7 @@ extension StoreFetch {
         // look like a new local addition on the next backup.
         for path in plan.remove {
             try requireUnchanged(path)
-            try FileManager.default.removeItem(at: package.appendingPathComponent(path))
+            try remove(path, dated: seen[path], of: pointer.manifest, from: package)
         }
         try Self.removeIndex(damaged: damaged, in: package)
         let retired = try retireSource(plan.replacedSource, of: pointer, in: package, replacedBy: manifest)
