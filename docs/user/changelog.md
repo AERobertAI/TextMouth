@@ -9,6 +9,7 @@ Every version of TextMouth, newest first, and what changed for you in each.
 Update TextMouth on every device together.
 After the update, TextMouth reads a few of your books once more: books in Chinese and Japanese, and those with lettered lists or with the picture notes that Office writes.
 Your place, bookmarks and notes stay at their words.
+Both apps are about 0.1 MB larger.
 
 ### VoiceOver
 
