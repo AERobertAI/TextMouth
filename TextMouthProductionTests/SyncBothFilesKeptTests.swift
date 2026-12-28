@@ -1435,6 +1435,37 @@ final class SyncBothFilesKeptTests: XCTestCase {
         XCTAssertEqual(pointer.textChanged(at: words, to: "b").versions, ["last"] + old.dropLast())
     }
 
+    /// Both devices sent words of their own, and one of the two lines of versions is longer than a list names. The versions
+    /// before the list still say where the two parted: the words that go are kept, what only this device changed stays, and
+    /// a device that changed nothing keeps nothing.
+    func testALineLongerThanItsListStillTellsWhereTheTwoParted() async throws {
+        let path = TextMouthPaths.pictureDescriptionsFileName, spoken = TextMouthPaths.transcriptFileName
+        let many = StoreManifest.mostVersionsNamed + 5
+        for (here, there) in [(1, many), (many, 1)] {
+            let devices = try await makeDevices(3, texts: [minutes: "The first minutes.", path: "Two doors.", spoken: "Good evening."])
+            let a = try XCTUnwrap(devices.first), b = try XCTUnwrap(devices.dropFirst().first), c = try XCTUnwrap(devices.last)
+            try write("Good evening, all.", as: spoken, on: a)
+            for turn in 1...here {
+                try write("Two open doors, \(turn).", as: path, on: a)
+                try send(from: a)
+            }
+            var later = ""
+            for turn in 1...there {
+                try write("Two doors and a ramp, \(turn).", as: path, on: b)
+                later = try send(from: b)
+            }
+
+            let outcome = try await take(later, on: a), unchanged = try await take(later, on: c)
+            XCTAssertTrue(outcome.keptBothFiles, "\(here) versions here, \(there) there")
+            XCTAssertEqual(try keptFiles(in: a.package), ["Two open doors, \(here)."])
+            XCTAssertEqual(text(of: spoken, on: a), "Good evening, all.")
+            XCTAssertTrue(hasChange(a, since: later))
+            XCTAssertFalse(unchanged.keptBothFiles)
+            XCTAssertEqual(try keptFiles(in: c.package), [])
+            for device in [a, c] { XCTAssertEqual(text(of: path, on: device), "Two doors and a ramp, \(there).") }
+        }
+    }
+
     /// A placeholder, which holds none of the book's files, goes on to a later version with that version's list, so a change
     /// made on it after its download names every version before it.
     func testAPlaceholderTakesTheLaterVersionsList() async throws {

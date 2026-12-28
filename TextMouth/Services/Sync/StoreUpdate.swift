@@ -572,6 +572,7 @@ extension StoreFetch {
     /// The fork between `manifest`, called `name`, and the version `pointer` names, where there is one
     /// (`StoreManifest.fork`). Nil for an ordinary next version, for which nothing more is read.
     private func beforeFork(to manifest: StoreManifest, named name: String, from pointer: StorePointer) async throws -> Fork? {
+        let (manifest, pointer) = try await reachingBack(manifest, named: name, from: pointer)
         guard let versions = manifest.fork(named: name, from: pointer) else { return nil }
         // Without one of them, each file that goes is kept, one too many rather than too few.
         let known = try await readableManifests(named: versions, of: pointer.bookID)
@@ -581,6 +582,29 @@ extension StoreFetch {
             versions.count > 1 || known.count < versions.count ? nil : known.first ?? nothing,
             versions.first
         )
+    }
+
+    /// `manifest`, called `name`, and `pointer`, each with as many of the versions it was made from as it takes to find where
+    /// the two meet. A version names only the newest of them (`StoreManifest.mostVersionsNamed`), and a device can be further
+    /// behind than that: without the rest, what it had sent would go unseen, as for an ordinary next version. The oldest one
+    /// named says what came before it, since no version ever leaves the store.
+    private func reachingBack(
+        _ manifest: StoreManifest, named name: String, from pointer: StorePointer
+    ) async throws -> (StoreManifest, StorePointer) {
+        /// The versions before the oldest of `names`, where that list ended at its limit; none where nothing tells.
+        func before(_ names: [String]) async throws -> [String] {
+            guard names.count >= StoreManifest.mostVersionsNamed, let oldest = names.last else { return [] }
+            return try await readableManifests(named: [oldest], of: pointer.bookID).first?.madeFrom?.filter { !names.contains($0) } ?? []
+        }
+        var (manifest, pointer) = (manifest, pointer)
+        while let theirs = manifest.madeFrom, let ours = pointer.madeFrom,
+              !theirs.contains(pointer.manifest), !ours.contains(name), Set(theirs).isDisjoint(with: ours) {
+            let earlier = (theirs: try await before(theirs), ours: try await before(ours))
+            if earlier.theirs.isEmpty, earlier.ours.isEmpty { break }
+            manifest.madeFrom = theirs + earlier.theirs
+            pointer.madeFrom = ours + earlier.ours
+        }
+        return (manifest, pointer)
     }
 
     /// Of the picture descriptions and the transcript, tells which words went on from the others where this device and the
