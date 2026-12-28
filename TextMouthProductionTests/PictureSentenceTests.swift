@@ -272,6 +272,24 @@ final class PictureSentenceTests: XCTestCase {
 
     // MARK: - Captions From Pictures
 
+    /// Print can come before the verb, follow a colon, or run into
+    /// a suffix. Checking only the words between quotes misses these.
+    func testAnInscriptionCannotAddUnrecognizedWordsAroundAQuoteOrLabel() {
+        let evidence = PictureEvidence(textLines: ["Open"])
+        for (language, text) in [
+            ("en", "A door with closed printed on it."), ("en", "A poster with closed written across it."),
+            ("en", "A label: closed."), ("en", "A sign reads “Open”ing."),
+            ("es", "Un cartel con la palabra entrada."), ("fr", "Une affiche avec le mot entrée."),
+            ("it", "Un cartello con la scritta ingresso."), ("pt-BR", "Uma placa com a palavra entrada."),
+            ("ja", "看板には入口と書かれています。"), ("zh-Hans", "牌子上写着入口。"),
+        ] {
+            XCTAssertNil(PictureCaptionCheck.checked(text, against: evidence, language: language), text)
+        }
+        for text in ["A label: Open.", "A printed page with a bold heading.", "A sign reads “Open”."] {
+            XCTAssertEqual(PictureCaptionCheck.checked(text, against: evidence, language: "en"), text)
+        }
+    }
+
     /// Each literal is one whole finding. A confidence, the classifier's
     /// guess, a piece of a number, and words spliced together are not print.
     func testPrintInACaptionMustBeExactlyWhatVisionRead() {
