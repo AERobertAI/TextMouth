@@ -231,18 +231,24 @@ final class DocumentTableNamesTests: XCTestCase {
 
     // MARK: - Places in a Cell
 
-    /// A page that begins at a cell's words begins at its name, in a table
+    /// A page that begins in a cell of a Word table is written after the table
+    /// (PG07), and stays there when the cells have names: in a Markdown table,
     /// and in one whose rows are paragraphs, since another table is in it.
-    func testAPageInACellBeginsAtItsName() throws {
+    func testAPageInAWordTableBeginsAfterIt() throws {
         let inner = Cell("", tables: [Table(rows: [["Jib", "Red"]], headerRows: 0)])
-        for (rows, last) in [([["Boat", "Oars"], ["Tern", "4"]], "Oars: 4"), ([["Boat", "Oars"], ["Tern", "4"], ["Gull", inner]], "Oars: 4")] as [([[Cell]], String)] {
+        for rows in [[["Boat", "Oars"], ["Tern", "4"]], [["Boat", "Oars"], ["Tern", "4"], ["Gull", inner]]] as [[[Cell]]] {
             let table = TableDocument.wordMarkup(Table(rows: rows)).replacingOccurrences(of: "<w:r><w:t>4<", with: "<w:r><w:br w:type=\"page\"/><w:t>4<")
-            let read = try TableNamesReading(.columnNames, mayContainPipeTables: true) {
-                try DOCXParser.extractMarkdown(from: self.makeDOCXPackage(document: self.docxDocumentXML(table)), includesPages: true)
-            }.chapter
-            let text = read.text as NSString
-            XCTAssertEqual(read.pages.map(\.characterOffset).last, text.range(of: last).location, read.text)
+            let file = try makeDOCXPackage(document: docxDocumentXML(table + docxParagraph(docxRun("Tickets are sold on board."))))
+            for reading in [TableReading.commas, .columnNames] {
+                let read = try read(file, as: .word, reading).chapter
+                XCTAssertEqual(read.columnNames.isEmpty, reading == .commas, read.text)
+                XCTAssertEqual(read.pages.map(\.characterOffset), [0, (read.text as NSString).range(of: "Tickets").location], read.text)
+            }
         }
+    }
+
+    /// A page that begins at a cell's words begins at the cell's name.
+    func testAPageInACellBeginsAtItsName() throws {
         let dtbook = TableDocument.dtbook([.table(Table(rows: [["Boat", "Oars"], ["Tern", "4"]]))])
             .replacingOccurrences(of: ">4<", with: "><pagenum id=\"p7\">7</pagenum>4<")
         let read = try TableNamesReading(.columnNames) {
