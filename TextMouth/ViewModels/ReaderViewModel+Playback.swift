@@ -2488,7 +2488,7 @@ extension ReaderViewModel {
                 self.audioDidFinish(play)
             }
             applyNarrationVoiceSettings()
-            speechService.speak(speech.text, fromCharOffset: speech.offset)
+            speechService.speak(speech.text, fromCharOffset: speech.offset, duringFade: narrationFade)
             guard transcriptPlay == play, speechService.isSpeaking else { return }
             isCurrentlyPlaying = true
             isCurrentlyPaused = false
@@ -2553,6 +2553,9 @@ extension ReaderViewModel {
     ///   already failed is reported through the same handler.
     private func startCurrentChapterAudio() -> Bool {
         recordingGivesWayAt = nextPassageTurn?.time
+        // Loading a file takes the service's volume as the player's
+        // starting volume, before the next timer tick can reach it.
+        if let narrationFade { audioPlaybackService.setVolume(narrationFade.volume) }
         let audioURL: URL
         switch chapterAudioSource(forChapterAt: currentChapterIndex) {
         case .clips(let chain):
@@ -3676,10 +3679,14 @@ extension ReaderViewModel {
     func makeSleepTimerHandlers(fadeOutDuration: TimeInterval)
         -> (onExpire: () -> Void, onFadeStep: (Float) -> Void, onFadeCancelled: () -> Void) {
         let onExpire: () -> Void = { [weak self] in
+            self?.narrationFade = nil
             Self.sleepTimerRanOut(for: self)
         }
         let onFadeStep: (Float) -> Void = { [weak self] volume in
             guard let self = self else { return }
+            if self.content?.transcript?.index.transcript.source?.passages != nil {
+                self.narrationFade = (volume, fadeOutDuration * Double(volume))
+            }
             if self.usesAudioPlayer {
                 self.audioPlaybackService.setVolume(volume)
             } else {
@@ -3691,6 +3698,7 @@ extension ReaderViewModel {
         }
         let onFadeCancelled: () -> Void = { [weak self] in
             guard let self else { return }
+            self.narrationFade = nil
             if self.usesAudioPlayer {
                 self.audioPlaybackService.restoreVolume()
             } else {

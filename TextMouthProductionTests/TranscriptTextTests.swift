@@ -2254,6 +2254,40 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertFalse(reader.hasFinishedBook)
     }
 
+    /// A handover between two steps of the timer must not let even the
+    /// first word or the first frame of the next turn start at full volume.
+    func testTheSleepTimerFadeFollowsTheVoiceAndRecording() throws {
+        let world = try makeIntegrationWorld("Fading between turns")
+        world.settings.sleepFadeOutDuration = 5
+        let (book, transcript) = try makeNarratedBookWithPassages(in: world)
+        try TranscriptStore.install(transcript, for: book)
+        let reader = world.openReader(for: book)
+        waitForReaderToLoad(reader)
+        defer { reader.stop() }
+        var volumes: [Float] = []
+        reader.speechService._directUtteranceRecorderForTesting = { volumes.append($0.volume) }
+        reader.navigateTo(chapterIndex: 0, characterOffset: 10)
+        reader.play()
+        reader.startSleepTimer(duration: .minutes(1))
+        let timer = reader.sleepTimerService
+        timer.isFadingOut = true
+        let step = try XCTUnwrap(timer.onFadeStep)
+        step(0.4)
+        XCTAssertEqual(reader.audioPlaybackService.outputVolume, 0.4, accuracy: 0.001)
+
+        try endTurn(of: reader)
+        XCTAssertFalse(volumes.isEmpty)
+        XCTAssertLessThanOrEqual(try XCTUnwrap(volumes.max()), 0.4)
+        step(0.2)
+        try endTurn(of: reader)
+        XCTAssertEqual(turn(of: reader), "2.4 to 6.96")
+        XCTAssertEqual(reader.audioPlaybackService.outputVolume, 0.2, accuracy: 0.001)
+        reader.cancelSleepTimer()
+        XCTAssertEqual(reader.audioPlaybackService.outputVolume, 1)
+        try endTurn(of: reader)
+        XCTAssertEqual(try XCTUnwrap(volumes.last), 1)
+    }
+
     /// After a pause in a passage, and a choice of Text and of Narrator
     /// again, the voice goes on at the word reached. A jump back within the
     /// chapter has the passages after it read again, and one past them

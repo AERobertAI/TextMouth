@@ -457,6 +457,9 @@ final class ReaderViewModel: ObservableObject {
     /// recorded, which the voice reads, in seconds into its chapter; nil
     /// when it plays to its chapter's end.
     var recordingGivesWayAt: TimeInterval?
+    /// The timer's last step follows the book across a change of voice.
+    /// Either playback service may be released between steps.
+    var narrationFade: (volume: Float, secondsLeft: TimeInterval)?
 
     /// The service with the current play. The book itself always counts time.
     var usesAudioPlayer: Bool { isAudioBook && transcriptPlay == nil }

@@ -1339,11 +1339,16 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// Pre-renders in background so audio engine is ready for seeking, speed changes,
     /// or to play the next chapter without delay. Does NOT switch mid-playback to avoid
     /// audible glitches — the engine is used on the next natural break (seek, pause, chapter end).
-    func speak(_ text: String, fromCharOffset charOffset: Int = 0) {
+    /// If a recording was already fading out, give the first utterance
+    /// the remaining fade before handing it to the synthesizer.
+    func speak(
+        _ text: String, fromCharOffset charOffset: Int = 0,
+        duringFade fade: (volume: Float, secondsLeft: TimeInterval)? = nil
+    ) {
         #if os(iOS)
         // Before the lines below discard rendered audio: on the iPhone a Play
         // whose chapter is rendered already starts on it, so nothing switches.
-        if startOnFinishedRender(of: text, from: charOffset) { return }
+        if fade == nil, startOnFinishedRender(of: text, from: charOffset) { return }
         #endif
         stop()
         // Rendered audio of this very text in this very voice (a Play after
@@ -1368,7 +1373,11 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         isPaused = false
 
         // Start direct mode immediately for zero-latency playback
-        speakDirect(text, fromCharOffset: charOffset)
+        if let fade, fade.secondsLeft > 0, charOffset < text.utf16Length {
+            prepareDirectSleepFade(fromUTF16Offset: charOffset, duration: fade.secondsLeft, startingVolume: fade.volume)
+        } else {
+            speakDirect(text, fromCharOffset: charOffset)
+        }
 
         if keepsRender {
             transitionLog(.trace, "RENDER_KEPT: the engine already holds this text's rendered audio in this voice; no new render")
