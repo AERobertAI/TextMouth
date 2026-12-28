@@ -1504,6 +1504,11 @@ def check_no_mac_ends(macs, old, new, no_simulator):
         raise RemoteFailure("a Mac of this run can't boot a simulator, and the plan has only iPhone parts, so it would end for good")
 
 
+def without_name(entry):
+    """What the part `entry` does, apart from what it is called."""
+    return {key: value for key, value in entry.items() if key != "name"}
+
+
 def relist(cwd, destination, plan, *, do=False):
     """Gives the run at work of the list in `destination` the plan `plan`, a list of names and new parts in the wanted order, by the
     letter that ends a run (shared_list.END_KEY): parts may be left out, any number may wait, and the order is the plan's. Parts that
@@ -1578,8 +1583,10 @@ def _relist_locked(cwd, destination, plan, run_id, commit, tip, pending, do):
     # A run of practice parts is on Linux, and can't get a Mac any more.
     if shared_list.runner_for(begun) == shared_list.PRACTICE_RUNNER and shared_list.runner_for(found) != shared_list.PRACTICE_RUNNER:
         raise RemoteFailure("the plan has a part that needs a Mac, which only the next run gets")
-    # Parts that the folder's list doesn't have yet, new or renamed, are checked as `send` checks them.
-    unchecked = [part for part in found if part.name not in {entry["name"] for entry in own} and part.name not in done]
+    # Parts that the folder's list doesn't have yet are checked as `send` checks them. One that only got a new name is a part that
+    # the list has, so it was checked when it came.
+    known = [without_name(entry) for entry in own]
+    unchecked = [part for part, entry in zip(found, listed) if without_name(entry) not in known and part.name not in done]
     for version in {part.version for part in unchecked if part.version}:
         check_version(cwd, version, already_published=(tip,))
     check_added(cwd, content["tree"], {shared_list.LIST_KEY: listed}, unchecked)
