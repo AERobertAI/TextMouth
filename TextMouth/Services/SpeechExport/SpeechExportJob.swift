@@ -245,6 +245,7 @@ enum SpeechExportJob {
                 )
                 try BookExportService.requireUnusedName(at: destination)
             }
+            let opened = try plan.store.checkFolders()
             plan.store.write(SpeechExportNote(
                 bookID: request.bookID, bookTitle: request.bookTitle, range: request.range, wordsPerMinute: request.voice.wordsPerMinute,
                 pitch: request.voice.pitch, format: request.format, chapterCount: sections.count
@@ -252,7 +253,7 @@ enum SpeechExportJob {
 
             let marked = try context.environment.power.whileHeld(reason: powerAssertionReason) {
                 let reporter = ProgressReporter(listener: context.progress, interval: progressInterval)
-                let file = try plan.encode(to: destination, counts: &counts, reporter: reporter)
+                let file = try plan.encode(to: destination, in: opened, counts: &counts, reporter: reporter)
                 // A copy leaves the original in scratch. A failed move can
                 // leave one too. Neither owns a replacement at that name.
                 var keepFile = false
@@ -263,7 +264,7 @@ enum SpeechExportJob {
                 try deliver()
                 keepFile = delivery == nil
                 // Only a file in its place lets the kept chapters go.
-                plan.store.removeAll()
+                plan.store.removeAll(ifStill: opened)
                 return file.markers
             }
             log(.finished, counts, since: started)
@@ -510,8 +511,10 @@ extension SpeechExportJob {
         /// - Throws: What the renderer throws, which leaves no part file: a
         ///   `SpeechRenderFailure`, `CancellationError` at Stop, or the file
         ///   system's error; or the file system's error keeping the chapter.
-        func speakChapter(_ index: Int, stop: BookExportCancellation, framesWritten: @escaping (Int64) -> Void) throws {
-            try store.checkFolders()
+        func speakChapter(
+            _ index: Int, in opened: SpeechExportStore.Folders, stop: BookExportCancellation, framesWritten: @escaping (Int64) -> Void
+        ) throws {
+            try store.checkFolders(matching: opened)
             let section = sections[index]
             _ = try SpeechChapterRenderer.render(
                 title: section.title,
@@ -526,13 +529,15 @@ extension SpeechExportJob {
                 pictureNote: request.preparation.pictureNote,
                 framesWritten: framesWritten
             )
-            try store.finishChapter(index)
+            try store.finishChapter(index, in: opened)
         }
 
         /// Start with the kept prefix and publish each new chapter only
         /// after its file is closed and renamed. Only the speaking thread
         /// owns the counts. Its last report hands progress to the writer.
-        func encode(to destination: URL, counts: inout ChapterCounts, reporter: ProgressReporter) throws -> SpeechExportEncoder.Output {
+        func encode(
+            to destination: URL, in opened: SpeechExportStore.Folders, counts: inout ChapterCounts, reporter: ProgressReporter
+        ) throws -> SpeechExportEncoder.Output {
             let count = sections.count
             let shares = self.shares
             reporter.report(shares.progress(finished: counts.done), urgent: true)
@@ -552,7 +557,7 @@ extension SpeechExportJob {
                 for index in counts.kept..<count {
                     if index > 0 { ready(index) }
                     try stop.checkCancelled()
-                    try speakChapter(index, stop: stop) { frames in
+                    try speakChapter(index, in: opened, stop: stop) { frames in
                         reporter.report(shares.progress(speaking: index, framesWritten: frames), urgent: false)
                     }
                     counts.done = index + 1

@@ -231,6 +231,8 @@ An export that is cut short leaves its chapters for the next one, on the Mac and
   The store refuses linked folders and takes only regular recordings in sequence.
   The writer checks each recording's identity again when its turn comes.
   Space and the scratch name are checked before an export with another key can clear these chapters.
+  The job checks both directory identities across the space check and while speaking.
+  After delivery it removes its own chapter folder and the parent only if empty.
 - They stay a week (`launchKeepDuration`), through a quit: `SpeechExportStore.sweep` deletes older ones at launch.
   An export that finishes deletes them, and so does one with another key as it starts.
   Export refuses a destination in this folder, for any kind of export.

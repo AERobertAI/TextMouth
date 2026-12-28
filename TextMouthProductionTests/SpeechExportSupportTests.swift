@@ -562,6 +562,24 @@ final class SpeechExportSupportTests: XCTestCase {
         XCTAssertTrue(exists(other))
     }
 
+    /// A new directory may take the cache's name while the job asks for
+    /// space. It is a directory too, but its contents are not ours.
+    func testAReplacementCacheDuringTheSpaceCheckIsLeftAlone() throws {
+        let store = try makeStore()
+        try writeChapter(at: store.chapterURL(0))
+        let moved = store.root.deletingLastPathComponent().appendingPathComponent("Earlier")
+        let other = store.root.appendingPathComponent("Other")
+        let bytes = Data("Another save".utf8)
+        XCTAssertThrowsError(try store.open { _ in
+            try FileManager.default.moveItem(at: store.root, to: moved)
+            try FileManager.default.createDirectory(at: store.root, withIntermediateDirectories: false)
+            try bytes.write(to: other)
+        })
+        XCTAssertEqual(try Data(contentsOf: other), bytes)
+        XCTAssertEqual(try names(in: store.root), ["Other"])
+        XCTAssertEqual(try names(in: moved), [store.key])
+    }
+
     /// A readable link is not a finished chapter. Treat it like a missing
     /// one, without touching the recording at the other end of the link.
     func testALinkCannotSupplyKeptSpeech() throws {
@@ -678,15 +696,16 @@ final class SpeechExportSupportTests: XCTestCase {
     func testFinishingAChapterMovesItsPartIntoPlace() throws {
         let store = try makeStore()
         XCTAssertEqual(try store.open(), 0)
+        let opened = try store.checkFolders()
 
         try writeChapter(at: store.partURL(0))
-        try store.finishChapter(0)
+        try store.finishChapter(0, in: opened)
         XCTAssertTrue(exists(store.chapterURL(0)))
         XCTAssertFalse(exists(store.partURL(0)))
 
         try AudioTestFixtures.writeNonAudioBytes(to: store.chapterURL(1))
         try writeChapter(at: store.partURL(1))
-        try store.finishChapter(1)
+        try store.finishChapter(1, in: opened)
         XCTAssertFalse(exists(store.partURL(1)))
         XCTAssertGreaterThan(try AVAudioFile(forReading: store.chapterURL(1)).length, 0)
 
@@ -698,23 +717,57 @@ final class SpeechExportSupportTests: XCTestCase {
         let store = try makeStore()
         XCTAssertEqual(try store.open(), 0)
 
-        XCTAssertThrowsError(try store.finishChapter(0))
+        let opened = try store.checkFolders()
+        XCTAssertThrowsError(try store.finishChapter(0, in: opened))
 
         XCTAssertEqual(try names(in: store.folder), [])
     }
 
-    /// Removing all removes the root and everything in it; doing it again,
-    /// with nothing there, is harmless.
+    /// If the folder changed while the voice spoke, the new part and the
+    /// new whole chapter belong to the replacement.
+    func testFinishingAChapterInAReplacementFolderLeavesBothFilesAlone() throws {
+        let store = try makeStore()
+        XCTAssertEqual(try store.open(), 0)
+        let opened = try store.checkFolders()
+        try FileManager.default.moveItem(at: store.folder, to: store.root.appendingPathComponent("Earlier"))
+        try FileManager.default.createDirectory(at: store.folder, withIntermediateDirectories: false)
+        let part = Data("Another part".utf8)
+        let whole = Data("Another chapter".utf8)
+        try part.write(to: store.partURL(0))
+        try whole.write(to: store.chapterURL(0))
+        XCTAssertThrowsError(try store.finishChapter(0, in: opened))
+        XCTAssertEqual(try Data(contentsOf: store.partURL(0)), part)
+        XCTAssertEqual(try Data(contentsOf: store.chapterURL(0)), whole)
+    }
+
+    /// Removing this export leaves an empty root, which goes too.
+    /// Doing it again, with nothing there, is harmless.
     func testRemovingAllRemovesTheRoot() throws {
         let store = try makeStore()
         XCTAssertEqual(try store.open(), 0)
         try writeChapter(at: store.chapterURL(0))
 
-        store.removeAll()
+        let opened = try store.checkFolders()
+        store.removeAll(ifStill: opened)
         XCTAssertFalse(exists(store.root))
 
-        store.removeAll()
+        store.removeAll(ifStill: opened)
         XCTAssertFalse(exists(store.root))
+    }
+
+    /// Finishing one job removes only its own chapter folder. If another
+    /// file has arrived alongside, the parent must stay too.
+    func testRemovingChaptersPreservesANewSibling() throws {
+        let store = try makeStore()
+        XCTAssertEqual(try store.open(), 0)
+        let opened = try store.checkFolders()
+        try writeChapter(at: store.chapterURL(0))
+        let other = store.root.appendingPathComponent("Other")
+        let bytes = Data("Another save".utf8)
+        try bytes.write(to: other)
+        store.removeAll(ifStill: opened)
+        XCTAssertFalse(exists(store.folder))
+        XCTAssertEqual(try Data(contentsOf: other), bytes)
     }
 
     /// The chapters kept are found with their note as it was written, to the last digit of the speed and the pitch, which
@@ -867,7 +920,8 @@ final class SpeechExportSupportTests: XCTestCase {
         try FileManager.default.setAttributes(
             [.modificationDate: Date(timeIntervalSinceNow: -SpeechExportStore.launchKeepDuration - 86_400)], ofItemAtPath: live.folder.path
         )
-        addTeardownBlock { live.removeAll() }
+        let opened = try live.checkFolders()
+        addTeardownBlock { live.removeAll(ifStill: opened) }
 
         let hosted = expectation(description: "a hosted sweep ran")
         hosted.isInverted = true

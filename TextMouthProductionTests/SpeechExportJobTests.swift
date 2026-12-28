@@ -526,6 +526,34 @@ final class SpeechExportJobTests: XCTestCase {
         XCTAssertEqual(chapters.map(\.title), Self.chapterTitles)
     }
 
+    /// A provider can hold delivery while the cache or the chapter folder
+    /// changes hands. Success cannot give the job the replacement as well.
+    func testDeliveryLeavesAReplacementCacheOrChapterFolderAlone() async throws {
+        let other = Data("Another save".utf8)
+        for replaceRoot in [true, false] {
+            let sandbox = try makeSandbox()
+            let root = sandbox.storeRoot
+            let destination = sandbox.destination(.mp3)
+            let moved = root.deletingLastPathComponent().appendingPathComponent("Earlier")
+            try await export(
+                Self.request(format: .mp3), in: sandbox, to: destination,
+                context: context(sandbox, synthesizer: Self.makeFake()),
+                deliver: {
+                    let kept = try XCTUnwrap(SpeechExportStore.kept(in: root))
+                    let folder = root.appendingPathComponent(kept.key, isDirectory: true)
+                    let replaced = replaceRoot ? root : folder
+                    try FileManager.default.moveItem(at: replaced, to: moved)
+                    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                    try other.write(to: folder.appendingPathComponent("Other"))
+                }
+            )
+            let folders = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+            let replacement = try XCTUnwrap(folders.first)
+            XCTAssertEqual(try Data(contentsOf: replacement.appendingPathComponent("Other")), other)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: destination.path))
+        }
+    }
+
     /// Stop before the job starts leaves the book unread. There is no
     /// chapter count yet, no store and no power assertion.
     func testAnExportStoppedBeforeItBeginsHoldsNothing() async throws {

@@ -64,7 +64,7 @@ struct SpeechExportKept: Equatable, Sendable {
 /// changes with anything that changes how they sound, so kept chapters are
 /// only ever used again by an export that would speak them the same way.
 /// Each chapter is spoken into its part file ("0001.partial.caf") and given
-/// its own name ("0001.caf") only once it is whole (`finishChapter(_:)`), so
+/// its own name ("0001.caf") only once it is whole (`finishChapter(_:in:)`), so
 /// a file with a chapter's name is a finished chapter. One export runs at a
 /// time (`claim()`), and opening its store (`open()`) removes every other
 /// export's folder, so the Caches folder holds one export's chapters at most.
@@ -152,7 +152,7 @@ struct SpeechExportStore: Sendable {
     }
 
     /// The file chapter `index` is spoken into ("0001.partial.caf"), which
-    /// `finishChapter(_:)` gives the chapter's own name once it is whole.
+    /// `finishChapter(_:in:)` gives the chapter's own name once it is whole.
     func partURL(_ index: Int) -> URL {
         folder.appendingPathComponent(Self.number(index) + Self.partSuffix, isDirectory: false)
     }
@@ -177,14 +177,26 @@ struct SpeechExportStore: Sendable {
 
     // MARK: - Opening and Finishing
 
-    /// A missing folder can be made. A link at either level would make
-    /// counting, writing or removing chapters reach outside this cache.
-    func checkFolders() throws {
-        for url in [root, folder] {
-            if let item = BookExportService.ItemIdentity(ofItemAt: url), item.kind != S_IFDIR {
-                throw CocoaError(.fileWriteFileExists, userInfo: [NSURLErrorKey: url])
-            }
+    /// Either directory may be absent before the space check. Keep the
+    /// identities across that wait and, once opened, through delivery.
+    struct Folders: Equatable, Sendable {
+        let root: BookExportService.ItemIdentity?
+        let chapters: BookExportService.ItemIdentity?
+    }
+
+    /// A link at either level would take cleanup outside this cache.
+    /// A different directory in its place belongs to whoever put it there.
+    @discardableResult
+    func checkFolders(matching expected: Folders? = nil) throws -> Folders {
+        /// Check the parent first, before looking inside it.
+        func directory(_ url: URL) throws -> BookExportService.ItemIdentity? {
+            guard let item = BookExportService.ItemIdentity(ofItemAt: url) else { return nil }
+            guard item.kind == S_IFDIR else { throw CocoaError(.fileWriteFileExists, userInfo: [NSURLErrorKey: url]) }
+            return item
         }
+        let found = Folders(root: try directory(root), chapters: try directory(folder))
+        if let expected, found != expected { throw CocoaError(.fileNoSuchFile, userInfo: [NSURLErrorKey: folder]) }
+        return found
     }
 
     /// Makes this export's folder ready, and counts the chapters kept in it,
@@ -201,7 +213,7 @@ struct SpeechExportStore: Sendable {
     ///
     /// Removing is done as far as it can be: what cannot be removed is left
     /// for a launch's sweep, and a chapter's file left where the next chapter
-    /// goes is replaced by `finishChapter(_:)`.
+    /// goes is replaced by `finishChapter(_:in:)`.
     /// - Returns: How many chapters are kept, from the first.
     /// - Throws: A refusal or Stop before discarding anything, or the file
     ///   system's error when a folder can't be made or read.
@@ -210,14 +222,14 @@ struct SpeechExportStore: Sendable {
         checkingSpace: (SpeechExportRecording) throws -> Void = { _ in }
     ) throws -> Int {
         // An export that cannot fit must leave the previous export available.
-        try checkFolders()
+        let before = try checkFolders()
         let recording = wholeChapters(upTo: limit, cancellation: cancellation)
         let count = recording.chapters
         try cancellation?.checkCancelled()
         try checkingSpace(recording)
         try cancellation?.checkCancelled()
         // A volume or file provider may have taken time to answer.
-        try checkFolders()
+        try checkFolders(matching: before)
         let files = FileManager.default
         try files.createDirectory(at: folder, withIntermediateDirectories: true)
 
@@ -267,8 +279,8 @@ struct SpeechExportStore: Sendable {
     /// replacing a file already there, so it is kept.
     /// - Throws: The file system's error when the part can't be moved, or a
     ///   file in its way can't be removed.
-    func finishChapter(_ index: Int) throws {
-        try checkFolders()
+    func finishChapter(_ index: Int, in opened: Folders) throws {
+        try checkFolders(matching: opened)
         guard BookExportService.ItemIdentity(ofItemAt: partURL(index))?.kind == S_IFREG else {
             throw AudioEditError.unreadableAudio
         }
@@ -280,11 +292,12 @@ struct SpeechExportStore: Sendable {
         try files.moveItem(at: partURL(index), to: chapter)
     }
 
-    /// Removes `root` and every export's chapters in it, once an export has
-    /// finished. Nothing is reported: what can't be removed now goes in a
-    /// launch's sweep.
-    func removeAll() {
-        try? FileManager.default.removeItem(at: root)
+    /// Only the directory this job opened belongs to it. A file might
+    /// have arrived beside it, or delivery might have outlived the cache.
+    func removeAll(ifStill opened: Folders) {
+        guard let parent = opened.root, BookExportService.ItemIdentity(ofItemAt: root) == parent else { return }
+        BookExportService.removeItem(at: folder, ifStill: opened.chapters)
+        FolderContents.removeIfEmpty(root)
     }
 
     /// Removes the chapters kept under `root`, as the listener asks in the
