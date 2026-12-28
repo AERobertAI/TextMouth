@@ -79,18 +79,22 @@ final class SyncBothFilesKeptTests: XCTestCase {
         try SyncFormats.decodeManifest(Data(contentsOf: device.backup.folder.bookFolder(bookID).appendingPathComponent(version)), named: version)
     }
 
-    /// `version` as TextMouth 0.6.10 would have written it, which doesn't say what it was made from: in the store, and in
-    /// the pointer of `device`, which holds it. Its name.
-    private func asOlderTextMouthWrites(_ version: String, on device: Device) throws -> String {
+    /// The version and pointer as 0.6.10 or 0.6.17 would write them. Only the latter knows the book's history,
+    /// and neither knows the separate history of a carried file. Returns the new version's name.
+    private func asOlderTextMouthWrites(_ version: String, on device: Device, knowsBookHistory: Bool = false) throws -> String {
         var manifest = try stored(version, device)
-        manifest.madeFrom = nil
+        manifest.carriedFrom = nil
+        if !knowsBookHistory { manifest.madeFrom = nil }
         let data = try SyncFormats.encode(manifest), name = StoreBackup.manifestName(for: data)
         try data.write(to: device.backup.folder.bookFolder(bookID).appendingPathComponent(name))
         var pointer = try XCTUnwrap(StoreFetch.pointer(in: device.package))
         pointer.manifest = name
         pointer.uploaded = name
-        pointer.madeFrom = nil
-        pointer.madeHere = nil
+        pointer.carriedFrom = nil
+        if !knowsBookHistory {
+            pointer.madeFrom = nil
+            pointer.madeHere = nil
+        }
         try StoreFetch.write(pointer, in: device.package)
         return name
     }
@@ -338,6 +342,12 @@ final class SyncBothFilesKeptTests: XCTestCase {
         try await take(book, on: b)
         let withCorrection = try send(from: b)
         try await take(withCorrection, on: d)
+        // A later save by an older TextMouth drops the optional key but leaves the transcript untouched.
+        try await take(withCorrection, on: c)
+        try write("Two open doors.", as: TextMouthPaths.pictureDescriptionsFileName, on: c)
+        let relayed = try asOlderTextMouthWrites(try send(from: c), on: c, knowsBookHistory: true)
+        try await take(relayed, on: d)
+        XCTAssertEqual(StoreFetch.pointer(in: d.package)?.carriedFrom?[words]?.versions, [draft])
         try write("At a quarter to four on Tuesday.", as: words, on: d)
         try send(from: d)
 

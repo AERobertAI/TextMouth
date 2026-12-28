@@ -145,6 +145,7 @@ If this device had written its words before the other version came, only its own
 When the other wording comes back with a third device's book, the two changes are independent, so the later file is used and the other stays in Kept Copies.
 The book's own `madeFrom` and `madeWithout` stay as they were.
 TextMouth 0.6.17 and earlier pass over the optional key and drop it when writing.
+If the words themselves have not changed, a device that already knows their earlier versions keeps that list.
 The correcting device can still recognize a draft in its own `madeFrom`.
 
 ### Versions made without another device's file
