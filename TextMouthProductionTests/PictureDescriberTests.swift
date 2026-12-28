@@ -163,12 +163,16 @@ final class PictureDescriberTests: XCTestCase {
     /// writer is never asked: the feature is quiet, and the facts describe.
     func testAnUnavailableModelIsNeverAsked() async throws {
         let picture = try picture(gray: 0.4)
-        for reason in [PictureSentenceUnavailability.appleIntelligenceOff, .deviceNotEligible, .systemTooOld, .modelNotReady] {
-            let writer = ScriptedSentenceWriter(unavailability: reason, outcome: .sentence("A chart."))
+        for reason in [PictureSentenceUnavailability.appleIntelligenceOff, .deviceNotEligible, .systemTooOld, .modelNotReady, .unknown] {
+            // Give both requests a usable reply. Neither may be made,
+            // even if the unavailable model advertises image support.
+            let writer = ScriptedSentenceWriter(
+                unavailability: reason, outcome: .sentence("A chart."), captionOutcome: .sentence("The bars rise.")
+            )
             let describer = PictureFixtures.describer(reader: ScriptedEvidenceReader.finding(PictureFixtures.chart), writer: writer)
 
             let described = try await value { try await describer.description(of: picture) }
-        let made = try XCTUnwrap(described)
+            let made = try XCTUnwrap(described)
 
             XCTAssertEqual(made.tier, .facts, reason.rawValue)
             XCTAssertEqual(writer.requests, [], reason.rawValue)
@@ -176,7 +180,7 @@ final class PictureDescriberTests: XCTestCase {
         }
     }
 
-    /// The sentence is asked for in the interface language, and only
+    /// The text-only sentence is asked for in the interface language, and only
     /// where its words can be held to the facts and the model writes the
     /// language. Elsewhere the model is never asked, even when it writes
     /// the language and its sentence names only the facts: the template
@@ -245,6 +249,22 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertEqual(sent.request.language, "en")
         XCTAssertEqual(reader.askedCount, 1)
         XCTAssertEqual(writer.requests, [])
+    }
+
+    /// No enlargement, zero-sized images or division by an invalid limit
+    /// when preparing a thumbnail of a very narrow picture.
+    func testThumbnailBoundsKeepAtLeastOnePixelOnTheShortSide() throws {
+        let bytes = try DrawnPictures.plainPNG(width: 201, height: 2)
+        let page = try PageImageSource(data: bytes).decodedPage(at: 0)
+        for limit in [-1, 0] {
+            XCTAssertThrowsError(try page.flattened(onto: .white, maximumSide: limit)) {
+                XCTAssertEqual($0 as? PageImageError, .cannotDecode)
+            }
+        }
+        let reduced = try page.flattened(onto: .neutral, maximumSide: 17)
+        XCTAssertEqual([reduced.width, reduced.height], [17, 1])
+        let original = try page.flattened(onto: .white, maximumSide: 500)
+        XCTAssertEqual([original.width, original.height], [201, 2])
     }
 
     /// Without any findings to choose the backing, both dark and light
