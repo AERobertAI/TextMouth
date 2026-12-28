@@ -16,6 +16,8 @@ Your place, bookmarks and notes stay at their words.
   Until now it broke off after a moment, as the panel closed.
 - On the Mac, Control-Tab out of an open percent, page or time panel takes VoiceOver into the text, also with the text shown as Plain Text.
   Until now VoiceOver stayed in the panel.
+- On the Mac, VoiceOver says TextMouth's messages, such as the end of an import, also while all of TextMouth's windows are closed.
+  TextMouth has to be the app in front.
 - On the iPhone, Command-Return saves Edit Details each time. Before, a press was lost now and then.
 - When a book's text changes so much that the words at a bookmark or your place are gone, that place goes to the start of a sentence.
 - In Polish and Swedish, TextMouth says Mac, iPhone and Finder as Apple does, such as "na tym Macu" and "den här Macen".
