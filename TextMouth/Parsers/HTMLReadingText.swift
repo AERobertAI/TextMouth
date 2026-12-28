@@ -153,11 +153,11 @@ package struct HTMLReadingText {
     /// that stand in such a run and take no space of their own.
     @discardableResult
     static func joinLines(
-        in root: Element, flow: PublicationSemantics.ReadingFlow, daisy: Bool = false,
+        in root: Element, flow: PublicationSemantics.ReadingFlow, daisy: DAISYVersion? = nil,
         pageNumber: ((Element, String) -> Bool)? = nil
     ) -> Set<ObjectIdentifier> {
         guard flow.mayJoinLines || pageNumber != nil else { return [] }
-        var run = WhiteSpaceRun<Node>(throughMarks: daisy)
+        var run = WhiteSpaceRun<Node>(throughMarks: daisy != nil)
         var joinedPages: Set<ObjectIdentifier> = []
 
         /// Once the next word has decided the space, update each node
@@ -179,7 +179,12 @@ package struct HTMLReadingText {
             guard let element = node as? Element else { continue }
             let tag = element.tagName().lowercased()
             guard tag != "script", tag != "style", !flow.excludes(element) else { continue }
-            if tag == "img" || element.tag().preserveWhitespace() {
+            // DTBook's own rules also apply to the recording. An
+            // absent xml:space leaves the element's default in force.
+            let preservesSpace = daisy == .daisy3 && DTBookToMarkdownConverter.preservesSpace(
+                tag, xmlSpace: element.hasAttr("xml:space") ? try? element.attr("xml:space") : nil
+            )
+            if tag == "img" || element.tag().preserveWhitespace() || preservesSpace {
                 run.finish(write)
                 continue
             }

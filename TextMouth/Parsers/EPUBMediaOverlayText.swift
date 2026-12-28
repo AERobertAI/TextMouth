@@ -100,6 +100,15 @@ struct EPUBNarratedDocument {
     /// by fragment ID, empty when only a span can identify a page.
     enum Source {
         case epub, dtbook, daisy202(DAISY202NCCParser.PageLabels)
+
+        /// Select the same white space rules as the book's text reader.
+        var daisyVersion: DAISYVersion? {
+            switch self {
+            case .epub: nil
+            case .dtbook: .daisy3
+            case .daisy202: .daisy202
+            }
+        }
     }
 
     /// Reads the document written as `html`, as
@@ -113,17 +122,16 @@ struct EPUBNarratedDocument {
         nextParagraph = firstParagraph
         let readingFlow = PublicationSemantics.ReadingFlow(source: html)
         let document = try MarkupGuard.parse(html)
-        let daisy: Bool
-        if case .epub = source { daisy = false } else { daisy = true }
         // A page may divide a sentence even on a single line of the
         // file. As with a line ending, only some scripts can join there.
-        let checkPages = daisy && (readingFlow.mayJoinLines || html.unicodeScalars.contains(where: WordScript.joinsAcrossLines))
+        let checkPages = source.daisyVersion != nil
+            && (readingFlow.mayJoinLines || html.unicodeScalars.contains(where: WordScript.joinsAcrossLines))
         /// Both walks skip a page's children, including any styled number.
         func pageNumber(_ element: Element, _ tag: String) -> Bool {
             tag == "pagenum" || Self.isPageNumber(element, tag: tag, source: source)
         }
         let joinedPages = HTMLReadingText.joinLines(
-            in: document.body() ?? document, flow: readingFlow, daisy: daisy, pageNumber: checkPages ? pageNumber : nil
+            in: document.body() ?? document, flow: readingFlow, daisy: source.daisyVersion, pageNumber: checkPages ? pageNumber : nil
         )
         let placed = narrated.union(alsoPlacing)
         var elementCount = 0

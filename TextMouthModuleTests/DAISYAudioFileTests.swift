@@ -283,6 +283,23 @@ final class DAISYAudioFileTests: XCTestCase {
         }
     }
 
+    /// Where DTBook keeps the file's spacing, a page still separates
+    /// the words. Both readers respect an explicit return to default spacing.
+    func testATimedPageRespectsTheSpacingOfItsSurroundings() throws {
+        for (tag, expected) in [
+            ("code", "海 岸"), ("samp", "海 岸"), ("span xml:space=\"preserve\"", "海 岸"),
+            ("code xml:space=\"default\"", "海岸")
+        ] {
+            let name = tag.prefix { $0 != " " }
+            let paragraph = "<sent id=\"s\"><\(tag)>海<pagenum id=\"n\">11</pagenum>岸</\(name)></sent>"
+            let book = try timedBook(.daisy3, paragraph, reading: ["s", "n"])
+            XCTAssertEqual(book.text, "枕草子\n\n" + expected, tag)
+            XCTAssertEqual(book.phrases, ["枕草子", expected], tag)
+            XCTAssertEqual(book.starts, [0, 2], tag)
+            XCTAssertEqual(book.seconds, 6, tag)
+        }
+    }
+
     /// In DAISY 2.02 any of the three page classes can name a recorded
     /// number. The recording keeps those two seconds. A sentence on the
     /// next page keeps its own time, and the number supplies no words.

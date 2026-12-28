@@ -352,7 +352,7 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
         writeText()
         let localName = ParserUtilities.stripNamespacePrefix(elementName).lowercased()
         elementStack.append(localName)
-        if preservedDepth > 0 || Self.preservesSpace(localName, attributes) { preservedDepth += 1 }
+        if preservedDepth > 0 || Self.preservesSpace(localName, xmlSpace: attributes["xml:space"]) { preservedDepth += 1 }
 
         // If we're inside a skipped element, just count depth
         if skipDepth > 0 { skipDepth += 1; return }
@@ -1106,8 +1106,8 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
 
     /// Whether the element `name` keeps the white space of the file as it is:
     /// it says so (`xml:space`), or DTBook's standard says it of its kind.
-    private static func preservesSpace(_ name: String, _ attributes: [String: String]) -> Bool {
-        attributes["xml:space"].map { $0 == "preserve" } ?? (name == "code" || name == "samp")
+    static func preservesSpace(_ name: String, xmlSpace: String?) -> Bool {
+        xmlSpace.map { $0 == "preserve" } ?? (name == "code" || name == "samp")
     }
 
     /// `text` as a paragraph holds it. Each run of whitespace is one space,

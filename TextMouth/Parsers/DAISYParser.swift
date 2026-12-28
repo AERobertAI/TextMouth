@@ -1076,7 +1076,7 @@ package enum DAISYParser {
                     doc.outputSettings().prettyPrint(pretty: false)
                     // Join real source lines before taking plain sentences
                     // apart. The reading flow decides if a walk is needed.
-                    HTMLReadingText.joinLines(in: body, flow: PublicationSemantics.ReadingFlow(source: html), daisy: true)
+                    HTMLReadingText.joinLines(in: body, flow: PublicationSemantics.ReadingFlow(source: html), daisy: .daisy202)
                 }
                 documents[split.path] = doc
                 htmlByPath[split.path] = html
