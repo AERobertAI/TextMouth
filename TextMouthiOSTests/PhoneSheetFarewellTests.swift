@@ -621,7 +621,8 @@ final class PhoneSheetFarewellTests: XCTestCase {
             pages.shown = shown
             XCTAssertTrue(runMainLoop(for: 10) { VoiceOverLanding.screenIsChanging() }, "Nothing told of the page: \(shown)")
             XCTAssertTrue(runMainLoop(for: 10) { !VoiceOverLanding.screenIsChanging() }, "The page never came to rest: \(shown)")
-            XCTAssertEqual(pages.arrived, shown.last ?? 0)
+            // SwiftUI can tell of a page only after it has come to rest.
+            XCTAssertTrue(runMainLoop(for: 10) { pages.arrived == shown.last ?? 0 }, "Another page came: \(shown)")
         }
     }
 
