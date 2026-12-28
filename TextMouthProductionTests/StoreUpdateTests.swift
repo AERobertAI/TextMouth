@@ -2551,7 +2551,7 @@ final class StoreUpdateTests: XCTestCase {
 
     /// The same power cut left nothing of the book's file, or nothing or a part of its descriptions, which had just gone up.
     /// That is no change made here either (B174). The good one comes back, at once or with the next download, and nothing goes
-    /// up. Descriptions that end elsewhere than a power cut would end them are a change.
+    /// up. Descriptions that end elsewhere than a power cut would end them are a change, and the whole ones stay beside it.
     func testWhatAPowerCutLeftIsNoChangeAfterADamagedPointer() async throws {
         let cuts = PowerCut.toNothing.map { (Name.book, $0.left, false) } + PowerCut.allCases.map { (Name.descriptions, $0.left, false) }
         for (name, left, isChange) in cuts + [(Name.descriptions, PowerCut.whole.prefix(8_000), true)] {
@@ -2574,7 +2574,7 @@ final class StoreUpdateTests: XCTestCase {
                     try await world.fetch.fetch(package: world.second)
                 }
                 XCTAssertEqual(try Data(contentsOf: place), isChange ? left : PowerCut.whole, told)
-                XCTAssertEqual(try keptFileNames(in: world.second), [], told)
+                XCTAssertEqual(try keptFileNames(in: world.second).count, isChange ? 1 : 0, told)
                 let next = try world.secondBackup.back(up: world.second, bookID: bookID).manifestName
                 XCTAssertEqual(next == newest, !isChange, told)
             }
@@ -2771,7 +2771,7 @@ final class StoreUpdateTests: XCTestCase {
             if let rest { try write(rest, as: StorePointer.fileName, in: world.first) } else { try FileManager.default.removeItem(at: file) }
             XCTAssertEqual(look(world.first, world), isInUse ? .holdsAnotherVersion : .unchanged)
             do {
-                try await world.fetch.mendPointer(in: world.first, of: bookID, newest: world.manifest) { !isInUse }
+                try await world.fetch.mendPointer(in: world.first, of: bookID, newest: world.manifest, mayReplace: { !isInUse })
                 XCTFail("written over: \(rest ?? "nothing")")
             } catch is StoreFetch.UpdateDeferred {}
             XCTAssertEqual(text(of: StorePointer.fileName, in: world.first), rest)

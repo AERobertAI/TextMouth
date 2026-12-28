@@ -1060,6 +1060,53 @@ final class SyncBothFilesKeptTests: XCTestCase {
         }
     }
 
+    // MARK: - Nothing tells which words those here went on from
+
+    /// Takes the pointer of the book on `device`, as a power cut can, and has it written anew as a sync does, which looks for
+    /// the version `newest`.
+    private func losePointer(on device: Device, newest: String, mayFetch: Bool = true) async throws {
+        try write("{", as: StorePointer.fileName, on: device)
+        try await device.fetch.mendPointer(in: device.package, of: bookID, newest: newest, mayFetch: { _ in mayFetch })
+    }
+
+    /// Words were written here, and a power cut took the pointer, while another device sent its own. The files alone don't
+    /// tell that nobody here has seen those, and they went on every device, without a copy. Now what a person wrote there
+    /// stays beside the words here. Nobody is told, since the files are the same where a person corrected words that they had.
+    func testWordsBesideADamagedPointerLoseNobodysWords() async throws {
+        let ours = "Words from here.", first = "The first words."
+        for path in corrected {
+            let cases = [
+                (whose: "a person's", theirs: "Words from there.", kept: ["Words from there."]),
+                ("the computer's", try computersWords(at: path, time: 2), []), ("none", nil, [first]),
+            ]
+            for (whose, theirs, kept) in cases {
+                let devices = try await makeDevices(texts: [minutes: "The first minutes.", path: first])
+                let here = try XCTUnwrap(devices.first), there = try XCTUnwrap(devices.last), told = "\(path), \(whose)"
+                var newest = try XCTUnwrap(StoreFetch.pointer(in: here.package)).manifest
+                if let theirs {
+                    try write(theirs, as: path, on: there)
+                    newest = try send(from: there)
+                }
+                try write(ours, as: path, on: here)
+
+                // While these may not be fetched, the pointer waits.
+                do {
+                    try await losePointer(on: here, newest: newest, mayFetch: false)
+                    XCTFail("the words are in the sync folder alone: \(told)")
+                } catch is StoreFetch.UpdateDeferred {}
+                XCTAssertTrue(StoreFetch.isPointerDamaged(in: here.package), told)
+                try await losePointer(on: here, newest: newest)
+                let outcome = try await take(newest, on: here)
+                XCTAssertFalse(outcome.keptBothFiles, told)
+                XCTAssertEqual(text(of: path, on: here), ours, told)
+                XCTAssertEqual(try keptFiles(in: here.package), kept, told)
+
+                try await take(try send(from: here), on: there)
+                XCTAssertEqual(text(of: path, on: there), ours, told)
+            }
+        }
+    }
+
     // MARK: - One change was not sent yet
 
     /// The other device's version comes before this one sent its own change: the file here stays the book, and the other's

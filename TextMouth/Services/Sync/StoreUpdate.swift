@@ -985,12 +985,13 @@ extension StoreFetch {
     ///
     /// Nothing tells what a changed file of the book's own was made from. So the book goes on without any of its versions so
     /// far, and each device that holds one keeps its files beside the new ones (FU104).
-    /// - Throws: `UpdateDeferred` where the book came into use meanwhile.
+    /// - Throws: `UpdateDeferred` where the book came into use meanwhile, or words to keep may not be fetched.
     func mendPointer(
-        in package: URL, of bookID: UUID, newest: String, mayReplace: @Sendable () async -> Bool = { true }
+        in package: URL, of bookID: UUID, newest: String,
+        mayFetch: @Sendable (_ bytes: Int64) -> Bool = { _ in true }, mayReplace: @Sendable () async -> Bool = { true }
     ) async throws {
         // While this can't be read, nothing can be mended, and no sync is to read the whole book in vain.
-        let line = try await [newest] + (storedManifest(named: newest, of: bookID).madeFrom ?? [])
+        let latest = try await storedManifest(named: newest, of: bookID), line = [newest] + (latest.madeFrom ?? [])
         // From before the files are read, so that a save made meanwhile is found.
         let dates = try Dictionary(StoreBackup.files(of: package).map { ($0.path, Self.modified($0.url)) }, uniquingKeysWith: { first, _ in first })
         let here = try Self.marksHere(in: package, listed: [:]), all = here.own.union(here.others)
@@ -1028,6 +1029,24 @@ extension StoreFetch {
         }
         if !here.own.isSubset(of: Self.marks(mended.files.map(\.manifestEntry), own: true)) {
             mended.madeWithout = mended.versionsSoFar.filter { $0 != StoreManifest.beginning }
+        }
+        // Nor does anything tell which words those here went on from: another device can have sent the version's meanwhile. So
+        // what a person wrote in these, and those here lack, stays beside them. Nobody is told, since mostly these are the
+        // very words that were corrected here (B369). Where the newest version has others, the update to it keeps those.
+        for file in mended.files where StorePointer.correctableFiles.contains(file.path) && file.onThisDevice {
+            guard latest.files.contains(where: { $0.path == file.path && $0.sha256 == file.sha256 }),
+                  all.isDisjoint(with: StoreBackup.travelingVersion([file.manifestEntry])) else { continue }
+            guard mayFetch(file.size) else { throw UpdateDeferred() }
+            try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+            let staged = try await stage(file.manifestEntry, from: folder.bookFolder(bookID))
+            defer { try? FileManager.default.removeItem(at: staged) }
+            guard Self.isPointerDamaged(in: package) else { throw UpdateDeferred() }
+            let place = package.appendingPathComponent(file.path)
+            // What the same power cut left of them is no other wording (B174).
+            let isLeft = try StoreBackup.canBeRemnant(place, size: file.size, modified: file.modified) && StoreBackup.isRemnant(place, of: staged)
+            if try !isLeft && StoreUpdatePlan.isByHand(Data(contentsOf: staged), at: file.path, missingFrom: Data(contentsOf: place)) {
+                try keep(staged, digest: file.sha256, as: KeptCopyNote(path: file.path, version: version), in: package)
+            }
         }
         guard await mayReplace(), Self.isPointerDamaged(in: package) else { throw UpdateDeferred() }
         try Self.write(mended, in: package, knowsDeletions: false)
