@@ -118,7 +118,7 @@ A talking book's placeholder chapter names are named from its audio on the Mac (
 - An NCC is navigation and never a transcript, and an element read by several clips gives its words once, at the first.
 - A page's number is no word of them, and its clip still plays.
   - In a DTBook that is a `pagenum`, which is none of the book's text either, so a place in one is found in the other.
-  - In DAISY 2.02 the NCC's page entry leads to a `par` or its text, and `DAISY202NCCParser.isPageNumber(_:labels:)` compares the words there with the entry's label, as it does for the book's text.
+  - In DAISY 2.02 the NCC's page entry leads to a `par` or its text, and `DAISY202NCCParser.isPageNumber(_:labels:)` compares the words there with the entry's label, with and without its word "Page", as it does for the book's text.
     Without an entry, a `span` of a page class is one if it holds no more than a label could (`MarkdownPageMarker.isNoMoreThanLabel(_:label:)`).
     A heading that says only the number keeps its words unless its class makes it the page's, since a chapter can be named "1".
 - DTBook's own elements, such as `line`, `lic` and `author`, divide the words as they divide the book's text (`DTBookToMarkdownConverter.boundary(of:isCited:)`), where HTML's table of blocks doesn't know them.
