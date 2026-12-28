@@ -211,6 +211,45 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: cache), submitted)
     }
 
+    /// Exercise the actual iPhone opening, including both reading walks,
+    /// separately from the full-size text view measured below. The document
+    /// and its first Save must agree on the package's new baseline.
+    func testShorteningAtTheLimitOpensAndSavesTheSamePackageText() async throws {
+        try TestMachine.skipUnlessGitHubRunner("an 8 MiB book opened in Edit Text")
+        let sandbox = try LibraryIndexSandbox.capture()
+        defer { sandbox.restore() }
+        let limit = PhoneFileEditorLimits.largestTextBytes
+        let book = try importBook(ofAbout: limit, escaped: true)
+        XCTAssertEqual(try Self.textBytes(of: book), limit)
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [book])
+        library.textEditSessions = BookTextEditSessions()
+        defer { library.textEditSessions.end(book.id) }
+        let editor = PhoneBookTextEditing(preferences: makeSandboxedPreferences("Shorter Book"), announce: { _ in })
+        let cache = MarkdownCacheService.cacheURL(for: book)
+
+        malloc_zone_pressure_relief(nil, 0)
+        let sampler = FootprintSampler()
+        sampler.start()
+        let opened = await editor.open(book, in: library)
+        let peak = sampler.stop()
+        let document = try opened.get()
+        XCTAssertLessThanOrEqual(peak, PhoneFileEditorLimits.memoryBudgetBytes)
+        XCTAssertLessThan(document.text.utf8.count, limit)
+        XCTAssertEqual(try Data(contentsOf: cache), Data(document.text.utf8))
+        let unchanged = await document.save(document.text)
+        XCTAssertEqual(unchanged, .saved(announcement: nil))
+        XCTAssertNil(try BookInfo.load(from: book.tmbDirectory).state.editedText)
+        XCTAssertTrue(try PhoneKeptCopy.list(in: book.tmbDirectory).isEmpty)
+
+        let changed = document.text + "\n\nTwo berths reopened."
+        let saved = await document.save(changed)
+        await document.close()
+        XCTAssertEqual(saved, .saved(announcement: BookTextEditWording.updated))
+        XCTAssertEqual(try Data(contentsOf: cache), Data(changed.utf8))
+        XCTAssertEqual(library.bookByID(book.id)?.editedText?.cacheDigest, FingerprintHasher.md5.digestOfData(Data(changed.utf8)))
+    }
+
     /// Removes the books the test imported.
     override func tearDown() async throws {
         try? FileManager.default.removeItem(at: TextMouthPaths.libraryDir.appendingPathComponent(folderPath, isDirectory: true))
@@ -532,9 +571,11 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
     /// of the test host's library as a chosen file is, with a place saved
     /// in its second chapter, so that a save moves it
     /// (`Book.holdsPlacesToMove`).
-    private func importBook(ofAbout bytes: Int) throws -> Book {
+    private func importBook(ofAbout bytes: Int, escaped: Bool = false) throws -> Book {
         let source = try makeSandboxDirectory("PhoneEditorPeakSource").appendingPathComponent("Harbour Pilots \(bytes).md")
-        try Data(Self.prose(about: bytes).utf8).write(to: source)
+        let prose = Self.prose(about: bytes)
+        let text = escaped ? prose.replacingOccurrences(of: ".", with: #"\."#) : prose
+        try Data(text.utf8.prefix(bytes)).write(to: source)
         var book = try FileImportService.importFileWithReport(from: source, toFolder: folderPath).book
         book.readingPosition = ReadingPosition(chapterIndex: 1, characterOffset: 120)
         return book

@@ -284,21 +284,39 @@ final class PhoneBookTextEditingTests: XCTestCase {
     /// So it is with the lines of a book whose cells follow their columns'
     /// names (FR25), and a draft from before there were names loses none.
     func testTheEditorLeavesOutTheLinesOfColumnNamesAndSaveWritesThem() async throws {
-        SpreadsheetPreferences.namesColumns.write(true, to: preservedColumnNamesSwitch())
         try await assertTheEditorHides(.headerNames)
+    }
+
+    /// Shortening a decimal must still leave the comma marker hidden.
+    func testTheEditorHidesTheTableMarkerWhenShorteningACell() async throws {
+        try await assertTheEditorHides(.commas, escaped: true)
+    }
+
+    /// A shorter spelling and the two column lines need distinct
+    /// handling both on an unchanged Save and on a later real edit.
+    func testTheEditorHidesColumnNamesWhenShorteningACell() async throws {
+        try await assertTheEditorHides(.headerNames, escaped: true)
     }
 
     /// Checks that a book with a table, added now, begins with `lines`, which
     /// the editor doesn't show and each save writes back.
-    private func assertTheEditorHides(_ lines: ContentMarkdown.TableLines) async throws {
+    private func assertTheEditorHides(_ lines: ContentMarkdown.TableLines, escaped: Bool = false) async throws {
+        if lines == .headerNames {
+            SpreadsheetPreferences.namesColumns.write(true, to: preservedColumnNamesSwitch())
+        }
         let table = "| Berth | Depth |\n| --- | --- |\n| North Quay | 4.2 |\n"
-        let fixture = try makeFixture("Phone Edit Text Marker", markdown: table)
-        XCTAssertEqual(try contentMarkdown(of: fixture.book), lines.text + table)
+        let original = escaped ? table.replacingOccurrences(of: "4.2", with: #"4\.2"#) : table
+        let fixture = try makeFixture("Phone Edit Text Marker", markdown: original)
+        XCTAssertEqual(try contentMarkdown(of: fixture.book), lines.text + original)
         let document = try await open(fixture)
         XCTAssertEqual(document.text, table)
+        XCTAssertEqual(try contentMarkdown(of: fixture.book), lines.text + table)
+        XCTAssertNil(fixture.world.library.bookByID(fixture.book.id)?.editedText)
 
         let unchanged = await document.save(document.text)
         XCTAssertEqual(unchanged, .saved(announcement: nil))
+        XCTAssertEqual(try contentMarkdown(of: fixture.book), lines.text + table)
+        XCTAssertNil(try BookInfo.load(from: fixture.book.tmbDirectory).state.editedText)
 
         let edited = table + "\nThe tide sets across the quay.\n"
         let mended = edited + "\nSpring tides run higher.\n"
