@@ -90,9 +90,10 @@ final class SyncEngineTests: XCTestCase {
 
     /// A surviving package for a book either absent from the copy or removed since.
     /// The test's current data directory owns the files and its teardown.
-    private func packagedBook(_ name: String) throws -> Book {
+    private func packagedBook(_ name: String, feedID: UUID? = nil) throws -> Book {
         var row = SyncTestFixtures.book(title: name, format: .txt)
         row.tmbDirectoryName = row.id.uuidString + ".tmb"
+        if let feedID { row.feedLink = FeedBookLink(feedID: feedID, itemID: row.id.uuidString) }
         let package = row.tmbDirectory
         try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
         let content = package.appendingPathComponent("book.txt")
@@ -242,6 +243,55 @@ final class SyncEngineTests: XCTestCase {
     }
 
     // MARK: - Which copies can be dated (B120)
+
+    /// A feed's library folder has shared keys. The feed's own library.json
+    /// holds only local item rows. Neither file can backdate the other.
+    @MainActor
+    func testTheFeedFolderReturnsButEpisodeProgressBelongsToItsOwnIndex() async throws {
+        let files = try joinedLibrary()
+        let engine = try SyncEngine(local: files, identity: identity())
+        let shelf = BookFolder(name: "First folder")
+        let address = try XCTUnwrap(URL(string: "https://example.com/show.xml"))
+        let show = Feed(feedURL: address, folderID: shelf.id, subscribedDate: Date(timeIntervalSince1970: 1_000))
+        let episode = try packagedBook("Episode", feedID: show.id)
+        let row = SyncTestFixtures.book()
+        var library = Library(books: [row, episode], folders: [shelf])
+        library.readingList = ReadingList(bookIDs: [row.id, episode.id])
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
+        try await engine.record(library: library, feeds: [show])
+        let index = TextMouthPaths.libraryIndexFile
+        let feedIndex = FeedPaths.indexFile(of: show.id, in: TextMouthPaths.root)
+        let oldIndex = try Data(contentsOf: index)
+        let oldItems = try Data(contentsOf: feedIndex)
+        XCTAssertNil(Library.IndexNumber.read(from: oldItems))
+
+        library.edit(episode.id) { $0.readingPosition = ReadingPosition(characterOffset: 57) }
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
+        XCTAssertEqual(try Data(contentsOf: index), oldIndex)
+        try library.renameFolderThrowing(id: shelf.id, to: "New folder")
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
+        try await engine.record(library: library, feeds: [show])
+        let latestItems = try Data(contentsOf: feedIndex)
+        XCTAssertNotEqual(latestItems, oldItems)
+        try oldIndex.write(to: index, options: .atomic)
+        let model = LibraryViewModel(initializeServices: false)
+        model.loadLibraryIndex()
+        XCTAssertEqual(model.library.folders.first?.id, show.folderID)
+        XCTAssertEqual(model.library.folders.first?.name, "New folder")
+        XCTAssertEqual(model.library.readingList.bookIDs, [row.id, episode.id])
+        XCTAssertEqual(model.library.books.first { $0.id == episode.id }?.readingPosition?.characterOffset, 57)
+        XCTAssertEqual(try Data(contentsOf: feedIndex), latestItems)
+
+        // Only the episode goes back. Its row has never been a change to send.
+        try oldItems.write(to: feedIndex, options: .atomic)
+        model.loadLibraryIndex()
+        let restored = try XCTUnwrap(model.library.books.first { $0.id == episode.id })
+        XCTAssertNil(restored.readingPosition)
+        let reopened = try SyncEngine(local: files, identity: identity())
+        let recorded = try await reopened.record(library: model.library, feeds: [show], removalIDs: [])
+        XCTAssertEqual(recorded.recorded, 0)
+        XCTAssertNil(files.loadBaseline().values[.book(episode.id, .position)])
+    }
 
     /// Damage still takes B98's narrower path. A second failed read must not
     /// reset the numbering. The change made while recovering remains a new choice.
