@@ -445,14 +445,14 @@ final class TableCellPictureRereadTests: XCTestCase {
     @MainActor
     func testOnlyAPrintedSpaceMakesADAISYBookReadAgain() async throws {
         for space in ["", " "] {
-            let file = try makeTemporaryDAISYZip(entries: [
+            let file = try makeTemporaryZip(prefix: "DAISYSplitWord", entries: [
                 "ncc.htm": #"<html><body><h1><a href="p.smil#r">Trip</a></h1></body></html>"#,
                 "p.smil": #"<smil><body><par id="r"><text src="text.html#d"/></par></body></smil>"#,
                 "text.html": """
                 <html><body><div id="d"><h1>Arrival</h1>T\(space)<span>he</span> ferry was late.
                 Please take a ticket at the desk before boarding.</div></body></html>
                 """,
-            ])
+            ].mapValues { Data($0.utf8) })
             defer { try? FileManager.default.removeItem(at: file) }
             let empty = try makeEmptyBook(format: .daisy, file: "trip.zip", tables: nil)
             try FileManager.default.copyItem(at: file, to: empty.bookFileURL)
