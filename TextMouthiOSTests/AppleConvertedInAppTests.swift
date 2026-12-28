@@ -557,6 +557,71 @@ final class AppleConvertedInAppTests: XCTestCase {
         XCTAssertEqual(namesOfFiles(in: stated.deletingLastPathComponent()), ["tones-ulaw.aifc"])
     }
 
+    // MARK: - Low-delay AAC (B363)
+
+    /// Check the session before the second lossy encode. The packet table
+    /// must remove exactly the encoder delay and padding. Compare every
+    /// decoded sample at its original position, including both stereo sides.
+    func testLowDelaySweepsKeepTheirStartAndLength() async throws {
+        let helper = try bundledFFmpegHelper()
+        let seconds = TestMachine.allowed(20)
+        let limits = WatchedProcess.Limits(maximumSeconds: seconds, maximumResidentBytes: 536_870_912, maximumStalledSeconds: seconds)
+        for sweep in AppleConvertedSamples.lowDelaySweeps {
+            let source = try copy(of: sweep.sample)
+            let readable = try XCTUnwrap(try FFmpegAudioConverter.readableCopy(of: source, as: .caf))
+            defer { try? FileManager.default.removeItem(at: readable.file) }
+            let run = try await runFFmpegHelper(helper, ["decode", "caf", readable.file.path], limits: limits)
+            var stream = FFmpegHelperStream(data: Data(run.bytes))
+            let report = try await stream.readReport()
+            XCTAssertEqual(report.channels, sweep.channels, sweep.sample)
+            XCTAssertEqual(report.sampleRate, sweep.rate, sweep.sample)
+            XCTAssertEqual(report.sampleFormat, .f32, sweep.sample)
+            let frames = Int(sweep.rate) * 437 / 1_000
+            var count = 0
+            var squaredError = 0.0
+            while let block = try await stream.nextBlock() {
+                for bits in block {
+                    // The input was signed 16-bit PCM. Its left sweep rose
+                    // while the right fell, with a 5 ms ramp at either end.
+                    let frame = count / sweep.channels
+                    let t = Double(frame) / sweep.rate
+                    let (start, end) = count % sweep.channels == 0 ? (197.0, 11_200.0) : (8_231.0, 303.0)
+                    let phase = t * (start + (end - start) * Double(frame) / (2 * Double(frames)))
+                    let ramp = min(1, Double(min(frame, frames - 1 - frame)) / (sweep.rate * 0.005))
+                    let expected = 15_500 / 32_768.0 * ramp * sin(2 * .pi * phase)
+                    let difference = Double(Float(bitPattern: UInt32(bitPattern: bits))) - expected
+                    squaredError += difference * difference
+                    count += 1
+                }
+            }
+            XCTAssertEqual(count, frames * sweep.channels, sweep.sample)
+            // Apple's decode differed from the uncompressed sweeps by
+            // 0.048 to 0.088 RMS. Even one frame of delay spoils the match.
+            XCTAssertLessThan(sqrt(squaredError / Double(max(1, count))), 0.13, sweep.sample)
+        }
+    }
+
+    /// SBR can have the very same description as plain ELD. Switch on
+    /// ldSbrPresentFlag in its cookie and make sure the listener still gets
+    /// the Mac advice before the session is asked for any sound.
+    func testLowDelaySBRKeepsTheMacAdvice() async throws {
+        let source = try copy(of: "format-samples/caf/sweep-aac-eld.caf")
+        var bytes = try Data(contentsOf: source)
+        let config = try XCTUnwrap(bytes.range(of: Data([0xF8, 0xE6, 0x40, 0])))
+        bytes.replaceSubrange(config, with: [0xF8, 0xE6, 0x41, 0])
+        try bytes.write(to: source)
+        let (helper, log) = try ffmpegHelperStandIn()
+        do {
+            _ = try await ImportAudioConverter.convert(source, using: converter(ffmpegTool(helper: helper)))
+            XCTFail("Low-delay SBR was converted")
+        } catch {
+            XCTAssertEqual(error as? PhoneImportRefusal, .undecodedSound(fileName: source.lastPathComponent))
+        }
+        XCTAssertEqual(try standInCalls(log), [])
+        XCTAssertEqual(try Data(contentsOf: source), bytes)
+        XCTAssertEqual(namesOfFiles(in: source.deletingLastPathComponent()), [source.lastPathComponent])
+    }
+
     // MARK: - Sound Only a Mac Decodes
 
     /// A CAF whose sound is in a codec TextMouth's FFmpeg does not decode

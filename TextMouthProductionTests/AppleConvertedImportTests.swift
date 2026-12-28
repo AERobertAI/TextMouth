@@ -66,8 +66,9 @@ final class AppleConvertedImportTests: XCTestCase {
     /// packets; CAF with PCM, Apple Lossless, Opus, IMA ADPCM, and iLBC (FFmpeg
     /// reads iLBC in AIFF-C and the last two, which have afconvert's packet
     /// table, through a copy); HE-AAC in 3GPP and in CAF, which FFmpeg
-    /// decodes to two channels; and Wave64. Each is mono but the CAF of
-    /// HE-AAC's version 2, whose one stored channel holds stereo. The lengths
+    /// decodes to two channels, low-delay AAC in CAF, and Wave64. Each is
+    /// mono except the ELD sweeps and the CAF of HE-AAC's version 2,
+    /// whose one stored channel holds stereo. The lengths
     /// are afinfo's, read in December 2026 (macOS 27.2).
     private var expectations: [Expected] {
         [
@@ -96,7 +97,9 @@ final class AppleConvertedImportTests: XCTestCase {
             Expected(sample: "format-samples/caf/tones-he-aac.caf", codec: "aac", sampleRate: 44_100, seconds: 3),
             Expected(sample: "format-samples/caf/tones-he-aac-v2.caf", codec: "aac", sampleRate: 44_100, seconds: 3, channels: 2),
             Expected(sample: "format-samples/w64/tones.w64", codec: "alac", sampleRate: 22_050, seconds: 3.000091, bits: 16),
-        ]
+        ] + AppleConvertedSamples.lowDelaySweeps.map {
+            Expected(sample: $0.sample, codec: "aac", sampleRate: $0.rate, seconds: 0.437, channels: $0.channels)
+        }
     }
 
     /// A copy of the TestData file `sample` under its own name, in a new

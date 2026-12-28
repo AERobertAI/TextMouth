@@ -18,6 +18,14 @@ enum AppleConvertedSamples {
 
     // MARK: - CAF
 
+    /// The low-delay AAC files made with afconvert from 437 ms sweeps.
+    /// Their packet tables trim 512, 256 and 240 leading frames respectively.
+    static let lowDelaySweeps: [(sample: String, rate: Double, channels: Int)] = [
+        ("format-samples/caf/sweep-aac-ld.caf", 48_000, 1),
+        ("format-samples/caf/sweep-aac-eld.caf", 48_000, 2),
+        ("format-samples/caf/sweep-aac-eld-480.caf", 32_000, 2),
+    ]
+
     /// A CAF chunk: its four-letter type, its size, then `body`.
     private static func cafChunk(_ type: String, _ body: [UInt8]) -> [UInt8] {
         Array(type.utf8) + big(Int64(body.count)) + body

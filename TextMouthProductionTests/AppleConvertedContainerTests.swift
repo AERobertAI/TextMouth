@@ -28,7 +28,7 @@ final class AppleConvertedContainerTests: XCTestCase {
         ("format-samples/aifc/tones-ilbc.aifc", .aiff), ("format-samples/aifc/tones-ilbc-30ms.aifc", .aiff),
         ("format-samples/caf/tones-ilbc.caf", .caf), ("format-samples/caf/tones-he-aac.caf", .caf),
         ("format-samples/caf/tones-he-aac-v2.caf", .caf), ("format-samples/w64/tones.w64", .wave64),
-    ]
+    ] + AppleConvertedSamples.lowDelaySweeps.map { ($0.sample, FFmpegContainer.caf) }
 
     /// The containers of this group, in the order the type declares them.
     private let appleConverted: [FFmpegContainer] = [
