@@ -84,6 +84,40 @@ final class PhoneBookTextEditingTests: XCTestCase {
         XCTAssertEqual(try PhoneKeptCopy.list(in: book.tmbDirectory).map(\.id), [copy.id])
     }
 
+    /// Changes that an earlier TextMouth left unsaved were typed into the
+    /// longer spelling. Shortened under them, the text would count as
+    /// changed since: the editor would say so, though no word of it had, and
+    /// the listener might discard their own changes for it.
+    func testUnsavedChangesOpenOnTheTextTheyWereTypedInto() async throws {
+        let original = #"Two boats\, one berth\."#
+        let fixture = try makeFixture("Unsaved changes", markdown: original)
+        let book = fixture.book
+        // The hub opens the app's own editing, which explains itself once.
+        preservePreferences([BookTextEditor.explainedPreference.key])
+        let folder = try makeSandboxDirectory("Unsaved changes")
+        let drafts = PhoneFileEditorDrafts(folder: { folder })
+        let typed = original + "\n\nA third boat waits outside.\n"
+        drafts.keep(typed, openedDigest: PhoneFileEditorDrafts.digest(of: original), for: .bookText(book.id))
+        let hub = PhoneFileEditorHub()
+        hub.drafts = drafts
+        hub.announce = { _ in }
+        hub.announceAfterClosing = { _ in }
+
+        await hub.perform(.editText, on: book, in: fixture.world.library, from: .library)
+
+        let screen = try XCTUnwrap(hub.screen)
+        XCTAssertEqual(screen.openingText, typed)
+        let notice = try XCTUnwrap(screen.notice)
+        XCTAssertTrue(notice.hasPrefix(PhoneFileEditorWording.draftRestored))
+        XCTAssertFalse(notice.contains(PhoneFileEditorWording.draftOverChangedText))
+        XCTAssertEqual(try contentMarkdown(of: book), original)
+
+        await screen.save(typed)
+        XCTAssertNil(hub.screen)
+        XCTAssertEqual(try contentMarkdown(of: book), typed)
+        XCTAssertNotNil(fixture.world.library.bookByID(book.id)?.editedText)
+    }
+
     /// Replacing transcript words must use the transcript editor. Leave an
     /// audio edit alone, preserve timing, and roll back a chapter mismatch.
     func testPutBackTranscriptWaitsForAudioEditingAndRejectsChangedChapters() async throws {
