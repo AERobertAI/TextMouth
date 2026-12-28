@@ -89,14 +89,14 @@ A segmented audiobook's sections restored from the index (restoredAudioSegments(
 <!-- id: table-reading-commas; keys: B26, tableReading, table commas, TableExtraction, cellSeparator, TableRowMarkdown; src: TextMouth/Parsers/ContentMarkdown.swift, TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/HTMLToMarkdownConverter.swift, TextMouth/Models/Book.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/Feeds/FeedEpisodeImporter.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouthProductionTests/MarkdownTableReadingTests.swift, TextMouthProductionTests/TableCellPictureTests.swift, TextMouthProductionTests/TableCellPictureRereadTests.swift -->
 
 - New imports, new feed articles, Reload from Web and Storage's Redo Text Extraction opt into `TableExtraction`.
-  Automatic rebuilds follow `Book.tableReading`, else the marker in content.md.
+  Automatic rebuilds follow `Book.tableReading`, else the lines content.md begins with.
   Rich text and OpenDocument always have commas (`BookFormat.alwaysReadsTableCommas`, FR125), and a book that never recorded them still doesn't, so no other device reads it again.
-  A recorded reading holds even when content.md has lost its marker, and a Markdown file's own marker decides nothing (B92).
-  Spreadsheets have a [reading of their own](imports-slides-sheets.md#the-column-names-switch).
+  A recorded reading holds even when content.md has lost those lines, and a Markdown file's own marker decides nothing (B92).
+  With another reading, spreadsheets and all other books say [column names before cells](table-column-names.md).
   Replace Existing takes the new copy's reading.
-- `TableExtraction.marked` prefixes `ContentMarkdown.tableMarker` when conversion encountered a table or a source supporting pipe tables contains a pipe.
-  The marker travels with the text in a place snapshot and changes the cache digest.
-  `TableReading.recorded(in:)` recovers the choice from that prefix.
+- `TableExtraction.marked` puts the lines of `ContentMarkdown.TableLines` in front when conversion encountered a table or a source supporting pipe tables contains a pipe.
+  They travel with the text in a place snapshot and change the cache digest.
+  `TableReading.recorded(in:)` recovers the choice from them.
 - `TableRowMarkdown` joins cells with words using `SheetBookWriter.cellSeparator`, a comma and a space.
   A page or destination at the start of a cell follows the separator.
   Blocks needing their own lines stand apart except in a heading label.

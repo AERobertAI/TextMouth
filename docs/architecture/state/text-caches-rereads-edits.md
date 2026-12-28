@@ -8,7 +8,7 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 
 Kept reading text (ReadingTextCache, PERF22): this Mac's copy of a large text book's reading text (each chapter's title, text, and headings as parsed), at `MachineLocalPaths.readingTextCache/<book ID>.readingtext`, for a content.md of at least 1 MiB.
 The file is a prefix ("TMRT", the layout version, the header length), a JSON header (the producer, the ReadingTextKey, the chapter entries, each with its title, UTF-8 length, headings, pages, and pictures), then the UTF-8 chapter texts.
-ReadingTextCache.formatVersion is 4 for a braille page's optional print name (FR68), after 3 for pictures (PictureLine) and 2 for pages (PG01).
+ReadingTextCache.formatVersion is 5 for where a chapter says column names (FR25), after 4 for a braille page's optional print name (FR68), 3 for pictures (PictureLine) and 2 for pages (PG01).
 A file of an older layout is removed as unusable.
 - Who may write it: BookContentAnalysisService.loadExistingCache, only when given the cache (only ReaderViewModel.readContent passes it), after parsing a content.md its record vouches for, in the background (storeInBackground: a partial file renamed into place).
   MarkdownCacheService.writeCache, LibraryViewModel.removeDeletedBook, BookTextEditSessions, when it takes an edit, and LibraryViewModel.settleFeedFileRemovals(_:failures:), with which every removal of a feed item's file ends (FR11's branches A2 and B), remove a book's file.
@@ -73,7 +73,7 @@ Reading a book again in another encoding (encodingchoice) is the one-book form o
 ### Braille file characters and tables
 <!-- id: braille-file-characters-tables; keys: liblouis, braille tables, BRF code, table choice; src: TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/ViewModels/ContentAnalysisSummaryBuffer.swift, TextMouth/Models/Book.swift -->
 
-- Other kinds of re-read: readTextAgain(bookID:choosing:access:) takes a TextRereadChoice: .textEncoding, .brailleFileCode, .brailleTable, .brailleFileCodeAndTable, .htmlReading, .tableReading (FR58), .marginReading (DR15, DR16), and .reloadedFile (Reload from Web).
+- Other kinds of re-read: readTextAgain(bookID:choosing:access:) takes a TextRereadChoice: .textEncoding, .brailleFileCode, .brailleTable, .brailleFileCodeAndTable, .htmlReading, .tableReading (FR58, FR25), .marginReading (DR15, DR16), and .reloadedFile (Reload from Web).
   The .brailleFileCode choice is a BRF or BRL book's file characters.
   The .brailleTable choice is a braille book's braille code (FMT21), from the Braille Code pop-up, on any braille book that is not a feed's item (Book.offersBrailleTableChoice).
   The .brailleFileCodeAndTable choice is both in one re-read, which Replace Existing uses when the listener chose both for the old copy.
@@ -98,7 +98,7 @@ Reading a book again in another encoding (encodingchoice) is the one-book form o
   Try again when that finishes.", "TextMouth is reading “TITLE” again with another braille code.
   Try again when that finishes.", or, for Replace Existing, "TextMouth is replacing “TITLE” with the new copy.
   Try again when that finishes."; a book marked by setting bookIDs directly, with no work, is worded by its format as before.
-  Changes to a web page's reading, spreadsheet column names, any of the three Documents settings or a scan's text share the first sentence without "in another encoding".
+  Changes to a web page's reading, column names before table cells, any of the three Documents settings or a scan's text share the first sentence without "in another encoding".
   Remove the password says "TextMouth is removing the password from “TITLE”.
   Try again when that finishes."
   The quit panel's sentence names no kind, so it is true of each.

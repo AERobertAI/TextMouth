@@ -34,10 +34,11 @@ Every one asks `ImportCancellation.throwIfCancelled()` and holds its parts to `D
 - `PageReaderVersions` has a `.slides` version, raised when a reader or the writer changes what a deck's book holds.
 
 ## Sheet readers
-<!-- id: sheet-readers; keys: SheetBookWriter, SheetCellFormatter, SheetLimits, XLSX, ODS, BIFF, DelimitedTextReader, 1904; src: TextMouth/Parsers/SpreadsheetReader.swift, TextMouth/Parsers/SheetBookWriter.swift, TextMouth/Parsers/SheetModel.swift, TextMouth/Parsers/SheetCellFormatter.swift, TextMouth/Parsers/SheetNumberFormat.swift, TextMouth/Parsers/XLSXReader.swift, TextMouth/Parsers/ODSReader.swift, TextMouth/Parsers/LegacyExcelSheets.swift, TextMouth/Parsers/LegacyExcelWorkbook.swift, TextMouth/Parsers/DelimitedTextReader.swift -->
+<!-- id: sheet-readers; keys: SheetBookWriter, SheetCellFormatter, SheetLimits, XLSX, ODS, BIFF, DelimitedTextReader, 1904; src: TextMouth/Parsers/SpreadsheetReader.swift, TextMouth/Parsers/SheetBookWriter.swift, TextMouth/Parsers/SheetModel.swift, TextMouth/Parsers/SheetCellFormatter.swift, TextMouth/Parsers/SheetNumberFormat.swift, TextMouth/Parsers/XLSXReader.swift, TextMouth/Parsers/ODSReader.swift, TextMouth/Parsers/LegacyExcelSheets.swift, TextMouth/Parsers/LegacyExcelWorkbook.swift, TextMouth/Parsers/DelimitedTextReader.swift, TextMouth/Parsers/SheetRows.swift -->
 
 - `SpreadsheetReader` picks `XLSXReader`, `ODSReader`, or `LegacyExcelSheets` by the bytes; `DelimitedTextReader` is called for `.csv` and `.tsv` text decoded by `TextFileDecoder`.
 - Every reader feeds rows to one `SheetBookWriter` (`beginSheet`, `addRow` while `wantsMoreRows`, `endSheet`, `finish`), which writes Markdown literals, so no cell is markup, and never holds a row.
+- `SheetRowLines` writes the rows, and `SheetRow` holds one row both ways, `alone` and `named`, for [column names before cells](table-column-names.md).
 - When requested, `ExcelPrintMargins` reads the printed words in XML or BIFF and `ODSReader` follows the sheet style to its master page.
   `SheetBookWriter` adds those lines before the first row it writes, so an empty or hidden sheet contributes nothing.
 - For an audiobook's track list (`AudioTrackList`), `SheetBookWriter` hands each row's visible cells to a closure instead of writing a book.
@@ -49,28 +50,10 @@ Every one asks `ImportCancellation.throwIfCancelled()` and holds its parts to `D
 - A `.xls` is read by `LegacyExcelWorkbookReader` from BIFF records (`LegacyExcelRecords`), with its own password handling in `LegacyExcelEncryption`.
 - `LegacyOfficeNames` reads the title and author of a legacy Excel or PowerPoint file from its summary stream.
 
-## The column names switch
-<!-- id: column-names-switch; keys: FR58, namesSpreadsheetColumns, ColumnNamesProgress, SheetRowLines, TableCellMap, TableReading; src: TextMouth/Models/FollowedReading.swift, TextMouth/Models/SpreadsheetReading.swift, TextMouth/ViewModels/LibraryViewModel+FollowedReadings.swift, TextMouth/Parsers/SheetRows.swift, TextMouth/Parsers/TableCellMap.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift, TextMouthProductionTests/SpreadsheetSwitchTests.swift, TextMouthProductionTests/SpreadsheetColumnNamesTests.swift -->
-
-"Say column names before cells" reads each cell of a spreadsheet after its column's name.
-- Owner: the preference `SpreadsheetPreferences.namesColumns`, off at first and mirrored in config.json, says how a new spreadsheet is read (`tableReading(ofNew:in:)`).
-  Each book keeps its own reading in `Book.tableReading`, `.columnNames` or `.commas`.
-- `SheetRowLines` writes every reader's rows, and `SheetRow` holds one row both ways, `alone` and `named`.
-- Who may write it: a change of the switch starts `LibraryViewModel.followColumnNamesSwitch`, which has `readTextAgain` read the library's spreadsheets one after another.
-  `ColumnNamesProgress` holds the switch as last followed and the books still to do, so a quit leaves the rest to the next launch.
-  The library is compared with the switch only when the switch changes.
-  The reading travels by sync, so two devices with the switch set apart would otherwise read the same books again at every launch.
-- An edited text is never replaced, whether this device's switch asks or another device's (`TextRereadChoice.leavesEditedText(of:)`), and a protected book stays as it is.
-  A book in an Edit Text session, or one that can't be read now, waits for the next launch.
-  A damaged or missing file is tried at one more launch and at no later one.
-- Places go with their cells.
-  The extraction that writes the new text keeps its rows (`TableExtraction.sheetRows`), and `TableCellMap` takes each place to the same character of the same cell.
-  A place that another device saved in the other reading is found the same way.
-
 ## The switches for headers, footers, and comments
 <!-- id: document-margin-switches; keys: DR15, DR16, MarginReading, MarginTracker, FollowedReading, readsHeadersAndFooters, readsDocumentComments, readsSlideNumbers; src: TextMouth/Models/FollowedReading.swift, TextMouth/Models/DocumentReading.swift, TextMouth/ViewModels/LibraryViewModel+FollowedReadings.swift, TextMouth/Parsers/MarginReading.swift, TextMouth/Parsers/MarginLines.swift, TextMouth/Parsers/DOCXParser+Margins.swift, TextMouth/Parsers/WordDocumentMargins.swift, TextMouth/Parsers/WordMLReader.swift, TextMouth/Parsers/RTFMargins.swift, TextMouth/Parsers/ODTMasterPages.swift, TextMouth/Parsers/IWork/IWorkMargins.swift, TextMouth/Parsers/BookFormat.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouthProductionTests/DocumentSwitchTests.swift, TextMouthProductionTests/BookInfoRereadModelTests.swift -->
 
-"Read headers and footers", "Read comments" and "Read slide numbers" follow the same rules as the column names switch.
+"Read headers and footers", "Read comments" and "Read slide numbers" follow the same rules as [the column names switch](table-column-names.md#the-column-names-switch).
 `LibraryViewModel.follow` runs one pass for the Documents switches and one for column names, in the order requested.
 Both passes can reach the same workbook.
 

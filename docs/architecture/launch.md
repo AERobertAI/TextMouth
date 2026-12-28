@@ -128,7 +128,7 @@ A file that ends TextMouth as a pass reads it would end every launch.
 - `ReadingNotes.whileReading(_:_:)` keeps a note in this device's Reading Notes folder while such a file is read, naming this TextMouth, the system, and the file's size and date.
 - `tellOfBooksThatClosedTextMouth()` names the books of the notes left, once, before the first pass reads any.
 - Each pass asks `ReadingNotes.closedTextMouth(_:)` before it reads a book: the analysis, the text caches, the metadata refresh, and the manifests.
-  `readTextAgain` asks it for a reading nobody chose, so the passes that follow the Spreadsheets and Documents switches, and a sync, leave the book too.
+  `readTextAgain` asks it for a reading nobody chose, so the passes that follow the column names and Documents switches, and a sync, leave the book too.
 - `leave()` removes this run's notes at a quit, and as the iPhone's app leaves the screen, since the system may end it there.
   The memory guard's quit keeps them, because the reading may have taken the memory.
 - Two books are read at once, so one that only stood beside the other may be left alone too.
