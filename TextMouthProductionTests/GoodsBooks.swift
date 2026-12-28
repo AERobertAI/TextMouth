@@ -9,7 +9,7 @@ import XCTest
 /// (FR58, FR25), each for a book of three tables under headings of their own:
 /// the same few words again and again, so that nothing but its cell tells
 /// where a place is. Every kind reads as one chapter of the same words, but
-/// for an empty cell.
+/// for an empty cell and the number of a slide.
 enum GoodsFile: CaseIterable {
     case workbook, webPage, epub, kindle, document(TableDocument)
 
@@ -33,6 +33,12 @@ enum GoodsFile: CaseIterable {
     /// The heading over each table. The listener skips the middle one.
     static let headings = ["Shed", "Attic", "Loft"]
 
+    /// The same as the file's text has them.
+    var headings: [String] {
+        guard case .document(let document) = self, document.hasSlides else { return Self.headings }
+        return Self.headings.enumerated().map { "Slide \($0 + 1): \($1)" }
+    }
+
     var format: BookFormat {
         switch self {
         case .workbook: return .spreadsheet
@@ -54,9 +60,13 @@ enum GoodsFile: CaseIterable {
     }
 
     /// What a book of the file records of its tables while the switch is off:
-    /// a spreadsheet nothing, as every one from before the switch, and any
-    /// other book the commas it was read with (B26).
-    var readingBefore: TableReading? { format.isSpreadsheet ? nil : .commas }
+    /// a spreadsheet nothing, as every one from before the switch, nor a deck, a
+    /// Pages or a Keynote document, and any other book the commas it was read
+    /// with (B26).
+    var readingBefore: TableReading? {
+        if case .document(let document) = self, !document.saysItHasCommas { return nil }
+        return format.isSpreadsheet ? nil : .commas
+    }
 
     // MARK: What It Reads As
 
@@ -64,21 +74,22 @@ enum GoodsFile: CaseIterable {
     func lines(_ reading: TableReading, restocked: Bool = false) -> [String] {
         let names = reading == .columnNames
         let whole = names ? "Item: Linen, Finish: plain, Amount: 40 metres" : "Linen, plain, 40 metres"
-        // Only a sheet keeps an empty cell's room, between two commas.
-        let unfinished = names ? "Item: Linen, Amount: 40 metres" : format.isSpreadsheet ? "Linen, , 40 metres" : "Linen, 40 metres"
+        // Some keep an empty cell's room, between two commas, a sheet only without names.
+        let keepsRoom = if case .document(let document) = self { document.keepsEmptyCells } else { format.isSpreadsheet && !names }
+        let unfinished = (names ? ["Item: Linen", "Amount: 40 metres"] : ["Linen", "40 metres"]).joined(separator: keepsRoom ? ", , " : ", ")
         let added = names ? "Item: Rope, Finish: tarred, Amount: 9 coils" : "Rope, tarred, 9 coils"
         return ["Item, Finish, Amount"] + (restocked ? [added] : []) + [whole, whole, unfinished, whole]
     }
 
     /// The text of the file's one chapter, each way.
     func text(_ reading: TableReading, restocked: Bool = false) -> String {
-        Self.headings.flatMap { [$0] + lines(reading, restocked: restocked) }.joined(separator: "\n\n")
+        headings.flatMap { [$0] + lines(reading, restocked: restocked) }.joined(separator: "\n\n")
     }
 
     /// The same text with its headings, for places to be saved in.
     func content(_ reading: TableReading) throws -> DocumentContent {
         let words = text(reading)
-        let headings = try Self.headings.map { name in
+        let headings = try headings.map { name in
             Heading(level: 1, text: name, chapterIndex: 0, characterOffset: try Phrase.offset(of: name, in: words))
         }
         return DocumentContent(title: "Goods", author: "", chapters: [Chapter(title: "Goods", text: words, headings: headings)])
@@ -86,7 +97,7 @@ enum GoodsFile: CaseIterable {
 
     /// The heading the listener skips.
     func skippedHeading(_ reading: TableReading) throws -> Heading {
-        try XCTUnwrap(content(reading).allHeadings.first { $0.text == "Attic" })
+        try XCTUnwrap(content(reading).allHeadings.first { $0.text == headings[1] })
     }
 
     // MARK: Places in It

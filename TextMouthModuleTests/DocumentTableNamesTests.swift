@@ -2,8 +2,9 @@ import XCTest
 @testable import TextMouthParsers
 
 /// What is said before the cells of a document's table (FR25). Word's files
-/// of three ages, OpenDocument text, rich text, and Markdown each declare a
-/// table's header in a way of their own, and all of them read alike.
+/// of three ages, OpenDocument text and slides, PowerPoint, Pages, Keynote,
+/// rich text, DTBook, FictionBook, and Markdown each declare a table's header
+/// in a way of their own, and all of them read alike.
 final class DocumentTableNamesTests: XCTestCase {
     private typealias Table = TableDocument.Table
     private typealias Cell = TableDocument.Cell
@@ -16,7 +17,11 @@ final class DocumentTableNamesTests: XCTestCase {
             switch kind {
             case .word: try DOCXParser.extractMarkdown(from: file)
             case .markdown: try String(contentsOf: file, encoding: .utf8)
-            default: try DocumentHTMLReader.extractMarkdown(from: file, bookFormat: kind.format)
+            case .dtbook: try DAISYParser.extractMarkdown(from: file)
+            case .fictionBook: try FictionBookParser.prepareBook(url: file).chapters.map(\.markdown).joined(separator: "\n\n")
+            case .powerPoint, .openSlides: try SlideBookReader.extractMarkdown(from: file)
+            case .pages, .keynote: try IWorkDocumentReader.extract(from: file, format: kind.format).markdown
+            case .wordXML, .oldWord, .openDocument, .richText: try DocumentHTMLReader.extractMarkdown(from: file, bookFormat: kind.format)
             }
         }
     }
@@ -46,31 +51,47 @@ final class DocumentTableNamesTests: XCTestCase {
         for kind in TableDocument.allCases {
             XCTAssertEqual(
                 try rows(Table(rows: [["Boat", "Oars"], ["Tern", "4"], ["", "6"]]), in: kind),
-                ["Boat, Oars", "Boat: Tern, Oars: 4", "Oars: 6"], "\(kind)"
+                ["Boat, Oars", "Boat: Tern, Oars: 4", kind.keepsEmptyCells ? ", Oars: 6" : "Oars: 6"], "\(kind)"
             )
         }
     }
 
     /// A table without a header reads as it did, to the byte, and so does one
-    /// that is nothing but a header. Its book says that its tables have commas.
+    /// that is nothing but a header. Its book says that its tables have commas,
+    /// where a book of its kind says so at all.
     func testATableWithoutAHeaderReadsAsItDid() throws {
         for kind in TableDocument.allCases where kind != .markdown {
-            for headerRows in [0, 3] {
+            for headerRows in kind == .powerPoint ? [0] : [0, 3] {
                 let file = try makeTableDocument([.table(Table(rows: [["Boat", "Oars"], ["Tern", "4"], ["", "6"]], headerRows: headerRows))], as: kind)
                 let named = try read(file, as: kind, .columnNames)
                 XCTAssertEqual(named.markdown, try read(file, as: kind, .commas).markdown, "\(kind), \(headerRows) header rows")
-                XCTAssertEqual(named.chapter.text, "Boat, Oars\n\nTern, 4\n\n6", "\(kind), \(headerRows) header rows")
+                XCTAssertEqual(ContentMarkdown.TableLines(of: named.markdown), kind.saysItHasCommas ? .commas : nil, "\(kind)")
+                XCTAssertEqual(named.rows, ["Boat, Oars", "Tern, 4", kind.keepsEmptyCells ? ", 6" : "6"], "\(kind), \(headerRows) header rows")
             }
+        }
+    }
+
+    /// A header cell over two columns names both, and a cell over both of them
+    /// takes that name. One over the whole table has none.
+    func testWideCellsInTheHeaderAndBelowIt() throws {
+        let table = Table(rows: [
+            [Cell("Boat and crew", width: 2), "Oars"], ["Tern", "Ada", "4"], [Cell("Gull", width: 2), "6"], [Cell("Both", width: 3)],
+        ])
+        for kind in TableDocument.withSpans {
+            XCTAssertEqual(try rows(table, in: kind), [
+                "Boat and crew, Oars", "Boat and crew: Tern, Boat and crew: Ada, Oars: 4", "Boat and crew: Gull, Oars: 6", "Both",
+            ], "\(kind)")
         }
     }
 
     /// Two header rows are said from the top down, a wide cell over each of
     /// its columns, and a cell over several columns takes what they share.
-    func testWideCellsInTheHeaderAndBelowIt() throws {
+    func testTwoHeaderRows() throws {
         let table = Table(rows: [
             ["Town", Cell("Ferries", width: 2)], ["", "1910", "1920"], ["Ely", "4", "5"], ["Wells", Cell("none", width: 2)], [Cell("Both", width: 3)],
         ], headerRows: 2)
-        for kind in [TableDocument.word, .openDocument, .richText] {
+        // PowerPoint can declare only one
+        for kind in TableDocument.withSpans where kind != .powerPoint {
             XCTAssertEqual(try rows(table, in: kind), [
                 "Town, Ferries", "1910, 1920", "Town: Ely, Ferries 1910: 4, Ferries 1920: 5", "Town: Wells, Ferries: none", "Both",
             ], "\(kind)")
@@ -81,11 +102,54 @@ final class DocumentTableNamesTests: XCTestCase {
         }
     }
 
+    /// A cell that reaches down into the next row keeps its column there, so
+    /// that the row's other cells follow their own columns' names.
+    func testACellThatReachesDownKeepsItsColumn() throws {
+        let table = Table(rows: [["Boat", "Oars", "Sails"], [Cell("Tern", reachesDown: true), "4", "1"], [.covered, "6", "2"], ["Gull", "8", "3"]])
+        for kind in TableDocument.withSpans {
+            XCTAssertEqual(try rows(table, in: kind), [
+                "Boat, Oars, Sails", "Boat: Tern, Oars: 4, Sails: 1", "Oars: 6, Sails: 2", "Boat: Gull, Oars: 8, Sails: 3",
+            ], "\(kind)")
+        }
+    }
+
+    /// Pages and Keynote say how many rows are the header, and their reader
+    /// doesn't say which cells are merged. So a header's row with words in only
+    /// one cell is a title beside a fuller one, and a merged cell names its
+    /// first column alone.
+    func testAHeaderOfAPagesOrKeynoteTable() throws {
+        for kind in [TableDocument.pages, .keynote] {
+            XCTAssertEqual(
+                try rows(Table(rows: [["Boats of 1910", "", ""], ["Boat", "Crew", "Oars"], ["Tern", "", "4"]], headerRows: 2), in: kind),
+                ["Boats of 1910", "Boat, Crew, Oars", "Boat: Tern, , Oars: 4"], "\(kind)"
+            )
+            XCTAssertEqual(
+                try rows(Table(rows: [["Town", "Ferries", ""], ["", "1910", "1920"], ["Ely", "4", "5"]], headerRows: 2), in: kind),
+                ["Town, Ferries", ", 1910, 1920", "Town: Ely, Ferries 1910: 4, 1920: 5"], "\(kind)"
+            )
+            // Eight rows can be a header, and nine are too many to listen to
+            let deep = (0...9).map { row in [Cell("a\(row)"), Cell("b\(row)")] }
+            XCTAssertEqual(try rows(Table(rows: deep, headerRows: 8), in: kind)[8], "a0 a1 a2 a3 a4 a5 a6 a7: a8, b0 b1 b2 b3 b4 b5 b6 b7: b8", "\(kind)")
+            XCTAssertEqual(try rows(Table(rows: deep, headerRows: 9), in: kind).last, "a9, b9", "\(kind)")
+        }
+    }
+
+    /// An OpenDocument slide's table may say that it has a header by the look
+    /// of its first row alone, as Impress gives every new table one.
+    func testTheLookOfTheFirstRowInAnOpenDocumentDeck() throws {
+        let table = TableDocument.openMarkup([.table(Table(rows: [["Boat", "Oars"], ["Tern", "4"]], headerRows: 0))])
+        for (look, last) in [("true", "Boat: Tern, Oars: 4"), ("false", "Tern, 4")] {
+            let styled = table.replacingOccurrences(of: "<table:table>", with: "<table:table table:use-first-row-styles=\"\(look)\">")
+            let deck = try makeODPPackage(content: odpContentXML(odpPage("<draw:frame>\(styled)</draw:frame>")))
+            XCTAssertEqual(try rows(deck, as: .openSlides, look), ["Boat, Oars", last])
+        }
+    }
+
     /// A table in a cell has a header of its own, and the names of the table
     /// around it go on after it.
     func testATableInACellHasItsOwnNames() throws {
         let crew = Cell("", tables: [Table(rows: [["Name", "Born"], ["Ada", "1851"]])])
-        for kind in [TableDocument.word, .openDocument, .richText] {
+        for kind in [TableDocument.word, .openDocument, .richText, .dtbook] {
             XCTAssertEqual(
                 try rows(Table(rows: [["Boat", "Crew", "Oars"], ["Tern", crew, "4"], ["Gull", "Ben", "6"]]), in: kind),
                 ["Boat, Crew, Oars", "Boat: Tern", "Name, Born", "Name: Ada, Born: 1851", "Oars: 4", "Boat: Gull, Crew: Ben, Oars: 6"], "\(kind)"
@@ -162,5 +226,12 @@ final class DocumentTableNamesTests: XCTestCase {
             let text = read.text as NSString
             XCTAssertEqual(read.pages.map(\.characterOffset).last, text.range(of: last).location, read.text)
         }
+        let dtbook = TableDocument.dtbook([.table(Table(rows: [["Boat", "Oars"], ["Tern", "4"]]))])
+            .replacingOccurrences(of: ">4<", with: "><pagenum id=\"p7\">7</pagenum>4<")
+        let read = try TableNamesReading(.columnNames) {
+            try DTBookToMarkdownConverter(data: Data(dtbook.utf8), file: "boats.xml").convert().markdown
+        }.chapter
+        XCTAssertEqual(read.text, "Boat, Oars\n\nBoat: Tern, Oars: 4")
+        XCTAssertEqual(read.pages.map(\.characterOffset), [(read.text as NSString).range(of: "Oars: 4").location])
     }
 }

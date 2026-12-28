@@ -280,54 +280,21 @@ final class IWorkTextTests: XCTestCase {
 
     // MARK: - Keynote
 
-    /// A placeholder (type 7) of `kind` holding the text `storage`.
-    private func placeholder(_ identifier: UInt64, kind: UInt64, storage: UInt64) -> IWorkFixtureObject {
-        IWorkFixtureObject(identifier, 7, [.message(1, [.reference(4, storage)]), .int(2, kind)])
-    }
-
-    /// A Keynote document whose show lists `nodes`, or keeps a tree under
-    /// `root`.
-    private func show(nodes: [UInt64], root: UInt64? = nil) -> [IWorkFixtureObject] {
-        var tree: [IWorkField] = nodes.map { .reference(2, $0) }
-        if let root { tree.append(.reference(1, root)) }
-        return [IWorkFixtureObject(1, 1, [.reference(2, 2)]), IWorkFixtureObject(2, 2, [.message(3, tree)])]
-    }
-
-    /// One slide with its node: node `node`, slide `node * 100` (so that
-    /// no two slides' objects share a number), a title
-    /// placeholder holding `title` (owned unless `ownsTitle` is false), and
-    /// the other drawables given.
-    private func slide(
-        node: UInt64, title: String, ownsTitle: Bool = true, skipped: Bool = false,
-        drawables: [UInt64] = [], children: [UInt64] = [], note: UInt64? = nil
-    ) -> [IWorkFixtureObject] {
-        let slide = node * 100
-        var fields: [IWorkField] = [.reference(5, slide + 1)]
-        fields += (drawables + (ownsTitle ? [slide + 1] : [])).map { .reference(7, $0) }
-        if let note { fields.append(.reference(27, note)) }
-        return [
-            IWorkFixtureObject(node, 4, children.map { .reference(1, $0) } + [.reference(2, slide), .int(4, skipped ? 1 : 0)]),
-            IWorkFixtureObject(slide, 5, fields),
-            placeholder(slide + 1, kind: 2, storage: slide + 2),
-            IWorkFixture.storage(slide + 2, title),
-        ]
-    }
-
     /// Slides are read in the show's order, each a page and a heading; the
     /// title is read first wherever it was placed, a slide without one is
     /// "Slide N", a skipped slide keeps its number, and notes follow.
     func testSlidesInOrderWithTitlesAndNotes() throws {
-        let objects = show(nodes: [11, 12, 13, 14])
-            + slide(node: 11, title: "Opening\u{2028}remarks", drawables: [400, 410], note: 600)
-            + slide(node: 12, title: "Removed title", ownsTitle: false, drawables: [420], note: 610)
-            + slide(node: 13, title: "Skipped", skipped: true)
-            + slide(node: 14, title: "   ")
+        let objects = IWorkFixture.show(nodes: [11, 12, 13, 14])
+            + IWorkFixture.slide(node: 11, title: "Opening\u{2028}remarks", drawables: [400, 410], note: 600)
+            + IWorkFixture.slide(node: 12, title: "Removed title", ownsTitle: false, drawables: [420], note: 610)
+            + IWorkFixture.slide(node: 13, title: "Skipped", skipped: true)
+            + IWorkFixture.slide(node: 14, title: "   ")
             + [
                 IWorkFixture.shape(400, storage: 401), IWorkFixture.storage(401, "First point\nSecond point"),
                 // The slide's number, which repeats on every slide.
-                placeholder(410, kind: 1, storage: 411), IWorkFixture.storage(411, "1"),
+                IWorkFixture.placeholder(410, kind: 1, storage: 411), IWorkFixture.storage(411, "1"),
                 // A body placeholder.
-                placeholder(420, kind: 3, storage: 421), IWorkFixture.storage(421, "Only a body."),
+                IWorkFixture.placeholder(420, kind: 3, storage: 421), IWorkFixture.storage(421, "Only a body."),
                 IWorkFixtureObject(600, 15, [.reference(1, 601)]),
                 IWorkFixture.storage(601, "\nSay hello.\n\nThen begin."),
                 IWorkFixtureObject(610, 15, [.reference(1, 611)]),
@@ -343,11 +310,11 @@ final class IWorkTextTests: XCTestCase {
     /// An older file keeps its slides in a tree: each node before its
     /// children, and a node that leads back up ends.
     func testSlidesKeptInATree() throws {
-        let objects = show(nodes: [], root: 10)
+        let objects = IWorkFixture.show(nodes: [], root: 10)
             + [IWorkFixtureObject(10, 4, [.reference(1, 11), .reference(1, 13)])]
-            + slide(node: 11, title: "One", children: [12])
-            + slide(node: 12, title: "One and a half", children: [10, 11, 12])
-            + slide(node: 13, title: "Two")
+            + IWorkFixture.slide(node: 11, title: "One", children: [12])
+            + IWorkFixture.slide(node: 12, title: "One and a half", children: [10, 11, 12])
+            + IWorkFixture.slide(node: 13, title: "Two")
         XCTAssertEqual(try IWorkFixture.lines(objects, expecting: .keynote), [
             "slide 1: One", "slide 2: One and a half", "slide 3: Two",
         ])
@@ -357,14 +324,14 @@ final class IWorkTextTests: XCTestCase {
     /// and a node without a slide read as nothing; the count of slides is
     /// held to the limit.
     func testWhatIsNoSlideIsNotReadAndSlidesAreLimited() throws {
-        let objects = show(nodes: [11, 12, 13, 14, 9_999])
-            + slide(node: 11, title: "Real")
+        let objects = IWorkFixture.show(nodes: [11, 12, 13, 14, 9_999])
+            + IWorkFixture.slide(node: 11, title: "Real")
             + [
                 // A node whose "slide" is a text, and a "node" that is a slide.
                 IWorkFixtureObject(12, 4, [.reference(2, 700)]), IWorkFixture.storage(700, "Not a slide"),
                 IWorkFixtureObject(13, 5, [.reference(2, 1_100)]),
             ]
-            + slide(node: 14, title: "Also real")
+            + IWorkFixture.slide(node: 14, title: "Also real")
         XCTAssertEqual(try IWorkFixture.lines(objects, expecting: .keynote), ["slide 1: Real", "slide 4: Also real"])
         var limits = IWorkLimits.standard
         limits.slides = 1
@@ -404,7 +371,7 @@ final class IWorkTextTests: XCTestCase {
             return try reader.read(expecting: expected).kind
         }
         let pages = [IWorkFixture.pagesDocument(body: 100), IWorkFixture.storage(100, "Body")]
-        let keynote = show(nodes: [11]) + slide(node: 11, title: "A slide")
+        let keynote = IWorkFixture.show(nodes: [11]) + IWorkFixture.slide(node: 11, title: "A slide")
         let numbers = IWorkFixture.numbersDocument(drawables: [])
         let bare = [IWorkFixtureObject(1, 1, [])]
         for expected in [IWorkKind.pages, .keynote, .numbers] {

@@ -113,14 +113,15 @@ final class TableHeaderSearchTests: XCTestCase {
         }
     }
 
-    /// A document is told by what declares a header in its kind. An old Word
-    /// document isn't looked into, and a Markdown table always has a header.
+    /// A document is told by what declares a header in its kind. An old Word, a
+    /// Pages, and a Keynote document aren't looked into, and a Markdown table
+    /// always has a header.
     func testADocument() throws {
         for kind in TableDocument.allCases {
             for headerRows in [0, 1] {
                 let table = TableDocument.Table(rows: [["Name", "Oars"], ["Tern", "4"]], headerRows: headerRows)
                 let file = try makeTableDocument([.heading("Boats"), .table(table)], as: kind)
-                let found = headerRows == 1 || kind == .oldWord || kind == .markdown
+                let found = headerRows == 1 || [.oldWord, .markdown, .pages, .keynote].contains(kind)
                 XCTAssertEqual(TableHeaderSearch.mayFindHeader(in: file, format: kind.format), found, "\(kind), \(headerRows)")
             }
         }
@@ -129,13 +130,14 @@ final class TableHeaderSearchTests: XCTestCase {
         XCTAssertTrue(TableHeaderSearch.mayFindHeader(in: try makeDOCXPackage(document: docxDocumentXML(look)), format: .docx))
     }
 
-    /// An OpenDocument text that is one flat file, rich text in a folder with
-    /// its pictures, and a document in UTF-16, which isn't looked into.
+    /// An OpenDocument text or deck that is one flat file, rich text in a folder
+    /// with its pictures, and a document in UTF-16, which isn't looked into.
     func testADocumentOfAnotherMake() throws {
         for (headerRows, found) in [(1, true), (0, false)] {
             let parts = [TableDocument.Part.table(TableDocument.Table(rows: [["Name", "Oars"], ["Tern", "4"]], headerRows: headerRows))]
             let flat = Data("<?xml version=\"1.0\"?><office:document>\(TableDocument.openMarkup(parts))</office:document>".utf8)
             XCTAssertEqual(try mayFindHeader(in: flat, named: "boats.fodt", .odt), found)
+            XCTAssertEqual(try mayFindHeader(in: flat, named: "boats.fodp", .slides), found)
             let folder = try makeSandboxDirectory("TableHeaderSearch").appendingPathComponent("boats.rtfd")
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try Data(TableDocument.richText(parts).utf8).write(to: folder.appendingPathComponent("TXT.rtf"))
@@ -160,7 +162,7 @@ final class TableHeaderSearchTests: XCTestCase {
     /// What can't be looked into is read again, to be on the safe side.
     func testWhatCannotBeLookedIntoMayHaveOne() throws {
         let nothing = Data("no book".utf8)
-        for format in [BookFormat.epub, .daisy, .webarchive, .mobi, .kfx, .docx, .odt, .doc] {
+        for format in [BookFormat.epub, .daisy, .webarchive, .mobi, .kfx, .docx, .odt, .doc, .slides, .iworkPages, .iworkKeynote] {
             XCTAssertTrue(try mayFindHeader(in: nothing, named: "boats.\(format.fileExtensions.first ?? "")", format), "\(format)")
         }
         let missing = try makeSandboxDirectory("TableHeaderSearch").appendingPathComponent("gone.html")

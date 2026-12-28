@@ -22,8 +22,11 @@ struct TableNamesReading {
         chapter = try XCTUnwrap(content.chapters.first)
     }
 
-    /// The paragraphs of the text.
-    var rows: [String] { chapter.text.components(separatedBy: "\n\n") }
+    /// The paragraphs of the text, but for its headings.
+    var rows: [String] {
+        let headings = Set(chapter.headings.map(\.text))
+        return chapter.text.components(separatedBy: "\n\n").filter { !headings.contains($0) }
+    }
 
     /// The text without the names that it says of itself.
     var textWithoutNames: String {
