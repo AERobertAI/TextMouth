@@ -99,7 +99,10 @@ struct EPUBNarratedDocument {
     /// `init(at:in:encryptedMembers:narrated:alsoPlacing:firstParagraph:)`
     /// says.
     /// - Throws: the parser's error, when the markup can't be read.
-    init(html: String, narrated: Set<String>, alsoPlacing: Set<String> = [], firstParagraph: Int = 0) throws {
+    init(
+        html: String, narrated: Set<String>, alsoPlacing: Set<String> = [], firstParagraph: Int = 0,
+        isDAISY202: Bool = false
+    ) throws {
         nextParagraph = firstParagraph
         let readingFlow = PublicationSemantics.ReadingFlow(source: html)
         let document = try MarkupGuard.parse(html)
@@ -132,10 +135,10 @@ struct EPUBNarratedDocument {
 
                 let boundary = HTMLReadingBoundary.of(element, tag: tag)
                 separate(at: boundary)
-                // A page's number is no words of the text. All that a DTBook
-                // writes in its element for one names the page, and its text
-                // keeps the words on either side apart.
-                if tag == "pagenum" {
+                // The recording still plays a DAISY page number. Its
+                // label adds no timed words, even inside another clip's
+                // sentence. An EPUB can use those classes for ordinary text.
+                if tag == "pagenum" || (isDAISY202 && tag == "span" && DAISY202NCCParser.isPageEntry(element)) {
                     separate(at: .word)
                     continue
                 }

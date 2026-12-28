@@ -815,7 +815,8 @@ package enum DAISYAudioConverter {
         try copyRemainingAudioFiles(from: provider, toDirectory: audioDir)
         let phrases = try narration(
             in: provider, order: playbackOrder, files: parsedFiles,
-            tracks: copiedAudioFileNamesByPath, members: packageFiles
+            tracks: copiedAudioFileNamesByPath, members: packageFiles,
+            isDAISY202: DAISYParser.isNCCFileName((navigationFile as NSString).lastPathComponent)
         )
         return (segments, phrases)
     }
@@ -825,7 +826,7 @@ package enum DAISYAudioConverter {
     /// navigation, never a transcript. An unreadable text leaves its audio intact.
     private static func narration(
         in provider: DAISYFileProvider, order: [String], files: [String: DAISYAudioSMILParser],
-        tracks: [String: String], members: Set<String>
+        tracks: [String: String], members: Set<String>, isDAISY202: Bool
     ) throws -> [EPUBNarration.Phrase] {
         typealias Reading = (id: String, clip: DAISYPlaybackSequence.Clip)
         var readings: [String: [Reading]] = [:]
@@ -858,7 +859,7 @@ package enum DAISYAudioConverter {
             guard let targets = readings[path], let text = try ImportCancellation.attempt({
                 try EPUBNarratedDocument(
                     html: TextFileDecoder.markupText(provider.readFile(at: path)),
-                    narrated: Set(targets.map { $0.id }), firstParagraph: paragraph
+                    narrated: Set(targets.map { $0.id }), firstParagraph: paragraph, isDAISY202: isDAISY202
                 )
             }) else { continue }
             paragraph = text.nextParagraph

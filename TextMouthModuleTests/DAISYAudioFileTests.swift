@@ -270,14 +270,48 @@ final class DAISYAudioFileTests: XCTestCase {
         }
     }
 
+    /// In DAISY 2.02 any of the three page classes can name a recorded
+    /// number. The recording keeps those two seconds. A sentence on the
+    /// next page keeps its own time, and the number supplies no words.
+    func testDAISY202PageClipsPlayWithoutAddingTimedWords() throws {
+        for (kind, label) in [("normal", "11"), ("front", "xi"), ("special", "Plate A")] {
+            let paragraph = """
+            <sent id="s1">The ferry</sent><span class="first PAGE-\(kind) more" id="n"><b>\(label)</b></span>\
+            <sent id="s2">was late.</sent>
+            """
+            let entry = "<span class=\"page-\(kind)\"><a href=\"livre.smil#p3\">\(label)</a></span>"
+            let book = try timedBook(.daisy202, paragraph, reading: ["s1", "n", "s2"], pageEntries: entry)
+            XCTAssertEqual(book.phrases, ["枕草子", "The ferry", " was late."], kind)
+            XCTAssertEqual(book.text, "枕草子\n\nThe ferry\n\nwas late.", kind)
+            XCTAssertEqual(book.starts, [0, 2, 6], kind)
+            XCTAssertEqual(book.seconds, 8, kind)
+        }
+    }
+
+    /// The class alone identifies a number inside a narrated sentence,
+    /// even in a book whose NCC has no page list. A similar class, a
+    /// non-span, and an EPUB's use of the same class keep their words.
+    func testDAISY202PageClassIsLocalToSpansInThatFormat() throws {
+        let paragraph = """
+        <sent id="s1">The ferry<span class="page-normal" id="n">11</span>was late. \
+        <span class="page-normalized">12</span> <b class="page-normal">13</b></sent>
+        """
+        let book = try timedBook(.daisy202, paragraph, reading: ["s1", "n"])
+        XCTAssertEqual(book.phrases, ["枕草子", "The ferry was late. 12 13"])
+        XCTAssertEqual(book.seconds, 6)
+        let epub = try EPUBNarratedDocument(html: paragraph, narrated: ["s1", "n"])
+        XCTAssertEqual(epub.passages["n"]?.map(\.text), ["11"])
+    }
+
     /// Converts a book of one heading and one `paragraph` (its sentences are
     /// DTBook's `sent`), whose recording gives the heading and then each element
     /// of `ids` two seconds of its track.
     /// - Returns: the words timed to each clip that has any, the book's text,
-    ///   and how many seconds of the track it plays.
+    ///   how many seconds of the track it plays and the original start
+    ///   time of each clip with words.
     private func timedBook(
-        _ version: DAISYVersion, _ paragraph: String, reading ids: [String]
-    ) throws -> (phrases: [String], text: String, seconds: Double) {
+        _ version: DAISYVersion, _ paragraph: String, reading ids: [String], pageEntries: String = ""
+    ) throws -> (phrases: [String], text: String, seconds: Double, starts: [Double]) {
         let page = version == .daisy3 ? "livre.xml" : "livre.html"
         let clips = (["h"] + ids).enumerated().map { index, id in
             """
@@ -286,7 +320,7 @@ final class DAISYAudioFileTests: XCTestCase {
             """
         }
         let words = "<h1 id=\"h\">枕草\n子</h1><p>\n\(paragraph)\n</p>"
-        let files = Self.navigation(version).merging([
+        let files = Self.navigation(version, pageEntries: pageEntries).merging([
             "Son/\u{C9}tape 1.mp3": "first",
             "livre.smil": "<smil><body><seq>\(clips.joined())</seq></body></smil>",
             page: version == .daisy3
@@ -300,7 +334,10 @@ final class DAISYAudioFileTests: XCTestCase {
         let recording = try DAISYAudioConverter.convert(from: provider, version: version, toDirectory: makeSandboxDirectory("DAISYTimedWords"))
         let text = try MarkdownDocParser.parseChapter(markdown: DAISYParser.extractMarkdown(from: zip)).text
         let clipsPlayed = recording.manifest.segments?.flatMap(\.clips) ?? []
-        return (recording.phrases.map { $0.passages.map(\.text).joined() }, text, clipsPlayed.reduce(0) { $0 + $1.endTime - $1.startTime })
+        return (
+            recording.phrases.map { $0.passages.map(\.text).joined() }, text,
+            clipsPlayed.reduce(0) { $0 + $1.endTime - $1.startTime }, recording.phrases.map(\.clip.startTime)
+        )
     }
 
     // MARK: - Finding a Track
@@ -403,7 +440,7 @@ final class DAISYAudioFileTests: XCTestCase {
 
     /// The files of the book besides its tracks. Its SMIL file writes the
     /// first track's name escaped, as many producers do.
-    private static func navigation(_ version: DAISYVersion) -> [String: String] {
+    private static func navigation(_ version: DAISYVersion, pageEntries: String = "") -> [String: String] {
         let smil = """
         <smil><body><seq>
         <par id="p1"><audio src="Son/%C3%89tape%201.mp3" clip-begin="npt=0s" clip-end="npt=4s"/></par>
@@ -414,7 +451,7 @@ final class DAISYAudioFileTests: XCTestCase {
         case .daisy202:
             return ["livre.smil": smil, "ncc.html": """
             <html xmlns="http://www.w3.org/1999/xhtml"><head><title>Le carnet</title></head><body>
-            <h1><a href="livre.smil#p1">Plier</a></h1><h1><a href="livre.smil#p2">Presser</a></h1></body></html>
+            <h1><a href="livre.smil#p1">Plier</a></h1><h1><a href="livre.smil#p2">Presser</a></h1>\(pageEntries)</body></html>
             """]
         case .daisy3:
             return ["livre.smil": smil, "livre.opf": """
