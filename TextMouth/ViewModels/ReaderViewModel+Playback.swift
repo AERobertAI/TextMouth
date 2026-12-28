@@ -2586,7 +2586,8 @@ extension ReaderViewModel {
         // only for a chapter without a segment, which plays its file whole.
         audioPlaybackService.setClipEndTime(
             recordingGivesWayAt.map { chapterStartTime(currentChapterIndex) + $0 }
-                ?? audioLayout.clipEnd(ofChapter: currentChapterIndex, chapterUTF16Lengths: chapterUTF16Lengths)
+                ?? audioLayout.clipEnd(ofChapter: currentChapterIndex, chapterUTF16Lengths: chapterUTF16Lengths),
+            beforePassage: recordingGivesWayAt != nil
         )
 
         // Play refuses an item it finds has already failed, and reports it

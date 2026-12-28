@@ -168,10 +168,26 @@ final class AudioClipChainTests: XCTestCase {
         XCTAssertFalse(playback.isPlaying)
     }
 
-    /// A chain cut inside a file finishes there, once, and at once: what
-    /// follows in the file, which a voice comes before (FR113), isn't heard
-    /// until the clock's next tick. Played this slowly, that tick would come
-    /// nearly a second later, half a second into the file.
+    /// The player itself stops before the voice's words, even while the
+    /// main thread is busy. Reusing its item for an ordinary chapter takes
+    /// the limit away, including when both plays start in the same file.
+    func testOnlyTheRecordingBeforeAPassageLimitsThePlayerItem() throws {
+        let folder = try writeThreeFiles()
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        let chain = try threeFileChain(in: folder)
+        XCTAssertTrue(playback.playClips(chain.cut(at: 0.76), fromChapterTime: 0.5))
+        let item = try XCTUnwrap(playback._playerItemForTesting)
+        XCTAssertEqual(item.forwardPlaybackEndTime.seconds, 0.26, accuracy: 0.0001)
+
+        XCTAssertTrue(playback.playClips(chain, fromChapterTime: 0.5))
+        XCTAssertTrue(playback._playerItemForTesting === item)
+        XCTAssertFalse(item.forwardPlaybackEndTime.isValid)
+    }
+
+    /// A chain cut inside a file finishes once, before the recording's
+    /// next words can be heard. At this speed the next ordinary clock tick
+    /// would come nearly a second later, half a second into the file.
     func testACutChainStopsAtTheMomentItIsCutAt() throws {
         let folder = try writeThreeFiles()
         let playback = AudioPlaybackService()
@@ -191,7 +207,7 @@ final class AudioClipChainTests: XCTestCase {
 
         XCTAssertEqual(events.finishedCount, 1)
         XCTAssertEqual(events.filesInOrder, ["a.wav", "b.wav"])
-        XCTAssertLessThan(try XCTUnwrap(stoppedAt), 0.45, "the second file is cut 0.26 seconds in")
+        XCTAssertEqual(try XCTUnwrap(stoppedAt), 0.26, accuracy: 0.01, "the second file is cut 0.26 seconds in")
         XCTAssertLessThanOrEqual(events.times.max() ?? 0, 0.76 + 0.001)
         XCTAssertFalse(playback.isPlaying)
     }
