@@ -55,7 +55,7 @@ final class FormattedTextLinksVoiceOverUITests: TextMouthUITestCase {
         XCTAssertTrue(link.waitForExistence(timeout: Self.patience), "The formatted text holds no link:\n\(app.debugDescription)")
         turnVoiceOverOffAtTheEnd(service, record: record)
         guard record.action("enable", { try service.enable() }) else {
-            throw VoiceOverDidNotStart(lines: record.lines)
+            throw FormattedTextVoiceOverUITests.VoiceOverDidNotStart(lines: record.lines)
         }
         let lines = { record.lines.joined(separator: "\n") }
 
