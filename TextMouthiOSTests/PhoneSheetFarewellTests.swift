@@ -1,5 +1,6 @@
 import Accessibility
 import Combine
+import SwiftUI
 import UIKit
 import XCTest
 @testable import TextMouth
@@ -555,6 +556,69 @@ final class PhoneSheetFarewellTests: XCTestCase {
             postFinished("Bookmark added.")
             XCTAssertEqual(posts, expected)
             XCTAssertFalse(queue.waitForResults {}, "The result was said, and still holds its place")
+        }
+    }
+
+    /// A page of a navigation stack that comes in or goes cuts a result off as
+    /// well, and iOS tells that it was said while VoiceOver is still on the old
+    /// page (B372). The result is said again. Without such a page it was said.
+    func testAResultThatANewPageCutsOffIsSaidAgain() {
+        let (place, isChanging) = (VoiceOverAnnouncer.place, VoiceOverAnnouncer.screenIsChanging)
+        defer { (VoiceOverAnnouncer.place, VoiceOverAnnouncer.screenIsChanging) = (place, isChanging) }
+        VoiceOverAnnouncer.place = { .element(ObjectIdentifier(UIButton.self)) }
+        for (changes, expected) in [(true, 2), (false, 1)] {
+            VoiceOverAnnouncer.screenIsChanging = { false }
+            var posts = 0
+            let queue = AnnouncementResults(
+                reports: { true }, playing: { false },
+                wait: { [center] words, done in
+                    PhoneAnnouncementWait.run(done, after: words, atMost: 60, isPosted: true, notificationCenter: center)
+                    return true
+                },
+                settle: { $0() }
+            )
+            queue.say("Bookmark added.", post: { _ in posts += 1 })
+            VoiceOverAnnouncer.screenIsChanging = { changes }
+            postFinished("Bookmark added.")
+            XCTAssertEqual(posts, expected, "changes: \(changes)")
+            VoiceOverAnnouncer.screenIsChanging = { false }
+            postFinished("Bookmark added.")
+            XCTAssertEqual(posts, expected)
+            XCTAssertFalse(queue.waitForResults {}, "The result was said, and still holds its place")
+        }
+    }
+
+    /// UIKit tells of a page of SwiftUI's navigation stack for as long as it
+    /// comes in or goes, and not once it is there.
+    func testAPageOfANavigationStackChangesTheScreen() throws {
+        /// A stack whose pages a test chooses, and the page that came last.
+        final class Pages: ObservableObject {
+            @Published var shown: [Int] = []
+            var arrived: Int?
+        }
+        /// The stack: page 0, and one for each number.
+        struct Stack: View {
+            @ObservedObject var pages: Pages
+            var body: some View {
+                NavigationStack(path: $pages.shown) {
+                    page(0).navigationDestination(for: Int.self, destination: page)
+                }
+            }
+            /// A page, which tells of its arrival.
+            func page(_ number: Int) -> some View {
+                Text(verbatim: "Berth \(number)").onAppear { pages.arrived = number }
+            }
+        }
+        let pages = Pages(), windows = PhoneTestWindows()
+        defer { windows.closeAll() }
+        _ = try windows.show(Stack(pages: pages), isKey: true)
+        // A page chosen before the stack is on the screen comes with it, and nothing moves.
+        XCTAssertTrue(runMainLoop(for: 10) { pages.arrived == 0 && !VoiceOverLanding.screenIsChanging() }, "The stack never came")
+        for shown in [[1], [], [2]] {
+            pages.shown = shown
+            XCTAssertTrue(runMainLoop(for: 10) { VoiceOverLanding.screenIsChanging() }, "Nothing told of the page: \(shown)")
+            XCTAssertTrue(runMainLoop(for: 10) { !VoiceOverLanding.screenIsChanging() }, "The page never came to rest: \(shown)")
+            XCTAssertEqual(pages.arrived, shown.last ?? 0)
         }
     }
 
