@@ -106,7 +106,12 @@ The iPhone:
 
 - High priority interrupts and "cannot be interrupted once started"; default interrupts and can be interrupted by the next thing said; low waits until other speech has ended (Apple says: UIAccessibilityConstants.h).
 - VoiceOver's landing on a new screen cuts off what is being said and drops what waits, without a word to the app (measured, iOS 27.2, B232: `VoiceOverAnnouncer.onceLanded`).
-- A waiting message is lost when the focus moves a few milliseconds after it, on iOS 27 and not on iOS 26 (reported: 337128).
+- What becomes of a sentence when the app moves VoiceOver to the button beside it, at once or up to 0.3 seconds after the post (measured, iOS 27.2, `vo-beside`, 135 sentences):
+  - Of low or default priority and already begun: broken off by the landing in 55 of 55, and the app was told so then, half a second later at the most.
+  - Of low priority and still behind a button's name: dropped, never said, 17 of 17.
+    The app hears "not said" only with something that VoiceOver says later, so a missing notice doesn't mean that a sentence was said (B372; reported too: 337128, on iOS 27 and not on iOS 26).
+  - Of high priority: it goes on through the landing, whole in 25 of 27, and the button's name follows whole.
+  - With nobody moving VoiceOver: whole in 35 of 36; behind a button's name it began 1.4 seconds after the post.
 - The app is told when an announcement ended, with its words and whether it was said to its end (Apple says); TextMouth says an interrupted result again, three times at most (`AnnouncementResults`).
 - A control with the trait `startsMediaSession` starts sound "that should not be interrupted by output" of VoiceOver's (Apple says); the iPhone's Play has it.
 
@@ -159,7 +164,9 @@ The Mac:
 
 - A page's elements live in WebKit's own process, and the web view answers with one remote element for the focus and for every point; it has none while that process is suspended (read in public code: WebKit, WebViewImpl.mm).
   That is why AppKit names another element as VoiceOver lands on a paragraph ([VoiceOver in a web page](voiceover-landing.md#voiceover-in-a-web-page)).
-- At a page's load notice VoiceOver "moves focus to the web content", and may read the whole page, "sometimes even when the window is minimized" or another window is in front (read in public code: Chrome, browser_accessibility_manager_mac.mm); not measured here.
+- At a page's load notice VoiceOver "moves focus to the web content", and may read the whole page, "sometimes even when the window is minimized" or another window is in front (read in public code: Chrome, browser_accessibility_manager_mac.mm).
+  TextMouth's pages don't do that: as a playing book went into its next chapter and Formatted Text loaded the page, VoiceOver said nothing and stayed on its element in 108 of 108.
+  A third of those were with the book in front, a third with another app and a third with TextMouth's Library (measured, `vo-chapters`, macOS 27.0.1); Plain Text, where nothing loads, was as quiet, 90 of 90.
 - In a page a moved selection is posted on the page's top element and on the one that holds it (read in public code: WebKit, AXObjectCacheMac.mm).
 - Rotor lists and "next heading" are answered by one search call with a count of results, -1 for all (read in public code: Chrome, WebKit).
 - A group with nothing in it carries a subrole by which VoiceOver passes over it (read in public code: Chrome).
@@ -193,5 +200,4 @@ Each is a case to measure, and until then what was measured stands.
 
 - Nearly all of the Mac's sentences are high, so one that comes within a second of a landing takes away the name of what VoiceOver is on.
 - Chrome refuses VoiceOver's set-value on a slider; `SteppedSlider` takes it.
-- Chrome holds a page's load notice back unless its window is in front; TextMouth loads the next chapter's page under a book that plays, with VoiceOver on a control, and nobody has listened there.
 - The comment on `announceProgress` says automatic news never competes with a book; on the Mac it does.
