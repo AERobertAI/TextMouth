@@ -1065,9 +1065,11 @@ extension SyncMergePropertyTests {
             var place = ReadingPosition(characterOffset: 620, globalCharacterOffset: 620)
             place.lastUpdated = Date(timeIntervalSince1970: 1_020)
             place.audioPlace = .init(file: cut.from, at: .init(chapter: 0, offset: 620))
+            place.passage = TranscriptPassageMark(chapter: 0, cursor: 620, entry: 5, offset: 2, words: "old position")
             row.readingPosition = place
             var mark = Bookmark(number: 1, chapterIndex: 0, characterOffset: 160, label: "note", dateCreated: place.lastUpdated)
             mark.audioPlace = .init(file: cut.from, at: .init(chapter: 0, offset: 160))
+            mark.passage = TranscriptPassageMark(chapter: 0, cursor: 160, entry: 2, offset: 7, words: "old note")
             row.bookmarks = [mark]
         }
         try phone.reopen(1_025)
@@ -1085,6 +1087,10 @@ extension SyncMergePropertyTests {
         XCTAssertEqual(moved.readingPosition?.lastUpdated, Date(timeIntervalSince1970: 1_021))
         XCTAssertEqual(moved.bookmarks.first?.characterOffset, 100, "Inside a cut goes to the join")
         XCTAssertEqual(moved.bookmarks.first?.label, "note")
+        XCTAssertNil(moved.readingPosition?.passage)
+        XCTAssertNil(moved.bookmarks.first?.passage)
+        let passage = try XCTUnwrap(mark.key.passageKey)
+        XCTAssertEqual(Fixtures.registers(mac.entries).entries[passage]?.value, .null)
         // The corrected number must wait on the phone while it still plays the old file.
         try await phone.receive(mac.entries, time: 1_040)
         XCTAssertEqual(phone.library.books.first?.readingPosition?.characterOffset, 620)

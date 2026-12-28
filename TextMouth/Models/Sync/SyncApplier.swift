@@ -360,6 +360,7 @@ private struct SyncApplier {
             fields["globalCharacterOffset"] = text.global.map { .integer(Int64($0)) }
             fields["anchor"] = text.anchor.map { SyncValueCoding.json($0) }
             fields["audioPlace"] = nil
+            fields["passage"] = nil
             let restored = JSONValue.object(fields)
             // Without a file winner the recording might still be on its way.
             if let content = entries[.book(book.id, .content)], SyncValueCoding.isAudio(content: content.value) == false {
@@ -396,6 +397,9 @@ private struct SyncApplier {
         }
         let here: JSONValue
         if case .bookmark = entry.key {
+            // This edit happens in the wire fields, before a Bookmark
+            // exists to put its old passage aside when the time moves.
+            if moved.at != mark.at { fields["passage"] = nil }
             fields["chapterIndex"] = .integer(Int64(moved.at.chapter))
             fields["characterOffset"] = .integer(Int64(moved.at.offset))
             fields["audioPlace"] = SyncValueCoding.json(moved)
