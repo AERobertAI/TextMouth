@@ -28,8 +28,8 @@ enum TextRereadChoice: Hashable, Sendable {
     /// An HTML book's or a web archive's page read in this reading: reader
     /// mode's article alone, or the whole page (`HTMLReading`, FR67).
     case htmlReading(HTMLReading)
-    /// A book's file read with its tables read this way (`TableReading`): a
-    /// spreadsheet's as the Spreadsheets switch now says (FR58,
+    /// A book's file read with its tables read this way (`TableReading`): as
+    /// "Say column names before cells" now says (FR58, FR25,
     /// `LibraryViewModel.followColumnNamesSwitch`), or the reading another of
     /// the listener's devices gave the book (`BookSharedValues.tableReading`),
     /// where that switch was turned, or where Redo Text Extraction read its
@@ -63,9 +63,12 @@ enum TextRereadChoice: Hashable, Sendable {
     /// through the text file decoder; the braille choices fit as they are offered.
     func fits(_ book: Book) -> Bool {
         if case .textEncoding = self { return book.format.usesTextFileDecoder && !book.isFeedItem }
-        // Any book with a text cache may hold a table. A protected book keeps no text to rewrite (FR41):
+        // Any book with a text cache may hold a table, and some formats' tables may name their columns.
+        // A protected book keeps no text to rewrite (FR41):
         // its re-read refuses, as every re-read of one does, without a look at its file here.
-        if case .tableReading = self { return !book.format.isAudio && !book.isFeedItem }
+        if case .tableReading(let reading) = self {
+            return !book.format.isAudio && !book.isFeedItem && (reading == .commas || book.format.mayNameColumns)
+        }
         // Sync can deliver a reading for a previous copy of this book.
         // Never save an option the current format cannot apply.
         if case .marginReading(let reading) = self {
@@ -93,13 +96,14 @@ enum TextRereadChoice: Hashable, Sendable {
     }
 
     /// Whether this re-read leaves `book` as it is when its text is the
-    /// listener's own, where any other keeps that text beside the new one: a
-    /// spreadsheet's column names and a document's margins follow a switch,
-    /// here or on another device (FR58, DR15, DR16), which nobody turned to
-    /// have an edit of this book replaced.
+    /// listener's own, where any other keeps that text beside the new one: the
+    /// column names of its tables and a document's margins follow a switch,
+    /// here or on another device (FR58, FR25, DR15, DR16), which nobody turned
+    /// to have an edit of this book replaced.
     func leavesEditedText(of book: Book) -> Bool {
         switch self {
-        case .tableReading: return book.format.isSpreadsheet
+        case .tableReading(let reading):
+            return book.format.isSpreadsheet || reading == .columnNames || book.tableReading == .columnNames
         case .marginReading: return true
         case .textEncoding, .brailleFileCode, .brailleTable, .brailleFileCodeAndTable, .htmlReading, .reloadedFile: return false
         }
@@ -198,7 +202,9 @@ enum TextReread: Sendable {
     /// Nothing changed, for the reason given, in full. `lasts` when what the
     /// book holds is why, and would be refused again as it is: its own file
     /// (`RereadFailure.isLasting`), or text the listener edited.
-    case refused(String, lasts: Bool = false)
+    /// `hasNoColumnNames` when the book was to say its tables' column names,
+    /// and none of them declares any (`MarkdownCacheService.NoColumnNames`).
+    case refused(String, lasts: Bool = false, hasNoColumnNames: Bool = false)
 }
 
 extension LibraryViewModel {
@@ -335,11 +341,13 @@ extension LibraryViewModel {
     /// - Parameter notingLastingRefusal: Called before a failure returns when what the book holds is why, and
     ///   would be refused again as it is (`TextReread.refused`), for a caller that would otherwise try again by
     ///   itself.
+    /// - Parameter notingNoColumnNames: Called, before that, when that is that its tables have no column names.
     func readTextAgain(
         bookID: UUID,
         choosing choice: TextRereadChoice,
         quietly: Bool = false,
         access: MaintenanceFileAccess = .live,
+        notingNoColumnNames: () -> Void = {},
         notingLastingRefusal: () -> Void = {}
     ) async -> OperationOutcome {
         guard let book = bookByID(bookID) else {
@@ -377,10 +385,11 @@ extension LibraryViewModel {
             Self.rereadText(of: current, as: choice, access: access, isOpenInReader: isOpenInReader)
         }
         switch reread {
-        case .refused(let reason, let lasts):
+        case let .refused(reason, lasts, hasNoColumnNames):
             if wasEditing, let editor {
                 await editor.resumeEditing(of: current)
             }
+            if hasNoColumnNames { notingNoColumnNames() }
             if lasts { notingLastingRefusal() }
             return .failure(reason)
         case let .readAgain(update, reading, keptCopy):
@@ -454,6 +463,10 @@ extension LibraryViewModel {
                 return notDownloaded
             } catch let kept as EditedTextKept {
                 return .refused(kept.localizedDescription, lasts: true)
+            } catch is MarkdownCacheService.NoColumnNames {
+                return .refused(
+                    TextEncodingWording.failedRefusal(bookTitle: book.title, reason: nil), lasts: true, hasNoColumnNames: true
+                )
             } catch is UnwrittenTextNotKept {
                 return .refused(TextEncodingWording.editNotKeptRefusal(bookTitle: book.title))
             } catch is CommitDropped {
@@ -507,6 +520,7 @@ extension LibraryViewModel {
         // says, never as the decision the record holds, which it replaces.
         var updated = book
         var chosen: TextEncodingRecord?
+        var decidesEncoding = true
         switch choice {
         case .textEncoding(let option):
             // The encoding chosen, read strictly; Automatic sets none, and
@@ -537,6 +551,9 @@ extension LibraryViewModel {
         case .tableReading(let reading):
             // Nothing to check beforehand: a file with no table reads as it did.
             updated.tableReading = reading
+            // A web page or a text file stays in the encoding on record,
+            // which a row may have lost, and is never guessed at again.
+            decidesEncoding = book.format.isSpreadsheet
         case .marginReading(let reading):
             // Nor here: a document without any of them reads as it did.
             updated.marginReading = reading
@@ -559,7 +576,10 @@ extension LibraryViewModel {
         let reloaded = try choice.reloadedFile.map { try ReloadedBookFile.install($0, inPlaceOf: book.bookFileURL) }
         // 3. Like a batch, keep both files and the intended digest just before
         // the atomic write. A test's stop leaves the journal for the next launch.
-        let write = MarkdownCacheService.BatchWrite(access: access, requiresJournal: true, leavesEditedText: leavesEditedText)
+        let write = MarkdownCacheService.BatchWrite(
+            access: access, requiresJournal: true, leavesEditedText: leavesEditedText,
+            isForColumnNames: choice == .tableReading(.columnNames) && !book.format.isSpreadsheet
+        )
         var journalStays = false
         var saved = false
         defer {
@@ -568,7 +588,7 @@ extension LibraryViewModel {
         let generated: MarkdownCacheService.GeneratedCache
         do {
             guard let made = try MarkdownCacheService.generateReportedCacheAnalyzeAndStamp(
-                for: &updated, replacingEditedText: !leavesEditedText, decidingEncoding: true,
+                for: &updated, replacingEditedText: !leavesEditedText, decidingEncoding: decidesEncoding,
                 adoptingTableCommas: choice.reloadedFile != nil, batch: write
             ) else {
                 reloaded?.putBack()

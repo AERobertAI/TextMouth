@@ -321,7 +321,7 @@ package final class FictionBookContentReader: PackageSAXParser {
             writeLines()
             openLineBlocks.append(name)
         }
-        if let tag = Self.wrappers[name] { write("<\(tag)>") }
+        if let tag = Self.wrappers[name] { write("<\(tag)\(Self.spans(in: attributes))>") }
         switch name {
         case "body" where path.count == 2:
             bodyCount += 1
@@ -401,6 +401,12 @@ package final class FictionBookContentReader: PackageSAXParser {
     }
 
     // MARK: Paragraphs
+
+    /// How many columns and rows a table's cell spans, as attributes of its
+    /// tag; empty for a cell, or another element, that says neither.
+    private static func spans(in attributes: [String: String]) -> String {
+        ["colspan", "rowspan"].compactMap { name in attributes[name].flatMap { Int($0) }.map { " \(name)=\"\($0)\"" } }.joined()
+    }
 
     /// Adds `html` to the piece being read.
     private func write(_ html: String) {

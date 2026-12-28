@@ -56,7 +56,12 @@ package enum MarkdownMarker {
     /// indented up to three spaces, as CommonMark allows. The markers are
     /// peeled in a loop, never by recursion, so a line of ten thousand of
     /// them cannot deepen the stack.
-    package static func leading(of rawHTML: String) -> (markers: [MarkdownMarker], rest: Substring)? {
+    /// - Parameter withColumnNames: Whether the text has marks of columns'
+    ///   names (`ColumnNameMark`): one begins a line where the name before it
+    ///   was deleted in Edit Text, and the row after it is still read.
+    package static func leading(
+        of rawHTML: String, withColumnNames: Bool = false
+    ) -> (markers: [MarkdownMarker], rest: Substring)? {
         var rest = Substring(rawHTML)
         // At most three leading spaces precede an HTML block's first character.
         var indent = 0
@@ -81,7 +86,8 @@ package enum MarkdownMarker {
                 // the space too. Leaving that comment in the rest would
                 // make the whole line raw HTML and hide its words (FR68).
                 hasPagePair = true
-            } else if MarkdownTranscriptTime.milliseconds(in: comment) != nil || NumberedListParts.Style(comment: comment) != nil {
+            } else if MarkdownTranscriptTime.milliseconds(in: comment) != nil || NumberedListParts.Style(comment: comment) != nil
+                        || (withColumnNames && ColumnNameMark(comment) != nil) {
                 foundFormatting = true
             } else {
                 break

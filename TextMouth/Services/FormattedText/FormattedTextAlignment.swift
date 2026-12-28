@@ -17,6 +17,10 @@ import Foundation
 /// - a chapter that lines up poorly (`Result.isGood`), as one whose text
 ///   was edited does, is not shown this way at all: TextMouth's own page of
 ///   the reading text is shown, and the score goes to the diagnostic log.
+///
+/// The columns' names that a text says before the cells of its tables (FR25)
+/// are TextMouth's and not in the document, so they are no words of the chapter
+/// here: a chapter scores the same with them as without.
 enum FormattedTextAlignment {
     /// The document's text as the page's script collected it: each text
     /// node that holds a letter or a digit, in document order, and the
@@ -103,7 +107,9 @@ enum FormattedTextAlignment {
                 let range = block.range.clamped(to: window)
                 while word < part.words.count, part.words[word] < range.lowerBound { word += 4 }
                 guard word < part.words.count, range.contains(part.words[word]) else { continue }
-                part.blocks.append(FormattedBlock(kind: block.kind, range: range))
+                part.blocks.append(
+                    FormattedBlock(kind: block.kind, range: range, spokenStart: max(block.spokenStart, window.lowerBound))
+                )
                 part.blockMap += [blockMap[3 * index], range.lowerBound, range.count]
             }
             return part
@@ -169,10 +175,11 @@ enum FormattedTextAlignment {
         return (text, starts)
     }
 
-    /// Lines `chapter`, a chapter's reading text, up with `page`, a
-    /// document no other chapter was read from.
-    static func align(chapter: String, page: Page) -> Result {
-        align(chapter: 0, of: [chapter], page: page)
+    /// Lines `chapter`, a chapter's reading text with the columns' names at
+    /// `names` (`Chapter.columnNames`), up with `page`, a document no other
+    /// chapter was read from.
+    static func align(chapter: String, names: [Range<Int>] = [], page: Page) -> Result {
+        align(chapter: 0, of: [chapter], names: [names], page: page)
     }
 
     /// Lines chapter `index` of `chapters` up with `page`, the document
@@ -191,24 +198,31 @@ enum FormattedTextAlignment {
     /// the third kept its stretch from the second chapter's start.) Lined
     /// up together, each chapter's words find their own stretch.
     ///
+    /// `names` has each chapter's columns' names (`Chapter.columnNames`), and
+    /// may end before `chapters` do. None of them is a word of the chapter
+    /// here, and a block that begins with the words after one is read from the
+    /// name on (`FormattedBlock.spokenStart`).
+    ///
     /// The work is linear in the texts but for the diff's small stretches,
     /// and runs off the main actor (`FormattedTextCoordinator`). A page
     /// whose two lists differ in length, or an index none of `chapters`
     /// has, lines up with nothing.
-    static func align(chapter index: Int, of chapters: [String], page: Page) -> Result {
+    static func align(chapter index: Int, of chapters: [String], names: [[Range<Int>]] = [], page: Page) -> Result {
         var result = Result()
         guard chapters.indices.contains(index), page.texts.count == page.blocks.count else { return result }
         let (text, starts) = pageText(of: page)
+        /// The columns' names in chapter `number`.
+        func columnNames(in number: Int) -> [Range<Int>] { number < names.count ? names[number] : [] }
         // The shown chapter's words, and the keys of every chapter's words
         // end to end, with where each chapter's stand among them.
-        let chapterWords = FineWords.words(in: chapters[index])
+        let chapterWords = FineWords.words(in: chapters[index], leavingOut: columnNames(in: index))
         var keys: [UInt64] = []
         let places = chapters.enumerated().map { number, reading in
             let first = keys.count
             if number == index {
                 keys += chapterWords.map(\.key)
             } else {
-                FineWords.forEachWord(in: reading) { _, _, key in keys.append(key) }
+                FineWords.forEachWord(in: reading, leavingOut: columnNames(in: number)) { _, _, key in keys.append(key) }
             }
             return first..<keys.count
         }
@@ -226,6 +240,12 @@ enum FormattedTextAlignment {
         // Each block's stretch of the reading text: from the first of its
         // words that lined up to the last, by the script's number.
         var stretches: [Int: Range<Int>] = [:]
+        // Where speech begins to read each block: at its first word, or at the
+        // name said right before that word.
+        var spokenStarts: [Int: Int] = [:]
+        // The columns' names not yet passed, and the one passed last.
+        var namesAhead = columnNames(in: index)[...]
+        var name: Range<Int>?
         // The text node the page word being read starts in: the words come
         // in the page's order, so it only moves forward.
         var node = 0
@@ -240,6 +260,16 @@ enum FormattedTextAlignment {
             ]
             while node + 1 < starts.count, starts[node + 1] <= pageWord.start { node += 1 }
             let block = page.blocks[node]
+            while let next = namesAhead.first, next.upperBound <= chapterWord.start {
+                name = next
+                namesAhead.removeFirst()
+            }
+            if spokenStarts[block] == nil {
+                // A word between the name and this one, which lined up with
+                // nothing, has the name instead.
+                let before = offset > 0 ? chapterWords[offset - 1].end : 0
+                spokenStarts[block] = name.flatMap { $0.lowerBound >= before ? $0.lowerBound : nil } ?? chapterWord.start
+            }
             let stretch = stretches[block]
             stretches[block] = min(stretch?.lowerBound ?? chapterWord.start, chapterWord.start)
                 ..< max(stretch?.upperBound ?? chapterWord.end, chapterWord.end)
@@ -256,10 +286,10 @@ enum FormattedTextAlignment {
             ($0.value.lowerBound, $0.key) < ($1.value.lowerBound, $1.key)
         }
         for (index, entry) in ordered.enumerated() {
-            let next = index + 1 < ordered.count ? ordered[index + 1].value.lowerBound : Int.max
+            let next = index + 1 < ordered.count ? spokenStarts[ordered[index + 1].key] ?? Int.max : Int.max
             let range = entry.value.lowerBound..<min(entry.value.upperBound, next)
             guard !range.isEmpty else { continue }
-            result.blocks.append(FormattedBlock(kind: .paragraph, range: range))
+            result.blocks.append(FormattedBlock(kind: .paragraph, range: range, spokenStart: spokenStarts[entry.key]))
             result.blockMap += [entry.key, range.lowerBound, range.count]
         }
         return result

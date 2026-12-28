@@ -3,11 +3,12 @@ import XCTest
 @testable import TextMouthBase
 @testable import TextMouthParsers
 
-/// "Say column names before cells" (FR58), the switch under Spreadsheets in
-/// Settings: how it is kept and mirrored in config.json, how a spreadsheet
-/// added after it is read, and how the library's follow it, each read again
-/// once and one announcement made for all. What becomes of their places is
-/// `SpreadsheetColumnNamesTests`'.
+/// "Say column names before cells" (FR58), the switch under Tables and
+/// Spreadsheets in Settings: how it is kept and mirrored in config.json, how
+/// a spreadsheet added after it is read, and how the library's follow it, each
+/// read again once and one announcement made for all. What becomes of their
+/// places is `SpreadsheetColumnNamesTests`', and how the library's other books
+/// follow it `BookTableNamesSwitchTests`'.
 @MainActor
 final class SpreadsheetSwitchTests: CloudMaintenanceTestCase {
 
@@ -38,46 +39,6 @@ final class SpreadsheetSwitchTests: CloudMaintenanceTestCase {
         XCTAssertEqual(row.saysColumnNames, reading == .columnNames, row.title, file: file, line: line)
         let texts = try MarkdownCacheService.loadFromCache(for: row).chapters.map(\.text)
         XCTAssertEqual(texts, [Self.text(reading)], row.title, file: file, line: line)
-    }
-
-    /// Has the library of `model` follow the switch in `store`, first turned
-    /// to `names` unless that is nil, and returns what VoiceOver was told by
-    /// the time it had.
-    private func follow(
-        _ store: UserDefaults, turnedTo names: Bool? = nil, in model: LibraryViewModel, atLaunch: Bool = false,
-        access: MaintenanceFileAccess = .live
-    ) async -> [String] {
-        if let names { SpreadsheetPreferences.namesColumns.write(names, to: store) }
-        let heard = await recordingAnnouncementsWhileAwaiting {
-            model.followColumnNamesSwitch(in: store, atLaunch: atLaunch, access: access)
-            await model.columnNamesPass?.value
-        }
-        return heard.announcements.map(\.message)
-    }
-
-    /// Adds a line of the listener's own to `book`'s text, saved while no edit
-    /// was open, and returns the text as it then is.
-    private func addOwnLine(to book: Book) throws -> Data {
-        let text = MarkdownCacheService.cacheURL(for: book)
-        let own = try Data(contentsOf: text) + Data("\nCounted on Tuesday.\n".utf8)
-        try own.write(to: text)
-        return own
-    }
-
-    /// Brings `book` in `model` the reading with column names, as a sync does
-    /// once another device's switch was turned on, and returns what became of
-    /// it.
-    private func syncColumnNames(to book: Book, in model: LibraryViewModel) async -> SyncSharedValueOutcome {
-        await model.syncApplySharedValue(SyncSharedValueUpdate(bookID: book.id, name: "tableReading", value: .string("columnNames")))
-    }
-
-    /// The process's own preferences, where the switch, and how far the
-    /// library followed it, are put back when the test ends. The library of
-    /// the app that hosts the tests, which is empty, hears the switch there
-    /// too, so only a test of what reads no other store uses them.
-    private func preservedPreferences() -> UserDefaults {
-        preservePreferences([SpreadsheetPreferences.namesColumns.key, SpreadsheetPreferences.progress.key])
-        return TextMouthRuntime.current.preferences
     }
 
     // MARK: - The Setting
@@ -150,7 +111,7 @@ final class SpreadsheetSwitchTests: CloudMaintenanceTestCase {
     /// column's name, "Amount: 40 metres", and records that; any other book
     /// records nothing. With it off, a row is its cells alone, as always.
     func testASpreadsheetIsAddedAsTheSwitchSays() throws {
-        let store = preservedPreferences()
+        let store = preservedColumnNamesSwitch()
         for names in [true, false] {
             SpreadsheetPreferences.namesColumns.write(names, to: store)
             let sheet = try importedForTest(makeSheetFile(named: "Fabric.csv", Self.fabric)).book
@@ -174,14 +135,14 @@ final class SpreadsheetSwitchTests: CloudMaintenanceTestCase {
         let notes = try commitCache(of: makePackagedBook())
         let model = makeModel(with: sheets + [notes])
 
-        let turnedOn = await follow(store, turnedTo: true, in: model)
+        let turnedOn = await followColumnNames(store, turnedTo: true, in: model)
         XCTAssertEqual(turnedOn, ["2 spreadsheets now say their column names."])
         for sheet in sheets { try assertReads(sheet, in: model, .columnNames) }
 
-        let again = await follow(store, in: model)
+        let again = await followColumnNames(store, in: model)
         XCTAssertEqual(again, [], "a switch that didn't change was followed again")
 
-        let turnedOff = await follow(store, turnedTo: false, in: model)
+        let turnedOff = await followColumnNames(store, turnedTo: false, in: model)
         XCTAssertEqual(turnedOff, ["2 spreadsheets no longer say their column names."])
         for sheet in sheets { try assertReads(sheet, in: model, .commas) }
         XCTAssertEqual(try XCTUnwrap(model.bookByID(notes.id)), notes)
@@ -201,7 +162,7 @@ final class SpreadsheetSwitchTests: CloudMaintenanceTestCase {
         cloud.markDataless(away.bookFileURL)
         let model = makeModel(with: [here, edited, away, locked])
 
-        let said = await follow(store, turnedTo: true, in: model, access: cloud.access)
+        let said = await followColumnNames(store, turnedTo: true, in: model, access: cloud.access)
 
         XCTAssertEqual(said, [
             "1 spreadsheet now says its column names. "
@@ -214,7 +175,7 @@ final class SpreadsheetSwitchTests: CloudMaintenanceTestCase {
         XCTAssertNil(model.bookByID(locked.id)?.tableReading)
         XCTAssertEqual(SpreadsheetPreferences.progress.read(from: store), ColumnNamesProgress(names: true, waiting: [away.id]))
 
-        let atLaunch = await follow(store, in: model, atLaunch: true)
+        let atLaunch = await followColumnNames(store, in: model, atLaunch: true)
         XCTAssertEqual(atLaunch, [], "a launch says nothing of what nobody just asked for")
         try assertReads(away, in: model, .columnNames)
         XCTAssertEqual(contents(of: editedText), own, "the listener's own text was changed at the launch")
@@ -233,12 +194,12 @@ final class SpreadsheetSwitchTests: CloudMaintenanceTestCase {
         cloud.markDataless(away.bookFileURL)
         let model = makeModel(with: [damaged, gone, away])
 
-        let said = await follow(store, turnedTo: true, in: model, access: cloud.access)
+        let said = await followColumnNames(store, turnedTo: true, in: model, access: cloud.access)
 
         XCTAssertEqual(said, ["3 spreadsheets couldn't be read now. The next time TextMouth opens, it will try again."])
         XCTAssertEqual(Set(SpreadsheetPreferences.progress.read(from: store).waiting), [damaged.id, gone.id, away.id])
 
-        _ = await follow(store, in: model, atLaunch: true, access: cloud.access)
+        _ = await followColumnNames(store, in: model, atLaunch: true, access: cloud.access)
 
         XCTAssertEqual(SpreadsheetPreferences.progress.read(from: store).waiting, [away.id], "a launch would read a refused file again")
         for book in [damaged, gone, away] { try assertReads(book, in: model, .commas) }
@@ -266,7 +227,7 @@ final class SpreadsheetSwitchTests: CloudMaintenanceTestCase {
         })
         addTeardownBlock { BookTextEditSessions.shared.end(begunID) }
 
-        _ = await follow(store, turnedTo: true, in: model, access: access)
+        _ = await followColumnNames(store, turnedTo: true, in: model, access: access)
 
         for book in [editing, begun] {
             XCTAssertTrue(model.textEditSessions.isEditing(book.id), "the edit of \(book.title) was ended")
@@ -336,7 +297,7 @@ final class SpreadsheetSwitchTests: CloudMaintenanceTestCase {
         try begun.saveBookInfoThrowing()
         let model = makeModel(with: [arrived, begun])
 
-        _ = await follow(store, turnedTo: true, in: model)
+        _ = await followColumnNames(store, turnedTo: true, in: model)
 
         XCTAssertNil(contents(of: MarkdownCacheService.cacheURL(for: arrived)), "the spreadsheet was read now")
         LibraryPersistenceService.writePendingBookInfoNow(bookID: arrived.id)
@@ -362,15 +323,15 @@ final class SpreadsheetSwitchTests: CloudMaintenanceTestCase {
         XCTAssertEqual(outcome, .landed)
         try assertReads(book, in: model, .columnNames)
 
-        let atLaunch = await follow(store, in: model, atLaunch: true)
+        let atLaunch = await followColumnNames(store, in: model, atLaunch: true)
         XCTAssertEqual(atLaunch, [])
         try assertReads(book, in: model, .columnNames)
 
         // The switch, turned on here, finds it so already, and turned off
         // takes the names away.
-        let turnedOn = await follow(store, turnedTo: true, in: model)
+        let turnedOn = await followColumnNames(store, turnedTo: true, in: model)
         XCTAssertEqual(turnedOn, [])
-        let turnedOff = await follow(store, turnedTo: false, in: model)
+        let turnedOff = await followColumnNames(store, turnedTo: false, in: model)
         XCTAssertEqual(turnedOff, ["1 spreadsheet no longer says its column names."])
         try assertReads(book, in: model, .commas)
     }
@@ -430,7 +391,7 @@ final class SpreadsheetSwitchTests: CloudMaintenanceTestCase {
         let book = try makeSheet("Fabric")
         let model = makeModel(with: [book])
 
-        let heard = await follow(store, turnedTo: true, in: model, atLaunch: true)
+        let heard = await followColumnNames(store, turnedTo: true, in: model, atLaunch: true)
 
         XCTAssertEqual(heard, [])
         try assertReads(book, in: model, .columnNames)
@@ -440,7 +401,7 @@ final class SpreadsheetSwitchTests: CloudMaintenanceTestCase {
     /// launch, which goes on with it once its own work on the texts is done,
     /// and passes over what was.
     func testTheLaunchGoesOnWithWhatAQuitLeft() async throws {
-        let store = preservedPreferences()
+        let store = preservedColumnNamesSwitch()
         let done = try makeSheet("Thread", reading: .columnNames), left = try makeSheet("Fabric")
         let model = makeModel(with: [done, left])
         SpreadsheetPreferences.namesColumns.write(true, to: store)

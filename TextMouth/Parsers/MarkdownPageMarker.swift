@@ -280,13 +280,14 @@ package struct MarkdownPageMarker: Equatable, Sendable {
     /// - controls (Cc), line separators (Zl), and paragraph separators (Zp),
     ///   which could end the line the marker stands on;
     /// - a `-` that follows another `-`, because CommonMark (and cmark-gfm)
-    ///   end or refuse a comment at `--`.
+    ///   end or refuse a comment at `--`;
+    /// - `extra`, where a comment stands in a place that gives it a meaning.
     /// Everything else, including non-ASCII text, is written as it is.
-    private static func escaped(_ label: String) -> String {
+    static func escaped(_ label: String, alsoEscaping extra: Unicode.Scalar? = nil) -> String {
         var result = ""
         var previous: Unicode.Scalar?
         for scalar in label.unicodeScalars {
-            if needsEscape(scalar, after: previous) {
+            if scalar == extra || needsEscape(scalar, after: previous) {
                 for byte in String(scalar).utf8 {
                     result += "%" + byte.zeroPadded(toDigits: 2, hexadecimal: true)
                 }
@@ -316,7 +317,7 @@ package struct MarkdownPageMarker: Equatable, Sendable {
     /// The text with each `%` followed by two hexadecimal digits (either case)
     /// replaced by that byte; any other `%` stays a `%`. Nil when the bytes
     /// are not valid UTF-8.
-    private static func percentDecoded(_ text: String) -> String? {
+    static func percentDecoded(_ text: String) -> String? {
         let bytes = Array(text.utf8)
         var output: [UInt8] = []
         output.reserveCapacity(bytes.count)

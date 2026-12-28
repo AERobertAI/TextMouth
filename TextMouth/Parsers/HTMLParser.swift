@@ -18,7 +18,7 @@ package enum HTMLParser {
         let flow = PublicationSemantics.ReadingFlow(source: html)
         try HTMLToMarkdownConverter.removeDuplicateNavigation(from: body, readingFlow: flow)
         HTMLReadingText.joinLines(in: body, flow: flow)
-        var reading = HTMLReadingText(recordsHeadings: true)
+        var reading = HTMLReadingText(recordsHeadings: true, namingColumnsIn: flow)
         reading.appendChildren(of: body)
         let chapter = reading.chapter(title: docTitle)
 

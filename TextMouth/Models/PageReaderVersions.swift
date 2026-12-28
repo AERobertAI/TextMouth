@@ -454,8 +454,8 @@ enum PageReaderVersions {
 
     /// The page readers that only keep a picture alone in its table cell
     /// (B171), each with the version before it. Only the text of a table read
-    /// with commas (B26) differs, so for a book that records no such table the
-    /// older version is as good as the newer one
+    /// with commas (B26) differs, with names before its cells too (FR25), so
+    /// for a book that records no such table the older version is as good as the newer one
     /// (`reader(named:format:tables:brailleTable:)`).
     private static let cellPictureReaders: [BookFormat: (before: String, now: String)] = [
         .epub: ("1.0.3", "1.0.4"), .html: ("1.0.5", "1.0.6"), .mobi: ("1.1.2", "1.1.3"),
@@ -686,7 +686,7 @@ enum PageReaderVersions {
         let isReadBetter = brailleTable.map { tablesReadBetter.contains(BrailleTableSource.parse($0).fileName) } ?? false
         let unchanged: (before: String, now: String)? = format == .braille
             ? (isReadBetter ? nil : brailleTableReader)
-            : (tables == .commas ? nil : cellPictureReaders[format])
+            : (tables == nil ? cellPictureReaders[format] : nil)
         guard let reader = offeredReaders[format] ?? unchanged, reader.before == version else { return version }
         return reader.now
     }

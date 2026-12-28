@@ -220,7 +220,7 @@ The words of every format leave out content.md's chapter-marker lines, its page 
 The marker lines do serve some formats: an EPUB makes its chapters and pages of them, a web page marks where each page begins, and braille shows the numbers of the printed book's pages (see [The pages of the printed book](exporting-braille.md#the-pages-of-the-printed-book)).
 Word, OpenDocument, and RTF files say nothing of pages.
 A picture becomes its alternative text, as plain words, except where an EPUB keeps it ([Pictures in an EPUB](#pictures-in-an-epub)) or a PDF does ([PDF](#pdf)).
-When the export keeps a table, the cells carry no added commas.
+When the export keeps a table, the cells carry no added commas or column names.
 TextMouth reads commas between them when you import the file as a new book.
 
 ### Headings and the book's title

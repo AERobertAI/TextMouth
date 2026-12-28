@@ -113,7 +113,7 @@ package enum DOCXParser {
         // A reading that reads tables with commas (B26) reads the Markdown
         // tables the conversion keeps so, as the book's content.md does.
         let content = try MarkdownDocParser.parse(
-            markdown: markdown, title: docTitle, usesTableCommas: TableExtraction.current != nil
+            markdown: markdown, title: docTitle, tables: TableExtraction.current?.lines()
         )
         return DocumentContent(
             title: docTitle,

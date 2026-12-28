@@ -112,17 +112,25 @@ enum FormattedTextFollowPolicy {
     /// one with white space before it too paints none. A place at or past
     /// the text's end paints nothing.
     ///
+    /// While the name of a cell's column is said, which stands in the page's
+    /// header row and not in the cell (`FormattedBlock.spokenStart`), the
+    /// cell's first sentence is painted, and no word of it.
+    ///
     /// - Parameters:
     ///   - text: The chapter's reading text.
     ///   - offset: The place, in UTF-16 units.
     ///   - cached: The ranges last found, or nil.
-    ///   - block: The range of the block that holds the place; nil, or a
-    ///     block the place is not in, leaves the sentence as it is.
-    static func ranges(in text: String, at offset: Int, cached: Ranges?, block: Range<Int>? = nil) -> Ranges {
+    ///   - block: The block that holds the place; nil, or a block the
+    ///     place is not in, leaves the sentence as it is.
+    static func ranges(in text: String, at offset: Int, cached: Ranges?, block: FormattedBlock? = nil) -> Ranges {
+        if let block, block.spokenRange.contains(offset), offset < block.range.lowerBound {
+            let start = ranges(in: text, at: block.range.lowerBound, cached: cached, block: block)
+            return Ranges(sentence: start.sentence, word: 0..<0)
+        }
         let sentence: Range<Int>
         if let cached, cached.sentence.contains(offset) {
             sentence = cached.sentence
-        } else if let found = spokenSentence(in: text, at: offset, block: block) {
+        } else if let found = spokenSentence(in: text, at: offset, block: block?.range) {
             sentence = found
         } else {
             return .none

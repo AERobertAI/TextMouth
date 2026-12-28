@@ -929,7 +929,7 @@ final class DOCXStructureTests: XCTestCase {
     /// A picture that begins a cell owns only its alternative text.
     func testPictureRangeInATableStartsAfterTheComma() throws {
         let source = "| Stop | Plan |\n| --- | --- |\n| Wharf | ![East lift](lift.png) |"
-        let chapter = try MarkdownDocParser.parseChapter(markdown: source, usesTableCommas: true)
+        let chapter = try MarkdownDocParser.parseChapter(markdown: source, tables: .commas)
         let picture = try XCTUnwrap(chapter.pictures.first)
         XCTAssertEqual(chapter.text, "Stop, Plan\n\nWharf, East lift")
         XCTAssertEqual(picture.characterOffset, (chapter.text as NSString).range(of: "East lift").location)
@@ -955,7 +955,7 @@ final class DOCXStructureTests: XCTestCase {
             """
         for usesCommas in [true, false] {
             let chapter = try MarkdownDocParser.parseChapter(
-                markdown: source, includeNavigationHeadings: true, usesTableCommas: usesCommas
+                markdown: source, includeNavigationHeadings: true, tables: usesCommas ? .commas : nil
             )
             let text = chapter.text as NSString
             XCTAssertEqual(text.contains("Dune Landing, 6.0, Fog"), usesCommas)

@@ -622,11 +622,12 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// Only such a reading sets it, and nothing clears it but Replace Existing,
     /// whose new copy brings its own.
     ///
-    /// A spreadsheet's says whether each cell is read after its column's
-    /// name (`.columnNames`, FR58): its import sets it as the Spreadsheets
-    /// switch says, and a change of the switch, here or on another device,
-    /// reads the book again and sets it anew, to `.commas` when the names
-    /// go. Its cells are joined by commas whichever it records, and with
+    /// `.columnNames` has each cell read after its column's name, in a
+    /// spreadsheet (FR58) and in any other book's table that declares a
+    /// header (FR25): an import sets it as "Say column names before cells"
+    /// says, and a change of that switch, here or on another device, reads the
+    /// book again and sets it anew, to `.commas` when the names go. A
+    /// spreadsheet's cells are joined by commas whichever it records, and with
     /// none. A value that cannot be read, as a later TextMouth's may be,
     /// counts as none. Kept in the row and the record.
     var tableReading: TableReading? {
@@ -1849,17 +1850,20 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     }
 
     /// How a reading of this book's file reads its tables (B26, FR58): as its
-    /// row says, or, for a spreadsheet whose row records nothing, as its
-    /// package's record does, so a row an older index or build left without
-    /// its reading doesn't lose its columns' names. (Any other book's
-    /// content.md says the same of itself, `ContentMarkdown.tableMarker`.)
-    /// Rich text and OpenDocument have commas in any case (FR125).
+    /// row says, or, when the row records nothing, as a spreadsheet's package
+    /// records and as any other book's content.md says of itself
+    /// (`ContentMarkdown.TableLines`), so a row an older index or build left
+    /// without its reading doesn't lose its columns' names. Rich text and
+    /// OpenDocument have commas at least (FR125).
     ///
     /// `changesRows` is whether that reads a spreadsheet's rows another way
     /// than its text now has them, which the record describes until the new
-    /// text is committed: the places then go by their cells (`SheetCellMap`).
+    /// text is committed: the places then go by their cells (`TableCellMap`).
     func tableReadingForReading() -> (reading: TableReading?, changesRows: Bool) {
-        guard format.isSpreadsheet else { return (format.alwaysReadsTableCommas ? .commas : tableReading, false) }
+        guard format.isSpreadsheet else {
+            let reading = tableReading ?? MarkdownCacheService.presentTableReading(of: self)
+            return (reading ?? (format.alwaysReadsTableCommas ? .commas : nil), false)
+        }
         let recorded = ownStoredMetadata()?.tableReading
         let reading = tableReading ?? recorded
         return (reading, (reading == .columnNames) != (recorded == .columnNames))
@@ -1874,9 +1878,15 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         return recorded.tableReading
     }
 
-    /// Whether this book is a spreadsheet read with each column's name
-    /// before its cells (FR58).
-    var saysColumnNames: Bool { format.isSpreadsheet && tableReadingForReading().reading == .columnNames }
+    /// Whether this book is read with each column's name before its cells: a
+    /// spreadsheet as its row and record say (FR58), and any other book as its
+    /// text here says of itself, or else as its row does (FR25). It looks at
+    /// the package, so ask off the main thread.
+    var saysColumnNames: Bool {
+        guard format.mayNameColumns else { return false }
+        if format.isSpreadsheet { return tableReadingForReading().reading == .columnNames }
+        return (MarkdownCacheService.presentTableReading(of: self) ?? tableReading) == .columnNames
+    }
 
     /// What a reading of this book's file reads of its margins (DR15, DR16):
     /// as its row says, or, when the row records nothing, as its package's

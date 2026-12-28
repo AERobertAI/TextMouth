@@ -166,6 +166,7 @@ struct UserPreferenceFingerprint: Equatable, CustomStringConvertible {
         "namesSpreadsheetColumns",
         "showsNarratorInLibraryRows",
         "spreadsheetColumnNamesProgress",
+        "bookColumnNamesProgress",
         "readsHeadersAndFooters",
         "readsDocumentComments",
         "readsSlideNumbers",

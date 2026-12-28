@@ -642,6 +642,8 @@ package final class PPTXSlideReader: PPTXXMLReader {
             }
         case "a:tbl" where shapes.last?.element == "p:graphicFrame":
             table.begin()
+        case "a:tblPr" where table.isOpen:
+            table.headerRows = Self.isOn(attributes["firstRow"]) ? 1 : 0
         case "a:tr" where table.isOpen:
             table.beginRow()
         case "a:tc" where table.isInRow:
@@ -649,7 +651,7 @@ package final class PPTXSlideReader: PPTXXMLReader {
             if Self.isOn(attributes["hMerge"]) || Self.isOn(attributes["vMerge"]) {
                 skipSubtree()
             } else {
-                table.beginCell()
+                table.beginCell(columns: TableGrid.span(attributes["gridSpan"]), rows: TableGrid.span(attributes["rowSpan"]))
             }
         case "a:p":
             paragraph = ReadParagraph(depth: depth)
@@ -706,8 +708,8 @@ package final class PPTXSlideReader: PPTXXMLReader {
             chargeDeck { try budget.spendBlock() }
             table.endRow()
         case "a:tbl" where table.isOpen:
-            let rows = table.end()
-            if !shapes.isEmpty { shapes[shapes.count - 1].items.append(.block(.table(rows: rows))) }
+            let read = table.end()
+            if !shapes.isEmpty { shapes[shapes.count - 1].items += read.map { .block($0) } }
         case _ where Self.nonVisualElements.contains(name):
             inNonVisualProperties = false
         case _ where shapes.last?.element == name:

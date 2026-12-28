@@ -97,6 +97,9 @@ package enum RTFInline: Equatable {
     /// A picture, chart, or shape, with the words it is read as (DR35), and
     /// the destination of the link it is part of.
     case picture(String, link: String? = nil)
+    /// What a table's row that is a paragraph says before its next cell: the
+    /// column's name, a colon, and a space (FR25).
+    case columnName(String)
 }
 
 /// A paragraph's content.
@@ -134,7 +137,7 @@ package struct RTFParagraph: Equatable {
             switch inline {
             case .text(let words, _, _, _, _): text += words
             case .lineBreak: text += " "
-            case .pageBreak, .picture: break
+            case .pageBreak, .picture, .columnName: break
             }
             if text.utf8.count >= byteCount { break }
         }
@@ -155,8 +158,20 @@ package struct RTFParagraph: Equatable {
             switch inline {
             case .text(let words, _, _, _, _): return words.unicodeScalars.contains { !$0.properties.isWhitespace }
             case .picture: return true
-            case .lineBreak, .pageBreak: return false
+            case .lineBreak, .pageBreak, .columnName: return false
             }
+        }
+    }
+}
+
+extension RTFParagraph {
+    /// A table's row that reads as one paragraph, its `cells` joined by
+    /// commas, each after what `labels` has for it.
+    init(row cells: [String], labels: [String]) {
+        for (index, (cell, label)) in zip(cells, labels).enumerated() {
+            if !label.isEmpty { inlines.append(.columnName(label)) }
+            let words = index + 1 < cells.count ? cell + SheetBookWriter.cellSeparator : cell
+            inlines.append(.text(words, bold: false, italic: false, size: 0))
         }
     }
 }
@@ -165,6 +180,12 @@ package struct RTFParagraph: Equatable {
 /// list items, and the tables nested in it. No block in a cell is a heading.
 package struct RTFTable: Equatable {
     package var rows: [[[RTFBlock]]] = []
+    /// How many of its first rows are its header, which names the columns
+    /// (FR25); 0 where no names are asked for.
+    package var headerRows = 0
+    /// How many columns its wide cells cover, if it has a header
+    /// (`DocumentTable.widths`).
+    package var widths: [Int: [Int: Int]] = [:]
 }
 
 /// One block of the document's body, in order.

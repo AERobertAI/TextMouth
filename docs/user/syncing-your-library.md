@@ -19,7 +19,7 @@ Both ways, each device keeping the latest change of each thing:
 - the books you add, and the books you remove;
 - each book's place, bookmarks, and skipped headings;
 - each book's details, such as title, author, series, and narrator, and its own voice and speed settings; a device that doesn't have the voice reads the book with its usual one, and the book keeps the voice where you chose it;
-- how each book is read, including its text encoding, braille code and braille file characters, Article only or Whole page for HTML, and column names for a spreadsheet;
+- how each book is read, including its text encoding, braille code and braille file characters, Article only or Whole page for HTML, and column names before the cells of its tables (0.6.17 or older leaves them out of any book but a spreadsheet);
 - whether you hear a document's headers, footers, and comments, and a presentation's slide numbers;
 - [how much of a book's formatted text shows at once](reader-pages.md#one-page-at-a-time-in-formatted-text);
 - the web address of a book added from the web, its path inside an archive if it came in one, and how often it reloads;

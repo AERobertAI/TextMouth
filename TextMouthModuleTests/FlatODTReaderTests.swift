@@ -122,7 +122,7 @@ final class FlatODTReaderTests: XCTestCase {
             XCTAssertTrue(markdown.contains("| Desk | Hours |\n| --- | --- |"), markdown)
             XCTAssertTrue(markdown.contains(#"[A \| B](<https://example.org/a&#124;b>)"#), markdown)
             XCTAssertTrue(markdown.contains("| Closed |  |"), markdown)
-            let chapter = try MarkdownDocParser.parseChapter(markdown: markdown, includeNavigationHeadings: true, usesTableCommas: true)
+            let chapter = try MarkdownDocParser.parseChapter(markdown: markdown, includeNavigationHeadings: true, tables: .commas)
             XCTAssertEqual(chapter.text, "Desk, Hours\n\nNotes and books, A | B\n\nClosed")
             XCTAssertEqual(chapter.pages.map(\.label), ["1", "2"])
             XCTAssertEqual(chapter.pages.last?.characterOffset, (chapter.text as NSString).range(of: "A | B").location)

@@ -343,24 +343,26 @@ package final class OfficeBlockWriter {
         case .beginTable(let startsPage, let startsPageAfter):
             if flow.tables.isEmpty, startsPage { beginPage() }
             flow.tables.append(OfficeOpenTable(startsPageAfter: startsPageAfter))
-        case .beginCell(let repeated):
+        case .beginCell(let repeated, let width):
+            guard let table else { return }
+            flow.tables[table].cellWidth = repeated > 1 ? 1 : width
             // A cell is repeated when a file asks, up to a limit.
-            if let table, repeated > 1 {
+            if repeated > 1 {
                 flow.tables[table].repeatedCell = (min(repeated, Self.mostRepeatedCells), [])
             }
         case .endCell:
             guard let table else { return }
             let repeated = flow.tables[table].repeatedCell
             flow.tables[table].repeatedCell = nil
-            try flow.builder.endCell(depth: table + 1)
+            try flow.builder.endCell(depth: table + 1, width: flow.tables[table].cellWidth)
             if let repeated {
                 for _ in 1..<repeated.times {
                     for var again in repeated.paragraphs { try write(&again, atEnd: true) }
                     try flow.builder.endCell(depth: table + 1)
                 }
             }
-        case .endRow:
-            if let table { try flow.builder.endRow(depth: table + 1) }
+        case .endRow(let isHeader):
+            if let table { try flow.builder.endRow(depth: table + 1, isHeader: isHeader) }
             rowHasSoftBreak = false
         case .endTable:
             guard let ended = flow.tables.popLast(), flow.tables.count < deepestTable else { return }
@@ -437,10 +439,11 @@ package final class OfficeBlockWriter {
         try perform(.beginTable(startsPage: startsPage && allowsPages, startsPageAfter: startsPageAfter && allowsPages))
     }
 
-    /// A cell begins, which a file may ask to read `repeated` times.
+    /// A cell begins, which a file may ask to read `repeated` times. It covers
+    /// `width` columns: its own, and those of the empty cells after it.
     /// - Throws: `DocumentTooLargeError`.
-    package func beginCell(repeated: Int = 1) throws {
-        try perform(.beginCell(repeated: repeated))
+    package func beginCell(repeated: Int = 1, width: Int = 1) throws {
+        try perform(.beginCell(repeated: repeated, width: width))
     }
 
     /// A cell ends.
@@ -449,10 +452,10 @@ package final class OfficeBlockWriter {
         try perform(.endCell)
     }
 
-    /// A row ends.
+    /// A row ends, which `isHeader` says is one of its table's header.
     /// - Throws: `DocumentTooLargeError`.
-    package func endRow() throws {
-        try perform(.endRow)
+    package func endRow(isHeader: Bool = false) throws {
+        try perform(.endRow(isHeader: isHeader))
     }
 
     /// A table ends.

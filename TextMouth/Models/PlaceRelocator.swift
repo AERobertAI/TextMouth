@@ -42,7 +42,10 @@ import TextMouthParsers
 ///      ("CHAPTER" before "CHAPTER XIX." when chapter XVIII comes back, or
 ///      "BOOK ONE. CHAPTER" before "BOOK ONE. CHAPTER III.") does not take
 ///      it, as Git slides a change to a better boundary. A kept place never
-///      jumps back across a solid match, nor before its own.
+///      jumps back across a solid match, nor before its own; and it stays in
+///      its line (a paragraph, a table's row) when that stands whole where
+///      the diff lines it up, and those words now only end another line: a
+///      row put in below its own that ends as its own does.
 ///    - **A like-for-like stretch** (as long in both texts, give or take,
 ///      between solid matches) is local editing: the place's own word if it
 ///      is lined up there, else just after the nearest lined-up word before
@@ -145,8 +148,8 @@ struct PlaceRelocator: Sendable {
         /// words, or for a skipped heading the one heading of its level with
         /// its label).
         case foundBySavedWords(TextAnchorFinder.Evidence)
-        /// Carried to the same place in its own cell of a spreadsheet that
-        /// begins, or stops, naming its columns (FR58, `SheetCellMap`).
+        /// Carried to the same place in its own cell of a table whose text
+        /// begins, or stops, naming its columns (FR58, FR25, `TableCellMap`).
         case followedItsCell
         /// A best guess, made silently, for the `Guess` reason.
         case guessed(Guess)
@@ -777,9 +780,10 @@ struct PlaceRelocator: Sendable {
         let own = partners[word]
         let solid = isSolid(word)
         // A place keeps the words that follow it, when its own match is weak
-        // or its run breaks before the next solid match.
+        // or its run breaks before the next solid match, unless they lead it
+        // out of a line that stands as it was.
         if let kept = keepingTheWordsAfter(word, solid: solid) {
-            return .linedUp(kept)
+            return .linedUp(staysInItsLine(word, ratherThanAt: kept) ? own : kept)
         }
         if solid { return .linedUp(own) }
         // The nearest solid match after the word: the changed stretch's far
@@ -946,6 +950,23 @@ struct PlaceRelocator: Sendable {
         return first
     }
 
+    /// Whether a place at old word `word` stays where the diff lines it up,
+    /// rather than keep the words that follow it at new word `kept`: its whole
+    /// line (a paragraph, a table's row) stands at the one, and only the end
+    /// of another line at the other. A row put in below "Oak, 40 metres" that
+    /// reads "Ash, 40 metres" ends in the same words, and what followed the
+    /// place follows them now, but the place's row is where it was.
+    private func staysInItsLine(_ word: Int, ratherThanAt kept: Int) -> Bool {
+        partners[word] >= 0 && isLine(ofOldWord: word, wholeAt: partners[word]) && !isLine(ofOldWord: word, wholeAt: kept)
+    }
+
+    /// Whether the line old word `word` stands in is, word for word, the one
+    /// new word `other` stands in, with the two at the same place in it.
+    private func isLine(ofOldWord word: Int, wholeAt other: Int) -> Bool {
+        let line = old.line(ofWord: word), its = new.line(ofWord: other)
+        return word - line.lowerBound == other - its.lowerBound && old.keys[line] == new.keys[its]
+    }
+
     /// Whether new word `word` is text the diff found put in: no old word
     /// lines up with it.
     private func isPutIn(_ word: Int) -> Bool {
@@ -1098,7 +1119,7 @@ extension PlaceRelocator {
         var movedByTheDiff = 0
         /// Places the saved words found where the diff could not decide.
         var foundBySavedWords = 0
-        /// Places that went with their cells of a spreadsheet (FR58).
+        /// Places that went with their cells of a table (FR58, FR25).
         var followedTheirCells = 0
         /// Places put at a best guess.
         var guessed = 0
@@ -1130,7 +1151,7 @@ extension PlaceRelocator {
         /// (which may name a book) of counts only, never text
         /// (`DiagnosticLog`): "PLACES_RELOCATED: <title>: unchanged U, moved
         /// by the diff D, by the saved words W, guessed G", then ", with
-        /// their cells C" when a spreadsheet's places went with their cells,
+        /// their cells C" when a table's places went with their cells,
         /// and ", waiting S" when a skip waits.
         func logLine(title: String) -> String {
             var line = "PLACES_RELOCATED: \(title): unchanged \(unchanged), moved by the diff \(movedByTheDiff), "
@@ -1203,7 +1224,8 @@ extension PlaceRelocator {
     /// stand among too many new words to be followed.
     ///
     /// A spreadsheet that begins, or stops, naming its columns carries its
-    /// places by their cells instead (`relocate(_:from:through:...)`, FR58).
+    /// places by their cells instead (`relocate(_:standing:from:through:...)`,
+    /// FR58), and so does any other text that names them, or did (FR25).
     static func relocate(_ places: Places, from old: () throws -> DocumentContent, to new: DocumentContent) rethrows -> Outcome {
         let newWords = BookWords(content: new)
         let newHeadings = new.allHeadings
@@ -1214,10 +1236,17 @@ extension PlaceRelocator {
             && places.bookmarks.allSatisfy { stays($0, in: newWords) }
             && standing.allSatisfy { $0 != nil }
         guard everyPlaceStands else {
-            if let cells = new.sheetCells {
+            if let cells = new.tableCells ?? TableCellMap(toNamesIn: new) {
                 return try relocate(places, standing: standing, from: old, through: cells, to: newWords, headings: newHeadings)
             }
             let oldContent = try old()
+            if let cells = TableCellMap(to: new, fromNamesIn: oldContent) {
+                // The map's own text is the old one, so each place is where it was, one saved without words too.
+                return relocate(places, standing: standing, from: { cells.former }, through: cells, to: newWords, headings: newHeadings)
+            }
+            if let alone = TableCellMap.withoutNames(in: oldContent), let named = alone.tableCells?.former {
+                return relocate(places, from: named, without: alone, to: new)
+            }
             return PlaceRelocator(
                 old: BookWords(content: oldContent),
                 new: newWords,
@@ -1236,12 +1265,12 @@ extension PlaceRelocator {
         )
     }
 
-    /// Moves the places of a spreadsheet to `new`, its text read again with
-    /// its columns' names, or without them, over a text read the other way
-    /// (FR58): each to the same place in its own cell, by `cells`. The diff
-    /// and the saved words would guess here, since a name before every cell
-    /// leaves no four words in a row as they were, and a sheet's rows repeat
-    /// the same few words.
+    /// Moves places to `new`, a spreadsheet's text read again with its
+    /// columns' names, or without them, over a text read the other way (FR58),
+    /// or any other text with such names (FR25): each to the same place in its
+    /// own cell, by `cells`. The diff and the saved words would guess here,
+    /// since a name before every cell leaves no four words in a row as they
+    /// were, and a table's rows repeat the same few words.
     ///
     /// A place that stands in the new text already stays: another device
     /// that read the book this way first saved it there. Every other one is
@@ -1254,7 +1283,7 @@ extension PlaceRelocator {
         _ places: Places,
         standing: [Heading?],
         from old: () throws -> DocumentContent,
-        through cells: SheetCellMap,
+        through cells: TableCellMap,
         to new: BookWords,
         headings: [Heading]
     ) rethrows -> Outcome {
@@ -1294,6 +1323,34 @@ extension PlaceRelocator {
             skips: unmoved + named,
             in: new,
             headings: headings
+        )
+    }
+
+    /// Moves places from `named`, an old text that says its columns' names
+    /// (FR25), to `new`, which says none and has other words too: first, by
+    /// their cells, to `alone`, the old text without the names
+    /// (`TableCellMap.withoutNames(in:)`), and from there as from any old text.
+    private static func relocate(
+        _ places: Places, from named: DocumentContent, without alone: DocumentContent, to new: DocumentContent
+    ) -> Outcome {
+        let first = relocate(places, from: { named }, to: alone)
+        let second = relocate(first.places, from: { alone }, to: new)
+
+        /// How a place was found in all: as a guess when either step made one.
+        func finding(_ here: Finding, _ there: Finding) -> Finding { here.isGuess || there == .unchanged ? here : there }
+
+        // A skip that the second step left alone has the ID the first gave it.
+        let skips = Dictionary(
+            zip(first.places.skippedHeadings.map(\.id), first.skippedHeadingFindings), uniquingKeysWith: { found, _ in found }
+        )
+        let position = second.positionFinding.map { finding(first.positionFinding ?? .unchanged, $0) }
+        let bookmarks = zip(first.bookmarkFindings, second.bookmarkFindings).map(finding)
+        let headings = zip(second.places.skippedHeadings, second.skippedHeadingFindings).map { finding(skips[$0.id] ?? .unchanged, $1) }
+        var counts = Counts()
+        for found in [position].compactMap({ $0 }) + bookmarks + headings { counts.count(found) }
+        for _ in second.places.waitingSkippedHeadings { counts.count(nil) }
+        return Outcome(
+            places: second.places, positionFinding: position, bookmarkFindings: bookmarks, skippedHeadingFindings: headings, counts: counts
         )
     }
 
@@ -1345,14 +1402,15 @@ extension PlaceRelocator {
     /// text is empty (or not readable yet) has no words to find a place by,
     /// and its places must wait for the text rather than be sent to its start.
     ///
-    /// A spreadsheet's place may have been saved in the other reading of its
-    /// rows, on another device that says the columns' names where this one
-    /// doesn't yet, or the other way round (FR58). Its words then stand at
-    /// its numbers in that text, and it goes with its cell.
+    /// A place may have been saved in the other reading of the book's tables,
+    /// on another device that says the columns' names where this one doesn't
+    /// yet, or the other way round (FR58, FR25). Its words then stand at its
+    /// numbers in that text, and it goes with its cell.
     /// - Parameter cells: The map to `content` from the book's other reading
-    ///   (`MarkdownCacheService.sheetCells(of:in:)`), nil for any other book;
-    ///   asked only when some place does not stand.
-    static func relocate(_ places: Places, within content: DocumentContent, cells: () -> SheetCellMap? = { nil }) -> Outcome? {
+    ///   (`MarkdownCacheService.tableCells(of:in:)`), nil for a book that has
+    ///   none; asked only when some place does not stand, and never of a text
+    ///   that says its columns' names, which makes the map by itself.
+    static func relocate(_ places: Places, within content: DocumentContent, cells: () -> TableCellMap? = { nil }) -> Outcome? {
         let texts = content.chapters.map(\.text)
         guard texts.contains(where: { !$0.isEmpty }) else { return nil }
         let headings = content.allHeadings
@@ -1372,7 +1430,7 @@ extension PlaceRelocator {
         // Some place needs moving: move them all, with the words read once.
         let words = BookWords(texts: texts)
         let finder = TextAnchorFinder(words: words, headings: headings)
-        let map = cells()
+        let map = TableCellMap(toNamesIn: content) ?? cells()
         let formerTexts = map?.former.chapters.map(\.text) ?? []
 
         /// Where a place that stands in the other reading's text goes; nil
@@ -1705,7 +1763,7 @@ extension ReadingPosition: MovablePlace {}
 
 extension Bookmark: MovablePlace {}
 
-fileprivate extension SheetCellMap {
+fileprivate extension TableCellMap {
     /// Where `place`, in the text the map comes from, is in the new one.
     func place(_ place: TextPlace) -> TextPlace {
         TextPlace(chapter: place.chapter, offset: offset(place.offset, inChapter: place.chapter))

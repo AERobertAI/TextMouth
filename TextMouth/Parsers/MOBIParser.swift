@@ -222,7 +222,7 @@ package enum MOBIParser {
         }
         let fallbackTitle = section.title ?? (section.untitledTakesBookTitle ? bookTitle : untitledChapter(number: number))
         let chapter = try MarkdownDocParser.parseChapter(
-            markdown: markdown, title: fallbackTitle, includeNavigationHeadings: true
+            markdown: markdown, title: fallbackTitle, includeNavigationHeadings: true, tables: TableExtraction.current?.lines()
         )
         guard !chapter.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         return EPUBParser.PreparedChapter(markdown: markdown, chapter: chapter, startTitle: fallbackTitle)

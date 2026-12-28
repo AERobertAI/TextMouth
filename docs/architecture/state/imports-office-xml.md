@@ -56,7 +56,7 @@ A run's text is split at its line feeds by `String.splitAtLineFeeds()`, which fi
 - Lists (B345): as in Word, every numbered paragraph counts where it stands, also a heading, one without words, and one in a table, and other text ends no count.
   Only a list instance with a start of its own begins again.
   The text of before pages (`keepsLineBreaks` false), which a launch compares with a stored one, begins every list again after other text.
-- Wide cells (w:gridSpan, w:gridBefore) fill `DocumentTable.starts`, by which the cells after them stand under their own headings in the widest row's columns.
+- Wide cells (w:gridSpan, w:gridBefore) move the cells after them under their own headings, in the widest row's columns (`DocumentTable.aligned`).
 - Text boxes: an mc:AlternateContent reads the first mc:Choice whose Requires prefixes are all wps, wpg, or wpc, else the next, else the Fallback, so a box is read once.
   The outer paragraph, run, and link are set aside while w:txbxContent is read, and the box's words wait in a side buffer to be written right after the paragraph that holds the anchor.
   A box in an unread run is not read.

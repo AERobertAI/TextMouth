@@ -33,6 +33,8 @@ The text is Markdown: the book's text cache, content.md.
 Each line beginning with <!-- chapter: starts a chapter; keep those lines.
 On the Mac, a text with tables may begin with the line `<!-- TextMouth: table commas -->`.
 Keep it or delete it: the table's cells keep their commas either way.
+A second line follows it in a text with [column names before cells](reads-pages-and-limits.md#column-names-before-cells), and each name has a comment, such as `<!-- table column: Year -->`.
+Keep these comments: they hold the names, or tell TextMouth which words are names.
 The book's own file is never changed.
 
 ## Picture descriptions

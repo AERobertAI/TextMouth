@@ -80,6 +80,9 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
   - a link that is no web link, which is its text (`case .link` of `FormattedMarkdownWriter.Body.begin`; the web links are in [Web links](formatted-text-links.md#web-links)).
     A book's own document keeps its links within the book ([Links within the book](formatted-text-links.md#links-within-the-book)).
 - A page break before a block stands before it at the top of the document, and at the start of the block's own element inside a list, a quotation, or a table, which may hold nothing between their parts.
+- A cell of a book that says its tables' column names (FR25) doesn't show the name: it is in the header row, which VoiceOver says by itself.
+  The block still knows that speech reads it from the name on (`FormattedBlock.spokenStart`).
+  A table whose rows are paragraphs, as an EPUB's are on TextMouth's page, has no header row there, and the paragraph has the names.
 - A window that cuts a table begins the table with its header row all the same, so that VoiceOver still knows the columns' names.
   The header cells that lie outside the window are written with their words but without a block's id: the map, the speech and the highlights pass over them.
   A paragraph that a heading names is a heading only when the window shows it whole.

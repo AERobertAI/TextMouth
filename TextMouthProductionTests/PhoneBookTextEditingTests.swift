@@ -278,9 +278,22 @@ final class PhoneBookTextEditingTests: XCTestCase {
     /// A save of the text as it was shown changes nothing, and an edit is
     /// written behind the marker, once, even from a draft that holds it.
     func testTheEditorLeavesOutTheTableMarkerAndSaveWritesIt() async throws {
+        try await assertTheEditorHides(.commas)
+    }
+
+    /// So it is with the lines of a book whose cells follow their columns'
+    /// names (FR25), and a draft from before there were names loses none.
+    func testTheEditorLeavesOutTheLinesOfColumnNamesAndSaveWritesThem() async throws {
+        SpreadsheetPreferences.namesColumns.write(true, to: preservedColumnNamesSwitch())
+        try await assertTheEditorHides(.headerNames)
+    }
+
+    /// Checks that a book with a table, added now, begins with `lines`, which
+    /// the editor doesn't show and each save writes back.
+    private func assertTheEditorHides(_ lines: ContentMarkdown.TableLines) async throws {
         let table = "| Berth | Depth |\n| --- | --- |\n| North Quay | 4.2 |\n"
         let fixture = try makeFixture("Phone Edit Text Marker", markdown: table)
-        XCTAssertEqual(try contentMarkdown(of: fixture.book), ContentMarkdown.tableMarker + table)
+        XCTAssertEqual(try contentMarkdown(of: fixture.book), lines.text + table)
         let document = try await open(fixture)
         XCTAssertEqual(document.text, table)
 
@@ -292,7 +305,7 @@ final class PhoneBookTextEditingTests: XCTestCase {
         for (text, saved) in [(edited, edited), (ContentMarkdown.tableMarker + mended, mended)] {
             let outcome = await document.save(text)
             XCTAssertEqual(outcome, .saved(announcement: BookTextEditWording.updated))
-            XCTAssertEqual(try contentMarkdown(of: fixture.book), ContentMarkdown.tableMarker + saved)
+            XCTAssertEqual(try contentMarkdown(of: fixture.book), lines.text + saved)
         }
         await document.close()
     }

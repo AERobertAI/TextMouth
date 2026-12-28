@@ -639,7 +639,7 @@ A device that still has one can also bring back an earlier place in a book.
 ### Spreadsheets and tables
 
 - Spreadsheets can say each column's name before its cell, as in "Material: Linen, Amount: 40 metres".
-  Turn on "Say column names before cells" under [Spreadsheets in Settings](settings.md#spreadsheets), on the Mac or the iPhone.
+  Turn on "Say column names before cells" under [Spreadsheets in Settings](settings.md#tables-and-spreadsheets), on the Mac or the iPhone.
   Your spreadsheets are read again, and your places stay in their cells.
 - Reload from Web reads an older page's tables with commas between the cells.
   Deleting the "table commas" line in Edit Text no longer removes the commas.

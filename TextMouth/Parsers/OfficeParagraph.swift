@@ -59,11 +59,12 @@ package enum OfficeDeferred {
     case paragraph(OfficeOpenParagraph)
     /// A table begins, with whether its style begins a page before and after it.
     case beginTable(startsPage: Bool, startsPageAfter: Bool)
-    /// A cell begins; one that a file repeats is read that many times.
-    case beginCell(repeated: Int)
-    /// A cell, a row, and a table end.
+    /// A cell begins, which covers `width` columns; one that a file repeats is
+    /// read that many times.
+    case beginCell(repeated: Int, width: Int)
+    /// A cell, a row, which may be one of the header's, and a table end.
     case endCell
-    case endRow
+    case endRow(isHeader: Bool)
     case endTable
 }
 
@@ -329,6 +330,8 @@ package struct OfficeOpenTable {
     /// The paragraphs of the cell open, if a file repeats the cell, to be
     /// read again for each repeat.
     var repeatedCell: (times: Int, paragraphs: [OfficeOpenParagraph])?
+    /// How many columns the cell open covers.
+    var cellWidth = 1
 }
 
 /// Where paragraphs are being collected: the main text, or the notes that

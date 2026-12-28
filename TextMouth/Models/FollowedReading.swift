@@ -6,7 +6,8 @@ import TextMouthParsers
 
 /// How a kind of book is read, where switches in Settings choose it for the
 /// whole library: a spreadsheet's rows with their columns' names
-/// (`TableReading`, FR58), and a document's text with its margins
+/// (`TableReading`, FR58), the tables of any other book the same way
+/// (`BookTableReading`, FR25), and a document's text with its margins
 /// (`MarginReading`, DR15, DR16).
 ///
 /// Each book records the reading its text was made with. A book added now is
@@ -39,6 +40,15 @@ protocol FollowedReading: Equatable, Sendable {
     func record(in book: inout Book)
     /// The re-read that gives `book` this reading.
     func choice(for book: Book) -> TextRereadChoice
+    /// Whether `book`, which is read another way now, may have anything that
+    /// this reading would change; nil when only its file could tell, which
+    /// isn't on this device. May look into the file, so ask off the main thread.
+    func mayChange(_ book: Book, access: MaintenanceFileAccess) -> Bool?
+}
+
+extension FollowedReading {
+    /// Every book of the kind is read again, unless a reading can tell better.
+    func mayChange(_ book: Book, access: MaintenanceFileAccess) -> Bool? { true }
 }
 
 /// How far a device's library has followed the switches of one reading. Kept

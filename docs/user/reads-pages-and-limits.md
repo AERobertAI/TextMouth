@@ -199,6 +199,29 @@ Both apps use the same readers and limits for pages and tables.
   It also reads the other text books on that device, so check the warning about any text you edited.
 - Update every device, since an older version reads a new Markdown or Word book's tables with spaces.
 
+### Column names before cells
+<!-- id: tables-column-names; keys: header row, th, thead, two header rows, merged header, Repeat Header Rows, Population 2010, FR25; src: TextMouth/Parsers/TableColumnNames.swift, TextMouth/Parsers/HTMLTableNames.swift, TextMouth/Parsers/ContentMarkdown.swift, TextMouth/Models/BookTableReading.swift, TextMouth/Models/SpreadsheetReading.swift -->
+
+With "Say column names before cells" on, in [Settings](settings.md#tables-and-spreadsheets), each cell follows its column's name.
+A row that reads "Ada, 1851" then reads "Name: Ada, Year: 1851".
+
+- Only a header that the book marks gives names, since many tables in web pages and ebooks only arrange a page.
+  A table without one reads as with the switch off.
+- These mark a header:
+  - header cells or a table head, in EPUB, HTML, Kindle, FictionBook, web archive and DAISY books;
+  - Repeat Header Rows, in Word documents, and the same setting in rich text and OpenDocument text;
+  - Word's Header Row, in a .docx, where the first row also looks different, by the table's style or as the only row all in bold;
+  - Header Row in PowerPoint, and its like in OpenDocument presentations;
+  - the header rows of a table in Pages and Keynote;
+  - the first row of every table in a Markdown file.
+- The header row itself is read as its cells alone.
+- A cell in a column without a name has none before it, and an empty cell says nothing.
+- A name over several columns is said in each of them.
+  Of two header rows the upper is said first, as in "Population 2010: 64" under "Population" and "2010".
+- A title over the whole table is not said before the cells, nor is a name longer than 200 characters.
+- A table in a Word 97-2003, Word 2003 XML or KFX file has them only where every row has as many cells.
+- Braille books, saved mail and PowerPoint 97-2003 files have no column names, nor do the tables in a document's headers and footers.
+
 ## The 64 MB limit
 <!-- id: 64-mb-limit; keys: DocumentTooLargeError, ArchiveEntryLimits, 512 MB, byte limit, too large; src: TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Archives/ArchiveEntryLimits.swift, TextMouth/Parsers/DAISYParser.swift -->
 

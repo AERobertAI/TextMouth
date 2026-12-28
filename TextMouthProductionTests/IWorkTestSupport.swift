@@ -155,7 +155,8 @@ enum IWorkFixture {
     /// text" for a heading, "P: text" for a paragraph (a line break shown
     /// as " / "), "picture: words" for a picture, "picture without words" for
     /// one its author didn't describe, "slide 3: title" for a slide's
-    /// beginning, and "notes" for its notes'.
+    /// beginning, "notes" for its notes', and "row: Boat: Tern, Oars: 4" for a
+    /// row whose columns are named.
     static func lines(_ objects: [IWorkFixtureObject], expecting kind: IWorkKind) throws -> [String] {
         var reader = IWorkContentReader(store: try store(objects), labels: labels)
         return lines(try reader.read(expecting: kind).blocks)
@@ -167,6 +168,7 @@ enum IWorkFixture {
             switch block {
             case .heading(let text, let level): return "H\(level): \(text)"
             case .paragraph(let text): return "P: \(text.replacingOccurrences(of: "\n", with: " / "))"
+            case .row(let cells, let labels): return "row: \(zip(labels, cells).map(+).joined(separator: ", "))"
             case .slide(let number, let title): return title.isEmpty ? "slide \(number)" : "slide \(number): \(title)"
             case .speakerNotes: return "notes"
             case .picture(let words): return PictureMarkdown.isUnsaid(words) ? "picture without words" : "picture: \(words)"
@@ -221,6 +223,41 @@ enum IWorkFixture {
     /// A Pages document (type 10000) whose body is the text `body`.
     static func pagesDocument(body: UInt64, floating: UInt64? = nil) -> IWorkFixtureObject {
         IWorkFixtureObject(1, 10_000, [.reference(4, body)] + (floating.map { [.reference(3, $0)] } ?? []))
+    }
+
+    // MARK: Slides
+
+    /// A placeholder (type 7) of `kind` holding the text `storage`.
+    static func placeholder(_ identifier: UInt64, kind: UInt64, storage: UInt64) -> IWorkFixtureObject {
+        IWorkFixtureObject(identifier, 7, [.message(1, [.reference(4, storage)]), .int(2, kind)])
+    }
+
+    /// A Keynote document whose show lists `nodes`, or keeps a tree under
+    /// `root`.
+    static func show(nodes: [UInt64], root: UInt64? = nil) -> [IWorkFixtureObject] {
+        var tree: [IWorkField] = nodes.map { .reference(2, $0) }
+        if let root { tree.append(.reference(1, root)) }
+        return [IWorkFixtureObject(1, 1, [.reference(2, 2)]), IWorkFixtureObject(2, 2, [.message(3, tree)])]
+    }
+
+    /// One slide with its node: node `node`, slide `node * 100` (so that
+    /// no two slides' objects share a number), a title
+    /// placeholder holding `title` (owned unless `ownsTitle` is false), and
+    /// the other drawables given.
+    static func slide(
+        node: UInt64, title: String, ownsTitle: Bool = true, skipped: Bool = false,
+        drawables: [UInt64] = [], children: [UInt64] = [], note: UInt64? = nil
+    ) -> [IWorkFixtureObject] {
+        let slide = node * 100
+        var fields: [IWorkField] = [.reference(5, slide + 1)]
+        fields += (drawables + (ownsTitle ? [slide + 1] : [])).map { .reference(7, $0) }
+        if let note { fields.append(.reference(27, note)) }
+        return [
+            IWorkFixtureObject(node, 4, children.map { .reference(1, $0) } + [.reference(2, slide), .int(4, skipped ? 1 : 0)]),
+            IWorkFixtureObject(slide, 5, fields),
+            placeholder(slide + 1, kind: 2, storage: slide + 2),
+            storage(slide + 2, title),
+        ]
     }
 
     // MARK: Tables
@@ -298,7 +335,8 @@ enum IWorkFixture {
         formats: [UInt32: [IWorkField]] = [:],
         richTexts: [UInt32: UInt64] = [:],
         hiddenRows: [Int] = [],
-        hiddenColumns: [Int] = []
+        hiddenColumns: [Int] = [],
+        headerRows: Int = 0
     ) -> [IWorkFixtureObject] {
         /// A header bucket hiding `indexes`.
         func bucket(_ identifier: UInt64, _ indexes: [Int]) -> IWorkFixtureObject {
@@ -332,7 +370,7 @@ enum IWorkFixture {
             IWorkFixtureObject(base + 1, 6001, [
                 .message(4, dataStore), .int(6, UInt64(rowCount)), .int(7, UInt64(columns)),
                 .string(8, name), .int(22, nameShown ? 1 : 0),
-            ]),
+            ] + (headerRows > 0 ? [.int(9, UInt64(headerRows))] : [])),
             list(base + 2, kind: 1, strings.sorted { $0.key < $1.key }.map { ($0.key, .string(3, $0.value)) }),
             list(base + 3, kind: 2, formats.sorted { $0.key < $1.key }.map { ($0.key, .message(6, $0.value)) }),
             list(base + 4, kind: 8, richTexts.sorted { $0.key < $1.key }.map { ($0.key, .reference(9, $0.value)) }),
@@ -340,6 +378,23 @@ enum IWorkFixture {
             bucket(base + 6, hiddenColumns),
         ]
         return objects
+    }
+
+    /// The objects of a table of the words in `rows`, the first `headerRows`
+    /// of them its header, numbered from `base` as `table` numbers them. A
+    /// cell without words has no record.
+    static func table(base: UInt64, words rows: [[String]], headerRows: Int) -> [IWorkFixtureObject] {
+        let words = Set(rows.joined()).subtracting([""]).sorted()
+        let keys = Dictionary(uniqueKeysWithValues: words.enumerated().map { ($1, UInt32($0 + 1)) })
+        let columns = rows.map(\.count).max() ?? 0
+        let tile = rows.enumerated().map { index, row in
+            let cells = row.enumerated().compactMap { column, word in keys[word].map { (column, cell(3, string: $0)) } }
+            return self.row(index, Dictionary(uniqueKeysWithValues: cells), columns: columns)
+        }
+        return table(
+            base: base, columns: columns, tiles: [(0, tile)], strings: Dictionary(uniqueKeysWithValues: keys.map { ($1, $0) }),
+            headerRows: headerRows
+        )
     }
 
     /// A Numbers document (type 1) of one sheet, named "Sheet", holding the

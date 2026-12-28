@@ -4,13 +4,15 @@ import TextMouthParsers
 
 // MARK: - The Preference
 
-/// Whether a spreadsheet says each column's name before its cells (FR58).
+/// Whether each cell of a table is read after its column's name: in a
+/// spreadsheet (FR58), and in any other book whose table declares a header
+/// (FR25). The names here are from when only spreadsheets had the switch.
 enum SpreadsheetPreferences {
     /// The switch: a cell is read after its column's name, as in "Amount: 40
     /// metres". Off until the listener turns it on, in Settings or in
     /// config.json, which mirrors it under the same name. It decides how a
-    /// spreadsheet added from then on is read, and changing it has the
-    /// library's read again (`LibraryViewModel.followColumnNamesSwitch`).
+    /// book added from then on is read, and changing it has the library's
+    /// read again (`LibraryViewModel.followColumnNamesSwitch`).
     static let namesColumns = StoredPreference.flag("namesSpreadsheetColumns", default: false)
 
     /// How far this device's library has followed the switch.
@@ -21,10 +23,10 @@ enum SpreadsheetPreferences {
     )
 
     /// How a book of `format` added now reads its tables, for its row
-    /// (`Book.tableReading`): nil, as always, unless it is a spreadsheet and
-    /// the switch in `store` is on.
+    /// (`Book.tableReading`): nil, as always, unless its tables may name their
+    /// columns and the switch in `store` is on.
     static func tableReading(ofNew format: BookFormat, in store: UserDefaults) -> TableReading? {
-        format.isSpreadsheet && namesColumns.read(from: store) ? .columnNames : nil
+        format.mayNameColumns && namesColumns.read(from: store) ? .columnNames : nil
     }
 }
 
@@ -68,24 +70,26 @@ extension ReadingProgress where Reading == TableReading {
 
 // MARK: - The Words
 
-/// The words of the Spreadsheets settings, and of what changing them did.
+/// The words of the switch and its group in Settings, and of what a change
+/// of it did to the library's spreadsheets (`BookTableReading.outcome` says
+/// it of the other books).
 enum SpreadsheetWording {
-    /// The title of the settings.
+    /// The title of the group.
     static var settingsTitle: String {
-        // Translators: Title of the group in Settings about how spreadsheets are read.
-        InterfaceText.line("spreadsheetSettings.title", "Spreadsheets")
+        // Translators: Title of the group in Settings about how spreadsheets, and the tables in other books, are read.
+        InterfaceText.line("spreadsheetSettings.title", "Tables and Spreadsheets")
     }
 
     /// The switch.
     static var namesColumns: String {
-        // Translators: Label of the switch in Settings that has every cell of a spreadsheet read after the name of its column, as in "Amount: 40".
+        // Translators: Label of the switch in Settings that has every cell of a spreadsheet, and of a table in any other book, read after the name of its column, as in "Amount: 40".
         InterfaceText.line("spreadsheetSettings.namesColumns", "Say column names before cells")
     }
 
     /// The switch's hint.
     static var namesColumnsHint: String {
-        // Translators: Hint of the switch "Say column names before cells". The words in quotes are one row of a list of goods, read with the switch on and off: Product and Amount are the columns' names, Rope and 40 the cells. Translate them.
-        InterfaceText.line("spreadsheetSettings.namesColumnsHint", "Reads a row as “Product: Rope, Amount: 40” instead of “Rope, 40”. Changing it reads your spreadsheets again and keeps your places in them.")
+        // Translators: Hint of the switch "Say column names before cells". The words in quotes are one row of a list of goods, read with the switch on and off: Product and Amount are the columns' names, Rope and 40 the cells. Translate them. A table's header row is its first row, which names its columns.
+        InterfaceText.line("spreadsheetSettings.namesColumnsHint", "Reads a row as “Product: Rope, Amount: 40” instead of “Rope, 40”, in spreadsheets and in tables with a header row. Changing it reads your spreadsheets and the books with such tables again, and keeps your places in them.")
     }
 
     /// What a change of the switch did to the library's spreadsheets, once

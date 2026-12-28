@@ -109,7 +109,7 @@ package enum DocumentHTMLReader {
 
         let text = try markdown(from: document, source: source, includesPages: true)
         let content = try MarkdownDocParser.parse(
-            markdown: text, title: title, usesTableCommas: source.isRichDocument && TableExtraction.current != nil
+            markdown: text, title: title, tables: source.isRichDocument ? TableExtraction.current?.lines() : nil
         )
         return DocumentContent(title: title, author: author, chapters: content.chapters)
     }

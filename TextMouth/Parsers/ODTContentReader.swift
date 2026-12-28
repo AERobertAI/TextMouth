@@ -93,6 +93,10 @@ package final class ODTContentReader: ODTXMLReader {
     /// How many lists beyond the deepest read are open (see `mostListLevels`).
     private var ignoredLists = 0
 
+    /// For each table open, innermost last, whether its header's rows are being
+    /// read (`table:table-header-rows`).
+    private var readsHeader: [Bool] = []
+
     /// The most spaces one `text:s` stands for. Real documents indent a
     /// few dozen; a count past this is a hostile file's.
     private static let mostSpaces = 1_000
@@ -276,6 +280,7 @@ package final class ODTContentReader: ODTXMLReader {
             if let last = writer.flow.lists.indices.last { writer.flow.lists[last].awaitsFirstParagraph = false }
         // Tables
         case "table:table": try beginTable(attributes)
+        case "table:table-header-rows": setReadsHeader(true)
         case "table:table-cell": try beginCell(attributes)
         // Text boxes
         case "draw:text-box": writer.beginTextBox()
@@ -312,8 +317,11 @@ package final class ODTContentReader: ODTXMLReader {
             }
             describing = nil
         case "table:table-cell": try writer.endCell()
-        case "table:table-row": try writer.endRow()
-        case "table:table": try writer.endTable()
+        case "table:table-row": try writer.endRow(isHeader: readsHeader.last == true)
+        case "table:table-header-rows": setReadsHeader(false)
+        case "table:table":
+            _ = readsHeader.popLast()
+            try writer.endTable()
         case "draw:text-box": writer.endTextBox()
         case "text:note-body", "office:annotation": writer.endNote()
         case "dc:creator":
@@ -573,6 +581,7 @@ package final class ODTContentReader: ODTXMLReader {
     /// A table begins.
     private func beginTable(_ attributes: [String: String]) throws {
         let style = sheet.properties(family: "table", name: attributes["table:style-name"])
+        readsHeader.append(false)
         beginSection(style)
         try writer.beginTable(
             startsPage: style.breaksBefore == true || style.hasMasterPage == true,
@@ -580,8 +589,17 @@ package final class ODTContentReader: ODTXMLReader {
         )
     }
 
-    /// A cell begins, which the file may ask to repeat.
+    /// The header's rows (`table:table-header-rows`) of the innermost table
+    /// begin, or end.
+    private func setReadsHeader(_ readsIt: Bool) {
+        if let table = readsHeader.indices.last { readsHeader[table] = readsIt }
+    }
+
+    /// A cell begins, which the file may ask to repeat, and which may cover
+    /// the columns of the cells after it (`table:covered-table-cell`).
     private func beginCell(_ attributes: [String: String]) throws {
-        try writer.beginCell(repeated: attributes["table:number-columns-repeated"].flatMap { Int($0) } ?? 1)
+        /// The number that the attribute `name` gives, or 1.
+        func count(_ name: String) -> Int { attributes[name].flatMap { Int($0) } ?? 1 }
+        try writer.beginCell(repeated: count("table:number-columns-repeated"), width: count("table:number-columns-spanned"))
     }
 }

@@ -16,8 +16,11 @@ package final class TableExtraction: Sendable {
     /// Only mark a file whose converter encountered a table or whose source
     /// can hold a Markdown table. Keep every other cache byte for byte.
     private let flattened = OSAllocatedUnfairLock(initialState: false)
-    /// Whether a spreadsheet's cells follow their columns' names.
-    private let namesColumns: Bool
+    /// Whether a table's cells follow their columns' names: a spreadsheet's
+    /// (FR58), and any other's whose file declares a header (FR25).
+    let namesColumns: Bool
+    /// How many bytes the names in the text's tables may still take.
+    private let roomForNames = OSAllocatedUnfairLock(initialState: DocumentByteLimit.current)
     /// The rows of the spreadsheet read so far, kept only for a book whose
     /// places are to be carried from one reading to the other; nil otherwise.
     private let rows: OSAllocatedUnfairLock<[SheetRow]>?
@@ -46,9 +49,37 @@ package final class TableExtraction: Sendable {
     /// The map to `content`, the text this extraction gave a spreadsheet,
     /// from the text its file reads as the other way; nil when it kept no
     /// rows.
-    /// - Throws: `SheetCellMap.Refusal.rowMissing` when a row is not in the text.
-    package func sheetCells(in content: DocumentContent) throws -> SheetCellMap? {
-        try sheetRows.map { try SheetCellMap(of: $0, in: content, namesColumns: namesColumns) }
+    /// - Throws: `TableCellMap.Refusal.rowMissing` when a row is not in the text.
+    package func tableCells(in content: DocumentContent) throws -> TableCellMap? {
+        try sheetRows.map { try TableCellMap(of: $0, in: content, namesColumns: namesColumns) }
+    }
+
+    /// Whether the names of one more table fit in the text, `labels` being
+    /// what is said before each of its cells that has one. All of a text's
+    /// names, with their marks, take no more room than a document may, or a
+    /// crafted table could ask for hundreds of times its own size. A table
+    /// whose names don't fit is read without them. A text with a name says so
+    /// in its first lines, whatever its rows are written as.
+    func takesNames(_ labels: some Sequence<String>) -> Bool {
+        let length = labels.reduce(Int64(0)) { $0 + Int64($1.utf8.count + ColumnNameMark.usualLength) }
+        let fit = roomForNames.withLock { room in
+            guard length <= room else { return false }
+            room -= length
+            return true
+        }
+        if fit, length > 0 { noteTable() }
+        return fit
+    }
+
+    /// The names that `header`, the rows of a table's header, gives the
+    /// table's cells, by their row and their place there. `cells` has the
+    /// columns of each, and nil for one that says no name: a cell without
+    /// words, and the header's own. Nil for a table that says none here.
+    func names(from header: [[TableColumnNames.HeaderCell]], for cells: [[Range<Int>?]]) -> [[String]]? {
+        let header = TableColumnNames(header: header)
+        guard namesColumns, header.count > 0 else { return nil }
+        let names = cells.map { row in row.map { $0.map { header.name(over: $0) } ?? "" } }
+        return takesNames(names.joined().filter { !$0.isEmpty }) ? names : nil
     }
 
     /// Remember the rule even if conversion removes every trace of the table.
@@ -56,12 +87,31 @@ package final class TableExtraction: Sendable {
         flattened.withLock { $0 = true }
     }
 
-    /// The marker is part of the bytes, so Redo takes a snapshot even when
+    /// `markdown` after the lines that say how its tables read, if it has any.
+    /// They are part of the bytes, so Redo takes a snapshot even when
     /// everything else (notably the pipes of a Markdown table) is identical.
-    package func marked(_ markdown: String, mayContainPipeTables: Bool) -> String {
+    /// - Parameter isMarkdownFile: Whether the text is a Markdown file's own,
+    ///   whose tables name their columns in their header rows.
+    package func marked(_ markdown: String, mayContainPipeTables: Bool, isMarkdownFile: Bool = false) -> String {
         guard flattened.withLock({ $0 }) || (mayContainPipeTables && markdown.utf8.contains(UInt8(ascii: "|"))),
-              !markdown.hasPrefix(ContentMarkdown.tableMarker) else { return markdown }
-        return ContentMarkdown.tableMarker + markdown
+              ContentMarkdown.TableLines(of: markdown) == nil else { return markdown }
+        let lines = lines(isMarkdownFile: isMarkdownFile)
+        let marked = lines.text + markdown
+        // A text in which no cell has a name reads as it does with commas, and says so.
+        let saysNames = switch lines {
+        case .commas: false
+        case .markedNames: ColumnNameMark.isIn(markdown)
+        case .headerNames:
+            ContentMarkdown.parseMultiChapterMarkdown(marked, bookTitle: "", bookAuthor: "").saysColumnNames
+        }
+        return saysNames ? marked : ContentMarkdown.TableLines.commas.text + markdown
+    }
+
+    /// How the tables of a text read that is parsed as it was extracted here,
+    /// with no content.md between: a Markdown file's own, when `isMarkdownFile`.
+    package func lines(isMarkdownFile: Bool = false) -> ContentMarkdown.TableLines {
+        guard namesColumns else { return .commas }
+        return isMarkdownFile ? .headerNames : .markedNames
     }
 }
 
@@ -80,9 +130,13 @@ struct DocumentTable {
     typealias Row = [Cell]
 
     var rows: [Row] = []
-    /// The columns of the document's grid that a row's cells begin in, by the
-    /// row's index, for each row where a wide cell moves the cells after it.
-    var starts: [Int: [Int]] = [:]
+    /// How many columns a cell covers, by its row and its place there, for
+    /// each one that covers more than its own. The cells that stand in the
+    /// others are in the row after it, empty, or are past the row's end.
+    var widths: [Int: [Int: Int]] = [:]
+    /// How many of its first rows the document declares as its header, which
+    /// names the columns (FR25).
+    var headerRows = 0
 
     /// The table's Markdown, a Markdown table where one can hold it, and
     /// otherwise a paragraph for each row (`rowParagraphs`). A table with no
@@ -105,9 +159,16 @@ struct DocumentTable {
 
     /// The rows as a Markdown table, nil without words. The first is the
     /// header. Every row, including the first, has the width of the widest,
-    /// or Markdown would drop its extra cells.
+    /// or Markdown would drop its extra cells. A cell with a column's name to
+    /// say begins with its mark, so that the table itself stays as it is.
     private var barredRows: String? {
-        let lines = Self.aligned(rows, starts: starts).map { $0.map(Self.line(of:)) }
+        var rows = rows
+        for (row, names) in (columnNames ?? []).enumerated() {
+            for (cell, name) in names.enumerated() where !name.isEmpty {
+                rows[row][cell].insert(.text(ColumnNameMark.name(name).markdown), at: 0)
+            }
+        }
+        let lines = rows.map { $0.map(Self.line(of:)) }
         guard lines.contains(where: { $0.contains { !$0.isEmpty } }) else { return nil }
         let width = width
         var written = "\n"
@@ -124,27 +185,82 @@ struct DocumentTable {
     /// The cells of the widest row.
     private var width: Int { rows.lazy.map(\.count).max() ?? 0 }
 
+    /// The name of the column that each cell stands in, by its row and its
+    /// place there, where an extraction says the names and the table has a
+    /// header: empty for a cell that has none, and for one without words. Nil
+    /// for a table that says none.
+    private var columnNames: [[String]]? {
+        // The cells of a table that couldn't be aligned stand in no column
+        guard let extraction = TableExtraction.current, extraction.namesColumns, headerRows > 0, headerRows < rows.count,
+              Self.canPad(rows, to: width) else { return nil }
+        /// The columns that the cell at `place` of the row `index` stands in.
+        func columns(_ index: Int, _ place: Int) -> Range<Int> { place..<place + (widths[index]?[place] ?? 1) }
+        let header = rows.prefix(headerRows).enumerated().map { index, row in
+            row.enumerated().map { place, cell in TableColumnNames.HeaderCell(Self.words(of: cell), over: columns(index, place)) }
+        }
+        return extraction.names(from: header, for: rows.enumerated().map { index, row in
+            row.enumerated().map { place, cell in index < headerRows || !Self.readsWords(cell) ? nil : columns(index, place) }
+        })
+    }
+
+    /// What `cell` says, read as the cell of a Markdown table that it is.
+    private static func words(of cell: Cell) -> String {
+        let table = "| " + line(of: cell) + " |\n| --- |\n"
+        return (try? MarkdownDocParser.parse(markdown: table, title: ""))?.chapters.first?.text ?? ""
+    }
+
+    /// Whether `cell` has words beside those of the tables in it.
+    private static func readsWords(_ cell: Cell) -> Bool {
+        cell.contains { if case .text(let text) = $0 { TableRowMarkdown.readsWords(text) } else { false } }
+    }
+
     /// `rows` with empty cells where a wide cell covers columns, so that the
-    /// cells after it stand under their own headings (B345). The columns are
-    /// those of the widest row: borders that differ from row to row make more
-    /// of them in the document's grid, which would be empty in most rows.
+    /// cells after it stand under their own headings (B345), and how many
+    /// columns each wide one covers, as in `widths`. The columns are those of
+    /// the widest row: borders that differ from row to row make more of them
+    /// in the document's grid, which would be empty in most rows.
     /// - Parameters:
-    ///   - starts: Where the cells of a row begin, as in the property of that name.
+    ///   - starts: Where the cells of a row begin in the document's grid, by
+    ///     the row's index, for each row where a wide cell moves those after it.
+    ///   - ends: Where a row ends there, for each one that covers more columns
+    ///     than it has cells.
     ///   - slack: How far apart two cells of one column may begin.
-    static func aligned<Part>(_ rows: [[[Part]]], starts: [Int: [Int]], slack: Int = 0) -> [[[Part]]] {
+    static func aligned<Part>(
+        _ rows: [[[Part]]], starts: [Int: [Int]], ends: [Int: Int], slack: Int = 0
+    ) -> (rows: [[[Part]]], widths: [Int: [Int: Int]]) {
         let width = rows.lazy.map(\.count).max() ?? 0
-        guard !starts.isEmpty, canPad(rows, to: width), let widest = rows.firstIndex(where: { $0.count == width }) else { return rows }
+        guard !(starts.isEmpty && ends.isEmpty), canPad(rows, to: width), let widest = rows.firstIndex(where: { $0.count == width })
+        else { return (rows, [:]) }
         let columns = starts[widest] ?? Array(rows[widest].indices)
-        return rows.enumerated().map { index, row in
-            guard let begins = starts[index] else { return row }
+        var widths: [Int: [Int: Int]] = [:]
+        let aligned = rows.enumerated().map { index, row -> [[Part]] in
+            let begins = starts[index], end = ends[index]
+            guard begins != nil || end != nil else { return row }
             var aligned: [[Part]] = []
+            // Where the cell written last stands
+            var place = 0
+            /// Notes that this cell reaches to the column `next`.
+            func reaches(_ next: Int) {
+                if next > place + 1 { widths[index, default: [:]][place] = next - place }
+            }
             for (number, cell) in row.enumerated() {
-                // Each cell from this one on needs a column
-                while aligned.count < width - (row.count - number), columns[aligned.count + 1] <= begins[number] + slack { aligned.append([]) }
+                if let begins {
+                    // Each cell from this one on needs a column
+                    while aligned.count < width - (row.count - number), columns[aligned.count + 1] <= begins[number] + slack { aligned.append([]) }
+                }
+                if number > 0 { reaches(aligned.count) }
+                place = aligned.count
                 aligned.append(cell)
+            }
+            // The last one reaches to the row's end
+            if let end, !row.isEmpty {
+                var next = aligned.count
+                while next < width, columns[next] < end - slack { next += 1 }
+                reaches(next)
             }
             return aligned
         }
+        return (aligned, widths)
     }
 
     /// Whether every row may have `width` cells. One very wide row may not
@@ -194,16 +310,23 @@ struct DocumentTable {
     var rowParagraphs: [String] {
         var paragraphs: [String] = []
         let separator = TableExtraction.current == nil ? " " : SheetBookWriter.cellSeparator
-        for row in rows {
+        let names = columnNames
+        for (index, row) in rows.enumerated() {
             var words: [String] = []
             // Paragraphs within a cell stay space-separated. A nested
             // table interrupts the row and starts paragraphs of its own.
-            for cell in row {
+            for (number, cell) in row.enumerated() {
                 var parts: [String] = []
+                // Said once, before the first words
+                var name = names?[index][number] ?? ""
                 for content in cell {
                     switch content {
                     case .text(let text):
-                        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                        var trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !name.isEmpty, TableRowMarkdown.readsWords(trimmed) {
+                            trimmed = TableRowMarkdown.naming(trimmed, TableColumnNames.label(of: name))
+                            name = ""
+                        }
                         if !trimmed.isEmpty { parts.append(trimmed) }
                     case .table(let nested):
                         if !parts.isEmpty { words.append(parts.joined(separator: " ")) }
@@ -280,13 +403,18 @@ package struct TableRowMarkdown {
     /// Joins `cell`, the Markdown one cell of the row was written as on its
     /// own, to `row`, the Markdown being written.
     /// - Parameters:
+    ///   - label: What the row says before the words of the cell, its column's
+    ///     name (FR25), if it has one. A cell without words says none, nor
+    ///     does one that stands apart, whose blocks a name can't lead into.
     ///   - readsWords: Whether the cell's reading holds any words, as far as
     ///     the caller knows: a cell whose Markdown is only marks, such as a
     ///     picture's with no description, reads as none. The cell holds
     ///     words when this is true and its Markdown after its leading markers
     ///     holds anything but whitespace.
     ///   - standsApart: Whether the cell holds a block needing lines of its own.
-    package mutating func append(_ cell: String, readsWords: Bool = true, standsApart: Bool, to row: inout String) {
+    package mutating func append(
+        _ cell: String, label: String = "", readsWords: Bool = true, standsApart: Bool, to row: inout String
+    ) {
         // The space between two cells of the source comes here as nothing.
         guard standsApart || !cell.isEmpty else { return }
         let (markers, words) = Self.leadingMarkers(of: cell)
@@ -311,11 +439,17 @@ package struct TableRowMarkdown {
         }
         // Words already on the row's line are an earlier cell's.
         var ownWords = words
+        // What stands before the first cell's words and reads as nothing, as a
+        // picture above its caption does: the name goes after it.
+        var opening = ""
         if let last = row.unicodeScalars.last, last != "\n" {
             row += SheetBookWriter.cellSeparator
             let start = Self.splittingSilentStart(of: words)
             waiting += start.silent
             ownWords = start.words
+        } else if !label.isEmpty {
+            ownWords = Self.splittingSilentStart(of: words).words
+            opening = String(decoding: words.utf8.dropLast(ownWords.utf8.count), as: UTF8.self)
         }
         // The markers belong to these words; the pictures wait on.
         for silent in waiting {
@@ -326,8 +460,21 @@ package struct TableRowMarkdown {
             }
         }
         let (text, silent) = Self.splittingSilentEnd(of: ownWords)
+        if !label.isEmpty { row += opening + ColumnNameMark.said(label) }
         row += text
         waiting = silent
+    }
+
+    /// `words`, a cell's, after `label`, which its row says before them; the
+    /// markers of ours that they begin with stay first.
+    static func naming(_ words: String, _ label: String) -> String {
+        let (markers, words) = leadingMarkers(of: words)
+        return markers.joined() + ColumnNameMark.said(label) + words
+    }
+
+    /// Whether `markdown`, a cell's or a part of one, reads as any words.
+    static func readsWords(_ markdown: String) -> Bool {
+        !silent(in: markdown, markersInline: true).isAll
     }
 
     /// Writes what is still waiting at the row's end: its pictures with no
@@ -476,16 +623,16 @@ package enum TableReading: String, Codable, Hashable, Sendable, CaseIterable {
     /// Each row's cells joined by a comma and a space, as the spreadsheet
     /// readers join them (`SheetBookWriter.cellSeparator`).
     case commas
-    /// A spreadsheet's cells each after its column's name, as in "Amount: 40
-    /// metres" (FR58, `SheetRowLines`): only a spreadsheet records it, and a
-    /// table of any other book would read as with `.commas`.
+    /// Each cell after its column's name, as in "Amount: 40 metres": a
+    /// spreadsheet's (FR58, `SheetRowLines`), and those of any other book
+    /// under a header that its file declares (FR25, `TableColumnNames`).
     case columnNames
 
-    /// The reading the content.md text `markdown` records for itself: commas
-    /// when it begins with the marker (`ContentMarkdown.tableMarker`), as an
-    /// extraction that read a table with commas writes it; nil otherwise.
+    /// The reading the content.md text `markdown` records for itself, by the
+    /// lines it begins with (`ContentMarkdown.TableLines`), as an extraction
+    /// that read a table with commas writes them; nil otherwise.
     package static func recorded(in markdown: String) -> TableReading? {
-        markdown.hasPrefix(ContentMarkdown.tableMarker) ? .commas : nil
+        ContentMarkdown.TableLines(of: markdown)?.reading
     }
 }
 
@@ -505,9 +652,64 @@ package enum ContentMarkdown {
     /// and adds no words when an older app reads it.
     package static let tableMarker = "<!-- TextMouth: table commas -->\n\n" // l10n: no (cache marker)
 
-    /// `markdown` without the marker it begins with, if it does.
+    /// How the tables of one copy of content.md read, by the lines it begins
+    /// with. All of them read with commas, and begin with `tableMarker`, so
+    /// that an older app reads the text with commas too; a second line says
+    /// where their columns' names are (FR25).
+    package enum TableLines: CaseIterable, Sendable {
+        /// The cells alone.
+        case commas
+        /// Each cell after the name that a mark beside it gives (`ColumnNameMark`).
+        case markedNames
+        /// Each cell after what its table's header row has over it: for a
+        /// Markdown file, whose text content.md holds just as it is written.
+        case headerNames
+
+        /// The lines.
+        package var text: String {
+            let commas = ContentMarkdown.tableMarker
+            return switch self {
+            case .commas: commas
+            case .markedNames: commas + "<!-- TextMouth: column names -->\n\n" // l10n: no (cache marker)
+            case .headerNames: commas + "<!-- TextMouth: column names from header rows -->\n\n" // l10n: no (cache marker)
+            }
+        }
+
+        /// The reading they record.
+        package var reading: TableReading { self == .commas ? .commas : .columnNames }
+
+        /// The lines that `markdown` begins with; nil for a text without any.
+        package init?(of markdown: String) {
+            self.init(ofBytes: markdown.utf8)
+        }
+
+        /// The lines that a text begins with whose UTF-8 is `bytes`; nil for
+        /// one without any.
+        package init?(ofBytes bytes: some Collection<UInt8>) {
+            // Asked first, and alone where names are off: the others begin with it.
+            guard bytes.starts(with: ContentMarkdown.tableMarker.utf8) else { return nil }
+            self = Self.allCases.last { bytes.starts(with: $0.text.utf8) } ?? .commas
+        }
+
+        /// The lines that a text without any has lost, as someone may delete
+        /// them in Edit Text, when its book records that it reads as `reading`.
+        init(lostBy markdown: String, reading: TableReading) {
+            switch reading {
+            case .commas: self = .commas
+            case .columnNames: self = ColumnNameMark.isIn(markdown) ? .markedNames : .headerNames
+            }
+        }
+    }
+
+    /// `markdown`, a content.md, without the marks of columns' names in it, if
+    /// it says that it has any.
+    package static func withoutColumnNameMarks(_ markdown: String) -> String {
+        TableLines(of: markdown) == .markedNames ? ColumnNameMark.removed(from: markdown) : markdown
+    }
+
+    /// `markdown` without the lines about tables it begins with, if it does.
     package static func withoutTableMarker(_ markdown: String) -> String {
-        markdown.hasPrefix(tableMarker) ? String(markdown.dropFirst(tableMarker.count)) : markdown
+        TableLines(of: markdown).map { String(markdown.dropFirst($0.text.count)) } ?? markdown
     }
 
     /// The comment prefix used to separate chapters in the cached Markdown file.
@@ -536,12 +738,14 @@ package enum ContentMarkdown {
     ///   marker is the first line of the text Edit Text opens, so a listener
     ///   may well delete it, and their tables would be read with spaces
     ///   again. The text then has the marker in front, and the file stays as
-    ///   the listener saved it.
+    ///   the listener saved it. A text that has the marker is believed over
+    ///   the book, which another device may have had read again since.
     package static func cacheText(from bytes: Data, at url: URL, tables: TableReading?) throws -> String {
         guard let text = String(data: bytes, encoding: .utf8) else {
             throw CocoaError(.fileReadCorruptFile, userInfo: [NSURLErrorKey: url])
         }
-        return tables == nil || text.hasPrefix(tableMarker) ? text : tableMarker + text
+        guard let tables, TableLines(of: text) == nil else { return text }
+        return TableLines(lostBy: text, reading: tables).text + text
     }
 
     /// The text whose UTF-8 is `bytes`, byte for byte; nil when they are not
@@ -654,7 +858,7 @@ package enum ContentMarkdown {
         bookAuthor: String,
         contentIndex: BookContentIndex?
     ) -> ParsedChapters {
-        let usesTableCommas = markdown.hasPrefix(tableMarker)
+        let tables = TableLines(of: markdown)
         let sections = splitChapters(markdown)
         var refusedCount = 0
         var firstRefusal: RefusedChapter?
@@ -666,7 +870,7 @@ package enum ContentMarkdown {
         func chapter(of text: String, titled title: String, number: Int?) -> Chapter {
             do {
                 return try MarkdownDocParser.parseChapter(
-                    markdown: text, title: title, includeNavigationHeadings: true, usesTableCommas: usesTableCommas
+                    markdown: text, title: title, includeNavigationHeadings: true, tables: tables
                 )
             } catch {
                 // The parser refuses only what nests too deeply, but whatever it
@@ -676,7 +880,8 @@ package enum ContentMarkdown {
                 // Its words as written (B16): without the marker comments and
                 // the backslash escapes content.md adds, which the reader
                 // would otherwise show and speak, and Plain Text export write.
-                return Chapter(title: title, text: RawChapterLines.readingText(of: text), headings: [])
+                let lines = tables == .markedNames ? ColumnNameMark.removed(from: text) : text
+                return Chapter(title: title, text: RawChapterLines.readingText(of: lines), headings: [])
             }
         }
 
@@ -739,14 +944,13 @@ package enum ContentMarkdown {
         at index: Int,
         bookTitle: String
     ) throws -> (chapter: Chapter, structure: MarkdownStructure)? {
-        let usesTableCommas = markdown.hasPrefix(tableMarker)
+        let tables = TableLines(of: markdown)
         let sections = splitChapters(markdown)
         // A file without chapter markers is one chapter, the whole of it.
         let chapters = sections.isEmpty ? [(title: bookTitle, content: markdown)] : sections
         guard chapters.indices.contains(index) else { return nil }
         return try MarkdownDocParser.parseChapterWithStructure(
-            markdown: chapters[index].content, title: chapters[index].title, includeNavigationHeadings: true,
-            usesTableCommas: usesTableCommas
+            markdown: chapters[index].content, title: chapters[index].title, includeNavigationHeadings: true, tables: tables
         )
     }
 
