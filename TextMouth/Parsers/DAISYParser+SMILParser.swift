@@ -12,6 +12,15 @@ package struct DAISYSMILReferences {
     /// Each `text` element's `id`, and each enclosing `par`'s `id`, mapped to
     /// the `src` of the first `text` element they hold.
     package var textReferencesByID: [String: String] = [:]
+
+    /// Both the text and audio walks follow a page link to the first
+    /// text of its par, or to the text itself. The audio walk needs
+    /// only the IDs that pages can name.
+    mutating func record(_ source: String, textID: String?, parID: String?, limitingTo ids: Set<String>? = nil) {
+        for id in [textID, parID].compactMap({ $0 }) where !id.isEmpty && (ids?.contains(id) ?? true) {
+            if textReferencesByID[id] == nil { textReferencesByID[id] = source }
+        }
+    }
 }
 
 /// Minimal SAX parser for DAISY SMIL files.
@@ -47,11 +56,7 @@ package class DAISYSMILParser: DAISYSAXParser {
         } else if localName == "text" {
             if let src = attributes["src"], !src.isEmpty {
                 references.textReferences.append(src)
-                // The first text a par (or a text id) holds is where it points.
-                let ids = [attributes["id"], parIDStack.last].compactMap { $0 }.filter { !$0.isEmpty }
-                for id in ids where references.textReferencesByID[id] == nil {
-                    references.textReferencesByID[id] = src
-                }
+                references.record(src, textID: attributes["id"], parID: parIDStack.last)
             }
         }
     }

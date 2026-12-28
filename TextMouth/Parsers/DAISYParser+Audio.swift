@@ -79,7 +79,12 @@ package class DAISYAudioSMILParser: DAISYSAXParser {
     /// where the clips read inside each begin in `audioClips`, and the
     /// source of its `text`, once read. A `par` may name its text after its
     /// audio, so its clips are given the text as it closes.
-    private var openPars: [(firstClip: Int, textSource: String)] = []
+    private var openPars: [(firstClip: Int, textSource: String, id: String?)] = []
+
+    /// Only a DAISY 2.02 import with an NCC page list needs these links.
+    /// A silent par has the next clip's position but not its words.
+    fileprivate var pageIDs: Set<String> = []
+    fileprivate private(set) var pageReferences = DAISYSMILReferences()
 
     /// Parse the file's audio clips in playback order.
     /// - Throws: `DAISYParserError.malformedXML` naming the file when it is
@@ -142,10 +147,13 @@ package class DAISYAudioSMILParser: DAISYSAXParser {
 
         switch localName {
         case "par":
-            openPars.append((firstClip: audioClips.count, textSource: ""))
+            openPars.append((firstClip: audioClips.count, textSource: "", id: attributes["id"]))
         case "text":
             if let source = attributes["src"], let par = openPars.indices.last {
                 openPars[par].textSource = source
+                if !pageIDs.isEmpty, !source.isEmpty {
+                    pageReferences.record(source, textID: attributes["id"], parID: openPars[par].id, limitingTo: pageIDs)
+                }
             }
         case "audio":
             if let clip = DAISYAudioClip(audioAttributes: attributes, parID: currentParID) {
@@ -328,6 +336,10 @@ package struct DAISYPlaybackSequence {
     /// The parsed SMIL files, by path.
     private let parsedFiles: [String: DAISYAudioSMILParser]
 
+    /// The NCC labels by content file and fragment ID. A page points
+    /// to its own text even when playback moves to the next clip.
+    fileprivate private(set) var pageLabels: [String: DAISY202NCCParser.PageLabels] = [:]
+
     /// The sequence of the SMIL files at `paths`, in that order, from their
     /// parses in `parsedFiles`. A path without a parse holds no clips and
     /// is passed over; a path listed again adds nothing more.
@@ -396,6 +408,10 @@ package struct DAISYPlaybackSequence {
                   let position = parsed.clipPosition(forFragment: fragment)
             else { continue }
             let start = first + position
+            if let source = parsed.pageReferences.textReferencesByID[fragment],
+               let target = Self.textTarget(source, in: path, archive: archive), !target.id.isEmpty {
+                pageLabels[target.document, default: [:]][target.id, default: []].append(page.label)
+            }
             if parsed.zeroMarkerIDs.contains(fragment), clips.indices.contains(start) {
                 clips[start].hasNoLength = true
             }
@@ -417,6 +433,15 @@ package struct DAISYPlaybackSequence {
             labels[heard, default: []].append(label)
         }
         return labels
+    }
+
+    /// A page link and a clip find the same text even when a ZIP spells
+    /// its name another way. Ignore references outside the package.
+    fileprivate static func textTarget(
+        _ source: String, in path: String, archive: ArchiveFileProvider?
+    ) -> (document: String, id: String)? {
+        guard let reference = try? DAISYPackageInventory.packagePath(of: source, in: path) else { return nil }
+        return (archive?.memberPath(for: reference) ?? reference, ParserUtilities.splitFragment(source).fragment)
     }
 
     /// What a reference of the book's navigation makes in its audio
@@ -672,11 +697,17 @@ package enum DAISYAudioConverter {
         // A rereading of the navigation alone is finished if the book
         // lists no pages. The first import always needs the sections.
         guard audioDir != nil || !pages.isEmpty else { return ([], []) }
+        let isDAISY202 = DAISYParser.isNCCFileName((navigationFile as NSString).lastPathComponent)
+        let pageIDs: Set<String> = isDAISY202 && audioDir != nil
+            ? Set(pages.prefix(MarkdownPageMarker.maximumPagesPerBook).map {
+                ParserUtilities.splitFragment($0.href.trimmingCharacters(in: .whitespacesAndNewlines)).fragment
+            })
+            : []
         // Parse each SMIL file a heading starts in, once.
         var parsedFiles: [String: DAISYAudioSMILParser] = [:]
         var playable: [DAISYNavigationReference] = []
         for reference in references {
-            if try cachedAudioSMIL(at: reference.smilPath, in: provider, cache: &parsedFiles) != nil {
+            if try cachedAudioSMIL(at: reference.smilPath, in: provider, cache: &parsedFiles, pageIDs: pageIDs) != nil {
                 playable.append(reference)
             }
         }
@@ -816,7 +847,7 @@ package enum DAISYAudioConverter {
         let phrases = try narration(
             in: provider, order: playbackOrder, files: parsedFiles,
             tracks: copiedAudioFileNamesByPath, members: packageFiles,
-            isDAISY202: DAISYParser.isNCCFileName((navigationFile as NSString).lastPathComponent)
+            pageLabels: isDAISY202 ? sequence.pageLabels : nil
         )
         return (segments, phrases)
     }
@@ -826,7 +857,7 @@ package enum DAISYAudioConverter {
     /// navigation, never a transcript. An unreadable text leaves its audio intact.
     private static func narration(
         in provider: DAISYFileProvider, order: [String], files: [String: DAISYAudioSMILParser],
-        tracks: [String: String], members: Set<String>, isDAISY202: Bool
+        tracks: [String: String], members: Set<String>, pageLabels: [String: DAISY202NCCParser.PageLabels]?
     ) throws -> [EPUBNarration.Phrase] {
         typealias Reading = (id: String, clip: DAISYPlaybackSequence.Clip)
         var readings: [String: [Reading]] = [:]
@@ -836,15 +867,12 @@ package enum DAISYAudioConverter {
             for clip in files[path]?.audioClips ?? [] {
                 guard !clip.hasNoLength, !clip.textSource.isEmpty,
                       let track = tracks[resolvedAudioPath(for: clip, smilPath: path)],
-                      let reference = try? ParserUtilities.packagePath(of: clip.textSource, in: path, outside: { _, _ in
-                          DAISYParserError.missingContent("Invalid text reference") // l10n: no (discarded)
-                      }) else { continue }
-                // Use the same case and legacy-name lookup as the audio.
-                let document = (provider as? ArchiveFileProvider)?.memberPath(for: reference) ?? reference
+                      let (document, id) = DAISYPlaybackSequence.textTarget(
+                          clip.textSource, in: path, archive: provider as? ArchiveFileProvider
+                      ) else { continue }
                 guard members.contains(document),
                       ["xml", "html", "htm", "xhtml"].contains((document as NSString).pathExtension.lowercased()),
                       !DAISYParser.isNCCFileName((document as NSString).lastPathComponent) else { continue }
-                let id = ParserUtilities.splitFragment(clip.textSource).fragment
                 let timing = DAISYPlaybackSequence.Clip(audioPath: track, startTime: clip.startTime, endTime: clip.endTime)
                 readings[document, default: []].append((id, timing))
             }
@@ -859,7 +887,8 @@ package enum DAISYAudioConverter {
             guard let targets = readings[path], let text = try ImportCancellation.attempt({
                 try EPUBNarratedDocument(
                     html: TextFileDecoder.markupText(provider.readFile(at: path)),
-                    narrated: Set(targets.map { $0.id }), firstParagraph: paragraph, isDAISY202: isDAISY202
+                    narrated: Set(targets.map { $0.id }), firstParagraph: paragraph,
+                    pageLabels: pageLabels.map { $0[path] ?? [:] }
                 )
             }) else { continue }
             paragraph = text.nextParagraph
@@ -929,11 +958,12 @@ package enum DAISYAudioConverter {
     private static func cachedAudioSMIL(
         at smilPath: String,
         in provider: DAISYFileProvider,
-        cache: inout [String: DAISYAudioSMILParser]
+        cache: inout [String: DAISYAudioSMILParser], pageIDs: Set<String> = []
     ) throws -> DAISYAudioSMILParser? {
         if let cached = cache[smilPath] { return cached }
         guard let data = try provider.readFileIfPresent(at: smilPath) else { return nil }
         let parser = DAISYAudioSMILParser(data: data, file: smilPath)
+        parser.pageIDs = pageIDs
         _ = try parser.parse()
         cache[smilPath] = parser
         return parser

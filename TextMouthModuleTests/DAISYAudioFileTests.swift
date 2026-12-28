@@ -288,6 +288,30 @@ final class DAISYAudioFileTests: XCTestCase {
         }
     }
 
+    /// Some books give only the NCC span a page class. Follow either a
+    /// par or a text ID to the page's own label. A caption, a different
+    /// number and words after a silent marker still have their own clips.
+    func testNCCPageClipsLoseOnlyTheirOwnLabels() throws {
+        let entries = """
+        <span class="page-front"><a href="livre.smil#p3">11</a></span>
+        <span class="page-special"><a href="livre.smil#t4">A-2</a></span>
+        <span class="page-normal"><a href="livre.smil#p5">12</a></span>
+        <span class="page-normal"><a href="livre.smil#p6">13</a></span>
+        <span class="page-normal"><a href="livre.smil#silent">14</a></span>
+        """
+        let paragraph = """
+        <sent id="s1">At noon.</sent><span id="a">xi.</span><span id="b">A-2</span>\
+        <sent id="s2">Page 12</sent> <span id="s3">1984</span> <span id="s4">14</span>
+        """
+        let book = try timedBook(
+            .daisy202, paragraph, reading: ["s1", "a", "b", "s2", "s3", "s4"], pageEntries: entries, silentBefore: "s4"
+        )
+        XCTAssertEqual(book.phrases, ["枕草子", "At noon.", " Page 12", " 1984", " 14"])
+        XCTAssertEqual(book.text, "枕草子\n\nAt noon.\n\nPage 12\n\n1984\n\n14")
+        XCTAssertEqual(book.starts, [0, 2, 8, 10, 12])
+        XCTAssertEqual(book.seconds, 14)
+    }
+
     /// The class alone identifies a number inside a narrated sentence,
     /// even in a book whose NCC has no page list. A similar class, a
     /// non-span, and an EPUB's use of the same class keep their words.
@@ -310,12 +334,15 @@ final class DAISYAudioFileTests: XCTestCase {
     ///   how many seconds of the track it plays and the original start
     ///   time of each clip with words.
     private func timedBook(
-        _ version: DAISYVersion, _ paragraph: String, reading ids: [String], pageEntries: String = ""
+        _ version: DAISYVersion, _ paragraph: String, reading ids: [String], pageEntries: String = "", silentBefore: String? = nil
     ) throws -> (phrases: [String], text: String, seconds: Double, starts: [Double]) {
         let page = version == .daisy3 ? "livre.xml" : "livre.html"
         let clips = (["h"] + ids).enumerated().map { index, id in
-            """
-            <par id="p\(index + 1)"><text src="\(page)#\(id)"/>\
+            // A silent par can point playback at the next clip without
+            // that clip reading the number.
+            let silent = id == silentBefore ? #"<par id="silent"><text src="livre.html#missing"/></par>"# : ""
+            return """
+            \(silent)<par id="p\(index + 1)"><text id="t\(index + 1)" src="\(page)#\(id)"/>\
             <audio src="Son/\u{C9}tape 1.mp3" clipBegin="\(2 * index)s" clipEnd="\(2 * index + 2)s"/></par>
             """
         }

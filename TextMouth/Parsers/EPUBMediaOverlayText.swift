@@ -97,11 +97,12 @@ struct EPUBNarratedDocument {
 
     /// Reads the document written as `html`, as
     /// `init(at:in:encryptedMembers:narrated:alsoPlacing:firstParagraph:)`
-    /// says.
+    /// says. Only DAISY 2.02 supplies `pageLabels`, the NCC labels
+    /// by fragment ID, empty when only a span can identify a page.
     /// - Throws: the parser's error, when the markup can't be read.
     init(
         html: String, narrated: Set<String>, alsoPlacing: Set<String> = [], firstParagraph: Int = 0,
-        isDAISY202: Bool = false
+        pageLabels: DAISY202NCCParser.PageLabels? = nil
     ) throws {
         nextParagraph = firstParagraph
         let readingFlow = PublicationSemantics.ReadingFlow(source: html)
@@ -138,7 +139,7 @@ struct EPUBNarratedDocument {
                 // The recording still plays a DAISY page number. Its
                 // label adds no timed words, even inside another clip's
                 // sentence. An EPUB can use those classes for ordinary text.
-                if tag == "pagenum" || (isDAISY202 && tag == "span" && DAISY202NCCParser.isPageEntry(element)) {
+                if tag == "pagenum" || Self.isPageNumber(element, tag: tag, labels: pageLabels) {
                     separate(at: .word)
                     continue
                 }
@@ -167,6 +168,18 @@ struct EPUBNarratedDocument {
             }
         }
         endParagraph()
+    }
+
+    /// A faulty NCC link to a heading or caption cannot take its words
+    /// away. Compare the element with the page's label as the text reader
+    /// does. Without that link a page span identifies itself.
+    private static func isPageNumber(_ element: Element, tag: String, labels: DAISY202NCCParser.PageLabels?) -> Bool {
+        guard let labels else { return false }
+        guard let names = labels[element.id()] else {
+            return tag == "span" && DAISY202NCCParser.isPageEntry(element)
+        }
+        let words = (try? element.text()) ?? ""
+        return names.contains { MarkdownPageMarker.isNoMoreThanLabel(words, label: $0) }
     }
 
     /// A step of the walk through a document.
