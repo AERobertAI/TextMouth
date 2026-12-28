@@ -1345,7 +1345,7 @@ final class MenuKeyShortcutTests: XCTestCase {
         let store = TextMouthRuntime.current.preferences
         var edits = KeyboardShortcutManager.editsPreference.read(from: store)
         edits.setKeys(keys, for: action)
-        KeyboardShortcutManager.editsPreference.write(edits, to: store)
+        writeSetting(edits, as: KeyboardShortcutManager.editsPreference, to: store)
     }
 
     /// The keys the item titled `title` of the running app's menu titled

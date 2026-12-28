@@ -40,13 +40,14 @@ With TEST_RUNNER_TEXTMOUTH_KEEP_SANDBOX=1, a run keeps its sandbox for you to lo
 ### Where a hosted test's preferences are kept
 <!-- id: hosted-tests-preferences; keys: UserDefaults, suiteName, sandboxedPreferences, managed preferences, cfprefsd, stale setting, writeSetting, SETTINGS_STORE_LOST_WRITE; src: TextMouth/Base/TextMouthRuntime.swift, TextMouthProductionTests/HostedTestIsolationSupport.swift, TextMouthiOSTests/IOSRuntimeTests.swift -->
 
-`TextMouthRuntime.sandboxedPreferences(named:in:)` makes every store of the hosted tests, the process's own and those a test gets from `makeSandboxedPreferences(_:)`.
+`TextMouthRuntime.processPreferences(named:for:)` makes the store of a process that hosts tests, and `sandboxedPreferences(named:in:)` those a test gets from `makeSandboxedPreferences(_:)`.
 A test never calls `UserDefaults(suiteName:)` with a name of its own.
 
 - **On the iPhone** a store has a plain name that starts with its sandbox's, and iOS keeps it in the app's container, beside the app's real settings.
   A launch with tests deletes the stores of earlier ones.
-- **On the Mac** a store is named by the path of a file in the sandbox.
+- **On the Mac** a test's store is named by the path of a file in the sandbox.
   A plain name would leave a file in your own `~/Library/Preferences`, even once its values are removed.
+  The process's own store is named by the path from there to `~/Library/Caches`, where it has a folder with the sandbox's name, which goes when the sandbox does.
 
 **Why a path is a bad name.**
 For every store the system also looks for the settings an administrator manages, which come before the store's own.
@@ -56,9 +57,11 @@ That copy is normally read again at every look, since its number (one more with 
 When the two happen to be equal, the copy counts as current, and its old value covers whatever is written next, until the expected number changes.
 Nothing is lost: the store read as a whole, and its file, hold what was written.
 Tests of the iPhone suite failed by it (Q76).
-The Mac's stores have the same fault: measured side by side on GitHub, 21 of 40 named by a path returned an old value, and none of 40 with a plain name (B288).
-They keep their path all the same, so that a run leaves nothing in your Library folder: the alarm below went off in none of about 130 kept logs of the Mac's tests.
-A relative path is no way out: from either folder, one that leads to the temporary directory passes the root, and ends at the same file.
+On the Mac the process's own store had the same fault: in three runs on GitHub the menus went on showing the default keys (Q74).
+Measured there, side by side: a store named by its whole path returned an old value 80 of 80 times when its file was there before it was opened, and one with a plain name or with the path to the caches never, 0 of 160 each.
+From the administrator's folder the path to the caches leads to a file that isn't there.
+A path to the temporary directory would climb past the root from either folder, and end at the same file.
+A test's own stores keep their whole path: few writes go to each, and it leaves nothing in your Library folder.
 
 **The alarm.**
 A test of what a setting changes writes it with `writeSetting(_:as:to:)`, which checks that the store gives the value back.
