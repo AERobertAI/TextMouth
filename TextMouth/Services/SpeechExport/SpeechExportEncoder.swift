@@ -68,7 +68,7 @@ struct SpeechExportEncoder: Sendable {
         }
         // The caller supplies an unused scratch name. Never remove an
         // existing file on a Stop or an early refusal.
-        guard !FileManager.default.fileExists(atPath: destination.path) else {
+        guard BookExportService.ItemIdentity(ofItemAt: destination) == nil else {
             throw CocoaError(.fileWriteFileExists)
         }
         let encoder = Self(chapters: chapters, folder: folder, format: format, metadata: metadata, destination: destination)
@@ -76,7 +76,8 @@ struct SpeechExportEncoder: Sendable {
         let voiceStop = BookExportCancellation()
         let writer = Task.detached(priority: AsyncBridge.waitPriority(for: Task.currentPriority)) {
             do {
-                return try await encoder.join(stream, progress: progress)
+                let markers = try await encoder.join(stream, progress: progress)
+                return (markers: markers, made: BookExportService.ItemIdentity(ofItemAt: destination))
             } catch {
                 voiceStop.cancel()
                 throw error
@@ -99,11 +100,15 @@ struct SpeechExportEncoder: Sendable {
             do {
                 try cancellation.checkCancelled()
                 if case .failure(let error) = speech, !(error is CancellationError) { throw error }
-                let markers = try audio.get()
+                let finished = try audio.get()
                 try speech.get()
-                return markers
+                return finished.markers
             } catch {
-                try? FileManager.default.removeItem(at: destination)
+                // Each writer cleans up its own incomplete file. Only a
+                // completed writer can have left us a file to remove here.
+                if case .success(let finished) = audio {
+                    BookExportService.removeItem(at: destination, ifStill: finished.made)
+                }
                 throw error
             }
         }
@@ -189,6 +194,12 @@ struct SpeechExportEncoder: Sendable {
             return markers
         }
 
+        // Speaking the first chapter may have taken minutes. Check the
+        // private scratch name again before handing it to a writer.
+        try Task.checkCancellation()
+        guard BookExportService.ItemIdentity(ofItemAt: destination) == nil else {
+            throw CocoaError(.fileWriteFileExists)
+        }
         switch format {
         case .mp3:
             try await AudioEditRenderer.writeMP3(

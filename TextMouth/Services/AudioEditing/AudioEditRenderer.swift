@@ -849,11 +849,13 @@ enum AudioEditRenderer {
         let measured = try await write(
             .decoded, to: audio, settings: settings, chapters: [], tags: tags, lateTitles: lateTitles, feed: feed
         )
-        try Task.checkCancellation()
         guard let measured, !measured.isEmpty else { throw AudioEditError.unreadableAudio }
         if needsCopy {
+            try Task.checkCancellation()
             try await ChapterTrackWriter.copy(audio, with: measured, to: destination)
         }
+        // Once the destination is complete the caller takes ownership,
+        // even if Stop arrived while the writer was closing the file.
         return !settings.format.isPCM || writeMarkers(measured, to: destination)
     }
 

@@ -214,6 +214,28 @@ final class SpeechExportEncoderTests: XCTestCase {
 
     // MARK: - Stop
 
+    /// A book can take a long time to speak its first chapter. A file that
+    /// arrives in that time belongs to someone else, whether the voice
+    /// stops there or the writer goes on to open its output.
+    func testAnItemArrivingBeforeTheFirstChapterIsLeftAlone() async throws {
+        let other = Data("An earlier recording".utf8)
+        for stop in [true, false] {
+            let export = try makeExport(Self.chapters, format: .mp3)
+            let destination = export.destination
+            do {
+                try await encode(export, as: .mp3, speak: { _, _ in
+                    try other.write(to: destination, options: .withoutOverwriting)
+                    if stop { throw CancellationError() }
+                })
+                XCTFail("The new file was replaced")
+            } catch {
+                if stop { XCTAssertTrue(error is CancellationError) }
+                else { XCTAssertEqual((error as? CocoaError)?.code, .fileWriteFileExists) }
+            }
+            XCTAssertEqual(try Data(contentsOf: destination), other)
+        }
+    }
+
     /// An encode whose token is already cancelled throws `CancellationError`
     /// at once: nothing is written, and no progress is told.
     func testAnEncodeStoppedBeforeItStartsWritesNothing() async throws {
@@ -501,6 +523,7 @@ final class SpeechExportEncoderTests: XCTestCase {
         _ export: PreparedExport,
         as format: SpeechExportFormat,
         cancellation: BookExportCancellation = BookExportCancellation(),
+        speak: @escaping @Sendable (BookExportCancellation, (Int) -> Void) throws -> Void = { _, _ in },
         progress: @escaping @Sendable (Double) -> Void = { _ in }
     ) async throws {
         let metadata = Self.metadata
@@ -514,7 +537,8 @@ final class SpeechExportEncoderTests: XCTestCase {
                         metadata: metadata,
                         to: export.destination,
                         cancellation: cancellation,
-                        progress: progress
+                        progress: progress,
+                        speak: speak
                     )
                 })
             }
