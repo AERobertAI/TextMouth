@@ -109,10 +109,18 @@ enum LibraryPersistenceService {
     private struct IndexMemory {
         var bytes = SavedFile.OnDiskMemory<String>()
         var identity: ContentFileIdentity?
+        /// The number actually read or written, never a queued or failed write.
+        var number: Int64?
+        /// A replacement for an older or missing index must pass the record before the next launch (B120).
+        var recordedNumber: Int64 = 0
 
-        /// Discard both parts when a different directory becomes current.
+        /// Advance only for a file that will be written, even when sync is off.
+        var nextNumber: Int64 { Library.IndexNumber.next(after: max(number ?? 0, recordedNumber)) }
+
+        /// Another directory's bytes and number say nothing about this library.
         mutating func startOver(unlessIn root: URL) {
-            if bytes.rootPath != root.path { identity = nil }
+            guard bytes.rootPath != root.path else { return }
+            self = IndexMemory()
             bytes.startOver(unlessIn: root)
         }
     }
@@ -507,6 +515,27 @@ enum LibraryPersistenceService {
         }
     }
 
+    /// The last completed index write or read in this directory. Sync asks on its actor,
+    /// and never brings a debounced save or a reading checkpoint forward to get a number.
+    static func savedIndexNumber(in root: URL) -> Int64? {
+        saveQueue.sync { libraryIndexOnDisk.bytes.rootPath == root.path ? libraryIndexOnDisk.number : nil }
+    }
+
+    /// Floor the next write without claiming the recovered library is already on disk.
+    /// This also covers a rebuild whose index had no readable number.
+    static func continueIndexNumbers(after number: Int64) {
+        saveQueue.sync {
+            libraryIndexOnDisk.startOver(unlessIn: TextMouthPaths.root)
+            libraryIndexOnDisk.recordedNumber = max(number, libraryIndexOnDisk.recordedNumber)
+        }
+    }
+
+    /// A data-directory move writes its own copy while the old directory is still current.
+    /// Only publication of that copy will make the new number current.
+    static func nextIndexNumber(in root: URL) -> Int64 {
+        saveQueue.sync { libraryIndexOnDisk.bytes.rootPath == root.path ? libraryIndexOnDisk.nextNumber : 1 }
+    }
+
     /// Encodes `library` the way every index write does and replaces
     /// library.json atomically, so a reader never sees a half-written index,
     /// unless the file already holds those bytes: as this process last read
@@ -515,21 +544,25 @@ enum LibraryPersistenceService {
     /// remembered, since the file's state is then unknown, so the retry, and
     /// any later save whatever it holds, writes again. Must run on saveQueue.
     private static func writeLibraryFileIfChanged(_ library: Library) throws {
-        let data = try encodedIndex(library)
         let file = libraryFileURL
         libraryIndexOnDisk.startOver(unlessIn: TextMouthPaths.root)
+        let previous = libraryIndexOnDisk.number
         // Also where another Mac has replaced the file since: this library has nothing new to put over that Mac's changes.
-        if libraryIndexOnDisk.bytes.holds(data, for: libraryIndexMemoryKey, at: file) {
+        if (previous ?? 0) >= libraryIndexOnDisk.recordedNumber,
+           libraryIndexOnDisk.bytes.holds(try encodedIndex(library, number: previous), for: libraryIndexMemoryKey, at: file) {
             // A trace line, never an event: checkpoints are frequent.
             DiagnosticLog.trace(.storage, "library.json is unchanged; not written again")
             return
         }
+        let number = libraryIndexOnDisk.nextNumber
+        let data = try encodedIndex(library, number: number)
         let isShared = checksForOtherWriters
         // Rebuild is the only write while suspended, and has kept the file it replaces under a name of its own.
         let replaced = isShared && !indexWritesSuspended ? otherWritersIndex(at: file, before: data) : nil
         try libraryIndexOnDisk.bytes.write(data, for: libraryIndexMemoryKey) {
             try SavedFile.write(data, to: file)
         }
+        libraryIndexOnDisk.number = number
         // A file of another size is another writer's, quicker than this look: the next save looks into it.
         let written = isShared ? ContentFileIdentity(of: file) : nil
         libraryIndexOnDisk.identity = written?.byteCount == Int64(data.count) ? written : nil
@@ -622,8 +655,8 @@ enum LibraryPersistenceService {
     /// feed indexes' are, because `Library.folderSortSettings` is a
     /// dictionary, whose order can differ between two equal ones, and a
     /// save that changed nothing writes nothing (`writeLibraryFileIfChanged`).
-    static func encodedIndex(_ library: Library) throws -> Data {
-        try StoredJSON.encoder(.sortedKeys, isoDates: true).encode(library)
+    static func encodedIndex(_ library: Library, number: Int64? = nil) throws -> Data {
+        try StoredJSON.encoder(.sortedKeys, isoDates: true).encode(Library.IndexFile(library, number: number))
     }
 
     // MARK: - Feed Indexes (FR11)
@@ -1680,9 +1713,9 @@ enum LibraryPersistenceService {
                 let identity = checksForOtherWriters ? ContentFileIdentity(of: url) : nil
                 let data = try Data(contentsOf: url)
                 bytes = data
-                let library = try decodeLibrary(from: data)
-                rememberLibraryIndex(data, readFrom: url, identity: identity)
-                return .loaded(library)
+                let index = try decodeLibrary(from: data)
+                if url == libraryFileURL { rememberLibraryIndex(data, number: index.number, identity: identity) }
+                return .loaded(index.library)
             } catch {
                 // What the file holds is not a library this process knows,
                 // so whatever it remembered of it must not stand in for it.
@@ -1704,19 +1737,20 @@ enum LibraryPersistenceService {
     /// `loadFeedShelf` does for the feed indexes. Only library.json itself is
     /// noted: a legacy index is migrated by writing the current one. Must run
     /// on saveQueue.
-    static func rememberLibraryIndex(_ data: Data, readFrom url: URL, identity: ContentFileIdentity?) {
-        guard url == libraryFileURL else { return }
+    static func rememberLibraryIndex(_ data: Data, number: Int64?, identity: ContentFileIdentity?) {
         libraryIndexOnDisk.startOver(unlessIn: TextMouthPaths.root)
         libraryIndexOnDisk.bytes.remember(data, for: libraryIndexMemoryKey)
         libraryIndexOnDisk.identity = identity
+        libraryIndexOnDisk.number = number
+        libraryIndexOnDisk.recordedNumber = 0
     }
 
     /// Decode an index the way every index read does. An index that holds
     /// rows this version cannot read (V03) logs once how many it keeps; the
     /// log never names them.
-    private static func decodeLibrary(from data: Data) throws -> Library {
-        let library = try decodeIndex(from: data)
-        let kept = library.unreadableRows.count
+    private static func decodeLibrary(from data: Data) throws -> Library.IndexFile {
+        let index = try decodeIndexFile(from: data)
+        let kept = index.library.unreadableRows.count
         if kept > 0 {
             DiagnosticLog.event(
                 .storage,
@@ -1724,7 +1758,7 @@ enum LibraryPersistenceService {
                     + "need a newer TextMouth; kept as they are and not shown" // l10n: no (debug log text)
             )
         }
-        return library
+        return index
     }
 
     /// Decodes the bytes of a library index as every read of one does, and
@@ -1737,9 +1771,14 @@ enum LibraryPersistenceService {
     /// looked through for them, row by row, as it is decoded (V04): an
     /// index this TextMouth or an earlier one wrote holds none.
     static func decodeIndex(from data: Data) throws -> Library {
+        try decodeIndexFile(from: data).library
+    }
+
+    /// Decode both parts in one pass. A comparison needs only the library, a live load also its number.
+    private static func decodeIndexFile(from data: Data) throws -> Library.IndexFile {
         let decoder = makeIndexDecoder()
         decoder.userInfo = StoredKeyScan.userInfo(forDecoding: data, schema: Library.keySchema)
-        return try decoder.decode(Library.self, from: data)
+        return try decoder.decode(Library.IndexFile.self, from: data)
     }
 
     /// A decoder that reads an index's dates as `encodedIndex(_:)` writes

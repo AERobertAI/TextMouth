@@ -380,7 +380,55 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
     /// The keys of library.json. The feed shelf has none: it is never
     /// written there.
     private enum CodingKeys: String, CodingKey, CaseIterable {
-        case books, folders, folderSortSettings, readingList
+        case books, folders, folderSortSettings, readingList, indexNumber
+    }
+
+    /// The number is a property of an atomic write, outside the library a reader can edit.
+    /// In particular, saving it does not change Library equality or invalidate an edit in progress.
+    struct IndexFile: Codable {
+        let library: Library
+        let number: Int64?
+
+        /// An unnumbered file has exactly the layout used before 0.6.18.
+        init(_ library: Library, number: Int64?) {
+            self.library = library
+            self.number = number
+        }
+
+        /// A damaged counter says nothing about the age of an otherwise readable library.
+        init(from decoder: Decoder) throws {
+            library = try Library(from: decoder)
+            number = IndexNumber.read(from: decoder)
+        }
+
+        /// Write the number beside the books, in the very same JSON object and atomic save.
+        func encode(to encoder: Encoder) throws {
+            try library.encode(to: encoder)
+            if let number { try IndexNumber(indexNumber: number).encode(to: encoder) }
+        }
+    }
+
+    /// The one field common to the local sync record and the file it recorded (B120).
+    /// Reading just this field avoids decoding every sync entry on an ordinary launch.
+    struct IndexNumber: Codable {
+        let indexNumber: Int64
+
+        /// Missing, malformed and nonpositive numbers never prove that a copy is older.
+        static func read(from decoder: Decoder) -> Int64? {
+            guard let field = try? IndexNumber(from: decoder), field.indexNumber > 0 else { return nil }
+            return field.indexNumber
+        }
+
+        /// A move and the launch check need only the number in bytes they already have.
+        static func read(from data: Data) -> Int64? {
+            guard let field = try? JSONDecoder().decode(Self.self, from: data), field.indexNumber > 0 else { return nil }
+            return field.indexNumber
+        }
+
+        /// Even a damaged file at the integer limit must never wrap back to an older number or trap.
+        static func next(after number: Int64) -> Int64 {
+            number == .max ? .max : number + 1
+        }
     }
 
     /// The names of library.json's sections that this version knows. Not

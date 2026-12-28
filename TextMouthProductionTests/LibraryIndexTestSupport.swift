@@ -157,9 +157,11 @@ struct LibraryIndexSandbox {
         )
     }
 
-    /// `library` encoded exactly as `LibraryPersistenceService` writes it.
+    /// Match the number of the last completed write, including for another writer's same-length replacement.
+    /// Tests of the number itself read the JSON independently.
     static func encoded(_ library: Library) throws -> Data {
-        try LibraryPersistenceService.encodedIndex(library)
+        let number = LibraryPersistenceService.savedIndexNumber(in: TextMouthPaths.root)
+        return try LibraryPersistenceService.encodedIndex(library, number: number)
     }
 
     /// The bytes of `library`'s index damaged by `damage`. An unreadable

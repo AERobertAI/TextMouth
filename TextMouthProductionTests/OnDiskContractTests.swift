@@ -331,16 +331,17 @@ final class OnDiskContractTests: XCTestCase {
         XCTAssertEqual(Self.propertyNames(of: config), expected, Self.unset("a setting"))
     }
 
-    /// The keys of library.json's four sections and of a library row, written
+    /// The keys of library.json's four sections, its local save number and a library row, written
     /// with every field set but the feed link, which a library's own book
     /// never carries (a feed item's row lives in its feed's index).
     func testALibraryRowHoldsExactlyTheseKeys() throws {
         var book = Self.bookWithEveryFieldSet()
         book.feedLink = nil
-        let file = try Self.object(from: LibraryPersistenceService.encodedIndex(Library(books: [book])))
+        let file = try Self.object(from: LibraryPersistenceService.encodedIndex(Library(books: [book]), number: 7))
+        XCTAssertEqual(file["indexNumber"] as? Int, 7)
         XCTAssertEqual(
             Set(file.keys),
-            ["books", "folders", "folderSortSettings", "readingList"],
+            ["books", "folders", "folderSortSettings", "readingList", "indexNumber"],
             Self.because("a library.json section", "an older TextMouth drops a new section at its next write")
         )
         let rows = try XCTUnwrap(file["books"] as? [[String: Any]])
