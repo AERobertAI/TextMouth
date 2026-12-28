@@ -25,7 +25,9 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - In a DAISY 3 book a picture is read by its description or [the note that it has none](describing-pictures.md#where-a-description-shows), a link by its words, and a caption as a paragraph of its own.
 - A DAISY 3 book's words are read as its file has them, so a number or a sign at the start of a paragraph is there.
   A numbered list reads each item's number, letter, or Roman numeral.
-  Where a line of the file ends inside a Chinese or Japanese sentence, no space is read.
+- In a DAISY 2.02 book a word stays whole where its type changes inside it, and the cells of a table's row stay apart.
+- Where a line of the file ends inside a Chinese or Japanese sentence, no space is read, also beside a quotation mark, a dash, or a page's number.
+  A space that the book itself puts there stays.
 - What a DAISY 3 book's producer added, such as a picture's description, is read where it stands, after the picture and its caption.
 - A line break begins a new line, in DAISY 2.02 too, and a DAISY 2.02 sentence keeps the number it begins with.
 - A DAISY book's audio times may be written as clock values, as 0:02:43.650, as seconds, or, as SMIL allows, with a unit: "500ms", "38.228s", "2min", or "1h".

@@ -23,7 +23,7 @@ Page markers in content.md (PG01): `<!-- page: LABEL -->`, an inert HTML comment
   Text is no more than the label when it is empty, or at most maximumLabelLength Characters with no label to compare it with.
   With one, it has to be the label itself, setting aside case, spaces, and a last period (`comparisonKey(_:)`), or the same number in the other numbering, as "V" under "5" (`areNumberingTwins(_:_:)`).
   Any other text is words, never dropped.
-  EPUB's page-break elements (HTMLToMarkdownConverter.readsOwnText(ofPageBreak:page:)) and DAISY 2.02's page fragments (DAISY202PageMarker.isNumber(in:)) both ask it, and an element with no aria-label or title is a page by its text only when the text could be a label.
+  EPUB's page-break elements (HTMLToMarkdownConverter.readsOwnText(ofPageBreak:page:)) and DAISY 2.02's page entries (DAISY202NCCParser.isPageNumber(_:labels:)) both ask it, and an element with no aria-label or title is a page by its text only when the text could be a label.
   An aria-label or title that names no page is passed over for the next one (HTMLToMarkdownConverter.attributeLabel).
   An element whose attributes say only "Page" is a page by its text only when the text is a page number (MarkdownPageMarker.isPageNumber: ASCII digits or a canonical Roman numeral).
   Its other words stay words, since readsOwnText compares them with the attributes' own text (attributeText), so "Page " over "Chapter One" begins no page and is read.
@@ -104,7 +104,7 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
   EPUB is at "1.0.6" and HTML at "1.0.8".
   HTML was split from EPUB at 1.0.4: the text decoder then began to read unmarked UTF-16 and UTF-32 in every script, and an HTML file that declares ISO-2022-JP, unless the book recorded its encoding (TextFileDecoder.unmarkedUnicode(in:latinOnly:) and Evidence).
   That changes the text of HTML books and of no EPUB.
-  [Braille](imports-braille.md#the-reader-version) is at "1.6.0", pictures, comics and PDF at "1.1.0", DAISY at "1.0.4", and KFX at "1.0.0".
+  [Braille](imports-braille.md#the-reader-version) is at "1.6.0", pictures, comics and PDF at "1.1.0", DAISY at "1.0.5", and KFX at "1.0.0".
   Plain text at "1.1.1" reads a "1.1.0" book again only if a line could be a numbered Chinese, Japanese or Korean chapter heading (`PlainTextParser.hasNumberedChapter(in:)`).
   DOCX is at "1.6.1", RTFD at "1.5.1", RTF, DOC and WordML at "1.4.1" and ODT at "1.3.1".
   Only a picture description ending in a known localized Office note needs the source for that change, also in slide decks and iWork books (FU118).
@@ -112,6 +112,8 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
   Only a legacy PowerPoint deck with bullets in its stored text needs its file again for those numbers.
   The preceding RTF, RTFD and ODT versions keep links, tables and list numbers (FR125), so each earlier book is read again once.
   DOCX's "1.6.0" (B344, B345) compares a book whose text has a link, a numbered list, or a table (`wordTextMayChange(_:)`) with its file (`pageUpgradeCheck(of:access:)`), and writes only a changed text.
+  DAISY's "1.0.5" (B365) compares a DAISY 2.02 book from "1.0.2" on in the same way, since a space of SwiftSoup's printer looks like one of the author's (`mayHaveSplitWords(_:in:)`).
+  A book whose file can't be opened goes to the ordinary reading, which says whether to try again.
   MOBI is at "1.1.5".
   TextMouth reads a book from before "1.1.2" again (B73, B81), and one from before "1.1.4" with a page file in its package (B82).
   EPUB's "1.0.4", HTML's "1.0.6" and MOBI's "1.1.3" only keep a picture alone in its table cell (B171), so a book that records no table read with commas counts as current with the version before (`cellPictureReaders`).

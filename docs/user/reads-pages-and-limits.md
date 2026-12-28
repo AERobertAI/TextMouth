@@ -68,7 +68,7 @@ Both apps use the same readers and limits for pages and tables.
 - The first launch of version 0.4.7 reads every DAISY book again, once, as the DAISY page reader changed (version 1.0.1), and your place follows its words.
   Only a DAISY 3 book of several DTBook files, with a page that holds no words after an earlier page or with files that were read out of order, ends with another text; every other DAISY book reads byte for byte as before.
 - A DAISY 2.02 page entry's own number or caption, as "12" under the label "Page 12", is not read either.
-- Any longer or other text a DAISY 2.02 page entry points at is read.
+- Any longer or other text a DAISY 2.02 page entry points at is read, and so are a picture's description and a chapter's heading that says only that number.
 
 ### Pages in rich text
 <!-- id: pages-rich-text; keys: pagebb, sbknone, sbkcol, section break, break limit; src: TextMouth/Parsers/RTFInterpreter.swift, TextMouth/Parsers/RTFBlockBuilder.swift, TextMouth/Parsers/RTFDocumentReader.swift -->

@@ -16,11 +16,12 @@ A SMIL file that is missing or damaged orders nothing, so the files it would hav
 For DAISY 2.02 text and SMIL and both versions' talking-book SMIL, `DAISYFileProvider.readFileIfPresent(at:)` returns nil only for `DAISYParserError.missingContent`.
 `extractDAISY202Fragments`, `DAISY202SMILCache.references(at:)` and `DAISYAudioConverter.cachedAudioSMIL` pass over missing files and propagate damage.
 `extractDAISY202Fragments` joins the lines of Chinese and Japanese in the page itself (FU96), since a sentence read as plain words has none left.
-It then has the page's parts written out as the file has them: SwiftSoup's printer begins a line at each tag in a `div`, and that line's end is none of the file's.
+In every language it then has the page's parts written out as the file has them: SwiftSoup's printer begins a line at each tag in a `div`, which would divide a word where its type changes (B365).
+A table's row or group of rows that is read by itself gets a space between its cells instead (`rowHTML(of:)`).
 `DirectoryFileProvider.fileURL(at:)` treats a directory as missing, since a link without a file can resolve to the book's folder.
 A talking book that lacks a track is refused by the track's path (`PackageDamage.missingFile`).
 DTBookToMarkdownConverter(pagesBefore:) takes the number of pages the files before it read, and DTBookConversion.pagesRead hands it on, so a page that holds no words is numbered by its place in the whole book (1, 2, then 3, 4, not 1, 2, 1, 2).
-DAISY has its own page reader version, PageReaderVersions.current(for: .daisy) "1.0.4" (it once shared "1.0.0" with PDF).
+DAISY has its own page reader version, PageReaderVersions.current(for: .daisy) "1.0.5" (it once shared "1.0.0" with PDF).
 [The page reader's version](page-markers.md#the-page-readers-version) says which books already in the library are read again.
 DAISYParser.parseTime reads a SMIL timecount, a number with ms, min, h, or s ("500ms" is 0.5, "2min" 120, "1h" 3,600), as well as "npt=38.228s", "0:02:43.650", and plain seconds.
 A time that is no place in a recording ("inf", "nan", or one below 0) is 0, as text that is no time is.
@@ -39,7 +40,8 @@ Written as the file has them, a bracket in a description or a space in an addres
   A run that holds a line's end between two characters of Chinese or Japanese is no space (B360).
   `WhiteSpaceRun` decides that here and for HTML (`HTMLReadingText.joinLines(in:flow:)`), and takes the white space on both sides of a tag as one run.
   Text is gathered up to the next tag, and the last words are remembered across the tags inside a sentence (`phraseElements`), since a line can end beside one.
-  Any other tag, a page number, and an element that keeps its white space (`xml:space`, `code`, `samp`) end the sentence.
+  In DAISY it also looks past a page's number and past marks that many scripts share, such as a dash or a quotation mark, for the letters on each side (`throughMarks`).
+  Any other tag, a forced line break, and an element that keeps its white space (`xml:space`, `code`, `samp`) end the sentence.
   Items, quotations, comma-table cells, and notes are written in a Markdown of their own (`setMarkdownAside()`), so indentation never makes code.
 - A producer's note is a paragraph where it stands; in a picture's group it follows the picture and its caption, and one that repeats the picture's description is left out (B207).
 - A caption is a paragraph of its own, so it never runs into its picture's description.
@@ -114,7 +116,12 @@ A talking book's placeholder chapter names are named from its audio on the Mac (
 - `DAISYAudioConverter` also returns `phrases`, a clip and the words of the element it reads, from each text document the played SMIL files name.
   They keep the SMIL's own times where the player joins clips.
 - An NCC is navigation and never a transcript, and an element read by several clips gives its words once, at the first.
-- A DTBook's `pagenum` is no word of them, as it is none of the book's text, so a place in one is found in the other; its clip still plays.
+- A page's number is no word of them, and its clip still plays.
+  - In a DTBook that is a `pagenum`, which is none of the book's text either, so a place in one is found in the other.
+  - In DAISY 2.02 the NCC's page entry leads to a `par` or its text, and `DAISY202NCCParser.isPageNumber(_:labels:)` compares the words there with the entry's label, as it does for the book's text.
+    Without an entry, a `span` of a page class is one if it holds no more than a label could (`MarkdownPageMarker.isNoMoreThanLabel(_:label:)`).
+    A heading that says only the number keeps its words unless its class makes it the page's, since a chapter can be named "1".
+- DTBook's own elements, such as `line`, `lic` and `author`, divide the words as they divide the book's text (`DTBookToMarkdownConverter.boundary(of:isCited:)`), where HTML's table of blocks doesn't know them.
 - References are looked up as the audio's are (`ArchiveFileProvider.memberPath(for:)`), so each document is parsed once, whatever its case.
 - `NarrationTranscript.attach` writes them as it does an EPUB's, with `TranscriptSource.daisyNarration`.
   A text that can't be read costs only the transcript: the audiobook still imports.
