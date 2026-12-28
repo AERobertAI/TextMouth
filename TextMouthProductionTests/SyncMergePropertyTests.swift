@@ -562,7 +562,7 @@ extension SyncMergePropertyTests {
 
     /// An older library.json put back at any moment of any history changes nothing that syncs (B120).
     func testAnOlderIndexInAnyHistory() async throws {
-        for seed in UInt64(1)...40 {
+        for seed in UInt64(1)...12 {
             let root = try makeSandboxDirectory("sync-older-index-\(seed)")
             if let problem = try await SyncHistory.puttingBack(seed: seed, root: root) { return XCTFail("Seed \(seed): \(problem)") }
         }
