@@ -18,8 +18,7 @@ struct StoreUpdateOutcome: Equatable, Sendable {
     /// Whether a file this device changed, and has not uploaded yet, was kept over the other device's: the
     /// backup then uploads the two together as the book's next version.
     var keptLocalChanges = false
-    /// Whether this device and another changed the book's own file at the same time: one of the two files is in use now,
-    /// and the other is a kept copy beside it, which the listener is told once (B161).
+    /// Whether two devices' changes left a kept copy beside the file in use, which the listener is told once (B161, B366).
     var keptBothFiles = false
     /// Of those two, whether the file in use is this device's own (FU104).
     var usesOwnFile = false
@@ -531,18 +530,57 @@ extension StoreFetch {
     /// - Returns: `files`, the SHA-256 of each of the book's own files there: whoever made `manifest` had seen those, and
     ///   none that came after. Where `manifest` was made without that version's (FU104), they are those of the one before.
     ///   And `base`, the one version both began with, empty for a book that each device sent for the first time; nil where
-    ///   nothing tells which it is, or it can't be read.
+    ///   nothing tells which it is, or it can't be read. Its name still tells where this device's own changes began.
     private func beforeFork(
         to manifest: StoreManifest, named name: String, from pointer: StorePointer
-    ) async throws -> (files: Set<String>, base: StoreManifest?)? {
+    ) async throws -> (files: Set<String>, base: StoreManifest?, name: String?)? {
         guard let versions = manifest.fork(named: name, from: pointer) else { return nil }
         // Without one of them, each file that goes is kept, one too many rather than too few.
         let known = try await readableManifests(named: versions, of: pointer.bookID)
         let nothing = StoreManifest(formatVersion: SyncFormats.currentVersion, bookID: pointer.bookID, files: [])
         return (
             try await bookFiles(ofVersions: versions.compactMap(manifest.newestSeen(from:)), of: pointer.bookID),
-            versions.count > 1 || known.count < versions.count ? nil : known.first ?? nothing
+            versions.count > 1 || known.count < versions.count ? nil : known.first ?? nothing,
+            versions.first
         )
+    }
+
+    /// Another device can send a draft again with a third device's book, even though this device has already
+    /// corrected it (B366). Look for those exact bytes under that name in this device's versions after the fork.
+    /// A match counts the correction as unsent, as in FU20, without saying that either book was made from the other.
+    /// A version before the fork proves nothing: someone can have restored an earlier wording on purpose.
+    /// - Returns: Files to keep a copy of if replaced, where a missing version leaves the comparison in doubt.
+    private func countCorrectionsAsUnsent(
+        in pointer: inout StorePointer, since shared: String?, wonBy manifest: StoreManifest
+    ) async throws -> Set<String> {
+        let earlier = (pointer.madeFrom ?? []).prefix(StoreManifest.mostVersionsNamed).prefix {
+            $0 != shared && $0 != StoreManifest.beginning
+        }
+        guard !earlier.isEmpty else { return [] }
+        var disputed: [String: StoreManifest.File] = [:]
+        for path in [TextMouthPaths.pictureDescriptionsFileName, TextMouthPaths.transcriptFileName] {
+            guard let here = pointer.files.first(where: { $0.path == path }), here.onThisDevice,
+                  let other = manifest.files.first(where: { $0.path == path }), other.sha256 != here.sha256 else { continue }
+            disputed[path] = other
+        }
+        guard !disputed.isEmpty else { return [] }
+        // Only the manifests, one at a time, and only until each draft has been found.
+        let present = Set(try folder.access.list(folder.bookFolder(pointer.bookID)).map(\.name))
+        var missing = false
+        for name in earlier {
+            guard present.contains(name), let version = try await readableManifest(named: name, of: pointer.bookID) else {
+                missing = true
+                continue
+            }
+            for file in version.files {
+                guard let draft = disputed[file.path], draft.sha256 == file.sha256,
+                      let index = pointer.files.firstIndex(where: { $0.path == file.path }) else { continue }
+                pointer.files[index] = draft.pointerEntry(here: true)
+                disputed[file.path] = nil
+                if disputed.isEmpty { return [] }
+            }
+        }
+        return missing ? Set(disputed.keys) : []
     }
 
     /// Those of the versions `names` of the book `bookID` that can be read. One that is damaged, that a later TextMouth
@@ -1100,10 +1138,14 @@ extension StoreFetch {
         // What a power cut left of a file is no change made here (B174).
         try await restoreRemnants(in: package, mayFetch: mayFetch, mayReplace: mayReplace)
         pointer = Self.pointer(in: package) ?? pointer
-        if let base = fork?.base {
+        var uncertain: Set<String> = []
+        if let fork {
             // Written first, so that a stop anywhere below leaves changes to send, as before they went up.
-            let unsent = pointer.countingAsUnsent(since: base, wonBy: manifest)
+            var unsent = fork.base.map { pointer.countingAsUnsent(since: $0, wonBy: manifest) } ?? pointer
+            uncertain = try await countCorrectionsAsUnsent(in: &unsent, since: fork.name, wonBy: manifest)
             if unsent != pointer {
+                // A download or a replacement may have taken the pointer while the earlier versions came.
+                try Self.requirePackage(package, holding: pointer)
                 try Self.write(unsent, in: package)
                 pointer = Self.pointer(in: package) ?? unsent
             }
@@ -1141,6 +1183,13 @@ extension StoreFetch {
             }
             plan.keepIncoming += incoming.conflicts
             plan.remove.removeAll(where: isLeft)
+            // A missing draft must not cost the correction. A local change still in use needs no second copy.
+            for file in plan.fetch where uncertain.contains(file.path) {
+                if case .holding(let digest) = looked[file.path] {
+                    plan.keepLocal[file.path] = digest
+                    plan.keepsBothFiles = true
+                }
+            }
             // Start Over elsewhere put the takes aside. A history edited
             // here can still need one at its original path (FU108). Leave
             // it with that history for the next backup. If this device is
