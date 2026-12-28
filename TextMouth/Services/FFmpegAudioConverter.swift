@@ -797,7 +797,7 @@ enum FFmpegAudioConverter {
         var direct: FFmpegReport?
         if let avi, avi.hasMixedSound {
             let selected = try await probe(source, as: container, kind: kind, using: tool)
-            if avi.playsDirectly(stream: selected.streamIndex, total: selected.streamCount, sound: selected.audioStreamCount) {
+            if avi.needsNoCopy(stream: selected.streamIndex, total: selected.streamCount, sound: selected.audioStreamCount) {
                 direct = selected
             }
             try Task.checkCancellation()

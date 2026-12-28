@@ -543,7 +543,7 @@ package struct AVIHeader {
 
     /// Trust the selected stream's place only if both readers saw the
     /// same number of streams and sound tracks.
-    package func playsDirectly(stream: Int, total: Int, sound: Int) -> Bool {
+    package func needsNoCopy(stream: Int, total: Int, sound: Int) -> Bool {
         total == streams && sound == changes.count + unchanged.count && unchanged.contains(stream)
     }
 
