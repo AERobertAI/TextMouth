@@ -5308,6 +5308,8 @@ enum FileImportService {
     /// question. `access` is how the repair reaches the packages' files.
     /// When repairing a backup, `recordedPresence` can confirm a second copy
     /// by ID, or rule out a removed book. Nil keeps the ordinary checks.
+    /// If its old package is gone, `replacement` can also verify the same
+    /// book under a different name by the version this device recorded.
     @discardableResult
     static func adoptOrphanedTMBPackages(
         library: inout Library,
@@ -5315,7 +5317,8 @@ enum FileImportService {
         access: MaintenanceFileAccess = .live,
         skips: CloudSkips? = nil,
         unanswered: UnansweredDuplicates? = nil,
-        recordedPresence: (UUID) -> Bool? = { _ in nil }
+        recordedPresence: (UUID) -> Bool? = { _ in nil },
+        replacement: (Book, Book) -> Book? = { _, _ in nil }
     ) -> Int {
         let fm = FileManager.default
         let libraryDir = libraryDirectory
@@ -5341,6 +5344,9 @@ enum FileImportService {
             // and book ID. As for an unlisted book, decide by record time
             // after the walk, before rewriting any record.
             var moved: [Int: (book: Book, written: Int64, needsFix: Bool)] = [:]
+            // Only a single verified replacement may fill a missing package's
+            // place. A second candidate leaves the decision to normal sync.
+            var replacements: [Int: (book: Book, written: Int64)] = [:]
             // The books this walk adopted, by ID: the package each came from
             // and when its record was written.
             var adoptedHere: [UUID: (package: String, recordWritten: Int64)] = [:]
@@ -5448,6 +5454,12 @@ enum FileImportService {
                 // old copy put back beside its replacement.
                 if let row = library.books.firstIndex(where: { $0.id == orphan.book.id }) {
                     let written = recordWrittenTime(inPackageAt: url)
+                    let listed = library.books[row]
+                    if recorded == true, isAstray(listed), access.isGone(listed.bookFileURL),
+                       let verified = replacement(listed, orphan.book) {
+                        replacements[row] = (verified, replacements[row] == nil ? written : .min)
+                        continue
+                    }
                     var left = url.lastPathComponent
                     if let earlier = adoptedHere[orphan.book.id], written > earlier.recordWritten {
                         left = earlier.package
@@ -5496,6 +5508,14 @@ enum FileImportService {
                 if orphan.recordedFolderPath != orphan.book.folderPath {
                     folderPathFixes[orphan.book.id] = orphan.book
                 }
+            }
+            // Never displace a package the ordinary walk found. Recheck
+            // both ends and leave each record and file alone (B120).
+            for (row, candidate) in replacements where moved[row] == nil && candidate.written != .min {
+                guard isAstray(library.books[row]), access.isGone(library.books[row].bookFileURL),
+                      recordWrittenTime(inPackageAt: candidate.book.tmbDirectory) == candidate.written else { continue }
+                library.books[row] = candidate.book
+                adopted += 1
             }
             for (row, candidate) in moved where isAstray(library.books[row]) {
                 let book = candidate.book

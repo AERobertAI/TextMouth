@@ -91,9 +91,9 @@ final class SyncEngineTests: XCTestCase {
     /// A surviving package for a book either absent from the copy or removed since.
     /// The test's current data directory owns the files and its teardown.
     private func packagedBook(
-        _ name: String, feedID: UUID? = nil, checksum: String? = nil, packageName: String? = nil
+        _ name: String, feedID: UUID? = nil, checksum: String? = nil, packageName: String? = nil, id: UUID = UUID()
     ) throws -> Book {
-        var row = SyncTestFixtures.book(title: name, format: .txt, md5: checksum)
+        var row = SyncTestFixtures.book(id: id, title: name, format: .txt, md5: checksum)
         row.tmbDirectoryName = packageName ?? row.id.uuidString + ".tmb"
         if let feedID { row.feedLink = FeedBookLink(feedID: feedID, itemID: row.id.uuidString) }
         let package = row.tmbDirectory
@@ -514,6 +514,68 @@ final class SyncEngineTests: XCTestCase {
         let reopened = try SyncEngine(local: files, identity: identity())
         let changes = try await reopened.record(library: model.library, removalIDs: [])
         XCTAssertEqual(changes.recorded, 0)
+    }
+
+    /// Replace Existing kept the ID. Only the version in this store can take
+    /// the place of a package now gone, even with another copy alongside it.
+    @MainActor
+    func testOlderIndexFindsTheRecordedReplacementUnderItsNewName() async throws {
+        let files = try joinedLibrary()
+        let store = try XCTUnwrap(SyncPreferences.storeID.read(from: TextMouthRuntime.current.preferences))
+        let engine = try SyncEngine(local: files, identity: identity())
+        var first = try packagedBook("First edition")
+        first.manualSortOrder = 4
+        let start = Library(books: [first])
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(start))
+        try await engine.record(library: start)
+        let index = TextMouthPaths.libraryIndexFile
+        let backup = try Data(contentsOf: index)
+
+        let aside = TextMouthPaths.root.appendingPathComponent("Original.tmb", isDirectory: true)
+        try FileManager.default.moveItem(at: first.tmbDirectory, to: aside)
+        var next = try packagedBook("Second edition", checksum: "second", packageName: "New.tmb", id: first.id)
+        next.manualSortOrder = 9
+        next.localWPM = 237
+        let current = Library(books: [next])
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(current))
+        try await engine.record(library: current)
+        let version = SyncContent(manifest: "new.manifest.json", of: next)
+        try await engine.recordContent(version, for: next.id)
+        var pointer = StorePointer(
+            formatVersion: SyncFormats.currentVersion, storeID: store, bookID: next.id,
+            manifest: version.manifest, uploaded: version.manifest, files: []
+        )
+        try StoreFetch.write(pointer, in: next.tmbDirectory)
+        let other = try packagedBook("Another store", checksum: next.md5Hash, packageName: "Other.tmb", id: next.id)
+        pointer.storeID = UUID()
+        try StoreFetch.write(pointer, in: other.tmbDirectory)
+
+        try backup.write(to: index, options: .atomic)
+        let model = LibraryViewModel(initializeServices: false)
+        model.loadLibraryIndex()
+        XCTAssertEqual(model.library.books.count, 1)
+        let restored = try XCTUnwrap(model.library.books.first)
+        XCTAssertEqual(restored.id, first.id)
+        XCTAssertEqual(restored.fileLocation, next.fileLocation)
+        XCTAssertEqual(restored.md5Hash, next.md5Hash)
+        XCTAssertEqual(restored.localWPM, 237)
+        XCTAssertEqual(restored.manualSortOrder, 4)
+        XCTAssertEqual(try Data(contentsOf: restored.bookFileURL), Data("Second edition".utf8))
+        XCTAssertEqual(try Data(contentsOf: other.bookFileURL), Data("Another store".utf8))
+        XCTAssertEqual(try Data(contentsOf: aside.appendingPathComponent("book.txt")), Data("First edition".utf8))
+        let reopened = try SyncEngine(local: files, identity: identity())
+        let changes = try await reopened.record(library: model.library, removalIDs: [])
+        XCTAssertEqual(changes.recorded, 0)
+
+        // With two matching versions the walk cannot choose by name or order.
+        pointer.storeID = store
+        try StoreFetch.write(pointer, in: other.tmbDirectory)
+        try backup.write(to: index, options: .atomic)
+        let again = LibraryViewModel(initializeServices: false)
+        again.loadLibraryIndex()
+        XCTAssertEqual(again.library.books.first?.fileLocation, first.fileLocation)
+        XCTAssertEqual(try Data(contentsOf: next.bookFileURL), Data("Second edition".utf8))
+        XCTAssertEqual(try Data(contentsOf: other.bookFileURL), Data("Another store".utf8))
     }
 
     /// The directory vanished before the repair could write. Even an otherwise

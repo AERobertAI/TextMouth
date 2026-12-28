@@ -239,20 +239,21 @@ struct SyncLocalFiles: Sendable {
     }
 
     /// The selected store in this particular library. With sync off, read no sync files (R1).
-    private static func selected(in dataDirectory: URL, preferences: UserDefaults) -> SyncLocalFiles? {
+    private static func selected(in dataDirectory: URL, preferences: UserDefaults) -> (files: SyncLocalFiles, storeID: UUID)? {
         guard SyncPreferences.bookmark.read(from: preferences) != nil,
               let storeID = SyncPreferences.storeID.read(from: preferences) else { return nil }
-        return SyncLocalFiles(dataDirectory: dataDirectory, storeID: storeID)
+        return (SyncLocalFiles(dataDirectory: dataDirectory, storeID: storeID), storeID)
     }
 
     /// The arrangement used for a rebuild (B98), including stores predating the index number.
     static func lastRecordedLibrary(in dataDirectory: URL, preferences: UserDefaults) -> SyncProjection? {
-        selected(in: dataDirectory, preferences: preferences)?.recordedArrangement()
+        selected(in: dataDirectory, preferences: preferences)?.files.recordedArrangement()
     }
 
     /// Only this installation's own complete local record can supersede a readable index.
     /// Its registers supply removal marks the baseline has forgotten, never unapplied values.
     struct IndexRecord {
+        let storeID: UUID
         let baseline: SyncProjection
         let removals: [SyncKey: SyncEntry]
         /// A receipt can predate the physical move. The repair also checks the
@@ -277,7 +278,7 @@ struct SyncLocalFiles: Sendable {
     static func indexRecord(
         in dataDirectory: URL, preferences: UserDefaults, newerThan indexNumber: Int64
     ) -> IndexRecord? {
-        guard let files = selected(in: dataDirectory, preferences: preferences),
+        guard let (files, storeID) = selected(in: dataDirectory, preferences: preferences),
               let installation = SyncPreferences.installID.read(from: preferences) else { return nil }
         return DatalessFiles.withoutDownloading {
             guard let data = try? Data(contentsOf: files.baselineURL, options: .mappedIfSafe),
@@ -295,7 +296,7 @@ struct SyncLocalFiles: Sendable {
                       presence.value == .bool(true), presence.stamp <= request.stamp else { return nil }
                 return request.book
             }
-            return IndexRecord(baseline: baseline, removals: registers.indexRemovals, requested: Set(requested ?? []))
+            return IndexRecord(storeID: storeID, baseline: baseline, removals: registers.indexRemovals, requested: Set(requested ?? []))
         }
     }
 

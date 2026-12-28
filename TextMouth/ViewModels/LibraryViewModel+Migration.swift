@@ -159,6 +159,9 @@ extension LibraryViewModel {
         let adopted = adoptOrphanedPackages(access: access, skips: skips, recordedPresence: { id in
             if record?.baseline.values[.book(id, .presence)] == .bool(true) { return true }
             return known?.removed(id) == true ? false : nil
+        }, replacement: { row, candidate in
+            guard let record else { return nil }
+            return Self.recordedReplacement(of: row, with: candidate, in: record, access: access)
         })
         if let record, library.books.count > beforeAdoption {
             reconcileAdoptedBooks(startingAt: beforeAdoption, using: record)
@@ -203,6 +206,32 @@ extension LibraryViewModel {
         let file = TextMouthPaths.bookInfoPath(in: package)
         guard !access.isInCloud(package), !access.isInCloud(file), !FileImportService.isSymbolicLink(file) else { return nil }
         return try? access.read(file) { try StoredBookRecord.read(from: package).info.metadata.bookID }
+    }
+
+    /// Replace Existing keeps the ID but can change the package name. Follow
+    /// only the exact version already held by this device, in the recorded
+    /// folder. A switch between formats needs the ordinary sync's conversion.
+    /// Keep the row's recovered reading choices and this device's own settings.
+    private static func recordedReplacement(
+        of row: Book, with candidate: Book, in record: SyncLocalFiles.IndexRecord, access: MaintenanceFileAccess
+    ) -> Book? {
+        guard !record.requested.contains(row.id), FileImportService.namesManagedPackage(row),
+              row.folderPath == candidate.folderPath, row.format == candidate.format,
+              let value = record.baseline.values[.book(row.id, .content)],
+              let held = SyncContent.read(value, checksums: record.baseline.values[.audioChecksums(row.id)]),
+              held.format == candidate.format, !held.md5Hash.isEmpty, held.md5Hash == candidate.md5Hash,
+              packageOwner(of: candidate, access: access) == row.id else { return nil }
+        let package = candidate.tmbDirectory
+        let file = package.appendingPathComponent(StorePointer.fileName)
+        guard !access.isInCloud(file), !FileImportService.isSymbolicLink(file),
+              let pointer = StoreFetch.storedPointer(in: package), pointer.storeID == record.storeID,
+              pointer.bookID == row.id, pointer.manifest == held.manifest,
+              pointer.recording == nil, pointer.arriving == nil else { return nil }
+        var restored = row
+        restored.fileLocation = candidate.fileLocation
+        restored.takeFiles(of: held)
+        restored.contentAnalysisFields = candidate.contentAnalysisFields
+        return restored
     }
 
     /// A package may have survived a confirmed removal. Never delete it, write
