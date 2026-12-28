@@ -65,6 +65,7 @@ The Mac:
   TextMouth posts on a window: the one its caller names, else the key window, else the main one, and on the application where there is none (`VoiceOverAnnouncer.postingElement(for:)`).
 - While the app is in front it makes no difference where it posts: from the window in front, from one behind it and from the application a sentence began within 0.08 seconds, and was whole in 46 of 48 each (measured, `vo-posted`).
   The hint of the button VoiceOver was on had cut off the other two.
+- With every window of the app closed, a sentence posted on the application was whole in 40 of 40, half of them of high priority and half of medium (measured, `lab-d-closed`).
 - While another app is in front nothing is spoken, from wherever it is posted: 0 of 72 (measured, `vo-posted`; read in public code for an inactive window: Chrome, ax_platform_node_mac.mm).
   TextMouth has no key window and no main one then, 24 of 24.
   So news for a listener in another app needs another voice than VoiceOver's (FR75).
