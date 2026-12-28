@@ -58,6 +58,7 @@ final class DTBookTextTests: XCTestCase {
             ("<sent>春は曙。</sent>\n  <sent>やうやう白く</sent>", "春は曙。やうやう白く"),
             ("<sent>春は曙。\n</sent>\n<sent>\n<w>やう</w>\n<w>やう</w>白く</sent>", "春は曙。やうやう白く"),
             ("<em>山\n</em><em>ぎは</em>", "山ぎは"), ("海<a href=\"#a\"> \n岸</a>\nへ", "海岸へ"),
+            ("前\n<pagenum>4</pagenum>\n後", "前後"),
             // Marks of any script say nothing, and the parser hands each over by itself.
             ("他说：&#8220;好&#8230;&#8230;&#8221;\n&#8220;那就这样吧。&#8221;", "他说：“好……”“那就这样吧。”"),
             ("日本 語", "日本 語"), ("日本<em> 語</em>", "日本 語"), ("도서관\n앞에서", "도서관 앞에서"),
@@ -95,7 +96,7 @@ final class DTBookTextTests: XCTestCase {
         for (body, expected) in [
             ("<p><code>前\n後</code></p>", "前 後"), ("<p>前\n<samp>中</samp>\n後</p>", "前 中 後"),
             ("<p xml:space=\"preserve\">前\n<em>中\n後</em></p>", "前 中 後"), ("<p><code xml:space=\"default\">前\n後</code></p>", "前後"),
-            ("<p>前<br/>\n後</p>", "前\n後"), ("<p>前\n<pagenum>4</pagenum>\n後</p>", "前後"),
+            ("<p>前<br/>\n後</p>", "前\n後"),
             ("<p>前\n<img src=\"a.png\" alt=\"中\"/>\n後</p>", "前 中 後"),
             ("<poem><line>前</line>\n<line>後</line></poem>", "前\n\n後"), ("<p>前</p>\n<p>後</p>", "前\n\n後"),
             ("<list type=\"pl\"><li><lic>前</lic>\n<lic>後</lic></li></list>", "前 後"),
