@@ -185,4 +185,59 @@ final class HTMLTableNamesTests: XCTestCase {
             XCTAssertEqual(try rows(table + table), ["Boat, Oars", "Boat: Tern, Oars: 4", "Boat, Oars", "Tern, 4"])
         }
     }
+
+    // MARK: - A Talking Book That Points at Single Cells
+
+    /// A package that holds one content file, whatever file is asked for.
+    private struct OnePage: DAISYFileProvider {
+        let html: String
+        func listFiles() -> [String] { ["page.html"] }
+        func readFile(at path: String) throws -> Data { Data(html.utf8) }
+    }
+
+    /// A table of a talking book, with an id on every part of it.
+    private static let talkingTable = """
+    <table id="table"><tr id="header"><th id="name">Name</th><th id="life">Life</th></tr>
+    <tr id="row"><td id="ada"><span id="ada1">Ada</span></td>
+    <td id="years"><span id="years1">Born 1851.</span> <span id="years2">Died 1912.</span></td></tr>
+    <tr><td id="empty"></td><td id="list"><ul><li>Unknown</li></ul></td></tr></table>
+    """
+
+    /// The paragraphs of a DAISY 2.02 book whose SMIL files point at the parts
+    /// `ids` of `talkingTable`, with its columns' names. Without the names they
+    /// must be what the book reads as with the switch off.
+    private func talkingRows(_ ids: [String], file: StaticString = #filePath, line: UInt = #line) throws -> [String] {
+        func read(_ reading: TableReading) throws -> TableNamesReading {
+            try TableNamesReading(reading) {
+                try DAISYParser.extractDAISY202Fragments(
+                    from: ids.map { "page.html#" + $0 }, provider: OnePage(html: "<html><body>\(Self.talkingTable)</body></html>"))
+            }
+        }
+        let named = try read(.columnNames)
+        XCTAssertEqual(named.textWithoutNames, try read(.commas).chapter.text, "without the names", file: file, line: line)
+        return named.rows
+    }
+
+    /// A cell that is read on its own is a paragraph, which begins with its
+    /// column's name. So does the first sentence of one that is read sentence
+    /// by sentence. A header cell, a cell without words and one of blocks have
+    /// none, and a row that is read as a whole stays as it is.
+    func testCellsOfATalkingBookReadOneByOne() throws {
+        XCTAssertEqual(
+            try talkingRows(["name", "life", "ada", "years", "empty", "list"]),
+            ["Name", "Life", "Name: Ada", "Life: Born 1851. Died 1912.", "Unknown"]
+        )
+        XCTAssertEqual(try talkingRows(["ada1", "years1", "years2"]), ["Name: Ada", "Life: Born 1851.", "Died 1912."])
+        XCTAssertEqual(try talkingRows(["table"]), ["Name, Life", "Name: Ada, Life: Born 1851. Died 1912.", "Unknown"])
+        XCTAssertEqual(try talkingRows(["header", "row"]), ["Name Life", "Ada Born 1851. Died 1912."])
+    }
+
+    /// Of a table that is read after one of its cells, the cells that are left
+    /// say no names, since they no longer stand in their columns. A sentence
+    /// that was read before leaves its cell in its place.
+    func testWhatIsLeftOfATalkingBooksTable() throws {
+        XCTAssertEqual(try talkingRows(["ada", "table"]), ["Name: Ada", "Name, Life", "Born 1851. Died 1912.", "Unknown"])
+        XCTAssertEqual(
+            try talkingRows(["years1", "table"]), ["Life: Born 1851.", "Name, Life", "Name: Ada, Life: Died 1912.", "Unknown"])
+    }
 }

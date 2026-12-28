@@ -1055,6 +1055,7 @@ package enum DAISYParser {
         var htmlByPath: [String: String] = [:]
         var fragments: [String] = []
         var ledger = DAISY202ReadingLedger()
+        var cellNames = TableExtraction.current?.namesColumns == true ? DAISY202CellNames() : nil
 
         for reference in references {
             let split = ParserUtilities.splitFragment(reference)
@@ -1129,7 +1130,7 @@ package enum DAISYParser {
             // A line break is one, as in an EPUB (B201). Without pages the text is what it was.
             let normalized = ParserUtilities.normalizeMarkdownWhitespace(fragmentMarkdown, keepingBreaks: includesPages)
             guard !normalized.isEmpty else { continue }
-            fragments.append(normalized)
+            fragments.append(cellNames?.naming(normalized, readFrom: target) ?? normalized)
         }
 
         return ParserUtilities.normalizeMarkdownWhitespace(fragments.joined(separator: "\n\n"), keepingBreaks: includesPages)
@@ -1299,6 +1300,53 @@ private struct DAISY202SMILCache {
     }
 }
 
+// MARK: - DAISY 2.02 Cell Names
+
+/// The names of the columns (FR25) for the cells that a DAISY 2.02 book's SMIL
+/// files point at one by one, or by a sentence in them. Each is a paragraph of
+/// its own, which begins with its column's name. A table that they point at
+/// whole, or that stands in a larger part, has its names from the converter.
+///
+/// A row that they point at as a whole has none: with the switch off too, its
+/// cells are read with only a space between them.
+private struct DAISY202CellNames {
+    /// What is said before the cells of each table met so far.
+    private var labels: [ObjectIdentifier: [ObjectIdentifier: String]] = [:]
+    /// The cells whose first words have been read.
+    private var begunCells: Set<ObjectIdentifier> = []
+
+    /// `markdown`, which `fragment` reads as, after the name of its column if
+    /// it is a cell or the first words of one. A cell with a block needing
+    /// lines of its own has no name, as in a row (`TableRowMarkdown`).
+    mutating func naming(_ markdown: String, readFrom fragment: SwiftSoup.Element) -> String {
+        guard let cell = Self.closest(["td", "th"], to: fragment), let table = Self.closest(["table"], to: cell),
+              TableRowMarkdown.readsWords(markdown), begunCells.insert(ObjectIdentifier(cell)).inserted else { return markdown }
+        let key = ObjectIdentifier(table)
+        if labels[key] == nil { labels[key] = HTMLTableNames(of: table, flow: .unknownSource).labels }
+        guard let label = labels[key]?[ObjectIdentifier(cell)], !Self.holdsOwnLineBlock(cell) else { return markdown }
+        return TableRowMarkdown.naming(markdown, label)
+    }
+
+    /// Has the table around `node`, in a copy that is about to be converted,
+    /// say no names, because `part` was taken out of it: without one of its
+    /// cells or rows the others may stand in other columns.
+    static func dropNames(ofTableAround node: Node, lacking part: SwiftSoup.Element) throws {
+        guard TableExtraction.current?.namesColumns == true,
+              ["thead", "tbody", "tfoot", "tr", "th", "td"].contains(part.tagName().lowercased()) else { return }
+        try closest(["table"], to: node)?.attr("role", "presentation")
+    }
+
+    /// The first of `node` and the elements around it that has one of `tags`.
+    private static func closest(_ tags: Set<String>, to node: Node) -> SwiftSoup.Element? {
+        sequence(first: node) { $0.parent() }.lazy.compactMap { $0 as? SwiftSoup.Element }.first { tags.contains($0.tagName().lowercased()) }
+    }
+
+    /// Whether `element` holds a block needing lines of its own.
+    private static func holdsOwnLineBlock(_ element: SwiftSoup.Element) -> Bool {
+        element.children().array().contains { HTMLReadingText.ownLineTags.contains($0.tagName().lowercased()) || holdsOwnLineBlock($0) }
+    }
+}
+
 // MARK: - DAISY 2.02 Reading Ledger
 
 /// Remembers which elements of the DAISY 2.02 content documents have been
@@ -1378,6 +1426,7 @@ private struct DAISY202ReadingLedger {
             guard let element = originals[index] as? SwiftSoup.Element else { continue }
             if wasReadItself(element) {
                 try copies[index].remove()
+                try DAISY202CellNames.dropNames(ofTableAround: copy, lacking: element)
             } else if containsRead(element) {
                 try removeReadElements(correspondingTo: element, from: copies[index])
             }

@@ -461,13 +461,13 @@ package struct TableRowMarkdown {
 
     /// `words`, a cell's, after `label`, which its row says before them; the
     /// markers of ours that they begin with stay first.
-    fileprivate static func naming(_ words: String, _ label: String) -> String {
+    static func naming(_ words: String, _ label: String) -> String {
         let (markers, words) = leadingMarkers(of: words)
         return markers.joined() + ColumnNameMark.said(label) + words
     }
 
     /// Whether `markdown`, a cell's or a part of one, reads as any words.
-    fileprivate static func readsWords(_ markdown: String) -> Bool {
+    static func readsWords(_ markdown: String) -> Bool {
         !silent(in: markdown, markersInline: true).isAll
     }
 
