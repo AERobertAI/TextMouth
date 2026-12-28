@@ -127,6 +127,7 @@ The iPhone edits content.md, manifest.json, interface_text.json, and the [transc
 Both apps' lists stand on `KeptCopiesModel`.
 Book Settings opens either list (`BookSettingsSheet`) and counts the copies again once it closes.
 On the Mac, `KeptCopiesSheet` asks to return VoiceOver on close (`VoiceOverFocus(returnsVoiceOverOnClose: true)`) and asks nothing as it opens.
+After a deletion it marks the next copy's row, the one before, or Done (`PhoneKeptCopy.returnRow`), and says the deletion once VoiceOver is there (B326).
 On the Mac, Put Back pauses an Edit Text session open in another app and resumes it (`BookTextEditor.pauseEditing`).
 On the iPhone, on return from a share or a completed change, the refreshed list asks for the same copy, a neighbor if that copy has gone, or the title if the list is empty.
 Closing the list returns to Kept Copies in Book Settings if that row remains.
