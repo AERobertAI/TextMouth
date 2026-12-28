@@ -149,6 +149,8 @@ It refuses (replacementRefusal(of:), a DuplicateReplacement.Refusal)
 - while it is open in a reader (.inUse again), asked last of what the library knows: the iPhone, where nothing on screen closes a played book, closes its reader once nothing else refuses, and the place is saved (`refusalOnceReaderCloses(of:)`, B192);
 - and when the old package or a file carried over is only in the cloud (.filesInCloud), which a replacement never downloads.
   While sync is on, `OldPackage.pointerForReplacement` also refuses a pointer that cannot say which files are away, or lists anything away besides the book's own content (B125, FU76).
+  The pointer is read again once the old files are copied.
+  One that names another book is handed on, and the next sync makes it this book's (FU128).
   Replace Existing and Reload from Web supply the file or tracks Remove Download took away, but the new copy's first backup would drop a missing transcript, edit or original from every device.
 
 Reading a book again in another encoding is in [Kept texts and re-reads](text-caches-rereads-edits.md).
