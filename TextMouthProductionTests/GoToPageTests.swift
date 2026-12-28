@@ -726,6 +726,30 @@ final class GoToPageTests: XCTestCase {
         }
     }
 
+    /// Return selects the field's text again, and VoiceOver's "400 selected" would cut off what is said in that moment
+    /// (B368, measured on GitHub's Mac): why the page is refused comes a little later, and waits for VoiceOver's own words.
+    /// The panel's button does what Return does (`JumpFieldPanel.take`).
+    func testWhyAPageIsRefusedWaitsForVoiceOversWordOnTheField() throws {
+        let reader = makePagedReader(pages: Self.sixPages)
+        defer { reader.close() }
+        reader.currentChapterIndex = 0
+        reader.currentCharacterOffset = 100
+        let panel = JumpToPagePanel(viewModel: reader, onJump: { _ in }, onCancel: {})
+        let refusal = VoiceOverAnnouncement(
+            message: "There is no page 400 in this book. Its pages run from i to 300.", priority: .medium
+        )
+        try withHostedField(panel, holding: "1") { field, _ in
+            let textField = try XCTUnwrap(editableTextFields(in: field.hostingView).first, "the field was not drawn")
+            try typeReplacingText("400", in: textField, of: field.hostingView)
+            try recordingAnnouncementsAsHeard { recorder in
+                try pressButton(named: JumpInputValidator.jumpTitle, in: field.hostingView)
+                XCTAssertEqual(recorder.announcements, [], "said in the moment of the press")
+                XCTAssertTrue(waitUntil { !recorder.announcements.isEmpty }, "the refusal was never said")
+                XCTAssertEqual(recorder.announcements, [refusal])
+            }
+        }
+    }
+
     /// The field starts at the current page's label, and empty before the
     /// first page.
     func testTheStartingTextIsTheCurrentPagesLabel() {

@@ -230,7 +230,7 @@ struct JumpToPercentPanel: View {
             // type from nothing.
             startingText: { viewModel.goToPercentStartingText },
             submit: viewModel.goToPercent(typed:),
-            announce: viewModel.announceToVoiceOver,
+            announce: viewModel.announceToVoiceOverAfterCurrentSpeech,
             onJump: onJump,
             onCancel: onCancel
         )
@@ -262,7 +262,7 @@ struct JumpToTimePanel: View {
             // from nothing.
             startingText: { viewModel.goToTimeStartingText },
             submit: viewModel.goToTime(typed:),
-            announce: viewModel.announceToVoiceOver,
+            announce: viewModel.announceToVoiceOverAfterCurrentSpeech,
             onJump: onJump,
             onCancel: onCancel
         )
@@ -294,7 +294,7 @@ struct JumpToPagePanel: View {
             // than type from nothing.
             startingText: { viewModel.goToPageStartingText },
             submit: viewModel.goToPage(typed:),
-            announce: viewModel.announceToVoiceOver,
+            announce: viewModel.announceToVoiceOverAfterCurrentSpeech,
             onJump: onJump,
             onCancel: onCancel,
             focusRequests: focusRequests,
@@ -461,7 +461,7 @@ struct JumpFieldPanel: View {
             onJump(said.isEmpty ? nil : said.map(\.message).joined(separator: " "))
         case .refused(let problem):
             errorMessage = problem
-            announce(problem)
+            VoiceOverAnnouncer.afterFieldSelectsItsText { announce(problem) }
         }
     }
 }

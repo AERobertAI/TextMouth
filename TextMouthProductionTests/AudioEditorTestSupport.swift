@@ -98,13 +98,18 @@ final class FakeAudioEditorPlayer: AudioEditorPlayback {
 final class EditorAnnouncements {
     /// Every sentence, oldest first.
     var sentences: [String] = []
+    /// The priority of each of them, in the same order.
+    private(set) var priorities: [NSAccessibilityPriorityLevel] = []
 
     /// The announcer to hand a model. It holds the recorder weakly, as the
     /// model must not keep it; a model that outlives its recorder, as one a
     /// teardown closes does, says its sentences to no one, and never stops
     /// the test host.
-    var announce: @MainActor (String) -> Void {
-        { [weak self] sentence in self?.sentences.append(sentence) }
+    var announce: @MainActor (String, NSAccessibilityPriorityLevel) -> Void {
+        { [weak self] sentence, priority in
+            self?.sentences.append(sentence)
+            self?.priorities.append(priority)
+        }
     }
 }
 

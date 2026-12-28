@@ -128,7 +128,8 @@ final class AudioEditorListeningTests: XCTestCase {
 
     /// Go to Time takes a time as people write it and says where it went;
     /// anything else keeps the sheet open with what's wrong, which
-    /// VoiceOver hears too.
+    /// VoiceOver hears too, after its own word that the field's text is
+    /// selected again (B368).
     func testGoToTimeTakesATimeOrSaysWhatsWrong() async throws {
         let harness = try await openRamp(seconds: 90)
         let model = harness.model
@@ -136,8 +137,13 @@ final class AudioEditorListeningTests: XCTestCase {
         XCTAssertEqual(model.prompt, .goToTime)
         XCTAssertEqual(model.initialText(for: .goToTime), "0:00")
 
-        XCTAssertEqual(model.answer(.goToTime, with: "1:31"), "That's after the end of the audio, at 1 minute, 30 seconds.")
-        XCTAssertEqual(harness.announcements.sentences.last, "That's after the end of the audio, at 1 minute, 30 seconds.")
+        let refusal = "That's after the end of the audio, at 1 minute, 30 seconds."
+        XCTAssertEqual(model.answer(.goToTime, with: "1:31"), refusal)
+        XCTAssertEqual(model.lastMessage, refusal)
+        XCTAssertFalse(harness.announcements.sentences.contains(refusal), "said in the moment of Return, where it is cut off")
+        let isSaid = await eventuallyHolds { harness.announcements.sentences.last == refusal }
+        XCTAssertTrue(isSaid)
+        XCTAssertEqual(harness.announcements.priorities.last, .medium)
         XCTAssertEqual(model.prompt, .goToTime)
         XCTAssertEqual(model.answer(.goToTime, with: "soon"), TimeEntry.howToType)
 

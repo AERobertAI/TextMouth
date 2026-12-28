@@ -155,6 +155,12 @@ enum VoiceOverAnnouncer {
     /// beneath, so the closing never cuts the words off (REV11 F6).
     static let afterSheetDelay: TimeInterval = 0.6
 
+    /// How long the answer to Return waits in a field that keeps the
+    /// keyboard, in seconds. The Mac then selects the field's text, and
+    /// VoiceOver's "200 selected" cuts off what is said in the moment of
+    /// Return (B368, measured in Go to Page and Go to Percent).
+    static let fieldAnswerDelay: TimeInterval = 0.15
+
     /// The hosted test bundle ends the case even when the poster never
     /// changed. Some sheet callbacks do their own posting, or schedule
     /// another callback, so retire them at the common scheduling point.
@@ -169,8 +175,21 @@ enum VoiceOverAnnouncer {
     /// (`afterSheetDelay`): for a caller announcing its own way, as a test
     /// listening in does.
     static func afterSheetCloses(_ announce: @escaping @MainActor () -> Void) {
+        later(afterSheetDelay, announce)
+    }
+
+    /// Runs `announce`, which says why a field didn't take what was typed,
+    /// once the field has selected its text again (`fieldAnswerDelay`).
+    /// Words of medium priority then follow "200 selected", both whole.
+    static func afterFieldSelectsItsText(_ announce: @escaping @MainActor () -> Void) {
+        later(fieldAnswerDelay, announce)
+    }
+
+    /// Runs `announce` after `wait` seconds, unless the test that asked for
+    /// it has ended.
+    private static func later(_ wait: TimeInterval, _ announce: @escaping @MainActor () -> Void) {
         let generation = sheetGeneration
-        DispatchQueue.main.asyncAfter(deadline: .now() + afterSheetDelay) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
             guard generation == sheetGeneration else { return }
             announce()
         }
