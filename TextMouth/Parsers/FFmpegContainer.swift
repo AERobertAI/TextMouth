@@ -541,7 +541,7 @@ package enum AVIHeader {
     package static func headerChanges(fileAt url: URL) -> [AudioHeaderChange] {
         guard let file = OwnAudioBytes(localFile: url), let start = try? file.read(at: 0, count: 12),
               start.holds("RIFF"), start.holds("AVI ", at: 8),
-              let size = start.littleEndian(UInt32.self, at: 4), size >= 4, Int(size) <= file.count - 8 else { return [] }
+              let size = start.littleEndian(UInt32.self, at: 4), size == 0 || size >= 4 else { return [] }
         var changes: [AudioHeaderChange] = []
         // One budget for the whole walk, including every stream list.
         var remaining = 10_000
@@ -560,6 +560,9 @@ package enum AVIHeader {
                 position = end + Int(length & 1)
                 switch level {
                 case .file:
+                    // A film whose size was left open can still have
+                    // later RIFF segments. Only the first header counts.
+                    if header.holds("RIFF") || (length >= 4 && header.holds("LIST") && header.holds("movi", at: 8)) { return }
                     if length >= 4, header.holds("LIST"), header.holds("hdrl", at: 8) {
                         walk((body + 4)..<end, level: .headers)
                         return
@@ -583,7 +586,11 @@ package enum AVIHeader {
             }
         }
 
-        walk(12..<(8 + Int(size)), level: .file)
+        // An unfinished recording can leave the size zero or lose its
+        // end. FFmpeg still plays the sound it has. Require complete
+        // header lists, but never require all of the movie data.
+        let end = size == 0 ? file.count : min(file.count, 8 + Int(size))
+        walk(12..<end, level: .file)
         return changes
     }
 }

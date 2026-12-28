@@ -433,6 +433,35 @@ final class AppleConvertedContainerTests: XCTestCase {
         XCTAssertEqual(namesOfFiles(in: folder), ["Clip.avi", "Link.avi"])
     }
 
+    /// A recorder can leave the outer RIFF size open or lose the last
+    /// movie block. An intact sound header still describes what remains.
+    /// OpenDML's later AVIX segments never supply another format.
+    func testAVIUsesTheFirstCompleteHeaderEvenWhenTheMovieIsShort() throws {
+        typealias Samples = AppleConvertedSamples
+        let folder = try makeSandboxDirectory("avi-short")
+        let audio = Samples.aviStream("auds")
+        let header = Samples.riff("LIST", Array("hdrl".utf8) + audio)
+        let movie = Samples.riff("LIST", Array("movi".utf8) + Samples.riff("00wb", Array(repeating: 0, count: 16)))
+        let first = Samples.riff("RIFF", joinedBytes(Array("AVI ".utf8), header, movie))
+        let later = Samples.riff("RIFF", joinedBytes(Array("AVIX".utf8), header, movie))
+        /// Give the outer RIFF a recorder's placeholder size.
+        func sized(_ size: UInt32) -> [UInt8] {
+            joinedBytes(Array("RIFF".utf8), Samples.little(size), Array(first.dropFirst(8)))
+        }
+        /// Read only the headers of each variant.
+        func changes(_ bytes: [UInt8]) throws -> [AudioHeaderChange] {
+            AVIHeader.headerChanges(fileAt: try Samples.write(bytes, named: "Clip.avi", in: folder))
+        }
+        let expected = try changes(first)
+        XCTAssertEqual(expected.count, 1)
+        for bytes in [Array(first.dropLast(8)), sized(0), sized(.max), first + later, sized(0) + later] {
+            XCTAssertEqual(try changes(bytes), expected)
+        }
+        XCTAssertEqual(try changes(sized(2)), [])
+        XCTAssertEqual(try changes(Samples.riff("RIFF", joinedBytes(Array("AVI ".utf8), movie, header))), [])
+        XCTAssertEqual(try changes(joinedBytes(Array("RIFF".utf8), Samples.little(UInt32(0)), Array("AVI ".utf8), later, header)), [])
+    }
+
     /// A damaged size must never lead outside its list. A video, a partial
     /// GUID, a different codec or a format inconsistent with its frame size
     /// is never a reason to patch a film.
