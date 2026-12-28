@@ -859,6 +859,16 @@ final class SpeechExportDialogTests: XCTestCase {
 
         let stem = BookExportService.fileNameStem(for: dialog.book.title)
         XCTAssertEqual(outcome.exported.map(\.lastPathComponent), ["\(stem) - Audio.mp3"])
+        // The ID occurs in the contents table and then in CHAP. The
+        // four bytes after the start time are its end in milliseconds.
+        // Chapter 255 must cover the words of the unlisted 256th as well.
+        let file = try XCTUnwrap(outcome.exported.first)
+        let bytes = try Data(contentsOf: file)
+        let lastID = try XCTUnwrap(bytes.range(of: Data("ch254\0".utf8), options: .backwards))
+        let end = bytes.dropFirst(lastID.upperBound).dropFirst(4).prefix(4).reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
+        let units = dialog.synthesizer.written.reduce(0) { $0 + $1.text.utf16.count }
+        let seconds = Double(units * 200) / 22_050 + 255 * SpeechExportJob.chapterGap
+        XCTAssertEqual(Double(end), (seconds * 1_000).rounded())
         XCTAssertEqual(
             announcements.messages,
             ["Exported 1 item to \(BookExportWording.folderName(of: dialog.folder)). "

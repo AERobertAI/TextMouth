@@ -150,6 +150,9 @@ struct SpeechExportEncoder: Sendable {
             var available = ready
             var position: Int64 = 0
             var markers: [AudioRenderChapter] = []
+            // MP3Tag needs the end of the book to extend its last listed
+            // chapter. Keep just the latest marker beyond its limit.
+            var lastUnlisted: AudioRenderChapter?
             // Room for a PCM header and each cue and label. Use actual
             // frames as they arrive, since a voice can be slower or use
             // a higher rate than the estimate in the dialog.
@@ -171,10 +174,13 @@ struct SpeechExportEncoder: Sendable {
                     overhead = overhead.clampedPlus(64).clampedPlus(Int64(chapter.title.utf8.count))
                     try SpeechExportSpace.checkPCM(frames: end, settings: settings, overhead: overhead, format: format)
                 }
+                let marker = AudioRenderChapter(
+                    start: Double(position) / first.sampleRate, duration: Double(file.frames) / first.sampleRate, title: chapter.title
+                )
                 if markers.count < (format.mostChapters ?? chapters.count) {
-                    markers.append(AudioRenderChapter(
-                        start: Double(position) / first.sampleRate, duration: Double(file.frames) / first.sampleRate, title: chapter.title
-                    ))
+                    markers.append(marker)
+                } else if format == .mp3 {
+                    lastUnlisted = marker
                 }
                 // Only the final notification follows the speaker's last
                 // progress report. Never say "Encoding" over a chapter.
@@ -191,6 +197,7 @@ struct SpeechExportEncoder: Sendable {
                 )
                 position = end
             }
+            if let lastUnlisted { markers.append(lastUnlisted) }
             return markers
         }
 
