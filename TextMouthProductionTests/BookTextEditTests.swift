@@ -259,14 +259,27 @@ final class BookTextEditTests: XCTestCase {
         let reader = world.openReader(for: try XCTUnwrap(world.library.bookByID(book.id)))
         await waitForReaderToLoadYielding(reader)
         let channel = try XCTUnwrap(before.content.chapters.dropFirst().first?.text as NSString?)
-        reader.currentCharacterOffset = channel.range(of: "The tide").location
+        let tide = channel.range(of: "The tide")
+        guard tide.location != NSNotFound else { return XCTFail("Missing the reader's landmark") }
+        reader.currentCharacterOffset = tide.location
         let position = cursor(of: reader)
         XCTAssertNotEqual(position, before.reading)
+        // A playing reader with no synthesizer. Even a stop followed by a
+        // restart at the same words would change the playback generation.
+        let generation = reader.chapterPlaybackGeneration
+        let chapters = reader.content?.chapters.map(\.text)
+        reader.speechService.isSpeaking = true
+        var reloads = 0
+        let loading = reader.$isLoading.dropFirst().sink { if $0 { reloads += 1 } }
         var replacements = 0
         let subscription = world.library.bookUpdates.events(for: book.id).sink { event in
             if case .textReplaced = event { replacements += 1 }
         }
-        defer { subscription.cancel() }
+        defer {
+            loading.cancel()
+            subscription.cancel()
+            reader.speechService.isSpeaking = false
+        }
         let editor = makeEditor()
         defer { editor.endAll() }
         let announcements = AnnouncementCapture()
@@ -278,6 +291,12 @@ final class BookTextEditTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: cache), Data(Self.twoChapters.utf8))
         XCTAssertEqual(cursor(of: reader), position)
         XCTAssertEqual(reader.book.textCacheFingerprint, world.library.bookByID(book.id)?.textCacheFingerprint)
+        XCTAssertEqual(reader.content?.chapters.map(\.text), chapters)
+        XCTAssertEqual(reloads, 0)
+        XCTAssertTrue(reader.speechService.isSpeaking)
+        XCTAssertFalse(reader.speechService.isPaused)
+        XCTAssertEqual(reader.chapterPlaybackGeneration, generation)
+        reader.speechService.isSpeaking = false
         XCTAssertEqual(replacements, 0)
         XCTAssertTrue(announcements.messages.isEmpty)
 
