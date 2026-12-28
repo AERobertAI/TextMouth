@@ -34,8 +34,8 @@ extension ReaderViewModel {
     /// goes along where it is in this reader's formatted text
     /// (`FormattedTextCoordinator.commandMoved(to:)`), as the user asked for
     /// these commands and Go to Page (FR95). Other jumps leave it alone.
-    func takeVoiceOverAlong(from before: ReaderSpokenPlace) {
-        if placeInText != before { formattedText?.commandMoved(to: placeInText) }
+    func takeVoiceOverAlong(from before: ReaderSpokenPlace, toHeading: Bool = false) {
+        if placeInText != before { formattedText?.commandMoved(to: placeInText, toHeading: toHeading) }
     }
 
     /// Go to Page, asked for from inside formatted text, has moved speech and

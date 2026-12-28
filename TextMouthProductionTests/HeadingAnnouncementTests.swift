@@ -116,6 +116,37 @@ final class HeadingAnnouncementTests: XCTestCase {
         XCTAssertEqual(reader.lastAnnouncement, "Heading: Season Two, King Nine Will Not Return")
     }
 
+    /// VoiceOver in the formatted text goes to the heading at once and reads
+    /// it, so the jump says nothing (B367), also as a skip by heading. The
+    /// words are kept for a VoiceOver that turns out to be there already.
+    /// Where two headings begin at the place it would read the first alone,
+    /// and on a control it stays where it is: then the words are said.
+    func testVoiceOverInTheFormattedTextReadsTheHeadingItself() throws {
+        let reader = makeReader(), host = FormattedTextHost(chapters: [])
+        defer {
+            host.takeDown()
+            reader.close()
+        }
+        reader.formattedText = host.coordinator
+        host.coordinator.landingDelay = 0
+        host.focusIsInView = true
+        reader.currentChapterIndex = 1
+        reader.currentCharacterOffset = 0
+
+        reader.performSkip(unit: .heading, forward: true)
+        XCTAssertEqual(place(of: reader), "2:0")
+        XCTAssertNil(reader.lastAnnouncement)
+        try XCTUnwrap(host.coordinator.sayIfVoiceOverStays)()
+        XCTAssertEqual(reader.lastAnnouncement, "Heading: One for the Angels")
+
+        reader.nextHeading()
+        XCTAssertEqual(reader.lastAnnouncement, "Heading: Season Two, King Nine Will Not Return")
+
+        host.focusIsInView = false
+        reader.previousHeading()
+        XCTAssertEqual(reader.lastAnnouncement, "Heading: One for the Angels")
+    }
+
     /// The jumps and the heading measures read the reader's published
     /// `headings` instead of rebuilding the book's (the audit's C17), so the
     /// two must be the same list whenever the book's text is replaced: the

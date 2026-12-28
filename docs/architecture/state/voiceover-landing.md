@@ -86,6 +86,8 @@ Nothing gives Play the keyboard without VoiceOver, or as a key is pressed while 
 Space plays or pauses once wherever the keyboard is, since `KeyboardShortcutManager` takes the key before any button.
 When Headings, the Sleep Timer, Bookmarks, Search in Book or [Book Settings](book-settings.md) closes, the reader tries to return VoiceOver to the control it left, or to Play if that control has gone.
 `KeptCopiesSheet` asks to return VoiceOver to the Kept Copies button in Book Settings on close (`VoiceOverFocus(returnsVoiceOverOnClose: true)`), and asks nothing as it opens.
+After a deletion there the words about it wait for VoiceOver's landing on the next copy (`afterArrival` of `markedElementAppeared`), at medium priority, so that they don't cut that copy's name off.
+They are said even if the window closes meanwhile (`Course.goesWithWindow`), since the copy is gone.
 After the last copy is deleted the button is gone, and VoiceOver is asked to go to the sheet's marked control, the voice or the audio speed (not measured with VoiceOver yet).
 In Formatted Text, which has VoiceOver back by itself, nothing is asked ([how it is known](#voiceover-in-a-web-page)).
 On the iPhone, `systemFocusOnArrival` leaves a sheet's opening to iOS, and only Edit Mode's Move and Export set it.

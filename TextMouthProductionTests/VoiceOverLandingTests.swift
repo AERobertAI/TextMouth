@@ -862,6 +862,54 @@ final class VoiceOverLandingTests: XCTestCase {
         XCTAssertEqual(moves, [], "VoiceOver was moved after the listener pressed something")
     }
 
+    /// What waits for the arrival, such as the sentence about a deletion, runs once, a moment after it is over: VoiceOver is on
+    /// the control, the listener has gone elsewhere or clicked, another arrival or the window's closing has come between, or
+    /// VoiceOver hasn't followed (B326).
+    func testWhatWaitsForTheArrivalRunsOnceItIsOver() {
+        let ends: [(how: String, comes: (Place) -> Void)] = [
+            ("VoiceOver lands on the control", { VoiceOverLanding.shared.voiceOverLanded(on: $0.marked) }),
+            ("the listener goes elsewhere", { VoiceOverLanding.shared.voiceOverLanded(on: $0.another) }),
+            ("a click", { VoiceOverLanding.shared.listenerActed(in: $0.window) }),
+            ("another arrival", { VoiceOverLanding.shared.markedElementAppeared(in: $0.window) }),
+            ("the window closes", { $0.window.close() }),
+            ("VoiceOver doesn't follow", { _ in self.letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay) }),
+        ]
+        for (how, comes) in ends {
+            let place = Place(takesKeyboard: false)
+            var count = 0
+            VoiceOverLanding.shared.markedElementAppeared(in: place.window, afterArrival: { count += 1 })
+            VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+            letTheMainQueueRun(for: Self.aTurn)
+            XCTAssertEqual(count, 0, "It didn't wait, " + how)
+            comes(place)
+            XCTAssertEqual(count, 0, "It came in the moment of the landing, " + how)
+            XCTAssertTrue(waitUntil(timeout: 5) { count == 1 }, how)
+            place.window.close()
+            letTheMainQueueRun(for: Self.aTurn)
+            XCTAssertEqual(count, 1, "It ran again, " + how)
+        }
+    }
+
+    /// Where there is nothing to wait for, it runs at once: without VoiceOver, or with VoiceOver on the control already. Nothing
+    /// says the control's name again then, as it is where the listener asked for that control alone (B326).
+    func testWhatWaitsForTheArrivalRunsAtOnceWhereVoiceOverIsThere() {
+        for isOn in [false, true] {
+            VoiceOverLanding.voiceOverRuns = { isOn }
+            let place = Place()
+            defer { place.window.close() }
+            place.marked.setAccessibilityLabel("Marked")
+            VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+            VoiceOverLanding.shared.markedElementAppeared(in: place.window)
+            let earlier = VoiceOverAnnouncer.recordedAnnouncements.count
+            var count = 0
+            VoiceOverLanding.shared.markedElementAppeared(in: place.window, afterArrival: { count += 1 })
+            XCTAssertEqual(count, 1, "VoiceOver is on: \(isOn)")
+            XCTAssertEqual(VoiceOverAnnouncer.recordedAnnouncements.count, earlier, "The name was said too")
+            VoiceOverLanding.shared.markedElementAppeared(in: place.window)
+            XCTAssertEqual(VoiceOverAnnouncer.recordedAnnouncements.dropFirst(earlier).map(\.message), isOn ? ["Marked"] : [])
+        }
+    }
+
     /// Neither a switched book nor a disappearing downloads section may reclaim the cursor.
     func testDelayedMovesYieldToInputAndToNewArrivals() {
         let place = Place()

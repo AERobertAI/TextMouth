@@ -49,6 +49,8 @@ On the Mac, VoiceOver then goes to the voice or the speed at the top of Book Set
   On the Mac, Put Back pauses an Edit Text session open in another app and resumes it on the restored text.
   A transcript's timing file, picture descriptions, book details, an index, or an earlier book file can only be exported (or shared) or deleted.
 - Delete… asks before deleting the copy for good, with no undo.
+  VoiceOver then goes to the next copy, or to the one before if you deleted the last in the list, and tells you that the copy was deleted.
+  Once no copy is left, it goes to Done on the Mac and to the title on the iPhone.
 
 While one of these commands works, the rows are dimmed.
 VoiceOver says what it did once the question or the folder window has closed.

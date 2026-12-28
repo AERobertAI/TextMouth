@@ -614,7 +614,8 @@ private final class CountingButton: NSButton {
     @objc private func press() { presses += 1 }
 }
 
-/// Stands for AppKit's view of another process, which a test cannot make.
-private final class StandInRemoteView: NSView {
+/// Stands for AppKit's view of another process, which a test cannot make. Not private: a release build keeps no record of a
+/// private class that nothing looks for, and then its name finds no class.
+final class StandInRemoteView: NSView {
     override var acceptsFirstResponder: Bool { true }
 }
