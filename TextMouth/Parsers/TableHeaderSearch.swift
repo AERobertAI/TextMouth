@@ -17,7 +17,7 @@ package enum TableHeaderSearch {
     package static func mayFindHeader(in file: URL, format: BookFormat) -> Bool {
         do {
             switch format {
-            case .html:
+            case .html, .fictionBook:
                 return try DocumentByteLimit.contents(of: file).withUnsafeBytes(hasHeaderTag)
             case .webarchive:
                 return try Data(WebArchiveReader.mainPage(of: file).text.utf8).withUnsafeBytes(hasHeaderTag)
@@ -33,6 +33,10 @@ package enum TableHeaderSearch {
                 if DocumentSourceCheck.beginsAsMarkup(file) { return try hasHeaderWord(DocumentByteLimit.contents(of: file)) }
                 let package = try ODTDocumentReader.Package(at: file, mediaType: nil)
                 return try documentParts.contains { try package.part($0).map(hasHeaderWord) ?? false }
+            case .slides:
+                if DocumentSourceCheck.beginsAsMarkup(file) { return try hasHeaderWord(DocumentByteLimit.contents(of: file)) }
+                let package = try DAISYParser.makeFileProvider(from: file)
+                return try package.listFiles().contains { try $0.lowercased().hasSuffix(".xml") && hasHeaderWord(package.readFile(at: $0)) }
             case .rtf, .rtfd, .wordml:
                 let text = try RTFDocumentReader.documentFile(at: file, as: format == .rtfd ? .rtfd : .rtf)
                 return try hasHeaderWord(DocumentByteLimit.contents(of: text))
@@ -40,7 +44,7 @@ package enum TableHeaderSearch {
                 return try hasDelimiterRow(DocumentByteLimit.contents(of: file))
             default:
                 // A KFX book's markup is made only as it is read, and an old
-                // Word document has none.
+                // Word document has none, nor have Pages and Keynote.
                 return true
             }
         } catch {
@@ -62,8 +66,11 @@ package enum TableHeaderSearch {
     ]
 
     /// What says in a Word (`w:tblHeader`, `w:tblLook`), an OpenDocument and a
-    /// rich text document that a table has a header.
-    private static let headerWords = ["tblHeader", "tblLook", "table-header-rows", "trhdr"].map { Data($0.utf8) }
+    /// rich text document that a table has a header, and in a PowerPoint and an
+    /// OpenDocument presentation that its first row is one.
+    private static let headerWords = [
+        "tblHeader", "tblLook", "table-header-rows", "trhdr", "firstRow=", "use-first-row-styles=",
+    ].map { Data($0.utf8) }
 
     /// Whether `document`, a document's markup, may say that a table has a
     /// header. A web page under a document's name says so with a tag.

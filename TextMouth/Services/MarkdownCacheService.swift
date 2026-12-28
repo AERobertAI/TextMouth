@@ -730,7 +730,9 @@ enum MarkdownCacheService {
         if book.format.isSpreadsheet {
             return try? extractCache(for: book, includesPages: false, keepingSheetRows: true).sheet?.tableCells(in: content)
         }
-        guard book.format.mayNameColumns, presentTableLines(of: book) != nil,
+        // A text without names says in its first lines whether it has tables, but for those that never did.
+        let mayHaveTables = presentTableLines(of: book) != nil || [.slides, .iworkPages, .iworkKeynote].contains(book.format)
+        guard book.format.mayNameColumns, mayHaveTables,
               TableHeaderSearch.mayFindHeader(in: book.bookFileURL, format: book.format) else { return nil }
         var named = book
         named.tableReading = .columnNames

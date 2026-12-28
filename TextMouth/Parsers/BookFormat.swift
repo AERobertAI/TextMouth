@@ -402,7 +402,9 @@ package enum BookFormat: String, Codable, CaseIterable {
     /// format whose files may declare a table's header (FR25).
     package var mayNameColumns: Bool {
         switch self {
-        case .epub, .html, .webarchive, .daisy, .mobi, .kfx, .markdown, .docx, .rtf, .rtfd, .doc, .odt, .wordml: return true
+        case .epub, .html, .webarchive, .daisy, .mobi, .kfx, .fictionBook, .markdown, .docx, .rtf, .rtfd, .doc, .odt, .wordml,
+             .slides, .iworkPages, .iworkKeynote:
+            return true
         default: return isSpreadsheet
         }
     }
