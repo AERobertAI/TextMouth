@@ -7,7 +7,7 @@ Describe Pictures writes a description for each picture in a book that has none,
 It runs on your Mac or iPhone, and no picture leaves the device.
 
 ## Running Describe Pictures
-<!-- id: describe-pictures-run; keys: Book menu, Book Actions, Pictures described, Pictures left for another run, Describing pictures; status: incomplete; issues: FR42; src: TextMouth/App/MenuCommands.swift, TextMouth/Views/Reader/ReaderBookCommands.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/ViewModels/LibraryViewModel+Pictures.swift, TextMouth/Services/Pictures/PictureDescriber.swift, TextMouth/Services/MaintenanceFileAccess.swift -->
+<!-- id: describe-pictures-run; keys: Book menu, Book Actions, Pictures described, Pictures left for another run, Describing pictures, Cancel Describing Pictures, describe again; status: incomplete; issues: FR42; src: TextMouth/App/MenuCommands.swift, TextMouth/Views/Reader/ReaderBookCommands.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/ViewModels/LibraryViewModel+Pictures.swift, TextMouth/Services/Pictures/PictureDescriber.swift, TextMouth/Services/MaintenanceFileAccess.swift -->
 
 On the Mac, open the book and choose Describe Pictures… in the Book menu.
 On the iPhone, open the book and choose it in Book Actions.
@@ -16,6 +16,8 @@ It describes only on request, never when a book is added, since each picture tak
 VoiceOver says "Describing pictures…" when it starts.
 A long run says "Describing pictures: 40 of 300." about once a minute.
 At the end it says "Pictures described: 12.", or that there was nothing to describe.
+To stop it, choose Cancel Describing Pictures, which stands in the command's place while it works; what was described by then is saved.
+On the iPhone, leaving TextMouth stops it in the same way.
 
 One run describes at most 1,000 pictures.
 If more are left, it adds "Pictures left for another run: 250."
@@ -23,6 +25,8 @@ Choose the command again to describe them.
 A run also ends early when [text recognition stops working](reads-text-files.md#when-text-recognition-stops-working): it keeps what it described, says so, and leaves the others for another run.
 
 A picture the book's author described is left alone, and so is one you changed.
+On a device whose model looks at the picture itself (see below), choose the command again in a book that was described without it: the computer's own descriptions are then written anew where they get better.
+TextMouth says so when it keeps a copy of the previous ones in the book's folder.
 A picture the computer found nothing to say about reads "Image, no description."
 The description of a picture in a heading is read after the heading.
 TextMouth before 0.6.13 passed over such a picture: choose Describe Pictures… again in a book it described.
@@ -36,14 +40,18 @@ It needs the book's file, and says so when that isn't on this device, as "Moby-D
 Download it first: select it in the library, then choose Download Now."
 
 ## What a description says
-<!-- id: describe-pictures-sentences; keys: Vision, language model, Apple Intelligence, evidence, template, English only; src: TextMouth/Parsers/PictureEvidence.swift, TextMouth/Services/Pictures/PictureSentence.swift, TextMouth/Services/Pictures/PictureDescriptionText.swift -->
+<!-- id: describe-pictures-sentences; keys: Vision, language model, Apple Intelligence, evidence, template, English only, caption, FR80; src: TextMouth/Parsers/PictureEvidence.swift, TextMouth/Services/Pictures/PictureCaptionCheck.swift, TextMouth/Services/Pictures/PictureSentence.swift, TextMouth/Services/Pictures/PictureDescriptionText.swift -->
 
 TextMouth first finds facts in the picture: its kind (a chart or diagram, a table, a screenshot, a page, a code), the text in it, the cells of a table, bar codes and QR codes, and what the picture shows.
-A description is made only from those facts.
+Every description gives those facts.
+What comes before them depends on the device.
 
-On a device that has Apple's language model (macOS or iOS 26 with Apple Intelligence on), the model turns the facts into one sentence, in English only.
-TextMouth throws the sentence away when it names anything the facts don't, and writes its own plain words instead.
-In any other language, and on a device with no model, the description is plain facts in your interface language: a kind, then what was read, such as "Text in the image: ...".
+- On macOS or iOS 27 with Apple Intelligence on, the device's model looks at the picture itself, if it takes pictures and writes your interface language.
+  It says in one sentence what is there, such as "A bison stands in a snowy area with trees in the background."
+  TextMouth throws the sentence away when it gives a number, names a person, or quotes words that weren't read in the picture.
+- On macOS or iOS 26, or where the model takes no pictures, it turns the facts into one sentence, in English only.
+  TextMouth throws the sentence away when it names anything the facts don't.
+- Otherwise the description is plain facts in your interface language: a kind, then what was read, such as "Text in the image: ...".
 
 The computer may be wrong about what a picture shows, so a computer's description is always spoken after "Image, described by the computer:".
 
@@ -63,8 +71,8 @@ The Playback tab of Settings (Pictures on the iPhone's Settings page) has three 
   It holds 500 characters, and the line under it counts them, as in "Characters: 120 of 500".
   If you type or paste more, TextMouth keeps the first 500 and VoiceOver says "Characters: 500 of 500".
   Reset to Default removes it.
-  It adds to TextMouth's own rules and never replaces them, and a description still says only what was found.
-  In languages other than English no model sentence is written, so it does nothing there.
+  It adds to TextMouth's own rules and never replaces them.
+  It does nothing where no model writes the sentence, such as on macOS or iOS 26 in languages other than English.
 
 ## Where a description shows
 <!-- id: describe-pictures-where; keys: braille, export, search, text view, Image no description, Pictures row, Book Information, ornaments; src: TextMouth/Models/PictureReading.swift, TextMouth/Services/Pictures/PictureLineFilter.swift, TextMouth/Services/SpeechExport/SpeechExportText.swift, TextMouth/Services/Pictures/BookPictureCount.swift, TextMouth/Views/Library/BookPictureCountRow.swift, TextMouth/Parsers/PictureMarkdown.swift -->

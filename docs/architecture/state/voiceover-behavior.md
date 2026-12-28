@@ -142,7 +142,7 @@ Measured on the Mac in a small test app of its own (eight runs, 1,600 tries, mac
 - So the app can't go by iOS's word alone (Apple says that it tells whether an announcement was said to its end).
   `PhoneAnnouncementWait` weighs it with VoiceOver's landings, and TextMouth posts a lost result again, three times at most (`AnnouncementResults`).
   A result that a new screen cut off is then heard whole in 16 of 16, against 0 of 16 by iOS's word alone, and one dropped as the app moved VoiceOver in 15 of 15, against 0 of 15 (measured, `vo-results`).
-  One that a page cut off came again on the new page in 46 of 46 (measured, `vo-results-pages`).
+  One that a page cut off comes again on the new page: between the app's own Library and reader 69 of 71 were heard whole, and the test's own end cut off the two others (measured, `vo-app-pages-r3`).
   One that another announcement follows is said once in 15 of 15, where it was said twice in 16 of 16.
 - A control with the trait `startsMediaSession` starts sound "that should not be interrupted by output" of VoiceOver's (Apple says); the iPhone's Play has it.
 

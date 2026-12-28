@@ -1,5 +1,5 @@
 # Picture descriptions
-<!-- id: picture-descriptions; keys: FR42, Describe Pictures, descriptions.json, alt text, Vision, language model; status: incomplete; issues: FR42; src: TextMouth/Services/Pictures/PictureDescriber.swift, TextMouth/Services/Pictures/PictureDescriptionStore.swift, TextMouth/ViewModels/LibraryViewModel+Pictures.swift -->
+<!-- id: picture-descriptions; keys: FR42, FR80, Describe Pictures, descriptions.json, alt text, Vision, language model, caption; status: incomplete; issues: FR42; src: TextMouth/Services/Pictures/PictureDescriber.swift, TextMouth/Services/Pictures/PictureDescriptionStore.swift, TextMouth/ViewModels/LibraryViewModel+Pictures.swift -->
 
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 The user's side is [Describing pictures](../../user/describing-pictures.md).
@@ -14,20 +14,44 @@ Rules (`PictureEvidenceRules.standard`) turn the observations into `PictureEvide
 Nothing leaves the device and no model is downloaded.
 `PictureDescriptionText` writes the template description from the evidence alone, in the interface language, with the words in `PictureWording`; it is what stands whenever no model sentence does.
 `PictureDescriber` decodes one picture at a time and stops at `maximumPicturesPerRun`, 1,000.
-It counts the rest as left.
+It counts the rest as left, and the next run goes on there (`resumeAt`), past decoration and refused pictures too.
 Tests replace the reader, so no test but `PictureVisionSmokeTests` runs Vision.
 
 ## The model sentence and its check
-<!-- id: picture-model-sentence; keys: SystemPictureSentenceWriter, PictureEvidenceCheck, Foundation Models, plainWords, uncheckedLanguage, caption; src: TextMouth/Services/Pictures/PictureSentence.swift, TextMouth/Services/Pictures/SystemPictureSentenceWriter.swift -->
+<!-- id: picture-model-sentence; keys: SystemPictureSentenceWriter, PictureEvidenceCheck, Foundation Models, plainWords, uncheckedLanguage; src: TextMouth/Services/Pictures/PictureSentence.swift, TextMouth/Services/Pictures/SystemPictureSentenceWriter.swift -->
 
-On OS 26 with the system language model available, `SystemPictureSentenceWriter` writes one sentence from the evidence.
+On OS 26 with the system language model available, and where [the caption](#the-caption-of-the-picture-itself) fails, `SystemPictureSentenceWriter` writes one sentence from the evidence.
 The instructions are a fixed part, the user's text (`PictureInstructions`, one line, 500 characters), and a fixed closing line.
 The picture's own text goes in the prompt as data.
 `PictureEvidenceCheck` holds the sentence to the facts: one short sentence, every number among the facts, every word a word of the facts or one of `plainWords`.
 A sentence that fails is thrown away and the template stands, so the model raises fluency and never accuracy.
 Only English can be checked, so in any other language no sentence is asked for or kept (`Failure.uncheckedLanguage`).
-`PictureSentenceWriter.caption(ofPicture:for:)`, for the 27 releases, is a seam and is not built; `PictureDescriptionTier` already names it.
-The code is under `#if compiler(>=6.4)` where it needs the newer SDK.
+
+## The caption of the picture itself
+<!-- id: picture-caption; keys: FR80, PictureCaptionCheck, canCaption, captionTimeLimit, maximumCaptionSide, PictureDescriptionTier, model session, upgrade; src: TextMouth/Services/Pictures/PictureCaptionCheck.swift, TextMouth/Services/Pictures/SystemPictureSentenceWriter.swift, TextMouth/Services/Pictures/PictureDescriber.swift, TextMouth/Parsers/PageImageDecoder.swift -->
+
+On OS 27 the device's model may take pictures (`SystemPictureSentenceWriter.canCaption`); the code is under `#if compiler(>=6.4)`.
+`caption(ofPicture:for:)` asks it for one sentence about what the picture shows, in the interface language, and Vision's findings follow that sentence.
+
+- Vision reads the large picture first; the model gets an opaque copy of at most `maximumCaptionSide`, 1,024 pixels (`DecodedPage.flattened(onto:maximumSide:)`).
+- Each picture has a model session of its own, so nothing of an earlier picture or a refused answer comes into the next.
+- The caption and the sentence tried after it share `captionTimeLimit`, 30 seconds.
+- `PictureCaptionCheck` refuses a caption with a number, a person's name, or a second sentence, and a quotation that isn't a whole line, cell, or code that Vision read.
+  It can't tell whether the scene is right, so the mark "Image, described by the computer:" stays.
+- After a refusal the sentence from the facts is tried, in English, and then the template.
+- A run also takes up the computer's earlier descriptions that are no caption, after the pictures that have none.
+  Only a checked caption replaces one; a refusal leaves the old entry whole.
+
+In 18 trials with the real model a picture took 4.5 to 7.4 seconds, and the checks refused four of the captions.
+
+## One run a book, and Cancel
+<!-- id: picture-jobs; keys: PictureDescriptionJobs, cancellable, nextPicture, enteredBackground, becameActive, whenActive, Cancel Describing Pictures; src: TextMouth/ViewModels/LibraryViewModel+Pictures.swift, TextMouth/App/MenuCommands.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift -->
+
+`PictureDescriptionJobs.shared` lets one run a book go on at a time, until its results are saved and the text is written.
+The menus show Cancel Describing Pictures while `cancellable` holds the book's task: as long as pictures are read, not during the save.
+A cancelled run saves what it has.
+On the iPhone every run is cancelled as the app leaves the screen (`enteredBackground`); background time is held until the save is done, and the result is said once the app is back (`whenActive`).
+`nextPicture` remembers until the app ends where a book's next run goes on; nothing of that is stored or synced.
 
 ## descriptions.json
 <!-- id: picture-descriptions-json; keys: PictureDescriptionRecord, PictureDescriptionStore, digest, source, mark, TranscriptStore; src: TextMouth/Parsers/PictureDescription.swift, TextMouth/Services/Pictures/PictureDescriptionStore.swift, TextMouth/Services/TextMouthPaths.swift -->
@@ -44,7 +68,9 @@ A run that ends logs counts only, under `PICTURES_DESCRIBED`.
 
 A sync can bring another device's file while a run goes on, and the listener can edit one.
 So the run writes only over the file it has just read (`PictureDescriptionStore.writeDescribed`), and reads again if another came between.
-What changed in it since the run began stays (`PictureDescriptionRecord.takingChanges(in:since:)`): a person's words before the run's own, and another device's descriptions of pictures that the run didn't describe.
+What changed in it since the run began stays (`PictureDescriptionRecord.takingChanges(in:since:)`): a person's words first, then a caption, then the run's own, and another device's descriptions of pictures that the run didn't describe.
+Of two edits or two captions, the one in the package stays.
+The command tells only of the descriptions that were really saved.
 Over a later TextMouth's file, or one still in the cloud, it writes nothing and says so.
 
 ## The picture marker and Chapter.pictures

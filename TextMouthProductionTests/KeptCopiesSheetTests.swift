@@ -197,8 +197,10 @@ final class KeptCopiesSheetTests: XCTestCase {
                 try land(on: Self.row, in: hosting)
                 try pressButton(named: Self.row, in: hosting)
                 XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet?.contentView != nil }, "Kept Copies never opened")
-                let list = try XCTUnwrap(window.attachedSheet?.contentView)
+                let list = try XCTUnwrap(window.attachedSheet?.contentView), listWindow = try XCTUnwrap(list.window)
                 XCTAssertTrue(waitUntil(timeout: 10) { !self.accessibilityElements(labelled: label, in: list).isEmpty }, "The copy isn't listed")
+                // Only then does the app know that VoiceOver should go back as the list closes.
+                XCTAssertTrue(waitUntil(timeout: 10) { VoiceOverLanding.shared.arrivalCount(of: listWindow) > 0 }, "The list never said it came")
                 try land(on: "Done", in: list)
                 XCTAssertEqual(asked, [], "VoiceOver was sent somewhere as the list opened")
 

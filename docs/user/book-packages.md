@@ -289,7 +289,8 @@ descriptions.json: the descriptions the computer wrote for the book's pictures, 
 Each picture is found again by its bytes, so a rebuilt text keeps its descriptions.
 It travels with the package, as transcript.json does.
 The book's own file is never changed, and an author's description is never copied here.
-Describing a book again keeps the descriptions it replaced as descriptions.json.before-describing, and descriptions that can't be read are kept as descriptions.json.unreadable- followed by a date and time.
+When describing a book again replaces descriptions, the file from before is kept as descriptions.json.before-describing, one at a time.
+Descriptions that can't be read are kept as descriptions.json.unreadable- followed by a date and time.
 Sync carries neither copy.
 
 ## transcript.json.before-cleanup
