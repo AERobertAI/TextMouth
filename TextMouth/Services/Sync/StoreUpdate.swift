@@ -424,6 +424,17 @@ extension StorePointer {
         return pointer
     }
 
+    /// Lists `file`, which an update brought, as in place.
+    mutating func land(_ file: File) {
+        if file.role == "content", !files.contains(where: { $0.path == file.path }) {
+            let landed = arriving?.landed ?? []
+            arriving?.landed = landed + [file.path]
+        }
+        files.removeAll { $0.path == file.path }
+        files.append(file)
+        arriving?.files.removeAll { $0.path == file.path }
+    }
+
     /// This pointer with each file `names` has a new name for listed under it.
     func renaming(_ names: [String: String]) -> StorePointer {
         var pointer = self
@@ -448,6 +459,9 @@ extension StoreFetch {
     static func carryPointer(_ pointer: StorePointer?, to new: URL) throws {
         guard var carried = pointer else { return }
         carried.recording?.isReplaced = true
+        // What a stopped update brought is another device's, which nobody here has seen, and comes as that.
+        let landed = carried.arriving?.landed ?? []
+        carried.files.removeAll { landed.contains($0.path) }
         carried.arriving = nil
         carried.keptBothUsingOwnFile = nil
         carried.readingFilesChanged = nil
@@ -586,8 +600,7 @@ extension StoreFetch {
         if let arrival = pointer.arriving, !arrival.files.isEmpty {
             for file in arrival.files where try Self.localFile(at: file.path, in: package) == .holding(sha256: file.sha256) {
                 guard pointer.files.first(where: { $0.path == file.path })?.sha256 != file.sha256 else { continue }
-                pointer.files.removeAll { $0.path == file.path }
-                pointer.files.append(file)
+                pointer.land(file)
             }
             pointer.arriving?.files = []
             try Self.write(pointer, in: package)
@@ -606,6 +619,33 @@ extension StoreFetch {
             try backup.markUploaded(package: package, bookID: pointer.bookID, result: result)
         }
         return Self.pointer(in: package) ?? pointer
+    }
+
+    /// `pointer` as it was before an update that was stopped, or put off, brought some of the book's own files under new
+    /// names, where a file that the book had before is changed here. With both, the package would hold two books, of which
+    /// only one opens. So what came goes again, and the two versions meet as though none of it had come
+    /// (`StoreUpdatePlan.withoutRivals`).
+    /// - Throws: `UpdateDeferred` while the book is in use.
+    private func takingBackLanded(
+        _ pointer: StorePointer, in package: URL, mayReplace: @Sendable () async -> Bool
+    ) async throws -> StorePointer {
+        guard let names = pointer.arriving?.landed else { return pointer }
+        let landed = pointer.files.filter { names.contains($0.path) }
+        var before = pointer
+        before.files.removeAll(where: landed.contains)
+        guard try !Self.changedBookFiles(before, in: package).isEmpty else { return pointer }
+        guard await mayReplace() else { throw UpdateDeferred() }
+        try Self.requirePackage(package, holding: pointer)
+        // They are to come once more. So those that a stop leaves here are found again (`afterStop`).
+        before.arriving?.files = landed
+        before.arriving?.landed = nil
+        try Self.write(before, in: package)
+        for file in landed {
+            let date = Self.modified(package.appendingPathComponent(file.path))
+            guard try Self.localFile(at: file.path, in: package) == .holding(sha256: file.sha256) else { continue }
+            try remove(file.path, dated: date, of: pointer.manifest, from: package)
+        }
+        return before
     }
 
     /// Makes the package at `package` the book `bookID`'s, which uses it too, where its pointer names a book that has left it
@@ -966,6 +1006,7 @@ extension StoreFetch {
     /// dropped ones go, and the pointer is written last naming the new manifest. A stop in between leaves a
     /// pointer that still names the old manifest and says what each file holds, so the next call goes on
     /// from there, whichever version it brings; the pointer never names a version the package does not hold.
+    /// Only where the book was changed here since does it begin again (`takingBackLanded`).
     ///
     /// - Parameters:
     ///   - takesDerivedText: true for an audiobook, whose index comes with its files; false for a text
@@ -994,6 +1035,7 @@ extension StoreFetch {
         guard var pointer = Self.pointer(in: package) else { throw SyncProblem.notASyncFolder }
         if pointer.storeID != storeID { throw SyncProblem.anotherStore }
         pointer = try await afterStop(learningFiles(of: pointer, in: package), in: package, for: manifestName)
+        pointer = try await takingBackLanded(pointer, in: package, mayReplace: mayReplace)
         // The package is this version already: a placeholder made for it, an update that ended before its key
         // landed, or a book of a library restored from a backup, which knows no version of its books and is asked
         // about every one. Nothing is read, since reading a manifest can download it.
@@ -1184,7 +1226,8 @@ extension StoreFetch {
         let keepsBothFiles = plan.keepsBothFiles || pointer.arriving?.keptBothFiles == true
         if !plan.fetch.isEmpty || keepsBothFiles {
             following.arriving = StorePointer.Arrival(
-                files: arriving.map { $0.file.pointerEntry(here: true) }, keptBothFiles: keepsBothFiles ? true : nil
+                files: arriving.map { $0.file.pointerEntry(here: true) }, keptBothFiles: keepsBothFiles ? true : nil,
+                landed: following.arriving?.landed
             )
             try Self.write(following, in: package)
         }
@@ -1194,9 +1237,7 @@ extension StoreFetch {
             let arrived = try install(item.url, as: item.file, over: seen[item.file.path], of: pointer.manifest, in: package)
             let entry = item.file.pointerEntry(here: true, modified: arrived)
             here.append(entry)
-            following.files.removeAll { $0.path == entry.path }
-            following.files.append(entry)
-            following.arriving?.files.removeAll { $0.path == entry.path }
+            following.land(entry)
             try Self.write(following, in: package)
         }
         // Then the dropped ones go, and the pointer names the new version last.

@@ -1034,12 +1034,14 @@ final class StoreUpdateTests: XCTestCase {
             XCTAssertEqual(Set(texts), twice ? [saved, again] : [saved], told)
             XCTAssertEqual(names.filter { $0.contains(".nosync") }, [], "a file is left under a private name, \(told)")
             XCTAssertEqual(StoreFetch.pointer(in: world.second)?.manifest, world.manifest, told)
-            // The next update keeps the save as it does any change made here.
+            // The next update keeps the save as it does any change made here, and the other device's file as a copy.
             let inUse = text(of: Name.book, in: world.second)
             let retry = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
-            XCTAssertTrue(retry.keptLocalChanges, told)
+            XCTAssertTrue(retry.keptBothFiles && retry.usesOwnFile, told)
             XCTAssertEqual(text(of: Name.book, in: world.second), inUse, told)
-            XCTAssertTrue(hasChange(world.second, world, recorded: next.manifestName, held: next.manifestName), told)
+            XCTAssertTrue(try keptFiles(in: world.second).contains("Their edition"), told)
+            let sent = try world.secondBackup.back(up: world.second, bookID: bookID)
+            XCTAssertEqual(sent.manifest.files.filter(\.isBookFile).map(\.path), [Name.book], told)
         }
     }
 
@@ -1541,6 +1543,66 @@ final class StoreUpdateTests: XCTestCase {
             XCTAssertEqual(text(of: Name.book, in: world.second), bytes == edited ? edited : newest)
             XCTAssertEqual(try keptFileNames(in: world.second).count, bytes == edited ? 1 : 0)
             XCTAssertNil(StoreFetch.pointer(in: world.second)?.arriving, "the update ended")
+        }
+    }
+
+    /// An update brings the book's file under a new name, and is stopped while the old one is here, or just gone. Then the
+    /// listener changes the book. It used to go on with both files on every device, of which only one opens. Now the other
+    /// device's becomes a kept copy, as though the update had never begun (B350).
+    func testAChangeAfterAStoppedUpdateLeavesOneBook() async throws {
+        let theirs = "The book, second edition.", ours = "What the listener made of it.", came = "edition.txt"
+        /// Puts the listener's file in the place of the one from before the update, called `name`.
+        func replace(in package: URL, as name: String) throws -> (URL, String) {
+            try write(ours, as: name, in: package)
+            try deleteInTextMouth([Name.book], replacedBy: name, in: package)
+            return (package, name)
+        }
+        // What the listener does with the package that the stop left: where the book is then, and what its file is called.
+        let changes: [(told: String, stop: StoreFetch.Step, change: (URL, StoreFetch) async throws -> (URL, String))] = [
+            ("edited", .lookedAt, { package, _ in
+                try self.write(ours, as: Name.book, in: package)
+                return (package, Name.book)
+            }),
+            ("converted", .lookedAt, { package, _ in try replace(in: package, as: "mine.txt") }),
+            ("converted to the very name that came", .lookedAt, { package, _ in try replace(in: package, as: came) }),
+            ("downloaded again and edited", .setAside, { package, fetch in
+                XCTAssertNil(self.text(of: Name.book, in: package))
+                try await fetch.fetch(package: package)
+                try self.write(ours, as: Name.book, in: package)
+                return (package, Name.book)
+            }),
+            ("replaced", .lookedAt, { package, _ in
+                let new = package.deletingLastPathComponent().appendingPathComponent("New.tmb", isDirectory: true)
+                try FileManager.default.createDirectory(at: new, withIntermediateDirectories: true)
+                try self.write(ours, as: "mine.txt", in: new)
+                try self.write("{}", as: Name.record, in: new)
+                try handOn(StoreFetch.pointer(in: package), to: new)
+                return (new, "mine.txt")
+            })
+        ]
+        for (told, stop, change) in changes {
+            let world = try await makeWorld()
+            let next = try nextVersion(world) { package in
+                try FileManager.default.removeItem(at: package.appendingPathComponent(Name.book))
+                try self.write(theirs, as: came, in: package)
+            }
+            // A stop does nothing more, so the update goes on with a copy of the package as that moment left it.
+            let whole = world.second, stopped = whole.deletingLastPathComponent().appendingPathComponent("Stopped.tmb")
+            var fetch = world.fetch
+            fetch.atStep = { step, place in
+                if step == stop, place.lastPathComponent == Name.book { try? FileManager.default.copyItem(at: whole, to: stopped) }
+            }
+            _ = try await fetch.update(package: whole, to: next.manifestName, takesDerivedText: false)
+            XCTAssertEqual(text(of: came, in: stopped), theirs, told)
+            let (package, name) = try await change(stopped, world.fetch)
+
+            let outcome = try await world.fetch.update(package: package, to: next.manifestName, takesDerivedText: false, source: name)
+            XCTAssertTrue(outcome.keptBothFiles && outcome.usesOwnFile, told)
+            XCTAssertEqual(outcome.contentPath, name, told)
+            XCTAssertEqual(text(of: name, in: package), ours, told)
+            XCTAssertEqual(try keptFiles(in: package), [theirs], told)
+            let copy = try world.secondBackup.back(up: package, bookID: bookID, source: name)
+            XCTAssertEqual(copy.manifest.files.filter(\.isBookFile).map(\.path), [name], told)
         }
     }
 

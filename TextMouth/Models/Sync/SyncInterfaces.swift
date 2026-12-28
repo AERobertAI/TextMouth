@@ -697,6 +697,9 @@ struct StorePointer: Codable, Equatable, Sendable {
         var files: [File]
         /// True where both devices had changed the book's file, until the listener is told (B161).
         var keptBothFiles: Bool?
+        /// The names of those of the book's own files that are in place already and that the version here has none of. The
+        /// files that they replace may still be here (`StoreFetch.takingBackLanded`).
+        var landed: [String]?
     }
     static let fileName = ".storeCopy.json"
 }

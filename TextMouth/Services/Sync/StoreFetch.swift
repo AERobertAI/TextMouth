@@ -765,7 +765,9 @@ struct StoreFetch: Sendable {
             entry.onThisDevice && !(entry.modified == 0 && entry.cacheNamedSource == nil && StoreBackup.couldBeCacheNamedSource(entry.path))
                 && manifest.files.contains { $0.path == entry.path && $0.sha256 == entry.sha256 }
         }.map(\.path))
-        let unlisted = pointer.entriesToKeep(besides: Set(manifest.files.map(\.path)))
+        // What a stopped update has brought already stays listed for the one that goes on (B350).
+        let named = Set(manifest.files.map(\.path)), landed = Set(pointer.arriving?.landed ?? []).subtracting(named)
+        let unlisted = pointer.entriesToKeep(besides: named.union(landed)) + pointer.files.filter { $0.onThisDevice && landed.contains($0.path) }
         pointer.files = manifest.files.map { file in
             let here = hereAlready.contains(file.path)
             let known = pointer.files.first { $0.path == file.path }

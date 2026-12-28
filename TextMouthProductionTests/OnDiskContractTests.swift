@@ -1200,11 +1200,11 @@ final class OnDiskContractTests: XCTestCase {
         // Only while a step is under way that a stop can leave half done. 0.6.11 and earlier pass over them (B236).
         var underWay = pointer
         underWay.recording = StorePointer.Recording(manifest: "n", isReplaced: true)
-        underWay.arriving = StorePointer.Arrival(files: pointer.files, keptBothFiles: true)
+        underWay.arriving = StorePointer.Arrival(files: pointer.files, keptBothFiles: true, landed: ["edition.txt"])
         let underWayKeys = try Self.object(from: SyncFormats.encode(underWay))
         XCTAssertEqual(Set(underWayKeys.keys).subtracting(pointerKeys.keys), ["recording", "arriving"])
         XCTAssertEqual(Set(try XCTUnwrap(underWayKeys["recording"] as? [String: Any]).keys), ["manifest", "isReplaced"])
-        XCTAssertEqual(Set(try XCTUnwrap(underWayKeys["arriving"] as? [String: Any]).keys), ["files", "keptBothFiles"])
+        XCTAssertEqual(Set(try XCTUnwrap(underWayKeys["arriving"] as? [String: Any]).keys), ["files", "keptBothFiles", "landed"])
         // Only where a book has two names that differ only in capitals. 0.6.11 and earlier pass over it (B176).
         var beside = pointer
         beside.unheld = manifest.files
