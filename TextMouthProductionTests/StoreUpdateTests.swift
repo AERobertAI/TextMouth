@@ -1579,42 +1579,6 @@ final class StoreUpdateTests: XCTestCase {
         }
     }
 
-    /// TextMouth is stopped once new picture descriptions are in place, or the old ones gone. That is no change to the update
-    /// that goes on from there, which has the text read again all the same: the book used to go on without them (FU109). The
-    /// version after it doesn't.
-    func testAStopAmongTheFilesOfATextLeavesItToBeReadAgain() async throws {
-        let words = "{\"pictures\":2,\"described\":\"a harbour at dusk\"}"
-        for isDropped in [false, true] {
-            // Before the pointer follows the first file, and after.
-            for (stop, name) in [(StoreFetch.Step.setAside, Name.descriptions), (.lookedAt, Name.transcript)] {
-                let world = try await makeWorld(), whole = world.second
-                let before = try nextVersion(world) { try self.write("{}", as: Name.transcript, in: $0) }
-                _ = try await world.fetch.update(package: whole, to: before.manifestName, takesDerivedText: false)
-                let next = try nextVersion(world) { package in
-                    try FileManager.default.removeItem(at: package.appendingPathComponent(Name.transcript))
-                    try FileManager.default.removeItem(at: package.appendingPathComponent(Name.descriptions))
-                    if !isDropped { try self.write(words, as: Name.descriptions, in: package) }
-                }
-                // As in the test below, the update goes on with a copy of the package as the stop left it.
-                let stopped = whole.deletingLastPathComponent().appendingPathComponent("Stopped.tmb")
-                var fetch = world.fetch
-                fetch.atStep = { step, place in
-                    if step == stop, place.lastPathComponent == name { try? FileManager.default.copyItem(at: whole, to: stopped) }
-                }
-                _ = try await fetch.update(package: whole, to: next.manifestName, takesDerivedText: false)
-                XCTAssertEqual(StoreFetch.pointer(in: stopped)?.manifest, before.manifestName, name)
-                XCTAssertEqual(text(of: Name.descriptions, in: stopped), isDropped ? nil : words, name)
-
-                let outcome = try await world.fetch.update(package: stopped, to: next.manifestName, takesDerivedText: false)
-                XCTAssertTrue(outcome.readsTextAgain(ofAudiobook: false), "\(name), dropped: \(isDropped)")
-                XCTAssertEqual(text(of: Name.descriptions, in: stopped), isDropped ? nil : words, name)
-                let last = try nextVersion(world) { try self.write("{\"more\":1}", as: Name.transcript, in: $0) }
-                let later = try await world.fetch.update(package: stopped, to: last.manifestName, takesDerivedText: false)
-                XCTAssertFalse(later.readsTextAgain(ofAudiobook: false), name)
-            }
-        }
-    }
-
     /// An update brings the book's file under a new name, and is stopped while the old one is here, or just gone. Then the
     /// listener changes the book. It used to go on with both files on every device, of which only one opens. Now the other
     /// device's becomes a kept copy, as though the update had never begun (B350).
@@ -1696,6 +1660,45 @@ final class StoreUpdateTests: XCTestCase {
         let again = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
         XCTAssertFalse(again.keptBothFiles)
     }
+
+    // Only a Debug build tells a test of these moments (`StoreFetch.atStep`).
+    #if DEBUG
+    /// TextMouth is stopped once new picture descriptions are in place, or the old ones gone. That is no change to the update
+    /// that goes on from there, which has the text read again all the same: the book used to go on without them (FU109). The
+    /// version after it doesn't.
+    func testAStopAmongTheFilesOfATextLeavesItToBeReadAgain() async throws {
+        let words = "{\"pictures\":2,\"described\":\"a harbour at dusk\"}"
+        for isDropped in [false, true] {
+            // Before the pointer follows the first file, and after.
+            for (stop, name) in [(StoreFetch.Step.setAside, Name.descriptions), (.lookedAt, Name.transcript)] {
+                let world = try await makeWorld(), whole = world.second
+                let before = try nextVersion(world) { try self.write("{}", as: Name.transcript, in: $0) }
+                _ = try await world.fetch.update(package: whole, to: before.manifestName, takesDerivedText: false)
+                let next = try nextVersion(world) { package in
+                    try FileManager.default.removeItem(at: package.appendingPathComponent(Name.transcript))
+                    try FileManager.default.removeItem(at: package.appendingPathComponent(Name.descriptions))
+                    if !isDropped { try self.write(words, as: Name.descriptions, in: package) }
+                }
+                // A stop does nothing more, so the update goes on with a copy of the package as that moment left it.
+                let stopped = whole.deletingLastPathComponent().appendingPathComponent("Stopped.tmb")
+                var fetch = world.fetch
+                fetch.atStep = { step, place in
+                    if step == stop, place.lastPathComponent == name { try? FileManager.default.copyItem(at: whole, to: stopped) }
+                }
+                _ = try await fetch.update(package: whole, to: next.manifestName, takesDerivedText: false)
+                XCTAssertEqual(StoreFetch.pointer(in: stopped)?.manifest, before.manifestName, name)
+                XCTAssertEqual(text(of: Name.descriptions, in: stopped), isDropped ? nil : words, name)
+
+                let outcome = try await world.fetch.update(package: stopped, to: next.manifestName, takesDerivedText: false)
+                XCTAssertTrue(outcome.readsTextAgain(ofAudiobook: false), "\(name), dropped: \(isDropped)")
+                XCTAssertEqual(text(of: Name.descriptions, in: stopped), isDropped ? nil : words, name)
+                let last = try nextVersion(world) { try self.write("{\"more\":1}", as: Name.transcript, in: $0) }
+                let later = try await world.fetch.update(package: stopped, to: last.manifestName, takesDerivedText: false)
+                XCTAssertFalse(later.readsTextAgain(ofAudiobook: false), name)
+            }
+        }
+    }
+    #endif
 
     /// TextMouth is stopped between the record of a version made here and the pointer that names it, and the book is
     /// changed again. The version is this device's own, so nothing was changed on two devices: that was said, and the

@@ -254,6 +254,8 @@ final class SyncBothFilesKeptTests: XCTestCase {
         }
     }
 
+    // Only a Debug build tells a test of these moments (`StoreFetch.atStep`).
+    #if DEBUG
     /// `device` as an update to `version` leaves it that is stopped when it first reaches `step`, or, without a step, is put
     /// off before the files come. It goes on with a copy of the package.
     private func left(_ device: Device, by version: String, at step: StoreFetch.Step?, source: String? = nil) async throws -> Device {
@@ -311,6 +313,7 @@ final class SyncBothFilesKeptTests: XCTestCase {
         XCTAssertNil(text(of: "Tapes/1.mp3", on: phone), "the track it was made from came back")
         XCTAssertEqual(try keptFiles(in: phone.package), ["Track 3, edited."])
     }
+    #endif
 
     /// A sends a change and B corrects it. C has seen neither when it sends a new book file. Whoever syncs with C
     /// first, every device must end up with B's correction and C's book, with nothing left to send (B366).
