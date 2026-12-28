@@ -134,7 +134,9 @@ enum PageReaderVersions {
             // "1.0.4" for a numbered list's letters (FU127) and for lines that
             // end inside Chinese or Japanese (FU96, and B360 for DAISY 3).
             // "1.0.5" keeps a DAISY 2.02 block's words together across
-            // tags (B365). A stored space can be the printer's or the
+            // tags (B365), and the heading of a chapter named only by its
+            // page's number and the description of a picture that begins a
+            // page (FR113). A stored space can be the printer's or the
             // author's, so compare candidates before replacing any text.
             return "1.0.5"
         case .docx:
