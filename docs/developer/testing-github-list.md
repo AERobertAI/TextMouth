@@ -261,6 +261,7 @@ At the end it collects once more and keeps `pending.json` for [another send](#co
 - When GitHub has no Mac free, it cancels the run's jobs after 15 minutes ("The job was not acquired by Runner of type hosted even after multiple attempts").
   Nothing is wrong with the list then, and the sender asks again by itself.
 - When no job waits any more, some never got a Mac, and a new run with one Mac fewer than it asks for would finish all that is left 30 minutes sooner, the sender ends the run after the parts at work (TL112).
+  It waits while a Mac is between two parts, since that Mac may just be taking the longest one (TL121).
   It logs both times, mails that run nothing more, and doesn't do it again before a part that began later is done; a run whose scripts are older is left alone.
 - Each run's results are in a folder of their own, `run-1` and so on.
   Leave them there until the list has ended: a part whose folder has gone counts as missing, and the next run does it again.
