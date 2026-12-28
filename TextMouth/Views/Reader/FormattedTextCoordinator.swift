@@ -690,7 +690,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     func commandMoved(to place: ReaderSpokenPlace, toHeading: Bool = false) {
         // A skip by heading comes here twice, as a jump and as a skip.
         if landsAtOnce, landing != nil, self.place == place { return }
-        sayIfVoiceOverStays = nil
+        (sayIfVoiceOverStays, landsAtOnce) = (nil, false)
         let now = ProcessInfo.processInfo.systemUptime
         let isQuick = now - lastMove < landingDelay
         lastMove = now
