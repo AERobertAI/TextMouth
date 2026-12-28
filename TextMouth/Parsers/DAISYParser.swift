@@ -1033,14 +1033,16 @@ package enum DAISYParser {
     /// skipped, and a fragment enclosing one already read (the word, then its
     /// sentence) leaves the words read before out. Two different elements
     /// with the same words are both read: a repeated line is still a line.
+    /// Sentences read one after another stay together in their paragraph or
+    /// heading of the page (`DAISY202Text`).
     /// Internal so tests can drive it with an in-memory package.
     ///
     /// - Parameters:
     ///   - includesPages: passed to the HTML converter, so with false every
     ///     fragment converts exactly as before pages (PG08).
     ///   - pageMarkers: the page markers (see `pageMarkersByReference`) by the
-    ///     reference each stands in for. Its markers are written as blocks
-    ///     where the reference stood. If its element holds only the page
+    ///     reference each stands in for. Its markers are written where the
+    ///     reference stood. If its element holds only the page
     ///     number it is not read and counts as read, so a fragment enclosing
     ///     it leaves its number out too; otherwise it is read as any
     ///     fragment is. A page whose content file is missing is dropped; a
@@ -1053,9 +1055,8 @@ package enum DAISYParser {
     ) throws -> String {
         var documents: [String: SwiftSoup.Document] = [:]
         var htmlByPath: [String: String] = [:]
-        var fragments: [String] = []
+        var text = DAISY202Text()
         var ledger = DAISY202ReadingLedger()
-        var cellNames = TableExtraction.current?.namesColumns == true ? DAISY202CellNames() : nil
 
         /// Only look past a number that the text reader will leave
         /// out. A caption the NCC points at is a real neighbour.
@@ -1103,7 +1104,7 @@ package enum DAISYParser {
             // real text an NCC entry points at, such as a heading: the
             // marker goes before it and the text is read as ever, never lost.
             if let markers = pageMarkers[reference] {
-                fragments.append(contentsOf: markers.map(\.markdown))
+                text.add(markers: markers.map(\.markdown))
                 if let element = try doc.getElementById(split.fragment), holdsNumber(element, for: markers) {
                     ledger.markRead(element)
                     continue
@@ -1122,6 +1123,12 @@ package enum DAISYParser {
                 continue
             }
             guard !ledger.isRead(target) else { continue }
+
+            if includesPages, !split.fragment.isEmpty, isPhrase(target) {
+                text.add(sentence: target, reading: inlineText(of: target, ledger: ledger, includesPages: true), in: doc)
+                ledger.markRead(target)
+                continue
+            }
 
             let fragmentMarkdown: String
             if split.fragment.isEmpty {
@@ -1144,17 +1151,27 @@ package enum DAISYParser {
             // A line break is one, as in an EPUB (B201). Without pages the text is what it was.
             let normalized = ParserUtilities.normalizeMarkdownWhitespace(fragmentMarkdown, keepingBreaks: includesPages)
             guard !normalized.isEmpty else { continue }
-            fragments.append(cellNames?.naming(normalized, readFrom: target) ?? normalized)
+            text.add(block: normalized, readFrom: target)
         }
 
-        return ParserUtilities.normalizeMarkdownWhitespace(fragments.joined(separator: "\n\n"), keepingBreaks: includesPages)
+        return ParserUtilities.normalizeMarkdownWhitespace(text.finished(), keepingBreaks: includesPages)
     }
 
     /// Tags DAISY 2.02 producers wrap sentences and phrases in. A fragment
-    /// with one of these tags is read as plain words; see `inlineWords(of:ledger:)`.
+    /// with one of these tags is read as plain words; see `inlineText(of:ledger:)`.
     private static let daisy202InlineFragmentTags: Set<String> = [
         "a", "span", "strong", "em", "b", "i", "sup", "sub"
     ]
+
+    /// Whether `element` is a sentence or a phrase of a paragraph: it has one
+    /// of those tags, or it is no block and holds none, as an acronym. A picture
+    /// that a reference names itself stays a paragraph of its own.
+    private static func isPhrase(_ element: SwiftSoup.Element) -> Bool {
+        let tag = element.tagName().lowercased()
+        if daisy202InlineFragmentTags.contains(tag) { return true }
+        guard !["img", "br", "td", "th"].contains(tag), let parts = try? element.getAllElements() else { return false }
+        return !parts.contains { HTMLReadingBoundary.of($0, tag: $0.tagName().lowercased()) == .paragraph }
+    }
 
     /// Markdown for the element a SMIL reference names, without any part of
     /// it that an earlier fragment already read.
@@ -1163,10 +1180,10 @@ package enum DAISYParser {
         ledger: DAISY202ReadingLedger,
         includesPages: Bool
     ) throws -> String {
+        // Only a text without pages, which is compared with an old one, has a
+        // sentence here: as it was then, a paragraph of its own (`DAISY202Text`).
         if daisy202InlineFragmentTags.contains(element.tagName().lowercased()) {
-            let words = inlineWords(of: element, ledger: ledger)
-            // As Markdown literals, or "1. a person who is blind" would lose its number (B201).
-            return includesPages ? MarkdownLiteral.escaped(words) : words
+            return DAISY202NCCParser.normalizedWhitespace(inlineText(of: element, ledger: ledger, includesPages: false))
         }
 
         // Block fragments keep the converter's structure: headings,
@@ -1223,7 +1240,7 @@ package enum DAISYParser {
     }
 
     /// The words of an inline fragment, each once and in source order, as
-    /// plain text with whitespace collapsed.
+    /// plain text with the whitespace between and around them.
     ///
     /// Producers wrap each sentence or phrase in a span, emphasis, or link,
     /// often with text beside nested elements, as in
@@ -1234,15 +1251,16 @@ package enum DAISYParser {
     /// a link whose SMIL destination contains a space as literal brackets.
     /// So an inline fragment contributes its words alone. Content outside
     /// the reading flow and parts an earlier fragment read are left out.
-    private static func inlineWords(of element: SwiftSoup.Element, ledger: DAISY202ReadingLedger) -> String {
+    /// Without pages a picture reads as its `alt`, as it did then.
+    private static func inlineText(of element: SwiftSoup.Element, ledger: DAISY202ReadingLedger, includesPages: Bool) -> String {
         guard !PublicationSemantics.isExcludedFromReadingFlow(element) else { return "" }
         var words = ""
-        appendInlineWords(of: element, to: &words, ledger: ledger)
-        return DAISY202NCCParser.normalizedWhitespace(words)
+        appendInlineWords(of: element, to: &words, ledger: ledger, includesPages: includesPages)
+        return words
     }
 
     /// Append the text of `node`'s children to `words`, in source order.
-    private static func appendInlineWords(of node: Node, to words: inout String, ledger: DAISY202ReadingLedger) {
+    private static func appendInlineWords(of node: Node, to words: inout String, ledger: DAISY202ReadingLedger, includesPages: Bool) {
         for child in node.getChildNodes() {
             if let text = child as? TextNode {
                 words += text.getWholeText()
@@ -1259,14 +1277,15 @@ package enum DAISYParser {
                 words += " "
             case "img":
                 // An image reads as its description, as block conversion renders it.
-                words += " \((try? element.attr("alt")) ?? "") "
+                let description = includesPages ? HTMLReadingText.alternativeText(of: element) : try? element.attr("alt")
+                words += " \(description ?? "") "
             default:
                 // A block nested in an inline element, invalid but seen in
                 // real books, must not run its first or last word into its
                 // neighbors.
                 let boundary = element.isBlock() ? " " : ""
                 words += boundary
-                appendInlineWords(of: element, to: &words, ledger: ledger)
+                appendInlineWords(of: element, to: &words, ledger: ledger, includesPages: includesPages)
                 words += boundary
             }
         }
@@ -1337,10 +1356,206 @@ private extension SwiftSoup.Element {
     }
 }
 
+// MARK: - DAISY 2.02 Text
+
+/// The text of a DAISY 2.02 book, put together from what its SMIL files point
+/// at, as blocks of Markdown.
+///
+/// Many books point at each sentence, a `span` in a paragraph or a heading of
+/// the page. A sentence goes on in the block of the one read before it, if it
+/// comes after it in the page and nothing between the two divides paragraphs;
+/// otherwise it begins a new one. The first of a heading begins a heading, or
+/// the book would have no chapters (B373).
+private struct DAISY202Text {
+    /// What is finished, each a block of its own.
+    private var blocks: [String] = []
+    /// The paragraph or heading that the next sentence may go on in.
+    private var open: Sentences?
+    /// The page markers met since the last words. The next ones tell whether
+    /// their pages begin inside a paragraph.
+    private var markers: [String] = []
+    /// Where the sentences stand in each page read so far.
+    private var places: [ObjectIdentifier: DAISY202SentencePlaces] = [:]
+    /// The headings whose first words have been read.
+    private var begunHeadings: Set<ObjectIdentifier> = []
+    /// Says the names of the columns before the cells, where they are asked for.
+    private var cellNames = TableExtraction.current?.namesColumns == true ? DAISY202CellNames() : nil
+
+    /// A block of sentences.
+    private struct Sentences {
+        /// Its Markdown so far.
+        var markdown: String
+        /// Its first sentence.
+        let first: SwiftSoup.Element
+        /// The page it stands in.
+        let page: ObjectIdentifier
+        /// Where its last sentence stands in the page, and the text of that.
+        var last: DAISY202SentencePlaces.Place
+        var lastText: String
+    }
+
+    /// Adds the markers of pages that begin before whatever is added next.
+    mutating func add(markers more: [String]) {
+        markers += more
+    }
+
+    /// Adds `markdown`, which `element` reads as, in lines of its own.
+    mutating func add(block markdown: String, readFrom element: SwiftSoup.Element) {
+        closeBlock()
+        blocks += markers
+        markers = []
+        blocks.append(cellNames?.naming(markdown, readFrom: element) ?? markdown)
+    }
+
+    /// Adds `sentence`, an inline element of `page`, whose words are `text`
+    /// with the whitespace around them.
+    mutating func add(sentence: SwiftSoup.Element, reading text: String, in page: SwiftSoup.Document) {
+        let words = DAISY202NCCParser.normalizedWhitespace(text)
+        guard !words.isEmpty else { return }
+        // As Markdown literals, or "1. a person who is blind" would lose its number (B201).
+        let markdown = MarkdownLiteral.escaped(words)
+        let key = ObjectIdentifier(page)
+        // The page is walked through once, at its first sentence.
+        let known = places[key] ?? DAISY202SentencePlaces(in: page)
+        places[key] = known
+        let place = known[sentence]
+
+        if var block = open, block.page == key, place.goesOn(after: block.last) {
+            open = nil // or the text would be copied with every sentence
+            if Self.areApart(block.lastText, text, spaced: place.hasSpace(after: block.last), acrossAPage: !markers.isEmpty) {
+                block.markdown += " "
+            }
+            if place.heading == nil {
+                // The page begins at the next word.
+                for marker in markers { MarkdownMarkerWriter.write(marker, inline: true, into: &block.markdown) }
+            } else {
+                // A page that begins in a heading is written before it, as in any page.
+                blocks += markers
+            }
+            block.markdown += markdown
+            (block.last, block.lastText) = (place, text)
+            open = block
+        } else {
+            closeBlock()
+            blocks += markers
+            var opening = ""
+            if let heading = place.heading, begunHeadings.insert(heading.element).inserted {
+                opening = String(repeating: "#", count: heading.level) + " "
+            }
+            open = Sentences(markdown: opening + markdown, first: sentence, page: key, last: place, lastText: text)
+        }
+        markers = []
+    }
+
+    /// The whole text. Nothing can be added afterwards.
+    mutating func finished() -> String {
+        closeBlock()
+        return (blocks + markers).joined(separator: "\n\n")
+    }
+
+    /// Ends the paragraph or heading that sentences go on in.
+    private mutating func closeBlock() {
+        guard let block = open else { return }
+        open = nil
+        blocks.append(cellNames?.naming(block.markdown, readFrom: block.first) ?? block.markdown)
+    }
+
+    /// Whether a space belongs between two sentences that follow each other,
+    /// with the texts `first` and `second`. The page's own whitespace says so,
+    /// `spaced` if it has some between the two. Chinese and Japanese need no
+    /// other. Elsewhere the number of a page that begins between the two keeps
+    /// them apart, and so does the end of a sentence, or "One." and "Two."
+    /// would read as one word; but a word may go on, as "T" and "he".
+    private static func areApart(_ first: String, _ second: String, spaced: Bool, acrossAPage: Bool) -> Bool {
+        guard !spaced, let last = first.unicodeScalars.last, let next = second.unicodeScalars.first,
+              !last.properties.isWhitespace, !next.properties.isWhitespace else { return true }
+        if WordScript.isUnspaced(goingIn: first.unicodeScalars.reversed()), WordScript.isUnspaced(goingIn: second.unicodeScalars) { return false }
+        return acrossAPage || (CharacterSet.alphanumerics.contains(next) && !CharacterSet.alphanumerics.contains(last))
+    }
+}
+
+/// Where the elements of a page that are sentences may stand in it.
+private struct DAISY202SentencePlaces {
+    /// How far a walk through the page has come.
+    fileprivate struct Mark {
+        /// How many elements have begun.
+        var elements = 0
+        /// How many beginnings and ends of blocks were passed, and line breaks.
+        /// Those inside a heading, which takes one line, are spaces.
+        var divisions = 0
+        /// How many texts with whitespace, and other spaces, were passed.
+        var spaces = 0
+    }
+
+    /// Where one element stands.
+    struct Place {
+        fileprivate let start: Mark
+        fileprivate let end: Mark
+        /// The heading it stands in.
+        let heading: (element: ObjectIdentifier, level: Int)?
+
+        /// Whether it comes after `other`, with nothing that divides
+        /// paragraphs between or inside the two.
+        func goesOn(after other: Place) -> Bool {
+            start.elements > other.end.elements && other.start.divisions == end.divisions
+        }
+
+        /// Whether the page has whitespace between `other`, which comes before
+        /// it, and this one.
+        func hasSpace(after other: Place) -> Bool {
+            start.spaces > other.end.spaces
+        }
+    }
+
+    private var places: [ObjectIdentifier: Place] = [:]
+
+    /// The place of `element`, which must stand in the page.
+    subscript(element: SwiftSoup.Element) -> Place {
+        places[ObjectIdentifier(element)] ?? Place(start: Mark(), end: Mark(), heading: nil)
+    }
+
+    /// Walks through `page` once.
+    init(in page: SwiftSoup.Document) {
+        /// A step of the walk, which keeps its own stack: imports run on a small one.
+        enum Step {
+            case begin(Node)
+            case end(SwiftSoup.Element, Mark, HTMLReadingBoundary, heading: (element: ObjectIdentifier, level: Int)?)
+        }
+        var mark = Mark()
+        var heading: (element: ObjectIdentifier, level: Int)?
+
+        /// Passes the beginning or the end of an element with `tag`.
+        func pass(_ boundary: HTMLReadingBoundary, _ tag: String) {
+            guard boundary != .none else { return }
+            if heading == nil, boundary == .paragraph || ["br", "td", "th"].contains(tag) { mark.divisions += 1 } else { mark.spaces += 1 }
+        }
+
+        var steps = [Step.begin(page)]
+        while let step = steps.popLast() {
+            switch step {
+            case .begin(let node):
+                if let text = node as? TextNode, text.getWholeText().contains(where: \.isWhitespace) { mark.spaces += 1 }
+                guard let element = node as? SwiftSoup.Element else { continue }
+                let tag = element.tagName().lowercased()
+                let boundary = HTMLReadingBoundary.of(element, tag: tag, daisy: .daisy202)
+                pass(boundary, tag)
+                mark.elements += 1
+                steps.append(.end(element, mark, boundary, heading: heading))
+                if heading == nil, let level = HTMLReadingText.headingLevel(of: tag) { heading = (ObjectIdentifier(element), level) }
+                steps += element.getChildNodes().reversed().map(Step.begin)
+            case let .end(element, start, boundary, outer):
+                heading = outer
+                if !element.id().isEmpty { places[ObjectIdentifier(element)] = Place(start: start, end: mark, heading: heading) }
+                pass(boundary, element.tagName().lowercased())
+            }
+        }
+    }
+}
+
 // MARK: - DAISY 2.02 Cell Names
 
 /// The names of the columns (FR25) for the cells that a DAISY 2.02 book's SMIL
-/// files point at one by one, or by a sentence in them. Each is a paragraph of
+/// files point at one by one, or by the sentences in them. Each is a paragraph of
 /// its own, which begins with its column's name. A table that they point at
 /// whole, or that stands in a larger part, has its names from the converter.
 ///

@@ -271,15 +271,15 @@ final class HTMLTableNamesTests: XCTestCase {
     }
 
     /// A cell that is read on its own is a paragraph, which begins with its
-    /// column's name. So does the first sentence of one that is read sentence
-    /// by sentence. A header cell, a cell without words and one of blocks have
-    /// none, and a row that is read as a whole stays as it is.
+    /// column's name, also if the cell is read sentence by sentence. A header
+    /// cell, a cell without words and one of blocks have none, and a row that is
+    /// read as a whole stays as it is.
     func testCellsOfATalkingBookReadOneByOne() throws {
         XCTAssertEqual(
             try talkingRows(["name", "life", "ada", "years", "empty", "list"]),
             ["Name", "Life", "Name: Ada", "Life: Born 1851. Died 1912.", "Unknown"]
         )
-        XCTAssertEqual(try talkingRows(["ada1", "years1", "years2"]), ["Name: Ada", "Life: Born 1851.", "Died 1912."])
+        XCTAssertEqual(try talkingRows(["ada1", "years1", "years2"]), ["Name: Ada", "Life: Born 1851. Died 1912."])
         XCTAssertEqual(try talkingRows(["table"]), ["Name, Life", "Name: Ada, Life: Born 1851. Died 1912.", "Unknown"])
         XCTAssertEqual(try talkingRows(["header", "row"]), ["Name Life", "Ada Born 1851. Died 1912."])
     }

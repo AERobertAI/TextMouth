@@ -69,8 +69,8 @@ Only a header that the file declares names columns, since many tables of web pag
 - A name of more than 200 UTF-16 units isn't said, nor any of a header of more than 8 rows.
 - The header's rows, a row of one `th` cell and a repeated header read as they are.
   A cell without words says no name, nor does one that stands apart, such as a list or an inner table, which has names of its own.
-- The SMIL files of a DAISY 2.02 book may point at single cells or at sentences in them, and each is a paragraph of its own.
-  The one with a cell's first words begins with its column's name (`DAISY202CellNames`).
+- The SMIL files of a DAISY 2.02 book may point at single cells or at the sentences in them, and each cell is then a paragraph of its own.
+  It begins with its column's name (`DAISY202CellNames`).
   A row that they point at as a whole has no names, nor has what is left of a table after one of its cells was read.
 - `TableGrid` gives each cell its columns where cells span columns and rows, by HTML's rule.
   Word and rich text say at which borders a cell begins and ends, and the header's borders make the columns (`TableColumnNames.columns(of:headerRows:slack:)`).

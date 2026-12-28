@@ -18,6 +18,9 @@ For DAISY 2.02 text and SMIL and both versions' talking-book SMIL, `DAISYFilePro
 `extractDAISY202Fragments` joins the lines of Chinese and Japanese in the page itself (FU96), since a sentence read as plain words has none left.
 In every language it then has the page's parts written out as the file has them: SwiftSoup's printer begins a line at each tag in a `div`, which would divide a word where its type changes (B365).
 A table's row or group of rows that is read by itself gets a space between its cells instead (`rowHTML(of:)`).
+A SMIL file often points at each sentence, or at each phrase whose type changes, in a paragraph or a heading of the page.
+`DAISY202Text` puts such pieces together again: one goes on in the paragraph of the last if it follows it in the page and nothing between them divides paragraphs (`DAISY202SentencePlaces`), and the first of a heading begins a heading (B373).
+The marker of a page that begins between two of them stands inside the paragraph, or before the heading.
 `DirectoryFileProvider.fileURL(at:)` treats a directory as missing, since a link without a file can resolve to the book's folder.
 A talking book that lacks a track is refused by the track's path (`PackageDamage.missingFile`).
 DTBookToMarkdownConverter(pagesBefore:) takes the number of pages the files before it read, and DTBookConversion.pagesRead hands it on, so a page that holds no words is numbered by its place in the whole book (1, 2, then 3, 4, not 1, 2, 1, 2).

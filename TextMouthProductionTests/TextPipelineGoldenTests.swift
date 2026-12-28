@@ -102,7 +102,7 @@ final class TextPipelineGoldenTests: XCTestCase {
         "synthetic-256k.md": "c16d170995d4e3ea",
         "synthetic-256k.txt": "806aeb6f5aae9ae1",
         "test_book.docx": "8e775b2745f139cb",
-        "wipo-treaty-d202-text-only.zip": "4e7e9fa5d219e012",
+        "wipo-treaty-d202-text-only.zip": "c659f8c333a49a27",
     ]
 
     /// What each golden book opens to (`TextPipelineFixtures.digest(of:index:)`
@@ -131,7 +131,7 @@ final class TextPipelineGoldenTests: XCTestCase {
         "synthetic-256k.md": "aebbd93e18ff88df",
         "synthetic-256k.txt": "9279d920ee2030b6",
         "test_book.docx": "073d8be3776366b6",
-        "wipo-treaty-d202-text-only.zip": "c466bbacbbc6eeab",
+        "wipo-treaty-d202-text-only.zip": "8c6eeeefc8c9d87f",
     ]
 
     /// content.md as the import wrote it before pages, for the golden books
