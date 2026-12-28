@@ -59,13 +59,22 @@ enum PictureCaptionCheck {
         // Some writers omit the quotes after "titled" or "says". Only
         // accept an exact reading to the end of the sentence there, too.
         var quotes = scene.count(where: { $0 == quotation })
-        for word in scene.split(whereSeparator: { !$0.isLetter }) where printCues.contains(word.lowercased()) {
-            let tail = scene[word.endIndex...].trimmingCharacters(in: cueSeparators)
+        var describesPrint = false
+        for word in scene.split(whereSeparator: { !$0.isLetter }) {
+            let token = word.lowercased()
+            // "A sign reading ..." reports print. "A child reading a
+            // book" describes an action, as do many uses of "shows".
+            if printSurfaces.contains(token) { describesPrint = true }
+            guard printCues.contains(token) || (describesPrint && surfaceCues.contains(token)) else { continue }
+            let tail = scene[word.endIndex...].drop(while: { $0.isWhitespace || $0 == ":" || $0 == "," })
             if tail.first == quotation {
                 quotes -= 1
                 continue
             }
-            guard quotes == 0, !tail.isEmpty, printed.contains(tail) else { return nil }
+            // Strip at most the caption's own terminal mark. A sign's
+            // decimals, punctuation and signs must match the source.
+            let body = tail.last?.isSentenceTerminal == true ? tail.dropLast() : tail
+            guard quotes == 0, !body.isEmpty, printed.contains(String(body)) || printed.contains(String(tail)) else { return nil }
             return String(scene[..<word.endIndex])
         }
         // A portrait of “…” could claim an identity even if the same
@@ -75,10 +84,17 @@ enum PictureCaptionCheck {
 
     /// The text of an inscription can follow these words without quotes.
     private static let printCues: Set<String> = [
-        "reads", "says", "titled", "captioned", "labelled", "labeled", "marked", "word", "words", "spells",
-        "dice", "titulado", "titulada", "intitulé", "intitulée", "indique", "diz", "lautet", "betitelt",
+        "reads", "says", "saying", "titled", "captioned", "labelled", "labeled", "marked", "word", "words", "spells",
+        "dice", "titulado", "titulada", "intitulé", "intitulée", "indique", "diz", "lautet", "betitelt", "recita",
     ]
-    private static let cueSeparators = CharacterSet.whitespaces.union(CharacterSet(charactersIn: ":,.!?…。！？"))
+    private static let printSurfaces: Set<String> = [
+        "sign", "banner", "poster", "plaque", "placard", "notice", "label", "billboard", "sticker", "inscription",
+        "letrero", "cartel", "panneau", "pancarte", "schild", "plakat", "cartello", "placa",
+    ]
+    private static let surfaceCues: Set<String> = [
+        "reading", "displaying", "displays", "showing", "shows", "bearing", "bears", "text", "slogan",
+        "dit", "affiche", "lit", "steht", "texto", "muestra", "pone",
+    ]
 
     /// A sentence break inside a checked quotation belongs to the
     /// printed words. Elsewhere it would start an unrequested second answer.
@@ -91,17 +107,25 @@ enum PictureCaptionCheck {
     /// varies with the language and the resources already on the device.
     private static func hasUnverifiedDetail(in scene: String, language: String) -> Bool {
         let base = Locale.Language(identifier: language).languageCode?.identifier ?? language
+        // Parse cardinal words in the requested language, including
+        // inflected forms that a tagger may treat as adjectives or nouns.
+        let counts = NumberFormatter()
+        counts.locale = Locale(identifier: language)
+        counts.numberStyle = .spellOut
         let words = scene.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
         for (index, word) in words.enumerated() {
             if word.contains(where: \.isNumber) { return true }
             // German also capitalizes ordinary nouns.
             if base != "de", word.dropFirst(index == 0 ? 1 : 0).contains(where: \.isUppercase) { return true }
-            if base == "en", restrictedWords.contains(word.lowercased()) { return true }
+            let token = word.lowercased()
+            if identityCues.contains(token) || (base == "en" && magnitudes.contains(token)) { return true }
+            if !articles.contains(token), counts.number(from: token) != nil { return true }
         }
+        if identityPhrases.contains(where: { scene.contains($0) }) { return true }
 
         // In particular, check the first word and scripts without case.
         // This is a local tagger. Never request a language asset download.
-        let tagLanguage = NLLanguage(rawValue: base)
+        let tagLanguage = NLLanguage(rawValue: base == "zh" ? language : base)
         let schemes = NLTagger.availableTagSchemes(for: .word, language: tagLanguage)
         guard let scheme = [NLTagScheme.nameTypeOrLexicalClass, .nameType, .lexicalClass].first(where: schemes.contains)
         else { return false }
@@ -123,12 +147,15 @@ enum PictureCaptionCheck {
         "en", "ett", "een", "bir", "một",
     ]
 
-    /// English counts and introductions to identities are unsafe even
-    /// where the tagger misses a word or a name is written in lower case.
-    private static let restrictedWords: Set<String> = [
-        "named", "called", "identified", "zero", "one", "two", "three", "four", "five", "six", "seven",
-        "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen",
-        "seventeen", "eighteen", "nineteen", "twenty", "thirty", "forty", "fifty", "sixty", "seventy",
-        "eighty", "ninety", "hundred", "thousand", "million", "billion", "dozen",
+    /// Reject an attempted identification even if the name is written
+    /// in lower case or the device lacks a name tagger for the language.
+    private static let identityCues: Set<String> = [
+        "named", "called", "identified", "namens", "genannt", "llamado", "llamada", "nommé", "nommée",
+        "chiamato", "chiamata", "chamado", "chamada", "genaamd", "bernama", "adında", "imieniem",
     ]
+    private static let identityPhrases = ["名叫", "名为", "名為", "という名前", "という名の", "名前は", "이름은"]
+
+    /// The formatter needs a leading number for "hundred", but a
+    /// caption can simply say "a hundred".
+    private static let magnitudes: Set<String> = ["hundred", "thousand", "million", "billion", "dozen"]
 }

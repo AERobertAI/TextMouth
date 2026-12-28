@@ -307,6 +307,7 @@ final class PictureDescriberTests: XCTestCase {
         let outcomes: [PictureSentenceOutcome] = [
             .refused, .failed("busy"), .languageUnsupported, .sentence("A chart titled Rainfall."),
             .sentence("A chart for 2028."), .sentence("A portrait of Ada Lovelace."), .sentence(""),
+            .sentence("A sign reading open."), .sentence("Three bars rise."), .sentence("A man named robin."),
         ]
         for outcome in outcomes {
             let writer = ScriptedSentenceWriter(outcome: .sentence("A chart."), captionOutcome: outcome)

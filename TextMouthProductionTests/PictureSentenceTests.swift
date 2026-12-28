@@ -284,13 +284,16 @@ final class PictureSentenceTests: XCTestCase {
         let accepted = [
             "A metal sign reads “Closed today”.", "A plaque reads 'Ada Lovelace'.",
             "A chart titled Lane 10.", "A cell reads \"-12.50\".", "A label reads «T-51».",
-            "A cyclist's coat hangs on a hook.",
+            "A cyclist's coat hangs on a hook.", "A child reading a book.",
+            "A sign reading “Closed today”.", "A sign displaying Gate 2.",
         ]
         for text in accepted {
             XCTAssertEqual(PictureCaptionCheck.checked(text, against: evidence, language: "en"), text, text)
         }
         let rejected = [
             "A sign reads “open”.", "A sign says open.", "A chart titled Closed tomorrow.",
+            "A sign reading open.", "A banner bearing closed today.", "A sign displaying open.",
+            "A sign reads Closed today!?", "A poster with the text closed.",
             "A sign reads “Gate 10”.", "A label reads \"bicycle\".", "A price reads “12.50”.",
             "A price reads “0.91”.", "A label reads “T-5”.", "A sign reads “Closed today.",
             "The cyclist is Ada Lovelace.", "A portrait of “Ada Lovelace”.", "A woman named ada.",
@@ -311,9 +314,28 @@ final class PictureSentenceTests: XCTestCase {
         for (language, text) in [
             ("es", "Un letrero dice entrada."), ("es", "Un retrato de Ana López."),
             ("fr", "Le panneau indique «Sortie»."),
+            ("fr", "Un panneau affiche sortie."), ("de", "Ein Mann namens Otto winkt."),
+            ("ja", "名前は太郎です。"), ("zh-Hans", "这个人名叫小明。"),
             ("ja", "看板には「出口」と書いてあります。"), ("zh-Hans", "图中有12辆车。"),
         ] {
             XCTAssertNil(PictureCaptionCheck.checked(text, against: evidence, language: language), text)
+        }
+    }
+
+    /// A written count is just as much a claim as digits are. Ordinary
+    /// articles remain available in languages where they also mean one.
+    func testSpelledOutCountsAreCheckedInTheRequestedLanguage() {
+        let examples = [
+            ("en", "A lamp hangs above a desk.", "A hundred lamps hang above a desk."),
+            ("es", "Una lámpara sobre la mesa.", "Dos lámparas sobre la mesa."),
+            ("de", "Eine Lampe über dem Tisch.", "Fünf Lampen über dem Tisch."),
+            ("fr", "Une lampe sur la table.", "Deux lampes sur la table."),
+            ("pt-BR", "Uma lâmpada sobre a mesa.", "Três lâmpadas sobre a mesa."),
+        ]
+        let evidence = PictureEvidence()
+        for (language, article, count) in examples {
+            XCTAssertEqual(PictureCaptionCheck.checked(article, against: evidence, language: language), article)
+            XCTAssertNil(PictureCaptionCheck.checked(count, against: evidence, language: language), count)
         }
     }
 
