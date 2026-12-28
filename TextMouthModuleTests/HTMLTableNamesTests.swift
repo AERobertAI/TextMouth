@@ -13,14 +13,16 @@ final class HTMLTableNamesTests: XCTestCase {
 
     /// The paragraphs that `body` reads as with its columns' names. The same
     /// words without the names must be what it reads as with commas, and the
-    /// direct reader must say the same.
+    /// direct reader, which has always put a space between two blocks where a
+    /// book's text has an empty line, must say the same.
     private func rows(_ body: String, file: StaticString = #filePath, line: UInt = #line) throws -> [String] {
         let read = try read(body)
         XCTAssertEqual(read.textWithoutNames, try self.read(body, .commas).chapter.text, "without the names", file: file, line: line)
         let direct = try TableExtraction.$current.withValue(TableExtraction(reading: .columnNames)) {
             try HTMLParser.parse(html: "<html><body>\(body)</body></html>")
         }
-        XCTAssertEqual(direct.chapters.first?.text, read.chapter.text, "read directly", file: file, line: line)
+        XCTAssertEqual(
+            direct.chapters.first?.text, read.chapter.text.replacingOccurrences(of: "\n\n", with: " "), "read directly", file: file, line: line)
         return read.rows
     }
 
@@ -167,7 +169,7 @@ final class HTMLTableNamesTests: XCTestCase {
         ] {
             let read = try read("<table>\(table)</table>")
             XCTAssertTrue(read.chapter.text.contains(last), read.chapter.text)
-            XCTAssertTrue(read.markdown.contains("](a.png)"), read.markdown)
+            XCTAssertTrue(read.markdown.contains("](<a.png>)"), read.markdown)
             XCTAssertEqual(ColumnNameMark.removed(from: read.markdown).components(separatedBy: "Photo\\: ").joined()
                 .components(separatedBy: "Oars\\: ").joined().replacingOccurrences(of: ContentMarkdown.TableLines.markedNames.text, with: ""),
                 try self.read("<table>\(table)</table>", .commas).markdown
