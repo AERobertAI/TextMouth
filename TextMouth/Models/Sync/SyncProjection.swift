@@ -781,29 +781,11 @@ extension SyncProjection {
         for key in recorded.keys.compactMap(\.audioPlaceKey) {
             if let value = values[key] { recorded[key] = entry(key, value) }
         }
-        // A baseline forgets a removed row. Only a removal that still stands can tell
-        // it from a row unique to this copy. A row still in the baseline has priority.
+        // A baseline forgets what was removed. Only a removal that still stands can tell it from a
+        // book, a bookmark or a place on the list that was never recorded and is in this copy alone.
+        // What is still in the baseline has priority.
         for (key, removal) in removals where recorded[key] == nil { recorded[key] = removal }
-
-        // For a book we *do* know, the complete list and the bookmarks stand as
-        // recorded. A mark unique to the backup must not reappear as a new one.
-        for book in library.books where !book.isFeedItem && values[.book(book.id, .presence)] == .bool(true) {
-            for mark in book.bookmarks { clearIfAbsent(.bookmark(book: book.id, id: mark.id)) }
-            clearIfAbsent(.readingList(book: book.id))
-        }
-        // A place that has always used the defaults has no keys of its own.
-        for kind in PlaybackKind.allCases {
-            clearIfAbsent(SyncPlaybackValues.key(of: .readingList, for: kind))
-            for folder in library.folders where values[.folder(folder.id, .presence)] == .bool(true) {
-                clearIfAbsent(SyncPlaybackValues.key(of: .folder(folder.id), for: kind))
-            }
-        }
         return SyncMerge.restoreIndex(library, from: recorded)
-
-        /// Use the ordinary merge's checks for unreadable marks and playback choices even for a clearing.
-        func clearIfAbsent(_ key: SyncKey) {
-            if recorded[key] == nil { recorded[key] = entry(key, .null) }
-        }
     }
 
     /// Try Again found an old index. Carry edits made while it couldn't be read
@@ -847,16 +829,11 @@ extension SyncProjection {
 }
 
 extension SyncRegisters {
-    /// Book and folder removals still in force, for a copy older than this device's
-    /// baseline. A later edit can bring a row back. Look once through the entries,
-    /// even if thousands of removed books are still named here.
+    /// The removals still in force, for a copy older than this device's baseline. A later
+    /// edit can bring a book or a folder back. Look once through the entries, even if
+    /// thousands of removed books are still named here.
     var indexRemovals: [SyncKey: SyncEntry] {
-        var removals = entries.filter { key, entry in
-            switch key {
-            case .book(_, .presence), .folder(_, .presence): key.marksRemoval(entry.value)
-            default: false
-            }
-        }
+        var removals = entries.filter { key, entry in key.marksRemoval(entry.value) }
         for (key, entry) in entries {
             guard let presence = key.rowPresence, let removal = removals[presence] else { continue }
             switch key {
