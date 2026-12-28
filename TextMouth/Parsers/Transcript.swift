@@ -605,6 +605,22 @@ extension Transcript {
                 return failure
             }
         }
+        // Whether a chapter and clip still exist depends on the audio
+        // index. Check only the paragraph's own contract here, before a
+        // time becomes a player limit or the line becomes Markdown.
+        for (number, passage) in (passages ?? []).enumerated() {
+            let field = "passages[\(number)]"
+            if passage.chapter < 0 || passage.clip < 0 {
+                let part = passage.chapter < 0 ? "chapter" : "clip"
+                return "\(field).\(part) is negative"  // l10n: no (a validation reason for the debug log)
+            }
+            if !(0...Self.maximumMilliseconds).contains(passage.atMilliseconds) {
+                return "\(field).atMilliseconds is outside the file time limit"  // l10n: no (a validation reason for the debug log)
+            }
+            if passage.text.allSatisfy(\.isWhitespace) || passage.text.contains(where: \.isNewline) {
+                return "\(field).text must be one nonblank line"  // l10n: no (a validation reason for the debug log)
+            }
+        }
         return nil
     }
 

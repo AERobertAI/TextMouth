@@ -136,6 +136,31 @@ final class TranscriptModelTests: XCTestCase {
         XCTAssertNil(TranscriptFixtures.transcript([]).validationFailure())
     }
 
+    /// Damaged optional paragraphs cannot become an empty speech turn,
+    /// a second paragraph in content.md, or an impossible player limit.
+    /// The diagnostic gives the field without copying a listener's words.
+    func testPassagesHaveOneLineAndAFileTime() throws {
+        var transcript = TranscriptFixtures.twoFiles
+        transcript.source = .daisyNarration
+        let cases: [(TranscriptPassage, String)] = [
+            (TranscriptFixtures.passage("   ", at: 0), "text"),
+            (TranscriptFixtures.passage("Print.\r\n# More", at: 0), "text"),
+            (TranscriptFixtures.passage("Print.", chapter: -1, at: 0), "chapter"),
+            (TranscriptFixtures.passage("Print.", clip: -1, at: 0), "clip"),
+            (TranscriptFixtures.passage("Print.", at: .min), "atMilliseconds"),
+            (TranscriptFixtures.passage("Print.", at: .max), "atMilliseconds")
+        ]
+        let valid = TranscriptFixtures.passage("Print.", at: 0)
+        transcript.passages = [valid]
+        XCTAssertNil(transcript.validationFailure())
+        for (damaged, field) in cases {
+            transcript.passages = [valid, damaged]
+            let reason = try XCTUnwrap(transcript.validationFailure(), field)
+            XCTAssertTrue(reason.hasPrefix("passages[1].\(field)"), reason)
+            XCTAssertFalse(reason.contains("Print."))
+        }
+    }
+
     /// Each kind of damage is found, and its reason names the first field
     /// that shows it, as transcript.json spells it, and never quotes the
     /// transcript's words.
