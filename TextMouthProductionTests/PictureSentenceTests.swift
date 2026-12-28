@@ -309,7 +309,7 @@ final class PictureSentenceTests: XCTestCase {
     func testCaptionsAreOneShortLineOfProse() {
         let bad = [
             "", "   ", "…", "A dog.\nA cat.", "A dog. A cat.", "猫です。犬です。",
-            "A dog\u{FDD0} runs.", "A dog\u{FFFC} runs.", "A dog\u{202E} runs.",
+            "A dog\(PictureNoteMark.character) runs.", "A dog\u{FFFC} runs.", "A dog\u{202E} runs.",
             String(repeating: "word ", count: PictureEvidenceCheck.maximumWords + 1),
             String(repeating: "a", count: PictureEvidenceCheck.maximumLength + 1),
         ]
