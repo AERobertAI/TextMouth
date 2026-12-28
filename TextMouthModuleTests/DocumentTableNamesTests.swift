@@ -192,6 +192,15 @@ final class DocumentTableNamesTests: XCTestCase {
         }
     }
 
+    /// The number of a note in a DTBook's header cell is no part of the name.
+    func testTheNumberOfANoteInADTBookTable() throws {
+        let year = Cell("Year<noteref idref=\"#n1\">1</noteref>")
+        XCTAssertEqual(
+            try rows(Table(rows: [["Boat", year], ["Tern", "1910<noteref idref=\"#n2\">2</noteref>"]]), in: .dtbook),
+            ["Boat, Year1", "Boat: Tern, Year: 19102"]
+        )
+    }
+
     /// A table in a cell has a header of its own, and the names of the table
     /// around it go on after it.
     func testATableInACellHasItsOwnNames() throws {

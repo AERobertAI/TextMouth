@@ -96,6 +96,20 @@ final class HTMLTableNamesTests: XCTestCase {
         )
     }
 
+    /// The number of a note is no part of a name, by whatever a book tells it.
+    /// The words of another link are, and so is a number that is no link.
+    func testTheNumberOfANoteIsNoPartOfAName() throws {
+        for (mark, name) in [
+            ("<a epub:type='noteref' href='#n'>1</a>", "Oars"), ("<a role='doc-noteref' href='notes.html#n'>one</a>", "Oars"),
+            ("<sup><a href='#n'>1</a></sup>", "Oars"), ("<a href='#n'><sup>*</sup></a>", "Oars"), ("<a href='notes.html#n'>[12]</a>", "Oars"),
+            ("<sup>2</sup>", "Oars2"), ("<a href='#n'>2</a>", "Oars2"), ("<sup><a href='#n'>nd</a></sup>", "Oarsnd"),
+            ("<a href='https://example.org/'>[2]</a>", "Oars[2]"),
+        ] {
+            let last = try XCTUnwrap(rows("<table><tr><th>Boat</th><th>Oars\(mark)</th></tr><tr><td>Tern</td><td>4</td></tr></table>").last)
+            XCTAssertEqual(last, "Boat: Tern, \(name): 4", mark)
+        }
+    }
+
     /// Two header rows are said from the top down, each cell over the columns
     /// it spans, and a cell takes the names of the columns it stands in.
     func testHeaderCellsThatSpanColumnsAndRows() throws {

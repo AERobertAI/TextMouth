@@ -159,12 +159,12 @@ struct HTMLTableNames {
     }
 
     /// The words of the header cell `cell`, without the numbers of pages that
-    /// begin in it.
+    /// begin in it and of notes: "Year", of a row that reads "Boat, Year1".
     private static func words(of cell: Element, flow: PublicationSemantics.ReadingFlow) -> String {
-        /// The elements inside `element` that begin a page.
-        func pageBreaks(in element: Element) -> [Element] {
-            element.children().array().flatMap { flow.isPageBreak($0) ? [$0] : pageBreaks(in: $0) }
+        /// The elements inside `element` that hold such a number.
+        func numbers(in element: Element) -> [Element] {
+            element.children().array().flatMap { flow.isPageBreak($0) || flow.isNoteLink($0) ? [$0] : numbers(in: $0) }
         }
-        return HTMLReadingText.label(of: cell, leavingOut: flow.mayHoldPageBreaks ? pageBreaks(in: cell) : [])
+        return HTMLReadingText.label(of: cell, leavingOut: numbers(in: cell))
     }
 }

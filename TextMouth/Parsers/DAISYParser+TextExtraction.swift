@@ -387,6 +387,10 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
         case "head":
             skipDepth = 1
 
+        // A note's number is no part of a column's name
+        case "noteref", "annoref":
+            if tableNames != nil { skipDepth = 1 }
+
         // Book author → italic paragraph
         case "docauthor":
             ensureBlankLine()

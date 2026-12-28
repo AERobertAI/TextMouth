@@ -84,6 +84,20 @@ package enum PublicationSemantics {
         hasEPUBType("pagebreak", element, typeNames: typeNames) || hasRole("doc-pagebreak", element)
     }
 
+    /// A link to a note: one that EPUB 3 types `noteref` (or DPUB-ARIA gives the
+    /// `doc-noteref` role), or a raised or bracketed number or sign that goes
+    /// to a place in a page, as older books have it. `isNoteLink` in Formatted
+    /// Text's script finds more of them, by where they go.
+    package static func isNoteLink(_ element: Element, typeNames: [String]?) -> Bool {
+        guard element.tagName().lowercased() == "a" else { return false }
+        if hasEPUBType("noteref", element, typeNames: typeNames) || hasRole("doc-noteref", element) { return true }
+        guard (try? element.attr("href"))?.contains("#") == true else { return false }
+        let words = ((try? element.text()) ?? "").trimmingCharacters(in: .whitespaces)
+        let mark = words.trimmingCharacters(in: CharacterSet(charactersIn: "[]()"))
+        guard !mark.isEmpty, mark.allSatisfy({ $0.isNumber || "*†‡§".contains($0) }) else { return false }
+        return mark != words || element.parent()?.tagName().lowercased() == "sup" || (try? element.select("sup").isEmpty()) == false
+    }
+
     /// Page lists and landmarks locate print pages and major regions of a book.
     /// They are navigation aids, never chapter headings or words to read aloud.
     /// `doc-landmarks` is not a registered DPUB-ARIA role; it is accepted
@@ -180,6 +194,11 @@ package enum PublicationSemantics {
         /// `PublicationSemantics.isPageBreak(_:)`, for an element of this document.
         package func isPageBreak(_ element: Element) -> Bool {
             PublicationSemantics.isPageBreak(element, typeNames: typeNames)
+        }
+
+        /// `PublicationSemantics.isNoteLink(_:typeNames:)`, for an element of this document.
+        package func isNoteLink(_ element: Element) -> Bool {
+            PublicationSemantics.isNoteLink(element, typeNames: typeNames)
         }
     }
 
