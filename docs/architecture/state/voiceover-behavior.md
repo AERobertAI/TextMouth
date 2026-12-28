@@ -62,10 +62,18 @@ The Mac:
 
 - An announcement "should be posted for the application element", and its priority is required: with it VoiceOver decides to speak "immediately or after the current speech is completed" (Apple says: NSAccessibilityConstants.h).
   WebKit and Firefox post on the application, and Chrome on a window.
-  TextMouth posts on a window: the one its caller names, else the key window, else the main one (`VoiceOverAnnouncer.postThroughAccessibility`), and its sentences were heard from the key window in every run (measured).
-- An announcement from a window that isn't active isn't spoken (read in public code: Chrome, ax_platform_node_mac.mm, of macOS 10.14); not measured here.
+  TextMouth posts on a window: the one its caller names, else the key window, else the main one, and on the application where there is none (`VoiceOverAnnouncer.postingElement(for:)`).
+- While the app is in front it makes no difference where it posts: from the window in front, from one behind it and from the application a sentence began within 0.08 seconds, and was whole in 46 of 48 each (measured, `vo-posted`).
+  The hint of the button VoiceOver was on had cut off the other two.
+- While another app is in front nothing is spoken, from wherever it is posted: 0 of 72 (measured, `vo-posted`; read in public code for an inactive window: Chrome, ax_platform_node_mac.mm).
+  TextMouth has no key window and no main one then, 24 of 24.
+  So news for a listener in another app needs another voice than VoiceOver's (FR75).
 - High priority stops what VoiceOver is saying (read in public code: Firefox, mozAccessible.mm).
-  Against that, a high-priority message is lost altogether while VoiceOver says an element's name and role, and a lower one still comes (reported: 291748, since macOS 15); not measured here.
+  Posted up to 0.8 seconds after VoiceOver had landed on Play, a sentence was whole in 71 of 72, and the button's name was cut off in 71 of 72 (measured, `vo-said`).
+  A report says that such a sentence is lost while VoiceOver names an element (291748, since macOS 15); none was here.
+- Medium and low priority wait for the name: posted 0.1 to 0.8 seconds after the landing, the name and then the sentence were whole in 108 of 108 (measured, `vo-said`).
+  Posted in the moment of the landing, they came in place of the name, which was never said in 35 of 36.
+  So `VoiceOverLanding.whenArrived(in:_:)` has words wait until 0.15 seconds after the landing.
 - VoiceOver's own move cuts an announcement off: "Jumped to page 6." was broken off after 0.06 to 0.19 seconds, 12 of 12, as VoiceOver took itself to the toolbar (measured, macOS 27.0.1, B343).
 - A sentence said 0.6 seconds after a sheet closed was heard whole (measured; `VoiceOverAnnouncer.afterSheetDelay`).
 - The Mac sends no notice of an announcement's end.
@@ -156,14 +164,11 @@ The iPhone:
 - An element whose label or value changes too often for notices has the trait `updatesFrequently` on the iPhone, and VoiceOver asks it again by itself (Apple says).
 
 ## Where a source and TextMouth disagree
-<!-- id: voiceover-behavior-disagreements; keys: contradiction, application element, announcement window, slider value, progress while playing, cases to measure; src: TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/Views/HintedSlider.swift -->
+<!-- id: voiceover-behavior-disagreements; keys: contradiction, slider value, progress while playing, cases to measure; src: TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/Views/HintedSlider.swift -->
 
 Each is a case to measure, and until then what was measured stands.
 
-- Apple's header wants announcements on the application element; TextMouth posts on a window, and from the key window they are heard.
-  Not known: a window that isn't key, and TextMouth behind another app, where `postThroughAccessibility` may find no window and post nothing.
-- Firefox takes high priority to interrupt; a report says VoiceOver drops such a message while it names an element.
-  Nearly all of the Mac's sentences are high.
+- Nearly all of the Mac's sentences are high, so one that comes within a second of a landing takes away the name of what VoiceOver is on.
 - Chrome refuses VoiceOver's set-value on a slider; `SteppedSlider` takes it.
 - Chrome holds a page's load notice back unless its window is in front; TextMouth loads the next chapter's page under a book that plays, with VoiceOver on a control, and nobody has listened there.
 - The comment on `announceProgress` says automatic news never competes with a book; on the Mac it does.

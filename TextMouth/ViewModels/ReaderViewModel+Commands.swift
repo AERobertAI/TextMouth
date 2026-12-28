@@ -40,9 +40,14 @@ extension ReaderViewModel {
 
     /// Go to Page, asked for from inside formatted text, has moved speech and
     /// closed its panel: VoiceOver goes back into the text, to the first
-    /// paragraph of the page chosen.
-    func returnIntoText() {
-        formattedText?.goToSpokenPassage(at: placeInText, asASheetCloses: true)
+    /// paragraph of the page chosen. `sentence`, if there is one, is said
+    /// before that paragraph.
+    func returnIntoText(saying sentence: String? = nil) {
+        let say: @MainActor () -> Void = { [weak self] in
+            if let sentence { self?.announceToVoiceOver(sentence) }
+        }
+        guard let formattedText else { return say() }
+        formattedText.goToSpokenPassage(at: placeInText, asASheetCloses: true, sayingFirst: say)
     }
 
     /// Play from VoiceOver's place (FR78): plays from the paragraph
