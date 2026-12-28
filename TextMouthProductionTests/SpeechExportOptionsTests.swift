@@ -54,29 +54,29 @@ final class SpeechExportOptionsTests: XCTestCase {
 
     // MARK: - An MP3's Chapters
 
-    /// An MP3 has chapters for its first 255 headings only. The options
+    /// An MP3 marks the first 255 chapters. The options
     /// count the headings the chosen range reads, its skipped ones left out,
     /// and while MP3 is chosen for more than 255, they say so under the
     /// Format pop-up; for 255 or fewer, or in M4B or M4A, they say nothing.
-    func testAnMP3OfMoreHeadingsThanItHasChaptersForSaysSo() {
+    func testAnMP3OfMoreHeadingsThanItHasChaptersForSaysSo() throws {
         let headings = manyHeadings(300)
         let state = makeState(headings)
         XCTAssertEqual(state.headingCount, 300)
         XCTAssertNil(state.chapterLimitNote, "the note showed for M4B")
 
         state.format = .mp3
-        XCTAssertEqual(state.chapterLimitNote, SpeechExportWording.mp3ChapterLimit(headings: 300))
+        XCTAssertEqual(state.chapterLimitNote, "MP3 marks the first 255 chapters out of 300. M4B marks them all.")
         state.format = .m4a
         XCTAssertNil(state.chapterLimitNote, "the note showed for M4A")
 
         state.format = .mp3
-        state.setThrough(headings[254].id)
+        state.setThrough(try XCTUnwrap(headings.dropFirst(254).first).id)
         XCTAssertEqual(state.headingCount, 255)
         XCTAssertNil(state.chapterLimitNote, "the note showed for 255 headings")
-        state.setThrough(headings[255].id)
+        state.setThrough(try XCTUnwrap(headings.dropFirst(255).first).id)
         XCTAssertEqual(state.headingCount, 256)
-        XCTAssertEqual(state.chapterLimitNote, SpeechExportWording.mp3ChapterLimit(headings: 256))
-        state.setFrom(headings[1].id)
+        XCTAssertEqual(state.chapterLimitNote, "MP3 marks the first 255 chapters out of 256. M4B marks them all.")
+        state.setFrom(try XCTUnwrap(headings.dropFirst().first).id)
         XCTAssertEqual(state.headingCount, 255, "the range's own headings were not counted")
         XCTAssertNil(state.chapterLimitNote)
 
@@ -84,6 +84,27 @@ final class SpeechExportOptionsTests: XCTestCase {
         skipping.format = .mp3
         XCTAssertEqual(skipping.headingCount, 255, "skipped headings were counted")
         XCTAssertNil(skipping.chapterLimitNote)
+    }
+
+    /// Introductory text takes the first marker without adding a heading.
+    /// Starting at the first heading leaves exactly enough markers.
+    func testTheFormatLimitCountsAnOpeningChapterWithoutAHeading() throws {
+        for format in [SpeechExportFormat.mp3, .flac] {
+            let limit = try XCTUnwrap(format.mostChapters)
+            let headings = manyHeadings(limit)
+            let state = SpeechExportOptionsState(
+                headings: headings, skippedHeadingIDs: [], voice: moira,
+                settings: SpeechExportVoiceSettings(voiceIdentifier: moira.identifier, wordsPerMinute: 200, pitch: 1),
+                measure: SpeechExportText.Measure(wordCounts: Array(repeating: 1, count: limit + 1))
+            )
+            state.format = format
+            XCTAssertEqual(state.headingCount, limit)
+            let total = format == .mp3 ? "256" : "1,000"
+            XCTAssertEqual(state.chapterLimitNote, "\(format.title) marks the first \(limit) chapters out of \(total). M4B marks them all.")
+            XCTAssertNotEqual(state.chapterLimitNote, state.formatHint)
+            state.setFrom(try XCTUnwrap(headings.first).id)
+            XCTAssertNil(state.chapterLimitNote)
+        }
     }
 
     /// A range through a heading counts that heading's subheadings too, as
@@ -108,17 +129,15 @@ final class SpeechExportOptionsTests: XCTestCase {
         XCTAssertEqual(SpeechExportWording.formatLabel, "Format")
         XCTAssertEqual(
             SpeechExportWording.formatHint,
-            "Chooses the file format. M4B is an audiobook; M4A and MP3 play in more apps. M4B and M4A have a "
-                + "chapter for each heading; an MP3, for the first 255."
+            "Chooses the file format. M4B is an audiobook. M4A and MP3 play in more apps. MP3 marks up to 255 chapters."
         )
         XCTAssertEqual(
-            SpeechExportWording.mp3ChapterLimit(headings: 1_000),
-            "This range has 1,000 headings, but an MP3 has chapters for the first 255 only. Choose M4B for a "
-                + "chapter for each."
+            SpeechExportWording.chapterLimit(format: .mp3, chapters: 1_000),
+            "MP3 marks the first 255 chapters out of 1,000. M4B marks them all."
         )
         XCTAssertEqual(
-            SpeechExportWording.mp3ChaptersKept(of: 300),
-            "The MP3 has chapters for the first 255 of its 300 headings; export as M4B for a chapter for each."
+            SpeechExportWording.chapterLimit(format: .flac, chapters: 1_000),
+            "FLAC marks the first 999 chapters out of 1,000. M4B marks them all."
         )
         XCTAssertEqual(SpeechExportWording.fromLabel, "From")
         XCTAssertEqual(SpeechExportWording.fromHint, "Where the audio begins: the book's beginning, or a "

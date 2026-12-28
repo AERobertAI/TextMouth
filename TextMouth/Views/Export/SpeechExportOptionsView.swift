@@ -3,10 +3,10 @@ import SwiftUI
 /// The spoken audio options of the Export dialog (FMT43), shown under its
 /// "Text as spoken audio" checkbox while it is checked: the line about chapters
 /// an earlier export left, if there are any, and the button that discards them
-/// (FR29); the Format pop-up; the From and To pop-ups choosing the range of
-/// headings, or, for a book without headings, a line saying the whole book is
-/// exported; the Rate and Pitch sliders; the line naming the voice; and the line
-/// about Apple's licence.
+/// (FR29), the Format pop-up and any warning about chapter marks.
+/// Selected text, when offered, takes the place of the heading range or
+/// whole book. Speed and Pitch precede the playing time and file size,
+/// the voice and Apple's licence.
 ///
 /// The options are not a group of their own. They follow their checkbox in
 /// the dialog's list of choices, as the braille options do, so VoiceOver

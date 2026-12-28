@@ -850,7 +850,8 @@ final class SpeechExportDialogTests: XCTestCase {
         let model = dialog.model
         let options = try XCTUnwrap(model.speechOptions)
         options.format = .mp3
-        XCTAssertEqual(options.chapterLimitNote, SpeechExportWording.mp3ChapterLimit(headings: 256))
+        let warning = "MP3 marks the first 255 chapters out of 256. M4B marks them all."
+        XCTAssertEqual(options.chapterLimitNote, warning)
         checkOnlySpokenAudio(model)
         let announcements = AnnouncementCapture()
         defer { announcements.stop() }
@@ -872,7 +873,7 @@ final class SpeechExportDialogTests: XCTestCase {
         XCTAssertEqual(
             announcements.messages,
             ["Exported 1 item to \(BookExportWording.folderName(of: dialog.folder)). "
-                + SpeechExportWording.mp3ChaptersKept(of: 256)]
+                + warning]
         )
 
         options.format = .m4b

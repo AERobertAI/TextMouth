@@ -277,11 +277,7 @@ final class SpeechExportOptionsState: ObservableObject {
 
     /// Say before export if the format limits the number of chapter marks.
     var chapterLimitNote: String? {
-        guard let limit = format.mostChapters else { return nil }
-        let chapters = amount?.chapters ?? headingCount
-        guard chapters > limit else { return nil }
-        if format == .mp3 { return SpeechExportWording.mp3ChapterLimit(headings: chapters) }
-        return AudioExportWording.hint(for: format)
+        SpeechExportWording.chapterLimit(format: format, chapters: amount?.chapters ?? headingCount)
     }
 
     /// The line the options begin with while chapters are kept (FR29): how many

@@ -264,7 +264,7 @@ enum PhoneExportOffer {
             case speed
             /// The pitch, a slider.
             case pitch
-            /// A line of words: the MP3 note, the missing headings, the voice, the licence. Its label is the words.
+            /// A note on chapter marks, missing headings, the voice or the licence. Its label is the words.
             case note
             /// The playing time and file size, which follow the choices.
             case estimate
@@ -297,9 +297,9 @@ enum PhoneExportOffer {
     static let pitchStep = SettingsPolicy.pitchStep
 
     /// The spoken audio rows for `state`, in the Mac's order (`SpeechExportOptionsView`): the line about chapters an earlier
-    /// export left and the button that deletes them (FR29), the format, the MP3 note while a range of more than 255 headings is
-    /// MP3, From and To (or the line saying the whole book is exported), the speed and the pitch, the voice, and the licence
-    /// line, each in the iPhone's words where they differ.
+    /// export left and the button that deletes them (FR29), the format and any limit on chapter marks, Selected text when
+    /// available, From and To or the whole book when the selection is off, speed, pitch, playing time and size, the voice
+    /// and the licence, each in the iPhone's words where they differ.
     @MainActor
     static func speechRows(_ state: SpeechExportOptionsState) -> [SpeechRow] {
         func title(of items: [SpeechExportOptionsState.Item], tag: String) -> String {

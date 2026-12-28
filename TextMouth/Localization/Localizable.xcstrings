@@ -786265,6 +786265,162 @@
         }
       }
     },
+    "speechExport.chapterLimit" : {
+      "comment" : "Spoken audio export. %1$@ is MP3 or FLAC, %2$@ its fixed limit (255 or 999) and %3$@ the total chapter count. All the sound is included. M4B is a format that marks every chapter.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يضع %@ علامات لأول %@ فصلًا من أصل %@. يضع M4B علامات لكل الفصول."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ মোট %3$@টি অধ্যায়ের মধ্যে প্রথম %2$@টি চিহ্নিত করে। M4B সব অধ্যায় চিহ্নিত করে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ markiert die ersten %@ Kapitel von insgesamt %@. M4B markiert alle Kapitel."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ marks the first %@ chapters out of %@. M4B marks them all."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ marca los primeros %@ capítulos de un total de %@. M4B los marca todos."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "در %1$@ از مجموع %3$@ فصل، %2$@ فصل اول علامت‌گذاری می‌شود. در M4B همهٔ فصل‌ها علامت‌گذاری می‌شوند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ marque les %@ premiers chapitres sur %@. M4B les marque tous."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ב-%@ מסומנים %@ הפרקים הראשונים מתוך %@. ב-M4B מסומנים כל הפרקים."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ में कुल %3$@ अध्यायों में से पहले %2$@ अध्याय चिह्नित होते हैं। M4B में सभी अध्याय चिह्नित होते हैं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ menandai %@ bab pertama dari total %@ bab. M4B menandai semua bab."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ contrassegna i primi %@ capitoli su %@. M4B li contrassegna tutti."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@では全%3$@チャプタのうち最初の%2$@チャプタにマーカーが付きます。M4Bではすべてのチャプタにマーカーが付きます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@에서는 전체 챕터 %3$@개 중 처음 %2$@개에 마커를 추가합니다. M4B에서는 모든 챕터에 마커를 추가합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ markeert de eerste %@ hoofdstukken van in totaal %@. M4B markeert alle hoofdstukken."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ oznacza pierwsze %@ rozdziałów z %@. M4B oznacza wszystkie rozdziały."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ marca os primeiros %@ capítulos de um total de %@. M4B marca todos os capítulos."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "В %@ отмечены первые %@ глав из %@. В M4B отмечены все главы."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ markerar de första %@ kapitlen av totalt %@. M4B markerar alla kapitel."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ ทำเครื่องหมาย %2$@ บทแรกจากทั้งหมด %3$@ บท M4B ทำเครื่องหมายทุกบท"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ biçiminde toplam %3$@ bölümün ilk %2$@ bölümü işaretlenir. M4B biçiminde tüm bölümler işaretlenir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "У %@ позначено перші %@ розділів із %@. У M4B позначено всі розділи."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ میں کل %3$@ ابواب میں سے پہلے %2$@ ابواب پر نشان لگتا ہے۔ M4B میں تمام ابواب پر نشان لگتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ đánh dấu %@ chương đầu tiên trong tổng số %@ chương. M4B đánh dấu tất cả các chương."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ 在全部 %3$@ 个章节中标记前 %2$@ 个。M4B 标记所有章节。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ 在全部 %3$@ 個章節中標記前 %2$@ 個。M4B 會標記所有章節。"
+          }
+        }
+      }
+    },
     "speechExport.destinationInKeptChapters" : {
       "comment" : "Why the Export dialog refuses the folder chosen: it is the folder where TextMouth keeps the chapters of a spoken audio export, or inside it.",
       "extractionState" : "manual",
@@ -787364,151 +787520,151 @@
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "يختار تنسيق الملف. M4B كتاب صوتي؛ ويعمل M4A وMP3 في تطبيقات أكثر. يحتوي M4B وM4A على فصل لكل عنوان رئيسي؛ أما MP3 فلأول %@ فصلًا."
+            "value" : "يختار تنسيق الملف. M4B كتاب صوتي. يمكن تشغيل M4A وMP3 في تطبيقات أكثر. يضع MP3 علامات لما يصل إلى %@ فصلًا."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ফাইল ফরম্যাট বেছে নেয়। M4B একটি অডিওবুক; M4A ও MP3 আরও বেশি অ্যাপে চলে। M4B ও M4A-তে প্রতিটি হেডিংয়ের জন্য একটি অধ্যায় থাকে; MP3-তে প্রথম %@টির জন্য।"
+            "value" : "ফাইল ফরম্যাট বেছে নেয়। M4B একটি অডিওবুক। M4A ও MP3 আরও বেশি অ্যাপে চলে। MP3 সর্বোচ্চ %@টি অধ্যায় চিহ্নিত করে।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Wählt das Dateiformat. M4B ist ein Hörbuch; M4A und MP3 funktionieren in mehr Apps. M4B und M4A haben für jede Überschrift ein Kapitel; MP3 für die ersten %@."
+            "value" : "Wählt das Dateiformat. M4B ist ein Hörbuch. M4A und MP3 lassen sich in mehr Apps abspielen. MP3 markiert bis zu %@ Kapitel."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Chooses the file format. M4B is an audiobook; M4A and MP3 play in more apps. M4B and M4A have a chapter for each heading; an MP3, for the first %@."
+            "value" : "Chooses the file format. M4B is an audiobook. M4A and MP3 play in more apps. MP3 marks up to %@ chapters."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Elige el formato del archivo. M4B es un audiolibro; M4A y MP3 se reproducen en más apps. M4B y M4A tienen un capítulo por cada encabezado; un MP3, para los primeros %@."
+            "value" : "Elige el formato del archivo. M4B es un audiolibro. M4A y MP3 se reproducen en más apps. MP3 marca hasta %@ capítulos."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "قالب فایل را انتخاب می‌کند. M4B یک کتاب صوتی است؛ M4A و MP3 در برنامه‌های بیشتری پخش می‌شوند. M4B و M4A برای هر سرفصل یک فصل دارند؛ MP3 برای %@ سرفصل اول."
+            "value" : "قالب فایل را انتخاب می‌کند. M4B یک کتاب صوتی است. M4A و MP3 در برنامه‌های بیشتری پخش می‌شوند. در MP3 حداکثر %@ فصل علامت‌گذاری می‌شود."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Choisit le format de fichier. M4B est un livre audio ; M4A et MP3 se lisent dans plus d’apps. M4B et M4A ont un chapitre par en-tête ; un MP3, pour les %@ premiers."
+            "value" : "Choisit le format de fichier. M4B est un livre audio. M4A et MP3 se lisent dans plus d’apps. MP3 marque jusqu’à %@ chapitres."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "בוחר את פורמט הקובץ. M4B הוא ספר שמע; M4A ו-MP3 מתנגנים ביותר אפליקציות. ב-M4B וב-M4A יש פרק לכל כותרת; ב-MP3, ל-%@ הראשונים."
+            "value" : "בוחר את פורמט הקובץ. M4B הוא ספר שמע. M4A ו-MP3 מתנגנים ביותר אפליקציות. ב-MP3 מסומנים עד %@ פרקים."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "फ़ाइल फ़ॉर्मैट चुनता है। M4B ऑडियोबुक है; M4A और MP3 अधिक ऐप में चलते हैं। M4B और M4A में हर हेडिंग के लिए एक अध्याय होता है; MP3 में पहले %@ के लिए।"
+            "value" : "फ़ाइल फ़ॉर्मैट चुनता है। M4B एक ऑडियोबुक है। M4A और MP3 ज़्यादा ऐप में चलते हैं। MP3 में अधिकतम %@ अध्याय चिह्नित होते हैं।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Memilih format file. M4B adalah buku audio; M4A dan MP3 diputar di lebih banyak app. M4B dan M4A memiliki satu bab untuk setiap tajuk; MP3, untuk %@ yang pertama."
+            "value" : "Memilih format file. M4B adalah buku audio. M4A dan MP3 dapat diputar di lebih banyak app. MP3 menandai hingga %@ bab."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Sceglie il formato del file. M4B è un audiolibro; M4A e MP3 si riproducono in più app. M4B e M4A hanno un capitolo per ogni intestazione; un MP3, per le prime %@."
+            "value" : "Sceglie il formato del file. M4B è un audiolibro. M4A e MP3 si riproducono in più app. MP3 contrassegna fino a %@ capitoli."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ファイル形式を選びます。M4B はオーディオブック用で、M4A と MP3 はより多くの App で再生できます。M4B と M4A は見出しごとにチャプタを持ち、MP3 は最初の%@個までです。"
+            "value" : "ファイルのフォーマットを選びます。M4Bはオーディオブック用です。M4AとMP3はより多くのアプリで再生できます。MP3では最大%@チャプタにマーカーが付きます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "파일 포맷을 선택합니다. M4B는 오디오북이며, M4A와 MP3는 더 많은 앱에서 재생됩니다. M4B와 M4A에는 표제마다 챕터가 있으며, MP3에는 처음 %@개의 표제에만 있습니다."
+            "value" : "파일 포맷을 선택합니다. M4B는 오디오북입니다. M4A와 MP3는 더 많은 앱에서 재생됩니다. MP3에서는 최대 %@개의 챕터에 마커를 추가합니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Kiest het bestandsformaat. M4B is een luisterboek; M4A en MP3 worden in meer apps afgespeeld. M4B en M4A hebben een hoofdstuk voor elke kop; een MP3 voor de eerste %@."
+            "value" : "Kiest het bestandsformaat. M4B is een luisterboek. M4A en MP3 kunnen in meer apps worden afgespeeld. MP3 markeert maximaal %@ hoofdstukken."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Wybiera format pliku. M4B to audiobook; M4A i MP3 działają w większej liczbie aplikacji. M4B i M4A mają rozdział dla każdego nagłówka; MP3 – dla pierwszych %@."
+            "value" : "Wybiera format pliku. M4B to audiobook. M4A i MP3 można odtwarzać w większej liczbie aplikacji. MP3 oznacza do %@ rozdziałów."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Escolhe o formato do arquivo. M4B é um audiolivro; M4A e MP3 tocam em mais apps. M4B e M4A têm um capítulo para cada cabeçalho; um MP3, para os primeiros %@."
+            "value" : "Escolhe o formato do arquivo. M4B é um audiolivro. M4A e MP3 podem ser reproduzidos em mais apps. MP3 marca até %@ capítulos."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Выбирает формат файла. M4B — аудиокнига; M4A и MP3 воспроизводятся в большем числе приложений. В M4B и M4A на каждый заголовок приходится глава; в MP3 — на первые %@."
+            "value" : "Выбирает формат файла. M4B — аудиокнига. M4A и MP3 воспроизводятся в большем числе приложений. В MP3 можно отметить до %@ глав."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Väljer filformat. M4B är en ljudbok; M4A och MP3 spelas upp i fler appar. M4B och M4A har ett kapitel för varje rubrik; en MP3 för de första %@."
+            "value" : "Väljer filformat. M4B är en ljudbok. M4A och MP3 kan spelas upp i fler appar. MP3 markerar upp till %@ kapitel."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "เลือกรูปแบบของไฟล์ที่ส่งออก โดย M4B เป็นหนังสือเสียง ส่วน M4A และ MP3 เป็นรูปแบบที่แอปส่วนใหญ่เล่นได้ M4B และ M4A มีหนึ่งบทต่อหนึ่งหัวข้อ ส่วน MP3 มีบทเฉพาะ %@ หัวข้อแรก"
+            "value" : "เลือกรูปแบบไฟล์ M4B เป็นหนังสือเสียง M4A และ MP3 เล่นได้ในแอปที่หลากหลายกว่า MP3 ทำเครื่องหมายได้สูงสุด %@ บท"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Dosya biçimini seçer. M4B bir sesli kitaptır; M4A ve MP3 daha fazla uygulamada oynatılır. M4B ve M4A'da her başlık için bir bölüm vardır; MP3'te ilk %@ başlık için."
+            "value" : "Dosya biçimini seçer. M4B bir sesli kitaptır. M4A ve MP3 daha fazla uygulamada çalınabilir. MP3 biçiminde en fazla %@ bölüm işaretlenir."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Вибирає формат файлу. M4B — аудіокнига; M4A і MP3 відтворюються в більшій кількості програм. У M4B і M4A кожному заголовку відповідає розділ, а в MP3 — перші %@."
+            "value" : "Вибирає формат файлу. M4B — аудіокнига. M4A і MP3 відтворюються в більшій кількості програм. У MP3 можна позначити до %@ розділів."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "فائل کا فارمیٹ منتخب کرتا ہے۔ M4B ایک آڈیو بک ہے؛ M4A اور MP3 زیادہ ایپس میں چلتے ہیں۔ M4B اور M4A میں ہر سرخی کے لیے ایک باب ہوتا ہے؛ MP3 میں صرف ابتدائی %@ کے لیے۔"
+            "value" : "فائل کا فارمیٹ منتخب کرتا ہے۔ M4B ایک آڈیو بک ہے۔ M4A اور MP3 زیادہ ایپس میں چلتے ہیں۔ MP3 میں زیادہ سے زیادہ %@ ابواب پر نشان لگتا ہے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Chọn định dạng tệp. M4B là sách nói; M4A và MP3 phát được trong nhiều ứng dụng hơn. M4B và M4A có một chương cho mỗi đề mục; MP3 chỉ có chương cho %@ đề mục đầu tiên."
+            "value" : "Chọn định dạng tệp. M4B là sách nói. M4A và MP3 phát được trong nhiều ứng dụng hơn. MP3 đánh dấu tối đa %@ chương."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "选取文件格式。M4B 是有声书；M4A 和 MP3 可在更多 App 中播放。M4B 和 M4A 为每个章节标题设一个章节；MP3 则只设前 %@ 个。"
+            "value" : "选取文件格式。M4B 是有声书格式。M4A 和 MP3 可在更多 App 中播放。MP3 最多可标记 %@ 个章节。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "選擇檔案格式。M4B 是有聲書；M4A 和 MP3 可在更多 App 中播放。M4B 和 M4A 的每個標題各有一個章節；MP3 則只有前 %@ 個。"
+            "value" : "選擇檔案格式。M4B 是有聲書格式。M4A 和 MP3 可在更多 App 中播放。MP3 最多可標記 %@ 個章節。"
           }
         }
       }
@@ -788601,1014 +788757,6 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "iPhone 語音的朗讀內容僅供個人非商業用途，須遵守 Apple 的授權。"
-          }
-        }
-      }
-    },
-    "speechExport.mp3ChapterLimit" : {
-      "comment" : "The line under the Format pop-up in the Export dialog's spoken audio options while MP3 is chosen for a range with more headings than an MP3 has chapters. %1$lld is the number of headings in the range and %2$@ the number of chapters an MP3 can have, 255. M4B and MP3 are audio file formats.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "variations" : {
-            "plural" : {
-              "few" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "يحتوي هذا النطاق على %lld عناوين رئيسية، لكن MP3 يحتوي على فصول لأول %@ فقط. اختر M4B للحصول على فصل لكل منها."
-                }
-              },
-              "many" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "يحتوي هذا النطاق على %lld عنوانًا رئيسيًا، لكن MP3 يحتوي على فصول لأول %@ فقط. اختر M4B للحصول على فصل لكل منها."
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "يحتوي هذا النطاق على %lld عنوان رئيسي، لكن MP3 يحتوي على فصول لأول %@ فقط. اختر M4B للحصول على فصل لكل منها."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "يحتوي هذا النطاق على %lld عنوان رئيسي، لكن MP3 يحتوي على فصول لأول %@ فقط. اختر M4B للحصول على فصل لكل منها."
-                }
-              },
-              "two" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "يحتوي هذا النطاق على %lld عنوانين رئيسيين، لكن MP3 يحتوي على فصول لأول %@ فقط. اختر M4B للحصول على فصل لكل منها."
-                }
-              },
-              "zero" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "يحتوي هذا النطاق على %lld عناوين رئيسية، لكن MP3 يحتوي على فصول لأول %@ فقط. اختر M4B للحصول على فصل لكل منها."
-                }
-              }
-            }
-          }
-        },
-        "bn" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "এই পরিসরে %1$lldটি হেডিং আছে, কিন্তু MP3-তে শুধু প্রথম %2$@টির জন্য অধ্যায় আছে। প্রতিটির জন্য একটি অধ্যায় পেতে M4B বেছে নিন।"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "এই পরিসরে %1$lldটি হেডিং আছে, কিন্তু MP3-তে শুধু প্রথম %2$@টির জন্য অধ্যায় আছে। প্রতিটির জন্য একটি অধ্যায় পেতে M4B বেছে নিন।"
-                }
-              }
-            }
-          }
-        },
-        "de" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Dieser Bereich hat %lld Überschrift, aber eine MP3-Datei hat nur für die ersten %@ Kapitel. Wähle M4B, um für jede ein Kapitel zu erhalten."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Dieser Bereich hat %lld Überschriften, aber eine MP3-Datei hat nur für die ersten %@ Kapitel. Wähle M4B, um für jede ein Kapitel zu erhalten."
-                }
-              }
-            }
-          }
-        },
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "This range has %lld heading, but an MP3 has chapters for the first %@ only. Choose M4B for a chapter for each."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "This range has %lld headings, but an MP3 has chapters for the first %@ only. Choose M4B for a chapter for each."
-                }
-              }
-            }
-          }
-        },
-        "es" : {
-          "variations" : {
-            "plural" : {
-              "many" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Este intervalo tiene %1$lld de encabezados, pero un MP3 tiene capítulos solo para los primeros %2$@. Elige M4B para tener un capítulo por cada uno."
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Este intervalo tiene %1$lld encabezado, pero un MP3 tiene capítulos solo para los primeros %2$@. Elige M4B para tener un capítulo por cada uno."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Este intervalo tiene %1$lld encabezados, pero un MP3 tiene capítulos solo para los primeros %2$@. Elige M4B para tener un capítulo por cada uno."
-                }
-              }
-            }
-          }
-        },
-        "fa" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "این بازه %lld سرفصل دارد، اما MP3 فقط برای %@ سرفصل اول فصل دارد. برای یک فصل برای هر کدام، M4B را انتخاب کنید."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "این بازه %lld سرفصل دارد، اما MP3 فقط برای %@ سرفصل اول فصل دارد. برای یک فصل برای هر کدام، M4B را انتخاب کنید."
-                }
-              }
-            }
-          }
-        },
-        "fr" : {
-          "variations" : {
-            "plural" : {
-              "many" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Cette plage compte %lld d’en-têtes, mais un MP3 n’a de chapitres que pour les %@ premiers. Choisissez M4B pour avoir un chapitre par en-tête."
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Cette plage compte %lld en-tête, mais un MP3 n’a de chapitres que pour les %@ premiers. Choisissez M4B pour avoir un chapitre par en-tête."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Cette plage compte %lld en-têtes, mais un MP3 n’a de chapitres que pour les %@ premiers. Choisissez M4B pour avoir un chapitre par en-tête."
-                }
-              }
-            }
-          }
-        },
-        "he" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "בטווח הזה יש כותרת אחת, אבל ב-MP3 יש פרקים רק ל-%2$@ הראשונות. בחר M4B כדי לקבל פרק לכל כותרת."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "בטווח הזה יש %1$lld כותרות, אבל ב-MP3 יש פרקים רק ל-%2$@ הראשונות. בחר M4B כדי לקבל פרק לכל כותרת."
-                }
-              },
-              "two" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "בטווח הזה יש %1$lld כותרות, אבל ב-MP3 יש פרקים רק ל-%2$@ הראשונות. בחר M4B כדי לקבל פרק לכל כותרת."
-                }
-              }
-            }
-          }
-        },
-        "hi" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "इस रेंज में %lld हेडिंग है, लेकिन MP3 में केवल पहली %@ के लिए अध्याय होते हैं। हर एक के लिए अध्याय पाने के लिए M4B चुनें।"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "इस रेंज में %lld हेडिंग हैं, लेकिन MP3 में केवल पहली %@ के लिए अध्याय होते हैं। हर एक के लिए अध्याय पाने के लिए M4B चुनें।"
-                }
-              }
-            }
-          }
-        },
-        "id" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Rentang ini memiliki %lld tajuk, tetapi MP3 hanya memiliki bab untuk %@ yang pertama. Pilih M4B agar setiap tajuk memiliki bab."
-                }
-              }
-            }
-          }
-        },
-        "it" : {
-          "variations" : {
-            "plural" : {
-              "many" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Questo intervallo ha %lld di intestazioni, ma un MP3 ha capitoli solo per le prime %@. Scegli M4B per avere un capitolo per ciascuna."
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Questo intervallo ha %lld intestazione, ma un MP3 ha capitoli solo per le prime %@. Scegli M4B per avere un capitolo per ciascuna."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Questo intervallo ha %lld intestazioni, ma un MP3 ha capitoli solo per le prime %@. Scegli M4B per avere un capitolo per ciascuna."
-                }
-              }
-            }
-          }
-        },
-        "ja" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "この範囲には%1$lld個の見出しがありますが、MP3 のチャプタは最初の%2$@個分だけです。見出しごとにチャプタを付けるには、M4B を選んでください。"
-                }
-              }
-            }
-          }
-        },
-        "ko" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "이 범위에는 표제가 %lld개 있지만, MP3 파일에는 처음 %@개에만 챕터가 있습니다. 각 표제에 챕터를 만들려면 M4B 형식을 선택하십시오."
-                }
-              }
-            }
-          }
-        },
-        "nl" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Dit bereik heeft %lld kop, maar een MP3 heeft alleen hoofdstukken voor de eerste %@. Kies M4B voor een hoofdstuk per kop."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Dit bereik heeft %lld koppen, maar een MP3 heeft alleen hoofdstukken voor de eerste %@. Kies M4B voor een hoofdstuk per kop."
-                }
-              }
-            }
-          }
-        },
-        "pl" : {
-          "variations" : {
-            "plural" : {
-              "few" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Ten zakres ma %lld nagłówki, ale MP3 ma rozdziały tylko dla pierwszych %@. Wybierz M4B, aby mieć rozdział dla każdego."
-                }
-              },
-              "many" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Ten zakres ma %lld nagłówków, ale MP3 ma rozdziały tylko dla pierwszych %@. Wybierz M4B, aby mieć rozdział dla każdego."
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Ten zakres ma %lld nagłówek, ale MP3 ma rozdziały tylko dla pierwszych %@. Wybierz M4B, aby mieć rozdział dla każdego."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Ten zakres ma %lld nagłówka, ale MP3 ma rozdziały tylko dla pierwszych %@. Wybierz M4B, aby mieć rozdział dla każdego."
-                }
-              }
-            }
-          }
-        },
-        "pt-BR" : {
-          "variations" : {
-            "plural" : {
-              "many" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Este intervalo tem %lld de cabeçalhos, mas um MP3 tem capítulos só para os primeiros %@. Escolha M4B para ter um capítulo para cada um."
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Este intervalo tem %lld cabeçalho, mas um MP3 tem capítulos só para os primeiros %@. Escolha M4B para ter um capítulo para cada um."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Este intervalo tem %lld cabeçalhos, mas um MP3 tem capítulos só para os primeiros %@. Escolha M4B para ter um capítulo para cada um."
-                }
-              }
-            }
-          }
-        },
-        "ru" : {
-          "variations" : {
-            "plural" : {
-              "few" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "В этом диапазоне %lld заголовка, но в MP3 есть главы только для первых %@. Выберите M4B, чтобы на каждый заголовок была глава."
-                }
-              },
-              "many" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "В этом диапазоне %lld заголовков, но в MP3 есть главы только для первых %@. Выберите M4B, чтобы на каждый заголовок была глава."
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "В этом диапазоне %lld заголовок, но в MP3 есть главы только для первых %@. Выберите M4B, чтобы на каждый заголовок была глава."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "В этом диапазоне %lld заголовка, но в MP3 есть главы только для первых %@. Выберите M4B, чтобы на каждый заголовок была глава."
-                }
-              }
-            }
-          }
-        },
-        "sv" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Det här intervallet har %lld rubrik, men en MP3 har bara kapitel för de första %@. Välj M4B för ett kapitel för varje."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Det här intervallet har %lld rubriker, men en MP3 har bara kapitel för de första %@. Välj M4B för ett kapitel för varje."
-                }
-              }
-            }
-          }
-        },
-        "th" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "ช่วงนี้มี %lld หัวข้อ แต่ MP3 มีบทสำหรับ %@ หัวข้อแรกเท่านั้น เลือก M4B เพื่อให้มีบทสำหรับทุกหัวข้อ"
-                }
-              }
-            }
-          }
-        },
-        "tr" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Bu aralıkta %lld başlık var, ancak MP3'te yalnızca ilk %@ başlık için bölüm var. Her biri için bir bölüm istiyorsanız M4B'yi seçin."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Bu aralıkta %lld başlık var, ancak MP3'te yalnızca ilk %@ başlık için bölüm var. Her biri için bir bölüm istiyorsanız M4B'yi seçin."
-                }
-              }
-            }
-          }
-        },
-        "uk" : {
-          "variations" : {
-            "plural" : {
-              "few" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "У цьому діапазоні %lld заголовки, але розділи в MP3 є лише для перших %@. Виберіть M4B, щоб кожному заголовку відповідав розділ."
-                }
-              },
-              "many" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "У цьому діапазоні %lld заголовків, але розділи в MP3 є лише для перших %@. Виберіть M4B, щоб кожному заголовку відповідав розділ."
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "У цьому діапазоні %lld заголовок, але розділи в MP3 є лише для перших %@. Виберіть M4B, щоб кожному заголовку відповідав розділ."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "У цьому діапазоні %lld заголовка, але розділи в MP3 є лише для перших %@. Виберіть M4B, щоб кожному заголовку відповідав розділ."
-                }
-              }
-            }
-          }
-        },
-        "ur" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "اس حد میں %1$lld سرخی ہے، لیکن MP3 میں صرف پہلی %2$@ کے لیے ابواب ہوتے ہیں۔ ہر سرخی کے لیے ایک باب چاہیے تو M4B منتخب کریں۔"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "اس حد میں %1$lld سرخیاں ہیں، لیکن MP3 میں صرف پہلی %2$@ کے لیے ابواب ہوتے ہیں۔ ہر سرخی کے لیے ایک باب چاہیے تو M4B منتخب کریں۔"
-                }
-              }
-            }
-          }
-        },
-        "vi" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Phạm vi này có %lld đề mục, nhưng MP3 chỉ có chương cho %@ đề mục đầu tiên. Hãy chọn M4B để có một chương cho mỗi đề mục."
-                }
-              }
-            }
-          }
-        },
-        "zh-Hans" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "此范围有 %lld 个章节标题，但 MP3 只为前 %@ 个设置章节。请选取 M4B，为每个章节标题设置章节。"
-                }
-              }
-            }
-          }
-        },
-        "zh-Hant" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "此範圍有 %lld 個標題，但 MP3 只為前 %@ 個建立章節。請選擇 M4B，讓每個標題都有章節。"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "speechExport.mp3ChaptersKept" : {
-      "comment" : "A sentence the Export dialog adds after it made an MP3 of more headings than an MP3 has chapters for. %1$@ is the number of chapters an MP3 can have, 255, and %2$lld the number of headings. M4B and MP3 are audio file formats.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "variations" : {
-            "plural" : {
-              "few" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "يحتوي MP3 على فصول لأول %@ من أصل %lld عناوين رئيسية؛ صدّر بصيغة M4B للحصول على فصل لكل منها."
-                }
-              },
-              "many" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "يحتوي MP3 على فصول لأول %@ من أصل %lld عنوانًا رئيسيًا؛ صدّر بصيغة M4B للحصول على فصل لكل منها."
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "يحتوي MP3 على فصول لأول %@ من أصل %lld عنوان رئيسي؛ صدّر بصيغة M4B للحصول على فصل لكل منها."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "يحتوي MP3 على فصول لأول %@ من أصل %lld عنوان رئيسي؛ صدّر بصيغة M4B للحصول على فصل لكل منها."
-                }
-              },
-              "two" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "يحتوي MP3 على فصول لأول %@ من أصل %lld عنوانين رئيسيين؛ صدّر بصيغة M4B للحصول على فصل لكل منها."
-                }
-              },
-              "zero" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "يحتوي MP3 على فصول لأول %@ من أصل %lld عناوين رئيسية؛ صدّر بصيغة M4B للحصول على فصل لكل منها."
-                }
-              }
-            }
-          }
-        },
-        "bn" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "MP3-তে %2$lldটি হেডিংয়ের মধ্যে প্রথম %1$@টির জন্য অধ্যায় আছে; প্রতিটির জন্য একটি অধ্যায় পেতে M4B হিসেবে রপ্তানি করুন।"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "MP3-তে %2$lldটি হেডিংয়ের মধ্যে প্রথম %1$@টির জন্য অধ্যায় আছে; প্রতিটির জন্য একটি অধ্যায় পেতে M4B হিসেবে রপ্তানি করুন।"
-                }
-              }
-            }
-          }
-        },
-        "de" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Die MP3-Datei hat Kapitel für die ersten %1$@ ihrer %2$lld Überschrift; exportiere als M4B, um für jede ein Kapitel zu erhalten."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Die MP3-Datei hat Kapitel für die ersten %1$@ ihrer %2$lld Überschriften; exportiere als M4B, um für jede ein Kapitel zu erhalten."
-                }
-              }
-            }
-          }
-        },
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "The MP3 has chapters for the first %@ of its %lld heading; export as M4B for a chapter for each."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "The MP3 has chapters for the first %@ of its %lld headings; export as M4B for a chapter for each."
-                }
-              }
-            }
-          }
-        },
-        "es" : {
-          "variations" : {
-            "plural" : {
-              "many" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "El MP3 tiene capítulos para los primeros %1$@ de sus %2$lld de encabezados; exporta como M4B para tener un capítulo por cada uno."
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "El MP3 tiene capítulos para los primeros %1$@ de sus %2$lld encabezado; exporta como M4B para tener un capítulo por cada uno."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "El MP3 tiene capítulos para los primeros %1$@ de sus %2$lld encabezados; exporta como M4B para tener un capítulo por cada uno."
-                }
-              }
-            }
-          }
-        },
-        "fa" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "MP3 برای %@ سرفصل اول از %lld سرفصل خود فصل دارد؛ برای داشتن یک فصل برای هر کدام، به‌صورت M4B صادر کنید."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "MP3 برای %@ سرفصل اول از %lld سرفصل خود فصل دارد؛ برای داشتن یک فصل برای هر کدام، به‌صورت M4B صادر کنید."
-                }
-              }
-            }
-          }
-        },
-        "fr" : {
-          "variations" : {
-            "plural" : {
-              "many" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Le MP3 a des chapitres pour les %@ premiers de ses %lld d’en-têtes ; exportez en M4B pour avoir un chapitre par en-tête."
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Le MP3 n’a de chapitres que pour %@ en-tête sur %lld ; exportez en M4B pour avoir un chapitre par en-tête."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "Le MP3 a des chapitres pour les %@ premiers de ses %lld en-têtes ; exportez en M4B pour avoir un chapitre par en-tête."
-                }
-              }
-            }
-          }
-        },
-        "he" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "ב-MP3 יש פרקים ל-%1$@ הכותרות הראשונות מתוך %2$lld; ייצא כ-M4B כדי לקבל פרק לכל כותרת."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "ב-MP3 יש פרקים ל-%1$@ הכותרות הראשונות מתוך %2$lld; ייצא כ-M4B כדי לקבל פרק לכל כותרת."
-                }
-              },
-              "two" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "ב-MP3 יש פרקים ל-%1$@ הכותרות הראשונות מתוך %2$lld; ייצא כ-M4B כדי לקבל פרק לכל כותרת."
-                }
-              }
-            }
-          }
-        },
-        "hi" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "MP3 में उसकी %2$lld हेडिंग में से पहली %1$@ के अध्याय हैं; हर एक के लिए अध्याय पाने के लिए M4B के रूप में निर्यात करें।"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "MP3 में उसकी %2$lld हेडिंग में से पहली %1$@ के अध्याय हैं; हर एक के लिए अध्याय पाने के लिए M4B के रूप में निर्यात करें।"
-                }
-              }
-            }
-          }
-        },
-        "id" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "MP3 memiliki bab untuk %@ pertama dari %lld tajuknya; ekspor sebagai M4B agar setiap tajuk memiliki bab."
-                }
-              }
-            }
-          }
-        },
-        "it" : {
-          "variations" : {
-            "plural" : {
-              "many" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "L’MP3 ha capitoli per le prime %@ delle sue %lld di intestazioni; esporta come M4B per avere un capitolo per ciascuna."
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "L’MP3 ha capitoli per le prime %@ della sua %lld intestazione; esporta come M4B per avere un capitolo per ciascuna."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "L’MP3 ha capitoli per le prime %@ delle sue %lld intestazioni; esporta come M4B per avere un capitolo per ciascuna."
-                }
-              }
-            }
-          }
-        },
-        "ja" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "MP3 のチャプタは、%2$lld個の見出しのうち最初の%1$@個分です。見出しごとにチャプタを付けるには、M4B で書き出してください。"
-                }
-              }
-            }
-          }
-        },
-        "ko" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "MP3 파일에는 표제 %2$lld개 중 처음 %1$@개에만 챕터가 있습니다. 각 표제에 챕터를 만들려면 M4B 형식으로 내보내십시오."
-                }
-              }
-            }
-          }
-        },
-        "nl" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "De MP3 heeft hoofdstukken voor de eerste %@ van zijn %lld kop; exporteer als M4B voor een hoofdstuk per kop."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "De MP3 heeft hoofdstukken voor de eerste %@ van zijn %lld koppen; exporteer als M4B voor een hoofdstuk per kop."
-                }
-              }
-            }
-          }
-        },
-        "pl" : {
-          "variations" : {
-            "plural" : {
-              "few" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "MP3 ma rozdziały dla pierwszych %@ z %lld nagłówków; wyeksportuj jako M4B, aby mieć rozdział dla każdego."
-                }
-              },
-              "many" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "MP3 ma rozdziały dla pierwszych %@ z %lld nagłówków; wyeksportuj jako M4B, aby mieć rozdział dla każdego."
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "MP3 ma rozdziały dla pierwszych %@ z %lld nagłówka; wyeksportuj jako M4B, aby mieć rozdział dla każdego."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "MP3 ma rozdziały dla pierwszych %@ z %lld nagłówka; wyeksportuj jako M4B, aby mieć rozdział dla każdego."
-                }
-              }
-            }
-          }
-        },
-        "pt-BR" : {
-          "variations" : {
-            "plural" : {
-              "many" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "O MP3 tem capítulos para os primeiros %@ de seus %lld de cabeçalhos; exporte como M4B para ter um capítulo para cada um."
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "O MP3 tem capítulos para os primeiros %@ de seu %lld cabeçalho; exporte como M4B para ter um capítulo para cada um."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "O MP3 tem capítulos para os primeiros %@ de seus %lld cabeçalhos; exporte como M4B para ter um capítulo para cada um."
-                }
-              }
-            }
-          }
-        },
-        "ru" : {
-          "variations" : {
-            "plural" : {
-              "few" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "В MP3 есть главы для первых %@ из %lld заголовков; экспортируйте как M4B, чтобы на каждый заголовок была глава."
-                }
-              },
-              "many" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "В MP3 есть главы для первых %@ из %lld заголовков; экспортируйте как M4B, чтобы на каждый заголовок была глава."
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "В MP3 есть главы для первых %@ из %lld заголовка; экспортируйте как M4B, чтобы на каждый заголовок была глава."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "В MP3 есть главы для первых %@ из %lld заголовка; экспортируйте как M4B, чтобы на каждый заголовок была глава."
-                }
-              }
-            }
-          }
-        },
-        "sv" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "MP3-filen har kapitel för de första %@ av sin %lld rubrik; exportera som M4B för ett kapitel för varje."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "MP3-filen har kapitel för de första %@ av sina %lld rubriker; exportera som M4B för ett kapitel för varje."
-                }
-              }
-            }
-          }
-        },
-        "th" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "MP3 มีบทสำหรับ %@ หัวข้อแรกจากทั้งหมด %lld หัวข้อ ส่งออกเป็น M4B เพื่อให้มีบทสำหรับทุกหัวข้อ"
-                }
-              }
-            }
-          }
-        },
-        "tr" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "MP3'te %2$lld başlığın ilk %1$@ tanesi için bölüm var; her biri için bir bölüm istiyorsanız M4B olarak dışa aktarın."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "MP3'te %2$lld başlığın ilk %1$@ tanesi için bölüm var; her biri için bir bölüm istiyorsanız M4B olarak dışa aktarın."
-                }
-              }
-            }
-          }
-        },
-        "uk" : {
-          "variations" : {
-            "plural" : {
-              "few" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "У MP3 є розділи для перших %@ із %lld заголовків; експортуйте як M4B, щоб кожному заголовку відповідав розділ."
-                }
-              },
-              "many" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "У MP3 є розділи для перших %@ із %lld заголовків; експортуйте як M4B, щоб кожному заголовку відповідав розділ."
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "У MP3 є розділи для перших %@ із %lld заголовка; експортуйте як M4B, щоб кожному заголовку відповідав розділ."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "У MP3 є розділи для перших %@ із %lld заголовка; експортуйте як M4B, щоб кожному заголовку відповідав розділ."
-                }
-              }
-            }
-          }
-        },
-        "ur" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "MP3 میں اس کی %2$lld سرخی میں سے پہلی %1$@ کے لیے ابواب ہیں؛ ہر ایک کے لیے باب چاہیے تو M4B کے طور پر برآمد کریں۔"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "MP3 میں اس کی %2$lld سرخیوں میں سے پہلی %1$@ کے لیے ابواب ہیں؛ ہر ایک کے لیے باب چاہیے تو M4B کے طور پر برآمد کریں۔"
-                }
-              }
-            }
-          }
-        },
-        "vi" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "MP3 có chương cho %@ đề mục đầu tiên trong tổng số %lld đề mục; hãy xuất sang M4B để có một chương cho mỗi đề mục."
-                }
-              }
-            }
-          }
-        },
-        "zh-Hans" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "MP3 为前 %@ 个章节标题（共 %lld 个）设置了章节；若要每个章节标题都有章节，请导出为 M4B。"
-                }
-              }
-            }
-          }
-        },
-        "zh-Hant" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "MP3 只為前 %@ 個標題（共 %lld 個）建立了章節；若要每個標題都有章節，請輸出為 M4B。"
-                }
-              }
-            }
           }
         }
       }

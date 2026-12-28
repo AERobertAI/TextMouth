@@ -1375,17 +1375,18 @@ final class BookExportModel: ObservableObject, Identifiable {
         latest: SpeechExportProgress?,
         speechFormat: SpeechExportFormat?
     ) -> String {
-        var words = BookExportWording.finished(outcome, folderName: folderName)
+        var sentences = [BookExportWording.finished(outcome, folderName: folderName)]
         if case .ended(let kept, let total)? = latest,
            let keptWords = SpeechExportWording.kept(done: kept, total: total) {
-            words += " " + keptWords
+            sentences.append(keptWords)
         }
-        // An MP3 made of more chapters than it has chapters for says so.
-        if speechFormat == .mp3, case .ended(_, let chapters)? = latest, chapters > MP3Tag.maximumChapters,
+        // FLAC and PCM markers are reported by the audiobook exporter.
+        if speechFormat == .mp3, case .ended(_, let chapters)? = latest,
+           let note = SpeechExportWording.chapterLimit(format: .mp3, chapters: chapters),
            outcome.exported.contains(where: { $0.pathExtension == SpeechExportFormat.mp3.fileExtension }) {
-            words += " " + SpeechExportWording.mp3ChaptersKept(of: chapters)
+            sentences.append(note)
         }
-        return words
+        return SentenceWording.joined(sentences)
     }
 
     /// Shows how far the export is, while it is still under way: a report

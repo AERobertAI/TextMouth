@@ -308,7 +308,7 @@ final class PhoneExportSpeechTests: XCTestCase {
             XCTAssertEqual(rows.first?.hint, AudioExportWording.hint(for: format))
             if format == .flac {
                 XCTAssertEqual(rows.dropFirst().first?.control, .note)
-                XCTAssertEqual(rows.dropFirst().first?.label, AudioExportWording.hint(for: .flac))
+                XCTAssertEqual(rows.dropFirst().first?.label, "FLAC marks the first 999 chapters out of 1,000. M4B marks them all.")
             }
         }
     }
@@ -317,13 +317,14 @@ final class PhoneExportSpeechTests: XCTestCase {
     func testTheMP3NoteFollowsTheFormatRow() {
         let headings = (0..<300).map { Heading(level: 1, text: "Heading \($0 + 1)", chapterIndex: $0, characterOffset: 0) }
         let state = makeState(headings: headings)
-        XCTAssertFalse(PhoneExportOffer.speechRows(state).contains { $0.label == SpeechExportWording.mp3ChapterLimit(headings: 300) })
+        let warning = "MP3 marks the first 255 chapters out of 300. M4B marks them all."
+        XCTAssertFalse(PhoneExportOffer.speechRows(state).contains { $0.label == warning })
 
         state.format = .mp3
 
         let rows = PhoneExportOffer.speechRows(state)
         XCTAssertEqual(rows.dropFirst().first?.control, .note)
-        XCTAssertEqual(rows.dropFirst().first?.label, SpeechExportWording.mp3ChapterLimit(headings: 300))
+        XCTAssertEqual(rows.dropFirst().first?.label, warning)
     }
 
     /// A voice that cannot be recorded, or none at all, is the refusal's own sentence in the voice line, in the
