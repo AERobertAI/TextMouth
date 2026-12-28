@@ -448,6 +448,44 @@ final class PictureDescriberTests: XCTestCase {
         )
     }
 
+    /// A slow caption gets one budget for the whole picture. A writer
+    /// that offers an answer after cancellation cannot take a second turn.
+    func testASlowCaptionLeavesTheFactsAndNoSecondRequest() async throws {
+        let writer = ScriptedSentenceWriter(outcome: .sentence("A chart."), captionOutcome: .refused) {
+            try? await Task.sleep(for: .seconds(60))
+            XCTAssertTrue(Task.isCancelled)
+        }
+        var describer = PictureFixtures.describer(reader: ScriptedEvidenceReader.finding(PictureFixtures.chart), writer: writer)
+        XCTAssertEqual(describer.captionTimeLimit, .seconds(30))
+        describer.captionTimeLimit = .milliseconds(100)
+        let limited = describer
+        let chart = try picture(gray: 0.6)
+        let result = try await value(within: 5) { try await limited.describing([chart], beside: nil) }
+        XCTAssertEqual(result.record.pictures.first?.tier, .facts)
+        XCTAssertFalse(result.wasCancelled, "the picture took too long, the run can continue")
+        XCTAssertTrue(writer.requests.isEmpty)
+    }
+
+    /// Cancel while recognition is in progress. The picture in hand
+    /// remains eligible for the next run, as do all the pictures after it.
+    func testCancellationSavesOnlyCompletedPictures() async throws {
+        let writer = ScriptedSentenceWriter(outcome: .refused, captionOutcome: .sentence("A bar chart."))
+        let reader = ScriptedEvidenceReader { _, _ in
+            if writer.captionCount == 1 { withUnsafeCurrentTask { $0?.cancel() } }
+            return PictureFixtures.chart
+        }
+        let describer = PictureFixtures.describer(reader: reader, writer: writer)
+        let pictures = [try picture(gray: 0.2), try picture(gray: 0.5), try picture(gray: 0.8)]
+        let result = try await value { try await describer.describing(pictures, beside: nil) }
+        XCTAssertTrue(result.wasCancelled)
+        XCTAssertEqual(result.leftCount, 2)
+        XCTAssertEqual(result.describedCount, 1)
+        XCTAssertEqual(result.record.pictures.map(\.digest), pictures.prefix(1).map(\.digest))
+        XCTAssertEqual(reader.askedCount, 2)
+        XCTAssertEqual(writer.captionCount, 1)
+        XCTAssertTrue(writer.requests.isEmpty)
+    }
+
     /// A long run says how far it is once a minute, counted from its
     /// start, however fast its pictures pass, and in these words.
     func testALongRunSaysHowFarItIsOnceAMinute() {

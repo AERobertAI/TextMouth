@@ -27,6 +27,9 @@ struct PictureDescriber: Sendable {
     /// The most pictures one run describes: `maximumPicturesPerRun`,
     /// unless a test states a smaller limit.
     var picturesPerRun = PictureDescriber.maximumPicturesPerRun
+    /// Give an image and its fallback one budget between progress
+    /// announcements. Tests can exercise the limit without a long wait.
+    var captionTimeLimit: Duration = .seconds(30)
 
     /// The most pictures one run describes: a book with more is described
     /// in several runs, each of which the user asks for, so no run goes on
@@ -247,7 +250,7 @@ struct PictureDescriber: Sendable {
     }
 
     /// The checked opening and how it was made.
-    private struct WrittenSentence {
+    private struct WrittenSentence: Sendable {
         var sentence: String
         var tier: PictureDescriptionTier
     }
@@ -259,15 +262,36 @@ struct PictureDescriber: Sendable {
         return sentenceWriter
     }
 
+    /// Stop a slow image request, including any text fallback, without
+    /// abandoning a session to run beside the next picture. Ending the
+    /// group waits for the writer to acknowledge cancellation. The
+    /// text-only path keeps its original timing.
+    private func sentence(for evidence: PictureEvidence, image: CGImage?, captionOnly: Bool) async -> WrittenSentence? {
+        guard let image else {
+            guard !captionOnly else { return nil }
+            return await opening(for: evidence, image: nil, captionOnly: false)
+        }
+        return await withTaskGroup(of: WrittenSentence?.self) { group in
+            group.addTask { await opening(for: evidence, image: image, captionOnly: captionOnly) }
+            group.addTask {
+                try? await Task.sleep(for: captionTimeLimit)
+                return nil
+            }
+            let result = await group.next() ?? nil
+            group.cancelAll()
+            return result
+        }
+    }
+
     /// Prefer a caption when its thumbnail is available. If the model
     /// refuses it, the ordinary sentence from the facts can still stand.
-    private func sentence(for evidence: PictureEvidence, image: CGImage?, captionOnly: Bool) async -> WrittenSentence? {
+    private func opening(for evidence: PictureEvidence, image: CGImage?, captionOnly: Bool) async -> WrittenSentence? {
         guard !Task.isCancelled, let writer = availableWriter else { return nil }
         let request = PictureSentenceRequest(evidence: evidence, language: language, userInstructions: userInstructions)
         // Even if Vision found nothing, the image is evidence in its own
         // right. The caption check does not require an English word list.
         if let image, writer.canCaption, case .sentence(let raw) = await writer.caption(ofPicture: image, for: request),
-           let caption = PictureCaptionCheck.checked(raw, against: evidence, language: language) {
+           !Task.isCancelled, let caption = PictureCaptionCheck.checked(raw, against: evidence, language: language) {
             return WrittenSentence(sentence: caption, tier: .caption)
         }
 

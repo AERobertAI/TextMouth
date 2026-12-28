@@ -193,6 +193,8 @@ final class ScriptedSentenceWriter: PictureSentenceWriter, @unchecked Sendable {
     let outcome: PictureSentenceOutcome
     /// What a request for a caption of the picture itself gives.
     let captionOutcome: PictureSentenceOutcome
+    /// A stand-in for waiting on a writer, cancellable by the caller.
+    private let beforeCaption: @Sendable () async -> Void
 
     private let lock = NSLock()
     private var kept: [PictureSentenceRequest] = []
@@ -203,12 +205,14 @@ final class ScriptedSentenceWriter: PictureSentenceWriter, @unchecked Sendable {
         unavailability: PictureSentenceUnavailability? = nil,
         languages: Set<String> = ["en"],
         outcome: PictureSentenceOutcome,
-        captionOutcome: PictureSentenceOutcome = .unavailable(.systemTooOld)
+        captionOutcome: PictureSentenceOutcome = .unavailable(.systemTooOld),
+        beforeCaption: @escaping @Sendable () async -> Void = {}
     ) {
         self.unavailability = unavailability
         self.languages = languages
         self.outcome = outcome
         self.captionOutcome = captionOutcome
+        self.beforeCaption = beforeCaption
     }
 
     /// Every request for a sentence, in order.
@@ -242,6 +246,7 @@ final class ScriptedSentenceWriter: PictureSentenceWriter, @unchecked Sendable {
     /// Record the image's size with the request for it.
     func caption(ofPicture image: CGImage, for request: PictureSentenceRequest) async -> PictureSentenceOutcome {
         lock.withLock { captions.append((image.width, image.height, request)) }
+        await beforeCaption()
         return captionOutcome
     }
 }
