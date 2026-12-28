@@ -904,6 +904,26 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertEqual(try PictureDescriptionStore.decoded(Data(contentsOf: backup)), new)
     }
 
+    /// A confidence that JSON cannot represent must leave both files
+    /// intact. The reader may still need that one earlier copy.
+    func testAnEncodingFailurePreservesBothDescriptionFiles() throws {
+        let book = try makeBook(holding: makeEPUB().url)
+        let package = book.tmbDirectory
+        let old = PictureDescriptionRecord(pictures: [PictureFixtures.machine("a1", "A chart.")])
+        let current = PictureDescriptionRecord(pictures: [PictureFixtures.machine("a1", "Sales.")])
+        let previous = try PictureDescriptionStore.write(old, into: package)
+        let saved = try PictureDescriptionStore.write(current, into: package, keepingPrevious: true)
+        var bad = PictureFixtures.machine("a1", "The bars rise.")
+        bad.tier = .caption
+        bad.evidence = PictureEvidence(labels: [PictureLabel(identifier: "chart", confidence: .nan)])
+
+        XCTAssertThrowsError(try PictureDescriptionStore.writeDescribed(
+            PictureDescriptionRecord(pictures: [bad]), since: current, for: book
+        )) { XCTAssertTrue($0 is EncodingError) }
+        XCTAssertEqual(try Data(contentsOf: TextMouthPaths.pictureDescriptionsPath(in: package)), saved)
+        XCTAssertEqual(try Data(contentsOf: TextMouthPaths.pictureDescriptionsBeforeDescribingPath(in: package)), previous)
+    }
+
     /// A sync edit wins the race for the only picture being upgraded.
     /// A save with no remaining change must leave the older backup alone.
     func testARunSupersededByAnEditDoesNotReplaceTheBackup() throws {

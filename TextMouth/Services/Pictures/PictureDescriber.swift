@@ -463,11 +463,13 @@ extension PictureDescriptionStore {
             if earlier != nil, !SavedFile.canSwapItems(at: url) {
                 keptCopy = try writeReportingCopy(merged.record, into: package, keepingPrevious: true).keptPrevious
             } else {
+                // Keep the previous copy intact if the findings cannot
+                // be encoded, just as writeReportingCopy does.
+                let bytes = try encoded(merged.record)
                 if let earlier {
                     try SavedFile.write(earlier.bytes, to: TextMouthPaths.pictureDescriptionsBeforeDescribingPath(in: package))
                 }
                 // A free name takes the file only if it is still free.
-                let bytes = try encoded(merged.record)
                 guard try TranscriptStore.installText(bytes, replacing: earlier, for: book, at: url, swap: swap) != nil else { continue }
                 keptCopy = earlier != nil
             }
