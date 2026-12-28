@@ -1881,7 +1881,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// the package, so ask off the main thread.
     var saysColumnNames: Bool {
         guard format.mayNameColumns else { return false }
-        let ownWords = format.isSpreadsheet ? nil : MarkdownCacheService.presentTableLines(of: self)?.reading
+        let ownWords = format.isSpreadsheet ? nil : MarkdownCacheService.presentTableReading(of: self)
         return (ownWords ?? tableReadingForReading().reading) == .columnNames
     }
 

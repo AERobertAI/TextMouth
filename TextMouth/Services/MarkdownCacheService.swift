@@ -434,7 +434,7 @@ enum MarkdownCacheService {
             }
             try requireWordsStay(in: book, read: extracted.report, keeping: earlierText?.markdown, isRedo: replacingEditedText)
             if batch?.isForColumnNames == true, extracted.tableReading != .columnNames, cacheExists(for: book),
-               presentTableLines(of: book)?.reading != .columnNames { throw NoColumnNames() }
+               presentTableReading(of: book) != .columnNames { throw NoColumnNames() }
         }
 
         // The names the content is read under: the document's own when this
@@ -580,7 +580,7 @@ enum MarkdownCacheService {
         let (recorded, changesRows) = book.tableReadingForReading()
         let asNew = adoptingTableCommas && !book.format.isSpreadsheet
             ? SpreadsheetPreferences.tableReading(ofNew: book.format, in: TextMouthRuntime.current.preferences) : nil
-        let reading = asNew ?? recorded ?? presentTableLines(of: book)?.reading
+        let reading = asNew ?? recorded ?? presentTableReading(of: book)
         // The rows are kept both ways where a text read the other way is
         // about to be replaced; a book just added has none yet.
         let keepsRows = keepingSheetRows || (changesRows && cacheExists(for: book))
@@ -730,9 +730,8 @@ enum MarkdownCacheService {
         if book.format.isSpreadsheet {
             return try? extractCache(for: book, includesPages: false, keepingSheetRows: true).sheet?.tableCells(in: content)
         }
-        // A text without names says in its first lines whether it has tables, but for those that never did.
-        let mayHaveTables = presentTableLines(of: book) != nil || [.slides, .iworkPages, .iworkKeynote].contains(book.format)
-        guard book.format.mayNameColumns, mayHaveTables,
+        // A text that says nothing of its tables has none.
+        guard book.format.mayNameColumns, presentTableReading(of: book) != nil,
               TableHeaderSearch.mayFindHeader(in: book.bookFileURL, format: book.format) else { return nil }
         var named = book
         named.tableReading = .columnNames
@@ -741,17 +740,21 @@ enum MarkdownCacheService {
         }
     }
 
-    /// The lines about its tables that the content.md of `book` begins with,
-    /// read without fetching a cloud file. Nil for a text without any, and for
-    /// a missing one, which supplies no evidence that the book opted into
-    /// commas or names; the book's own record does (`Book.tableReading`).
-    static func presentTableLines(of book: Book) -> ContentMarkdown.TableLines? {
+    /// How the content.md of `book`, no spreadsheet, reads its tables, by the
+    /// lines it begins with, read without fetching a cloud file; one without
+    /// them reads with commas where its format never writes them for that
+    /// (`BookFormat.leavesTableCommasUnsaid`). Nil for any other text without
+    /// them, and for a missing or an emptied one, which supplies no evidence
+    /// that the book opted into commas or names; the book's own record does
+    /// (`Book.tableReading`).
+    static func presentTableReading(of book: Book) -> TableReading? {
         DatalessFiles.withoutDownloading {
             let url = cacheURL(for: book)
             guard !DatalessFiles.isDataless(url), let handle = try? FileHandle(forReadingFrom: url) else { return nil }
             defer { try? handle.close() }
             let longest = ContentMarkdown.TableLines.allCases.map(\.text.utf8.count).max() ?? 0
-            return (try? handle.read(upToCount: longest)).flatMap(ContentMarkdown.TableLines.init(ofBytes:))
+            guard let beginning = try? handle.read(upToCount: longest), !beginning.isEmpty else { return nil }
+            return ContentMarkdown.TableLines(ofBytes: beginning)?.reading ?? (book.format.leavesTableCommasUnsaid ? .commas : nil)
         }
     }
 

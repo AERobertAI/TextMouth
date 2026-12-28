@@ -415,6 +415,13 @@ package enum BookFormat: String, Codable, CaseIterable {
     /// became one (FR125), so nothing else would keep its cells apart.
     package var alwaysReadsTableCommas: Bool { self == .rtf || self == .rtfd || self == .odt }
 
+    /// Whether a content.md of the format doesn't say that its tables read
+    /// with commas: a deck's, and a Pages or a Keynote document's, whose
+    /// readers have always joined a row's cells so. A text of any other format
+    /// that has a table says it in its first line (`ContentMarkdown.TableLines`),
+    /// unless it was read before B26.
+    package var leavesTableCommasUnsaid: Bool { self == .slides || self == .iworkPages || self == .iworkKeynote }
+
     /// What the reader of this format can read of a document's margins: its
     /// headers and footers (DR16) and its comments (DR15). It has neither for
     /// a format whose file doesn't say which of its words they are, as a PDF

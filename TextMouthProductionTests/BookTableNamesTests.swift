@@ -36,21 +36,21 @@ final class BookTableNamesTests: CloudMaintenanceTestCase {
 
     /// With the switch on, each kind of book added now reads its cells after
     /// their columns' names, and records that; with it off, with commas alone,
-    /// as before. A table that declares no names has commas either way, and a
-    /// book without a table records nothing.
+    /// and records what it did before there were names. A table that declares
+    /// none has commas either way, and a book without a table records nothing.
     func testABookIsAddedAsTheSwitchSays() throws {
         let store = preservedColumnNamesSwitch()
         for names in [true, false] {
             SpreadsheetPreferences.namesColumns.write(names, to: store)
-            let reading: TableReading = names ? .columnNames : .commas
             for kind in GoodsFile.books {
+                let recorded = names ? .columnNames : kind.readingBefore
                 let file = try makeSandboxDirectory("Goods").appendingPathComponent("Goods.\(kind.fileExtension)")
                 try writeGoods(as: kind, to: file)
                 let book = try importedForTest(file).book
 
-                XCTAssertEqual(try openedContent(of: book).chapters.map(\.text), [kind.text(reading)], "\(kind)")
-                XCTAssertEqual(book.tableReading, reading, "\(kind)")
-                XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).metadata.tableReading, reading, "\(kind)")
+                XCTAssertEqual(try openedContent(of: book).chapters.map(\.text), [kind.text(names ? .columnNames : .commas)], "\(kind)")
+                XCTAssertEqual(book.tableReading, recorded, "\(kind)")
+                XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).metadata.tableReading, recorded, "\(kind)")
                 XCTAssertEqual(book.saysColumnNames, names, "\(kind)")
             }
             let undeclared = try importBookFile(page(Self.undeclared), named: "Undeclared.html")
@@ -73,7 +73,7 @@ final class BookTableNamesTests: CloudMaintenanceTestCase {
                     for: &book, replacingEditedText: true, adoptingTableCommas: true
                 ))
                 XCTAssertEqual(redone.content.chapters.map(\.text), [kind.text(reading)], "\(kind), the switch \(names)")
-                XCTAssertEqual(book.tableReading, reading, "\(kind), the switch \(names)")
+                XCTAssertEqual(book.tableReading, reading == .commas ? kind.readingBefore : reading, "\(kind), the switch \(names)")
             }
         }
     }
