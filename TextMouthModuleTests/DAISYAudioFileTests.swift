@@ -275,9 +275,13 @@ final class DAISYAudioFileTests: XCTestCase {
     func testTheTimedWordsAcrossAPageStillJoinThroughPunctuation() throws {
         for version in Self.versions {
             let number = version == .daisy3 ? "<pagenum id=\"n\">2</pagenum>" : "<span class=\"page-normal\" id=\"n\">2</span>"
+            let entry = version == .daisy3 ? "" : "<span class=\"page-normal\"><a href=\"livre.smil#p3\">2</a></span>"
             for wrap in ["", "\n"] {
                 let passage = "<sent id=\"s1\">春<span>—</span>\nは</sent>\(number)<sent id=\"s2\"><span>“</span>\(wrap)曙。”</sent>"
-                let book = try timedBook(version, passage, reading: ["s1", "n", "s2"])
+                let book = try timedBook(version, passage, reading: ["s1", "n", "s2"], pageEntries: entry)
+                // DAISY 2.02 gives each sentence a paragraph of its own.
+                let line = version == .daisy3 ? "" : "\n\n"
+                XCTAssertEqual(book.text, "枕草子\n\n春—は\(line)“曙。”", "\(version)")
                 XCTAssertEqual(book.phrases, ["枕草子", "春—は", "“曙。”"], "\(version)")
                 XCTAssertEqual(book.seconds, 8, "\(version)")
                 XCTAssertEqual(book.starts, [0, 2, 6], "\(version)")

@@ -1056,6 +1056,14 @@ package enum DAISYParser {
         var fragments: [String] = []
         var ledger = DAISY202ReadingLedger()
 
+        /// Only look past a number that the text reader will leave
+        /// out. A caption the NCC points at is a real neighbour.
+        func holdsNumber(_ element: SwiftSoup.Element, for markers: [DAISY202PageMarker]?) -> Bool {
+            guard let markers else { return false }
+            let words = (try? element.text()) ?? ""
+            return markers.contains { $0.isNumber(in: words) }
+        }
+
         for reference in references {
             let split = ParserUtilities.splitFragment(reference)
             guard !split.path.isEmpty else { continue }
@@ -1074,9 +1082,17 @@ package enum DAISYParser {
                 // (B365). Keep the old printer only for pre-page comparisons.
                 if includesPages, let body = doc.body() {
                     doc.outputSettings().prettyPrint(pretty: false)
-                    // Join real source lines before taking plain sentences
-                    // apart. The reading flow decides if a walk is needed.
-                    HTMLReadingText.joinLines(in: body, flow: PublicationSemantics.ReadingFlow(source: html), daisy: .daisy202)
+                    // Look past an NCC number before taking sentences
+                    // apart. A mark may begin the next sentence alone
+                    // on a line of the file, beside that number.
+                    let flow = PublicationSemantics.ReadingFlow(source: html)
+                    if flow.mayJoinLines {
+                        HTMLReadingText.joinLines(in: body, flow: flow, daisy: .daisy202) { element, _ in
+                            guard !pageMarkers.isEmpty else { return false }
+                            let id = element.id()
+                            return !id.isEmpty && holdsNumber(element, for: pageMarkers["\(split.path)#\(id)"])
+                        }
+                    }
                 }
                 documents[split.path] = doc
                 htmlByPath[split.path] = html
@@ -1089,8 +1105,7 @@ package enum DAISYParser {
             // marker goes before it and the text is read as ever, never lost.
             if let markers = pageMarkers[reference] {
                 fragments.append(contentsOf: markers.map(\.markdown))
-                if let element = try doc.getElementById(split.fragment),
-                   markers.contains(where: { $0.isNumber(in: (try? element.text()) ?? "") }) {
+                if let element = try doc.getElementById(split.fragment), holdsNumber(element, for: markers) {
                     ledger.markRead(element)
                     continue
                 }
