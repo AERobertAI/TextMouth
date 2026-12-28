@@ -305,7 +305,7 @@ final class SyncEngineTests: XCTestCase {
         try pair.copy.write(to: index, options: .atomic)
         model.reloadLibraryAfterDataDirectoryReturned()
         LibraryPersistenceService.flushPendingSave()
-        XCTAssertEqual(pair.files.indexNumber, 4)
+        XCTAssertEqual(pair.files.indexNumber, 3, "nothing was recorded since, so the record's number is the last one known")
         XCTAssertEqual(model.library.books.first?.localWPM, 214)
         XCTAssertEqual(model.library.books.first?.readingPosition?.characterOffset, 9)
     }
