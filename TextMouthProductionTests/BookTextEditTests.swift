@@ -384,6 +384,70 @@ final class BookTextEditTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: target), Data(Self.escapedChapters.utf8))
     }
 
+    /// Opening needs only read access. A failed staging write must not
+    /// stop the command or publish an edit.
+    func testAnUnwritablePackageStillOpensForEditing() async throws {
+        let world = try makeIntegrationWorld("Edit Text Read Only")
+        let book = try world.importBook(from: writeSource(named: "Tariffs.md", Self.escapedChapters))
+        let restore = makeReadOnly(book.tmbDirectory)
+        defer { restore() }
+        try await assertOpensAsIs(book, in: world)
+        XCTAssertFalse(debugLogLines(containing: "TEXT_EDIT_KEPT: \(book.title):").isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: EditedTextTravel.url(in: book.tmbDirectory).path))
+    }
+
+    /// Make the record unavailable only to the commit, after the new
+    /// content.md is in place. The editor must start from the restored file.
+    func testADroppedCommitRestoresTheFileBeforeTheEditorStarts() async throws {
+        let world = try makeIntegrationWorld("Edit Text Record Away")
+        let book = try world.importBook(from: writeSource(named: "Charges.md", Self.escapedChapters))
+        let record = TextMouthPaths.bookInfoPath(in: book.tmbDirectory)
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let sawWrite = OSAllocatedUnfairLock(initialState: false)
+        let shorter = Data(Self.twoChapters.utf8)
+        let original = LibraryPersistenceService._useRecordAccessForTesting(MaintenanceFileAccess(isDataless: { url in
+            guard url == record else { return false }
+            if (try? Data(contentsOf: cache)) == shorter { sawWrite.withLock { $0 = true } }
+            return true
+        }))
+        defer { LibraryPersistenceService._useRecordAccessForTesting(original) }
+        try await assertOpensAsIs(book, in: world)
+        XCTAssertTrue(sawWrite.withLock { $0 })
+        XCTAssertTrue(debugLogLines(containing: "TEXT_EDIT_KEPT: \(book.title):").contains { $0.contains("record") })
+        XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).state.textCacheFingerprint, book.textCacheFingerprint)
+    }
+
+    /// A stop after the exchange leaves the batch journal. The ordinary
+    /// launch recovery must restore the files before it looks for edits.
+    func testAnInterruptedShorteningIsNeverTakenForAnEditAtLaunch() async throws {
+        let world = try makeIntegrationWorld("Edit Text Interrupted")
+        let book = try world.importBook(from: writeSource(named: "Rates.md", Self.escapedChapters))
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let index = TextMouthPaths.contentIndexPath(in: book.tmbDirectory)
+        let before = try Data(contentsOf: index)
+        RereadJournal.stopForTesting { $0 == .textWritten }
+        defer {
+            RereadJournal.stopForTesting(nil)
+            RereadJournal.forgetJournalsInUse()
+            RereadJournal.leftovers().filter { $0.record.bookID == book.id }.forEach { $0.finish() }
+        }
+        _ = try await world.library.textEditBaseline(of: book, access: .live).get()
+        XCTAssertEqual(try Data(contentsOf: cache), Data(Self.twoChapters.utf8))
+        XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).state.textCacheFingerprint, book.textCacheFingerprint)
+        RereadJournal.stopForTesting(nil)
+        RereadJournal.forgetJournalsInUse()
+        let journal = try XCTUnwrap(RereadJournal.leftovers().first { $0.record.bookID == book.id })
+        XCTAssertEqual(journal.record.batchDigest, try FileImportService.md5Hash(of: cache))
+        XCTAssertEqual(world.library.settleStoppedRereads(), [.putBack])
+        await runLaunchCachePass(of: world.library)
+        XCTAssertEqual(try Data(contentsOf: index), before)
+        XCTAssertEqual(try Data(contentsOf: cache), Data(Self.escapedChapters.utf8))
+        XCTAssertEqual(FileFingerprint(of: cache, hasher: .md5), book.textCacheFingerprint?.cache)
+        XCTAssertNil(try recordedBook(like: book).editedText)
+        XCTAssertTrue(keptCopies(of: book).isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: journal.folder.path))
+    }
+
     // MARK: - Taking an Edit
 
     /// An edit saved in the editor is the book's text once TextMouth is
