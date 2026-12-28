@@ -1,0 +1,37 @@
+# The Mac's interface tests (FU42), in an Xcode project of their own: one bundle, TextMouthMacUITests, and the scheme that
+# tests it. Only Scripts/agents/runner_mac_ui.py generates this project (`xcodegen generate --spec` this file `--project` a
+# scratch folder) and tests it, on a GitHub runner. It is no part of TextMouth.xcodeproj: the Mac app's scheme there is
+# Xcode's own, which takes in the UI-testing bundles that name the app as their target, and `make test` runs that scheme
+# whole on the development Mac. The bundle names no target application: its tests launch the app whose path the script
+# hands them.
+#
+# This folder, the project's root, holds no source, since XcodeGen writes the path of a source outside the root from the
+# generated project's own folder, but of one inside it from the root, which is wrong for a project generated elsewhere.
+name: TextMouthMacUITests
+options:
+  bundleIdPrefix: com.textmouth.macui
+  deploymentTarget:
+    macOS: "14.0"
+settings:
+  base:
+    # As every target of TextMouth's project (project.yml): Swift 6, complete concurrency checking.
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+targets:
+  TextMouthMacUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources:
+      - ../../../TextMouthMacUITests
+      # The book and what is asked of it, the same for the iPhone's test.
+      - ../../../TextMouthiOSUITests/FormattedTreeSample.swift
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: true
+        # Signed to run on this machine only, as the Mac app's builds are: no identity, no team.
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+    scheme:
+      testTargets:
+        - TextMouthMacUITests
+      gatherCoverageData: false

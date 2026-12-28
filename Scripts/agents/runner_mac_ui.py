@@ -1,0 +1,103 @@
+"""runner_mac_ui.py: runs the Mac's interface tests on a GitHub runner (FU42).
+
+A request of a shared list's mac-tests part names them in "mac_ui_classes", and holds no other classes or areas
+(run-on-runner.py runs this script in their place). The Mac's interface tests live in TextMouthMacUITests and in no
+project of the repository: this script generates one from mac-ui/MacUITests.yml with XcodeGen (which every macOS job
+installs), builds the Mac app, and runs the named classes with xcodebuild, whose whole output goes to the log. It prints run-area.py's reading of that log, so the run's
+verdict is read as any other's.
+
+It does nothing anywhere but on a GitHub runner: the tests open the app, which would open on the user's screen.
+
+Python 3 standard library only.
+
+Usage: python3 -I -B Scripts/agents/runner_mac_ui.py --derived DIR --log FILE CLASS...
+"""
+import argparse
+import os
+import subprocess
+import sys
+from dataclasses import replace
+from pathlib import Path
+
+# Importing this module must leave no __pycache__ folder in the repository.
+sys.dont_write_bytecode = True
+AGENTS = Path(__file__).resolve().parent
+ROOT = AGENTS.parents[1]
+sys.path.insert(0, str(AGENTS))
+sys.path.insert(0, str(AGENTS.parent / "test"))
+import runner_settings  # noqa: E402  (the one check that a step runs on a GitHub runner)
+import runner_voiceover_probe  # noqa: E402  (the command that builds the Mac app)
+import testkit  # noqa: E402  (reading an xcodebuild log)
+
+# The request key that names the classes.
+REQUEST_KEY = "mac_ui_classes"
+SPEC = AGENTS / "mac-ui" / "MacUITests.yml"
+# The project XcodeGen makes from SPEC, its scheme and its test target.
+PROJECT = "TextMouthMacUITests.xcodeproj"
+SCHEME = "TextMouthMacUITests"
+# What the tests read from their environment (FormattedTextTreeMacUITests), by the names xcodebuild hands a runner.
+ALLOWED_VARIABLE = "TEST_RUNNER_TEXTMOUTH_MAC_UI_TESTS"
+APP_VARIABLE = "TEST_RUNNER_TEXTMOUTH_MAC_UI_APP"
+# The most one test may take, in seconds.
+TEST_ALLOWANCE = 300
+
+
+def classes_of(request):
+    """The Mac interface test classes `request` names, in order."""
+    return list(request.get(REQUEST_KEY, [])) if isinstance(request, dict) else []
+
+
+def test_command(project, derived, classes):
+    """The xcodebuild command that builds the bundle of `project` in `derived` and runs `classes` of it."""
+    return ["xcodebuild", "test", "-project", str(project), "-scheme", SCHEME, "-destination", "platform=macOS",
+            "-derivedDataPath", str(derived), "-test-timeouts-enabled", "YES",
+            "-default-test-execution-time-allowance", str(TEST_ALLOWANCE),
+            "-maximum-test-execution-time-allowance", str(TEST_ALLOWANCE),
+            *(f"-only-testing:{SCHEME}/{name}" for name in classes)]
+
+
+def run_tests(classes, derived, log, environment, run=subprocess.run):
+    """Generates the project, builds the app, writes the book, and runs `classes`, all output in `log`. `run` runs each
+    command (a test's stand-in records them instead). Returns the exit status of the first step that failed, or of
+    the tests."""
+    work = Path(derived) / "mac-ui"
+    project = work / "project"
+    # XcodeGen writes the project into a folder that exists, and fails when there is none.
+    project.mkdir(parents=True, exist_ok=True)
+    app_derived = work / "app-DerivedData"
+    app = app_derived / "Build" / "Products" / "Debug" / "TextMouth.app"
+    steps = [(["xcodegen", "generate", "--spec", str(SPEC), "--project", str(project)], {}),
+             (runner_voiceover_probe.app_build_command(app_derived), {}),
+             (test_command(project / PROJECT, work / "bundle-DerivedData", classes),
+              {ALLOWED_VARIABLE: "1", APP_VARIABLE: str(app)})]
+    with open(log, "wb") as out:
+        for command, variables in steps:
+            out.flush()
+            status = run(command, cwd=ROOT, stdout=out, stderr=subprocess.STDOUT,
+                         env={**environment, **variables}).returncode
+            if status:
+                return status
+    return 0
+
+
+def main(argv, environment=None, run=subprocess.run):
+    """Runs the tests and prints the result; exits by it."""
+    parser = argparse.ArgumentParser(prog="runner_mac_ui.py", description=__doc__.splitlines()[0])
+    parser.add_argument("--derived", required=True)
+    parser.add_argument("--log", required=True)
+    parser.add_argument("classes", nargs="+")
+    args = parser.parse_args(argv)
+    environment = dict(os.environ if environment is None else environment)
+    if not runner_settings.on_github_runner(environment):
+        print("runner_mac_ui.py: the Mac's interface tests run on GitHub's runners only\nFAILED")
+        return 1
+    status = run_tests(args.classes, args.derived, args.log, environment, run)
+    summary = testkit.summarize_log(Path(args.log).read_text(encoding="utf-8", errors="replace"), ROOT)
+    if status:
+        summary = replace(summary, succeeded=False)
+    print("\n".join(testkit.format_summary(summary)))
+    return 0 if summary.passed else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

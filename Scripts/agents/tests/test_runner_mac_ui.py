@@ -1,0 +1,111 @@
+"""Tests of runner_mac_ui.py and of how run-on-runner.py runs a request for the Mac's interface tests (FU42)."""
+import contextlib
+import importlib.util
+import io
+import json
+import re
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+import testkit_path  # noqa: F401  (puts Scripts/test on the path)
+import testkit  # noqa: F401  (puts Scripts/agents on the path)
+import runner_mac_ui
+
+# The repository's root: Scripts/agents/tests is three folders below it.
+ROOT = Path(__file__).resolve().parents[3]
+# A Mac interface test class that the request and the tests here name.
+CLASS = "FormattedTextTreeMacUITests"
+
+
+def load_runner():
+    """run-on-runner.py as a module (its name has hyphens, so it cannot be imported by name)."""
+    spec = importlib.util.spec_from_file_location("run_on_runner", ROOT / "Scripts/agents/run-on-runner.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class RequestTests(unittest.TestCase):
+    """How run-on-runner.py reads a request that names Mac interface classes."""
+
+    def setUp(self):
+        self.runner = load_runner()
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "request.json"
+
+    def read(self, request):
+        """The runner's reading of `request`."""
+        self.path.write_text(json.dumps(request), encoding="utf-8")
+        return self.runner.read_request(self.path)
+
+    def test_the_classes_count_as_the_requests_own_and_are_not_dealt(self):
+        request = self.read({"mac_ui_classes": [CLASS]})
+        self.assertEqual(self.runner.classes_of(request), [CLASS])
+        self.assertEqual(self.runner.sliced(request, 2, 3), request)
+
+    def test_a_request_cannot_mix_them_with_other_tests(self):
+        for extra in ({"classes": ["ConfigSyncTests"]}, {"areas": ["all"]}, {"full": True}):
+            with self.assertRaises(ValueError, msg=extra):
+                self.read({"mac_ui_classes": [CLASS], **extra})
+
+
+class CommandTests(unittest.TestCase):
+    """What the script runs, with a stand-in for every command."""
+
+    def run_main(self, environment, statuses=()):
+        """main() with commands recorded and answered from `statuses`; returns (status, output, the commands run)."""
+        ran = []
+        answers = list(statuses)
+
+        def fake(command, **options):
+            ran.append((command, options))
+            options["stdout"].write(b"Executed 1 test, with 0 failures (0 unexpected) in 1.0 (1.0) seconds\n"
+                                    b"** TEST SUCCEEDED **\n")
+            return subprocess.CompletedProcess(command, answers.pop(0) if answers else 0)
+
+        with tempfile.TemporaryDirectory() as folder:
+            printed = io.StringIO()
+            with contextlib.redirect_stdout(printed):
+                status = runner_mac_ui.main(["--derived", folder, "--log", f"{folder}/run.log", CLASS],
+                                            environment=environment, run=fake)
+        return status, printed.getvalue(), ran
+
+    def test_off_a_runner_nothing_runs(self):
+        status, output, ran = self.run_main({})
+        self.assertEqual((status, ran), (1, []))
+        self.assertIn("GitHub", output)
+
+    def test_on_a_runner_it_generates_builds_and_tests_only_the_named_class(self):
+        status, output, ran = self.run_main({"GITHUB_ACTIONS": "true"})
+        self.assertEqual(status, 0, output)
+        self.assertEqual([command[:2] for command, _ in ran],
+                         [["xcodegen", "generate"], ["xcodebuild", "build"], ["xcodebuild", "test"]])
+        command, options = ran[-1]
+        self.assertIn(f"-only-testing:TextMouthMacUITests/{CLASS}", command)
+        self.assertEqual(options["env"][runner_mac_ui.ALLOWED_VARIABLE], "1")
+        self.assertTrue(options["env"][runner_mac_ui.APP_VARIABLE].endswith("TextMouth.app"))
+
+    def test_a_failed_build_stops_before_the_tests_and_fails(self):
+        status, output, ran = self.run_main({"GITHUB_ACTIONS": "true"}, statuses=[0, 65])
+        self.assertEqual((status, len(ran)), (1, 2), output)
+
+
+class SampleTests(unittest.TestCase):
+    """The book and what the tests ask of it stay one."""
+
+    def test_every_word_that_the_tests_look_for_is_in_the_book(self):
+        swift = (ROOT / "TextMouthiOSUITests/FormattedTreeSample.swift").read_text(encoding="utf-8")
+        book = (ROOT / "TestData/FormattedTreeSample.md").read_text(encoding="utf-8")
+        looked_for = [word for line in re.findall(r"static let (?:headings|link|listItems|tableCells|"
+                                                  r"pictureDescription|note) = (.*)", swift)
+                      for word in re.findall(r'"([^"]*)"', line) if not word.isdigit() or word == "22"]
+        self.assertGreater(len(looked_for), 12)
+        for word in looked_for:
+            self.assertIn(word, book)
+
+
+if __name__ == "__main__":
+    unittest.main()

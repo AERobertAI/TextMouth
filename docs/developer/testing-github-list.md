@@ -79,7 +79,7 @@ One VoiceOver window takes 19 to 31 seconds (49 with an earlier bench).
 Lists have run 386 parts in about 175 hours of GitHub's Macs.
 
 ## The request with a list
-<!-- id: shared-list-request; keys: list_jobs, kind, minutes, slice, speed, voiceover, mac-tests, practice; src: Scripts/agents/shared_list.py, Scripts/agents/plan_shards.py, Scripts/agents/dealt_classes.py, Scripts/agents/probes/machine-speed.swift -->
+<!-- id: shared-list-request; keys: list_jobs, kind, minutes, slice, speed, voiceover, mac-tests, practice; src: Scripts/agents/runner_mac_ui.py, Scripts/agents/shared_list.py, Scripts/agents/plan_shards.py, Scripts/agents/dealt_classes.py, Scripts/agents/probes/machine-speed.swift -->
 
 ```json
 {"list_jobs": 3,
@@ -92,7 +92,7 @@ Lists have run 386 parts in about 175 hours of GitHub's Macs.
 - `kind` says what runs:
   - `speed` measures how fast the Mac is, in about two minutes;
   - `voiceover` is one place of the VoiceOver bench, asked for by `voiceover_focus`, and needs a commit that has the bench;
-  - `mac-tests` is what `run-on-runner.py` does with a request (its first comment names the keys); naming classes and no area, it compiles [only the test files they need](testing-tools.md#run-only-some-tests), unless it says `"every_test_file": true`;
+  - `mac-tests` is what `run-on-runner.py` does with a request (keys in its first comment); classes without an area compile [only the test files they need](testing-tools.md#run-only-some-tests), unless it says `"every_test_file": true`; `mac_ui_classes` alone runs Mac interface tests;
   - `iphone-tests` builds the iPhone app and runs its tests, all with `{"ios_ui": true}`, or those that `ios_ui_classes` names;
   - `sound-restarts` measures whether repeated restarts of `coreaudiod` stop an iPhone simulator from booting (`runner_sound_restarts.py`, TL103);
   - `practice` only waits, and a list of nothing else runs on Linux, to try the list itself.

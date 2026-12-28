@@ -76,6 +76,7 @@
 "FormattedTextLinksVoiceOverUITests": 0.1,
 "FormattedTextPagesVoiceOverUITests": 0.5,
 "FormattedTextSkipsVoiceOverUITests": 0.5,
+"FormattedTextTreeUITests": 40.0,
 "FormattedTextVoiceOverUITests": 0.9,
 "IOSRuntimeTests": 1.0,
 "IWorkSampleTests": 0.6,
