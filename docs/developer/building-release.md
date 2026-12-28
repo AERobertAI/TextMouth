@@ -113,7 +113,10 @@ All six parts take the same commit.
   The test bundles go without it (`LTO_BUT_IN_TESTS`): with it, the Mac bundle's link alone needed over 27 GB and two hours on GitHub.
 - The four shares of the iPhone interface suite use Debug for its launch controls.
   Keep the ordinary Debug suite too, since tests under `#if DEBUG` have no Release counterpart.
-- Use the first run to measure what the builds cost on GitHub.
+- The first run (0.6.16) was stopped after 235 minutes, before any test: the test bundle then still had full link-time optimization.
+  The app compiled in 25 minutes and linked in 24 more, with 16.5 GB at the most.
+  The test bundle compiled in 58 minutes with 20.4 GB; its link had 27.4 GB and 4.7 GB of swap, and no end after 128 minutes.
+- Use the next run to measure what the builds cost on GitHub.
   Read each part's elapsed minutes in `part.json` and the two Release parts' samples of build memory and swap at the end of `part.log`.
   For the build alone, use the Mac's minute-by-minute progress in `part.log` and the iPhone's build time in `ios-summary.txt`.
   Check these against the runner's limits before relying on the list for a release.
