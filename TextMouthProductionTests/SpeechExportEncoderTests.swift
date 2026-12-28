@@ -269,13 +269,13 @@ final class SpeechExportEncoderTests: XCTestCase {
             let renderWasCancelled = OSAllocatedUnfairLock(initialState: false)
 
             do {
-                try await encode(export, as: format, cancellation: cancellation) { value in
+                try await encode(export, as: format, cancellation: cancellation, progress: { value in
                     reports.add(value)
                     guard value > 0.2, !cancellation.isCancelled else { return }
                     cancellation.cancel()
                     let cancelled = holdUntilTheTaskIsCancelled()
                     renderWasCancelled.withLock { $0 = cancelled }
-                }
+                })
                 XCTFail("\(format): the encode ran to its end after Stop")
             } catch is CancellationError {
                 // Stopped, as it should be.
