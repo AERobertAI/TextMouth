@@ -662,7 +662,7 @@ extension LibraryViewModel: SyncLibraryHost {
               let book = bookByID(bookID), book.format.isAudio else { return nil }
         return Task { [weak self] in
             guard await OffMainWork.run({ ChapterRenaming.read(book) != nil }) else { return }
-            BookManifestEditSessions.shared.scheduleLook(at: book, showingPauses: nil) { found in
+            BookManifestEditSessions.shared.scheduleLook(at: book, showingPauses: nil) { [weak self] found in
                 guard case .adopted(let edit) = found else { return }
                 Task { @MainActor [weak self] in self?.commitManifestEdit(edit) }
             }
