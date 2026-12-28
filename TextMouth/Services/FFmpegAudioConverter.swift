@@ -956,7 +956,7 @@ enum FFmpegAudioConverter {
             // Some AAC-LD packets decode without an error but give noise.
             // Keep the same advice even if the demuxer accepts the name.
             if file?.requiresAppleAAC == true {
-                throw PhoneImportRefusal.undecodedSound(fileName: source.lastPathComponent)
+                throw macAdvice(for: source)
             }
             #endif
             (changes, form) = (file?.headerChanges, file?.sampleForm)
@@ -1226,11 +1226,19 @@ enum FFmpegAudioConverter {
         }
         if case .soundNotDecoded? = error as? Failure, container.isAppleConverted {
             if let refusal = ImportAudioConverter.unsupportedSamples(of: source) { return refusal }
-            return PhoneImportRefusal.undecodedSound(fileName: source.lastPathComponent)
+            return macAdvice(for: source)
         }
         #endif
         return error
     }
+
+    #if os(iOS)
+    /// Give the same advice for a profile we recognize before decoding
+    /// and for one the decoder itself refuses. Name the listener's file.
+    private static func macAdvice(for source: URL) -> PhoneImportRefusal {
+        return PhoneImportRefusal.undecodedSound(fileName: source.lastPathComponent)
+    }
+    #endif
 
     /// The tag of the debug-log line saying how many packets and frames the
     /// decoder refused in a file it converted all the same (a damaged file).
