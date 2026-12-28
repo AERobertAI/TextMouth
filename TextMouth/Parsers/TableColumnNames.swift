@@ -130,6 +130,12 @@ package struct TableGrid {
     /// Ends a group of rows, which no cell reaches out of.
     package mutating func endGroup() { (free, end) = ([], 0) }
 
+    /// How many columns or rows an attribute of a cell says that it covers: 1
+    /// unless it says a number.
+    static func span(_ attribute: String?) -> Int {
+        (attribute?.trimmingCharacters(in: .whitespaces).prefix { $0.isASCII && $0.isNumber }).flatMap { Int($0) } ?? 1
+    }
+
     /// Whether a cell of a row above reaches down into this row; asked before
     /// the row's own cells are placed.
     package var isReachedFromAbove: Bool { end > row }

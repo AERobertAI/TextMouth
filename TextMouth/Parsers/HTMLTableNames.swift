@@ -2,9 +2,9 @@ import Foundation
 import SwiftSoup
 import TextMouthBase
 
-/// What is said before the cells of one HTML table whose header names its
-/// columns (FR25), for both readers of HTML: the Markdown converter and the
-/// direct one (`HTMLReadingText`).
+/// What is said before the cells of one table that is written in markup, as
+/// HTML writes it and DTBook after it, whose header names its columns (FR25).
+/// Its rows are read from the top down.
 ///
 /// Only what the markup declares is a header:
 /// - The rows of a `thead`, whatever cells they are made of.
@@ -21,16 +21,24 @@ import TextMouthBase
 ///   a `thead` gave the names.
 /// - Any other is a row like the rest, as the totals are.
 ///
-/// A header's row of one cell alone is the table's title. A table that only
-/// lays out a page (`role="presentation"`) has no names, and a table inside a
-/// cell has its own.
-struct HTMLTableNames {
-    /// What is said before a cell: its column's name, a colon, and a space.
-    /// Only the cells that have one are in it.
-    private(set) var labels: [ObjectIdentifier: String] = [:]
+/// A header's row of one cell alone is the table's title.
+struct MarkupTableNames {
+    /// A cell of a row, as its tag describes it.
+    struct Cell {
+        /// Whether it is a `th`, and whether that says it names its row.
+        let isHeader, namesRow: Bool
+        /// How many columns and rows it spans.
+        let columns, rows: Int
 
-    /// Which elements of the document are read.
-    private let flow: PublicationSemantics.ReadingFlow
+        /// The cell of a `th` or a `td`, whose attributes `attribute` gives.
+        init(isHeader: Bool, attribute: (String) -> String?) {
+            self.isHeader = isHeader
+            namesRow = isHeader && (attribute("scope") ?? "").lowercased().hasPrefix("row")
+            columns = TableGrid.span(attribute("colspan"))
+            rows = TableGrid.span(attribute("rowspan"))
+        }
+    }
+
     /// The columns that the cells of the row being read stand in.
     private var grid = TableGrid()
     /// The rows of the header being read; empty between headers.
@@ -44,63 +52,44 @@ struct HTMLTableNames {
     /// Whether a row that is no header has been read.
     private var hasReadRow = false
 
-    /// The names of `table`, an element of a document with the rules `flow`.
-    init(of table: Element, flow: PublicationSemantics.ReadingFlow) {
-        self.flow = flow
-        let role = ((try? table.attr("role")) ?? "").lowercased()
-        guard role != "presentation", role != "none" else { return }
-        for child in read(table, ["thead", "tbody", "tfoot", "tr"]) {
-            if child.tagName().lowercased() == "tr" {
-                readRow(child, inHead: false)
-            } else {
-                let isHead = child.tagName().lowercased() == "thead"
-                for row in read(child, ["tr"]) { readRow(row, inHead: isHead) }
-                endHeader(inHead: isHead)
-                grid.endGroup()
-            }
-        }
-        if TableExtraction.current?.takesNames(labels.values) == false { labels = [:] }
-    }
-
-    /// The children of `element` with one of `tags` that are read.
-    private func read(_ element: Element, _ tags: Set<String>) -> [Element] {
-        element.children().array().filter { tags.contains($0.tagName().lowercased()) && !flow.excludes($0) }
-    }
-
-    /// Takes `row` for one of a header, or gives its cells the names in force.
-    private mutating func readRow(_ row: Element, inHead: Bool) {
+    /// Reads the next row, made of `cells`, and returns what is said before
+    /// each of them; nothing for a row that says no name.
+    /// - Parameters:
+    ///   - inHead: Whether the row is in a `thead`.
+    ///   - words: What a cell of the row says, by its place in `cells`. Only a
+    ///     row that may be a header is asked for them.
+    mutating func readRow(_ cells: [Cell], inHead: Bool, words: (Int) -> String) -> [String] {
         grid.beginRow()
         let isWhole = !grid.isReachedFromAbove
-        let cells = read(row, ["td", "th"]).map { cell in
-            (element: cell, columns: grid.place(columns: Self.span("colspan", of: cell), rows: Self.span("rowspan", of: cell)))
-        }
-        guard !cells.isEmpty else { return }
-        if inHead || isOfHeaderCells(cells.map(\.element)) {
+        let columns = cells.map { grid.place(columns: $0.columns, rows: $0.rows) }
+        guard !cells.isEmpty else { return [] }
+        if inHead || isOfHeaderCells(cells, words: words) {
             // A title, or a heading over the rows below it.
-            if cells.count == 1, isWhole { return }
-            let words = cells.map { self.words(of: $0.element) }
-            if inHead || !header.isEmpty || (names == nil && !hasReadRow) || beginsHeader(words) {
-                header.append(zip(words, cells).map { TableColumnNames.HeaderCell($0, over: $1.columns) })
-                return
+            if cells.count == 1, isWhole { return [] }
+            let said = cells.indices.map(words)
+            if inHead || !header.isEmpty || (names == nil && !hasReadRow) || beginsHeader(said) {
+                header.append(zip(said, columns).map { TableColumnNames.HeaderCell($0, over: $1) })
+                return []
             }
-            if headerWords.contains(words) || words.count(where: { !$0.isEmpty }) < 2 { return }
+            if headerWords.contains(said) || said.count(where: { !$0.isEmpty }) < 2 { return [] }
         }
         endHeader(inHead: false)
         hasReadRow = true
-        guard let names else { return }
-        for cell in cells {
-            let label = names.label(over: cell.columns)
-            if !label.isEmpty { labels[ObjectIdentifier(cell.element)] = label }
-        }
+        guard let names else { return [] }
+        return columns.map { names.label(over: $0) }
+    }
+
+    /// Ends a `thead` (`isHead`), a `tbody` or a `tfoot`, which no cell reaches out of.
+    mutating func endGroup(isHead: Bool) {
+        endHeader(inHead: isHead)
+        grid.endGroup()
     }
 
     /// Whether a row of `cells` is made as a header's are: of `th` cells that
     /// don't say they name their row, after empty ones at most.
-    private func isOfHeaderCells(_ cells: [Element]) -> Bool {
-        guard let first = cells.firstIndex(where: { $0.tagName().lowercased() == "th" }) else { return false }
-        return cells[first...].allSatisfy { cell in
-            cell.tagName().lowercased() == "th" && !((try? cell.attr("scope")) ?? "").lowercased().hasPrefix("row")
-        } && cells[..<first].allSatisfy { words(of: $0).isEmpty }
+    private func isOfHeaderCells(_ cells: [Cell], words: (Int) -> String) -> Bool {
+        guard let first = cells.firstIndex(where: \.isHeader) else { return false }
+        return cells[first...].allSatisfy { $0.isHeader && !$0.namesRow } && (0..<first).allSatisfy { words($0).isEmpty }
     }
 
     /// Whether a row of `th` cells that say `words`, further down, begins a header.
@@ -121,21 +110,61 @@ struct HTMLTableNames {
         }
         header = []
     }
+}
+
+/// What is said before the cells of one HTML table (`MarkupTableNames`), for
+/// both readers of HTML: the Markdown converter and the direct one
+/// (`HTMLReadingText`). A table that only lays out a page
+/// (`role="presentation"`) has no names, and a table inside a cell has its own.
+struct HTMLTableNames {
+    /// What is said before a cell: its column's name, a colon, and a space.
+    /// Only the cells that have one are in it.
+    private(set) var labels: [ObjectIdentifier: String] = [:]
+
+    /// Which elements of the document are read.
+    private let flow: PublicationSemantics.ReadingFlow
+    /// The names of the rows read so far.
+    private var names = MarkupTableNames()
+
+    /// The names of `table`, an element of a document with the rules `flow`.
+    init(of table: Element, flow: PublicationSemantics.ReadingFlow) {
+        self.flow = flow
+        let role = ((try? table.attr("role")) ?? "").lowercased()
+        guard role != "presentation", role != "none" else { return }
+        for child in read(table, ["thead", "tbody", "tfoot", "tr"]) {
+            if child.tagName().lowercased() == "tr" {
+                readRow(child, inHead: false)
+            } else {
+                let isHead = child.tagName().lowercased() == "thead"
+                for row in read(child, ["tr"]) { readRow(row, inHead: isHead) }
+                names.endGroup(isHead: isHead)
+            }
+        }
+        if TableExtraction.current?.takesNames(labels.values) == false { labels = [:] }
+    }
+
+    /// The children of `element` with one of `tags` that are read.
+    private func read(_ element: Element, _ tags: Set<String>) -> [Element] {
+        element.children().array().filter { tags.contains($0.tagName().lowercased()) && !flow.excludes($0) }
+    }
+
+    /// Notes what is said before the cells of `row`, the table's next.
+    private mutating func readRow(_ row: Element, inHead: Bool) {
+        let cells = read(row, ["td", "th"])
+        let labels = names.readRow(
+            cells.map { cell in MarkupTableNames.Cell(isHeader: cell.tagName().lowercased() == "th") { try? cell.attr($0) } },
+            inHead: inHead, words: { [flow] in Self.words(of: cells[$0], flow: flow) }
+        )
+        for (cell, label) in zip(cells, labels) where !label.isEmpty { self.labels[ObjectIdentifier(cell)] = label }
+    }
 
     /// The words of the header cell `cell`, without the numbers of pages that
     /// begin in it.
-    private func words(of cell: Element) -> String {
+    private static func words(of cell: Element, flow: PublicationSemantics.ReadingFlow) -> String {
         /// The elements inside `element` that begin a page.
         func pageBreaks(in element: Element) -> [Element] {
             element.children().array().flatMap { flow.isPageBreak($0) ? [$0] : pageBreaks(in: $0) }
         }
         return HTMLReadingText.label(of: cell, leavingOut: flow.mayHoldPageBreaks ? pageBreaks(in: cell) : [])
-    }
-
-    /// How many columns or rows `cell` spans, by its attribute `name`: 1
-    /// unless it says a number.
-    static func span(_ name: String, of cell: Element) -> Int {
-        guard let value = try? cell.attr(name), !value.isEmpty else { return 1 }
-        return Int(value.trimmingCharacters(in: .whitespaces).prefix { $0.isASCII && $0.isNumber }) ?? 1
     }
 }

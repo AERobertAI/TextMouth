@@ -599,7 +599,7 @@ package enum HTMLToMarkdownConverter {
         var widths: [Int: [Int: Int]] = [:]
         for (index, row) in rows.enumerated() where headerRows > 0 {
             for (place, cell) in row.children().array().enumerated() where cell.hasAttr("colspan") {
-                widths[index, default: [:]][place] = HTMLTableNames.span("colspan", of: cell)
+                widths[index, default: [:]][place] = TableGrid.span(try? cell.attr("colspan"))
             }
         }
         return DocumentTable(rows: rows.map { row in

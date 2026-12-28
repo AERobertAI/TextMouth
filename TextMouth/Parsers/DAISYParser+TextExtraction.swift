@@ -207,10 +207,20 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
     /// The rows being written in a table read with commas, innermost last,
     /// each joining its cells' Markdown (`TableRowMarkdown`).
     private var openRows: [TableRowMarkdown] = []
+    /// How many cells have begun in tables read with commas.
+    private var cellsRead = 0
+    /// What is said before each cell that has a name (FR25), by its number
+    /// among them.
+    private var cellLabels: [Int: String] = [:]
+    /// What this reading notes of the tables' headers, in a first reading of
+    /// the file for the names alone.
+    private var tableNames: DTBookTableNames?
 
     /// What has been read of a cell being written on its own in a table read
     /// with commas.
     private struct OpenCell {
+        /// Its number among the file's cells.
+        let number: Int
         /// Whether any words have been read in the cell: text, or a
         /// picture's description.
         var holdsWords = false
@@ -309,6 +319,13 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
     /// - Throws: `DAISYParserError.malformedXML` naming the file when it is
     ///   damaged before any text.
     package func convert() throws -> DTBookConversion {
+        if tableNames == nil, TableExtraction.current?.namesColumns == true, data.withUnsafeBytes(TableHeaderSearch.hasHeaderTag) {
+            let first = DTBookToMarkdownConverter(data: data, file: file, includesPages: includesPages, pagesBefore: pagesRead)
+            first.tableNames = DTBookTableNames()
+            // What stops it stops the second reading too, which says so.
+            _ = try? first.convert()
+            cellLabels = first.tableNames?.labels ?? [:]
+        }
         var diagnostic: DAISYParserError?
         do {
             try parseDocument()
@@ -424,6 +441,7 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
         case "table":
             ensureBlankLine()
             tableDepth += 1
+            tableNames?.beginTable()
         case "tr":
             ensureBlankLine()
             if TableExtraction.current != nil {
@@ -435,7 +453,9 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
                 // when it ends (`TableRowMarkdown`).
                 extraction.noteTable()
                 writeNumberAlone()
-                openCells.append(OpenCell())
+                cellsRead += 1
+                openCells.append(OpenCell(number: cellsRead))
+                tableNames?.beginCell(cellsRead, isHeader: localName == "th", attributes: attributes)
                 setMarkdownAside()
             } else {
                 separateWords()
@@ -566,9 +586,14 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
         // stay apart from whatever follows them in the row.
         case "table":
             tableDepth = max(0, tableDepth - 1)
+            tableNames?.endTable()
             ensureBlankLine()
 
+        case "thead", "tbody", "tfoot":
+            tableNames?.endGroup(isHead: localName == "thead")
+
         case "tr":
+            tableNames?.endRow(inHead: elementStack.dropLast().last == "thead")
             // A row read with commas writes at its end what its cells held
             // that reads as no words (`TableRowMarkdown`).
             if var row = openRows.popLast() {
@@ -584,6 +609,7 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
                 // holds no words. The indentation between cells and the
                 // paragraph wrappers of a cell add nothing.
                 let written = takeUpMarkdown()
+                tableNames?.endCell(cell.number, markdown: written)
                 // A nested table's words are words of the cell holding it.
                 if cell.holdsWords, !openCells.isEmpty {
                     openCells[openCells.count - 1].holdsWords = true
@@ -595,7 +621,8 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
                     lone.finish(&markdown)
                 } else {
                     openRows[openRows.count - 1].append(
-                        written, readsWords: cell.holdsWords, standsApart: cell.standsApart, to: &markdown
+                        written, label: cellLabels[cell.number] ?? "", readsWords: cell.holdsWords, standsApart: cell.standsApart,
+                        to: &markdown
                     )
                 }
             } else {
