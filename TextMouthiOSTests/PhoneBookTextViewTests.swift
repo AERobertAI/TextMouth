@@ -46,14 +46,20 @@ final class PhoneBookTextViewTests: XCTestCase {
         let chapters = [Chapter(title: "Harbour Survey", text: text)]
         let reading = BookContentIndex.build(fromChapters: chapters, format: .markdown)
         let file = FileFingerprint(stamp: FileStamp(byteCount: 1, modificationTimeNanoseconds: 1), digest: digest)
+        // Only a publisher's transcript offers the voice a turn.
+        var note = TranscriptNote(version: 1, locale: "en-US", createdAt: Date(timeIntervalSince1970: 1_790_000_000))
+        if let unrecorded {
+            note.source = .narration
+            note.source?.passages = unrecorded.count
+        }
         return TranscriptText(chapters: chapters, index: BookContentTranscriptIndex(
             version: BookContentTranscriptIndex.currentVersion,
-            transcript: TranscriptNote(version: 1, locale: "en-US", createdAt: Date(timeIntervalSince1970: 1_790_000_000)),
+            transcript: note,
             textCacheFingerprint: TextCacheFingerprint(source: file, cache: file),
             audioFiles: [],
             totalWordCount: reading.totalWordCount,
             totalCharacterCount: reading.totalCharacterCount,
-            chapters: [BookContentTranscriptChapterIndex(text: reading.chapters[0], sentences: sentences)]
+            chapters: reading.chapters.map { BookContentTranscriptChapterIndex(text: $0, sentences: sentences) }
         ))
     }
 
@@ -66,8 +72,10 @@ final class PhoneBookTextViewTests: XCTestCase {
         library.library = Library(books: [book])
         let reader = ReaderViewModel(
             book: book, libraryViewModel: library, settingsViewModel: SettingsViewModel(initializeServices: false),
+            nowPlaying: NowPlayingService(installsSystemIntegrations: false),
             sleepTimer: SleepTimerService(userDefaults: makeSandboxedPreferences("BookContent"), registry: SleepTimerRegistry())
         )
+        reader.silenceSpeechForTesting()
         // An audiobook's own chapters hold only spaces, which stand for its time.
         let silence = String(repeating: " ", count: Self.sentenceCount * Self.unitsPerSecond)
         var content = DocumentContent(title: book.title, author: book.author, chapters: [Chapter(title: book.title, text: silence)])
@@ -200,6 +208,32 @@ final class PhoneBookTextViewTests: XCTestCase {
         XCTAssertEqual(reader.cursorPlace, first)
         assertBegins(view, with: sentence(7))
         XCTAssertEqual(plays, 2)
+    }
+
+    /// A call interrupts the voice just as it would finish the second note.
+    /// The recording must stay stopped even if Play arrives during the call.
+    func testACallWhileListeningToAPrintedNoteKeepsItsPlace() throws {
+        let (view, reader) = makeView()
+        replaceTranscript(of: reader, with: transcript(digest: "second", unrecorded: 7...8), in: view)
+        try listen(from: 8, in: view)
+        let place = reader.cursorPlace
+        XCTAssertEqual(place.passage, .init(entry: 8, offset: 0))
+        XCTAssertEqual(try XCTUnwrap(reader.narrationSpeech).text, sentence(8))
+        reader.playAudioChapter()
+        let late = try XCTUnwrap(reader.speechService.onUtteranceFinished)
+        XCTAssertTrue(reader.speechService.isSpeaking)
+
+        reader.phoneHooks.audioMayStart = { false }
+        reader.pauseForAudioInterruption()
+        late()
+        reader.playOrResume()
+        XCTAssertTrue(reader.speechService.isPaused)
+        XCTAssertTrue(reader.restartPlaybackBackendOnNextResume)
+        XCTAssertNil(reader.audioPlaybackService.loadedURL)
+        XCTAssertEqual(reader.cursorPlace, place)
+        reader.stop()
+        late()
+        XCTAssertFalse(reader.isPlaybackUnderWay)
     }
 
     /// While VoiceOver is in a transcript that has been replaced, by one whose sentences are a letter shorter, its places
