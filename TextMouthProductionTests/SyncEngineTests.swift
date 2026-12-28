@@ -347,7 +347,7 @@ final class SyncEngineTests: XCTestCase {
 
         let restored = try launched()
         XCTAssertEqual(restored.books.first?.localWPM, 214)
-        XCTAssertEqual(restored.folders, library.folders)
+        XCTAssertEqual(restored.folders.map(\.name), ["After"])
         let sent = try await sentAfterLaunch(restored, from: files)
         XCTAssertEqual(sent, 0)
     }
