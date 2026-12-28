@@ -303,7 +303,7 @@ package struct PageImageSource {
 
     /// The picture of the page at `index` (one of `pageIndexes`), upright and
     /// no larger than `limits` allow, as decoded: it may still have an alpha
-    /// channel (`DecodedPage.flattened(onto:)`).
+    /// channel (`DecodedPage.flattened(onto:maximumSide:)`).
     /// - Parameter limits: how large it is decoded: this device's, unless a
     ///   test asks for another's.
     /// - Throws: `PageImageError.tooLarge` for a page that declares more than
@@ -362,22 +362,39 @@ package struct DecodedPage {
         case white
         /// Black: light print on transparency, which white would hide.
         case black
+        /// When neither reading found anything, leave contrast for
+        /// both dark and light strokes in the caption's thumbnail.
+        case neutral
 
         /// The background's gray level.
-        package var gray: CGFloat { self == .white ? 1 : 0 }
+        package var gray: CGFloat {
+            switch self {
+            case .white: 1
+            case .black: 0
+            case .neutral: 0.5
+            }
+        }
     }
 
-    /// The page drawn onto an opaque `background` in 8-bit sRGB, the same
-    /// size, so that text drawn on transparency is seen and every kind of
-    /// picture (CMYK, gray, 16-bit) reaches Vision in one form.
+    /// The page drawn onto an opaque `background` in 8-bit sRGB, so that
+    /// text drawn on transparency is seen and every kind of picture (CMYK,
+    /// gray, 16-bit) reaches Vision in one form. Vision gets its full size.
+    /// A caption can ask for a smaller copy without decoding the file again.
     /// - Throws: `PageImageError.cannotDecode` when the picture cannot be
     ///   drawn.
-    package func flattened(onto background: Background) throws -> CGImage {
+    package func flattened(onto background: Background, maximumSide: Int? = nil) throws -> CGImage {
+        let longest = max(image.width, image.height)
+        let limit = maximumSide ?? longest
+        guard limit > 0, longest > 0 else { throw PageImageError.cannotDecode }
+        let scale = min(1, Double(limit) / Double(longest))
+        let width = max(1, Int((Double(image.width) * scale).rounded()))
+        let height = max(1, Int((Double(image.height) * scale).rounded()))
         guard let space = CGColorSpace(name: CGColorSpace.sRGB), let context = CGContext(
-            data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
             space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
         ) else { throw PageImageError.cannotDecode }
-        let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        let bounds = CGRect(x: 0, y: 0, width: width, height: height)
+        if scale < 1 { context.interpolationQuality = .high }
         context.setFillColor(CGColor(gray: background.gray, alpha: 1))
         context.fill(bounds)
         context.draw(image, in: bounds)

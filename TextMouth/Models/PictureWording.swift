@@ -205,6 +205,12 @@ enum PictureWording {
         InterfaceText.line("describePictures.command", "Describe Pictures…")
     }
 
+    /// The same menu item while the open book is being described.
+    static var cancelCommand: String {
+        // Translators: Menu command to stop Describe Pictures for the open book. The descriptions already made are saved.
+        InterfaceText.line("describePictures.cancel", "Cancel Describing Pictures")
+    }
+
     /// Announced as the work begins.
     static var describing: String {
         // Translators: Announced by VoiceOver when the Describe Pictures command starts working.
@@ -233,14 +239,31 @@ enum PictureWording {
         InterfaceText.line("describePictures.left", "Pictures left for another run: \(String(count)).")
     }
 
+    /// First sentence of the result after Cancel or leaving the iPhone app.
+    static var stopped: String {
+        // Translators: Spoken before the counts of pictures described and left when Describe Pictures was interrupted.
+        InterfaceText.line("describePictures.stopped", "Stopped describing pictures.")
+    }
+
+    /// Only the file immediately preceding the new one is kept.
+    static var previousCopy: String {
+        // Translators: Spoken after Describe Pictures has replaced older computer descriptions. The book's folder holds the previous file beside the new one.
+        InterfaceText.line("describePictures.previousCopy", "A copy of the previous descriptions is in the book’s folder.")
+    }
+
     /// What a run that reached its end says: how many pictures it
     /// described, then how many it left for another run, when it left any,
     /// and why, when text recognition stopped (B252); or that there was
     /// nothing to describe.
-    static func finished(described: Int, left: Int, stop: TextRecognitionStop? = nil) -> String {
-        guard described > 0 || left > 0 else { return nothingToDescribe }
-        var said = [self.described(count: described)]
+    static func finished(
+        described: Int, left: Int, stop: TextRecognitionStop? = nil,
+        cancelled: Bool = false, keptPrevious: Bool = false
+    ) -> String {
+        guard described > 0 || left > 0 else { return cancelled ? stopped : nothingToDescribe }
+        var said = cancelled ? [stopped] : []
+        said.append(self.described(count: described))
         if left > 0 { said.append(leftForAnotherRun(count: left)) }
+        if keptPrevious { said.append(previousCopy) }
         if let advice = stop?.advice { said.append(advice) }
         return SentenceWording.joined(said)
     }

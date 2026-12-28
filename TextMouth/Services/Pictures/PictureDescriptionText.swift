@@ -8,19 +8,24 @@ import TextMouthParsers
 /// its findings (the tables, text, and codes read in it). The language
 /// model's sentence, where there is one, takes the opening's place and
 /// never the findings', which are read from the picture and need no model
-/// (`description(of:opening:)`).
+/// (`description(of:opening:isCaption:)`).
 enum PictureDescriptionText {
-    /// The longest description written, in Characters; the findings are cut
-    /// at a word to fit.
+    /// The character limit for a template or text-only description. An
+    /// image caption has its own limit and leaves this much for the findings.
     static let maximumLength = 4_000
 
     /// The description of a picture with `evidence`, in the interface
     /// language: `opening` when the language model wrote one, else the
     /// template's own, then the findings. Empty when there is nothing to
     /// say, and the picture then reads "Image, no description".
-    static func description(of evidence: PictureEvidence, opening: String? = nil) -> String {
-        let parts = [opening.map(ended) ?? self.opening(of: evidence), findings(of: evidence)].filter { !$0.isEmpty }
-        return cut(parts.joined(separator: " "), to: maximumLength)
+    static func description(of evidence: PictureEvidence, opening: String? = nil, isCaption: Bool = false) -> String {
+        let first = opening.map(ended) ?? self.opening(of: evidence)
+        let found = findings(of: evidence)
+        // A new caption can be longer than the old opening. Cut the
+        // findings separately so a table never loses its last audible cells.
+        let parts = [first, isCaption ? cut(found, to: maximumLength) : found]
+        let text = parts.filter { !$0.isEmpty }.joined(separator: " ")
+        return isCaption ? text : cut(text, to: maximumLength)
     }
 
     /// The template's opening: the sentence of the picture's kind, when its
