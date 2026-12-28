@@ -56,6 +56,11 @@ package struct PublicationFolder: Equatable, Sendable {
     /// book, whose every file is the book's.
     package var members: Set<String>?
 
+    /// A folder of the kind `kind`, every file of it the book's.
+    init(kind: Kind) {
+        self.kind = kind
+    }
+
     /// The book format the packed file imports as; nil for a kind that is
     /// recognized but not read, should one be added, which imports as nothing.
     package var bookFormat: BookFormat? {
