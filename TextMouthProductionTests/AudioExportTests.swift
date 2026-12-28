@@ -227,6 +227,44 @@ final class AudioExportTests: XCTestCase {
         XCTAssertEqual(content.chapters.map(\.title), ["Canal Survey", "Locks; Weirs = Water"])
     }
 
+    /// Older Macs need a pass over the stored packets for a growing chapter
+    /// list. Exercise that path even on hosts that can write the titles last.
+    func testAddingMeasuredChaptersKeepsTheSoundAndTagsOnOlderMacs() async throws {
+        let (sources, folder) = try await makeSources(seconds: 3)
+        let output = folder.appendingPathComponent("Departures.m4a")
+        let reference = folder.appendingPathComponent("Without chapters.m4a")
+        let metadata = AudioRenderMetadata(title: "Departures", author: "Depot")
+        let settings = AudioRenderSettings.make(.alacM4A, for: sources.base)
+        let timeline = sources.base.timeline
+        // The source is a float ramp. Compare after both passes have
+        // converted it to the same integer depth.
+        _ = try await AudioEditRenderer.render(
+            timeline, sources: sources, to: reference, format: .alacM4A, metadata: metadata
+        )
+        let pieces = try await AudioEditRenderer.RenderInput(timeline, sources: sources, to: output, bookLimit: nil)
+        let written = try await AudioEditRenderer.writeGrowingAudio(
+            to: output, settings: settings, base: sources.base.url,
+            metadata: metadata, titleLocation: nil
+        ) { consume in
+            try await AudioEditRenderer.readStretches(
+                pieces, timelineRate: timeline.sampleRate, settings: settings, progress: nil, consume: consume
+            )
+            return [
+                AudioRenderChapter(start: 0, duration: 2, title: "Platform 1"),
+                AudioRenderChapter(start: 2, duration: 1, title: "Platform 2"),
+            ]
+        }
+        XCTAssertTrue(written)
+        let content = try await AudioBookParser.parse(url: output)
+        XCTAssertEqual(content.title, "Departures")
+        XCTAssertEqual(content.author, "Depot")
+        XCTAssertEqual(content.chapters.map(\.title), ["Platform 1", "Platform 2"])
+        let result = try await AudioEditBase.load(output, name: output.lastPathComponent)
+        XCTAssertEqual(result.frames, sources.base.frames)
+        XCTAssertEqual(result.chapters.map(\.frame), [0, 16_000])
+        XCTAssertEqual(try AudioTestFixtures.floatSamples(of: output), try AudioTestFixtures.floatSamples(of: reference))
+    }
+
     // MARK: - MP3 Through ffmpeg, Without LAME
 
     /// Were LAME unavailable, MP3 would be rendered to PCM, then encoded by
