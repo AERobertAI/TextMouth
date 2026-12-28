@@ -1,6 +1,59 @@
 import SwiftUI
 import TextMouthExport
 
+extension ReaderViewModel {
+    /// Snapshot the selection before presenting the sheet. Only the
+    /// displayed text can provide it, and a web reply belongs to the
+    /// reader and book that requested it.
+    func selectionForExport(
+        showing mode: BookContentMode,
+        plain: () -> String?,
+        then present: @escaping @MainActor (String?) -> Void
+    ) {
+        guard !isAudioBook, !isLoading, mode != .hidden else { present(nil); return }
+        if mode == .plain { present(plain()); return }
+        guard let page = formattedText else { present(nil); return }
+        let id = book.id
+        page.selectedTextForExport { [weak self, weak page] text in
+            guard let self, !hasClosed, book.id == id else { return }
+            present(formattedText === page ? text : nil)
+        }
+    }
+}
+
+#if os(macOS)
+extension ReaderTextArea {
+    /// The paused SwiftUI text can supply its selection as a text input
+    /// client or through AppKit's Services requestor. Use a pasteboard of
+    /// this call's own for the latter, leaving the user's clipboard alone.
+    /// Never offer text from another field in the window.
+    static func selectionForExport(from responder: NSResponder?, showing visible: String) -> String? {
+        guard let responder, !visible.isEmpty else { return nil }
+        if let view = responder as? NSTextView {
+            guard view.string == visible, view.selectedRanges.count == 1,
+                  let range = Range(view.selectedRange(), in: visible), !range.isEmpty else { return nil }
+            return String(visible[range])
+        }
+        if let client = responder as? NSTextInputClient {
+            let range = client.selectedRange()
+            if range.location != NSNotFound, range.length > 0,
+               let words = client.attributedSubstring(forProposedRange: range, actualRange: nil)?.string,
+               !words.isEmpty, visible.contains(words) {
+                return words
+            }
+        }
+        guard let source = responder.validRequestor(forSendType: .string, returnType: nil) as? NSServicesMenuRequestor else {
+            return nil
+        }
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        guard source.writeSelection?(to: board, types: [.string]) == true,
+              let words = board.string(forType: .string), !words.isEmpty, visible.contains(words) else { return nil }
+        return words
+    }
+}
+#endif
+
 extension View {
     /// Read the reader's weak host when the command arrives. SwiftUI can
     /// subscribe before the window attaches, and changing it draws no view.
@@ -295,10 +348,23 @@ struct ReaderBookCommandsSupport: ViewModifier {
     /// it now, unless it is open already.
     private func openExport() {
         guard exportModel == nil else { return }
-        let library = viewModel.libraryViewModel
-        exportModel = BookExportModel(
-            books: [currentBook], library: library, fromReadingList: viewModel.isOpenedFromReadingList, sharing: .live
-        )
+        let mode = settings.bookContentMode.shown(forAudiobook: viewModel.isAudioBook)
+        viewModel.selectionForExport(showing: mode, plain: {
+            #if os(macOS)
+            guard !viewModel.isPlaybackActivelyAdvancing else { return nil }
+            return ReaderTextArea.selectionForExport(
+                from: viewModel.hostWindow?.firstResponder, showing: viewModel.displayVisibleTextWindow
+            )
+            #else
+            return nil
+            #endif
+        }) { words in
+            guard exportModel == nil else { return }
+            exportModel = BookExportModel(
+                books: [currentBook], library: viewModel.libraryViewModel, fromReadingList: viewModel.isOpenedFromReadingList,
+                selectedText: words, sharing: .live
+            )
+        }
     }
 }
 

@@ -1777,6 +1777,22 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
 
     // MARK: - The Script
 
+    /// Read the visible selection once, before Export moves to its sheet.
+    /// A navigation while WebKit answers makes the old page's reply stale.
+    /// Nothing is copied to the clipboard or sent from the page as it changes.
+    func selectedTextForExport(_ receive: @escaping @MainActor (String?) -> Void) {
+        guard isReady else { receive(nil); return }
+        let page = generation
+        call("return window.getSelection()?.toString() || ''", [:]) { [weak self] answer in // l10n: no (script)
+            guard let self, isReady, generation == page,
+                  let text = (try? answer.get()) as? String, !text.isEmpty else {
+                receive(nil)
+                return
+            }
+            receive(text)
+        }
+    }
+
     /// Calls `body`, a function body, in the script's world, with
     /// `arguments` as its variables. A call that fails is logged, since
     /// nothing else would show it.

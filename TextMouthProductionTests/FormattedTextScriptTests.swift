@@ -28,6 +28,41 @@ final class FormattedTextScriptTests: XCTestCase {
 
     // MARK: - The Contract
 
+    /// Export reads the selected words from the displayed document,
+    /// without changing the selection or taking the surrounding heading.
+    func testExportTakesOnlyTheFormattedSelection() async throws {
+        let host = FormattedTextHost(chapters: [Fixtures.sample().chapter])
+        defer { host.takeDown() }
+        guard await host.load(place(0)) else { return }
+        let view = host.coordinator.webView
+        let script = """
+        const nodes = document.createTreeWalker(document.querySelector('h1'), NodeFilter.SHOW_TEXT);
+        for (let node = nodes.nextNode(); node; node = nodes.nextNode()) {
+            const start = node.data.indexOf('One');
+            if (start < 0) continue;
+            window.getSelection().setBaseAndExtent(node, start, node, start + 3);
+            return true;
+        }
+        return false;
+        """
+        let selected = try await view.callAsyncJavaScript(script, arguments: [:], in: nil, contentWorld: FormattedTextLockdown.world)
+        XCTAssertEqual(selected as? Bool, true)
+        var replies: [String?] = []
+        host.coordinator.selectedTextForExport { replies.append($0) }
+        let received = await host.wait { replies.count == 1 }
+        XCTAssertTrue(received)
+        XCTAssertEqual(replies, ["One"])
+        let stillSelected = try await view.callAsyncJavaScript(
+            "const s = window.getSelection(); const text = s.toString(); s.removeAllRanges(); return text",
+            arguments: [:], in: nil, contentWorld: FormattedTextLockdown.world
+        )
+        XCTAssertEqual(stillSelected as? String, "One")
+        host.coordinator.selectedTextForExport { replies.append($0) }
+        let cleared = await host.wait { replies.count == 2 }
+        XCTAssertTrue(cleared)
+        XCTAssertEqual(replies, ["One", nil])
+    }
+
     /// Once WebKit has parsed the document, each block's text is the
     /// reading text at its offsets (a paragraph longer than one text node
     /// among them), each block has its element, and there is no live region.

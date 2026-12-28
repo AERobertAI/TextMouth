@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import XCTest
 @testable import TextMouth
@@ -168,6 +169,32 @@ final class ReaderVisibleTextWindowTests: XCTestCase {
 /// held a copy of its words that VoiceOver moved to (train 1202-0423).
 @MainActor
 final class ReaderTextAreaAccessibilityTests: XCTestCase {
+    /// A caret or a selection in another field offers nothing. AppKit
+    /// counts UTF-16 units, including both halves of the emoji.
+    func testExportTakesThePlainSelectionOnlyFromTheShownPassage() throws {
+        let text = "First 🎟️ for the matinée, then supper."
+        let view = NSTextView(frame: NSRect(x: 0, y: 0, width: 300, height: 100))
+        view.string = text
+        view.isEditable = false
+        view.isSelectable = true
+        view.setSelectedRange(NSRange(location: 0, length: 0))
+        XCTAssertNil(ReaderTextArea.selectionForExport(from: view, showing: text))
+        let passage = "🎟️ for the matinée"
+        let range = try XCTUnwrap(text.range(of: passage))
+        view.setSelectedRange(NSRange(range, in: text))
+        XCTAssertEqual(ReaderTextArea.selectionForExport(from: view, showing: text), passage)
+        XCTAssertNil(ReaderTextArea.selectionForExport(from: view, showing: "Elsewhere"))
+
+        let reader = ReaderTextFixtures.reader(showing: text)
+        defer { reader.close() }
+        reader.isLoading = false
+        var received: [String?] = []
+        for mode in [BookContentMode.plain, .hidden, .formatted] {
+            reader.selectionForExport(showing: mode, plain: { passage }) { received.append($0) }
+        }
+        XCTAssertEqual(received, [passage, nil, nil])
+    }
+
     /// A long book reopened near its end, paused: the text's value is the
     /// window the reader shows, whole, and as long as its characters, and
     /// the scroll area holding it is the one element named "Book content".
