@@ -358,7 +358,10 @@ extension PictureDescriptionRecord {
         var merged = self
         merged.pictures = pictures.map { description in
             guard let current = now[description.digest] else { return description }
-            return current.source != .machine || found[description.digest] == description ? current : description
+            // An older device may only have the facts. It must not
+            // replace a caption that arrived while it was describing.
+            if current.source != .machine || current.tier == .caption { return current }
+            return found[description.digest] == description ? current : description
         }
         merged.pictures += current.pictures.filter { own[$0.digest] == nil && found[$0.digest] == nil }
         return merged

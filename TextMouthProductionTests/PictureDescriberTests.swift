@@ -693,6 +693,13 @@ final class PictureDescriberTests: XCTestCase {
         var edited = first.record
         edited.set(PictureDescription(digest: old.digest, source: .edited, text: "My words.", createdAt: PictureFixtures.date))
         XCTAssertEqual(second.record.takingChanges(in: edited, since: first.record), edited)
+        // An older phone finishes its text-only run after receiving
+        // the Mac's new captions, even for a picture new to both.
+        let factsOnly = PictureDescriptionRecord(pictures: [
+            PictureDescription(digest: old.digest, text: "A chart.", createdAt: PictureFixtures.date),
+            PictureDescription(digest: new.digest, text: "A chart.", createdAt: PictureFixtures.date),
+        ])
+        XCTAssertEqual(factsOnly.takingChanges(in: second.record, since: nil).pictures, second.record.pictures)
     }
 
     // MARK: - Edits
