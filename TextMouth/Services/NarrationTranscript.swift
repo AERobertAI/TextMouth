@@ -69,7 +69,6 @@ enum NarrationTranscript {
                 }
                 return held
             }
-            transcript.source?.passages = passages.count
         }
         try TranscriptStore.write(transcript, into: staged.tmbDirectory)
         return true

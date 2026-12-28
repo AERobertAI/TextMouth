@@ -181,6 +181,10 @@ enum TranscriptTextLoader {
             return nil
         }
 
+        if layer.lacksPassages {
+            rebuildReason = "an earlier TextMouth indexed it without its passages that no audio reads"  // l10n: no (debug log)
+            return nil
+        }
         var savedLayer = layer
         savedLayer.textCacheFingerprint = fingerprint
         savedLayer.audioFiles = audioFiles

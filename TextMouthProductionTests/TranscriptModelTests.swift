@@ -55,7 +55,6 @@ final class TranscriptModelTests: XCTestCase {
     func testPassagesWithoutARecordingAreAPartOfTheirOwn() throws {
         var transcript = TranscriptFixtures.twoFiles
         transcript.source = .narration
-        transcript.source?.passages = 1
         transcript.passages = [
             TranscriptPassage(text: "For the ferrymen.", chapter: 0, clip: 2, atMilliseconds: 40, headsRecording: true),
         ]

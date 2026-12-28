@@ -41,7 +41,8 @@ enum TranscriptEditError: Error, Equatable {
 /// it in the edit and keeps its time in the audio; a sentence whose text
 /// changed drops its words' timings, which no longer fit it; a sentence the
 /// edit deleted is gone; and the transcript is marked edited by the user,
-/// with the date.
+/// with the date. A passage that no audio reads (FR113) is edited as a
+/// sentence is.
 enum TranscriptEditing {
     /// `transcript` with the edit `chapters` taken, content.md as the user
     /// saved it and parsed, laid over the book's audio index `audioIndex`
@@ -89,12 +90,16 @@ enum TranscriptEditing {
                 // two words: an edit's line or paragraph break inside it
                 // reads as one.
                 let words = text.substring(with: range).whitespaceCollapsed
-                edited.files[address.file].sentences[address.sentence].rewrite(as: words)
+                switch address {
+                case .recorded(let file, let number): edited.files[file].sentences[number].rewrite(as: words)
+                case .passage(let number): edited.passages?[number].text = words
+                }
                 chapterSentences.append(BookContentSentenceIndex(
                     characterOffset: range.location,
                     characterCount: range.length,
                     startMilliseconds: sentence.sentence.startMilliseconds,
-                    endMilliseconds: max(sentence.sentence.endMilliseconds, sentence.sentence.startMilliseconds)
+                    endMilliseconds: max(sentence.sentence.endMilliseconds, sentence.sentence.startMilliseconds),
+                    unrecorded: sentence.sentence.unrecorded
                 ))
             }
             located.append(chapterSentences)
@@ -102,9 +107,13 @@ enum TranscriptEditing {
         if !removed.isEmpty {
             for file in edited.files.indices {
                 edited.files[file].sentences = edited.files[file].sentences.enumerated()
-                    .filter { !removed.contains(TranscriptTextBuilder.SentenceAddress(file: file, sentence: $0.offset)) }
+                    .filter { !removed.contains(.recorded(file: file, sentence: $0.offset)) }
                     .map(\.element)
             }
+            let passages = (edited.passages ?? []).enumerated()
+                .filter { !removed.contains(.passage($0.offset)) }
+                .map(\.element)
+            edited.passages = passages.isEmpty ? nil : passages
         }
         edited.editedAt = editedAt
         return (edited, located)

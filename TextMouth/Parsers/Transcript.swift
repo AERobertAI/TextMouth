@@ -69,9 +69,11 @@ package struct Transcript: Codable, Equatable, Sendable {
     /// order a listener comes to them (FR113), apart from the sentences, so
     /// that captions still match the audio. Nil when the recording reads
     /// everything, and then left out of transcript.json. An earlier
-    /// TextMouth that saves an edited transcript drops them
-    /// (`TranscriptSource.passages`).
-    package var passages: [TranscriptPassage]? = nil
+    /// TextMouth that saves an edited transcript drops them, and keeps their
+    /// count in the source (`TranscriptSource.passages`).
+    package var passages: [TranscriptPassage]? = nil {
+        didSet { source?.passages = passages?.count }
+    }
 
     /// Makes one from each stored property, as the initializer Swift writes does; written
     /// out so that code outside this module can call it (FR76).

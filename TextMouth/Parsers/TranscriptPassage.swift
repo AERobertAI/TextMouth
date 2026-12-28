@@ -12,7 +12,7 @@ import TextMouthBase
 /// a file can play twice in a book, so the place names the chapter and the
 /// clip, as a printed page's does (`AudioSegment.Page`), and the time there.
 package struct TranscriptPassage: Codable, Hashable, Sendable {
-    /// The passage's words, on one line.
+    /// The passage's words, on one line, with single spaces between them.
     package var text: String
     /// The audiobook's chapter in which it is read, counted from 0.
     package var chapter: Int
@@ -25,6 +25,34 @@ package struct TranscriptPassage: Codable, Hashable, Sendable {
     /// A narrator often says such a heading in other words than the page
     /// has, so it is read with the book's text and not between two clips.
     package var headsRecording: Bool
+
+    /// What a passage is, as the text's index says it by a number
+    /// (`BookContentSentenceIndex.unrecorded`).
+    package enum Kind: Int, Sendable {
+        /// Words that are read aloud wherever the recording leaves them out.
+        case text = 1
+        /// A heading over recorded words (`headsRecording`).
+        case heading = 2
+    }
+
+    package var kind: Kind { headsRecording ? .heading : .text }
+}
+
+/// A place in a passage that a book's recording leaves out, or right after
+/// it. All the passages between two phrases share the recording's time there,
+/// which a cursor counts, so the cursor also says where among them it is.
+package struct TranscriptPassagePlace: Hashable, Sendable {
+    /// Which of its chapter's sentences and passages the passage is
+    /// (`BookContentTranscriptChapterIndex.sentences`), counted from 0.
+    package var entry: Int
+    /// How far into the passage's words, in UTF-16 units; all of them once
+    /// it has been read.
+    package var offset: Int
+
+    package init(entry: Int, offset: Int) {
+        self.entry = entry
+        self.offset = offset
+    }
 }
 
 // MARK: - Placing the Passages
@@ -99,8 +127,8 @@ extension TranscriptPassage {
             /// The passage, read at `time` in the clip that plays `phrase`.
             func passage(in phrase: Heard, at time: Int) -> TranscriptPassage {
                 TranscriptPassage(
-                    text: paragraph.text, chapter: phrase.chapter, clip: phrase.clip, atMilliseconds: time,
-                    headsRecording: heads[index]
+                    text: paragraph.text.whitespaceCollapsed, chapter: phrase.chapter, clip: phrase.clip,
+                    atMilliseconds: time, headsRecording: heads[index]
                 )
             }
             if let earlier, !opensChapter {

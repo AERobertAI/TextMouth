@@ -176,6 +176,47 @@ final class TranscriptEditTests: XCTestCase {
         }
     }
 
+    /// A passage that no audio reads (FR113) is edited as a sentence is: it
+    /// takes its new words and stays where it is read, and one deleted is
+    /// gone, in the count that an earlier TextMouth keeps as well. A chapter
+    /// that has nothing else takes an edit too.
+    func testAnEditReachesThePassagesWithoutARecording() throws {
+        let world = try makeIntegrationWorld("Unrecorded passages edited")
+        let book = try world.makeSilentAudioBook(title: "Breakwater Notes", trackDurations: [3, 2])
+        var words = TranscriptionUIScripts.twoTracks
+        words["02.wav"] = []
+        var transcript = try TranscriptFixtures.transcript(of: book, sentences: words)
+        transcript.source = .narration
+        transcript.passages = [
+            TranscriptFixtures.passage("For the pilots.", at: 0),
+            TranscriptFixtures.passage("Ropes are hemp.", at: 2_940),
+            TranscriptFixtures.passage("Printed in May.", chapter: 1, at: 0),
+        ]
+        try TranscriptStore.install(transcript, for: book)
+        let original = try String(contentsOf: MarkdownCacheService.cacheURL(for: book), encoding: .utf8)
+        let reworded = replacing("Printed in May.", with: "Printed in late May.", in: replacing("For the pilots.", with: "For all pilots.", in: original))
+        let edited = replacing("Ropes are hemp.", with: "", in: reworded)
+        var audioIndex = try BookContentAnalysisService.load(book: book).index
+        audioIndex.transcript = nil
+
+        let edit = try TranscriptEditing.apply(
+            MarkdownCacheService.parseMultiChapterMarkdown(edited, bookTitle: book.title, bookAuthor: book.author).chapters,
+            to: transcript,
+            over: audioIndex,
+            bookFileName: book.bookFileURL.lastPathComponent,
+            editedAt: TranscriptFixtures.date
+        )
+
+        XCTAssertEqual(edit.transcript.passages, [
+            TranscriptFixtures.passage("For all pilots.", at: 0),
+            TranscriptFixtures.passage("Printed in late May.", chapter: 1, at: 0),
+        ])
+        XCTAssertEqual(edit.transcript.source?.passages, 2)
+        XCTAssertEqual(edit.transcript.files, transcript.files, "a sentence took a passage's words")
+        XCTAssertEqual(edit.sentences.map { $0.map(\.unrecorded) }, [[.text, nil, nil], [.text]])
+        XCTAssertEqual(edit.sentences.first?.map(\.startMilliseconds), [0, 0, 1_500])
+    }
+
     /// An older cache gains comments on its next edit, including a paragraph
     /// the editor split off. The session and the next open both accept the
     /// new fingerprint. A marker typed by hand cannot retime the speech.

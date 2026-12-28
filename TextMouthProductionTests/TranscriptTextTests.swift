@@ -385,6 +385,185 @@ final class TranscriptTextTests: XCTestCase {
         }
     }
 
+    // MARK: - Passages Without a Recording (FR113)
+
+    /// The passages that a narrator left out stand in the text where they
+    /// are read, each a paragraph of its own: before the first words, two in
+    /// a row between two sentences, a heading, and after the last words. The
+    /// sentences keep their times, and the text its layout version, so that
+    /// no other book's text is written again.
+    func testPassagesWithoutARecordingStandInTheTextWhereTheyAreRead() throws {
+        let world = try makeIntegrationWorld("Unrecorded passages")
+        let (book, transcript) = try makeNarratedBookWithPassages(in: world)
+
+        let installed = try TranscriptStore.install(transcript, for: book)
+
+        XCTAssertEqual(installed.text.chapterText(0), """
+        01
+
+        For the ferrymen.
+
+        Quillwort grows by the ferry slip.
+
+        Quillwort is no wort.
+
+        See the chart.
+
+        Tide tables hang in the harbor office.
+
+        Notices
+
+        Nobody reads them twice.
+
+        Set in Harwich.
+        """)
+        let layer = try XCTUnwrap(installed.index.transcript)
+        XCTAssertNil(layer.validationFailure(against: installed.index))
+        XCTAssertEqual(layer.version, "1.1.0")
+        let entries = layer.chapter(0)?.sentences ?? []
+        XCTAssertEqual(entries.map(\.startMilliseconds), [0, 0, 2_400, 2_400, 2_400, 5_100, 5_100, 6_960])
+        XCTAssertEqual(entries.map(\.endMilliseconds), [0, 2_400, 2_400, 2_400, 5_100, 5_100, 6_960, 6_960])
+        XCTAssertEqual(entries.map(\.unrecorded), [.text, nil, .text, .text, nil, .heading, nil, .text])
+        let markdown = try String(contentsOf: MarkdownCacheService.cacheURL(for: book), encoding: .utf8)
+        XCTAssertEqual(
+            markdown.components(separatedBy: "\n").compactMap { MarkdownTranscriptTime.milliseconds(in: $0) },
+            [0, 0, 2_400, 2_400, 2_400, 5_100, 5_100, 6_960, 9_000, 12_900]
+        )
+    }
+
+    /// A clip can play twice in a chapter. A passage stands after the
+    /// playing it follows, and one whose clip the chapter doesn't have is
+    /// left out.
+    func testAPassageStandsAtItsOwnPlayingOfARepeatedClip() throws {
+        let world = try makeIntegrationWorld("Repeated clips")
+        let chorus = AudioClip(file: "a.wav", startTime: 0, endTime: 4)
+        let book = try world.makeSegmentedAudioBook(title: "Rounds", files: ["a.wav": 10], sections: [
+            try XCTUnwrap(AudioSegment(title: "Round", clips: [
+                chorus, chorus, AudioClip(file: "a.wav", startTime: 5, endTime: 8), chorus,
+            ])),
+        ])
+        var transcript = try TranscriptFixtures.transcript(of: book, sentences: ["a.wav": [
+            TranscriptFixtures.sentence("Row to the pier.", from: 0, to: 4_000),
+            TranscriptFixtures.sentence("Rest there.", from: 5_000, to: 8_000),
+        ]])
+        transcript.source = .narration
+        transcript.passages = [
+            TranscriptFixtures.passage("Between the two.", clip: 0, at: 4_000),
+            TranscriptFixtures.passage("After the last.", clip: 3, at: 4_000),
+            TranscriptFixtures.passage("Nowhere.", clip: 4, at: 0),
+        ]
+
+        let chapters = TranscriptTextBuilder.chapters(of: transcript, over: try audioIndex(of: book), bookFileName: "")
+
+        XCTAssertEqual(chapters.first?.sentences.map { "\($0.startMilliseconds) \($0.text)" }, [
+            "0 Row to the pier.", "4000 Between the two.", "8000 Rest there.", "15000 After the last.",
+        ])
+    }
+
+    /// A time alone means the words after the passages that share it, as on
+    /// an earlier TextMouth, so a bookmark there keeps its words. At a
+    /// chapter's start, and past its last recorded words, the passages are
+    /// still to come, and it means the first of them.
+    func testATimeAloneMeansTheWordsAfterAPassage() throws {
+        let text = try narratedTextWithPassages()
+        XCTAssertEqual([0, 1, 23, 24, 51, 69, 70, 90].map { text.sentenceText(atAudioOffset: $0, inChapter: 0) }, [
+            "For the ferrymen.",
+            "Quillwort grows by the ferry slip.",
+            "Quillwort grows by the ferry slip.",
+            "Tide tables hang in the harbor office.",
+            "Nobody reads them twice.",
+            "Nobody reads them twice.",
+            "Set in Harwich.",
+            "Set in Harwich.",
+        ])
+        let first = BookContentSentenceIndex(
+            characterOffset: 0, characterCount: 4, startMilliseconds: 900, endMilliseconds: 900, unrecorded: .text
+        )
+        let second = BookContentSentenceIndex(
+            characterOffset: 6, characterCount: 4, startMilliseconds: 900, endMilliseconds: 900, unrecorded: .text
+        )
+        XCTAssertNil(TranscriptText.sentence(atMilliseconds: 0, among: [first, second]))
+        XCTAssertEqual(TranscriptText.sentence(atMilliseconds: 900, among: [first, second]), first, "a chapter of nothing else")
+    }
+
+    /// Every place in the text goes to a time, and names a passage where the
+    /// time alone would mean other words. From there it comes back: to the
+    /// same character of a passage, and to the start of a sentence, each of
+    /// which begins at a tick of the reader's clock here.
+    func testEveryPlaceInTheTextComesBackToItsWords() throws {
+        let text = try narratedTextWithPassages()
+        for entry in text.index.chapter(0)?.sentences ?? [] {
+            for offset in entry.characterOffset..<entry.characterEnd {
+                let time = text.audioOffset(atTextOffset: offset, inChapter: 0)
+                let passage = text.passage(atTextOffset: offset, heardAt: time, inChapter: 0)
+                XCTAssertEqual(
+                    text.textOffset(atAudioOffset: time, passage: passage, inChapter: 0),
+                    entry.unrecorded == nil ? entry.characterOffset : offset,
+                    "character \(offset)"
+                )
+            }
+        }
+        // The heading of the chapter goes to its first words, and a
+        // passage that the text doesn't have (any more) leaves the time alone.
+        XCTAssertEqual(text.passage(atTextOffset: 0, heardAt: 0, inChapter: 0), TranscriptPassagePlace(entry: 0, offset: 0))
+        XCTAssertEqual(
+            text.textOffset(atAudioOffset: 24, passage: TranscriptPassagePlace(entry: 40, offset: 0), inChapter: 0),
+            text.textOffset(atAudioOffset: 24, inChapter: 0)
+        )
+        XCTAssertNil(Self.timedText.passage(atTextOffset: 20, heardAt: 40, inChapter: 0), "a text without passages")
+    }
+
+    /// A passage is five numbers in the index, and a sentence four, as
+    /// before. A kind that only a later TextMouth knows is read as any other.
+    func testAPassageIsFiveNumbersInTheIndex() throws {
+        let entries = [
+            BookContentSentenceIndex(characterOffset: 4, characterCount: 9, startMilliseconds: 0, endMilliseconds: 700),
+            BookContentSentenceIndex(
+                characterOffset: 14, characterCount: 6, startMilliseconds: 700, endMilliseconds: 700, unrecorded: .heading
+            ),
+        ]
+        let written = String(decoding: try JSONEncoder().encode(entries), as: UTF8.self)
+        XCTAssertEqual(written, "[[4,9,0,700],[14,6,700,700,2]]")
+        let read = try JSONDecoder().decode(
+            [BookContentSentenceIndex].self, from: Data("[[4,9,0,700],[14,6,700,700,2],[21,5,700,700,9]]".utf8)
+        )
+        XCTAssertEqual(Array(read.prefix(2)), entries)
+        XCTAssertEqual(read.last?.unrecorded, .text)
+    }
+
+    /// An earlier TextMouth that saves the book's index drops the marks of
+    /// the passages, and one that saves an edit drops the passages, with
+    /// their words in the sentences beside them. Either way the text's index
+    /// is made again once, and then stays.
+    func testAnIndexFromAnEarlierTextMouthIsMadeAgainOnce() throws {
+        let world = try makeIntegrationWorld("Earlier index")
+        let (book, transcript) = try makeNarratedBookWithPassages(in: world)
+        let installed = try TranscriptStore.install(transcript, for: book)
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let markdown = try Data(contentsOf: cache)
+        XCTAssertFalse(TranscriptTextLoader.load(for: book, audioIndex: installed.index).indexChanged)
+
+        var earlier = installed.index
+        earlier.transcript?.chapters = (earlier.transcript?.chapters ?? []).map { chapter in
+            var unmarked = chapter
+            for entry in unmarked.sentences.indices { unmarked.sentences[entry].unrecorded = nil }
+            return unmarked
+        }
+        let marked = TranscriptTextLoader.load(for: book, audioIndex: earlier)
+        XCTAssertTrue(marked.indexChanged)
+        XCTAssertEqual(marked.index.transcript?.chapters, installed.index.transcript?.chapters)
+        XCTAssertEqual(try Data(contentsOf: cache), markdown, "the text itself was right")
+
+        var edited = transcript
+        edited.passages = nil
+        edited.source?.passages = transcript.passages?.count
+        try TranscriptStore.write(edited, into: book.tmbDirectory)
+        let without = TranscriptTextLoader.load(for: book, audioIndex: marked.index)
+        XCTAssertEqual(without.text?.chapterText(1), "02\n\nThe salt road bends east. Carts wait at the toll.")
+        XCTAssertNil(without.index.transcript?.transcript.source?.passages)
+        XCTAssertFalse(TranscriptTextLoader.load(for: book, audioIndex: without.index).indexChanged)
+    }
+
     // MARK: - Saving a Transcript into Its Book
 
     /// Saving a transcript writes transcript.json and, from it, content.md;
@@ -1746,6 +1925,38 @@ final class TranscriptTextTests: XCTestCase {
             TranscriptFixtures.sentence("Carts wait at the toll.", from: 1_980, to: 3_900),
         ],
     ]
+
+    /// What the narrator of those sentences left out: a chapter's first and
+    /// last words, two passages in a row, a heading over recorded words, and
+    /// the end of the book.
+    static let passages = [
+        TranscriptFixtures.passage("For the ferrymen.", at: 0),
+        TranscriptFixtures.passage("Quillwort is no wort.", at: 2_400),
+        TranscriptFixtures.passage("See the chart.", at: 2_400),
+        TranscriptFixtures.passage("Notices", at: 5_100, headsRecording: true),
+        TranscriptFixtures.passage("Set in Harwich.", at: 6_960),
+        TranscriptFixtures.passage("Printed in May.", chapter: 1, at: 3_900),
+    ]
+
+    /// A two-track book of `world` and a narration's transcript of it, not
+    /// installed yet, with `sentences` and `passages`.
+    private func makeNarratedBookWithPassages(
+        in world: IntegrationWorld, savedPosition: ReadingPosition? = nil
+    ) throws -> (book: Book, transcript: Transcript) {
+        let book = try world.makeSilentAudioBook(
+            title: uniqueTitle("Harbor Notes"), trackDurations: [9, 6], savedPosition: savedPosition
+        )
+        var transcript = try TranscriptFixtures.transcript(of: book, sentences: Self.sentences)
+        transcript.source = .narration
+        transcript.passages = Self.passages
+        return (book, transcript)
+    }
+
+    /// The text of such a book.
+    private func narratedTextWithPassages() throws -> TranscriptText {
+        let (book, transcript) = try makeNarratedBookWithPassages(in: try makeIntegrationWorld("Unrecorded passages"))
+        return try TranscriptStore.install(transcript, for: book).text
+    }
 
     /// The content.md those sentences make: a chapter for each track, named
     /// as the track is, each with its heading and one paragraph.
