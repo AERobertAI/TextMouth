@@ -1864,6 +1864,7 @@ enum BookExportService {
                     to: scratch,
                     context: speech,
                     cancellation: cancellation,
+                    delivery: (target.deletingLastPathComponent(), delivery.copies),
                     deliver: deliver
                 )
             }

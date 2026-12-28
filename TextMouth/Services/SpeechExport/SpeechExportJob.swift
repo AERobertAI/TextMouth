@@ -182,6 +182,7 @@ enum SpeechExportJob {
     ///   - destination: Where the file goes, a new scratch name.
     ///   - context: What the export reaches, and where its progress goes.
     ///   - cancellation: The export's Stop.
+    ///   - delivery: The target folder and whether it needs a separate copy.
     ///   - deliver: Runs once the file is whole at `destination`, before the
     ///     kept chapters go, while the store and the Mac are still held: what
     ///     moves a file made in a scratch folder to where it belongs. By
@@ -198,6 +199,7 @@ enum SpeechExportJob {
         to destination: URL,
         context: SpeechExportContext,
         cancellation: BookExportCancellation,
+        delivery: (folder: URL, copies: Bool)? = nil,
         deliver: () throws -> Void = {}
     ) throws {
         let started = ContinuousClock.now
@@ -228,13 +230,17 @@ enum SpeechExportJob {
                 environment: context.environment,
                 cancellation: cancellation
             )
-            counts.kept = try min(plan.store.open(), sections.count)
-            counts.done = counts.kept
+            _ = try plan.store.open(cancellation: cancellation) { kept in
+                counts.kept = min(kept, sections.count)
+                counts.done = counts.kept
+                try plan.checkSpace(
+                    keeping: counts.kept, destination: destination, delivery: delivery, environment: context.environment
+                )
+            }
             plan.store.write(SpeechExportNote(
                 bookID: request.bookID, bookTitle: request.bookTitle, range: request.range, wordsPerMinute: request.voice.wordsPerMinute,
                 pitch: request.voice.pitch, format: request.format, chapterCount: sections.count
             ))
-            try plan.checkSpace(keeping: counts.kept, destination: destination, environment: context.environment)
 
             try context.environment.power.whileHeld(reason: powerAssertionReason) {
                 let reporter = ProgressReporter(listener: context.progress, interval: progressInterval)
@@ -453,14 +459,24 @@ extension SpeechExportJob {
         /// those after the first `kept`, on the store's volume, and for the
         /// file of every chapter, on the volume of `destination`'s folder,
         /// each as long as its words take to speak at the request's speed.
-        /// - Throws: `SpeechExportError.notEnoughSpace` for a disk without
-        ///   room.
-        func checkSpace(keeping kept: Int, destination: URL, environment: SpeechExportEnvironment) throws {
+        /// - Throws: A size refusal for the format or the disk.
+        func checkSpace(
+            keeping kept: Int, destination: URL, delivery: (folder: URL, copies: Bool)?, environment: SpeechExportEnvironment
+        ) throws {
+            /// Kept chapters already include the gap that follows them.
+            func duration(_ words: ArraySlice<Int>) -> TimeInterval {
+                SpeechExportSpace.seconds(
+                    wordCount: words.reduce(0, +), wordsPerMinute: request.voice.wordsPerMinute, chapters: words.count
+                )
+            }
             try SpeechExportSpace.check(
-                speechSeconds: seconds(ofWords: wordCounts[kept...].reduce(0, +)),
-                fileSeconds: seconds(ofWords: wordCounts.reduce(0, +)),
+                speechSeconds: duration(wordCounts[kept...]),
+                fileSeconds: duration(wordCounts[...]),
                 speechFolder: store.root,
                 fileFolder: destination.deletingLastPathComponent(),
+                format: request.format.exportFormat,
+                targetFolder: delivery?.folder,
+                copies: delivery?.copies ?? false,
                 freeSpace: environment.freeSpace,
                 sameVolume: environment.sameVolume
             )

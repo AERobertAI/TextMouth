@@ -822,6 +822,12 @@ enum AudioEditRenderer {
         return nil
     }
 
+    /// Before sparse titles, adding a chapter track needs room for both
+    /// the encoded MPEG-4 audio and the file containing the two tracks.
+    static func needsChapterCopy(_ format: AudioRenderFormat) -> Bool {
+        format.isMPEG4 && sparseTitles == nil
+    }
+
     /// Writes chapters whose lengths are learned as their samples arrive.
     /// On older Macs give the import's chapter writer the encoded packets,
     /// never the decoded sound, so even there the audio is encoded just once.

@@ -843,6 +843,7 @@ final class SpeechExportSupportTests: XCTestCase {
             fileSeconds: fileSeconds,
             speechFolder: Self.speechFolder,
             fileFolder: Self.fileFolder,
+            format: .mp3,
             freeSpace: free,
             sameVolume: { _, _ in sameVolume },
             reserve: Self.reserve
@@ -863,9 +864,61 @@ final class SpeechExportSupportTests: XCTestCase {
     /// 22,050 Hz), and a second of the file 8,000 (64 kbit/s).
     func testWhatASecondTakes() {
         XCTAssertEqual(SpeechExportSpace.speechBytesPerSecond, 44_100)
-        XCTAssertEqual(SpeechExportSpace.fileBytesPerSecond, 8_000)
+        XCTAssertEqual(SpeechExportSpace.fileBytesPerSecond(.m4b), 8_000)
         XCTAssertEqual(SpeechExportSpace.bytes(forSeconds: 10, at: SpeechExportSpace.speechBytesPerSecond), Self.speechNeed)
-        XCTAssertEqual(SpeechExportSpace.bytes(forSeconds: 10, at: SpeechExportSpace.fileBytesPerSecond), Self.fileNeed)
+        XCTAssertEqual(SpeechExportSpace.bytes(forSeconds: 10, at: SpeechExportSpace.fileBytesPerSecond(.mp3)), Self.fileNeed)
+    }
+
+    /// Each format uses the editor's estimate. Two gaps count towards both
+    /// the duration shown and the space a three-chapter export needs.
+    func testFormatRatesAndChapterGaps() {
+        XCTAssertEqual(SpeechExportSpace.seconds(wordCount: 400, wordsPerMinute: 200, chapters: 3), 121)
+        for format in [AudioExportFormat.wav, .caf, .aiff] {
+            XCTAssertEqual(SpeechExportSpace.fileBytesPerSecond(format), 44_100)
+        }
+        for format in [AudioExportFormat.appleLossless, .flac] {
+            XCTAssertEqual(SpeechExportSpace.fileBytesPerSecond(format), 30_870)
+        }
+    }
+
+    /// Count the first file the phone writes and its delivered copy. With
+    /// an external scratch disk, the target still shares the speech disk.
+    func testSpeechChecksBothTheScratchAndDeliverySpace() {
+        let target = Self.speechFolder.appendingPathComponent("Export")
+        /// Give the destination a byte too little and the external disk plenty.
+        func check(together: Bool) throws {
+            try SpeechExportSpace.check(
+                speechSeconds: 10, fileSeconds: 10, speechFolder: Self.speechFolder, fileFolder: Self.fileFolder,
+                format: .caf, targetFolder: target, copies: true,
+                freeSpace: { folder in
+                    if folder == Self.fileFolder { return .max }
+                    return Self.reserve + Self.speechNeed * (together ? 3 : 2) - 1
+                },
+                sameVolume: { a, b in together || (a != Self.fileFolder && b != Self.fileFolder) },
+                reserve: Self.reserve
+            )
+        }
+        for together in [true, false] {
+            XCTAssertEqual(
+                refusal { try check(together: together) } as? SpeechExportError,
+                .notEnoughSpace(needed: Self.speechNeed * (together ? 3 : 2))
+            )
+        }
+    }
+
+    /// No large files are made. The limits apply even with plenty of disk
+    /// space, and need no space for speech if all chapters are already kept.
+    func testWaveAndAIFFAreRefusedWhenTooLongForTheirContainers() {
+        for format in [AudioExportFormat.wav, .aiff, .caf] {
+            let problem = refusal {
+                try SpeechExportSpace.check(
+                    speechSeconds: 0, fileSeconds: 100_000, speechFolder: Self.speechFolder, fileFolder: Self.fileFolder,
+                    format: format, freeSpace: { _ in .max }, sameVolume: { _, _ in true }
+                )
+            }
+            if format == .caf { XCTAssertNil(problem) }
+            else { XCTAssertEqual(problem as? AudioExportError, .tooLarge(format: format, needed: 4_410_000_000)) }
+        }
     }
 
     /// On one volume the speech's need and the file's add up: free space

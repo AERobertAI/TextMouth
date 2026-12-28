@@ -569,10 +569,12 @@ final class SpeechExportJobTests: XCTestCase {
     func testTooLittleRoomIsRefusedBeforeAnythingIsSpoken() async throws {
         let sandbox = try makeSandbox()
         let request = Self.request()
-        let words = try exportSections(of: request, in: sandbox).reduce(0) { $0 + $1.wordCount }
-        let seconds = SpeechExportSpace.seconds(wordCount: words, wordsPerMinute: Self.wordsPerMinute)
+        let sections = try exportSections(of: request, in: sandbox)
+        let words = sections.reduce(0) { $0 + $1.wordCount }
+        let seconds = SpeechExportSpace.seconds(wordCount: words, wordsPerMinute: Self.wordsPerMinute, chapters: sections.count)
+        let copies: Int64 = AudioEditRenderer.needsChapterCopy(.aacM4B) ? 2 : 1
         let need = SpeechExportSpace.bytes(forSeconds: seconds, at: SpeechExportSpace.speechBytesPerSecond)
-            + SpeechExportSpace.bytes(forSeconds: seconds, at: SpeechExportSpace.fileBytesPerSecond)
+            + copies * SpeechExportSpace.bytes(forSeconds: seconds, at: SpeechExportSpace.fileBytesPerSecond(.m4b))
         let enough = need + ArchiveLimits.standard.freeSpaceReserve
         let tooLittleRoom = Self.makeFake()
 
@@ -601,6 +603,24 @@ final class SpeechExportJobTests: XCTestCase {
 
         XCTAssertTrue(stop is CancellationError, "\(String(describing: stop))")
         XCTAssertEqual(roomEnough.written.count, 1, "the export with room enough did not begin to speak")
+    }
+
+    /// Refusing another export at the disk check leaves both the earlier
+    /// chapters and the note the dialog uses to offer them unchanged.
+    func testARefusalForSpaceKeepsTheEarlierExport() async throws {
+        let sandbox = try makeSandbox()
+        let stopped = await stopAtTheThirdChapter(Self.request(), in: sandbox, to: sandbox.destination())
+        XCTAssertTrue(stopped is CancellationError)
+        let earlier = try XCTUnwrap(SpeechExportStore.kept(in: sandbox.storeRoot))
+        let fake = Self.makeFake()
+        let failed = await failure(
+            exporting: Self.request(pitch: 1.25), in: sandbox, to: sandbox.destination(),
+            context: context(sandbox, synthesizer: fake, freeSpace: 0)
+        )
+        XCTAssertTrue(failed is SpeechExportError)
+        XCTAssertEqual(fake.written, [])
+        XCTAssertEqual(try keptChapterNames(in: sandbox), ["0001.caf", "0002.caf"])
+        XCTAssertEqual(SpeechExportStore.kept(in: sandbox.storeRoot), earlier)
     }
 
     /// While another export holds the store, an export is refused as busy

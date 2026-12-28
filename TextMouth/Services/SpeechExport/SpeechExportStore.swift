@@ -178,8 +178,14 @@ struct SpeechExportStore: Sendable {
     /// for a launch's sweep, and a chapter's file left where the next chapter
     /// goes is replaced by `finishChapter(_:)`.
     /// - Returns: How many chapters are kept, from the first.
-    /// - Throws: The file system's error when a folder can't be made or read.
-    func open() throws -> Int {
+    /// - Throws: A refusal or Stop before discarding anything, or the file
+    ///   system's error when a folder can't be made or read.
+    func open(cancellation: BookExportCancellation? = nil, checkingSpace: (Int) throws -> Void = { _ in }) throws -> Int {
+        // An export that cannot fit must leave the previous export available.
+        let count = wholeChapterCount(cancellation: cancellation)
+        try cancellation?.checkCancelled()
+        try checkingSpace(count)
+        try cancellation?.checkCancelled()
         let files = FileManager.default
         try files.createDirectory(at: folder, withIntermediateDirectories: true)
 
@@ -199,7 +205,6 @@ struct SpeechExportStore: Sendable {
 
         // The first chapter that is missing or not whole, and every one after
         // it, are spoken again, so none is ever taken up out of order.
-        let count = wholeChapterCount
         for name in names {
             if let index = chapterIndex(ofName: name), index >= count {
                 try? files.removeItem(at: chapterURL(index))
@@ -210,9 +215,9 @@ struct SpeechExportStore: Sendable {
 
     /// How many whole chapters the folder holds, from the first up to one that
     /// is missing or not whole.
-    private var wholeChapterCount: Int {
+    private func wholeChapterCount(cancellation: BookExportCancellation? = nil) -> Int {
         var count = 0
-        while Self.isWholeChapter(at: chapterURL(count)) {
+        while cancellation?.isCancelled != true, Self.isWholeChapter(at: chapterURL(count)) {
             count += 1
         }
         return count
@@ -286,7 +291,7 @@ struct SpeechExportStore: Sendable {
     private var kept: SpeechExportKept? {
         guard let bytes = try? Data(contentsOf: noteURL),
               let note = try? JSONDecoder().decode(SpeechExportNote.self, from: bytes) else { return nil }
-        let spoken = min(wholeChapterCount, note.chapterCount)
+        let spoken = min(wholeChapterCount(), note.chapterCount)
         guard spoken > 0 else { return nil }
         let byteCount = (0..<spoken).reduce(0) { $0 + BookExportService.byteCount(of: chapterURL($1)) }
         return SpeechExportKept(key: key, note: note, spoken: spoken, byteCount: byteCount)
