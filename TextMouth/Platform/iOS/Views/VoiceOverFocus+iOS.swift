@@ -132,9 +132,9 @@ final class VoiceOverLanding: NSObject {
     }
 
     /// The page in front: the last one of a navigation stack, or else the
-    /// sheet, or the window's own screen. Nil while a page or a sheet comes in
-    /// or goes.
-    static func pageInFront() -> ObjectIdentifier? {
+    /// sheet, or the window's own screen, unless a page or a sheet comes in or
+    /// goes.
+    static func pageInFront() -> VoiceOverAnnouncer.Page {
         /// Whether `controller` comes in or goes, or one inside it, as SwiftUI's stacks are.
         func isChanging(_ controller: UIViewController) -> Bool {
             controller.transitionCoordinator != nil || controller.children.contains(where: isChanging)
@@ -144,8 +144,8 @@ final class VoiceOverLanding: NSObject {
             let last = (controller as? UINavigationController)?.topViewController
             return (last.map { [$0] } ?? controller.children).lazy.compactMap(lastPage).first ?? last
         }
-        guard let front = keyWindow()?.frontController, !isChanging(front) else { return nil }
-        return ObjectIdentifier(lastPage(in: front) ?? front)
+        guard let front = keyWindow()?.frontController else { return .unknown }
+        return isChanging(front) ? .changing : .atRest(ObjectIdentifier(lastPage(in: front) ?? front))
     }
 
     /// Whether VoiceOver runs. A test answers in its place.

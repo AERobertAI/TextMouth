@@ -221,8 +221,19 @@ enum VoiceOverAnnouncer {
     }
 
     #if os(iOS)
-    /// The page in front, nil while it changes. A test says so itself.
-    static var pageInFront: @MainActor () -> ObjectIdentifier? = VoiceOverLanding.pageInFront
+    /// The page in front on the screen, as far as a result has to know.
+    enum Page: Equatable {
+        /// Nobody tells: no window of the app's has the keyboard.
+        case unknown
+        /// A page or a sheet comes in or goes.
+        case changing
+        /// The last page of a navigation stack, or else the sheet, or the
+        /// window's own screen.
+        case atRest(ObjectIdentifier)
+    }
+
+    /// The page in front now. A test says so itself.
+    static var pageInFront: @MainActor () -> Page = VoiceOverLanding.pageInFront
     #endif
 
     /// How long an answer waits between two looks at where VoiceOver is, in
@@ -679,7 +690,7 @@ final class PhoneAnnouncementWait {
     private let words: String
     /// Where VoiceOver was as the words were posted, and the page in front,
     /// nil if they come later.
-    private let start: (place: VoiceOverAnnouncer.Place, page: ObjectIdentifier?)?
+    private let start: (place: VoiceOverAnnouncer.Place, page: VoiceOverAnnouncer.Page)?
     /// The notification center observed for VoiceOver's finished announcement.
     private let notificationCenter: NotificationCenter
     /// The work to run, nil once it has.
@@ -699,7 +710,7 @@ final class PhoneAnnouncementWait {
     /// A wait for `words` on `notificationCenter`, to run `work`.
     private init(
         words: String,
-        start: (place: VoiceOverAnnouncer.Place, page: ObjectIdentifier?)?,
+        start: (place: VoiceOverAnnouncer.Place, page: VoiceOverAnnouncer.Page)?,
         notificationCenter: NotificationCenter,
         work: @escaping @MainActor (_ isWhole: Bool) -> Void
     ) {
@@ -777,9 +788,11 @@ final class PhoneAnnouncementWait {
         for observer in observers { notificationCenter.removeObserver(observer) }
         observers = []
         Self.running[ObjectIdentifier(self)] = nil
-        // Whether VoiceOver has left its screen since the post and is on nothing yet, or leaves the page that was in front.
+        // Whether VoiceOver has left its screen since the post and is on nothing yet, or the page that was in front goes or has gone.
+        // A page on its way takes the words with it, also those posted when it already was: there the notice came this early in 5 of 28.
+        let page = VoiceOverAnnouncer.pageInFront()
         let isGone = start.map {
-            $0.place != .nowhere && VoiceOverAnnouncer.place() == .nowhere || $0.page != VoiceOverAnnouncer.pageInFront()
+            $0.place != .nowhere && VoiceOverAnnouncer.place() == .nowhere || page == .changing || page != $0.page
         }
         finish(isWhole: isWhole && isGone != true)
     }
