@@ -417,6 +417,9 @@ private struct SyncApplier {
         guard key.isSavedPlace else { return false }
         // An older TextMouth here took the bookmark without its words.
         if let words = value["passage"], local["passage"] != words { return true }
+        // Two moves can leave the numbers unchanged but retire the words.
+        if local["passage"] != nil, let other = key.passageKey, let clear = entries[other],
+           clear.value == .null, let saved = entries[key], clear.stamp <= saved.stamp { return true }
         if let mark = value["audioPlace"] { return local["audioPlace"] != mark }
         // Another device may already have restored this time to text at
         // exactly the same number. Accept its words or an explicit clear

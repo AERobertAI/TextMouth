@@ -129,6 +129,18 @@ extension SyncKey {
     /// Beside a bookmark: the unrecorded words that its time can't name (FR113).
     var passageKey: SyncKey? { companion("passage") }
 
+    /// A missing passage on an older device's rename is no change. A move
+    /// away from the time it names retires the mark, even on a device
+    /// that misses the move and later receives the original time again.
+    static func passageChange(for bookmark: JSONValue, previous: JSONValue?) -> JSONValue? {
+        if let passage = bookmark["passage"] { return passage }
+        guard let chapter = previous?["chapter"], let cursor = previous?["cursor"] else { return nil }
+        if bookmark["chapterIndex"] == chapter, bookmark["characterOffset"] == cursor, bookmark["anchor"] == nil {
+            return nil
+        }
+        return .null
+    }
+
     /// 0.6.11 compares every bookmark member except the text anchor. Use
     /// a value it preserves without applying or answering it. File it under
     /// the bookmark's own ID. A later deletion leaves a book value behind

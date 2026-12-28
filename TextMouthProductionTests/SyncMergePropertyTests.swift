@@ -1232,6 +1232,36 @@ extension SyncMergePropertyTests {
         }
     }
 
+    /// The other device misses a move and sees the bookmark only on
+    /// returning to its old tick. Its original passage is no longer
+    /// valid, even though the regular bookmark fields are identical.
+    func testSyncDoesNotRestoreAPassageAfterMovingAwayAndBack() async throws {
+        let root = try makeSandboxDirectory("sync-retired-passage")
+        var book = Fixtures.book(format: .audio, md5: "novel")
+        var phone = try SyncHistory.Device(1, root: root, library: Fixtures.library(books: [book]), time: 1_000)
+        var mac = try SyncHistory.Device(2, root: root, library: phone.library, time: 1_000)
+        var note = Bookmark(number: 1, chapterIndex: 0, characterOffset: 24, label: "Fare", dateCreated: Date(timeIntervalSince1970: 950))
+        note.passage = TranscriptPassageMark(chapter: 0, cursor: 24, entry: 2, offset: 7, words: "digest")
+        book.bookmarks = [note]
+        phone.library.books = [book]
+        try await phone.record()
+        try await mac.receive(phone.entries, time: 1_010)
+        XCTAssertEqual(mac.library.books.first?.bookmarks, [note])
+        for tick in [25, 24] {
+            note.characterOffset = tick
+            phone.library.edit(book.id) { $0.bookmarks = [note] }
+            try await phone.record()
+        }
+        let beside = try XCTUnwrap(SyncKey.bookmark(book: book.id, id: note.id).passageKey)
+        XCTAssertEqual(Fixtures.registers(phone.entries).entries[beside]?.value, .null)
+        try await mac.receive(phone.entries, time: 1_020)
+        XCTAssertNil(note.passage)
+        XCTAssertEqual(mac.library.books.first?.bookmarks, [note])
+        try await phone.receive(mac.entries, time: 1_030)
+        XCTAssertEqual(phone.library.books.first?.bookmarks, [note])
+        XCTAssertEqual(Fixtures.registers(mac.entries), Fixtures.registers(phone.entries))
+    }
+
     /// Two devices can play the very same track under different chapter
     /// numbers. Neither may answer the other with its own numbering (B213).
     func testListeningAfterARearrangementUsesTheTrackOnce() throws {
