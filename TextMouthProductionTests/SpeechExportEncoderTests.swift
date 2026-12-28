@@ -288,6 +288,37 @@ final class SpeechExportEncoderTests: XCTestCase {
         }
     }
 
+    /// A writer can keep writing through its open handle after a move.
+    /// Never report the replacement as the book or take it away at Stop.
+    func testATaggedWriterNeverTakesAReplacementAfterItStarts() async throws {
+        let other = Data("Another recording".utf8)
+        for format in [SpeechExportFormat.mp3, .flac] {
+            for stop in [false, true] {
+                let export = try makeExport(Self.chapters, format: format)
+                let destination = export.destination
+                let moved = destination.appendingPathExtension("moved")
+                let cancellation = BookExportCancellation()
+                do {
+                    try await encode(export, as: format, cancellation: cancellation, progress: { _ in
+                        guard !FileManager.default.fileExists(atPath: moved.path) else { return }
+                        do {
+                            try FileManager.default.moveItem(at: destination, to: moved)
+                            try other.write(to: destination, options: .withoutOverwriting)
+                        } catch {
+                            XCTFail("Could not replace the file during encoding: \(error)")
+                        }
+                        if stop { cancellation.cancel() }
+                    })
+                    XCTFail("Delivered a replacement \(format) file")
+                } catch {
+                    XCTAssertEqual(error is CancellationError, stop)
+                }
+                XCTAssertTrue(FileManager.default.fileExists(atPath: moved.path))
+                XCTAssertEqual(try Data(contentsOf: destination), other)
+            }
+        }
+    }
+
     /// An encode whose token is already cancelled throws `CancellationError`
     /// at once: nothing is written, and no progress is told.
     func testAnEncodeStoppedBeforeItStartsWritesNothing() async throws {

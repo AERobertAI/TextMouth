@@ -31,9 +31,7 @@ final class FLACEncoder {
     /// Its output, reused for every call.
     private let output: AVAudioCompressedBuffer
     /// The file being written.
-    private let file: FileHandle
-    /// Where the file is, to remove it when it is not finished.
-    private let url: URL
+    private let file: BookExportService.TaggedFile
     /// Speech knows the chapter titles at open, but fills in the times at
     /// close. The comment and a padding block together keep their length.
     private let pendingComment: (tag: FLACTag, capacity: Int)?
@@ -45,15 +43,13 @@ final class FLACEncoder {
     private var firstBlock = Data()
     /// The sizes of the smallest and the largest FLAC frame so far, in bytes.
     private var frameSizes: ClosedRange<Int>?
-    /// Whether `finish()` completed.
-    private var isFinished = false
     /// How many frames of sound each FLAC frame holds but the last.
     private var framesInAFLACFrame: Int { Int(output.format.streamDescription.pointee.mFramesPerPacket) }
 
-    /// An encoder writing a new FLAC file at `url`, replacing any there, of
+    /// An encoder writing a new FLAC file at an unused `url`, of
     /// sound at `sampleRate` in `channels` channels, each sample an integer of
     /// `bitsPerSample` bits, with the tags `tag`.
-    /// - Throws: `AudioEditError.renderFailed`; nothing is left at `url` then.
+    /// - Throws: `AudioEditError.renderFailed` if the encoder or file cannot be opened.
     init(
         writingTo url: URL, sampleRate: Double, channels: Int, bitsPerSample: Int,
         tag: FLACTag, measuringChapters: Bool = false
@@ -112,29 +108,16 @@ final class FLACEncoder {
             start += Self.pictureHeader(for: cover)
             start += cover.bytes
         }
-        guard FileManager.default.createFile(atPath: url.path, contents: start) else {
-            throw AudioEditError.renderFailed("the FLAC file could not be created") // l10n: no (a technical reason for the debug log (AudioEditError.renderFailed); the listener hears its fixed sentence)
-        }
         do {
-            file = try FileHandle(forWritingTo: url)
-            _ = try file.seekToEnd()
+            file = try BookExportService.TaggedFile(at: url, header: start)
         } catch {
-            try? FileManager.default.removeItem(at: url)
             throw AudioEditRenderer.failure(error)
         }
         // Each channel goes to its own: without this, Core Audio writes silence for more than two (measured on macOS 27).
         converter.channelMap = (0..<channels).map { NSNumber(value: $0) }
-        self.url = url
         self.input = input
         self.converter = converter
         output = AVAudioCompressedBuffer(format: encoded, packetCapacity: 16, maximumPacketSize: converter.maximumOutputPacketSize)
-    }
-
-    deinit {
-        // An encoder that did not finish leaves nothing behind.
-        guard !isFinished else { return }
-        try? file.close()
-        try? FileManager.default.removeItem(at: url)
     }
 
     /// Encodes `samples`, whole frames of interleaved integers as the encoder
@@ -212,14 +195,13 @@ final class FLACEncoder {
                 + Self.blockHeader(1, size: padding, isLast: pending.tag.cover == nil) + Data(count: padding)
         }
         do {
-            try file.seek(toOffset: UInt64("fLaC".utf8.count + 4))
-            try file.write(contentsOf: streamInfo())
-            if !replacement.isEmpty { try file.write(contentsOf: replacement) }
-            try file.close()
+            try file.handle.seek(toOffset: UInt64("fLaC".utf8.count + 4))
+            try file.handle.write(contentsOf: streamInfo())
+            if !replacement.isEmpty { try file.handle.write(contentsOf: replacement) }
+            try file.finish()
         } catch {
             throw AudioEditRenderer.failure(error)
         }
-        isFinished = true
     }
 
     /// Hands `buffer` to Core Audio, or, with nil, the end of the sound, and
@@ -257,7 +239,7 @@ final class FLACEncoder {
         let size = frame.count
         frameSizes = frameSizes.map { min($0.lowerBound, size)...max($0.upperBound, size) } ?? size...size
         do {
-            try file.write(contentsOf: frame)
+            try file.handle.write(contentsOf: frame)
         } catch {
             throw AudioEditRenderer.failure(error)
         }

@@ -2039,6 +2039,53 @@ enum BookExportService {
         }
     }
 
+    /// Create and open in one step. Neither a copy nor a writer may
+    /// replace a file that took the name after the export was planned.
+    private static func newFileDescriptor(at target: URL) throws -> Int32 {
+        let descriptor = open(target.path, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, S_IRUSR | S_IWUSR)
+        guard descriptor >= 0 else { throw creationError(errno, target: target) }
+        return descriptor
+    }
+
+    /// An MP3 or FLAC writer keeps the file open until it can fill in the
+    /// tags. A name may change hands while a long book is being spoken.
+    /// Always get the file's stamp from the handle that received the bytes.
+    final class TaggedFile {
+        let handle: FileHandle
+        private let url: URL
+        private var closed = false
+
+        /// Leave the handle immediately after the tags for the first packet.
+        init(at url: URL, header: Data) throws {
+            self.url = url
+            handle = FileHandle(fileDescriptor: try newFileDescriptor(at: url), closeOnDealloc: true)
+            try handle.write(contentsOf: header)
+        }
+
+        /// A writer stopped partway owns only its own unfinished file.
+        deinit {
+            guard !closed else { return }
+            let made = ItemIdentity(ofDescriptor: handle.fileDescriptor)
+            try? handle.close()
+            removeItem(at: url, ifStill: made)
+        }
+
+        /// The handle can have received every packet even after its file
+        /// was moved away. Refuse a different file in its place.
+        func finish() throws {
+            guard !closed else { throw POSIXError(.EBADF) }
+            let made = ItemIdentity(ofDescriptor: handle.fileDescriptor)
+            closed = true
+            do {
+                try handle.close()
+                try verifyIdentity(at: url, made: made)
+            } catch {
+                removeItem(at: url, ifStill: made)
+                throw error
+            }
+        }
+    }
+
     /// Make an exclusive file, returning the open file's identity for
     /// cleanup if a later part of the same package fails.
     private static func makeFileCopy(
@@ -2047,8 +2094,7 @@ enum BookExportService {
         closeFile: (_ descriptor: Int32) -> Int32,
         copyContents: CopyContents
     ) throws -> ItemIdentity {
-        let descriptor = open(target.path, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, S_IRUSR | S_IWUSR)
-        guard descriptor >= 0 else { throw creationError(errno, target: target) }
+        let descriptor = try newFileDescriptor(at: target)
         // The descriptor names the file this copy created, whatever later
         // happens to the name `target`.
         var made = ItemIdentity(ofDescriptor: descriptor)

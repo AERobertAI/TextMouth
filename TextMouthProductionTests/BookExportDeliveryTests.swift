@@ -29,6 +29,26 @@ final class BookExportDeliveryTests: XCTestCase {
 
     // MARK: - The copy itself
 
+    /// Both app targets use the same open handle for tags and packets.
+    /// Creating the file cannot take even a dangling link's name.
+    func testATaggedFileNeedsAFreeNameAndKeepsItsHandle() throws {
+        let folder = try makeSandboxDirectory("Tagged file")
+        let file = folder.appendingPathComponent("Speech.mp3")
+        let link = folder.appendingPathComponent("Link.mp3")
+        let files = FileManager.default
+        try files.createSymbolicLink(at: link, withDestinationURL: file)
+        XCTAssertThrowsError(try BookExportService.TaggedFile(at: link, header: Data())) { error in
+            XCTAssertExportFileError(error, CocoaError(.fileWriteFileExists))
+        }
+        XCTAssertFalse(files.fileExists(atPath: file.path))
+
+        let output = try BookExportService.TaggedFile(at: file, header: Data("tag".utf8))
+        XCTAssertThrowsError(try BookExportService.TaggedFile(at: file, header: Data()))
+        try output.handle.write(contentsOf: Data("audio".utf8))
+        try output.finish()
+        XCTAssertEqual(try Data(contentsOf: link), Data("tagaudio".utf8))
+    }
+
     /// A file is copied to a free name whole, and its source stays where it
     /// was for the export to remove with its scratch folder.
     func testTheCoordinatedCopyDeliversAFileToAFreeName() throws {
