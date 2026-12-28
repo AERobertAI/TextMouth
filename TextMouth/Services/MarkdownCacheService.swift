@@ -206,8 +206,16 @@ enum MarkdownCacheService {
                     EditedTextTravel.noteDropped(in: book.tmbDirectory, at: droppedAt)
                 }
             } else if let previous, let written {
+                // An editor can replace the file and preserve even a
+                // nanosecond stamp. Undo only the bytes we journaled.
+                var textStamp = written.stamp
+                if let digest = journal?.record.batchDigest, let stamp = textStamp,
+                   PackageFileBeforeInstall.regularFileStamp(previous.text.url) == stamp {
+                    guard let bytes = try? SavedFile.readWithoutDownloading(previous.text.url) else { return }
+                    if access.hasher.digestOfData(bytes) != digest { textStamp = nil }
+                }
                 PackageFileBeforeInstall.putBack(
-                    [(previous.text, written.stamp), (previous.index, FileStamp(of: previous.index.url))],
+                    [(previous.text, textStamp), (previous.index, FileStamp(of: previous.index.url))],
                     of: book, after: "the cache update", logTag: RereadJournal.logTag // l10n: no (debug log)
                 )
                 if previous.text.isAsItWas {
@@ -222,7 +230,7 @@ enum MarkdownCacheService {
                     // If the disk filled up or went away, then or as we wrote, leave the backup
                     // for launch recovery. A newer save by the editor supersedes the journal.
                     let current = FileStamp(of: previous.text.url)
-                    if written.stamp == nil || current == nil || current == written.stamp { return }
+                    if written.stamp == nil || current == nil || current == textStamp { return }
                 }
             }
             journal?.finish()

@@ -436,6 +436,40 @@ final class BookTextEditTests: XCTestCase {
         XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).state.textCacheFingerprint, book.textCacheFingerprint)
     }
 
+    /// Rollback must not turn a later save back into the unedited book.
+    /// Arrange a replacement as the record goes away, with the very size
+    /// and nanosecond date our shorter file had.
+    func testADroppedCommitLeavesASameStampSaveForTheEditor() async throws {
+        let world = try makeIntegrationWorld("Edit Text Rollback")
+        let book = try world.importBook(from: writeSource(named: "Freight.md", Self.escapedChapters))
+        let record = TextMouthPaths.bookInfoPath(in: book.tmbDirectory)
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let shorter = Data(Self.twoChapters.utf8)
+        let later = Data(Self.twoChapters.replacingOccurrences(of: "dawn", with: "noon").utf8)
+        let matched = OSAllocatedUnfairLock(initialState: false)
+        let original = LibraryPersistenceService._useRecordAccessForTesting(MaintenanceFileAccess(isDataless: { url in
+            guard url == record else { return false }
+            if let stamp = FileStamp(of: cache), (try? Data(contentsOf: cache)) == shorter {
+                do {
+                    try later.write(to: cache, options: .atomic)
+                    try setModificationTime(of: cache, nanoseconds: stamp.modificationTimeNanoseconds)
+                    matched.withLock { $0 = FileStamp(of: cache) == stamp }
+                } catch { return true }
+            }
+            return true
+        }))
+        defer { LibraryPersistenceService._useRecordAccessForTesting(original) }
+
+        let baseline = try await world.library.textEditBaseline(of: book, access: .live).get()
+
+        XCTAssertTrue(matched.withLock { $0 })
+        XCTAssertEqual(try Data(contentsOf: cache), later)
+        XCTAssertEqual(baseline.cache.digest, FingerprintHasher.md5.digestOfData(later))
+        XCTAssertEqual(try recordedBook(like: book).textCacheFingerprint, book.textCacheFingerprint)
+        XCTAssertTrue(keptCopies(of: book).isEmpty)
+        XCTAssertFalse(RereadJournal.leftovers().contains { $0.record.bookID == book.id })
+    }
+
     /// A stop after the exchange leaves the batch journal. The ordinary
     /// launch recovery must restore the files before it looks for edits.
     func testAnInterruptedShorteningIsNeverTakenForAnEditAtLaunch() async throws {
