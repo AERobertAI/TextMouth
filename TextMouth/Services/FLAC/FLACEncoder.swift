@@ -34,6 +34,9 @@ final class FLACEncoder {
     private let file: FileHandle
     /// Where the file is, to remove it when it is not finished.
     private let url: URL
+    /// Speech knows the chapter titles at open, but fills in the times at
+    /// close. The comment and a padding block together keep their length.
+    private let pendingComment: (tag: FLACTag, capacity: Int)?
     /// The checksum of the samples so far.
     private var checksum = Insecure.MD5()
     /// How many frames of sound were handed over.
@@ -51,7 +54,10 @@ final class FLACEncoder {
     /// sound at `sampleRate` in `channels` channels, each sample an integer of
     /// `bitsPerSample` bits, with the tags `tag`.
     /// - Throws: `AudioEditError.renderFailed`; nothing is left at `url` then.
-    init(writingTo url: URL, sampleRate: Double, channels: Int, bitsPerSample: Int, tag: FLACTag) throws {
+    init(
+        writingTo url: URL, sampleRate: Double, channels: Int, bitsPerSample: Int,
+        tag: FLACTag, measuringChapters: Bool = false
+    ) throws {
         // Validate the values before narrowing them for Core Audio and the
         // 20-bit sample rate in STREAMINFO.
         guard Self.bitDepths.contains(bitsPerSample), (1...Self.maximumChannels).contains(channels),
@@ -91,7 +97,17 @@ final class FLACEncoder {
         }
         // The first block's length and checksum stay zero, unknown, until the end.
         var start = Data("fLaC".utf8) + Self.blockHeader(0, size: Self.streamInfoSize) + Data(count: Self.streamInfoSize)
-            + Self.blockHeader(4, size: comment.count, isLast: tag.cover == nil) + comment
+        if measuringChapters {
+            // The hour field can grow past two digits. Even at 1 Hz the
+            // 36-bit sample count fits in eight hour digits. Reserve both
+            // four-byte headers and use any spare bytes as FLAC padding.
+            let capacity = comment.count + 6 * min(tag.chapters.count, FLACTag.maximumChapters)
+            pendingComment = (tag, capacity)
+            start += Data(count: capacity + 8)
+        } else {
+            pendingComment = nil
+            start += Self.blockHeader(4, size: comment.count, isLast: tag.cover == nil) + comment
+        }
         if let cover = tag.cover {
             start += Self.pictureHeader(for: cover)
             start += cover.bytes
@@ -167,7 +183,7 @@ final class FLACEncoder {
     /// A recording that fits in less than a block has one verbatim frame.
     /// - Throws: `AudioEditError.renderFailed`; the file is removed when the
     ///   encoder goes.
-    func finish() throws {
+    func finish(chapters: [AudioRenderChapter]? = nil) throws {
         if firstBlock.isEmpty {
             if framesEncoded > 0 { try convert(nil) }
             guard frameSizes != nil else {
@@ -180,9 +196,25 @@ final class FLACEncoder {
             )
             try frame.withUnsafeBytes { try writeFrame($0) }
         }
+        // STREAMINFO ends exactly where the reserved comment starts. A
+        // PADDING block (RFC 9639 §8.3) keeps any picture and every packet
+        // at its original offset, so the book never needs a second pass.
+        var replacement = Data()
+        if var pending = pendingComment {
+            guard let chapters else { throw AudioEditError.unreadableAudio }
+            pending.tag.chapters = chapters
+            let comment = pending.tag.encoded()
+            let padding = pending.capacity - comment.count
+            guard comment.count < 1 << 24, (0..<(1 << 24)).contains(padding) else {
+                throw AudioEditError.renderFailed("the FLAC tags are too long") // l10n: no (debug log)
+            }
+            replacement = Self.blockHeader(4, size: comment.count) + comment
+                + Self.blockHeader(1, size: padding, isLast: pending.tag.cover == nil) + Data(count: padding)
+        }
         do {
             try file.seek(toOffset: UInt64("fLaC".utf8.count + 4))
             try file.write(contentsOf: streamInfo())
+            if !replacement.isEmpty { try file.write(contentsOf: replacement) }
             try file.close()
         } catch {
             throw AudioEditRenderer.failure(error)
