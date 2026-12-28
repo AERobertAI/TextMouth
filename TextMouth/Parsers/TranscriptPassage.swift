@@ -38,19 +38,34 @@ package struct TranscriptPassage: Codable, Hashable, Sendable {
     package var kind: Kind { headsRecording ? .heading : .text }
 }
 
-/// A place in a passage that a book's recording leaves out, or right after
-/// it. All the passages between two phrases share the recording's time there,
-/// which a cursor counts, so the cursor also says where among them it is.
+/// Which words a place means, where its time isn't enough: all the passages
+/// between two phrases, and the sentence after them, share one moment of the
+/// recording, and a reader's cursor counts only its time.
 package struct TranscriptPassagePlace: Hashable, Sendable {
-    /// Which of its chapter's sentences and passages the passage is
+    /// Which of its chapter's sentences and passages it is in
     /// (`BookContentTranscriptChapterIndex.sentences`), counted from 0.
     package var entry: Int
-    /// How far into the passage's words, in UTF-16 units; all of them once
-    /// it has been read.
+    /// How far into those words, in UTF-16 units; all of them once the
+    /// chapter's last passage has been read.
     package var offset: Int
 
     package init(entry: Int, offset: Int) {
         self.entry = entry
+        self.offset = offset
+    }
+}
+
+/// A `TranscriptPassagePlace` as a book's record keeps it, for a text that
+/// may have changed since: it counts only where the same words still stand
+/// at the same moment (`TranscriptText.place(of:at:inChapter:)`).
+package struct TranscriptPassageMark: Codable, Hashable, Sendable {
+    /// The digest of the words, which are never copied out of the book.
+    package var words: String
+    /// How far into them, in UTF-16 units.
+    package var offset: Int
+
+    package init(words: String, offset: Int) {
+        self.words = words
         self.offset = offset
     }
 }

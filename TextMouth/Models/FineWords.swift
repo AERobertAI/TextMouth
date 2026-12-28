@@ -267,6 +267,9 @@ struct TextPlace: Hashable, Sendable {
     var chapter: Int
     /// The offset into the chapter's reading text, in UTF-16 units.
     var offset: Int
+    /// In a narrated audiobook, whose offsets count time, the words that the
+    /// place means where its time isn't enough (FR113); nil in any other.
+    var passage: TranscriptPassagePlace? = nil
 }
 
 extension TextPlace {

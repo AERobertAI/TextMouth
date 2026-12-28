@@ -1026,7 +1026,7 @@ extension ReaderViewModel {
     /// heard for a heading's end within a chapter.
     ///
     /// The chapter has already played to its end, so there is nothing left
-    /// to pause or fade (`stopPlaybackForSleepTimer(waitingAt:characterOffset:)`).
+    /// to pause or fade (`stopPlaybackForSleepTimer(waitingAt:)`).
     /// An audiobook's fade toward this end (`fadeOutBeforeSleepTimerStop()`)
     /// ends with it, so the next chapter plays at full volume.
     ///
@@ -1039,15 +1039,14 @@ extension ReaderViewModel {
             .playback,
             "sleep timer: the heading ended with chapter \(play.chapterIndex); chapter \(nextChapterIndex) waits"
         )
-        stopPlaybackForSleepTimer(waitingAt: nextChapterIndex, characterOffset: 0)
+        stopPlaybackForSleepTimer(waitingAt: TextPlace(chapter: nextChapterIndex, offset: 0))
         announceToVoiceOver(Self.sleepTimerStoppedAtHeadingEndAnnouncement)
     }
 
     /// Stops playback where this reader's sleep timer, which has just ended,
     /// stops it (TODO P01): where the heading it waits for ends, within a
     /// chapter or with one (finding #787). Nothing more plays: the cursor
-    /// waits at `chapterIndex`, `characterOffset`, saved, so that Play
-    /// starts there.
+    /// waits at `place`, saved, so that Play starts there.
     ///
     /// A text book stops waiting for its chapter's speech, so that chapter
     /// does not start once the speech is ready, stops its speech, and lets
@@ -1059,7 +1058,7 @@ extension ReaderViewModel {
     /// into, one named to follow before the timer was set. Either way the
     /// reader shows playback stopped, ends its listening session, and tells
     /// Now Playing, as a pause does. The caller tells the listener why.
-    private func stopPlaybackForSleepTimer(waitingAt chapterIndex: Int, characterOffset: Int) {
+    private func stopPlaybackForSleepTimer(waitingAt place: TextPlace) {
         if isAudioBook {
             stopAudioWaitingToPlay(because: "the sleep timer stopped playback") // l10n: no (debug-log reason)
             stopTranscriptPlay()
@@ -1076,8 +1075,7 @@ extension ReaderViewModel {
         // chapter does, so the end of what played until now, were it
         // reported after all, could not move on from it.
         chapterPlaybackGeneration += 1
-        currentChapterIndex = chapterIndex
-        currentCharacterOffset = characterOffset
+        cursorPlace = place
         readingStatsService.endSession(bookID: book.id)
         nowPlayingService.updateNowPlayingInfo(
             title: book.title, author: book.author, isPlaying: false
@@ -1304,9 +1302,9 @@ extension ReaderViewModel {
         )
         if isPlaybackUnderWay {
             if movedByListener {
-                stopPlaybackForSleepTimer(waitingAt: currentChapterIndex, characterOffset: currentCharacterOffset)
+                stopPlaybackForSleepTimer(waitingAt: cursorPlace)
             } else {
-                stopPlaybackForSleepTimer(waitingAt: nextHeading.chapterIndex, characterOffset: nextHeading.characterOffset)
+                stopPlaybackForSleepTimer(waitingAt: TextPlace(chapter: nextHeading.chapterIndex, offset: nextHeading.characterOffset))
             }
         }
         guard movedByListener else {
@@ -2396,7 +2394,7 @@ extension ReaderViewModel {
                 // Player time is chapter-relative directly: a DAISY
                 // segment's clips play as one chain, timed from the
                 // chapter's start whichever clip and file is playing.
-                self.currentCharacterOffset = Int(time * Self.audioCharsPerSecond)
+                self.followRecording(to: Int(time * Self.audioCharsPerSecond))
             case .chaptersInOneFile:
                 // m4b-style: convert absolute time to a global character
                 // offset, then look up which chapter contains it. This

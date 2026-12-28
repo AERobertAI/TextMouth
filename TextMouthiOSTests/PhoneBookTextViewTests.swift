@@ -27,15 +27,17 @@ final class PhoneBookTextViewTests: XCTestCase {
         "Boat \(1_000 + second) is back in the \(place)"
     }
 
-    /// A transcript of the sentences, naming `place`, whose text has the digest `digest`.
-    private func transcript(place: String = "harbour", digest: String = "first") -> TranscriptText {
+    /// A transcript of the sentences, naming `place`, whose text has the digest `digest`. Nobody recorded the words of
+    /// sentence `unrecorded` (FR113).
+    private func transcript(place: String = "harbour", digest: String = "first", unrecorded: Int? = nil) -> TranscriptText {
         var text = ""
         let sentences = (0..<Self.sentenceCount).map { second in
             let words = sentence(second, place: place)
             defer { text += words + " " }
             return BookContentSentenceIndex(
                 characterOffset: text.utf16.count, characterCount: words.utf16.count,
-                startMilliseconds: second * 1_000, endMilliseconds: (second + 1) * 1_000
+                startMilliseconds: second * 1_000, endMilliseconds: (second == unrecorded ? second : second + 1) * 1_000,
+                unrecorded: second == unrecorded ? .text : nil
             )
         }
         let chapters = [Chapter(title: "Harbour Survey", text: text)]
@@ -163,6 +165,20 @@ final class PhoneBookTextViewTests: XCTestCase {
         try listen(from: 7, in: view)
 
         XCTAssertEqual(reader.currentCharacterOffset, 7 * Self.unitsPerSecond)
+        XCTAssertEqual(plays, 1)
+    }
+
+    /// Listen from Here in words that nobody recorded starts with them, though their time alone means the words after
+    /// them.
+    func testListenFromHereStartsWithWordsThatNobodyRecorded() throws {
+        let (view, reader) = makeView()
+        replaceTranscript(of: reader, with: transcript(digest: "second", unrecorded: 7), in: view)
+
+        try listen(from: 7, in: view)
+
+        XCTAssertEqual(reader.cursorPlace, TextPlace(
+            chapter: 0, offset: 7 * Self.unitsPerSecond, passage: TranscriptPassagePlace(entry: 7, offset: 0)
+        ))
         XCTAssertEqual(plays, 1)
     }
 

@@ -34,7 +34,18 @@ extension ReaderViewModel {
         // its map, then start the new sentence (or recording) at the same time.
         let resume = transcriptPlay != nil && isPlaybackUnderWay
         if transcriptPlay != nil { stopTranscriptPlay() }
+        // A cursor in words that no audio reads stays in them where the new
+        // text has them too, and so does the place kept for Return.
+        let earlier = content?.transcript
+        func carried(_ place: TextPlace) -> TextPlace {
+            var place = place
+            place.passage = place.passage.flatMap { earlier?.mark(of: $0, inChapter: place.chapter) }
+                .flatMap { text?.place(of: $0, at: place.offset, inChapter: place.chapter) }
+            return place
+        }
         content?.transcript = text
+        savedPassage = carried(TextPlace(chapter: savedChapterIndex, offset: savedCharacterOffset, passage: savedPassage)).passage
+        if passageCursor != nil { moveCursorWithItsText(to: carried(cursorPlace)) }
         if resume { playAudioChapter() }
         // Text now shown has nothing withheld, and a transcript deleted has
         // no text to withhold: either way the reason it was not shown, from
@@ -75,22 +86,24 @@ extension ReaderViewModel {
         usesAudioPlayer ? audioPlaybackService.isPaused : speechService.isPaused
     }
 
-    /// Speak only the transcript, starting at the timed sentence. Starting
-    /// at the first sentence avoids reading the synthetic chapter label twice.
+    /// Speak only the transcript, starting at the timed sentence, or in the
+    /// passage without a recording at the cursor (FR113). Starting at the
+    /// first sentence avoids reading the synthetic chapter label twice.
+    /// Where only such passages have words, the recording has more to say.
     var narrationSpeech: (text: String, offset: Int)? {
         guard prefersNarrationText, let transcript = content?.transcript,
               transcript.index.transcript.source?.knownOrigin == .narration,
               let text = transcript.chapterText(currentChapterIndex),
-              let first = transcript.index.chapter(currentChapterIndex)?.sentences.first else { return nil }
-        let offset = max(first.characterOffset, transcript.textOffset(
-            atAudioOffset: currentCharacterOffset, inChapter: currentChapterIndex
-        ))
+              let entries = transcript.index.chapter(currentChapterIndex)?.sentences,
+              let first = entries.first, entries.contains(where: { $0.unrecorded == nil }) else { return nil }
+        let offset = max(first.characterOffset, cursorInShownText)
         guard offset >= 0, offset < text.utf16.count else { return nil }
         return (text, offset)
     }
 
     /// A word advances the audiobook cursor to its sentence's time. Never
     /// rewind within the sentence we joined, even if it began minutes ago.
+    /// Words that this time alone wouldn't find again are named beside it.
     func followNarrationWord(at offset: Int) {
         guard transcriptPlay == cursorChapterPlay, let content, let transcript = content.transcript,
               content.chapters.indices.contains(currentChapterIndex) else { return }
@@ -100,10 +113,21 @@ extension ReaderViewModel {
             length: content.chapters[currentChapterIndex].text.utf16.count
         )
         if tick != currentCharacterOffset { currentCharacterOffset = tick }
+        passageCursor = transcript.passage(atTextOffset: offset, heardAt: tick, inChapter: currentChapterIndex)
+    }
+
+    /// The recording has played to `offset` in its chapter. Words that the
+    /// cursor names (`passageCursor`) stay named until it moves on.
+    func followRecording(to offset: Int) {
+        let passage = offset == currentCharacterOffset ? passageCursor : nil
+        currentCharacterOffset = offset
+        passageCursor = passage
     }
 
     /// Round up to the first tick inside the sentence, so a later Play
     /// selects the same words. Only the end callback can finish a book.
+    /// In a passage without a recording (FR113) round down: an earlier
+    /// TextMouth plays on from the tick, and must play all the words after it.
     nonisolated static func narrationTick(
         at offset: Int, among sentences: [BookContentSentenceIndex], from current: Int, length: Int
     ) -> Int {
@@ -111,7 +135,9 @@ extension ReaderViewModel {
         let time = TranscriptText.chapterTime(atTextOffset: offset, among: sentences)
         let milliseconds = Transcript.milliseconds(time)
         let perTick = Int(1000 / audioCharsPerSecond)
-        let tick = milliseconds / perTick + (milliseconds % perTick == 0 ? 0 : 1)
+        let entry = TranscriptText.entry(atTextOffset: offset, among: sentences)
+        let isRecorded = !sentences.indices.contains(entry) || sentences[entry].unrecorded == nil
+        let tick = milliseconds / perTick + (isRecorded && milliseconds % perTick != 0 ? 1 : 0)
         return max(current, min(length - 1, tick))
     }
 
@@ -147,17 +173,21 @@ extension ReaderViewModel {
     // MARK: Places in the Text Shown
 
     /// Where the cursor stands in the text shown of its chapter
-    /// (`shownText(of:chapterIndex:cursorOffset:)`): the cursor itself, or,
-    /// in an audiobook's transcript, the start of the sentence heard there.
+    /// (`shownText(of:chapterIndex:cursorOffset:passage:)`): the cursor
+    /// itself, or, in an audiobook's transcript, the start of the sentence
+    /// heard there, or its place in the words that it names.
     var cursorInShownText: Int {
         guard let content, content.chapters.indices.contains(currentChapterIndex) else { return currentCharacterOffset }
-        return Self.shownText(of: content, chapterIndex: currentChapterIndex, cursorOffset: currentCharacterOffset).offset
+        return Self.shownText(
+            of: content, chapterIndex: currentChapterIndex, cursorOffset: currentCharacterOffset, passage: passageCursor
+        ).offset
     }
 
     /// The cursor for the place `textOffset` in the text shown of chapter
     /// `chapterIndex`, the other way round from `cursorInShownText`: the
     /// same place, or, in an audiobook's transcript, the time the sentence
-    /// there was heard, as the audio cursor counts it.
+    /// there was heard, as the audio cursor counts it. In a passage that no
+    /// audio reads (FR113) it names the start of the sentence there as well.
     ///
     /// `shown` is the book's text, `current`, or the one it had before, which
     /// Book content keeps while VoiceOver is in it. A time is the same in
@@ -170,7 +200,13 @@ extension ReaderViewModel {
         in current: DocumentContent
     ) -> TextPlace {
         if let transcript = shown.transcript {
-            return TextPlace(chapter: chapterIndex, offset: transcript.audioOffset(atTextOffset: textOffset, inChapter: chapterIndex))
+            let offset = transcript.audioOffset(atTextOffset: textOffset, inChapter: chapterIndex)
+            let start = transcriptSentenceStart(in: shown, chapterIndex: chapterIndex, textOffset: textOffset) ?? textOffset
+            let mark = transcript.passage(atTextOffset: start, heardAt: offset, inChapter: chapterIndex)
+                .flatMap { transcript.mark(of: $0, inChapter: chapterIndex) }
+            return TextPlace(chapter: chapterIndex, offset: offset, passage: mark.flatMap {
+                current.transcript?.place(of: $0, at: offset, inChapter: chapterIndex)
+            })
         }
         let place = TextPlace(chapter: chapterIndex, offset: textOffset)
         return showsSameText(shown, as: current) ? place : PlaceRelocator.relocate(place, from: shown, to: current)
@@ -180,11 +216,18 @@ extension ReaderViewModel {
     /// one `cursor(atTextOffset:chapterIndex:of:in:)` gives the time of, as
     /// the transcript shown there divides its text: captions may have no mark
     /// at a sentence's end. The chapter's heading goes with its first
-    /// sentence. Nil in any text but a transcript's.
+    /// sentence. A passage that no audio reads (FR113) is divided as a text
+    /// book's paragraph is. Nil in any text but a transcript's.
     nonisolated static func transcriptSentenceStart(in content: DocumentContent, chapterIndex: Int, textOffset: Int) -> Int? {
-        guard let sentences = content.transcript?.index.chapter(chapterIndex)?.sentences, !sentences.isEmpty else { return nil }
+        guard let transcript = content.transcript,
+              let sentences = transcript.index.chapter(chapterIndex)?.sentences, !sentences.isEmpty else { return nil }
         let index = sentences.firstIndex { $0.characterEnd > textOffset } ?? sentences.count - 1
-        return index == 0 ? 0 : sentences[index].characterOffset
+        let start = sentences[index].characterOffset
+        if sentences[index].unrecorded != nil, let words = transcript.text(of: sentences[index], inChapter: chapterIndex) {
+            let inside = sentenceStart(in: words, before: textOffset - start)
+            if inside > 0 { return start + inside }
+        }
+        return index == 0 ? 0 : start
     }
 
     /// What tells the text shown from any other: the digest of the content.md

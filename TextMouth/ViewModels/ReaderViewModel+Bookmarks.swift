@@ -399,16 +399,18 @@ extension ReaderViewModel {
     /// closed (`announcePendingJump()`). Does nothing for a book without a
     /// transcript.
     func navigateToTranscriptSearchResult(chapterIndex: Int, textOffset: Int) {
-        guard let timing = transcriptSearchTiming else { return }
-        let audioOffset = timing.transcript.audioOffset(atTextOffset: textOffset, inChapter: chapterIndex)
-        guard navigatePreservingReturnPosition(chapterIndex: chapterIndex, characterOffset: audioOffset) else { return }
+        guard let timing = transcriptSearchTiming, let content else { return }
+        let place = Self.cursor(atTextOffset: textOffset, chapterIndex: chapterIndex, of: content, in: content)
+        guard navigatePreservingReturnPosition(
+            chapterIndex: chapterIndex, characterOffset: place.offset, passage: place.passage
+        ) else { return }
         autoPlayIfEnabled()
         // The place is named as a search result names it: by its chapter's
         // title, unless that is empty or only repeats the book's title.
         let location = BookSearchEngine.locationTitles(
             of: [(chapterIndex: chapterIndex, characterOffset: textOffset)],
             headings: [],
-            chapterTitles: content?.chapters.map(\.title) ?? [],
+            chapterTitles: content.chapters.map(\.title),
             bookTitle: book.title
         ).first ?? nil
         pendingJumpAnnouncement = BookSearchWording.movedTo(
@@ -459,6 +461,7 @@ extension ReaderViewModel {
         }
         savedChapterIndex = currentChapterIndex
         savedCharacterOffset = currentCharacterOffset
+        savedPassage = passageCursor
         hasSavedPosition = true
     }
 
@@ -466,10 +469,12 @@ extension ReaderViewModel {
     /// heading, bookmark, search, and explicit jump supports the Return button.
     /// Invalid unloaded-reader requests do not replace an existing return point.
     @discardableResult
-    func navigatePreservingReturnPosition(chapterIndex: Int, characterOffset: Int) -> Bool {
+    func navigatePreservingReturnPosition(
+        chapterIndex: Int, characterOffset: Int, passage: TranscriptPassagePlace? = nil
+    ) -> Bool {
         guard content?.chapters.isEmpty == false else { return false }
         savePositionForReturn()
-        navigateTo(chapterIndex: chapterIndex, characterOffset: characterOffset)
+        navigateTo(chapterIndex: chapterIndex, characterOffset: characterOffset, passage: passage)
         return true
     }
 
@@ -478,7 +483,7 @@ extension ReaderViewModel {
         if returnToFormattedLink() { return }
         guard hasSavedPosition else { return }
         hasSavedPosition = false
-        navigateTo(chapterIndex: savedChapterIndex, characterOffset: savedCharacterOffset)
+        navigateTo(chapterIndex: savedChapterIndex, characterOffset: savedCharacterOffset, passage: savedPassage)
         // Translators: VoiceOver announcement after the Return command moved the book back to where it was before the last jump to a heading, bookmark, or search result.
         announceToVoiceOver(InterfaceText.line("readerViewModel.returnToSavedPosition", "Returned to previous position"))
     }

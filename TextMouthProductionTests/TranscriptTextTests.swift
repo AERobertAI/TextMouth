@@ -513,6 +513,25 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertNil(Self.timedText.passage(atTextOffset: 20, heardAt: 40, inChapter: 0), "a text without passages")
     }
 
+    /// A record keeps a place in a passage by its words and their moment,
+    /// not by a number that another passage would change. Once the words or
+    /// the moment are others, the place is nowhere, and never guessed.
+    func testAPlaceInAPassageIsKeptByItsWordsAndTheirMoment() throws {
+        let text = try narratedTextWithPassages()
+        let chart = TranscriptPassagePlace(entry: 3, offset: 4)
+        let mark = try XCTUnwrap(text.mark(of: chart, inChapter: 0))
+
+        XCTAssertEqual(text.place(of: mark, at: 24, inChapter: 0), chart)
+        XCTAssertEqual(text.place(of: mark, at: 23, inChapter: 0), chart, "a chapter's end is a tick early")
+        XCTAssertNil(text.place(of: mark, at: 30, inChapter: 0), "a place that has moved")
+        XCTAssertNil(text.place(of: mark, at: 24, inChapter: 1), "another chapter")
+        XCTAssertNil(text.place(of: TranscriptPassageMark(words: "0", offset: 4), at: 24, inChapter: 0), "other words")
+        XCTAssertEqual([-1, 99].map { text.place(of: TranscriptPassageMark(words: mark.words, offset: $0), at: 24, inChapter: 0) }, [
+            TranscriptPassagePlace(entry: 3, offset: 0), TranscriptPassagePlace(entry: 3, offset: 14),
+        ])
+        XCTAssertNil(text.mark(of: TranscriptPassagePlace(entry: 40, offset: 0), inChapter: 0))
+    }
+
     /// A passage is five numbers in the index, and a sentence four, as
     /// before. A kind that only a later TextMouth knows is read as any other.
     func testAPassageIsFiveNumbersInTheIndex() throws {
@@ -1774,6 +1793,108 @@ final class TranscriptTextTests: XCTestCase {
         reader.stop()
     }
 
+    /// Text reads the passages that nobody recorded in their turn (FR113).
+    /// The cursor goes on counting the recording's time, from which an
+    /// earlier TextMouth plays, and names the words where that time alone
+    /// would mean others: so each word is found again, also after a pause.
+    func testTextReadsThePassagesInTheirTurn() throws {
+        let world = try makeIntegrationWorld("Passages read")
+        let (book, transcript) = try makeNarratedBookWithPassages(in: world)
+        let text = try XCTUnwrap(try TranscriptStore.install(transcript, for: book).text.chapterText(0))
+        let reader = world.openReader(for: book)
+        waitForReaderToLoad(reader)
+        defer { reader.stop() }
+        reader.chooseNarrationText(true)
+        reader.playAudioChapter()
+        XCTAssertFalse(reader.usesAudioPlayer)
+        XCTAssertTrue(reader.speechService.currentText.contains("See the chart.\n\nTide tables"))
+
+        let heard: [(words: String, tick: Int, entry: Int?)] = [
+            ("For the ferrymen.", 0, 0), ("Quillwort grows", 0, 1), ("Quillwort is", 24, 2), ("See the chart.", 24, 3),
+            ("Tide tables", 24, nil), ("Notices", 51, 5), ("Nobody reads", 51, nil), ("Set in Harwich.", 69, 7),
+        ]
+        for step in heard {
+            let offset = try start(of: step.words, in: text)
+            reader.speechService.onWordSpoken?(NSRange(location: offset, length: 1), "")
+            XCTAssertEqual(reader.cursorPlace, TextPlace(
+                chapter: 0, offset: step.tick, passage: step.entry.map { TranscriptPassagePlace(entry: $0, offset: 0) }
+            ), step.words)
+            XCTAssertEqual(reader.narrationSpeech?.offset, offset, step.words)
+        }
+
+        let harbor = try start(of: "Harwich", in: text)
+        reader.speechService.onWordSpoken?(NSRange(location: harbor, length: 7), "")
+        reader.pause(playingPauseSound: false)
+        XCTAssertEqual(reader.cursorInShownText, harbor)
+        reader.playOrResume()
+        XCTAssertEqual(reader.cursorInShownText, harbor)
+        let end = try XCTUnwrap(reader.speechService.onUtteranceFinished)
+        reader.speechService.stop()
+        end()
+        XCTAssertEqual(reader.cursorPlace, TextPlace(chapter: 1, offset: 0))
+    }
+
+    /// A search result, Listen from Here, and Return reach the sentence
+    /// inside a passage that nobody recorded (FR113), and Where Am I? quotes
+    /// it. A sentence after a passage is reached too where its tick still
+    /// belongs to the one before.
+    func testJumpsReachTheSentenceInsideAPassage() throws {
+        let world = try makeIntegrationWorld("Passages found")
+        var (book, transcript) = try makeNarratedBookWithPassages(in: world)
+        transcript.passages = Self.passages.dropLast()
+            + [TranscriptFixtures.passage("Cast off early. Row back late.", chapter: 1, at: 1_980)]
+        let text = try XCTUnwrap(try TranscriptStore.install(transcript, for: book).text.chapterText(1))
+        let reader = world.openReader(for: book)
+        waitForReaderToLoad(reader)
+        defer { reader.stop() }
+
+        let late = try start(of: "Row back", in: text)
+        reader.navigateToTranscriptSearchResult(chapterIndex: 1, textOffset: late + 4)
+        let found = TextPlace(chapter: 1, offset: 19, passage: TranscriptPassagePlace(entry: 1, offset: 16))
+        XCTAssertEqual(reader.cursorPlace, found)
+        XCTAssertEqual(reader.cursorInShownText, late)
+        XCTAssertEqual(reader.heardTranscriptSentence, "Row back late.")
+
+        reader.navigateToTranscriptSearchResult(chapterIndex: 1, textOffset: try start(of: "wait at", in: text))
+        XCTAssertEqual(reader.cursorInShownText, try start(of: "Carts", in: text))
+        XCTAssertEqual(reader.heardTranscriptSentence, "Carts wait at the toll.")
+        reader.returnToSavedPosition()
+        XCTAssertEqual(reader.cursorPlace, found)
+
+        // The recording passes over the words, which stay named until it
+        // has moved on.
+        reader.followRecording(to: 19)
+        XCTAssertEqual(reader.cursorPlace, found)
+        reader.followRecording(to: 20)
+        XCTAssertEqual(reader.cursorPlace, TextPlace(chapter: 1, offset: 20))
+    }
+
+    /// A transcript that takes the place of another, as after an edit, keeps
+    /// the cursor and the place for Return in a passage (FR113) that it has
+    /// too. In one that it hasn't, only the time is left.
+    func testAReplacedTranscriptKeepsThePlacesInItsPassages() throws {
+        let world = try makeIntegrationWorld("Passages replaced")
+        var (book, transcript) = try makeNarratedBookWithPassages(in: world)
+        try TranscriptStore.install(transcript, for: book)
+        let reader = world.openReader(for: book)
+        waitForReaderToLoad(reader)
+        defer { reader.stop() }
+        reader.navigateTo(chapterIndex: 0, characterOffset: 24, passage: TranscriptPassagePlace(entry: 3, offset: 4))
+        reader.navigatePreservingReturnPosition(
+            chapterIndex: 0, characterOffset: 69, passage: TranscriptPassagePlace(entry: 7, offset: 7)
+        )
+
+        transcript.passages = Array(Self.passages.dropFirst())
+        reader.showTranscript(try TranscriptStore.install(transcript, for: book).text)
+        XCTAssertEqual(reader.cursorPlace, TextPlace(chapter: 0, offset: 69, passage: TranscriptPassagePlace(entry: 6, offset: 7)))
+        reader.returnToSavedPosition()
+        XCTAssertEqual(reader.cursorPlace, TextPlace(chapter: 0, offset: 24, passage: TranscriptPassagePlace(entry: 2, offset: 4)))
+
+        transcript.passages = nil
+        reader.showTranscript(try TranscriptStore.install(transcript, for: book).text)
+        XCTAssertEqual(reader.cursorPlace, TextPlace(chapter: 0, offset: 24))
+    }
+
     /// A transcribed audiobook opens showing its transcript around the
     /// time its cursor stands for, and still plays its audio from its
     /// files: a move to another chapter shows that chapter's text.
@@ -1951,6 +2072,11 @@ final class TranscriptTextTests: XCTestCase {
         transcript.source = .narration
         transcript.passages = Self.passages
         return (book, transcript)
+    }
+
+    /// Where `words` begin in `text`, in UTF-16 units.
+    private func start(of words: String, in text: String, line: UInt = #line) throws -> Int {
+        try XCTUnwrap(text.range(of: words), "\(words) is missing", line: line).lowerBound.utf16Offset(in: text)
     }
 
     /// The text of such a book.
