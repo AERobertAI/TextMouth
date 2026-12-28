@@ -5306,9 +5306,9 @@ enum FileImportService {
     /// recorded in `unanswered`, while its folder or the marker is in the
     /// cloud, where another Mac sharing the library may still be asking its
     /// question. `access` is how the repair reaches the packages' files.
-    /// When repairing a backup, `recordedPresence` can confirm a second copy
-    /// by ID, or rule out a removed book. Nil keeps the ordinary checks.
-    /// If its old package is gone, `replacement` can also verify the same
+    /// When the sync record completes an older index (B120), `isRecorded`
+    /// says which books it lists by ID, so a copy kept with Keep Both returns.
+    /// If a row's old package is gone, `replacement` can also verify the same
     /// book under a different name by the version this device recorded.
     @discardableResult
     static func adoptOrphanedTMBPackages(
@@ -5317,7 +5317,7 @@ enum FileImportService {
         access: MaintenanceFileAccess = .live,
         skips: CloudSkips? = nil,
         unanswered: UnansweredDuplicates? = nil,
-        recordedPresence: (UUID) -> Bool? = { _ in nil },
+        isRecorded: (UUID) -> Bool = { _ in false },
         replacement: (Book, Book) -> Book? = { _, _ in nil }
     ) -> Int {
         let fm = FileManager.default
@@ -5385,7 +5385,7 @@ enum FileImportService {
                         // An older index can lack a second book that took the first
                         // one's old name after a move. Require both IDs in the record
                         // and never set a package aside on this extra look (B120).
-                        guard rows.contains(where: { recordedPresence(library.books[$0].id) == true }) else { continue }
+                        guard rows.contains(where: { isRecorded(library.books[$0].id) }) else { continue }
                         needsRecordedID = true
                     }
                 }
@@ -5410,7 +5410,7 @@ enum FileImportService {
                 let orphan: (book: Book, recordedFolderPath: String)
                 do {
                     guard let found = try orphanedBook(
-                        in: url, libraryDirectory: libraryDir, access: access, recordedPresence: recordedPresence
+                        in: url, libraryDirectory: libraryDir, access: access, isRecorded: isRecorded
                     ) else {
                         continue
                     }
@@ -5423,8 +5423,8 @@ enum FileImportService {
 
                 // Check a reused name before considering even another copy
                 // of an ID already found earlier in this walk.
-                lazy var recorded = recordedPresence(orphan.book.id)
-                if needsRecordedID && recorded != true { continue }
+                let recorded = isRecorded(orphan.book.id)
+                if needsRecordedID && !recorded { continue }
 
                 // Look only among this name's rows. A move of the whole
                 // library should not scan the whole index for each package.
@@ -5455,7 +5455,7 @@ enum FileImportService {
                 if let row = library.books.firstIndex(where: { $0.id == orphan.book.id }) {
                     let written = recordWrittenTime(inPackageAt: url)
                     let listed = library.books[row]
-                    if recorded == true, isAstray(listed), access.isGone(listed.bookFileURL),
+                    if recorded, isAstray(listed), access.isGone(listed.bookFileURL),
                        let verified = replacement(listed, orphan.book) {
                         replacements[row] = (verified, replacements[row] == nil ? written : .min)
                         continue
@@ -5476,18 +5476,15 @@ enum FileImportService {
                     continue
                 }
 
-                // An older index can lack a copy a person already chose to keep.
-                // A removal, too, is about that precise ID, never a checksum (B120).
-                guard recorded != false else { continue }
-
                 // A copy of a book that the library listed before the walk
                 // stays out, as an import a crash cut short leaves one: its
                 // index knows of no second copy. Two copies that this walk
                 // both finds, as an index rebuilt from the packages does, are
                 // both listed. Nothing says there which was a book, and one
                 // kept with Keep Both would be lost to the listener with its
-                // place and bookmarks, though its package is still here.
-                guard recorded == true || !library.books.contains(where: {
+                // place and bookmarks, though its package is still here. The
+                // sync record knows a kept copy that an older index lacks (B120).
+                guard recorded || !library.books.contains(where: {
                     !$0.isFeedItem && $0.md5Hash == orphan.book.md5Hash && adoptedHere[$0.id] == nil
                 }) else {
                     DiagnosticLog.event(
@@ -5613,7 +5610,7 @@ enum FileImportService {
         in url: URL,
         libraryDirectory libraryDir: URL,
         access: MaintenanceFileAccess,
-        recordedPresence: (UUID) -> Bool? = { _ in nil }
+        isRecorded: (UUID) -> Bool = { _ in false }
     ) throws -> (book: Book, recordedFolderPath: String)? {
         let record = TextMouthPaths.bookInfoPath(in: url)
         let marker = TextMouthPaths.removedFromLibraryMarkerPath(in: url)
@@ -5668,7 +5665,7 @@ enum FileImportService {
             && canBeSource
             && (StoreFetch.pointer(in: url) != nil
                 || (info.metadata.webSource != nil && SyncPlaceholder.awaitsWebLoad(url)
-                    && recordedPresence(info.metadata.bookID) == true))
+                    && isRecorded(info.metadata.bookID)))
         guard let fileName = bookFileName ?? (isPlaceholder ? recordedName : nil) else { return nil }
         let bookFile = url.appendingPathComponent(fileName)
         switch access.presence(of: bookFile) {

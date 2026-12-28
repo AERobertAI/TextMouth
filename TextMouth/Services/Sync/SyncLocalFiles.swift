@@ -261,15 +261,14 @@ struct SyncLocalFiles: Sendable {
         let requested: Set<UUID>
 
         /// Put this device's recorded values over the old rows, without touching their packages.
-        func restoring(_ library: Library) -> Library {
-            baseline.restoringOlderIndex(library, removals: removals)
+        /// - Parameter found: Books whose packages are in the library's folder. A removal takes the package away, so
+        ///   one that is there was put back since, as from the Trash. It is a book again, as at any launch.
+        func restoring(_ library: Library, keeping found: Set<UUID> = []) -> Library {
+            baseline.restoringOlderIndex(library, removals: removals.filter { key, _ in !(key.bookID.map(found.contains) ?? false) })
         }
 
-        /// A row missing from this library's record could be a local import. It stays
-        /// unless the record also holds a removal of this exact ID that still stands.
-        func removed(_ id: UUID) -> Bool {
-            baseline.values[.book(id, .presence)] == nil && removals[.book(id, .presence)] != nil
-        }
+        /// Whether the book `id` was in the library this device last recorded.
+        func lists(_ id: UUID) -> Bool { baseline.values[.book(id, .presence)] == .bool(true) }
     }
 
     /// Read the local record only if it can settle the question about this index.

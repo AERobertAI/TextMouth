@@ -105,16 +105,15 @@ final class SyncEngineTests: XCTestCase {
         return row
     }
 
-    /// Dropping a confirmed removal must not touch the package, even across another launch.
-    /// A book not in either recording stays. A newer package gets the titles and order
-    /// from the recording, even if its bookInfo predates that change.
+    /// The copy's row of a book removed since goes, even across another launch. A book in neither recording stays. A
+    /// newer package gets the titles and order from the recording, even if its bookInfo predates that change.
+    /// A removed book whose package was put back from the Trash is a book again, at any launch and on every device.
     @MainActor
-    func testOlderIndexKeepsPackagesAndPutsBackBooksAddedSince() async throws {
+    func testOlderIndexDropsRemovedBooksUntilTheirPackagesAreBack() async throws {
         let files = try joinedLibrary()
         let engine = try SyncEngine(local: files, identity: identity())
         let gone = try packagedBook("Removed")
-        let record = TextMouthPaths.bookInfoPath(in: gone.tmbDirectory)
-        let evidence = try Data(contentsOf: record)
+        let trash = TextMouthPaths.root.appendingPathComponent("Trash.tmb", isDirectory: true)
         let local = SyncTestFixtures.book(title: "Only here")
         var original = Library(books: [gone, local])
         original.readingList = ReadingList(bookIDs: [gone.id, local.id])
@@ -122,6 +121,7 @@ final class SyncEngineTests: XCTestCase {
         let index = TextMouthPaths.libraryIndexFile
         let backup = try Data(contentsOf: index)
         try await engine.record(library: Library(books: [gone]))
+        try FileManager.default.moveItem(at: gone.tmbDirectory, to: trash)
         var added = try packagedBook("Added")
         added.title = "Corrected"
         added.markEditedByHand([.title])
@@ -140,13 +140,24 @@ final class SyncEngineTests: XCTestCase {
         let again = LibraryViewModel(initializeServices: false)
         again.loadLibraryIndex()
         XCTAssertEqual(Set(again.library.books.map(\.id)), [added.id, local.id])
-        XCTAssertEqual(try Data(contentsOf: record), evidence)
-        XCTAssertEqual(try Data(contentsOf: gone.bookFileURL), Data("Removed".utf8))
-        XCTAssertFalse(RemovedFromLibraryMarker.retires(gone))
         let reopened = try SyncEngine(local: files, identity: identity())
         try await reopened.record(library: again.library, removalIDs: [])
         let stillGone = await reopened.entry(for: .book(gone.id, .presence))
         XCTAssertEqual(stillGone?.value, .null)
+
+        try FileManager.default.moveItem(at: trash, to: gone.tmbDirectory)
+        for olderIndex in [false, true] {
+            if olderIndex { try backup.write(to: index, options: .atomic) }
+            let back = LibraryViewModel(initializeServices: false)
+            back.loadLibraryIndex()
+            LibraryPersistenceService.flushPendingSave()
+            XCTAssertEqual(Set(back.library.books.map(\.id)), [added.id, local.id, gone.id], "older index: \(olderIndex)")
+            XCTAssertEqual(back.library.readingList.bookIDs, [added.id, local.id])
+            guard olderIndex else { continue }
+            try await reopened.record(library: back.library, removalIDs: [])
+            let presence = await reopened.entry(for: .book(gone.id, .presence))
+            XCTAssertEqual(presence?.value, .bool(true))
+        }
     }
 
     /// Keep Both gives identical files separate IDs. Only the extra ID that
@@ -245,8 +256,6 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertEqual(files.loadRegisters().entries[.folder(shelf.id, .presence)]?.value, .null)
         try copy.write(to: index, options: .atomic)
         let model = LibraryViewModel(initializeServices: false)
-        model.loadLibraryIndex()
-        XCTAssertTrue(model.library.folders.isEmpty)
         model.loadLibraryIndex()
         XCTAssertTrue(model.library.folders.isEmpty)
         XCTAssertTrue(FileManager.default.fileExists(atPath: directory.path))

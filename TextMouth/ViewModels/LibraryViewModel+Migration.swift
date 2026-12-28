@@ -97,8 +97,9 @@ extension LibraryViewModel {
         // library.json was missing or held an empty library: no book of its
         // own, no folder, and no row kept unshown (V03). Read before any
         // repair below changes the library: it decides which folders the
-        // folder rows' adoption counts.
-        let beganEmpty = library.libraryBookCount == 0 && library.folders.isEmpty && library.unreadableRows.isEmpty
+        // folder rows' adoption counts. A sync record that completed an older
+        // index has every folder, and what else is on disk was removed (B120).
+        let beganEmpty = record == nil && library.libraryBookCount == 0 && library.folders.isEmpty && library.unreadableRows.isEmpty
 
         // A feed item's row meets none of the repairs below, which reconcile
         // the library's own books with the Library folder: its package is in
@@ -153,13 +154,7 @@ extension LibraryViewModel {
         // This recovers books left behind by interrupted imports or crashes,
         // and puts aside the duplicates whose questions went unanswered.
         let beforeAdoption = library.books.count
-        // The launch after a repair can still see packages and empty directories
-        // on disk. Look for a standing removal only if a candidate turns up.
-        lazy var known = record ?? Self.recordForUnlistedPackages()
-        let adopted = adoptOrphanedPackages(access: access, skips: skips, recordedPresence: { id in
-            if record?.baseline.values[.book(id, .presence)] == .bool(true) { return true }
-            return known?.removed(id) == true ? false : nil
-        }, replacement: { row, candidate in
+        let adopted = adoptOrphanedPackages(access: access, skips: skips, isRecorded: { record?.lists($0) == true }, replacement: { row, candidate in
             guard let record else { return nil }
             return Self.recordedReplacement(of: row, with: candidate, in: record, access: access)
         })
@@ -183,11 +178,9 @@ extension LibraryViewModel {
             needsSave = true
         }
 
-        // Count empty directories too when rebuilding an empty library. A
-        // recorded removal can explain why it has no folders. In that case
-        // only adopt folders a book needs, as for any other complete index.
-        let removedFolder = beganEmpty && known?.removals.keys.contains { $0.folderID != nil } == true
-        if adoptFolderRows(includingFoldersOnDisk: beganEmpty && !removedFolder) { needsSave = true }
+        // Every folder a book lies in gets a row, and, in a library that
+        // began with nothing, every folder on disk too (`adoptFolderRows`).
+        if adoptFolderRows(includingFoldersOnDisk: beganEmpty) { needsSave = true }
 
         // The feed items whose files are here join the books, before anything
         // can edit the reading list or open a reader (FR11).
@@ -234,20 +227,12 @@ extension LibraryViewModel {
         return restored
     }
 
-    /// A package may have survived a confirmed removal. Never delete it, write
-    /// a marker in it, or apply this rule to a rebuild or a listed book.
-    private static func recordForUnlistedPackages() -> SyncLocalFiles.IndexRecord? {
-        let root = TextMouthPaths.root
-        guard LibraryPersistenceService.savedIndexNumber(in: root) != nil else { return nil }
-        return SyncLocalFiles.indexRecord(in: root, preferences: TextMouthRuntime.current.preferences, newerThan: 0)
-    }
-
     /// Orphan adoption appends rows. A package added since the backup brings its own
     /// local choices and takes the recorded ones too. Leave existing rows alone here:
     /// they may already have taken newer places from the journal or a recovery session.
     private func reconcileAdoptedBooks(startingAt start: Int, using record: SyncLocalFiles.IndexRecord) {
         let added = Set(library.books.dropFirst(start).map(\.id))
-        let restored = record.restoring(library)
+        let restored = record.restoring(library, keeping: added)
         library.books = Array(library.books.prefix(start)) + restored.books.filter { added.contains($0.id) }
         library.readingList = restored.readingList
     }

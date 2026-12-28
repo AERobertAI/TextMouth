@@ -1330,7 +1330,7 @@ extension LibraryViewModel {
     ///   - libraryDirectory: The folder walked: the library's, or a test's.
     ///   - access: How the repair reaches the packages' files (FR02).
     ///   - skips: The repair's tally of what it left in the cloud.
-    ///   - recordedPresence: What a numbered index's sync record knows of an unlisted book (B120).
+    ///   - isRecorded: Whether the sync record that completes an older index lists a book (B120).
     ///   - replacement: Recognizes a saved replacement when the copy's package is gone.
     ///   - trashItem: Moves a copy to the Trash; tests replace it, so
     ///     nothing they do reaches the real Trash.
@@ -1341,7 +1341,7 @@ extension LibraryViewModel {
         libraryDirectory: URL = TextMouthPaths.libraryDir,
         access: MaintenanceFileAccess = .live,
         skips: CloudSkips? = nil,
-        recordedPresence: (UUID) -> Bool? = { _ in nil },
+        isRecorded: (UUID) -> Bool = { _ in false },
         replacement: (Book, Book) -> Book? = { _, _ in nil },
         trashItem: (URL) throws -> Void = FileImportService.moveToTrash,
         now: Date = Date()
@@ -1353,7 +1353,7 @@ extension LibraryViewModel {
             access: access,
             skips: skips,
             unanswered: unanswered,
-            recordedPresence: recordedPresence,
+            isRecorded: isRecorded,
             replacement: replacement
         )
         guard !unanswered.packages.isEmpty else { return adopted }
