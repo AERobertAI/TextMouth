@@ -191,16 +191,24 @@ extension StorePointer {
         Array(([manifest] + (madeFrom ?? [])).prefix(StoreManifest.mostVersionsNamed))
     }
 
+    /// Whether the words that `carriedFrom` names for `path` still have to go up: the version named here hasn't got them.
+    func hasWaiting(_ path: String) -> Bool {
+        guard let waiting = carriedFrom?[path] else { return false }
+        return !files.contains { $0.path == path && $0.sha256 == waiting.sha256 }
+    }
+
     /// Earlier versions of the words just edited at this path (B366). If they had come from a different
     /// line of versions, add this one to that line only once its pointer actually names those words.
     func textChanged(at path: String, to digest: String) -> StoreManifest.CarriedFile {
         guard let old = carriedFrom?[path] else {
             return .init(sha256: digest, versions: versionsSoFar.filter { $0 != StoreManifest.beginning })
         }
-        let sent = files.contains { $0.path == path && $0.sha256 == old.sha256 }
-        let versions = sent && old.sha256 != digest ? [manifest] + old.versions : old.versions
+        let versions = !hasWaiting(path) && old.sha256 != digest ? [manifest] + old.versions : old.versions
         return .init(sha256: digest, versions: Array(versions.prefix(StoreManifest.mostVersionsNamed)))
     }
+
+    /// Whether a file made here stays in the place of the one that the version named here has, which was kept (FU104).
+    var setsBookAside: Bool { madeWithout?.contains(manifest) == true }
 
     /// Those of `versions`, which a version is made from, that its book's file was made without; nil for none.
     func madeWithout(among versions: [String]) -> [String]? {
@@ -277,7 +285,7 @@ extension StorePointer {
     /// another version's is, as here.
     func leavingOutFilesSetAside(of version: StoreManifest) -> StoreManifest {
         // Once the file made here is lost, all that it replaced counts as away, and the version's own comes after all.
-        guard madeWithout?.contains(manifest) == true, files.contains(where: { $0.onThisDevice && $0.role == "content" }) else { return version }
+        guard setsBookAside, files.contains(where: { $0.onThisDevice && $0.role == "content" }) else { return version }
         /// Whether `file` is the book's own, or was read from that.
         func isOfBook(_ file: StoreManifest.File) -> Bool {
             file.isBookFile ? !StoreBackup.couldBeCacheNamedSource(file.path) : StoreBackup.isReadFromContent(file.path)

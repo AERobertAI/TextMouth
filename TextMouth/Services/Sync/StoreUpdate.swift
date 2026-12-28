@@ -465,10 +465,9 @@ extension StorePointer {
     func carryingFiles(into manifest: StoreManifest, writtenBeforeTaking: [String: String] = [:]) -> [String: StoreManifest.CarriedFile]? {
         var next = manifest.carriedFrom ?? [:]
         for (path, file) in carriedFrom ?? [:] {
-            let unsent = !files.contains { $0.path == path && $0.sha256 == file.sha256 }
             // An older writer can leave the words untouched but drop the optional key.
             let unchanged = next[path] == nil && manifest.files.contains { $0.path == path && $0.sha256 == file.sha256 }
-            if unsent || unchanged { next[path] = file }
+            if hasWaiting(path) || unchanged { next[path] = file }
         }
         // Taking another writer's version after this change tells us nothing of whose text is newer.
         for (path, digest) in writtenBeforeTaking { next[path] = textChanged(at: path, to: digest) }
@@ -1062,7 +1061,7 @@ extension StoreFetch {
         // TextMouth was stopped as another device's files came in, and some of them can be in place. Or the pointer says
         // itself that the file here wasn't made from its version's: it goes on in the place of another device's (FU104), or
         // came with the package from a book before this one, and hasn't gone up since.
-        guard former.arriving == nil, former.madeWithout?.contains(former.manifest) != true else { return false }
+        guard former.arriving == nil, !former.setsBookAside else { return false }
         let own = Self.marks(version.files, own: true)
         if Self.marks(former.files.map(\.manifestEntry), own: true) == own { return true }
         guard former.madeHere == true, let before = former.madeFrom?.first else { return false }
@@ -1364,8 +1363,7 @@ extension StoreFetch {
         let shared = fork?.files ?? setAside
         // Until this device's own file has gone up, each version that comes has the other device's again. It was kept and
         // told of with the first.
-        let isSetAside = pointer.madeWithout?.contains(pointer.manifest) == true
-        let told = isSetAside ? try await bookFiles(ofVersions: [pointer.manifest], of: pointer.bookID) : []
+        let told = pointer.setsBookAside ? try await bookFiles(ofVersions: [pointer.manifest], of: pointer.bookID) : []
         let unclear = try await wordsPassedOver(from: pointer, to: manifest)
         // What a power cut left of a file is no change made here (B174).
         try await restoreRemnants(in: package, mayFetch: mayFetch, mayReplace: mayReplace)
