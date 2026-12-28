@@ -67,7 +67,7 @@ For each place it:
 
 - keeps it when its anchor still stands or marks the end of the book (TextAnchorFinder.settled);
 - finds it in the old text, at its numbers or else by its words;
-- carries it by the diff's rules (solid matches, a place keeping the words that follow it, like-for-like stretches, removals slid back, moved text followed into text the diff found put in, the end to the end);
+- carries it by the diff's rules (solid matches, a place keeping the words that follow it but never leaving a whole line for another's end, like-for-like stretches, removals slid back, moved text followed into text the diff found put in, the end to the end);
 - else asks the saved-words search, then guesses silently.
 
 A place goes to the new text's end only when it was at the old text's end (TextPlace.restsAtEnd, which Book.restsAtEnd also uses).

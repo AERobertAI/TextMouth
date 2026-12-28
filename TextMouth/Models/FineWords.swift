@@ -441,6 +441,20 @@ struct BookWords: Sendable {
         return low
     }
 
+    /// The words of the line that word `word`, one of the book's, stands in:
+    /// a paragraph, a heading, or a row of a table.
+    func line(ofWord word: Int) -> Range<Int> {
+        let place = start(ofWord: word)
+        let units = texts[place.chapter].utf16
+        let start = units.index(units.startIndex, offsetBy: place.offset)
+        /// The first word after `index`, or the first past the chapter.
+        func firstWord(after index: String.Index) -> Int {
+            self.word(at: TextPlace(chapter: place.chapter, offset: units.distance(from: units.startIndex, to: index)))
+        }
+        return firstWord(after: units[..<start].lastIndex(of: 0x0A) ?? units.startIndex)
+            ..< firstWord(after: units[start...].firstIndex(of: 0x0A) ?? units.endIndex)
+    }
+
     /// Where word `word` begins; the end of the book past its last word.
     func start(ofWord word: Int) -> TextPlace {
         guard word >= 0 else { return TextPlace(chapter: 0, offset: 0) }

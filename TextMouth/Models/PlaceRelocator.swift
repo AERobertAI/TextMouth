@@ -42,7 +42,10 @@ import TextMouthParsers
 ///      ("CHAPTER" before "CHAPTER XIX." when chapter XVIII comes back, or
 ///      "BOOK ONE. CHAPTER" before "BOOK ONE. CHAPTER III.") does not take
 ///      it, as Git slides a change to a better boundary. A kept place never
-///      jumps back across a solid match, nor before its own.
+///      jumps back across a solid match, nor before its own; and it stays in
+///      its line (a paragraph, a table's row) when that stands whole where
+///      the diff lines it up, and those words now only end another line: a
+///      row put in below its own that ends as its own does.
 ///    - **A like-for-like stretch** (as long in both texts, give or take,
 ///      between solid matches) is local editing: the place's own word if it
 ///      is lined up there, else just after the nearest lined-up word before
@@ -777,9 +780,10 @@ struct PlaceRelocator: Sendable {
         let own = partners[word]
         let solid = isSolid(word)
         // A place keeps the words that follow it, when its own match is weak
-        // or its run breaks before the next solid match.
+        // or its run breaks before the next solid match, unless they lead it
+        // out of a line that stands as it was.
         if let kept = keepingTheWordsAfter(word, solid: solid) {
-            return .linedUp(kept)
+            return .linedUp(staysInItsLine(word, ratherThanAt: kept) ? own : kept)
         }
         if solid { return .linedUp(own) }
         // The nearest solid match after the word: the changed stretch's far
@@ -944,6 +948,23 @@ struct PlaceRelocator: Sendable {
             candidate -= 1
         }
         return first
+    }
+
+    /// Whether a place at old word `word` stays where the diff lines it up,
+    /// rather than keep the words that follow it at new word `kept`: its whole
+    /// line (a paragraph, a table's row) stands at the one, and only the end
+    /// of another line at the other. A row put in below "Oak, 40 metres" that
+    /// reads "Ash, 40 metres" ends in the same words, and what followed the
+    /// place follows them now, but the place's row is where it was.
+    private func staysInItsLine(_ word: Int, ratherThanAt kept: Int) -> Bool {
+        partners[word] >= 0 && isLine(ofOldWord: word, wholeAt: partners[word]) && !isLine(ofOldWord: word, wholeAt: kept)
+    }
+
+    /// Whether the line old word `word` stands in is, word for word, the one
+    /// new word `other` stands in, with the two at the same place in it.
+    private func isLine(ofOldWord word: Int, wholeAt other: Int) -> Bool {
+        let line = old.line(ofWord: word), its = new.line(ofWord: other)
+        return word - line.lowerBound == other - its.lowerBound && old.keys[line] == new.keys[its]
     }
 
     /// Whether new word `word` is text the diff found put in: no old word
