@@ -611,7 +611,8 @@ struct StoreManifest: Codable, Equatable, Sendable {
     /// it, and drop it from the versions they make.
     var madeWithout: [String]?
     /// A description or transcript this version carries over from a different line of versions (B366).
-    /// Only the file of this name and digest went on from those versions. The book itself needn't have.
+    /// Only the file of this name and digest went on from those versions. The book itself needn't have. Where words waited
+    /// here to go up with another device's book, the first version named is the one that had these very words (B369).
     struct CarriedFile: Codable, Equatable, Sendable {
         var sha256: String
         var versions: [String]

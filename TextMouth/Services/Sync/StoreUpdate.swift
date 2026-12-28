@@ -60,6 +60,8 @@ enum StoreLocalFile: Equatable, Sendable {
 ///   device's version becomes a kept copy (B161), under the same name or another (`withoutRivals`);
 /// - of a version that wasn't made from the one this device holds (`StoreManifest.fork`), each file of the
 ///   book's own that goes for it becomes a kept copy first (B161);
+/// - of the picture descriptions or the transcript that two devices each changed without the other's in view, the one
+///   that isn't in use here becomes a kept copy too, whichever that is (B369);
 /// - any other changed file is fetched, and a new file is fetched when its kind is on this device;
 /// - a traveling file the new manifest dropped is removed, unless this device changed it;
 /// - a file whose name changed only in capitals is one file on a volume that ignores them, as a Mac's does: it is
@@ -117,6 +119,8 @@ struct StoreUpdatePlan: Equatable, Sendable {
     ///     book's own files in what both were made from; nil for an ordinary next version.
     ///   - told: the SHA-256 of each of the other device's files that a file made here went on in the place of before, and
     ///     that was kept and told of then (FU104).
+    ///   - apart: those of the `correctableFiles` whose words here the maker of a version made at the same time never saw
+    ///     (`StoreFetch.countCorrectionsAsUnsent`, B369).
     ///   - added: the book's own files here that `pointer` doesn't list, as Replace Existing leaves the new one. Asked only
     ///     where one it lists is gone.
     ///   - local: what the file at a path is on this device.
@@ -127,6 +131,7 @@ struct StoreUpdatePlan: Equatable, Sendable {
         fileNumber: (_ path: String) -> UInt64? = { _ in nil },
         shared: Set<String>? = nil,
         told: Set<String> = [],
+        apart: Set<String> = [],
         added: () throws -> [String],
         local: (String) throws -> StoreLocalFile
     ) rethrows -> StoreUpdatePlan {
@@ -227,7 +232,12 @@ struct StoreUpdatePlan: Equatable, Sendable {
                 }
                 plan.entries.append(kept(file))
                 plan.keptLocalChanges = true
-                if StorePointer.correctableFiles.contains(file.path) { plan.writtenBeforeTaking[file.path] = sha256 }
+                if StorePointer.correctableFiles.contains(file.path) {
+                    // These stay in use, and the other device's words beside them (B369).
+                    plan.writtenBeforeTaking[file.path] = sha256
+                    plan.keepIncoming.append(file)
+                    plan.keepsBothFiles = true
+                }
                 if file.isBookFile { keepsOwnFile = true }
             case .missing where known == nil && !(file.isBookFile ? holdsContent : holdsAnything):
                 plan.entries.append(away(file))
@@ -264,6 +274,8 @@ struct StoreUpdatePlan: Equatable, Sendable {
                 break
             case .holding(let sha256) where sha256 != known.sha256:
                 plan.keptLocalChanges = true
+                // Words that stay went on from this device's versions, though the other one deleted the file (B369).
+                if StorePointer.correctableFiles.contains(known.path) { plan.writtenBeforeTaking[known.path] = sha256 }
             default:
                 if displacesOrdinary, StoreBackup.isOrdinarySource(known.path) { plan.keepLocal[known.path] = known.sha256 }
                 plan.remove.append(known.path)
@@ -271,23 +283,24 @@ struct StoreUpdatePlan: Equatable, Sendable {
             }
         }
 
-        // 3. The book's own files that go for a version made without them (B161). Not one that both versions started from:
-        // the other device replaced that one knowingly. Every device that holds such a file keeps it, and of one that is
-        // away the device that made it brings back a copy, since no other may have any.
-        if let shared {
-            let safe = shared.union(manifest.files.lazy.filter(\.isBookFile).map(\.sha256))
+        // 3. The book's own files that go for a version made without them (B161), and the words beside it that do (B369).
+        // Not a file of the book that both versions started from: the other device replaced that one knowingly. Every device
+        // that holds such a file keeps it, and of one that is away the device that made it brings back a copy, since no other
+        // may have any.
+        let safe = shared.map { shared in
+            shared.union(manifest.files.lazy.filter(\.isBookFile).map(\.sha256))
                 .union(staying.lazy.filter { $0.path != plan.replacedSource }.map(\.sha256))
-            for known in pointer.files where known.role == "content" && !safe.contains(known.sha256) {
-                if known.onThisDevice {
-                    guard try local(known.path) == .holding(sha256: known.sha256) else { continue }
-                    plan.keepLocal[known.path] = known.sha256
-                } else {
-                    guard pointer.madeHere == true else { continue }
-                    plan.keepIncoming.append(known.manifestEntry)
-                }
-                plan.keepsBothFiles = true
-                plan.setsOwnFileAside = true
+        }
+        for known in pointer.files where apart.contains(known.path) || known.role == "content" && safe?.contains(known.sha256) == false {
+            if known.onThisDevice {
+                guard try local(known.path) == .holding(sha256: known.sha256) else { continue }
+                plan.keepLocal[known.path] = known.sha256
+            } else {
+                guard pointer.madeHere == true else { continue }
+                plan.keepIncoming.append(known.manifestEntry)
             }
+            plan.keepsBothFiles = true
+            plan.setsOwnFileAside = true
         }
 
         // 4. The record, and the text a device reads for itself.
@@ -548,15 +561,17 @@ extension StoreFetch {
     /// nothing unasked downloads on, or the book came into use while its files arrived. A later sync tries again.
     struct UpdateDeferred: Error, Equatable {}
 
-    /// Where `manifest`, called `name`, and the version `pointer` names were made at the same time on two devices, what both
-    /// were made from (`StoreManifest.fork`). Nil for an ordinary next version, for which nothing more is read.
-    /// - Returns: `files`, the SHA-256 of each of the book's own files there: whoever made `manifest` had seen those, and
-    ///   none that came after. Where `manifest` was made without that version's (FU104), they are those of the one before.
-    ///   And `base`, the one version both began with, empty for a book that each device sent for the first time; nil where
-    ///   nothing tells which it is, or it can't be read. Its name still tells where this device's own changes began.
-    private func beforeFork(
-        to manifest: StoreManifest, named name: String, from pointer: StorePointer
-    ) async throws -> (files: Set<String>, base: StoreManifest?, name: String?)? {
+    /// What two versions made at the same time on two devices were both made from.
+    ///
+    /// `files` is the SHA-256 of each of the book's own files there: whoever made the other version had seen those, and
+    /// none that came after. Where it was made without that version's (FU104), they are those of the one before. `base` is
+    /// the one version both began with, empty for a book that each device sent for the first time; nil where nothing tells
+    /// which it is, or it can't be read. Its name still tells where this device's own changes began.
+    private typealias Fork = (files: Set<String>, base: StoreManifest?, name: String?)
+
+    /// The fork between `manifest`, called `name`, and the version `pointer` names, where there is one
+    /// (`StoreManifest.fork`). Nil for an ordinary next version, for which nothing more is read.
+    private func beforeFork(to manifest: StoreManifest, named name: String, from pointer: StorePointer) async throws -> Fork? {
         guard let versions = manifest.fork(named: name, from: pointer) else { return nil }
         // Without one of them, each file that goes is kept, one too many rather than too few.
         let known = try await readableManifests(named: versions, of: pointer.bookID)
@@ -568,74 +583,78 @@ extension StoreFetch {
         )
     }
 
-    /// Another device can send a draft again with a third device's book, even though this device has already
-    /// corrected it (B366). Look for those exact bytes under that name in this device's versions after the fork.
-    /// A match counts the correction as unsent, as in FU20, without saying that either book was made from the other.
-    /// A version before the fork proves nothing: someone can have restored an earlier wording on purpose.
-    /// - Returns: Files to keep a copy of if replaced, where a version is missing or the writers worked independently.
+    /// Of the picture descriptions and the transcript, tells which words went on from the others where this device and the
+    /// maker of `manifest` both changed them. The file's own history says so, or the book's where it has none.
+    ///
+    /// - The other's, from those here: the newest version of its history that this device knows holds what is here. That is
+    ///   an ordinary change, and takes their place. This is asked first, since someone can have gone back to a draft on
+    ///   purpose.
+    /// - Those here, from the other device's: that one can send a draft again with a third device's book, even though this
+    ///   device has already corrected it (B366). The exact bytes are looked for under that name in this device's versions
+    ///   after the fork. A match counts the correction as unsent, as in FU20, without saying that either book was made from
+    ///   the other. A version before the fork proves nothing: that wording, too, can have been put back on purpose.
+    /// - Else neither did, or a version that would tell can't be read. Then each was written apart (B369).
+    /// - Parameter pointer: `old`, as FU20 left it.
+    /// - Returns: The files that were written apart, and whose words here went up already. Whatever goes of them is kept. Words
+    ///   still to go up aren't among them, since they stay.
     private func countCorrectionsAsUnsent(
-        in pointer: inout StorePointer, from old: StorePointer, since shared: String?, base: StoreManifest?, wonBy manifest: StoreManifest
+        in pointer: inout StorePointer, from old: StorePointer, at package: URL, since fork: Fork?, wonBy manifest: StoreManifest
     ) async throws -> Set<String> {
-        let earlier = (old.madeFrom ?? []).prefix(StoreManifest.mostVersionsNamed).prefix {
-            $0 != shared && $0 != StoreManifest.beginning
+        // What both devices have seen. Whoever made an ordinary next version had seen all that this device had.
+        let seen = fork.map { [$0.name].compactMap(\.self) + ($0.base?.madeFrom ?? []) } ?? old.versionsSoFar
+        var present: Set<String>?, read: [String: [StoreManifest.File]] = [:], apart: Set<String> = []
+        /// The first file with the bytes of `sha256` at `path` in the versions `names`. Only the manifests are read, one at a
+        /// time, and only until it is found.
+        func find(_ sha256: String, at path: String, in names: [String]) async throws -> StoreManifest.File? {
+            for name in names {
+                if read[name] == nil {
+                    if present == nil { present = Set(try folder.access.list(folder.bookFolder(old.bookID)).map(\.name)) }
+                    let version = present?.contains(name) == true ? try await readableManifest(named: name, of: old.bookID) : nil
+                    read[name] = version?.files.filter { StorePointer.correctableFiles.contains($0.path) } ?? []
+                }
+                if let file = read[name]?.first(where: { $0.path == path && $0.sha256 == sha256 }) { return file }
+            }
+            return nil
         }
-        guard !earlier.isEmpty || old.carriedFrom != nil else { return [] }
-        var carried = old.carriedFrom ?? [:]
-        var disputed: [String: (draft: StoreManifest.File, history: StoreManifest.CarriedFile)] = [:]
-        var versions: [String] = [], seen: Set<String> = []
         for path in StorePointer.correctableFiles {
-            guard let here = old.files.first(where: { $0.path == path }), here.onThisDevice,
-                  here.sha256 != base?.files.first(where: { $0.path == path })?.sha256 else { continue }
-            // Two devices can each have taken the third one's book before learning of the other's new version.
-            // Only the history of this file, up to the fork, still tells of the correction then.
-            var names = Array(earlier)
-            if let previous = carried[path] {
-                guard previous.sha256 == here.sha256 else { continue } // A correction waiting to go up.
-                let known = Set((base?.madeFrom ?? []) + (base?.carriedFrom?[path]?.versions ?? []))
-                names = Array(previous.versions.prefix(StoreManifest.mostVersionsNamed).prefix {
-                    $0 != shared && $0 != StoreManifest.beginning && !known.contains($0)
-                })
-            }
-            guard !names.isEmpty || !earlier.isEmpty else { continue }
-            let history = StoreManifest.CarriedFile(sha256: here.sha256, versions: names)
-            // FU20 has already set this file aside to send with the new book.
-            if !pointer.files.contains(where: { $0.path == path && $0.sha256 == here.sha256 }) {
-                carried[path] = history
+            guard let here = old.files.first(where: { $0.path == path }) else { continue }
+            let own = old.carriedFrom?[path]
+            // Words that wait to go up with another device's book aren't those the pointer lists.
+            let waiting = own.flatMap { $0.sha256 == here.sha256 ? nil : $0 }
+            guard waiting != nil || (fork != nil && here.sha256 != fork?.base?.files.first { $0.path == path }?.sha256) else { continue }
+            let common = Set(seen + [StoreManifest.beginning] + (fork?.base?.carriedFrom?[path]?.versions ?? []))
+            /// Those of a history's versions that only its own device had seen.
+            func unshared(_ versions: [String]?) -> [String] { Array((versions ?? []).prefix { !common.contains($0) }) }
+
+            let drafts = unshared(own?.versions ?? old.madeFrom)
+            // The words' history from here on: the version that had them, and those they went on from.
+            let history = waiting ?? .init(sha256: here.sha256, versions: Array(([old.manifest] + drafts).prefix(StoreManifest.mostVersionsNamed)))
+            guard let entry = pointer.files.firstIndex(where: { $0.path == path }), waiting != nil || pointer.files[entry].sha256 == here.sha256 else {
+                // FU20 has already set this file aside to send with the new book.
+                pointer.carriedFrom = (pointer.carriedFrom ?? [:]).merging([path: history]) { _, new in new }
                 continue
             }
-            guard let other = manifest.files.first(where: { $0.path == path }), other.sha256 != here.sha256 else { continue }
-            disputed[path] = (other, history)
-            for name in names + earlier where seen.insert(name).inserted { versions.append(name) }
-        }
-        pointer.carriedFrom = carried.isEmpty ? nil : carried
-        guard !disputed.isEmpty else { return [] }
-        // Only the manifests, one at a time, and only until each draft has been found.
-        let present = Set(try folder.access.list(folder.bookFolder(pointer.bookID)).map(\.name))
-        var uncertain: Set<String> = []
-        for name in versions {
-            let paths = disputed.keys.filter { earlier.contains(name) || disputed[$0]?.history.versions.contains(name) == true }
-            guard !paths.isEmpty else { continue }
-            guard present.contains(name), let version = try await readableManifest(named: name, of: pointer.bookID) else {
-                uncertain.formUnion(paths)
-                continue
-            }
-            for file in version.files where paths.contains(file.path) {
-                guard let (draft, history) = disputed[file.path], draft.sha256 == file.sha256,
-                      let index = pointer.files.firstIndex(where: { $0.path == file.path }) else { continue }
-                // An unsent change may already have been written when this draft came with the book.
-                // If only the book's history names it, the changes were independent. Keep both.
-                guard history.versions.contains(name) else {
-                    uncertain.insert(file.path)
+            let theirs = manifest.files.first { $0.path == path }
+            guard theirs?.sha256 != here.sha256 else { continue }
+            if let theirs {
+                // The very words that wait here, from a device that had them too. The plan finds them in place.
+                if theirs.sha256 == waiting?.sha256, try Self.localFile(at: path, in: package) == .holding(sha256: theirs.sha256) { continue }
+                let known = Set(old.versionsSoFar + history.versions)
+                let last = unshared(manifest.carriedFrom?[path]?.versions ?? manifest.madeFrom).first(where: known.contains)
+                if let last, let draft = try await find(history.sha256, at: path, in: [last]) {
+                    // The correction takes the place of a draft that waits here, unless that has been changed again.
+                    if waiting != nil { pointer.files[entry] = draft.pointerEntry(here: true) }
                     continue
                 }
-                pointer.files[index] = draft.pointerEntry(here: true)
-                carried[file.path] = history
-                pointer.carriedFrom = carried
-                disputed[file.path] = nil
-                if disputed.isEmpty { return [] }
+                if here.onThisDevice, try await find(theirs.sha256, at: path, in: drafts) != nil {
+                    pointer.files[entry] = theirs.pointerEntry(here: true)
+                    pointer.carriedFrom = (pointer.carriedFrom ?? [:]).merging([path: history]) { _, new in new }
+                    continue
+                }
             }
+            if waiting == nil { apart.insert(path) }
         }
-        return uncertain.intersection(disputed.keys)
+        return apart
     }
 
     /// Those of the versions `names` of the book `bookID` that can be read. One that is damaged, that a later TextMouth
@@ -1116,8 +1135,8 @@ extension StoreFetch {
     ///     (`SyncLibraryHost.isBookBusyForSync`); false leaves the package as it was and defers the update.
     ///
     /// Where another device made its version without the one this device holds, or with a change here not sent yet, the
-    /// two are both kept (`StoreUpdateOutcome.keptBothFiles`, B161). So they are where it made its version with this one
-    /// seen, but went on with a file of its own that it had changed before (FU104).
+    /// two are both kept (`StoreUpdateOutcome.keptBothFiles`, B161, B369). So they are where it made its version with this
+    /// one seen, but went on with a file of its own that it had changed before (FU104).
     /// - Throws: `SyncProblem.notASyncFolder` for a package with no pointer (a copy this store does not
     ///   track), `.anotherStore`, `.offline`, `.notDownloaded`, `.folderBusy`, `.damaged`, `.laterVersion`, or `UpdateDeferred`.
     func update(
@@ -1195,19 +1214,14 @@ extension StoreFetch {
         // What a power cut left of a file is no change made here (B174).
         try await restoreRemnants(in: package, mayFetch: mayFetch, mayReplace: mayReplace)
         pointer = Self.pointer(in: package) ?? pointer
-        var uncertain: Set<String> = []
-        if let fork {
+        var unsent = fork?.base.map { pointer.countingAsUnsent(since: $0, wonBy: manifest) } ?? pointer
+        let apart = try await countCorrectionsAsUnsent(in: &unsent, from: pointer, at: package, since: fork, wonBy: manifest)
+        if unsent != pointer {
             // Written first, so that a stop anywhere below leaves changes to send, as before they went up.
-            var unsent = fork.base.map { pointer.countingAsUnsent(since: $0, wonBy: manifest) } ?? pointer
-            uncertain = try await countCorrectionsAsUnsent(in: &unsent, from: pointer, since: fork.name, base: fork.base, wonBy: manifest)
-            // A shared version that disappeared can hide even the change from a draft to a correction.
-            if fork.base == nil { uncertain = StorePointer.correctableFiles }
-            if unsent != pointer {
-                // A download or a replacement may have taken the pointer while the earlier versions came.
-                try Self.requirePackage(package, holding: pointer)
-                try Self.write(unsent, in: package)
-                pointer = Self.pointer(in: package) ?? unsent
-            }
+            // A download or a replacement may have taken the pointer while the earlier versions came.
+            try Self.requirePackage(package, holding: pointer)
+            try Self.write(unsent, in: package)
+            pointer = Self.pointer(in: package) ?? unsent
         }
 
         /// Each file's date from before its bytes were read for the plan: a
@@ -1225,7 +1239,7 @@ extension StoreFetch {
                     try mayBeOlderDownload(package.appendingPathComponent(path), digest: digest, in: bookFolder)
                 },
                 fileNumber: { Self.fileNumber($0, in: package) },
-                shared: shared, told: told, added: { try Self.contentPaths(of: package, source: original) }
+                shared: shared, told: told, apart: apart, added: { try Self.contentPaths(of: package, source: original) }
             ) { path in
                 if let found = looked[path] { return found }
                 let url = package.appendingPathComponent(path)
@@ -1242,13 +1256,6 @@ extension StoreFetch {
             }
             plan.keepIncoming += incoming.conflicts
             plan.remove.removeAll(where: isLeft)
-            // A missing draft must not cost the correction. A local change still in use needs no second copy.
-            for path in uncertain where plan.remove.contains(path) || plan.fetch.contains(where: { $0.path == path }) {
-                if case .holding(let digest) = looked[path] {
-                    plan.keepLocal[path] = digest
-                    plan.keepsBothFiles = true
-                }
-            }
             // Start Over elsewhere put the takes aside. A history edited
             // here can still need one at its original path (FU108). Leave
             // it with that history for the next backup. If this device is
@@ -1362,8 +1369,9 @@ extension StoreFetch {
         if let retired { pointer.files.removeAll { $0.path == retired } }
         // Where a file made here stays in the place of one of this version's, the next version says so (FU104). So it does
         // where one stays that an earlier version was made without, though this one brought no other.
-        let setsOthersAside = plan.keepsBothFiles && plan.keepIncoming.contains { $0.isBookFile && manifest.files.contains($0) }
-        let goesWithout = try setsOthersAside || (pointer.madeWithout != nil && !Self.changedBookFiles(pointer, in: package).isEmpty)
+        let others = plan.keepsBothFiles ? plan.keepIncoming.filter(manifest.files.contains) : []
+        let goesWithout = try others.contains(where: \.isBookFile)
+            || (pointer.madeWithout != nil && !Self.changedBookFiles(pointer, in: package).isEmpty)
         pointer.madeWithout = goesWithout ? pointer.versionsSetAside(taking: manifest, named: manifestName) : manifest.madeWithout
         pointer.manifest = manifestName
         pointer.uploaded = manifestName
@@ -1373,7 +1381,7 @@ extension StoreFetch {
         pointer.arriving = nil
         // A copy kept before this version came, which the listener hasn't heard of yet, is told of with it (FU109).
         outcome.keptBothFiles = keepsBothFiles || pointer.keptBothUsingOwnFile != nil
-        outcome.usesOwnFile = keepsBothFiles ? setsOthersAside && !plan.setsOwnFileAside : pointer.keptBothUsingOwnFile == true
+        outcome.usesOwnFile = keepsBothFiles ? !others.isEmpty && !plan.setsOwnFileAside : pointer.keptBothUsingOwnFile == true
         pointer.keptBothUsingOwnFile = outcome.keptBothFiles ? outcome.usesOwnFile : nil
         // If saving the row fails, the package alone knows that the old text no longer fits this version.
         outcome.changedPaths = (plan.fetch.map(\.path) + plan.remove + [retired].compactMap { $0 }).sorted()
