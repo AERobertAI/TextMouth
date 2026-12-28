@@ -247,6 +247,46 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertEqual(writer.requests, [])
     }
 
+    /// Without any findings to choose the backing, both dark and light
+    /// ink on a transparent page need to stand out for the writer.
+    func testTransparentDrawingsKeepDarkAndLightInkWhenNeitherReadingFindsAnything() async throws {
+        let drawing = DrawnPictures.canvas(width: 90, height: 60, transparent: true) { context in
+            context.setFillColor(CGColor(gray: 0, alpha: 1))
+            context.fill(CGRect(x: 30, y: 0, width: 30, height: 60))
+            context.setFillColor(CGColor(gray: 1, alpha: 1))
+            context.fill(CGRect(x: 60, y: 0, width: 30, height: 60))
+        }
+        let bytes = try XCTUnwrap(DrawnPictures.png(drawing))
+        let picture = BookPicture(digest: BookPicture.digest(of: bytes), bytes: bytes, chapter: 0, order: 0)
+        let reader = ScriptedEvidenceReader.finding(PictureEvidence())
+        let writer = ScriptedSentenceWriter(outcome: .refused, captionOutcome: .sentence("Vertical bands.")) { image in
+            // The flattened image is 8-bit RGB with a fourth, unused byte.
+            // Sample the same channel in the middle of each vertical band.
+            guard let data = image.dataProvider?.data else { return XCTFail("Missing image data") }
+            let row = data as Data
+            XCTAssertEqual(image.bitsPerPixel, 32)
+            XCTAssertTrue(row.dropFirst(15 * 4).first.map { (30...225).contains($0) } == true)
+            XCTAssertEqual(row.dropFirst(45 * 4).first, 0)
+            XCTAssertEqual(row.dropFirst(75 * 4).first, 255)
+        }
+        let describer = PictureFixtures.describer(reader: reader, writer: writer)
+        let made = try await value { try await describer.description(of: picture) }
+        XCTAssertEqual(made?.tier, .caption)
+        XCTAssertEqual(reader.askedCount, 2)
+        XCTAssertEqual(writer.captionCount, 1)
+
+        // An earlier reading does not record its backing. Reuse the
+        // transcription and verify that the same ink still reaches the writer.
+        let earlier = PictureDescriptionRecord(pictures: [
+            PictureDescription(digest: picture.digest, text: "A chart.", createdAt: PictureFixtures.date, evidence: PictureFixtures.chart),
+        ])
+        let improved = try await value { try await describer.describing([picture], beside: earlier) }
+        XCTAssertTrue(improved.replacedEarlierDescription)
+        XCTAssertEqual(improved.record.pictures.first?.evidence, PictureFixtures.chart)
+        XCTAssertEqual(reader.askedCount, 2)
+        XCTAssertEqual(writer.captionCount, 2)
+    }
+
     /// Neither a blank set of labels nor the English vocabulary check
     /// blocks a writer that can see a photograph or drawing.
     func testACaptionCanDescribeNewDetailsWithoutAnyLabels() async throws {
@@ -467,7 +507,7 @@ final class PictureDescriberTests: XCTestCase {
     /// A slow caption gets one budget for the whole picture. A writer
     /// that offers an answer after cancellation cannot take a second turn.
     func testASlowCaptionLeavesTheFactsAndNoSecondRequest() async throws {
-        let writer = ScriptedSentenceWriter(outcome: .sentence("A chart."), captionOutcome: .refused) {
+        let writer = ScriptedSentenceWriter(outcome: .sentence("A chart."), captionOutcome: .refused) { _ in
             try? await Task.sleep(for: .seconds(60))
             XCTAssertTrue(Task.isCancelled)
         }
@@ -538,7 +578,7 @@ final class PictureDescriberTests: XCTestCase {
             return { holds -= 1 }
         }
         jobs.follow(life)
-        let writer = ScriptedSentenceWriter(outcome: .sentence("A chart."), captionOutcome: .sentence("A chart.")) {
+        let writer = ScriptedSentenceWriter(outcome: .sentence("A chart."), captionOutcome: .sentence("A chart.")) { _ in
             await life.sceneDidEnterBackground()
         }
         let describer = PictureFixtures.describer(reader: ScriptedEvidenceReader.finding(PictureFixtures.chart), writer: writer)

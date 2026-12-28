@@ -230,10 +230,11 @@ struct PictureDescriber: Sendable {
               let decoded = try? source.decodedPage(at: index),
               min(decoded.image.width, decoded.image.height) >= Self.smallestDescribedSide else { return nil }
         // The digest names these exact bytes. Save another recognition
-        // pass and keep the original transcription. Transparent pictures
-        // still need the pass to choose between a white and black backing.
-        if let previous, !decoded.hasAlpha {
-            return (previous, try? decoded.flattened(onto: .white, maximumSide: Self.maximumCaptionSide))
+        // pass and keep the original transcription. The record does not
+        // tell us which backing revealed it, so keep both shades visible.
+        if let previous {
+            let background: DecodedPage.Background = decoded.hasAlpha ? .neutral : .white
+            return (previous, try? decoded.flattened(onto: background, maximumSide: Self.maximumCaptionSide))
         }
         guard let onWhite = try? decoded.flattened(onto: .white) else { return nil }
         do {
@@ -242,13 +243,15 @@ struct PictureDescriber: Sendable {
             var image = onWhite
             if evidence.saysNothing, decoded.hasAlpha, !Task.isCancelled, let onBlack = try? decoded.flattened(onto: .black) {
                 evidence = try await evidenceReader.evidence(in: onBlack)
-                background = .black
+                // An empty second reading gives black no preference
+                // over white. Black would erase a dark line drawing.
+                background = evidence.saysNothing ? .neutral : .black
                 image = onBlack
             }
             // Let the large buffers go before the model loads. A failed
             // reduction still leaves the facts for the ordinary description.
             guard !Task.isCancelled, availableWriter?.canCaption == true else { return (evidence, nil) }
-            if max(image.width, image.height) > Self.maximumCaptionSide {
+            if background == .neutral || max(image.width, image.height) > Self.maximumCaptionSide {
                 return (evidence, try? decoded.flattened(onto: background, maximumSide: Self.maximumCaptionSide))
             }
             return (evidence, image)

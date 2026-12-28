@@ -23,15 +23,21 @@ enum DrawnPictures {
     /// What the QR code holds.
     static let qrPayload = "https://example.org/a-test-page"
 
-    /// A white picture of `width` by `height` pixels that `draw` draws on,
+    /// A white or transparent canvas of `width` by `height` pixels,
     /// with the origin at the bottom left; nil when no bitmap can be made.
-    static func canvas(width: Int, height: Int, draw: (CGContext) -> Void = { _ in }) -> CGImage? {
+    static func canvas(width: Int, height: Int, transparent: Bool = false, draw: (CGContext) -> Void = { _ in }) -> CGImage? {
+        let alpha: CGImageAlphaInfo = transparent ? .premultipliedLast : .noneSkipLast
         guard let context = CGContext(
             data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: alpha.rawValue
         ) else { return nil }
-        context.setFillColor(CGColor(gray: 1, alpha: 1))
-        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        let bounds = CGRect(x: 0, y: 0, width: width, height: height)
+        if transparent {
+            context.clear(bounds)
+        } else {
+            context.setFillColor(CGColor(gray: 1, alpha: 1))
+            context.fill(bounds)
+        }
         draw(context)
         return context.makeImage()
     }
@@ -193,8 +199,8 @@ final class ScriptedSentenceWriter: PictureSentenceWriter, @unchecked Sendable {
     let outcome: PictureSentenceOutcome
     /// What a request for a caption of the picture itself gives.
     let captionOutcome: PictureSentenceOutcome
-    /// A stand-in for waiting on a writer, cancellable by the caller.
-    private let beforeCaption: @Sendable () async -> Void
+    /// Inspect the attachment or simulate a wait, without retaining the image.
+    private let beforeCaption: @Sendable (CGImage) async -> Void
 
     private let lock = NSLock()
     private var kept: [PictureSentenceRequest] = []
@@ -206,7 +212,7 @@ final class ScriptedSentenceWriter: PictureSentenceWriter, @unchecked Sendable {
         languages: Set<String> = ["en"],
         outcome: PictureSentenceOutcome,
         captionOutcome: PictureSentenceOutcome = .unavailable(.systemTooOld),
-        beforeCaption: @escaping @Sendable () async -> Void = {}
+        beforeCaption: @escaping @Sendable (CGImage) async -> Void = { _ in }
     ) {
         self.unavailability = unavailability
         self.languages = languages
@@ -246,7 +252,7 @@ final class ScriptedSentenceWriter: PictureSentenceWriter, @unchecked Sendable {
     /// Record the image's size with the request for it.
     func caption(ofPicture image: CGImage, for request: PictureSentenceRequest) async -> PictureSentenceOutcome {
         lock.withLock { captions.append((image.width, image.height, request)) }
-        await beforeCaption()
+        await beforeCaption(image)
         return captionOutcome
     }
 }

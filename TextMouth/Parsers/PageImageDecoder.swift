@@ -362,9 +362,18 @@ package struct DecodedPage {
         case white
         /// Black: light print on transparency, which white would hide.
         case black
+        /// When neither reading found anything, leave contrast for
+        /// both dark and light strokes in the caption's thumbnail.
+        case neutral
 
         /// The background's gray level.
-        package var gray: CGFloat { self == .white ? 1 : 0 }
+        package var gray: CGFloat {
+            switch self {
+            case .white: 1
+            case .black: 0
+            case .neutral: 0.5
+            }
+        }
     }
 
     /// The page drawn onto an opaque `background` in 8-bit sRGB, so that
