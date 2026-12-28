@@ -8,7 +8,7 @@ import TextMouthExport
 /// Export dialog's Format pop-up lists them: the audio editor's AAC and MP3
 /// formats, each holding a chapter for each heading. M4B, the audiobook,
 /// comes first, as the dialog's default.
-enum SpeechExportFormat: String, CaseIterable, Sendable {
+enum SpeechExportFormat: String, CaseIterable, Codable, Sendable {
     /// AAC in an .m4b audiobook file, with chapter markers.
     case m4b
     /// AAC in an .m4a file, with chapter markers.

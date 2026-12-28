@@ -5,6 +5,39 @@ import os
 import TextMouthBase
 import TextMouthParsers
 
+/// What a speech export was asked for, noted beside the chapters it keeps
+/// (`SpeechExportStore.write(_:)`), so that the Export dialog can offer to go
+/// on with it (FR29). The key of the chapters can't be read back.
+struct SpeechExportNote: Codable, Equatable, Sendable {
+    /// The book.
+    var bookID: UUID
+    /// Its title, by which the dialog of another book names it.
+    var bookTitle: String
+    /// The part of the book spoken.
+    var range: SpeechExportRange
+    /// The speed, in words per minute.
+    var wordsPerMinute: Double
+    /// The pitch multiplier.
+    var pitch: Double
+    /// The format of the audio file.
+    var format: SpeechExportFormat
+    /// How many chapters the file is to have, spoken or not.
+    var chapterCount: Int
+}
+
+/// The chapters that an export left in the store, and the note of what they
+/// are of (`SpeechExportStore.kept(in:)`).
+struct SpeechExportKept: Equatable, Sendable {
+    /// The key they are kept under.
+    let key: String
+    /// What the export was asked for.
+    let note: SpeechExportNote
+    /// How many chapters are spoken, from the first; at least one.
+    let spoken: Int
+    /// The size of their files together.
+    let byteCount: Int64
+}
+
 /// The chapters one speech export (FMT43) has spoken, each kept in an audio
 /// file of its own in this Mac's or iPhone's Caches folder (never the
 /// library) until that export finishes, another export replaces them, or a
@@ -164,19 +197,23 @@ struct SpeechExportStore: Sendable {
             try? files.removeItem(at: folder.appendingPathComponent(name, isDirectory: false))
         }
 
-        // The chapters kept run from the first up to the first that is
-        // missing or not whole.
-        var count = 0
-        while Self.isWholeChapter(at: chapterURL(count)) {
-            count += 1
-        }
-
-        // That one and every chapter after it are spoken again, so none is
-        // ever taken up out of order.
+        // The first chapter that is missing or not whole, and every one after
+        // it, are spoken again, so none is ever taken up out of order.
+        let count = wholeChapterCount
         for name in names {
             if let index = chapterIndex(ofName: name), index >= count {
                 try? files.removeItem(at: chapterURL(index))
             }
+        }
+        return count
+    }
+
+    /// How many whole chapters the folder holds, from the first up to one that
+    /// is missing or not whole.
+    private var wholeChapterCount: Int {
+        var count = 0
+        while Self.isWholeChapter(at: chapterURL(count)) {
+            count += 1
         }
         return count
     }
@@ -211,6 +248,38 @@ struct SpeechExportStore: Sendable {
     /// launch's sweep.
     func removeAll() {
         try? FileManager.default.removeItem(at: root)
+    }
+
+    // MARK: - The Note Beside the Chapters
+
+    /// The file that holds this export's note, among its chapters.
+    private var noteURL: URL {
+        folder.appendingPathComponent("Export.json", isDirectory: false)
+    }
+
+    /// Notes beside the chapters what they are of. Without the note the next
+    /// export goes on from them all the same, and only the dialog can't tell of
+    /// them, so an export goes on when it can't be written.
+    func write(_ note: SpeechExportNote) {
+        try? JSONEncoder().encode(note).write(to: noteURL, options: .atomic)
+    }
+
+    /// The chapters kept under `root`, for the Export dialog to tell of; nil
+    /// when none is whole, or their note is missing or can't be read. It changes
+    /// nothing and claims nothing, so an export may begin meanwhile.
+    static func kept(in root: URL) -> SpeechExportKept? {
+        let keys = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
+        return keys.compactMap { SpeechExportStore(root: root, key: $0).kept }.first
+    }
+
+    /// This export's chapters with their note, as `kept(in:)` says.
+    private var kept: SpeechExportKept? {
+        guard let bytes = try? Data(contentsOf: noteURL),
+              let note = try? JSONDecoder().decode(SpeechExportNote.self, from: bytes) else { return nil }
+        let spoken = min(wholeChapterCount, note.chapterCount)
+        guard spoken > 0 else { return nil }
+        let byteCount = (0..<spoken).reduce(0) { $0 + BookExportService.byteCount(of: chapterURL($1)) }
+        return SpeechExportKept(key: key, note: note, spoken: spoken, byteCount: byteCount)
     }
 
     // MARK: - One Export at a Time

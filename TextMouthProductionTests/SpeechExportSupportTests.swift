@@ -649,6 +649,53 @@ final class SpeechExportSupportTests: XCTestCase {
         XCTAssertFalse(exists(store.root))
     }
 
+    /// The chapters kept are found with their note as it was written, to the last digit of the speed and the pitch, which
+    /// the key holds as numbers; how many are whole; and their size. Looking changes nothing. An export that finished no
+    /// chapter leaves nothing to tell of (FR29).
+    func testTheKeptChaptersAreFoundWithTheirNote() throws {
+        let store = try makeStore()
+        XCTAssertNil(SpeechExportStore.kept(in: store.root), "chapters were found where nothing is kept")
+        XCTAssertEqual(try store.open(), 0)
+        let note = Self.makeNote()
+        store.write(note)
+        XCTAssertNil(SpeechExportStore.kept(in: store.root), "an export without a whole chapter was told of")
+        try writeChapter(at: store.chapterURL(0))
+        try writeChapter(at: store.chapterURL(1))
+        try writeChapter(at: store.partURL(2))
+        let size = try [0, 1].reduce(0) { try $0 + Data(contentsOf: store.chapterURL($1)).count }
+
+        XCTAssertEqual(
+            SpeechExportStore.kept(in: store.root), SpeechExportKept(key: store.key, note: note, spoken: 2, byteCount: Int64(size))
+        )
+        XCTAssertEqual(try names(in: store.folder), ["0001.caf", "0002.caf", "0003.partial.caf", "Export.json"])
+    }
+
+    /// Chapters whose note is missing, cut short, of another shape, or counts no chapters are not told of, and the next
+    /// export still goes on from them (FR29).
+    func testChaptersWithoutAGoodNoteAreKeptUntold() throws {
+        let store = try makeStore()
+        XCTAssertEqual(try store.open(), 0)
+        try writeChapter(at: store.chapterURL(0))
+        XCTAssertNil(SpeechExportStore.kept(in: store.root), "chapters without a note were told of")
+
+        store.write(Self.makeNote(chapterCount: 0))
+        XCTAssertNil(SpeechExportStore.kept(in: store.root), "a note of no chapters was believed")
+        let whole = try JSONEncoder().encode(Self.makeNote())
+        for damaged in [Data(), whole.dropLast(5), Data("[1, 2]".utf8), Data([0xFF, 0x00])] {
+            try damaged.write(to: store.folder.appendingPathComponent("Export.json"))
+            XCTAssertNil(SpeechExportStore.kept(in: store.root), "a damaged note was believed: \(damaged.count) bytes")
+        }
+        XCTAssertEqual(try store.open(), 1, "a damaged note cost the chapters")
+    }
+
+    /// The note of an export of three chapters, at a speed and a pitch that take every digit to write.
+    private static func makeNote(chapterCount: Int = 3) -> SpeechExportNote {
+        SpeechExportNote(
+            bookID: UUID(), bookTitle: "The Quayside Almanac", range: SpeechExportRange(fromHeadingID: "1-Tides", throughHeadingID: nil),
+            wordsPerMinute: 500.0 / 3, pitch: 0.1 + 0.2, format: .mp3, chapterCount: chapterCount
+        )
+    }
+
     /// One export at a time: a claim is refused until the export that holds
     /// the store releases it.
     func testAClaimIsExclusiveUntilReleased() {
