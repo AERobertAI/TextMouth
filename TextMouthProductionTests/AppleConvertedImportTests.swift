@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthArchives
 @testable import TextMouthBase
 @testable import TextMouthParsers
 
@@ -426,6 +427,18 @@ final class AppleConvertedImportTests: XCTestCase {
     func testAVIWith24BitsInFourBytesKeepsBothTones() async throws {
         let source = try AppleConvertedSamples.avi(in: makeSandboxDirectory("avi-tones"))
         try await checkTones(source, bits: 32, channels: 2, using: converter(), label: "AVI")
+    }
+
+    /// An unused second track can need correction when the chosen one
+    /// plays directly. The film must still import with no room for a copy.
+    func testUnusedAVISoundDoesNotCostAFullCopy() async throws {
+        let film = try AppleConvertedSamples.avi(in: makeSandboxDirectory("avi-mixed"), mixed: true)
+        var limits = ArchiveLimits.standard
+        limits.copyIsClone = { _, _ in false }
+        limits.freeSpace = { _ in 0 }
+        try await ArchiveLimits.$current.withValue(limits) {
+            try await checkTones(film, bits: 32, channels: 2, using: converter(), label: "Mixed AVI")
+        }
     }
 
     /// A_MS/ACM in Matroska has the same fault even when BitDepth already

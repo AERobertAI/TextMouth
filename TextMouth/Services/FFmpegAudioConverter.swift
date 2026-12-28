@@ -747,10 +747,9 @@ enum FFmpegAudioConverter {
     /// one whose bytes are of no container only FFmpeg reads is not
     /// recognized; a copy-protected file (Windows Media, Matroska, WebM or RealMedia,
     /// `isCopyProtected(_:container:)`) is refused; an app
-    /// whose helper is missing refuses; a file whose sound FFmpeg decodes,
-    /// but only by another header, is copied for it to read
-    /// (`readableCopy(of:as:)`), the copy removed at the end; then the session (the Mac's helper,
-    /// or the iPhone's in the app) says what the file holds, a source of no
+    /// whose helper is missing refuses. A mixed AVI is probed first to
+    /// identify the chosen track. For any format needing a different
+    /// header the session probes and decodes a temporary copy. A source of no
     /// stated length is refused when the volume lacks room for what it may
     /// write, and the session decodes it while the app writes the .m4a.
     ///
@@ -792,12 +791,27 @@ enum FFmpegAudioConverter {
         // A film can take time to copy on a disk without clones. Stop
         // before starting the copy, or remove it before starting the probe.
         try Task.checkCancellation()
-        let copy = try readableCopy(of: source, as: container)
+        let avi = container == .avi ? AVIHeader.read(fileAt: source) : nil
+        // An unused second soundtrack must not cost a full film's worth
+        // of disk space. Only a mixed AVI needs to ask which will play.
+        var direct: FFmpegReport?
+        if let avi, avi.hasMixedSound {
+            let selected = try await probe(source, as: container, kind: kind, using: tool)
+            if avi.playsDirectly(stream: selected.streamIndex, total: selected.streamCount, sound: selected.audioStreamCount) {
+                direct = selected
+            }
+            try Task.checkCancellation()
+        }
+        let copy = direct == nil ? try readableCopy(of: source, as: container, avi: avi) : nil
         defer { copy?.remove() }
         try Task.checkCancellation()
         let report: FFmpegReport
         do {
-            report = try await probe(source, readingCopy: copy, as: container, kind: kind, using: tool)
+            if let direct {
+                report = direct
+            } else {
+                report = try await probe(source, readingCopy: copy, as: container, kind: kind, using: tool)
+            }
         } catch {
             throw onlyAMacDecodes(error, of: container, source: source)
         }
@@ -913,7 +927,7 @@ enum FFmpegAudioConverter {
     ///   as noise. The copy gives the depth of all those bytes
     ///   (`AudioSampleForm.depthForFFmpeg(bits:bytes:)`, FU58).
     /// - An AIFF-C file of iLBC, which the AIFF demuxer doesn't take (FU58).
-    ///   Its packets are copied into a new CAF file (`writeCAF`). Measured on
+    ///   Its packets follow a new CAF header (`cafHeader`). Measured on
     ///   December 27, 2026, the same way: packets of 20 and of 30
     ///   milliseconds read as 3.020 and 3.030 seconds, again afinfo's length.
     ///
@@ -923,13 +937,14 @@ enum FFmpegAudioConverter {
     ///
     /// The copy is beside `source` (`ImportAudioConverter.readableCopyURL(beside:)`)
     /// and the caller removes it. The source is never changed.
-    /// Tests supply a destination to exercise a taken name.
+    /// Reuse the AVI headers read for track selection. Tests can supply
+    /// a destination to exercise a taken name.
     /// - Throws: `ImportAudioConverter.Failure.notEnoughSpace` when a film
     ///   would take the disk's reserve, or `unreadable` when the copy
     ///   fails, the reason logged. On the iPhone, the usual
     ///   `undecodedSound` refusal for unsupported low-delay AAC.
     static func readableCopy(
-        of source: URL, as container: FFmpegContainer, at destination: URL? = nil
+        of source: URL, as container: FFmpegContainer, avi: AVIHeader? = nil, at destination: URL? = nil
     ) throws -> ReadableCopy? {
         let changes: [AudioHeaderChange]?, form: AudioSampleForm?
         var ilbc: AIFFMarkerReader.ILBCSound?
@@ -951,7 +966,7 @@ enum FFmpegAudioConverter {
         case .avi:
             // A film can have several sound tracks. Use the depth FFmpeg
             // reports for the one it chooses, which may need no change.
-            (changes, form) = (AVIHeader.headerChanges(fileAt: source), nil)
+            (changes, form) = ((avi ?? AVIHeader.read(fileAt: source)).changes, nil)
         case .aiff:
             guard let file = AIFFMarkerReader.read(at: source), let sound = file.ilbcSound else { return nil }
             ilbc = sound

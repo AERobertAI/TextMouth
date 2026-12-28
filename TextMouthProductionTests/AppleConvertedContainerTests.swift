@@ -419,6 +419,12 @@ final class AppleConvertedContainerTests: XCTestCase {
         let source = folder.appendingPathComponent("Clip.avi")
         let original = film(audio)
         try original.write(to: source)
+        let header = AVIHeader.read(fileAt: source)
+        XCTAssertTrue(header.hasMixedSound)
+        XCTAssertTrue(header.playsDirectly(stream: 2, total: 4, sound: 3))
+        XCTAssertFalse(header.playsDirectly(stream: 1, total: 4, sound: 3))
+        XCTAssertFalse(header.playsDirectly(stream: 2, total: 3, sound: 3))
+        XCTAssertFalse(header.playsDirectly(stream: 2, total: 4, sound: 2))
         XCTAssertEqual(chmod(source.path, 0o444), 0)
         let link = folder.appendingPathComponent("Link.avi")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: source)
@@ -427,7 +433,7 @@ final class AppleConvertedContainerTests: XCTestCase {
         XCTAssertNil(copy.bits, "the selected track may be the packed one")
         XCTAssertTrue(ImportAudioConverter.isTemporaryName(copy.file.lastPathComponent))
         XCTAssertEqual(try Data(contentsOf: copy.file), film(full))
-        XCTAssertEqual(AVIHeader.headerChanges(fileAt: copy.file), [])
+        XCTAssertEqual(AVIHeader.read(fileAt: copy.file).changes, [])
         XCTAssertEqual(try Data(contentsOf: source), original)
         ImportAudioConverter.removeLeftovers(in: folder)
         XCTAssertEqual(namesOfFiles(in: folder), ["Clip.avi", "Link.avi"])
@@ -450,7 +456,7 @@ final class AppleConvertedContainerTests: XCTestCase {
         }
         /// Read only the headers of each variant.
         func changes(_ bytes: [UInt8]) throws -> [AudioHeaderChange] {
-            AVIHeader.headerChanges(fileAt: try Samples.write(bytes, named: "Clip.avi", in: folder))
+            AVIHeader.read(fileAt: try Samples.write(bytes, named: "Clip.avi", in: folder)).changes
         }
         let expected = try changes(first)
         XCTAssertEqual(expected.count, 1)
