@@ -921,7 +921,10 @@ extension ReaderViewModel {
     /// Take the end the audio service reports next as the end of `play`.
     func listenForAudioEnd(of play: ChapterPlay) {
         audioPlaybackService.onPlaybackFinished = { [weak self] in
-            self?.audioDidFinish(play)
+            // The player holds an end during a pause and delivers it on
+            // resume. A second report cannot take playback back meanwhile.
+            guard let self, !self.audioPlaybackService.isPaused else { return }
+            self.audioDidFinish(play)
         }
     }
 
@@ -2471,7 +2474,6 @@ extension ReaderViewModel {
         // A voice needs no player and no further downloads. The chapter's
         // end still belongs to the audiobook, with its pauses and timer.
         stopTranscriptPlay()
-        recordingGivesWayAt = nil
         if let speech = narrationSpeech {
             stopWaitingForConversion(because: "reading timed words") // l10n: no (debug-log reason)
             stopWaitingForChapterDownload(because: "reading timed words") // l10n: no (debug-log reason)
@@ -2479,10 +2481,10 @@ extension ReaderViewModel {
             let play = beginChapterPlay()
             transcriptPlay = play
             narrationVoiceStart = speech.start
-            speechService.onUtteranceFinished = { [weak self] in
-                guard let self, self.transcriptPlay == play else { return }
+            speechService.onUtteranceFinished = { [weak self, last = speech.lastPassage] in
+                guard let self, self.transcriptPlay == play, !self.speechService.isPaused else { return }
                 self.releaseNarrationVoice()
-                if let last = speech.lastPassage, self.playRecordingAfterPassages(upTo: last) { return }
+                if let last, self.playRecordingAfterPassages(upTo: last) { return }
                 self.audioDidFinish(play)
             }
             applyNarrationVoiceSettings()

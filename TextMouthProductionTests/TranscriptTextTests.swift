@@ -2322,6 +2322,68 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertEqual(turn(of: reader), "1.0 to 2.4")
     }
 
+    /// A recording's late end must not start the voice over another book,
+    /// undo a jump made while paused, or bring a stopped book back to life.
+    func testAnInterruptedRecordingCannotStartItsPassage() throws {
+        let world = try makeIntegrationWorld("Interrupted recording")
+        let (book, transcript) = try makeNarratedBookWithPassages(in: world)
+        try TranscriptStore.install(transcript, for: book)
+        let reader = world.openReader(for: book)
+        waitForReaderToLoad(reader)
+        defer { reader.stop() }
+        reader.navigateTo(chapterIndex: 0, characterOffset: 10)
+        reader.play()
+        let first = try XCTUnwrap(reader.audioPlaybackService.onPlaybackFinished)
+        reader.pauseForAudioRouteChange(playingPauseSound: false)
+        first()
+        XCTAssertEqual(turn(of: reader), "nothing")
+        reader.navigateTo(chapterIndex: 0, characterOffset: 60)
+        first()
+        XCTAssertEqual(turn(of: reader), "nothing")
+        XCTAssertEqual(reader.cursorPlace, TextPlace(chapter: 0, offset: 60))
+
+        reader.playOrResume()
+        XCTAssertEqual(turn(of: reader), "6.0 to 6.96")
+        let second = try XCTUnwrap(reader.audioPlaybackService.onPlaybackFinished)
+        reader.stop()
+        second()
+        XCTAssertEqual(turn(of: reader), "nothing")
+        XCTAssertNil(reader.recordingGivesWayAt)
+    }
+
+    /// Finishes from either side of the handover belong to that play
+    /// alone, including when the listener changes speed or reconnects.
+    func testEachNarratorsTurnEndsOnce() throws {
+        let world = try makeIntegrationWorld("Duplicate endings")
+        let (book, transcript) = try makeNarratedBookWithPassages(in: world)
+        try TranscriptStore.install(transcript, for: book)
+        let reader = world.openReader(for: book)
+        waitForReaderToLoad(reader)
+        defer { reader.stop() }
+        reader.navigateTo(chapterIndex: 0, characterOffset: 10)
+        reader.play()
+        let recording = try XCTUnwrap(reader.audioPlaybackService.onPlaybackFinished)
+        try endTurn(of: reader)
+        recording()
+        reader.setAudioSpeed(1.25)
+        XCTAssertEqual(turn(of: reader), "Quillwort is no wort.\n\nSee the chart.")
+        let voice = try XCTUnwrap(reader.speechService.onUtteranceFinished)
+        reader.pauseForAudioRouteChange(playingPauseSound: false)
+        voice()
+        XCTAssertEqual(turn(of: reader), "nothing")
+        reader.playOrResume()
+        voice()
+        XCTAssertEqual(turn(of: reader), "Quillwort is no wort.\n\nSee the chart.")
+        let resumed = try XCTUnwrap(reader.speechService.onUtteranceFinished)
+        try endTurn(of: reader)
+        resumed()
+        XCTAssertEqual(turn(of: reader), "2.4 to 6.96")
+        let after = try XCTUnwrap(reader.audioPlaybackService.onPlaybackFinished)
+        reader.close()
+        after()
+        XCTAssertEqual(turn(of: reader), "nothing")
+    }
+
     /// What the first chapter of `makeNarratedBookWithPassages(in:)` plays
     /// with Narrator, turn by turn (`turn(of:)`).
     private static let turnsOfTheFirstChapter = [

@@ -310,10 +310,13 @@ extension ReaderViewModel {
         return landed
     }
 
-    /// Invalidate speech before stopping it so a late end cannot turn a page.
+    /// Retire either side of a handover before stopping it. A jump while
+    /// paused need not start a new play to replace the old end callback.
     func stopTranscriptPlay() {
-        guard transcriptPlay != nil else { return }
+        guard transcriptPlay != nil || recordingGivesWayAt != nil else { return }
         chapterPlaybackGeneration += 1
+        recordingGivesWayAt = nil
+        guard transcriptPlay != nil else { return }
         releaseNarrationVoice()
         isCurrentlyPaused = false
         isCurrentlyPlaying = false
