@@ -622,7 +622,8 @@ final class SpeechExportDialogTests: XCTestCase {
         let note = dialog.storeRoot.appendingPathComponent(kept.key).appendingPathComponent("Export.json")
         let synthesizer = FakeSpeechBufferSynthesizer(framesPerUnit: 1_000, refuses: { $0.text.contains("Six") })
         dialog.environment.synthesizer = synthesizer
-        for (damage, name) in [(nil, "missing"), (Data("{".utf8), "damaged")] {
+        for damage in [nil, Data("{".utf8)] {
+            let name = damage == nil ? "missing" : "damaged"
             try FileManager.default.removeItem(at: note)
             try damage?.write(to: note)
 
