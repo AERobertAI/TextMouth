@@ -714,6 +714,9 @@ extension BookExportWording {
         case .allUnreadable:
             // Translators: A sentence of what an export says once it ends: an exported file has no pictures, because the file the book was imported from is damaged. %@ is the exported file's name.
             return InterfaceText.line("bookExport.picturesLeftOut.unreadable", "Left the pictures out of \(loss.fileName): the book's own file couldn't be read.")
+        case .allOfTheirKind:
+            // Translators: A sentence of what an export says once it ends: an exported file has no pictures, because TextMouth reads pictures only from some kinds of books, and not, for example, from a Word document. %@ is the exported file's name.
+            return InterfaceText.line("bookExport.picturesLeftOut.ofTheirKind", "Left the pictures out of \(loss.fileName): TextMouth can't export pictures from this kind of book yet.")
         case .pictures(let pictures):
             // Translators: A sentence of what an export says once it ends: an exported file was written without some of the book's pictures, which are damaged, missing, or of a kind reading apps can't show. %1$lld is how many, %2$@ the exported file's name, and %3$@ the pictures' file names as a list, such as "map.tif and chart.bmp".
             return InterfaceText.line("bookExport.picturesLeftOut.named", "Left \(number: pictures.count) pictures out of \(loss.fileName): \(shortList(pictures.map(\.name))).")

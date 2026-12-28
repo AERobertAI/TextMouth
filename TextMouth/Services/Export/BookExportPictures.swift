@@ -16,6 +16,8 @@ struct BookExportPictureSource: Equatable, Sendable {
         case epub
         /// As records, by their numbers (`KindlePictures`).
         case kindle
+        /// In a way that no export reads yet: the file of any other format.
+        case other
     }
 
     /// How the file keeps its pictures.
@@ -29,15 +31,14 @@ struct BookExportPictureSource: Equatable, Sendable {
 }
 
 extension BookExportPictureSource {
-    /// Where the pictures of `book` are; nil for a book whose own file holds none that its text names. Every format but
-    /// these names no picture in its text, or one that is not in the package.
+    /// Where the pictures of `book` are; nil for a book without a package.
     init?(_ book: Book) {
         guard !book.tmbDirectoryName.isEmpty else { return nil }
         let kind: Kind
         switch book.format {
         case .epub: kind = .epub
         case .mobi: kind = .kindle
-        default: return nil
+        default: kind = .other
         }
         self.init(kind: kind, file: book.bookFileURL, package: book.tmbDirectory, bookID: book.id)
     }
@@ -54,6 +55,8 @@ struct BookExportPictureLoss: Equatable, Sendable {
         case allInCloud
         /// Every picture: the book's own file could not be opened, for the reason given in English for the debug log.
         case allUnreadable(logReason: String)
+        /// Every picture: no export takes the pictures out of such a file yet (FU135).
+        case allOfTheirKind
         /// These pictures, each once, in the order the text names them first.
         case pictures([Picture])
 
@@ -64,6 +67,8 @@ struct BookExportPictureLoss: Equatable, Sendable {
                 return "every picture left out: the book's own file is only in the cloud" // l10n: no (debug log, stays English)
             case .allUnreadable(let logReason):
                 return "every picture left out: \(logReason)" // l10n: no (debug log, stays English)
+            case .allOfTheirKind:
+                return "every picture left out: no export reads pictures from such a file yet" // l10n: no (debug log, stays English)
             case .pictures(let pictures):
                 let named = pictures.prefix(10).map { "\($0.name) (\($0.logReason))" }
                 let rest = pictures.count - named.count
@@ -182,6 +187,10 @@ final class BookExportPictures {
     /// Once the export is stopped there is none either: the walk looks for Stop only between chapters, and one chapter may
     /// hold pictures that take many seconds to read.
     func picture(at place: ExportPicturePlace) -> ExportPicture? {
+        guard !isOfAnUnreadKind(place.source) else {
+            bookLoss = .allOfTheirKind
+            return nil
+        }
         guard !cancellation.isCancelled, let path = pathNamed(by: place.source), let book else { return nil }
         guard let file = file(of: place, in: book) else {
             leaveOut(path, named: (path as NSString).lastPathComponent,
@@ -194,12 +203,24 @@ final class BookExportPictures {
         return picture
     }
 
+    /// Whether `address` names a picture that no export takes out of the book's file yet (FU135): one of an older Kindle
+    /// book, and any of a book of another format, whose text gives a described picture no address (`PictureMarkdown.image(of:)`)
+    /// and a web page's an address on the web. The book's file isn't opened to tell.
+    private func isOfAnUnreadKind(_ address: String) -> Bool {
+        switch source.kind {
+        case .epub: false
+        case .kindle: address.hasPrefix(KindlePictures.olderScheme)
+        case .other: true
+        }
+    }
+
     /// What a picture whose source is `address` is known by when the book's file has no such picture: its address from the
     /// book's root, or the name a Kindle book's number makes. Nil for a source that names nothing in a book's file.
     private func pathNamed(by address: String) -> String? {
         switch source.kind {
         case .epub: EPUBPictures.path(ofPictureAt: address, inDocument: "").flatMap { $0.isEmpty ? nil : $0 }
         case .kindle: KindlePictures.Reference(address)?.name
+        case .other: nil
         }
     }
 
@@ -234,6 +255,9 @@ final class BookExportPictures {
             return .epub(OSAllocatedUnfairLock(uncheckedState: pictures), documents: try pictures.firstDocumentOfEachFolder())
         case .kindle:
             return .kindle(try KindlePictures(url: source.file))
+        case .other:
+            // Never asked for: none of its pictures has a path (`pathNamed(by:)`).
+            throw CocoaError(.featureUnsupported)
         }
     }
 

@@ -590,7 +590,7 @@ package enum HTMLToMarkdownConverter {
     private static func pictureSource(of image: Element, context: Context) -> String {
         let source = (try? image.attr("src")) ?? ""
         guard source.isEmpty, context.notesPictures, let number = try? image.attr("recindex"), !number.isEmpty else { return source }
-        return "recindex:" + number // l10n: no (an address in the stored text)
+        return KindlePictures.olderScheme + number
     }
 
     /// A table that `RTFHTMLWriter` wrote, read as a Word document's is:

@@ -344,7 +344,7 @@ The package holds, in the order the ZIP does, `mimetype` (stored, first), the co
 A chapter that passes about 256,000 bytes goes on in another file, which begins where a heading does once the first is past that size, or after four times as much where there is none.
 
 ### Pictures in an EPUB
-<!-- id: epub-pictures; keys: alternative text, JPEG, PNG, GIF, WebP, SVG left out, not downloaded, azw3; status: incomplete; issues: FU135; src: TextMouth/Services/Export/BookExportPictures.swift, TextMouth/Export/ExportPicture.swift, TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Parsers/KindlePictures.swift, TextMouth/Models/BookExportWording+App.swift -->
+<!-- id: epub-pictures; keys: alternative text, JPEG, PNG, GIF, SVG left out, not downloaded, azw3, FU135; src: TextMouth/Services/Export/BookExportPictures.swift, TextMouth/Export/ExportPicture.swift, TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Parsers/KindlePictures.swift, TextMouth/Models/BookExportWording+App.swift -->
 
 An EPUB made from a book you imported as an EPUB, or as a newer Kindle book (an .azw3, or a .mobi that holds the newer format too), keeps the book's pictures where they stand, in tables too.
 They are read from the file you imported, which the book's package keeps.
@@ -356,7 +356,9 @@ They are read from the file you imported, which the book's package keeps.
   Its words stay as text, and the end of the export names it: three names at most, then how many more.
 - Nothing is downloaded.
   When the book's own file isn't on this device, the EPUB has no pictures, and the end says "Left the pictures out of Moby-Dick - Text.epub: the book's own file isn't downloaded."
-- These are left out and not named: a picture on the web, a drawing inside a page's own markup, a cover wrapped in SVG, and the pictures of a Word, PDF, or web page book, of a KFX book, and of an older Kindle book.
+- Pictures can't be exported yet from other kinds of books, such as Word documents, web pages, KFX books, and older Kindle books.
+  Their words stay as text, and the end says "Left the pictures out of Moby-Dick - Text.epub: TextMouth can't export pictures from this kind of book yet."
+- These are left out and not named: a picture on the web in a book that keeps its others, a drawing inside a page's own markup, a cover wrapped in SVG, and the pictures of a PDF, since its text doesn't name them.
 
 ### The navigation document
 <!-- id: epub-navigation-document; keys: nav.xhtml, page list, toc landmark, Pages; src: TextMouth/Export/EPUBPackageBuilder.swift -->
