@@ -1158,8 +1158,23 @@ package enum DAISYParser {
         // paragraphs, lists. A block enclosing earlier fragments is
         // converted from a copy without them.
         let source = try ledger.containsRead(element) ? ledger.unreadCopy(of: element) : element
-        return try HTMLToMarkdownConverter.convert(source.outerHtml(), includesPages: includesPages)
+        let isWrittenAsIs = source.document?.outputSettings().prettyPrint() == false
+        return try HTMLToMarkdownConverter.convert(isWrittenAsIs ? rowsApart(in: source) : source.outerHtml(), includesPages: includesPages)
             .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// The HTML of `node`, with a space between its cells if it is a row of a
+    /// table or a group of rows, or a copy of one (`unreadCopy(of:)`).
+    ///
+    /// Apart from its table, a row loses the tags of its cells as it is
+    /// parsed again. The line that SwiftSoup's printer begins for each cell
+    /// kept them apart. A page of Chinese or Japanese is written without that
+    /// printer, and a line of its file that ends between them is no space.
+    private static func rowsApart(in node: Node) throws -> String {
+        guard let element = node as? SwiftSoup.Element,
+              element is SwiftSoup.Document || ["thead", "tbody", "tfoot", "tr"].contains(element.tagName().lowercased())
+        else { return try node.outerHtml() }
+        return try element.getChildNodes().filter { ($0 as? TextNode)?.isBlank() != true }.map(rowsApart).joined(separator: " ")
     }
 
     /// Markdown for a whole content file. Until some fragment of it has been
@@ -1299,6 +1314,15 @@ private struct DAISY202SMILCache {
     }
 }
 
+private extension SwiftSoup.Element {
+    /// The page the element stands in, whose settings say how it is written;
+    /// nil for one that stands alone. SwiftSoup keeps its own way there to
+    /// itself.
+    var document: SwiftSoup.Document? {
+        sequence(first: self, next: { $0.parent() }).lazy.compactMap { $0 as? SwiftSoup.Document }.first
+    }
+}
+
 // MARK: - DAISY 2.02 Reading Ledger
 
 /// Remembers which elements of the DAISY 2.02 content documents have been
@@ -1361,9 +1385,7 @@ private struct DAISY202ReadingLedger {
         guard let copy = element.copy() as? SwiftSoup.Element else { return element }
         try removeReadElements(correspondingTo: element, from: copy)
         let page = SwiftSoup.Document("")
-        if let document = sequence(first: element, next: { $0.parent() }).first(where: { $0 is SwiftSoup.Document }) as? SwiftSoup.Document {
-            page.outputSettings(document.outputSettings())
-        }
+        if let settings = element.document?.outputSettings() { page.outputSettings(settings) }
         try page.prependChild(copy)
         return page
     }

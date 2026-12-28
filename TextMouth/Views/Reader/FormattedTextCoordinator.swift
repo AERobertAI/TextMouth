@@ -319,6 +319,10 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// if VoiceOver was on that paragraph already, since it then reads nothing.
     var sayIfVoiceOverStays: (() -> Void)?
 
+    /// Says where a jump has led, as the focus comes to the paragraph there
+    /// (`goToSpokenPassage(at:asASheetCloses:sayingFirst:)`); nil once said.
+    private var sayAsFocusComes: (@MainActor () -> Void)?
+
     /// Whether the page's plain paragraphs tell of VoiceOver's swipes
     /// (`tellOfSwipes()`).
     private var tellsOfSwipes = false
@@ -628,10 +632,27 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// `place` is where a jump has just put speech, when the reader's next
     /// refresh is still to tell it. `asASheetCloses` says that the listener
     /// comes back from a sheet, or a panel, that they left the text for.
-    func goToSpokenPassage(at place: ReaderSpokenPlace? = nil, asASheetCloses: Bool = false) {
+    ///
+    /// `sayingFirst` says where the jump has led. It runs right before the text
+    /// takes the focus, once the page is there: VoiceOver says such words whole,
+    /// and then the paragraph (24 of 24 on GitHub's Mac). While a page of
+    /// another chapter loads, it goes to the window's toolbar by itself, and
+    /// cut them off after 0.06 to 0.19 seconds, 12 of 12 (B343).
+    func goToSpokenPassage(
+        at place: ReaderSpokenPlace? = nil, asASheetCloses: Bool = false, sayingFirst: (@MainActor () -> Void)? = nil
+    ) {
         if let place { self.place = place }
         showSpokenPlace()
+        sayAsFocusComes = sayingFirst
         focus(.spoken, asASheetCloses: asASheetCloses)
+    }
+
+    /// Says what waits for the focus to come into the text, or will wait no
+    /// longer, since the listener has gone elsewhere.
+    private func sayWhatWaits() {
+        let say = sayAsFocusComes
+        sayAsFocusComes = nil
+        say?()
     }
 
     /// Shows the text at the place speech is at, whatever has focus.
@@ -720,6 +741,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// the end of the presses, is dropped, so that nothing pulls focus back (B57).
     func focusWentElsewhere() {
         focusWhenReady = nil
+        sayWhatWaits()
         sayIfVoiceOverStays = nil
         endWaitForVoiceOver()
         endLanding()
@@ -759,6 +781,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         focusWhenReady = nil
         // Asked before the keyboard moves: with it the text holds every listener.
         let anew = anew || !holdsListener
+        sayWhatWaits()
         takeKeyboardFocus()
         guard isReady, let chapter else { return }
         let block: Int?

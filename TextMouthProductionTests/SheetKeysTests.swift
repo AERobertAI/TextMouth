@@ -349,7 +349,7 @@ final class SheetKeysTests: XCTestCase {
         let window = makeShortcutWindow(.reader)
         var cancelled = 0, beside = 0
         let hosting = host(VStack {
-            JumpToPercentPanel(viewModel: reader, onJump: {}, onCancel: { cancelled += 1 })
+            JumpToPercentPanel(viewModel: reader, onJump: { _ in }, onCancel: { cancelled += 1 })
             Button("Beside the panel") { beside += 1 }
         }, in: window)
         defer { window.contentView = nil }

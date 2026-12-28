@@ -286,6 +286,8 @@ final class VoiceOverLanding: NSObject {
         let leavesText: Bool
         /// The identifier of a target that VoiceOver lands inside of, such as a scroll area (`comeBack(into:in:)`).
         let inside: String?
+        /// What waits for its end (`whenArrived(in:_:)`).
+        var arrived: (@MainActor (_ isThere: Bool) -> Void)?
     }
 
     /// An element held without keeping it.
@@ -423,6 +425,8 @@ final class VoiceOverLanding: NSObject {
     /// A window closes: nothing is kept of it, and VoiceOver is no longer known to be in it.
     @objc private func heardClose(_ notification: Notification) {
         guard let window = notification.object as? NSWindow else { return }
+        // Nobody needs words about a place that has gone.
+        courses[ObjectIdentifier(window)]?.arrived = nil
         end(window)
         returnPoints[ObjectIdentifier(window)] = nil
         arrivalCounts[ObjectIdentifier(window)] = nil
@@ -574,7 +578,7 @@ final class VoiceOverLanding: NSObject {
             },
             finish: { [weak self, weak window] isOnTarget in
                 guard let self, let window else { return }
-                self.endCourse(in: window)
+                self.endCourse(in: window, isThere: isOnTarget)
                 self.keyboardComes(to: window, after: Self.keyboardDelay)
                 // Only where VoiceOver is known to be: on the target, or on another control that a landing has just named. A wait that ends
                 // with a request which VoiceOver hasn't followed yet leaves it hidden for the landing to come, or for its own time (B303).
@@ -885,13 +889,36 @@ final class VoiceOverLanding: NSObject {
         hiddenPlaces[ObjectIdentifier(window)]?.show()
     }
 
-    /// Ends the arrival in `window`, and nothing else.
-    private func endCourse(in window: NSWindow) {
+    /// Ends the arrival in `window`, and nothing else. `isThere` says that VoiceOver has come to what it was brought to.
+    private func endCourse(in window: NSWindow, isThere: Bool = false) {
         let key = ObjectIdentifier(window)
         delayed[key] = nil
         keyboardLeads.remove(window)
-        courses.removeValue(forKey: key)?.wait.cancel()
+        let course = courses.removeValue(forKey: key)
+        course?.wait.cancel()
+        if let arrived = course?.arrived {
+            // Where no landing has ended it, one can still follow the last request.
+            let delay = isThere || hearsOfLanding ? Self.wordsDelay : VoiceOverAnnouncer.afterSheetDelay
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { arrived(isThere) }
+        }
         watchListener()
+    }
+
+    /// How long after VoiceOver's landing the app may add words of its own, in seconds.
+    ///
+    /// Posted in the moment of the landing, a sentence took the place of the control's name, 35 of 36. A tenth of a second later or more, the name and
+    /// after it a sentence of medium priority were both whole, 54 of 54; one of high priority cut the name off, 54 of 54 (`final-said`, B343).
+    static let wordsDelay: TimeInterval = 0.15
+
+    /// Runs `arrived` once, `wordsDelay` after the arrival under way in `window` has ended, with whether VoiceOver is where it was brought. Returns
+    /// false, and never runs it, while nothing brings VoiceOver anywhere there.
+    ///
+    /// For words about the place it comes to. Said as it is asked there, "Jumped to page 6." was cut off by the landing after 0.06 to 0.38 seconds (B343).
+    func whenArrived(in window: NSWindow, _ arrived: @escaping @MainActor (_ isThere: Bool) -> Void) -> Bool {
+        let key = ObjectIdentifier(window)
+        guard courses[key] != nil else { return false }
+        courses[key]?.arrived = arrived
+        return true
     }
 
     /// A one-use check for a command that must wait for the window to redraw. A new command, sheet, loss of key,
