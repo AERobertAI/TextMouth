@@ -24,6 +24,21 @@ enum ImportProgressWording {
         InterfaceText.line("importProgress.startingArchive", "Extracting archive...")
     }
 
+    /// The overlay's line while a chosen folder is looked through for books.
+    static var lookingThroughFolder: String {
+        // Translators: Line of the import overlay while TextMouth looks through a folder chosen to import, to find the books in it. Ends with an ellipsis written as three full stops, which says the work goes on.
+        InterfaceText.line("importProgress.lookingThroughFolder", "Looking through the folder...")
+    }
+
+    /// Why a book that lies loose in a folder among other files was left out.
+    static var looseBookUnsure: String {
+        // Translators: Why a book was not imported: its unpacked files lie in a folder among other files, and the app can't tell which files are the book's. Follows the folder's name and a colon. A second sentence says what to do.
+        let unsure = InterfaceText.line("importProgress.looseBookUnsure", "An unpacked book lies among other files here, and TextMouth can’t tell which files are its own.")
+        // Translators: What to do about an unpacked book that lies among other files: the folder is a folder on the disk.
+        let advice = InterfaceText.line("importProgress.looseBookAdvice", "Put the book’s files into a folder of their own, then import that folder.")
+        return SentenceWording.joined([unsure, advice])
+    }
+
     // MARK: - The Overlay's Lines
 
     /// `done` of a total that names what it counts, `total`: "3 of 10 books

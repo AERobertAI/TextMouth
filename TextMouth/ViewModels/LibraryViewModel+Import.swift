@@ -924,10 +924,17 @@ extension LibraryViewModel {
         )
         let queue = importOperationQueue
         let progress = importProgress
+        // Read here, on the main actor, for the import queue.
+        let chapterNames = self.chapterNames
         enqueueImport { [weak self] in
             guard let self, self.mayStart(url.lastPathComponent) else { return }
             let didAccess = url.startAccessingSecurityScopedResource()
             defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
+            // A folder of several books is imported as a batch (FR79).
+            if FolderContents.isFolder(url), self.importsFolderOfBooks(url, toFolder: folderPath, request: request.importing(url),
+                                                                       chapterNames: chapterNames, progress: progress) {
+                return
+            }
             let didAccessPages = pageFile?.startAccessingSecurityScopedResource() == true
             defer { if didAccessPages { pageFile?.stopAccessingSecurityScopedResource() } }
             // Inspect a folder's books together off the main thread, keeping
@@ -947,7 +954,11 @@ extension LibraryViewModel {
                 do {
                     let observer = progress.observeBook(source.lastPathComponent, then: queue.stepObserver)
                     let imported: ImportedBook
-                    if asksIfIndexFile {
+                    if FolderContents.isFolder(source) {
+                        imported = try FileImportService.importFolderItem(
+                            from: source, toFolder: folderPath, observer: observer, chapterNames: chapterNames
+                        )
+                    } else if asksIfIndexFile {
                         imported = try FileImportService.importChosenFile(from: source, toFolder: folderPath, observer: observer,
                                                                          pageFile: source == url ? pageFile : nil)
                     } else {
@@ -974,6 +985,44 @@ extension LibraryViewModel {
                 }
             }
         }
+    }
+
+    /// Looks through the folder `url` for books of their own (FR79), on the
+    /// import queue, and imports them as a batch, ending as a ZIP archive's
+    /// batch ends; false when the folder is imported as one item.
+    nonisolated private func importsFolderOfBooks(
+        _ url: URL, toFolder folderPath: String, request: ImportRequest, chapterNames: any ChapterNameTranscriber,
+        progress: ImportProgress
+    ) -> Bool {
+        DispatchQueue.main.async { progress.showFolder(url.lastPathComponent) }
+        let cancellation = request.batch
+        do {
+            try TextMouthPaths.ensureDirectoryStructure()
+            var scratch = try ArchiveExtractionDirectory.make()
+            defer { scratch.remove() }
+            let unpacking = NestedArchiveUnpacking(
+                directory: scratch.nestedDirectory, budget: ArchiveBudget(), depth: 1,
+                isCancelled: cancellation.check, progress: { report in DispatchQueue.main.async { progress.receive(report) } }
+            )
+            guard let found = try FileImportService.folderBooks(in: url, unpacking: unpacking) else { return false }
+            let existing = DispatchQueue.main.sync { self.archiveMatches }
+            let result = FileImportService.importFolderBooks(
+                found,
+                toFolder: folderPath,
+                existingHashes: existing.hashes,
+                existingBookIDs: existing.ids,
+                match: { self.lookForFile(withChecksum: $0) },
+                progress: { report in DispatchQueue.main.async { progress.receive(report) } },
+                isCancelled: cancellation.check,
+                chapterNames: chapterNames
+            )
+            DispatchQueue.main.sync {
+                self.completeZIPImport(result, originalURL: url, folderPath: folderPath, request: request)
+            }
+        } catch {
+            DispatchQueue.main.async { self.presentImportError(error, importing: [url]) }
+        }
+        return true
     }
 
     // MARK: - From a Web Address (FR67)
@@ -1276,7 +1325,7 @@ extension LibraryViewModel {
                 keeping: kept
             )
         }
-        if whole, !result.tookOnlyPartOfABook, !acceptedBooks.isEmpty,
+        if whole, !result.tookOnlyPartOfABook, !acceptedBooks.isEmpty, !FolderContents.isFolder(originalURL),
            let question = originalFileQuestion(for: originalURL, of: nil, request: request) {
             ask(question)
         }
