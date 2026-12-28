@@ -355,8 +355,8 @@ final class SheetKeysTests: XCTestCase {
         defer { window.contentView = nil }
         /// Presses Space with VoiceOver on the button `name`; returns whether TextMouth took it.
         @MainActor func space(on name: String) throws -> Bool {
-            XCTAssertTrue(waitUntil(timeout: 10) { !clientElements(in: hosting).isEmpty && self.element(named: name, under: hosting) != nil }, name)
-            VoiceOverLanding.shared.voiceOverLanded(on: try XCTUnwrap(element(named: name, under: hosting)))
+            XCTAssertTrue(waitUntil(timeout: 10) { !clientElements(in: hosting).isEmpty && self.appElement(called: name, under: hosting) != nil }, name)
+            VoiceOverLanding.shared.voiceOverLanded(on: try XCTUnwrap(appElement(called: name, under: hosting)))
             return manager.handleKeyEvent(try ShortcutKeyPresses.keyPress(of: .space), keyWindow: window, firstResponder: nil)
         }
 
@@ -582,11 +582,6 @@ final class SheetKeysTests: XCTestCase {
         sheet.contentView = hosting
         hosting.layoutSubtreeIfNeeded()
         return hosting
-    }
-
-    /// The first element named `name` at or under `root`, as VoiceOver's landings hand it to the app.
-    private func element(named name: String, under root: NSObject) -> NSObject? {
-        appElement(under: root) { $0.accessibilityLabel?() == name }
     }
 
     /// The name of the element in `sheet` that VoiceOver is brought to.

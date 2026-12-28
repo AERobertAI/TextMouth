@@ -200,6 +200,24 @@ extension XCTestCase {
         return nil
     }
 
+    /// The first of the app's own elements at or under `root` that VoiceOver calls `name`.
+    @MainActor
+    func appElement(called name: String, under root: NSObject) -> NSObject? {
+        appElement(under: root) { appName(of: $0) == name }
+    }
+
+    /// What VoiceOver calls the app's own `element`; nil without a name. SwiftUI gives most elements a label, but a menu a title and a text
+    /// its words as its value, and those two can be styled text. Styled text read as a `String` equals no other, so it is asked for by hand.
+    @MainActor
+    func appName(of element: AnyObject) -> String? {
+        guard let object = element as? NSObject else { return nil }
+        for getter in ["accessibilityLabel", "accessibilityTitle", "accessibilityValue"].map(NSSelectorFromString) {
+            let given = object.responds(to: getter) ? object.perform(getter)?.takeUnretainedValue() : nil
+            if let words = (given as? NSAttributedString)?.string ?? given as? String, !words.isEmpty { return words }
+        }
+        return nil
+    }
+
     /// Presses the button of `hostingView`'s window called `name` as
     /// VoiceOver does, through accessibility. What follows can differ from a
     /// click's (`NSButton.performClick`): a field that the press draws loses

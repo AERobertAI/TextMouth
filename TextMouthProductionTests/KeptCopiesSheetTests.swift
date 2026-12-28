@@ -30,7 +30,7 @@ final class KeptCopiesSheetTests: XCTestCase {
     private func noteWhatIsAsked() -> @MainActor () -> Void {
         let saved = (VoiceOverLanding.mover, VoiceOverLanding.keyboardMover, VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront)
         let record: VoiceOverLanding.Mover = { [weak self] target, _ in
-            self?.asked.append((target as AnyObject).accessibilityLabel?() ?? "no label")
+            self?.asked.append(self?.appName(of: target as AnyObject) ?? "no name")
         }
         (VoiceOverLanding.mover, VoiceOverLanding.keyboardMover) = (record, record)
         VoiceOverLanding.voiceOverRuns = { true }
@@ -182,7 +182,7 @@ final class KeptCopiesSheetTests: XCTestCase {
         /// VoiceOver lands on what `view` calls `name`.
         func land(on name: String, in view: NSView) throws {
             XCTAssertFalse(accessibilityElements(labelled: name, in: view).isEmpty, name)
-            let element = appElement(under: view) { $0.accessibilityLabel?() == name }
+            let element = appElement(called: name, under: view)
             VoiceOverLanding.shared.voiceOverLanded(on: try XCTUnwrap(element, name))
         }
         let sheet = try bookSettingsSheet(of: book, in: world.library, settings: world.settings)
@@ -244,7 +244,7 @@ final class KeptCopiesSheetTests: XCTestCase {
                 /// VoiceOver lands on the control called `next`, once the list shows it. SwiftUI makes its elements as a client asks.
                 @MainActor func landOnNext() throws {
                     XCTAssertTrue(waitUntil(timeout: 10) { !self.accessibilityElements(labelled: next, in: hosting).isEmpty }, next)
-                    let element = appElement(under: hosting) { $0.accessibilityLabel?() == next }
+                    let element = appElement(called: next, under: hosting)
                     VoiceOverLanding.shared.voiceOverLanded(on: try XCTUnwrap(element, next))
                 }
                 if comesByItself { try landOnNext() } else { VoiceOverLanding.shared.voiceOverLanded(on: window) }
