@@ -62,39 +62,22 @@ struct SpeechExportChapterFile: Equatable, Sendable {
 
 // MARK: - The Encoder
 
-/// Joins a speech export's chapter files into the one audio file the export
-/// makes (FMT43): an AAC M4B or M4A with a chapter marker at the start of
-/// each file, or an MP3 with an ID3 chapter frame at each. The audio
-/// editor's renderer writes it (`AudioEditRenderer`), with the chapters,
-/// tags, and progress it gives every render, from a timeline of the files
-/// played whole, one after another
-/// (`AudioEditTimeline.init(sampleRate:joining:)`): the export has no
-/// encoder of its own.
-///
-/// An encode blocks the thread it runs on, as the export's other steps do,
-/// so the export calls it on its background thread, never the main one.
-/// Stop reaches the reader and renderer through the export's
-/// `BookExportCancellation`, leaving nothing at its
-/// destination.
-enum SpeechExportEncoder {
-    /// Joins `chapters`, files in `folder` by their plain names, into one
-    /// new file of `format` at `destination`: their sound one after another,
-    /// with a chapter starting where each file does, titled as given, and
-    /// `metadata`'s title and artist as the file's tags. `progress` is told
-    /// how far the encode has come, from 0 to 1, on the encode's own thread.
-    /// A file already at `destination` is replaced. A chapter whose file
-    /// holds no sound is left out, its chapter marker with it.
-    ///
-    /// Blocks the calling thread until the file is written: call it off the
-    /// main thread.
-    /// - Throws: `CancellationError` once `cancellation` is set: at once,
-    ///   touching nothing, when it already is, or while the file is written,
-    ///   leaving nothing at `destination`. `AudioEditError.renderFailed` for
-    ///   no chapters, no sound in any of them, or files that differ in
-    ///   sample rate or channels; `.fileOutsidePackage` for a name that is
-    ///   not a plain file name; `.unreadableAudio` for a file that can't be
-    ///   read as audio; or the renderer's errors, after which nothing is left
-    ///   at `destination` either.
+/// One writer follows the speaker, reading only closed chapters. The store
+/// already queues the sound on disk. A single count is enough to wake the
+/// reader even if many short chapters finish during one long encode.
+struct SpeechExportEncoder: Sendable {
+    let chapters: [SpeechExportChapterFile]
+    let folder: URL
+    let format: SpeechExportFormat
+    let metadata: AudioRenderMetadata
+    let destination: URL
+
+    /// Run the blocking speaker on the calling background thread, and the
+    /// writer on its own task. Announce each new prefix of complete files
+    /// except the last, which a successful return announces. With no speaker
+    /// all files are ready. Stop reaches both, but a writer failure stops
+    /// only this speaker and keeps its own error for the listener.
+    @discardableResult
     static func encode(
         _ chapters: [SpeechExportChapterFile],
         in folder: URL,
@@ -102,61 +85,134 @@ enum SpeechExportEncoder {
         metadata: AudioRenderMetadata,
         to destination: URL,
         cancellation: BookExportCancellation,
-        progress: @escaping @Sendable (Double) -> Void
-    ) throws {
-        // Stopped before it began: nothing is read, and nothing is written.
+        progress: @escaping @Sendable (Double) -> Void,
+        speak: (_ stop: BookExportCancellation, _ ready: (Int) -> Void) throws -> Void = { _, _ in }
+    ) throws -> Bool {
         try cancellation.checkCancelled()
-        // Every name is checked before any file is opened, so none can reach
-        // a file outside the folder.
+        guard !chapters.isEmpty else {
+            throw AudioEditError.renderFailed("no chapters") // l10n: no (debug log)
+        }
         guard chapters.allSatisfy({ BookOrigin.isPlainFileName($0.name) }) else {
             throw AudioEditError.fileOutsidePackage
         }
-        let files = try chapters.map { try ChapterAudio(reading: folder.appendingPathComponent($0.name)) }
-        guard let first = files.first else {
-            throw AudioEditError.renderFailed("no chapters") // l10n: no (a technical reason for the debug log (AudioEditError.renderFailed); the listener hears its fixed sentence)
+        // The caller supplies an unused scratch name. Never remove an
+        // existing file on a Stop or an early refusal.
+        guard !FileManager.default.fileExists(atPath: destination.path) else {
+            throw CocoaError(.fileWriteFileExists)
         }
-        // One file's sound has one rate and one set of channels.
-        guard files.allSatisfy({ $0.sampleRate == first.sampleRate && $0.channelCount == first.channelCount }) else {
-            throw AudioEditError.renderFailed("the chapters' audio differs") // l10n: no (a technical reason for the debug log (AudioEditError.renderFailed); the listener hears its fixed sentence)
-        }
-        // The renderer takes the settings it writes with from the audio the
-        // edits start from: here the first chapter with sound, as a file of
-        // no frames is no audio to the editor (`AudioEditBase.load`), and is
-        // left out of the timeline.
-        guard let base = zip(chapters, files).first(where: { $0.1.frames > 0 })?.0 else {
-            throw AudioEditError.renderFailed("the chapters hold no sound") // l10n: no (a technical reason for the debug log (AudioEditError.renderFailed); the listener hears its fixed sentence)
-        }
-        let timeline = AudioEditTimeline(
-            sampleRate: first.sampleRate,
-            joining: zip(chapters, files).map { chapter, file in
-                (name: chapter.name, frames: file.frames, title: chapter.title)
+        let encoder = Self(chapters: chapters, folder: folder, format: format, metadata: metadata, destination: destination)
+        let (stream, sender) = AsyncStream<Int>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let voiceStop = BookExportCancellation()
+        let writer = Task.detached(priority: AsyncBridge.waitPriority(for: Task.currentPriority)) {
+            do {
+                return try await encoder.join(stream, progress: progress)
+            } catch {
+                voiceStop.cancel()
+                throw error
             }
-        )
-        let renderFormat = format.exportFormat.renderFormat
+        }
+        return try cancellation.childProcesses.whileRunning({
+            voiceStop.cancel()
+            writer.cancel()
+        }) {
+            let speech = Result { try speak(voiceStop) { sender.yield($0) } }
+            switch speech {
+            case .success: sender.yield(chapters.count)
+            case .failure: writer.cancel()
+            }
+            sender.finish()
 
-        do {
-            try cancellation.waitForAudio {
-                let loaded = try await AudioEditBase.load(folder.appendingPathComponent(base.name), name: base.name)
-                // The chapter files are the processed stretches the timeline
-                // names, which come from the scratch folder; a joined
-                // timeline has no takes, which would come from the package.
-                let sources = AudioEditComposition.Sources(base: loaded, package: folder, scratch: folder)
-                _ = try await AudioEditRenderer.render(
-                    timeline,
-                    sources: sources,
-                    to: destination,
-                    format: renderFormat,
-                    metadata: metadata,
-                    progress: progress
-                )
+            // Always join before releasing the store or the scratch folder.
+            // A cancelled task may have finished its file just before Stop.
+            let audio = try AsyncBridge.waitForResult { await writer.result }
+            do {
+                try cancellation.checkCancelled()
+                if case .failure(let error) = speech, !(error is CancellationError) { throw error }
+                let markers = try audio.get()
+                try speech.get()
+                return markers
+            } catch {
+                try? FileManager.default.removeItem(at: destination)
+                throw error
             }
-        } catch let stop as CancellationError {
-            // The renderer removes its file when Stop ends it partway; a file
-            // it finished just as Stop came is removed here, so a stopped
-            // encode never leaves one behind.
-            try? FileManager.default.removeItem(at: destination)
-            throw stop
         }
+    }
+
+    /// Open the first available files before starting the writer. This also
+    /// validates a completely kept book before reporting any encoding work.
+    /// No asset, reader or sample buffer is kept for a later chapter.
+    private func join(_ stream: AsyncStream<Int>, progress: @escaping @Sendable (Double) -> Void) async throws -> Bool {
+        var counts = stream.makeAsyncIterator()
+        guard let ready = await counts.next(), (1...chapters.count).contains(ready) else { throw CancellationError() }
+        let known = try chapters.prefix(ready).map { chapter in
+            try Task.checkCancellation()
+            return try ChapterAudio(reading: folder.appendingPathComponent(chapter.name))
+        }
+        guard let first = known.first else { throw AudioEditError.unreadableAudio }
+        for file in known { try file.checkFormat(against: first) }
+        guard let start = known.firstIndex(where: { $0.frames > 0 }) else {
+            throw AudioEditError.renderFailed("the chapters hold no sound") // l10n: no (debug log)
+        }
+        let name = chapters[start].name
+        let base = try await AudioEditBase.load(folder.appendingPathComponent(name), name: name, readingChapters: false)
+        let sources = AudioEditComposition.Sources(base: base, package: folder, scratch: folder)
+        let settings = AudioRenderSettings.make(format.exportFormat.renderFormat, for: base)
+
+        // A zero-length file in a prepared set has no title. A newly spoken
+        // file must hold sound before the store will ever announce it.
+        let titles = chapters.enumerated().compactMap { index, chapter -> AudioRenderChapter? in
+            if index < known.count, known[index].frames == 0 { return nil }
+            return AudioRenderChapter(start: 0, duration: 0, title: chapter.title)
+        }
+
+        /// Measure and read in order. The last position is an integer count
+        /// in the voice's rate, including each chapter's trailing silence.
+        func feed(_ consume: (CMSampleBuffer) async throws -> Void) async throws -> [AudioRenderChapter]? {
+            var available = ready
+            var position: Int64 = 0
+            var markers: [AudioRenderChapter] = []
+            for (index, chapter) in chapters.enumerated() {
+                try Task.checkCancellation()
+                if index >= available {
+                    guard let count = await counts.next(), count > index else { throw CancellationError() }
+                    available = count
+                }
+                let file = try index < known.count ? known[index] : ChapterAudio(reading: folder.appendingPathComponent(chapter.name))
+                try file.checkFormat(against: first)
+                guard file.frames > 0 else {
+                    if index < known.count { continue }
+                    throw AudioEditError.unreadableAudio
+                }
+                markers.append(AudioRenderChapter(
+                    start: Double(position) / first.sampleRate, duration: Double(file.frames) / first.sampleRate, title: chapter.title
+                ))
+                // Only the final notification follows the speaker's last
+                // progress report. Never say "Encoding" over a chapter.
+                let canReport = available == chapters.count
+                let segment = AudioEditTimeline.Segment(source: .processed(chapter.name), sourceStart: 0, length: file.frames)
+                var sound = AudioEditStretchSound(sampleRate: first.sampleRate, sources: sources)
+                let pieces = try await sound.pieces(of: segment)
+                try await AudioEditRenderer.readStretches(
+                    .opened(pieces), timelineRate: first.sampleRate, settings: settings, startingAt: position,
+                    progress: { part in
+                        if canReport { progress((Double(index) + part) / Double(chapters.count)) }
+                    },
+                    consume: consume
+                )
+                position += file.frames
+            }
+            return markers
+        }
+
+        if format == .mp3 {
+            try await AudioEditRenderer.writeMP3(
+                to: destination, settings: settings, metadata: metadata, chapters: titles, feed: feed
+            )
+            return true
+        }
+        return try await AudioEditRenderer.writeGrowingAudio(
+            to: destination, settings: settings, base: base.url, metadata: metadata, feed: feed
+        )
     }
 
     /// What the encoder reads of one chapter's file before joining it.
@@ -167,6 +223,13 @@ enum SpeechExportEncoder {
         let sampleRate: Double
         /// How many channels it has.
         let channelCount: AVAudioChannelCount
+
+        /// A voice must keep its rate and channel count across chapters.
+        func checkFormat(against first: ChapterAudio) throws {
+            guard sampleRate == first.sampleRate, channelCount == first.channelCount else {
+                throw AudioEditError.renderFailed("the chapters' audio differs") // l10n: no (debug log)
+            }
+        }
 
         /// Reads the length and format of the file at `url` with Core Audio.
         /// A format the import converts, Ogg first, is never decoded in the

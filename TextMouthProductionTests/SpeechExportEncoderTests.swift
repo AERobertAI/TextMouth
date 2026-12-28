@@ -473,7 +473,7 @@ final class SpeechExportEncoderTests: XCTestCase {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             DispatchQueue.global(qos: .userInitiated).async {
                 continuation.resume(with: Result {
-                    try SpeechExportEncoder.encode(
+                    _ = try SpeechExportEncoder.encode(
                         export.files,
                         in: export.folder,
                         format: format,

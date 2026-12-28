@@ -91,6 +91,36 @@ final class SpeechExportJobTests: XCTestCase {
         XCTAssertEqual(lines, ["SPEECH_EXPORT: finished after 4 of 4 chapters (0 kept from an earlier export) in # s"])
     }
 
+    /// Hold the second utterance until the first has produced MP3 frames,
+    /// beyond the small ID3 tag. A job that waits for the book to finish
+    /// cannot get there. Stop must still leave just one whole CAF to resume.
+    func testTheFirstChapterEncodesWhileTheVoiceIsOnTheSecond() async throws {
+        let sandbox = try makeSandbox()
+        let destination = sandbox.destination(.mp3)
+        let progress = RecordedProgress()
+        let cancellation = BookExportCancellation()
+        let bytes = OSAllocatedUnfairLock(initialState: Int64(0))
+        let fake = Self.makeFake(beforeWrite: { utterance in
+            guard Self.chapterIndex(of: utterance) == 1 else { return }
+            let limit = ContinuousClock.now + .seconds(10)
+            while BookExportService.byteCount(of: destination) < 1_024, ContinuousClock.now < limit {
+                Thread.sleep(forTimeInterval: 0.01)
+            }
+            bytes.withLock { $0 = BookExportService.byteCount(of: destination) }
+            cancellation.cancel()
+        })
+        let error = await failure(
+            exporting: Self.request(format: .mp3), in: sandbox, to: destination,
+            context: context(sandbox, synthesizer: fake) { progress.add($0) }, cancellation: cancellation
+        )
+        XCTAssertTrue(error is CancellationError)
+        XCTAssertGreaterThanOrEqual(bytes.withLock { $0 }, 1_024)
+        XCTAssertFalse(progress.values.contains { $0.whileEncoding != nil })
+        XCTAssertEqual(progress.values.last, .ended(kept: 1, total: 4))
+        XCTAssertEqual(try keptChapterNames(in: sandbox), ["0001.caf"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
+    }
+
     /// An M4A and an MP3 have the same chapters as the M4B: the book's title,
     /// then each heading, each starting where the one before it and its gap
     /// end.
@@ -432,6 +462,7 @@ final class SpeechExportJobTests: XCTestCase {
         )
 
         XCTAssertEqual((failed as? CocoaError)?.code, .fileWriteFileExists, "\(String(describing: failed))")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
         XCTAssertEqual(try keptChapterNames(in: sandbox), ["0001.caf", "0002.caf", "0003.caf", "0004.caf"])
         XCTAssertEqual(firstProgress.values.last, SpeechExportProgress.ended(kept: 4, total: 4))
         XCTAssertEqual(sandbox.power.entries, [Self.holdEntry, Self.releaseEntry])

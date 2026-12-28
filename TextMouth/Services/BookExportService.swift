@@ -2189,7 +2189,7 @@ enum BookExportService {
     /// Removes the item at `target`, a file or a folder with all it holds,
     /// only while it is still the item `made` names. Nothing is removed when
     /// `made` is unknown, or when another item has taken its place.
-    private static func removeItem(at target: URL, ifStill made: ItemIdentity?) {
+    static func removeItem(at target: URL, ifStill made: ItemIdentity?) {
         guard let made, ItemIdentity(ofItemAt: target) == made else { return }
         try? FileManager.default.removeItem(at: target)
     }
