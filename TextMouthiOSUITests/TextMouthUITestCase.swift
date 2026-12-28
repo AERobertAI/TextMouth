@@ -149,6 +149,19 @@ class TextMouthUITestCase: XCTestCase {
         return file.path
     }
 
+    /// Writes what `folder` holds as a ZIP named `name` to send the app, and returns its path. Foundation gives the
+    /// accessor a temporary ZIP of the folder for .forUploading, whose bytes are kept before the accessor returns.
+    func writeZipToSend(ofFolder folder: URL, named name: String) throws -> String {
+        var archive: Result<Data, Error>?
+        var problem: NSError?
+        let coordinator = NSFileCoordinator(filePresenter: nil)
+        coordinator.coordinate(readingItemAt: folder, options: .forUploading, error: &problem) { zip in
+            archive = Result { try Data(contentsOf: zip) }
+        }
+        if let problem { throw problem }
+        return try writeFileToSend(named: name, data: XCTUnwrap(archive).get())
+    }
+
     /// Writes a silent 16-bit mono WAV file of `seconds` seconds, named `name`, to a folder of its own in the test's
     /// temporary folder, and returns its path: an audiobook to send the app, or a feed's episode, which makes no
     /// sound when it plays. The folder is removed as the test ends.
