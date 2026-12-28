@@ -42,8 +42,9 @@ final class EPUBMediaOverlayTests: XCTestCase {
     /// Each passage nobody reads as "chapter.clip@milliseconds: words", and
     /// what it is when it is a heading over the recording or front matter.
     private func passages(of narration: EPUBNarration) -> [String] {
-        narration.unrecorded.map {
-            "\($0.chapter).\($0.clip)@\($0.atMilliseconds): \($0.text)" + ($0.kind == .text ? "" : " (\($0.kind))")
+        let marks: [TranscriptPassage.Kind: String] = [.heading: " (heading)", .front: " (front)"]
+        return narration.unrecorded.map {
+            "\($0.chapter).\($0.clip)@\($0.atMilliseconds): \($0.text)" + (marks[$0.kind] ?? "")
         }
     }
 
@@ -274,8 +275,9 @@ final class EPUBMediaOverlayTests: XCTestCase {
     // MARK: What Nobody Reads
 
     /// A paragraph, a table's row, and a whole document that nobody reads
-    /// keep their places: before the first phrase, between two, several in a
-    /// row, and after the last. A row of stars says nothing.
+    /// keep their places: before the first phrase and the first heading,
+    /// between two phrases, several in a row, and after the last. A row of
+    /// stars says nothing.
     func testPassagesWithoutARecordingKeepTheirPlaces() throws {
         let narration = try narration(of: NarratedEPUBFixture(documents: [
             Document("title", "<p>For the ferrymen.</p>"),
@@ -286,7 +288,8 @@ final class EPUBMediaOverlayTests: XCTestCase {
             Document("notes", "<h1>Notes</h1><p>A note.</p>"),
         ]))
         XCTAssertEqual(passages(of: narration), [
-            "0.0@0: For the ferrymen.", "0.0@1000: Not read.", "0.0@1000: Nor this.", "0.0@2000: Notes", "0.0@2000: A note.",
+            "0.0@0: For the ferrymen. (front)", "0.0@1000: Not read.", "0.0@1000: Nor this.", "0.0@2000: Notes",
+            "0.0@2000: A note.",
         ])
     }
 
@@ -314,12 +317,13 @@ final class EPUBMediaOverlayTests: XCTestCase {
             ["0.0@6000: Aside."]
         )
         // Where the overlay turns the text around, a passage stays with the
-        // words before it, and one before them all with the first.
+        // words before it, and one before them all with the first, which the
+        // book's one heading leads to: that chapter plays second.
         XCTAssertEqual(
             passages(of: try narration("<p>First.</p><p id=\"a\">A.</p><p>Second.</p><p id=\"b\">B.</p>", [
                 Par("one.xhtml#b", 0, 1), Par("one.xhtml#a", 3, 4), Par("one.xhtml#gone", 4, 5),
             ])),
-            ["0.0@1000: First.", "0.0@4000: Second."]
+            ["1.0@3000: First.", "1.0@4000: Second."]
         )
     }
 
