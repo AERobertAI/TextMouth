@@ -145,12 +145,13 @@ final class SyncBaselineTests: XCTestCase {
         latest.bookmarks = [note]
         var baseline = recorded(Library(books: [latest]))
         let key = SyncKey.bookmark(book: book.id, id: note.id)
-        baseline.values[try XCTUnwrap(key.audioPlaceKey)] = SyncValueCoding.json(mark)
+        let companion = try XCTUnwrap(key.audioPlaceKey)
+        baseline.absorb([Fixtures.entry(companion, SyncValueCoding.json(mark), wall: 1)])
         // Round-trip the stored form, which separates the time from its track.
         let data = try SyncFormats.encode(baseline)
         let saved = try SyncValueCoding.makeDecoder().decode(SyncProjection.self, from: data)
         XCTAssertNil(saved.values[key]?["audioPlace"])
-        XCTAssertEqual(saved.values[try XCTUnwrap(key.audioPlaceKey)], SyncValueCoding.json(mark))
+        XCTAssertEqual(saved.values[companion], SyncValueCoding.json(mark))
         let restored = saved.restoringOlderIndex(Library(books: [book]), removals: [:])
         let row = try XCTUnwrap(restored.books.first)
         XCTAssertEqual(row.readingPosition?.audioPlace, mark)
