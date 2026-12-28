@@ -218,12 +218,13 @@ package struct MPEG4SoundTracks: Equatable, Sendable {
     private static func descriptor(_ tag: UInt8, in bytes: ArraySlice<UInt8>, complete: Bool) -> ArraySlice<UInt8>? {
         guard bytes.first == tag else { return nil }
         var rest = bytes.dropFirst()
+        // Keep the movie reader's tolerance of long or inaccurate lengths.
+        guard complete else { return rest.drop { $0 & 0x80 != 0 }.dropFirst() }
         var length = 0
         for _ in 0..<4 {
             guard let byte = rest.popFirst() else { return nil }
             length = length << 7 | Int(byte & 0x7F)
             if byte & 0x80 == 0 {
-                guard complete else { return rest }
                 return length <= rest.count ? rest.prefix(length) : nil
             }
         }

@@ -82,11 +82,11 @@ final class CAFMarkerReaderTests: XCTestCase {
         static func cookie(_ config: [UInt8], padded: Bool = false) -> [UInt8] {
             /// Put a short payload inside its descriptor.
             func descriptor(_ tag: UInt8, _ payload: [UInt8]) -> [UInt8] {
-                [tag] + (padded ? [0x80, 0x80, 0x80] : []) + [UInt8(clamping: payload.count)] + payload
+                joinedBytes([tag], padded ? [0x80, 0x80, 0x80] : [], [UInt8(clamping: payload.count)], payload)
             }
             // Object 0x40, an audio stream, buffer size and two bit rates.
-            let decoder: [UInt8] = [0x40, 0x14] + Array(repeating: 0, count: 11) + descriptor(5, config)
-            return descriptor(3, [0, 0, 0] + descriptor(4, decoder) + descriptor(6, [2]))
+            let decoder = joinedBytes([0x40, 0x14], Array(repeating: 0, count: 11), descriptor(5, config))
+            return descriptor(3, joinedBytes([0, 0, 0], descriptor(4, decoder), descriptor(6, [2])))
         }
 
         /// A whole file: the header, then `chunks`.
@@ -111,12 +111,12 @@ final class CAFMarkerReaderTests: XCTestCase {
     /// Only the four letters at byte 28 change. The packet length and the
     /// count of valid frames come from the original description and table.
     func testLowDelayAACNeedsItsCookieAndAMatchingPacketSize() throws {
-        /// A description followed by an optional cookie and two fixed packets.
-        func read(_ codec: String, _ frames: UInt32, _ cookie: [UInt8]?) throws -> CAFMarkerReader.Contents {
+        /// A description followed by the given cookies and two fixed packets.
+        func read(_ codec: String, _ frames: UInt32, _ cookies: [UInt8]?...) throws -> CAFMarkerReader.Contents {
             let description = CAF.description(
                 rate: 48_000, bytesPerPacket: 100, framesPerPacket: frames, codec: codec, flags: 0, bits: 0)
             let bytes = CAF.file(
-                description, cookie.map { CAF.chunk("kuki", $0) } ?? [],
+                description, cookies.compactMap { $0 }.flatMap { CAF.chunk("kuki", $0) },
                 CAF.packets(validFrames: 400, count: 2), CAF.data(bytes: 200))
             return try XCTUnwrap(CAFMarkerReader.read(at: write(bytes)))
         }
@@ -141,6 +141,7 @@ final class CAFMarkerReaderTests: XCTestCase {
             ("aacl", 512, eld), ("aace", 512, ld), ("aace", 480, eld), ("aace", 512, shortELD),
             ("aace", 512, CAF.cookie([0xF8, 0xF0, 0x20, 0])), ("aacl", 512, CAF.cookie([0xBC, 9, 0])),
             ("aace", 512, nil), ("aacl", 512, []), ("aacl", 512, Array(ld.dropLast(4))),
+            ("aacl", 512, ld + Array(repeating: 0, count: 4_096)),
             ("aacl", 512, [3, 0x80, 0x80, 0x80, 0x80] + ld), ("aace", 512, CAF.cookie([0xF8, 0xE6, 0x20])),
         ]
         for (codec, frames, cookie) in unsupported {
@@ -148,6 +149,8 @@ final class CAFMarkerReaderTests: XCTestCase {
             XCTAssertEqual(file.headerChanges, [], codec)
             XCTAssertTrue(file.requiresAppleAAC, codec)
         }
+        XCTAssertTrue(try read("aace", 512, eld, sbr).requiresAppleAAC)
+        XCTAssertTrue(try read("aace", 512, sbr, eld).requiresAppleAAC)
         let ordinary = try read("aac ", 1_024, CAF.cookie([0x11, 0x88]))
         XCTAssertEqual(ordinary.headerChanges, [])
         XCTAssertFalse(ordinary.requiresAppleAAC)

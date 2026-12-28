@@ -926,7 +926,8 @@ enum FFmpegAudioConverter {
             // Some AAC-LD packets decode without an error but give noise.
             // Keep the same advice even if the demuxer accepts the name.
             if file?.requiresAppleAAC == true {
-                throw PhoneImportRefusal.undecodedSound(fileName: source.lastPathComponent)
+                let failure = Failure.soundNotDecoded(fileName: source.lastPathComponent)
+                throw onlyAMacDecodes(failure, of: container, source: source)
             }
             #endif
             (changes, form) = (file?.headerChanges, file?.sampleForm)
