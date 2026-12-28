@@ -289,10 +289,13 @@ final class DAISYPackageImportTests: XCTestCase {
         guard case .found(let transcript) = TranscriptStore.read(from: imported.book.tmbDirectory) else {
             return XCTFail("Missing the DAISY transcript")
         }
-        XCTAssertEqual(transcript.source, .daisyNarration)
+        XCTAssertEqual(transcript.source?.format, TranscriptSource.daisyNarration.format)
         let sentences = transcript.files.flatMap(\.sentences)
         XCTAssertEqual(sentences.map(\.text), ["The first crossing.", "The return."])
         XCTAssertEqual(sentences.map(\.startMilliseconds), [0, 1000])
+        XCTAssertEqual(transcript.passages?.map(\.text), ["Unrecorded."])
+        XCTAssertEqual(transcript.passages?.map(\.atMilliseconds), [1000])
+        XCTAssertEqual(transcript.source?.passages, 1)
     }
 
     /// A DAISY 2.02 navigation heading also has a timed text target, but

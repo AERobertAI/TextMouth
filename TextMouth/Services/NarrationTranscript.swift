@@ -7,7 +7,8 @@ import TextMouthParsers
 /// Makes the transcript of an audiobook imported from an EPUB's narration
 /// (`EPUBNarration`): the book's own words, each sentence timed by the audio
 /// that reads it, so the book's text follows the narration as a transcribed
-/// audiobook's does. Nothing is recognized.
+/// audiobook's does. Nothing is recognized. What the narration leaves out is
+/// kept beside the sentences, each passage with its place (FR113).
 enum NarrationTranscript {
     /// Writes the transcript of `narration` into the package of `staged`, the
     /// audiobook an import made of it, whose audio `index` describes. A
@@ -19,7 +20,7 @@ enum NarrationTranscript {
     ///   `OutsideTranscript.transcript`, or the write throws.
     static func attach(_ narration: EPUBNarration, to staged: Book, index: BookContentIndex) throws {
         let phrases = phrases(of: narration, inFilesOf: index.restoredAudioSegments() ?? [])
-        _ = try attach(phrases, source: .narration, to: staged, index: index)
+        _ = try attach(phrases, passages: narration.unrecorded, source: .narration, to: staged, index: index)
     }
 
     /// Match the names before audio conversion to those after it, just as
@@ -30,13 +31,15 @@ enum NarrationTranscript {
         let phrases = phrases(
             conversion.phrases, from: conversion.manifest.segments ?? [], inFilesOf: index.restoredAudioSegments() ?? []
         )
-        return try attach(phrases, source: .daisyNarration, to: staged, index: index)
+        return try attach(
+            phrases, passages: conversion.unrecorded, source: .daisyNarration, to: staged, index: index
+        )
     }
 
     /// Build the same timed transcript from either kind of SMIL narration.
     /// Only a successful write of at least one sentence counts.
     private static func attach(
-        _ phrases: [String?: [EPUBNarration.Phrase]], source: TranscriptSource,
+        _ phrases: [String?: [EPUBNarration.Phrase]], passages: [TranscriptPassage], source: TranscriptSource,
         to staged: Book, index: BookContentIndex
     ) throws -> Bool {
         let plan = try TranscriptionPlan.make(
@@ -53,7 +56,21 @@ enum NarrationTranscript {
             )
         }
         guard sentencesByFile.values.contains(where: { !$0.isEmpty }) else { return false }
-        let transcript = try OutsideTranscript.transcript(sentencesByFile: sentencesByFile, plan: plan, source: source)
+        var transcript = try OutsideTranscript.transcript(sentencesByFile: sentencesByFile, plan: plan, source: source)
+        if !passages.isEmpty {
+            let sections = index.restoredAudioSegments() ?? []
+            transcript.passages = passages.map { passage in
+                // As a sentence, one after a phrase that would end past its
+                // file's end is read there.
+                var held = passage
+                let clips = sections.indices.contains(passage.chapter) ? sections[passage.chapter].clips : []
+                if clips.indices.contains(passage.clip), let file = transcript.file(at: clips[passage.clip].file) {
+                    held.atMilliseconds = min(passage.atMilliseconds, file.durationMilliseconds)
+                }
+                return held
+            }
+            transcript.source?.passages = passages.count
+        }
         try TranscriptStore.write(transcript, into: staged.tmbDirectory)
         return true
     }

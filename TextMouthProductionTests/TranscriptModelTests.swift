@@ -48,6 +48,30 @@ final class TranscriptModelTests: XCTestCase {
         XCTAssertLessThan(try XCTUnwrap(text.range(of: "\"app\"")).lowerBound, try XCTUnwrap(text.range(of: "\"files\"")).lowerBound)
     }
 
+    /// What a book's narration leaves out (FR113) is a part of the file's
+    /// own, beside the sentences: an earlier TextMouth, which reads the same
+    /// layout, passes over it. The source counts it, and a source is what
+    /// that TextMouth keeps whole.
+    func testPassagesWithoutARecordingAreAPartOfTheirOwn() throws {
+        var transcript = TranscriptFixtures.twoFiles
+        transcript.source = .narration
+        transcript.source?.passages = 1
+        transcript.passages = [
+            TranscriptPassage(text: "For the ferrymen.", chapter: 0, clip: 2, atMilliseconds: 40, headsRecording: true),
+        ]
+        let bytes = try TranscriptStore.encoded(transcript)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+
+        XCTAssertEqual(try TranscriptStore.decoded(bytes), transcript)
+        XCTAssertEqual(object["version"] as? Int, 1)
+        XCTAssertEqual(
+            Set(try XCTUnwrap((object["passages"] as? [[String: Any]])?.first).keys),
+            ["text", "chapter", "clip", "atMilliseconds", "headsRecording"]
+        )
+        XCTAssertEqual((object["source"] as? [String: Any])?["passages"] as? Int, 1)
+        XCTAssertEqual(transcript.note.source?.passages, 1)
+    }
+
     /// A word without a confidence is written as four numbers and read back
     /// without one; a null in the confidence's place reads as none too.
     func testAWordWithoutAConfidenceHasNone() throws {
