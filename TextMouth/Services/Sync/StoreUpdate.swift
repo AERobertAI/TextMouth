@@ -22,7 +22,7 @@ struct StoreUpdateOutcome: Equatable, Sendable {
     var keptBothFiles = false
     /// Of those two, whether the file in use is this device's own (FU104).
     var usesOwnFile = false
-    /// A stop left the package on this version before the library could retire the old text (FU109).
+    /// TextMouth was stopped as such a file came in, before the library could retire the old text (FU109).
     var earlierReadingChange = false
 
     /// The files beside the book that contribute to the words the listener reads.
@@ -1452,7 +1452,12 @@ extension StoreFetch {
         // first which files come, for a stop between a file and the pointer that follows it (B236).
         var following = pointer.renaming(plan.respelled)
         let keepsBothFiles = plan.keepsBothFiles || pointer.arriving?.keptBothFiles == true
-        if !plan.fetch.isEmpty || keepsBothFiles {
+        // It says so of the text as well. A file in place by the time of a stop is no change to the next update, and the
+        // book went on without its new picture descriptions (FU109).
+        outcome.changedPaths = plan.fetch.map(\.path) + plan.remove
+        outcome.earlierReadingChange = pointer.arriving != nil && pointer.readingFilesChanged == true
+        following.readingFilesChanged = outcome.changedReadingFiles || outcome.earlierReadingChange ? true : nil
+        if !outcome.changedPaths.isEmpty || keepsBothFiles {
             following.arriving = StorePointer.Arrival(
                 files: arriving.map { $0.file.pointerEntry(here: true) }, keptBothFiles: keepsBothFiles ? true : nil,
                 landed: following.arriving?.landed
@@ -1497,8 +1502,8 @@ extension StoreFetch {
         outcome.usesOwnFile = keepsBothFiles ? !others.isEmpty && !plan.setsOwnFileAside : pointer.keptBothUsingOwnFile == true
         pointer.keptBothUsingOwnFile = outcome.keptBothFiles ? outcome.usesOwnFile : nil
         // If saving the row fails, the package alone knows that the old text no longer fits this version.
-        outcome.changedPaths = (plan.fetch.map(\.path) + plan.remove + [retired].compactMap { $0 }).sorted()
-        pointer.readingFilesChanged = outcome.changedReadingFiles ? true : nil
+        pointer.readingFilesChanged = following.readingFilesChanged
+        outcome.changedPaths = (outcome.changedPaths + [retired].compactMap { $0 }).sorted()
         pointer.unheld = incoming.unheld
         pointer.formatVersion = SyncFormats.currentVersion
         try Self.write(pointer, in: package)
