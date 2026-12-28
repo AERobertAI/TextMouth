@@ -172,7 +172,7 @@ package struct MPEG4SoundTracks: Equatable, Sendable {
         if name == "mp4a", let descriptors = after("esds") {
             // After the version and flags, the first byte of the decoder
             // configuration names the object, even in a partial description.
-            guard let object = decoderConfiguration(in: descriptors.dropFirst(4), complete: false)?.first else { return nil }
+            guard let object = decoderConfiguration(in: descriptors.dropFirst(4), complete: false)?.body.first else { return nil }
             if let known = namesOfObjectTypes[object] { return Codec(formatID: known, bitsPerSample: nil) }
         }
         // Apple Lossless's own box, the last of that name (QuickTime's `frma`
@@ -184,20 +184,36 @@ package struct MPEG4SoundTracks: Equatable, Sendable {
         return Codec(formatID: namesOfCodes[name] ?? name, bitsPerSample: bits)
     }
 
-    /// The AudioSpecificConfig of a CAF magic cookie (B363). The decoder
-    /// descriptor for MPEG-4 audio starts with the object type, stream type,
-    /// buffer size and two bit rates, then the codec's own data (tag 5).
-    /// Some cookies include the version and flags of an esds box.
-    static func audioSpecificConfig(in cookie: [UInt8]) -> [UInt8]? {
+    /// A CAF cookie's AudioSpecificConfig and, only when needed, the
+    /// prefix that puts its decoder descriptor where FFmpeg reads it.
+    /// The first 13 bytes of the decoder are object and stream types,
+    /// buffer size and two bit rates, followed by tag 5 and its data.
+    static func audioSpecificConfig(in cookie: [UInt8]) -> (bytes: [UInt8], prefix: [UInt8]?)? {
         let descriptors = cookie.dropFirst(cookie.starts(with: [0, 0, 0, 0]) ? 4 : 0)
-        guard let decoder = decoderConfiguration(in: descriptors, complete: true), decoder.first == 0x40,
-              let config = descriptor(5, in: decoder.dropFirst(13), complete: true) else { return nil }
-        return Array(config)
+        guard let decoder = decoderConfiguration(in: descriptors, complete: true), decoder.body.first == 0x40,
+              let config = descriptor(5, in: decoder.body.dropFirst(13), complete: true) else { return nil }
+        // FFmpeg's esds reader skips four version and flag bytes. It also
+        // reads afconvert's unprefixed cookie, where the decoder starts
+        // at byte 8 after a four-byte length, a short ID and no options.
+        if descriptors.startIndex == 4 && descriptors.first == 3
+            || decoder.tag == 8 && cookie[4] != 3 && cookie[5] < 128 {
+            return (Array(config), nil)
+        }
+        // A short length or optional stream fields put tag 4 elsewhere.
+        // Give the copy afconvert's layout. Keep the decoder descriptor
+        // byte for byte, and never write beyond the original cookie.
+        let raw = cookie[decoder.tag..<decoder.body.endIndex]
+        let length = 3 + raw.count
+        guard length < 128, 8 + raw.count <= cookie.count else { return nil }
+        let header: [UInt8] = [3, 0x80, 0x80, 0x80, UInt8(length), 0, 0, 0]
+        return (Array(config), header + raw)
     }
 
     /// The elementary stream descriptor (tag 3) holds the decoder's
     /// configuration (tag 4). QuickTime may leave the outer descriptor out.
-    private static func decoderConfiguration(in bytes: ArraySlice<UInt8>, complete: Bool) -> ArraySlice<UInt8>? {
+    private static func decoderConfiguration(
+        in bytes: ArraySlice<UInt8>, complete: Bool
+    ) -> (tag: Int, body: ArraySlice<UInt8>)? {
         var rest = bytes
         if rest.first == 3 {
             guard let stream = descriptor(3, in: rest, complete: complete) else { return nil }
@@ -209,7 +225,7 @@ package struct MPEG4SoundTracks: Equatable, Sendable {
             if flags & 0x40 != 0, let length = rest.first { rest = rest.dropFirst(1 + Int(length)) }
             if flags & 0x20 != 0 { rest = rest.dropFirst(2) }
         }
-        return descriptor(4, in: rest, complete: complete)
+        return descriptor(4, in: rest, complete: complete).map { (rest.startIndex, $0) }
     }
 
     /// A descriptor has up to four groups of seven bits of length, high

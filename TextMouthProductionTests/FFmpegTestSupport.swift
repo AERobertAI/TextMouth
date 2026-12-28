@@ -1,6 +1,7 @@
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthExport
 
 // MARK: - Streams Written by Hand
 
@@ -421,7 +422,7 @@ struct MatroskaPCMTrack {
     /// The depth Matroska itself states and the bytes of its one block.
     var bitDepth = 16
     var samples: [UInt8]?
-    /// A compression entry for header-only tests. Scope 2 includes CodecPrivate.
+    /// Compress blocks (bit 0), CodecPrivate (bit 1), or both with zlib.
     var compressionScope: Int?
 }
 
@@ -467,6 +468,13 @@ extension XCTestCase {
         var entries: [UInt8] = []
         var blocks: [UInt8] = []
         for (index, track) in tracks.enumerated() {
+            // The WAVE header and samples may be compressed independently.
+            // The writer of PDF streams already supplies the zlib framing.
+            var format = track.codecPrivate
+            var samples = track.samples ?? [UInt8](repeating: 0, count: (track.frames ?? track.rate) * track.channels * 2)
+            let scope = track.compressionScope ?? 0
+            if scope & 2 != 0, let bytes = format { format = try PDFSyntax.deflate(bytes) }
+            if scope & 1 != 0 { samples = try PDFSyntax.deflate(samples) }
             let compression = track.compressionScope.map { scope in
                 element([0x6D, 0x80], element([0x62, 0x40],
                     unsigned([0x50, 0x32], scope) + element([0x50, 0x34], unsigned([0x42, 0x54], 0))))
@@ -476,10 +484,9 @@ extension XCTestCase {
             entries += element([0xAE], joinedBytes(
                 unsigned([0xD7], index + 1), unsigned([0x73, 0xC5], index + 1), unsigned([0x83], 2),
                 track.isDefault.map { unsigned([0x88], $0 ? 1 : 0) } ?? [], track.codec.map { string([0x86], $0) } ?? [],
-                track.codecPrivate.map { element([0x63, 0xA2], $0) } ?? [], audio, track.isEncrypted ? encryption : (compression ?? [])
+                format.map { element([0x63, 0xA2], $0) } ?? [], audio, track.isEncrypted ? encryption : (compression ?? [])
             ))
             // The track's number, time 0 of the cluster, a key frame; then the samples.
-            let samples = track.samples ?? [UInt8](repeating: 0, count: (track.frames ?? track.rate) * track.channels * 2)
             blocks += element([0xA3], [0x80 | UInt8(index + 1), 0x00, 0x00, 0x80] + samples)
         }
         let segment = joinedBytes(

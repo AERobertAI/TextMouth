@@ -346,6 +346,58 @@ final class AppleConvertedContainerTests: XCTestCase {
 
     // MARK: - The Copy FFmpeg Reads
 
+    /// Before retrying an interrupted import, remove the abandoned copy
+    /// but leave a hidden recording that happens to share its suffix.
+    func testLeftoverSweepRequiresAReadableCopysUUID() throws {
+        let folder = try makeSandboxDirectory("readable-copy-sweep")
+        let suffix = ImportAudioConverter.readableCopySuffix
+        let recording = folder.appendingPathComponent(".Talk" + suffix)
+        let abandoned = folder.appendingPathComponent(".\(UUID().uuidString)" + suffix)
+        let bytes = Data("a recording".utf8)
+        try bytes.write(to: recording)
+        try bytes.write(to: abandoned)
+        ImportAudioConverter.removeLeftovers(in: folder, now: .distantFuture)
+        XCTAssertEqual(try Data(contentsOf: recording), bytes)
+        XCTAssertEqual(namesOfFiles(in: folder), [recording.lastPathComponent])
+    }
+
+    /// Neither the clone nor the new CAF writer may overwrite or remove
+    /// someone else's file, even when a link to it takes the scratch name.
+    func testTakenReadableCopyNamesSurviveFailure() throws {
+        let folder = try makeSandboxDirectory("readable-copy-collision")
+        let film = try AppleConvertedSamples.avi(in: folder)
+        let voice = folder.appendingPathComponent("Voice.aifc")
+        try FileManager.default.copyItem(at: requireFile("format-samples/aifc/tones-ilbc.aifc"), to: voice)
+        let taken = ImportAudioConverter.readableCopyURL(beside: film)
+        let link = ImportAudioConverter.readableCopyURL(beside: film)
+        let kept = Data("already here".utf8)
+        try kept.write(to: taken)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: taken)
+
+        for (source, kind) in [(film, FFmpegContainer.avi), (voice, .aiff)] {
+            let before = try Data(contentsOf: source)
+            for destination in [taken, link, source] {
+                XCTAssertThrowsError(try FFmpegAudioConverter.readableCopy(of: source, as: kind, at: destination))
+                XCTAssertEqual(try Data(contentsOf: source), before)
+                XCTAssertEqual(try Data(contentsOf: taken), kept)
+                XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: link.path), taken.path)
+            }
+        }
+    }
+
+    /// The decoder may have the file open for hours. Cleanup must leave
+    /// a replacement alone even when its name still looks like a copy.
+    func testCleanupLeavesAReplacementAtTheCopyName() throws {
+        let folder = try makeSandboxDirectory("readable-copy-replaced")
+        let film = try AppleConvertedSamples.avi(in: folder)
+        let copy = try XCTUnwrap(try FFmpegAudioConverter.readableCopy(of: film, as: .avi))
+        try FileManager.default.moveItem(at: copy.file, to: folder.appendingPathComponent("Moved.avi"))
+        let kept = Data("replacement".utf8)
+        try kept.write(to: copy.file)
+        copy.remove()
+        XCTAssertEqual(try Data(contentsOf: copy.file), kept)
+    }
+
     /// AVI can have a picture stream, more than one sound stream, and
     /// unrelated chunks with the same bytes as a sound header. Only a
     /// matching strf in each audio stream changes (B362).
@@ -367,6 +419,12 @@ final class AppleConvertedContainerTests: XCTestCase {
         let source = folder.appendingPathComponent("Clip.avi")
         let original = film(audio)
         try original.write(to: source)
+        let header = AVIHeader.read(fileAt: source)
+        XCTAssertTrue(header.hasMixedSound)
+        XCTAssertTrue(header.playsDirectly(stream: 2, total: 4, sound: 3))
+        XCTAssertFalse(header.playsDirectly(stream: 1, total: 4, sound: 3))
+        XCTAssertFalse(header.playsDirectly(stream: 2, total: 3, sound: 3))
+        XCTAssertFalse(header.playsDirectly(stream: 2, total: 4, sound: 2))
         XCTAssertEqual(chmod(source.path, 0o444), 0)
         let link = folder.appendingPathComponent("Link.avi")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: source)
@@ -375,13 +433,50 @@ final class AppleConvertedContainerTests: XCTestCase {
         XCTAssertNil(copy.bits, "the selected track may be the packed one")
         XCTAssertTrue(ImportAudioConverter.isTemporaryName(copy.file.lastPathComponent))
         XCTAssertEqual(try Data(contentsOf: copy.file), film(full))
-        XCTAssertEqual(AVIHeader.headerChanges(fileAt: copy.file), [])
+        XCTAssertEqual(AVIHeader.read(fileAt: copy.file).changes, [])
         XCTAssertEqual(try Data(contentsOf: source), original)
         ImportAudioConverter.removeLeftovers(in: folder)
         XCTAssertEqual(namesOfFiles(in: folder), ["Clip.avi", "Link.avi"])
     }
 
-    /// A damaged size must never lead outside its list. A video, a partial
+    /// A recorder can leave the outer RIFF size open or lose the last
+    /// movie block. An intact sound header still describes what remains.
+    /// OpenDML's later AVIX segments never supply another format.
+    func testAVIUsesTheFirstCompleteHeaderEvenWhenTheMovieIsShort() throws {
+        typealias Samples = AppleConvertedSamples
+        let folder = try makeSandboxDirectory("avi-short")
+        let audio = Samples.aviStream("auds")
+        let header = Samples.riff("LIST", Array("hdrl".utf8) + audio)
+        let movie = Samples.riff("LIST", Array("movi".utf8) + Samples.riff("00wb", Array(repeating: 0, count: 16)))
+        let first = Samples.riff("RIFF", joinedBytes(Array("AVI ".utf8), header, movie))
+        let later = Samples.riff("RIFF", joinedBytes(Array("AVIX".utf8), header, movie))
+        /// Give the RIFF or either list a recorder's placeholder size.
+        func sized(_ size: UInt32, at offset: Int = 4) -> [UInt8] {
+            joinedBytes(Array(first.prefix(offset)), Samples.little(size), Array(first.dropFirst(offset + 4)))
+        }
+        /// Read only the headers of each variant.
+        func changes(_ bytes: [UInt8]) throws -> [AudioHeaderChange] {
+            AVIHeader.read(fileAt: try Samples.write(bytes, named: "Clip.avi", in: folder)).changes
+        }
+        let expected = try changes(first)
+        XCTAssertEqual(expected.count, 1)
+        for bytes in [Array(first.dropLast(8)), first + later, sized(0) + later] {
+            XCTAssertEqual(try changes(bytes), expected)
+        }
+        // Each LIST follows the preceding header's twelve bytes.
+        for offset in [4, 16, 28] {
+            for size: UInt32 in [0, 2, 4, 40, .max] {
+                XCTAssertEqual(try changes(sized(size, at: offset)), expected)
+            }
+        }
+        let format = try XCTUnwrap(Data(first).range(of: Data("strf".utf8)))
+        XCTAssertEqual(try changes(sized(.max, at: format.upperBound)), expected)
+        XCTAssertEqual(try changes(sized(39, at: format.upperBound)), [])
+        XCTAssertEqual(try changes(Samples.riff("RIFF", joinedBytes(Array("AVI ".utf8), movie, header))), [])
+        XCTAssertEqual(try changes(joinedBytes(Array("RIFF".utf8), Samples.little(UInt32(0)), Array("AVI ".utf8), later, header)), [])
+    }
+
+    /// A damaged size must never lead outside the file. A video, a partial
     /// GUID, a different codec or a format inconsistent with its frame size
     /// is never a reason to patch a film.
     func testAVIPassesOverOtherAndDamagedFormats() throws {
@@ -418,44 +513,24 @@ final class AppleConvertedContainerTests: XCTestCase {
         try unchanged(Samples.waveFile([("fmt ", format)], isWave64: false), "a WAVE file")
     }
 
-    /// The WAVE header may occur in several tracks. Only plain A_MS/ACM
-    /// sound with a complete CodecPrivate is changed (B362).
-    func testMatroskaChangesOnlyThePlainACMFormats() throws {
+    /// The session handles WAVE formats in memory. The protection
+    /// check keeps every track's place, including compressed tracks (B362).
+    func testMatroskaKeepsItsProtectionMarksAndNeedsNoCopy() throws {
         typealias Samples = AppleConvertedSamples
         let track = MatroskaPCMTrack(
             channels: 2, frames: 1, codec: "A_MS/ACM", codecPrivate: Samples.filmFormat, bitDepth: 24)
-        var full = track
-        full.codecPrivate = Samples.waveFormat(tag: 1, bits: 32, bytes: 4, channels: 2, isExtensible: true)
         var encrypted = track
         encrypted.isEncrypted = true
-        var native = track
-        native.codec = "A_PCM/INT/LIT"
-        var short = track
-        short.codecPrivate = Array(Samples.filmFormat.dropLast())
         var privateHeader = track
         privateHeader.compressionScope = 2
         var blocksOnly = track
         blocksOnly.compressionScope = 1
-        let unchanged = [encrypted, native, short, full, privateHeader]
-        let source = try matroskaOfPCM([track] + unchanged + [blocksOnly], named: "Clip.mkv")
-        let before = try Data(contentsOf: source)
-        blocksOnly.codecPrivate = full.codecPrivate
-        let expected = try matroskaOfPCM([full] + unchanged + [blocksOnly], named: "Expected.mkv")
-        let tracks = MatroskaHeader.soundTracks(fileAt: source)
-        XCTAssertFalse(tracks.isCopyProtected)
-        XCTAssertEqual(tracks.headerChanges.count, 2)
-        XCTAssertEqual(FFmpegContainer.encryptedSound(fileAt: source), "0100000")
-        let copy = try XCTUnwrap(try FFmpegAudioConverter.readableCopy(of: source, as: .matroska, matroska: tracks))
-        defer { try? FileManager.default.removeItem(at: copy.file) }
-        XCTAssertEqual(copy.container, .matroska)
-        XCTAssertNil(copy.bits)
-        XCTAssertEqual(try Data(contentsOf: copy.file), try Data(contentsOf: expected))
-        XCTAssertEqual(try Data(contentsOf: source), before)
-        XCTAssertNil(try FFmpegAudioConverter.readableCopy(of: expected, as: .matroska))
+        let source = try matroskaOfPCM([track, encrypted, privateHeader, blocksOnly, encrypted], named: "Clip.mkv")
+        XCTAssertFalse(MatroskaHeader.isCopyProtected(fileAt: source))
+        XCTAssertEqual(FFmpegContainer.encryptedSound(fileAt: source), "01001")
+        XCTAssertNil(try FFmpegAudioConverter.readableCopy(of: source, as: .matroska))
         let protected = try matroskaOfPCM([encrypted], named: "Locked.mkv")
-        let locked = MatroskaHeader.soundTracks(fileAt: protected)
-        XCTAssertTrue(locked.isCopyProtected)
-        XCTAssertEqual(locked.headerChanges, [])
+        XCTAssertTrue(MatroskaHeader.isCopyProtected(fileAt: protected))
     }
 
     /// `file` with `changes` made in it.
@@ -474,15 +549,20 @@ final class AppleConvertedContainerTests: XCTestCase {
 
     /// Check the actual cookies on both platforms. A change to any byte
     /// besides the format name can alter the delay, padding or sound (B363).
-    func testLowDelayCAFChangesOnlyTheFormatName() throws {
+    func testLowDelayCAFOnlyRenamesELD() throws {
         let name = AudioHeaderChange(offset: 28, bytes: Array("aac ".utf8))
         for sweep in AppleConvertedSamples.lowDelaySweeps {
             let folder = try makeSandboxDirectory("caf-low-delay")
             let source = folder.appendingPathComponent((sweep.sample as NSString).lastPathComponent)
             let before = try Data(contentsOf: requireFile(sweep.sample))
             try before.write(to: source)
+            if before.dropFirst(28).starts(with: "aacl".utf8) {
+                XCTAssertNil(try FFmpegAudioConverter.readableCopy(of: source, as: .caf), sweep.sample)
+                XCTAssertEqual(try Data(contentsOf: source), before, sweep.sample)
+                continue
+            }
             let copy = try XCTUnwrap(try FFmpegAudioConverter.readableCopy(of: source, as: .caf), sweep.sample)
-            defer { try? FileManager.default.removeItem(at: copy.file) }
+            defer { copy.remove() }
             XCTAssertEqual(copy.container, .caf, sweep.sample)
             XCTAssertNil(copy.bits, sweep.sample)
             XCTAssertEqual(try Data(contentsOf: copy.file), changed(before, by: [name]), sweep.sample)
@@ -510,9 +590,10 @@ final class AppleConvertedContainerTests: XCTestCase {
             // As one from a CD is (B340). TextMouth writes into the copy.
             XCTAssertEqual(chmod(source.path, 0o444), 0)
 
-            let (copy, container, bits) = try XCTUnwrap(try FFmpegAudioConverter.readableCopy(of: source, as: .caf), sample)
-            XCTAssertNil(bits, "\(sample): a depth of coded sound")
-            XCTAssertEqual(container, .caf, sample)
+            let readable = try XCTUnwrap(try FFmpegAudioConverter.readableCopy(of: source, as: .caf), sample)
+            let copy = readable.file
+            XCTAssertNil(readable.bits, "\(sample): a depth of coded sound")
+            XCTAssertEqual(readable.container, .caf, sample)
             XCTAssertEqual(copy.deletingLastPathComponent().path, source.deletingLastPathComponent().path, sample)
             XCTAssertTrue(ImportAudioConverter.isTemporaryName(copy.lastPathComponent), sample)
             XCTAssertEqual(try Data(contentsOf: copy), changed(before, by: changes), sample)
@@ -551,11 +632,12 @@ final class AppleConvertedContainerTests: XCTestCase {
             try FileManager.default.copyItem(at: try requireFile("format-samples/aifc/\(name)"), to: source)
             let before = try Data(contentsOf: source)
 
-            let (copy, container, bits) = try XCTUnwrap(try FFmpegAudioConverter.readableCopy(of: source, as: .aiff), name)
-            XCTAssertNil(bits, "\(name): a depth of coded sound")
+            let readable = try XCTUnwrap(try FFmpegAudioConverter.readableCopy(of: source, as: .aiff), name)
+            let copy = readable.file
+            XCTAssertNil(readable.bits, "\(name): a depth of coded sound")
             XCTAssertEqual(copy.deletingLastPathComponent().path, folder.path, name)
             XCTAssertTrue(ImportAudioConverter.isTemporaryName(copy.lastPathComponent), name)
-            XCTAssertEqual([container, FFmpegContainer.ofAppleConverted(fileAt: copy)], [.caf, .caf], name)
+            XCTAssertEqual([readable.container, FFmpegContainer.ofAppleConverted(fileAt: copy)], [.caf, .caf], name)
             let read = try XCTUnwrap(CAFMarkerReader.read(at: copy), name)
             XCTAssertEqual(read.sampleRate, 8_000, name)
             XCTAssertEqual(read.duration, seconds, accuracy: 0.000_001, name)

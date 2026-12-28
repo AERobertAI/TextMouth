@@ -108,6 +108,28 @@ final class FFmpegImportConversionTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: film), before)
     }
 
+    /// A local file can shrink while the disk is being checked. Copying
+    /// the first part must not leave a short film under the hidden name.
+    func testShortReadRemovesThePartialFilmCopy() throws {
+        let folder = try makeSandboxDirectory("FFmpegFilmShort")
+        let film = try AppleConvertedSamples.avi(in: folder)
+        let first = try Data(contentsOf: film).prefix(128)
+        var limits = ArchiveLimits.standard
+        limits.copyIsClone = { _, _ in
+            // The reader already has the length of our test file.
+            XCTAssertEqual(truncate(film.path, 128), 0)
+            return false
+        }
+        limits.freeSpace = { _ in nil }
+        XCTAssertThrowsError(try ArchiveLimits.$current.withValue(limits) {
+            try FFmpegAudioConverter.readableCopy(of: film, as: .avi)
+        }) { error in
+            XCTAssertEqual(error as? ImportAudioConverter.Failure, .unreadable(fileName: "Clip.avi"))
+        }
+        XCTAssertEqual(try names(in: folder), ["Clip.avi"])
+        XCTAssertEqual(try Data(contentsOf: film), first)
+    }
+
     /// A name that is taken gets the next free one, as every conversion's does.
     func testATakenNameGetsTheNextFreeOne() async throws {
         let wma = try source()

@@ -123,7 +123,7 @@ enum AppleConvertedSamples {
     /// its own (`channelTone(_:)`), in whole numbers of `bits` bits, 32 at
     /// most: the top ones of `bytes` bytes, whose most significant comes first
     /// unless `isLittleEndian`.
-    private static func tones(channels: Int, bits: Int = 16, bytes: Int = 2, isLittleEndian: Bool = false) -> [UInt8] {
+    static func tones(channels: Int, bits: Int = 16, bytes: Int = 2, isLittleEndian: Bool = false) -> [UInt8] {
         let level = channelToneLevel * Double((Int64(1) << (bits - 1)) - 1)
         var samples: [UInt8] = []
         for frame in 0..<Int(cafSampleRate) {
@@ -310,11 +310,19 @@ enum AppleConvertedSamples {
             Array("strl".utf8), riff("strh", header), riff("JUNK", [1, 2, 3]), riff("strf", format)))
     }
 
-    /// An AVI header followed by one second of stereo sound in one block.
-    static func avi(in folder: URL) throws -> URL {
-        let main: [UInt32] = [0, UInt32(filmSound.count), 0, 0, 0, 0, 1, UInt32(filmSound.count), 0, 0, 0, 0, 0, 0]
-        let headers = riff("LIST", joinedBytes(Array("hdrl".utf8), riff("avih", main.flatMap { little($0) }), aviStream("auds")))
-        let movie = riff("LIST", Array("movi".utf8) + riff("00wb", filmSound))
+    /// One second of stereo in an AVI. In a mixed film the first track
+    /// holds the tones in full words and only the silent second needs a copy.
+    static func avi(in folder: URL, mixed: Bool = false) throws -> URL {
+        let main: [UInt32] = [0, UInt32(filmSound.count), 0, 0, 0, 0, mixed ? 2 : 1, UInt32(filmSound.count), 0, 0, 0, 0, 0, 0]
+        var streams = aviStream("auds")
+        var blocks = riff("00wb", filmSound)
+        if mixed {
+            let full = waveFormat(tag: 1, bits: 32, bytes: 4, channels: 2, isExtensible: true)
+            streams = aviStream("auds", format: full) + streams
+            blocks += riff("01wb", Array(repeating: 0, count: filmSound.count))
+        }
+        let headers = riff("LIST", joinedBytes(Array("hdrl".utf8), riff("avih", main.flatMap { little($0) }), streams))
+        let movie = riff("LIST", Array("movi".utf8) + blocks)
         return try write(riff("RIFF", joinedBytes(Array("AVI ".utf8), headers, movie)), named: "Clip.avi", in: folder)
     }
 
