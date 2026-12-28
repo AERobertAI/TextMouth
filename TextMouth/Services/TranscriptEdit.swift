@@ -74,11 +74,16 @@ enum TranscriptEditing {
         var located: [[BookContentSentenceIndex]] = []
         for (chapter, sentences) in zip(chapters, placed) {
             let text = chapter.text as NSString
-            let ranges = TranscriptEditAlignment.ranges(
-                of: sentences.map(\.sentence.text),
+            // The opening passage can be the chapter title itself. Keep
+            // its checked range, aligning only the body against the edit.
+            let headings = headingRanges(in: chapter)
+            let sharesTitle = TranscriptTextBuilder.usesTitle(sentences.first?.sentence, title: chapter.headings.first?.text ?? "")
+            var ranges = TranscriptEditAlignment.ranges(
+                of: sentences.dropFirst(sharesTitle ? 1 : 0).map(\.sentence.text),
                 in: chapter.text,
-                excluding: headingRanges(in: chapter)
+                excluding: headings
             )
+            if sharesTitle { ranges.insert(headings.first, at: 0) }
             var chapterSentences: [BookContentSentenceIndex] = []
             for (sentence, range) in zip(sentences, ranges) {
                 let address = sentence.address
@@ -149,7 +154,8 @@ enum TranscriptEditing {
                 (chapter.text as NSString).substring(with: range).whitespaceCollapsed
             }
             guard found == [expected] else { throw TranscriptEditError.headingChanged }
-            guard sentences.isEmpty else { continue }
+            let sharesTitle = TranscriptTextBuilder.usesTitle(sentences.first?.sentence, title: expected)
+            guard sentences.count == (sharesTitle ? 1 : 0) else { continue }
             // No sentence to take words: all that is left outside the heading
             // must be white space.
             if hasWordsOutside(ranges, in: chapter.text) { throw TranscriptEditError.wordsWithoutSentences }

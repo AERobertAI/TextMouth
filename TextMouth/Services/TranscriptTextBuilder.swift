@@ -247,6 +247,13 @@ enum TranscriptTextBuilder {
         TranscriptParagraphs.paragraphs(of: sentences)
     }
 
+    /// Only an unrecorded opening heading can share the chapter title.
+    /// A recorded sentence of the very same words keeps its own line.
+    static func usesTitle(_ first: ChapterSentence?, title: String) -> Bool {
+        guard let first, first.unrecorded == .heading else { return false }
+        return first.text.utf16.elementsEqual(title.utf16)
+    }
+
     /// content.md for `chapters`: each chapter begins with its chapter
     /// marker and a level-1 heading of its title, then its paragraphs, each
     /// one line of its sentences with a space between them.
@@ -267,7 +274,9 @@ enum TranscriptTextBuilder {
             let title = headingTitle(of: chapter, number: number)
             let opening = MarkdownCacheService.chapterMarker(title: title)
                 + "\n# " + MarkdownLiteral.minimallyEscaped(title, smartPunctuation: true)
-            let paragraphs = paragraphs(of: chapter.sentences).compactMap { paragraph -> String? in
+            // An unrecorded heading always occupies a paragraph of its own.
+            let skip = usesTitle(chapter.sentences.first, title: title) ? 1 : 0
+            let paragraphs = paragraphs(of: chapter.sentences).dropFirst(skip).compactMap { paragraph -> String? in
                 guard let first = paragraph.first else { return nil }
                 let start = chapter.bookStartMilliseconds.clampedPlus(first.startMilliseconds)
                 // Joined first, so a run of dashes or dots across a join is
@@ -386,8 +395,7 @@ enum TranscriptTextBuilder {
         return Text(markdown: markdown, chapters: parsed.chapters, readingIndex: readingIndex, sentences: sentences)
     }
 
-    /// The generated heading has no recording time. Even a sentence
-    /// identical to it belongs in the body below it.
+    /// A recorded sentence always belongs in the body below the heading.
     static func bodyStart(in chapter: Chapter) -> Int {
         TranscriptEditing.headingRanges(in: chapter).first?.upperBound ?? 0
     }
@@ -401,7 +409,8 @@ enum TranscriptTextBuilder {
     static func locate(_ sentences: [ChapterSentence], in chapter: Chapter) -> [BookContentSentenceIndex] {
         let haystack = Array(chapter.text.utf16)
         var located: [BookContentSentenceIndex] = []
-        var cursor = bodyStart(in: chapter)
+        let title = chapter.headings.first?.text ?? ""
+        var cursor = usesTitle(sentences.first, title: title) ? 0 : bodyStart(in: chapter)
         for sentence in sentences {
             let needle = Array(sentence.text.utf16)
             guard !needle.isEmpty, let found = firstOccurrence(of: needle, in: haystack, from: cursor) else { continue }

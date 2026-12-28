@@ -108,6 +108,7 @@ final class MediaOverlayImportTests: XCTestCase {
 
         let saved = try XCTUnwrap(BookInfo.load(from: book.tmbDirectory).contentIndex)
         let text = try XCTUnwrap(TranscriptTextLoader.load(for: book, audioIndex: saved).text?.chapterText(0))
+        XCTAssertEqual(text.components(separatedBy: "Chapter One").count - 1, 1, text)
         XCTAssertTrue(text.contains("This one belongs to the second tone, 660 hertz."), text)
     }
 

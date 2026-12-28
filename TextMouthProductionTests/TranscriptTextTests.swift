@@ -1677,6 +1677,36 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertEqual(TranscriptStore.read(from: book.tmbDirectory), .found(transcript))
     }
 
+    /// The first printed heading can do the work of the generated one.
+    /// It remains a passage for Text and for edits, and the cached layer
+    /// can be used again without rewriting the transcript.
+    func testAnUnrecordedOpeningHeadingIsInTheTextOnce() throws {
+        let world = try makeIntegrationWorld("Printed chapter title")
+        let (book, transcript) = try makeNarratedBookWithPassages(in: world, passages: [
+            TranscriptFixtures.passage("01", at: 0, kind: .heading),
+            TranscriptFixtures.passage("01", at: 2_400, kind: .text)
+        ])
+        let installation = try TranscriptStore.install(transcript, for: book)
+        let text = try XCTUnwrap(installation.text.chapterText(0))
+        XCTAssertTrue(text.hasPrefix("01\n\nQuillwort"), text)
+        XCTAssertEqual(text.components(separatedBy: "01").count - 1, 2, "The later paragraph stays in place")
+        let cached = TranscriptTextLoader.load(for: book, audioIndex: installation.index)
+        XCTAssertFalse(cached.indexChanged)
+        let first = try XCTUnwrap(cached.text?.index.chapter(0)?.sentences.first)
+        XCTAssertEqual(first.characterOffset, 0)
+        XCTAssertEqual(first.unrecorded, .heading)
+        let markdown = try String(contentsOf: MarkdownCacheService.cacheURL(for: book), encoding: .utf8)
+        let changed = markdown.replacingOccurrences(of: "Quillwort", with: "Water fern")
+        let edited = try TranscriptEditing.apply(
+            MarkdownCacheService.parseMultiChapterMarkdown(changed, bookTitle: "", bookAuthor: "").chapters,
+            to: transcript, over: installation.index, bookFileName: book.bookFileURL.lastPathComponent,
+            editedAt: TranscriptFixtures.date
+        )
+        XCTAssertEqual(edited.transcript.passages, transcript.passages)
+        XCTAssertEqual(edited.sentences.first?.first?.characterOffset, 0)
+        XCTAssertEqual(edited.transcript.files.first?.sentences.first?.text, "Water fern grows by the ferry slip.")
+    }
+
     /// Only publisher words timed to the actual tracks offer a choice, which
     /// is kept as it is made: Book Settings opens again with it (FR112).
     func testBookSettingsOffersOnlyMappedNarrationAndKeepsTheChoiceAtOnce() async throws {
