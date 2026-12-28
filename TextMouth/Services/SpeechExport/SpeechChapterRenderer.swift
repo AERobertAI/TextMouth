@@ -142,7 +142,7 @@ enum SpeechChapterRenderer {
     /// - Returns: The frames written, speech and silence, and the file's
     ///   sample rate and channel count.
     /// - Throws: A `SpeechRenderFailure`; `CancellationError` at Stop; or the
-    ///   file system's error. Whatever is at `url` is removed first.
+    ///   file system's error. Only the unfinished file this call made is removed.
     static func render(
         title: String,
         texts: [String],
@@ -180,10 +180,7 @@ enum SpeechChapterRenderer {
             // is ever completed without it; the catch below removes it.
             return try file.finish(trailingSilence: trailingSilence)
         } catch {
-            // A chapter left partway is no use to anyone: closed first, so
-            // that nothing writes to it again, then removed.
-            file.close()
-            try? FileManager.default.removeItem(at: url)
+            file.discard()
             throw chapterFailure(for: error, title: title)
         }
     }
@@ -308,6 +305,11 @@ private final class ChapterAudioFile {
 
     /// Where the file goes.
     private let url: URL
+    /// The first buffer can arrive minutes later. The same directory
+    /// must still be there before opening the chapter for writing.
+    private let folder: BookExportService.ItemIdentity?
+    /// A growing file changes length and times, but keeps its file number.
+    private var made: FileIdentity?
     /// The chapter's title, which a change of format names.
     private let title: String
     /// Where the file is.
@@ -328,6 +330,7 @@ private final class ChapterAudioFile {
     /// A file at `url` for the chapter `title`, made at its first buffer.
     init(url: URL, title: String) {
         self.url = url
+        folder = BookExportService.ItemIdentity(ofItemAt: url.deletingLastPathComponent())
         self.title = title
     }
 
@@ -345,6 +348,8 @@ private final class ChapterAudioFile {
         let file: AVAudioFile
         switch state {
         case .awaitingFirstBuffer:
+            try BookExportService.verifyIdentity(at: url.deletingLastPathComponent(), made: folder)
+            try BookExportService.requireUnusedName(at: url)
             file = try AVAudioFile(
                 forWriting: url,
                 settings: Self.fileSettings(for: buffer.format),
@@ -352,6 +357,7 @@ private final class ChapterAudioFile {
                 interleaved: buffer.format.isInterleaved
             )
             state = .open(file, format: buffer.format)
+            made = FileIdentity(itemAt: url)
         case .open(let openFile, let format):
             guard Self.isSameKind(buffer.format, as: format) else {
                 throw SpeechRenderFailure.formatChanged(title)
@@ -418,6 +424,7 @@ private final class ChapterAudioFile {
         let silenceFrameCount = Self.frameCount(of: seconds, atRate: format.sampleRate)
         try Self.writeSilence(frameCount: silenceFrameCount, to: file)
         close()
+        guard ownsFile else { throw CocoaError(.fileNoSuchFile, userInfo: [NSURLErrorKey: url]) }
         return RenderedSpeechChapter(
             frameCount: speechFrameCount + silenceFrameCount,
             sampleRate: format.sampleRate,
@@ -425,11 +432,24 @@ private final class ChapterAudioFile {
         )
     }
 
+    /// Before the first buffer there is no file to keep or remove.
+    /// After it, a new file with the same name belongs to someone else.
+    private var ownsFile: Bool {
+        guard let made else { return false }
+        return FileIdentity(itemAt: url) == made
+    }
+
+    /// Stop and write errors discard only this chapter's unfinished file.
+    func discard() {
+        close()
+        if ownsFile { try? FileManager.default.removeItem(at: url) }
+    }
+
     /// Close the file, if it is open, so the next owner of its path finds
     /// it whole; nothing more is written to it. Before macOS 15, which has
     /// no `close()`, an `AVAudioFile` closes when it is let go of, and this
     /// object holds the only lasting reference to it.
-    func close() {
+    private func close() {
         if #available(macOS 15.0, *), case .open(let file, _) = state {
             file.close()
         }
