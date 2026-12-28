@@ -621,9 +621,11 @@ final class DAISYAudioFileTests: XCTestCase {
                 <par id="p1"><text src="main.\(suffix)#a"/><audio src="read.mp3" clipBegin="0s" clipEnd="1s"/></par>
                 <par><text src="cue.\(suffix)"/></par>
                 <par><audio src="read.mp3" clipBegin="1s" clipEnd="2s"/></par>
-                <par><text src="notes.\(suffix)#first"/></par><par><text src="notes.\(suffix)#last"/></par>
+                <par><text src="notes.\(suffix)#first"/></par><par><text src="notes.\(suffix)#first"/></par>
                 <par><text src="ncc.html"/></par><par><text src="missing.\(suffix)"/></par>
                 <par id="p2"><text src="main.\(suffix)#b"/><audio src="read.mp3" clipBegin="2s" clipEnd="4s"/></par>
+                <par><text src="notes.\(suffix)#last"/></par>
+                <par><text src="unlisted.\(suffix)#missing"/></par>
                 <par><text src="end.\(suffix)"/></par>
                 </seq></body></smil>
                 """
@@ -644,8 +646,8 @@ final class DAISYAudioFileTests: XCTestCase {
             XCTAssertEqual(book.phrases.flatMap(\.passages).map(\.text), ["Read.", "Again."], "\(version)")
             XCTAssertEqual(book.unrecorded.map(\.text), ["For Jo.", "The bell.", "A note.", "A second.", "Printed in May."], "\(version)")
             // The uncaptioned second must play between the cue and notes.
-            XCTAssertEqual(book.unrecorded.map(\.atMilliseconds), [0, 1000, 2000, 2000, 4000], "\(version)")
-            XCTAssertEqual(book.unrecorded.map(\.chapter), [0, 0, 0, 0, 1], "\(version)")
+            XCTAssertEqual(book.unrecorded.map(\.atMilliseconds), [0, 1000, 2000, 4000, 4000], "\(version)")
+            XCTAssertEqual(book.unrecorded.map(\.chapter), [0, 0, 0, 1, 1], "\(version)")
             XCTAssertEqual(book.unrecorded.map(\.kind), [.front, .text, .text, .text, .text], "\(version)")
         }
     }

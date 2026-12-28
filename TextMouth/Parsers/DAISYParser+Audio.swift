@@ -895,8 +895,7 @@ package enum DAISYAudioConverter {
         // Count every played clip, including effects and introductions
         // without text. A passage may fall on either side of one.
         var heard: [(document: String?, reading: Reading, place: (chapter: Int, clip: Int))] = []
-        var silentDocuments: [(document: String, before: Int)] = []
-        var named = Set<String>()
+        var silent: [(document: String, id: String, before: Int)] = []
         var visited = Set<String>()
         // The sequence numbers the clips of the same files in the same order.
         var number = -1
@@ -917,9 +916,9 @@ package enum DAISYAudioConverter {
             // Convert from all the SMIL clips to the ones actually played.
             // The file itself can be entirely silent.
             for group in file.silent {
-                guard let document = target(group.source, in: path)?.document, named.insert(document).inserted else { continue }
+                guard let words = target(group.source, in: path) else { continue }
                 let before = group.before < boundaries.count ? boundaries[group.before] : heard.count
-                silentDocuments.append((document, before))
+                silent.append((words.document, words.id, before))
             }
         }
 
@@ -933,14 +932,16 @@ package enum DAISYAudioConverter {
         var paragraph = 0
         // A silent reference into a timed document already has its place
         // in the text. Only extra documents need the SMIL boundary.
-        silentDocuments.removeAll { readings[$0.document] != nil }
-        for path in readings.keys.sorted() + silentDocuments.map(\.document) {
+        silent.removeAll { readings[$0.document] != nil }
+        let groups = Dictionary(grouping: silent.indices) { silent[$0].document }
+        for path in readings.keys.sorted() + groups.keys.sorted() {
             try ImportCancellation.throwIfCancelled()
             let targets = readings[path] ?? []
             guard let text = try ImportCancellation.attempt({
                 try EPUBNarratedDocument(
                     html: TextFileDecoder.markupText(provider.readFile(at: path)),
-                    narrated: Set(targets.map { $0.id }), firstParagraph: paragraph,
+                    narrated: Set(targets.map { $0.id }), alsoPlacing: Set((groups[path] ?? []).map { silent[$0].id }),
+                    firstParagraph: paragraph,
                     source: pageLabels.map { .daisy202($0[path] ?? [:]) } ?? .dtbook
                 )
             }) else { continue }
@@ -977,9 +978,29 @@ package enum DAISYAudioConverter {
         // An uncaptioned introduction can precede the first heading.
         let first = recording.lazy.filter { $0.chapter == 0 }.compactMap(\.place).first
         let openings = first.map { [0: $0] } ?? [:]
+        // Each named section of a silent document starts a new group.
+        // Keep its first reference, and any leading words with the first
+        // section. A broken link alone cannot bring in a whole document.
+        var sections: [Int: [EPUBNarratedDocument.UnreadParagraph]] = [:]
+        for (document, indices) in groups {
+            guard let text = texts[document] else { continue }
+            var placed = Set<Int>()
+            let starts = indices.compactMap { index -> (element: Int, group: Int)? in
+                guard let start = text.positions[silent[index].id]?.element, placed.insert(start).inserted else { return nil }
+                return (start, index)
+            }.sorted { $0.element < $1.element }
+            guard !starts.isEmpty else { continue }
+            var section = 0
+            for paragraph in text.unreadParagraphs {
+                while section + 1 < starts.count, starts[section + 1].element <= paragraph.element { section += 1 }
+                sections[starts[section].group, default: []].append(paragraph)
+            }
+        }
+        // Separate documents can share a stop. Follow the SMIL, regardless
+        // of which document we happened to parse first.
         var extra: [Int: [EPUBNarratedDocument.UnreadParagraph]] = [:]
-        for (document, before) in silentDocuments {
-            extra[before, default: []] += texts[document]?.unreadParagraphs ?? []
+        for index in silent.indices {
+            if let words = sections[index] { extra[silent[index].before, default: []] += words }
         }
         return (phrases, TranscriptPassage.passages(of: unread, among: recording, openings: openings, betweenPhrases: extra))
     }
