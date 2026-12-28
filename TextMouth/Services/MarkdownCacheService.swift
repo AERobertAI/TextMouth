@@ -232,7 +232,9 @@ enum MarkdownCacheService {
     /// Shorten only text we wrote ourselves. The checked exchange protects
     /// a save made during the comparison. The batch journal protects both
     /// files through a failed commit or a stop before bookInfo.json is saved.
-    static func shortenForEditing(_ book: Book, sessions: BookTextEditSessions, access: MaintenanceFileAccess) -> ContentAnalysisSummary? {
+    static func shortenForEditing(
+        _ book: Book, upTo limit: Int, sessions: BookTextEditSessions, access: MaintenanceFileAccess
+    ) -> ContentAnalysisSummary? {
         let url = cacheURL(for: book)
         guard BookTextEditSessions.canEditText(of: book, isTranscribed: false), book.editedText == nil,
               !sessions.isEditing(book.id), access.fileInCloud(of: book, reading: [.record, .textCache]) == nil,
@@ -243,7 +245,7 @@ enum MarkdownCacheService {
                 try StoredBookRecord.read(from: book.tmbDirectory).info
             }
             guard record.metadata.bookID == book.id, record.state.editedText == nil,
-                  let old = record.state.textCacheFingerprint,
+                  let old = record.state.textCacheFingerprint, let size = FileStamp(of: url)?.byteCount, size <= limit,
                   let file = try access.read(url, { try PackageFileBeforeInstall(checkingTextAt: url).keptFile }),
                   access.hasher.digestOfData(file.bytes) == old.cache.digest,
                   let text = ContentMarkdown.exactText(of: file.bytes) else { return nil }

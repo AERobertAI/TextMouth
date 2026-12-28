@@ -54,7 +54,9 @@ extension LibraryViewModel {
     /// - Returns: The baseline, or the words that say why the text can't be
     ///   edited now: it is being read again (`readingAgainRefusal(of:)`), or
     ///   it can't be read (`BookTextEditWording.cannotBegin`).
-    func textEditBaseline(of book: Book, access: MaintenanceFileAccess) async -> Result<BookTextBaseline, BookTextEditStartRefusal> {
+    func textEditBaseline(
+        of book: Book, access: MaintenanceFileAccess, shortenUpTo limit: Int? = .max
+    ) async -> Result<BookTextBaseline, BookTextEditStartRefusal> {
         while true {
             if let refusal = readingAgainRefusal(of: book.id) {
                 return .failure(BookTextEditStartRefusal(message: refusal))
@@ -62,12 +64,12 @@ extension LibraryViewModel {
             let begun = textRereads.begun
             // Take the baseline after our own write. A summary alone updates
             // the row without replacing an open reader's text or moving it.
-            if !isExtracting, textRereads.scansBeingRead[book.id] == nil, let current = bookByID(book.id),
+            if let limit, !isExtracting, textRereads.scansBeingRead[book.id] == nil, let current = bookByID(book.id),
                current.tmbDirectoryName == book.tmbDirectoryName {
                 let sessions = textEditSessions, boundary = sessions.boundary
                 let summary = await OffMainWork.run {
                     boundary.perform(.textExtraction) { _ in
-                        MarkdownCacheService.shortenForEditing(boundary.rebasedToCurrent(current), sessions: sessions, access: access)
+                        MarkdownCacheService.shortenForEditing(boundary.rebasedToCurrent(current), upTo: limit, sessions: sessions, access: access)
                     }
                 }
                 applyTextCacheUpdate(.summaryOnly(summary), atOnce: true)

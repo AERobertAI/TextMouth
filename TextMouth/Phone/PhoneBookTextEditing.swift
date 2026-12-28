@@ -167,7 +167,7 @@ final class PhoneBookTextEditing {
 
     /// Begins `book`'s session from the text its content.md holds now, and
     /// returns that text's bytes: the baseline is the library's
-    /// (`LibraryViewModel.textEditBaseline(of:access:)`), and the bytes read
+    /// (`LibraryViewModel.textEditBaseline`), and the bytes read
     /// after it must be the very bytes it fingerprinted, or both are read
     /// again, so the editor never shows one text while its session starts
     /// from another.
@@ -176,9 +176,12 @@ final class PhoneBookTextEditing {
         in library: LibraryViewModel,
         sessions: BookTextEditSessions, forRestoration: Bool = false
     ) async -> Result<Data, PhoneFileEditorRefusal> {
+        // Only an opening may shorten. Put Back and a resumed Save compare
+        // against the package as it is, even for an identical kept copy.
+        let limit = forRestoration || edits[book.id] != nil ? nil : PhoneFileEditorLimits.largestTextBytes
         for _ in 0..<Self.baselineTries {
             let baseline: BookTextBaseline
-            switch await library.textEditBaseline(of: book, access: sessions.access) {
+            switch await library.textEditBaseline(of: book, access: sessions.access, shortenUpTo: limit) {
             case .failure(let refusal):
                 return .failure(PhoneFileEditorRefusal(refusal.message))
             case .success(let read):

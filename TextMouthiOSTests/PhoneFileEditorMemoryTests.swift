@@ -211,6 +211,37 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: cache), submitted)
     }
 
+    /// The library owns the sessions used both to take the baseline and
+    /// to accept an edit. Keep these sessions away from the app's own.
+    private func makeEditor(for book: Book) -> (LibraryViewModel, PhoneBookTextEditing) {
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [book])
+        library.textEditSessions = BookTextEditSessions()
+        return (library, PhoneBookTextEditing(preferences: makeSandboxedPreferences("Shorter Book"), announce: { _ in }))
+    }
+
+    /// A book too large to open must not first pass through two Markdown
+    /// walks, shrink below the limit and unexpectedly change on disk.
+    func testARefusedOpeningDoesNotShortenAnOversizedBook() async throws {
+        try TestMachine.skipUnlessGitHubRunner("a book one byte past the editor's limit")
+        let sandbox = try LibraryIndexSandbox.capture()
+        defer { sandbox.restore() }
+        let limit = PhoneFileEditorLimits.largestTextBytes
+        let book = try importBook(ofAbout: limit + 1, escaped: true)
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let before = try XCTUnwrap(FileFingerprint(of: cache, hasher: .md5))
+        let (library, editor) = makeEditor(for: book)
+        defer { library.textEditSessions.end(book.id) }
+
+        let result = await editor.open(book, in: library)
+
+        guard case .failure(let refusal) = result else { return XCTFail("Opened an oversized book") }
+        let sizes = PhoneFileEditorWording.tooLarge(bytes: limit + 1, limit: limit)
+        XCTAssertEqual(refusal.message, BookTextEditWording.openFailed(bookTitle: book.title, reason: sizes))
+        XCTAssertFalse(library.textEditSessions.isEditing(book.id))
+        XCTAssertEqual(FileFingerprint(of: cache, hasher: .md5), before)
+    }
+
     /// Exercise the actual iPhone opening, including both reading walks,
     /// separately from the full-size text view measured below. The document
     /// and its first Save must agree on the package's new baseline.
@@ -221,11 +252,8 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
         let limit = PhoneFileEditorLimits.largestTextBytes
         let book = try importBook(ofAbout: limit, escaped: true)
         XCTAssertEqual(try Self.textBytes(of: book), limit)
-        let library = LibraryViewModel(initializeServices: false)
-        library.library = Library(books: [book])
-        library.textEditSessions = BookTextEditSessions()
+        let (library, editor) = makeEditor(for: book)
         defer { library.textEditSessions.end(book.id) }
-        let editor = PhoneBookTextEditing(preferences: makeSandboxedPreferences("Shorter Book"), announce: { _ in })
         let cache = MarkdownCacheService.cacheURL(for: book)
 
         malloc_zone_pressure_relief(nil, 0)
@@ -573,9 +601,7 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
     /// (`Book.holdsPlacesToMove`).
     private func importBook(ofAbout bytes: Int, escaped: Bool = false) throws -> Book {
         let source = try makeSandboxDirectory("PhoneEditorPeakSource").appendingPathComponent("Harbour Pilots \(bytes).md")
-        let prose = Self.prose(about: bytes)
-        let text = escaped ? prose.replacingOccurrences(of: ".", with: #"\."#) : prose
-        try Data(text.utf8.prefix(bytes)).write(to: source)
+        try Data(Self.prose(about: bytes, escaped: escaped).utf8).write(to: source)
         var book = try FileImportService.importFileWithReport(from: source, toFolder: folderPath).book
         book.readingPosition = ReadingPosition(chapterIndex: 1, characterOffset: 120)
         return book
@@ -589,7 +615,7 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
 
     /// A Markdown book of about `bytes` bytes: chapters of forty paragraphs
     /// of prose under their headings, as a long book's text is.
-    private static func prose(about bytes: Int) -> String {
+    private static func prose(about bytes: Int, escaped: Bool = false) -> String {
         var text = ""
         text.reserveCapacity(bytes + 8_192)
         var chapter = 0
@@ -602,6 +628,7 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
         }
         // The importer takes this ASCII Markdown verbatim. Trim the last
         // chapter so the largest fixture is one the editor really opens.
+        if escaped { text = text.replacingOccurrences(of: ".", with: #"\."#) }
         return String(decoding: text.utf8.prefix(bytes), as: UTF8.self)
     }
 }

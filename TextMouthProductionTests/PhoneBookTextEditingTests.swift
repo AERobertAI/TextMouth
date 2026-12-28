@@ -65,6 +65,25 @@ final class PhoneBookTextEditingTests: XCTestCase {
         XCTAssertFalse(fixture.sessions.isEditing(book.id))
     }
 
+    /// Put Back also takes a baseline. Shortening first would make a
+    /// byte-identical copy look like a new edit and keep a second copy.
+    func testPuttingBackTheSameEscapedTextLeavesAnUneditedBookAlone() async throws {
+        let original = #"Two boats\, one berth\."#
+        let fixture = try makeFixture("Restore the same text", markdown: original)
+        let book = fixture.book
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let before = try XCTUnwrap(FileFingerprint(of: cache, hasher: .md5))
+        _ = try XCTUnwrap(BookTextEditSessions.keepCopy(of: cache, bytes: Data(original.utf8)))
+        let copy = try XCTUnwrap(PhoneKeptCopy.list(in: book.tmbDirectory).first)
+
+        let result = await fixture.editing.putBack(copy, for: book, in: fixture.world.library)
+
+        XCTAssertEqual(result, .saved(announcement: KeptCopyWording.unchanged))
+        XCTAssertEqual(FileFingerprint(of: cache, hasher: .md5), before)
+        XCTAssertNil(try BookInfo.load(from: book.tmbDirectory).state.editedText)
+        XCTAssertEqual(try PhoneKeptCopy.list(in: book.tmbDirectory).map(\.id), [copy.id])
+    }
+
     /// Replacing transcript words must use the transcript editor. Leave an
     /// audio edit alone, preserve timing, and roll back a chapter mismatch.
     func testPutBackTranscriptWaitsForAudioEditingAndRejectsChangedChapters() async throws {
