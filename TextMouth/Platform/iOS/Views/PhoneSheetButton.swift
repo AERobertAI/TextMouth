@@ -72,16 +72,17 @@ extension View {
     /// press, after checking the front screen and VoiceOver modifiers.
     /// A trait for the screen alone, as `.isModal`, goes before this: SwiftUI
     /// gives one added after it to the empty witness too.
-    func phoneSheetEscape(perform action: @escaping @MainActor () -> Void) -> some View {
-        accessibilityAction(.escape) { action() }.phoneSheetKeys(escape: action)
+    func phoneSheetEscape(save: (@MainActor () -> Void)? = nil, perform action: @escaping @MainActor () -> Void) -> some View {
+        accessibilityAction(.escape) { action() }.phoneSheetKeys(escape: action, save: save)
     }
 
     /// Tells the window that this is a sheet, whose keys are a sheet's, such
     /// as Space for the button VoiceOver is on (FU89). `escape` answers a
     /// plain Escape. Without it Escape does nothing, for a sheet that only an
-    /// answer closes.
-    func phoneSheetKeys(escape: (@MainActor () -> Void)? = nil) -> some View {
-        background(PhoneSheetEscape(action: escape).frame(width: 0, height: 0))
+    /// answer closes. `save` answers Command-Return, also in a field being
+    /// typed in, and sees for itself whether anything can be saved now.
+    func phoneSheetKeys(escape: (@MainActor () -> Void)? = nil, save: (@MainActor () -> Void)? = nil) -> some View {
+        background(PhoneSheetEscape(action: escape, save: save).frame(width: 0, height: 0))
     }
 }
 
@@ -130,6 +131,7 @@ struct PhoneButtonPlaceReader: UIViewRepresentable {
 /// may remain mounted until the sheet above it has disappeared.
 private struct PhoneSheetEscape: UIViewRepresentable {
     let action: (@MainActor () -> Void)?
+    let save: (@MainActor () -> Void)?
 
     /// A witness has neither a target for touches nor an accessibility element.
     func makeUIView(context: Context) -> PhoneSheetEscapeHost {
@@ -142,6 +144,7 @@ private struct PhoneSheetEscape: UIViewRepresentable {
     /// The answer changes while a recording, edit or export is under way.
     func updateUIView(_ host: PhoneSheetEscapeHost, context: Context) {
         host.action = action
+        host.save = save
     }
 }
 
@@ -149,7 +152,10 @@ private struct PhoneSheetEscape: UIViewRepresentable {
 final class PhoneSheetEscapeHost: UIView {
     /// Unique even if UIKit reuses the address of a dismissed sheet.
     let escapeID = UUID()
+    /// What Escape does.
     var action: (@MainActor () -> Void)?
+    /// What Command-Return does.
+    var save: (@MainActor () -> Void)?
 
     /// Forget the shortcut in the old window before moving to another.
     override func willMove(toWindow newWindow: UIWindow?) {

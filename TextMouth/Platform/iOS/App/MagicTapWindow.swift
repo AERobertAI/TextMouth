@@ -19,10 +19,12 @@ final class MagicTapWindow: UIWindow {
 
     let shortcutHosts = NSHashTable<PhoneShortcutHost>.weakObjects()
 
-    /// The two keys that need a command in the app's menu
-    /// (`TextMouthAppDelegate.buildMenu(with:)`): Command-Comma (FR123), and
+    /// The three keys that need a command in the app's menu
+    /// (`TextMouthAppDelegate.buildMenu(with:)`): Command-Comma (FR123);
     /// Command-Period, whose press iOS names as Escape without Command, so
-    /// that `KeyBinding.phoneKey` can't tell it (B332). UIKit runs the
+    /// that `KeyBinding.phoneKey` can't tell it (B332); and Command-Return,
+    /// which a title being typed in took for its own Return about once in a
+    /// hundred presses while SwiftUI had the shortcut (B358). UIKit runs the
     /// command once `pressesBegan` has passed the press on. It asks the
     /// window whether it can do it now, and what it is called.
     static var menuCommands: [UIKeyCommand] {
@@ -31,13 +33,15 @@ final class MagicTapWindow: UIWindow {
                             action: #selector(MagicTapWindow.openLibrarySettings(_:))),
             priorityCommand(PhoneShortcuts.stopProgress, title: CommonWording.stop,
                             action: #selector(MagicTapWindow.pressStopKey(_:))),
+            priorityCommand(PhoneShortcuts.saveBookDetails, title: CommonWording.save,
+                            action: #selector(MagicTapWindow.pressSaveKey(_:))),
         ]
     }
 
     /// A command that UIKit must deliver even when a system command or the
     /// field being edited would otherwise take its key (FR123).
     private static func priorityCommand(_ binding: KeyBinding, title: String, action: Selector) -> UIKeyCommand {
-        let command = UIKeyCommand(input: binding.key, modifierFlags: .command, action: action)
+        let command = UIKeyCommand(input: binding.key == "return" ? "\r" : binding.key, modifierFlags: .command, action: action)
         command.title = title
         command.wantsPriorityOverSystemBehavior = true
         return command
@@ -57,10 +61,20 @@ final class MagicTapWindow: UIWindow {
         stopInFront?.run()
     }
 
+    /// Does what Save of the sheet in front does.
+    @objc func pressSaveKey(_ command: UIKeyCommand) {
+        saveInFront?()
+    }
+
     /// Command-Period is the window's only while the screen in front does
     /// something at it. Any other time a sheet's own Cancel has the key.
+    /// Command-Return is its own while a sheet with a Save is in front.
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
-        action == #selector(pressStopKey(_:)) ? stopInFront != nil : super.canPerformAction(action, withSender: sender)
+        switch action {
+        case #selector(pressStopKey(_:)): stopInFront != nil
+        case #selector(pressSaveKey(_:)): saveInFront != nil
+        default: super.canPerformAction(action, withSender: sender)
+        }
     }
 
     /// Names the command as its button is named, in the list that iOS shows
@@ -83,6 +97,14 @@ final class MagicTapWindow: UIWindow {
             return (title, { host.press(PhoneShortcuts.stopProgress, at: ProcessInfo.processInfo.systemUptime) })
         }
         return nil
+    }
+
+    /// Save of the sheet in front, or nil: most sheets have none, and a
+    /// question, a menu or another sheet keeps the key from the one it covers.
+    /// While Save is dimmed the key is still the sheet's and does nothing, so
+    /// that no answer UIKit holds on to from then can lose the next press.
+    private var saveInFront: (@MainActor () -> Void)? {
+        menuInFront ? nil : frontSheet?.save
     }
 
     /// Search is pushed on the app's one stack. A sheet or menu covers it

@@ -77,7 +77,7 @@ struct PhoneShortcuts {
     /// Stop in Search Library and Cancel on the Library's import and conversion cards. Stop in New Recording has it by
     /// default. It comes as a command of the menu (`MagicTapWindow.menuCommands`).
     static let stopProgress = KeyBinding(key: ".", command: true)
-    /// Save in Edit Details, even when the field takes the keyboard.
+    /// Save in Edit Details, also in a field being typed in. It comes as a command of the menu too.
     static let saveBookDetails = KeyBinding(key: "return", command: true)
 
     /// The keys that are no shortcut to change (FR123), as this screen's list
