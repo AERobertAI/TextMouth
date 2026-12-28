@@ -437,7 +437,19 @@ final class HTMLReaderModeTests: CloudMaintenanceTestCase {
         XCTAssertFalse(readable.contains("First! Great piece"), "the comments were read")
 
         let short = "<html><body><nav>Home</nav><article><h2>Night trams</h2><p>The tram climbs past the depot.</p></article></body></html>"
-        XCTAssertEqual(FeedEpisodeImporter.readablePart(ofPage: short), "<h2>Night trams</h2>\n<p>The tram climbs past the depot.</p>")
+        XCTAssertEqual(FeedEpisodeImporter.readablePart(ofPage: short), "<h2>Night trams</h2><p>The tram climbs past the depot.</p>")
+    }
+
+    /// Where reader mode finds no article, the page's own part is written out
+    /// as it stands: a word divided by tags stays one, and what stood apart
+    /// still does (B371).
+    func testAWordDividedByTagsStaysWholeInAFeedsArticle() throws {
+        let words = "<div><b>T</b>he <i>fer</i>ry leaves.</div><div>It is late.</div>"
+        for page in ["<article>\(words)</article>", "<main>\(words)</main>", words] {
+            let readable = try XCTUnwrap(FeedEpisodeImporter.readablePart(ofPage: "<html><body>\(page)</body></html>"))
+            let read = try XCTUnwrap(FeedTextConverter.read(html: readable))
+            XCTAssertEqual(read.plainText, "The ferry leaves.\n\nIt is late.", page)
+        }
     }
 
     // MARK: - The Row and the Record
