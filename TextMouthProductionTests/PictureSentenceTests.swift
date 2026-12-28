@@ -120,6 +120,19 @@ final class PictureSentenceTests: XCTestCase {
         XCTAssertLessThanOrEqual(PicturePrompt.captionPrompt(for: large).count, PicturePrompt.maximumTextLength + 60)
     }
 
+    /// The first real chart repeated labels and counted bars. A page
+    /// repeated its title. Ask instead for what the image adds to OCR.
+    func testTheWriterIsAskedForTheTrendOrKindOfPageAlongsideThePrint() {
+        let chart = PicturePrompt.captionPrompt(for: PictureFixtures.chart)
+        XCTAssertTrue(chart.contains("trend"))
+        XCTAssertTrue(chart.contains("Quarterly sales"))
+        for kind in [PictureKind.printedPage, .document, .text] {
+            let page = PicturePrompt.captionPrompt(for: PictureEvidence(kind: kind, textLines: ["Parcel collection"]))
+            XCTAssertTrue(page.contains("kind of page"))
+            XCTAssertTrue(page.contains("Parcel collection"))
+        }
+    }
+
     // MARK: - The Evidence Check
 
     /// A sentence that names only what the facts hold stands, forms of a

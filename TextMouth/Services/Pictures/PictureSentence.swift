@@ -144,10 +144,19 @@ enum PicturePrompt {
         ].joined(separator: "\n")
     }
 
-    /// Bound the observations as a whole when they share the context
-    /// window with an image. A table or several codes can fill it alone.
+    /// Ask for the part that the separate reading of print cannot give.
+    /// Keep the observations together and leave room for the attachment.
     static func captionPrompt(for evidence: PictureEvidence) -> String {
-        "Describe this image. Observations from Vision:\n" + cut(prompt(for: evidence)) // l10n: no (model prompt)
+        let task = switch evidence.kind {
+        case .figure:
+            "In one sentence, trace the trend across the chart from left to right, including any changes in direction. For a diagram, trace the connections. Omit counts, values and labels." // l10n: no (model prompt)
+        case .printedPage, .document, .text:
+            "Describe what kind of page this is and any illustrations. Its text will be read separately." // l10n: no (model prompt)
+        default:
+            "Describe this image." // l10n: no (model prompt)
+        }
+        let findings = PictureDescriptionText.cut(prompt(for: evidence), to: maximumTextLength - task.count)
+        return task + " Observations from Vision:\n" + findings // l10n: no (model prompt)
     }
 
     /// The English name of `language`, a BCP 47 tag, as the instructions
