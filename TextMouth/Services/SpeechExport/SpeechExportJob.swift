@@ -160,17 +160,13 @@ enum SpeechExportJob {
     /// into one audio file at `destination`, telling its progress all along
     /// to `context.progress`.
     ///
-    /// In order, it claims the store, so that one export runs at a time;
-    /// reads the reader's text of the range, a chapter for each heading;
-    /// refuses a voice that cannot speak into a file; opens the store,
-    /// keeping the chapters an earlier export of the same speech finished;
-    /// and checks that the disks have room. Then, keeping the Mac awake, it
-    /// speaks each missing chapter while the encoder joins the finished
-    /// ones, has `deliver` put the file where it belongs, and only
-    /// then lets the kept chapters go. A Stop or a failure, of `deliver` too,
-    /// leaves every chapter finished so far kept, for the next export of the
-    /// same speech to go on from, in any format: speaking a book can take
-    /// hours, and a file that could not be moved in costs none of them.
+    /// The job claims the store, prepares the chosen range or selection
+    /// and checks the voice. It measures the kept chapters and checks the
+    /// space and scratch name before replacing a different export.
+    /// While it holds the Mac awake, it speaks each missing chapter and
+    /// the encoder joins the finished ones. Only a successful `deliver`
+    /// lets the kept chapters go. After Stop or a failure the same speech
+    /// can resume from them in any format.
     ///
     /// However it ends, it writes one line in the debug log, which tells how
     /// it ended, its chapters, and its seconds, and nothing else, and tells

@@ -1888,12 +1888,9 @@ enum BookExportService {
     /// `target` by `moveExclusively`, which fails rather than replace a file
     /// that appeared since the plan, atomically on one volume and by
     /// exclusive creation across volumes. The folder of `target` is made only
-    /// then, so a stopped export leaves none. The scratch folder is removed
-    /// in every case, so a stopped or failed file leaves nothing behind, and
-    /// nothing is ever removed from the folder chosen. Every source kind goes
-    /// through it: a copy and the reading text as well as a conversion, a
-    /// speech export's (FMT43), whose job speaks and encodes its one audio
-    /// file into the scratch URL and moves in itself, as well as a text one's.
+    /// then, so a stopped export leaves none. Copies and text conversions
+    /// use this wrapper. A speech job calls `withScratchFile` directly so
+    /// its chapters stay kept until delivery succeeds.
     static func writeThroughScratchFile(
         to target: URL,
         cancellation: BookExportCancellation,
@@ -1909,6 +1906,8 @@ enum BookExportService {
     /// Gives the writer a new folder for its file and a way to deliver it
     /// once it is whole. A long job can outlive the folder. If another
     /// takes its name, neither deliver its contents nor remove it.
+    /// With `writerCleansUp`, the writer removes its own file and this
+    /// wrapper removes the folder only if it is empty.
     private static func withScratchFile(
         for target: URL,
         cancellation: BookExportCancellation,
