@@ -94,6 +94,14 @@ extension LibraryViewModel {
         // books again.
         library.shelveFeedItems()
 
+        // An old name may already belong to a new import. Let the walk see
+        // its own book ID before any repair treats it as the removed book.
+        if let record, !record.requested.isEmpty {
+            for book in library.books where record.requested.contains(book.id) {
+                if Self.packageHasAnotherOwner(book, access: access) { library.removeBook(id: book.id) }
+            }
+        }
+
         // A book taken out with Remove from Library Only stays out, even when
         // this index was saved before the removal. It goes first, so no
         // repair below touches its package.
@@ -145,8 +153,7 @@ extension LibraryViewModel {
         // package. A receipt on its own, or an inaccessible file, proves nothing.
         if let record, !record.requested.isEmpty {
             for book in library.books where record.requested.contains(book.id) {
-                guard record.baseline.values[.book(book.id, .presence)] == .bool(true),
-                      FileImportService.isManagedPackageName(book.tmbDirectoryName),
+                guard FileImportService.namesManagedPackage(book),
                       access.isGone(book.tmbDirectory), access.isGone(book.bookFileURL) else { continue }
                 library.removeBook(id: book.id)
             }
@@ -174,6 +181,18 @@ extension LibraryViewModel {
 
         // Once, after the whole repair, so one alert covers every book.
         showLegacyMigrationIssues(migration)
+    }
+
+    /// Only a readable record in the row's own managed package can prove a
+    /// reuse. The same containment check as for deletion refuses links and
+    /// paths that disagree. This check never changes anything in the package.
+    private static func packageHasAnotherOwner(_ book: Book, access: MaintenanceFileAccess) -> Bool {
+        guard let package = try? FileImportService.managedPackageURLForDeletion(book) else { return false }
+        let file = TextMouthPaths.bookInfoPath(in: package)
+        guard !access.isInCloud(package), !access.isInCloud(file), !FileImportService.isSymbolicLink(file),
+              let owner = try? access.read(file, { try StoredBookRecord.read(from: package).info.metadata.bookID })
+        else { return false }
+        return owner != book.id
     }
 
     /// A package may have survived a confirmed removal. Never delete it, write

@@ -290,6 +290,7 @@ struct SyncLocalFiles: Sendable {
             // A receipt from before a recovery cannot undo the return of the book.
             let requested = (try? files.removalIDs())?.compactMap { id -> UUID? in
                 guard let request = files.removal(id, device: device),
+                      baseline.values[.book(request.book, .presence)] == .bool(true),
                       let presence = registers.entries[.book(request.book, .presence)],
                       presence.value == .bool(true), presence.stamp <= request.stamp else { return nil }
                 return request.book

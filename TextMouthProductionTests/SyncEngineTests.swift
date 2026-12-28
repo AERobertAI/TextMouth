@@ -90,9 +90,11 @@ final class SyncEngineTests: XCTestCase {
 
     /// A surviving package for a book either absent from the copy or removed since.
     /// The test's current data directory owns the files and its teardown.
-    private func packagedBook(_ name: String, feedID: UUID? = nil, checksum: String? = nil) throws -> Book {
+    private func packagedBook(
+        _ name: String, feedID: UUID? = nil, checksum: String? = nil, packageName: String? = nil
+    ) throws -> Book {
         var row = SyncTestFixtures.book(title: name, format: .txt, md5: checksum)
-        row.tmbDirectoryName = row.id.uuidString + ".tmb"
+        row.tmbDirectoryName = packageName ?? row.id.uuidString + ".tmb"
         if let feedID { row.feedLink = FeedBookLink(feedID: feedID, itemID: row.id.uuidString) }
         let package = row.tmbDirectory
         try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
@@ -388,6 +390,43 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertEqual(entries[.book(stillHere.id, .presence)]?.value, .bool(true))
         XCTAssertEqual(try Data(contentsOf: moved.appendingPathComponent("book.txt")), Data("Moved".utf8))
         XCTAssertEqual(try Data(contentsOf: stillHere.bookFileURL), Data("Stayed".utf8))
+    }
+
+    /// A later import reused the name while the removal waited in this device's
+    /// queue. An older row must never become the owner of that new package.
+    @MainActor
+    func testPendingRemovalCannotTakeOverAReusedPackageName() async throws {
+        let files = try joinedLibrary()
+        let engine = try SyncEngine(local: files, identity: identity(), now: { Date(timeIntervalSince1970: 100) })
+        let gone = try packagedBook("Earlier")
+        var original = Library(books: [gone])
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(original))
+        try await engine.record(library: original, removalIDs: [])
+        let file = TextMouthPaths.libraryIndexFile
+        let backup = try Data(contentsOf: file)
+        original.readingList = ReadingList(bookIDs: [gone.id])
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(original))
+        try await engine.record(library: original, removalIDs: [])
+        let aside = TextMouthPaths.root.appendingPathComponent("Aside.tmb", isDirectory: true)
+        try files.removing(gone.id, at: Date(timeIntervalSince1970: 200)) {
+            try FileManager.default.moveItem(at: gone.tmbDirectory, to: aside)
+        }
+        let replacement = try packagedBook("Imported here", packageName: gone.tmbDirectoryName)
+        let info = TextMouthPaths.bookInfoPath(in: replacement.tmbDirectory)
+        let before = try Data(contentsOf: info)
+        try backup.write(to: file, options: .atomic)
+        let model = LibraryViewModel(initializeServices: false)
+        model.loadLibraryIndex()
+        XCTAssertEqual(model.library.books.map(\.id), [replacement.id])
+        XCTAssertTrue(model.library.readingList.bookIDs.isEmpty)
+        let next = try SyncEngine(local: files, identity: identity(), now: { Date(timeIntervalSince1970: 300) })
+        try await next.record(library: model.library, removalIDs: files.removalIDs())
+        let recorded = files.loadRegisters().entries
+        XCTAssertEqual(recorded[.book(gone.id, .presence)]?.value, .null)
+        XCTAssertEqual(recorded[.book(replacement.id, .presence)]?.value, .bool(true))
+        XCTAssertEqual(try Data(contentsOf: replacement.bookFileURL), Data("Imported here".utf8))
+        XCTAssertEqual(try Data(contentsOf: info), before)
+        XCTAssertEqual(try Data(contentsOf: aside.appendingPathComponent("book.txt")), Data("Earlier".utf8))
     }
 
     /// The directory vanished before the repair could write. Even an otherwise
