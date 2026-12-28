@@ -669,6 +669,11 @@ final class FormattedTextVoiceOverUITests: TextMouthUITestCase {
         XCTAssertTrue(closed, "Cancel left the question open:\n\(lines())")
         XCTAssertEqual(app.state, .runningForeground, "Something opened outside TextMouth:\n\(lines())")
         record.speech("currentSpeech after Cancel") { try service.currentSpeech() }
-        _ = wordsWhereVoiceOverIs(service, record: record)
+        // Back on the link that asked, not on the word before it (FU46).
+        let place = wordsWhereVoiceOverIs(service, record: record)
+        XCTAssertTrue(
+            place?.contains(Self.linkWords) == true,
+            "After Cancel, VoiceOver isn't on the link but on \"\(place ?? "nothing")\":\n\(lines())"
+        )
     }
 }

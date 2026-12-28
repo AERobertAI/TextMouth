@@ -277,6 +277,10 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// while nothing is asked.
     @Published private(set) var linkQuestion: FormattedTextLinkPolicy.WebLink?
 
+    /// The link of `linkQuestion`, which Cancel brings VoiceOver back to; nil
+    /// once the page shows another text.
+    private var askedLink: LinkReturn?
+
     /// The link last opened at once, with the question off, and when: the
     /// second click of a double click on it is passed over
     /// (`FormattedTextLinkPolicy.isRepeatedPress`).
@@ -381,9 +385,8 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// changes. The text shares the chapter's storage.
     private var ownRefused: [Int: String] = [:]
 
-    /// The link of the own document pressed last, by its number in the
-    /// page, and when: the navigation that follows is that link's
-    /// (`bookLinkPressed`).
+    /// The link pressed last, by its number in the page, and when: the
+    /// navigation that follows is that link's (`takePressedLink()`).
     private var pressedLink: (index: Int, at: Date)?
 
     /// Where Go Back returns the view to: the link within the book that
@@ -810,7 +813,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             block = chapter.blocks.indices.first
         case .link(let link, let offset):
             block = chapter.blockIndex(at: offset)
-            if ownPage != nil, let link {
+            if let link {
                 let generation = generation
                 call("return textmouth.focusLink(link)", ["link": link]) { [weak self] result in // l10n: no (script)
                     // A link on the paragraph's other page can't take focus.
@@ -1222,6 +1225,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         ownPage = nil
         alignment = nil
         pressedLink = nil
+        askedLink = nil
         shownText = chapter.text
         shownNames = chapter.columnNames
         shownPages = reader?.pages()
@@ -1478,14 +1482,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// document left out of the reading order) goes nowhere, and VoiceOver
     /// says so, since nothing else tells that the press was heard (B351).
     func bookLinkPressed(path: String, anchor: String?) {
-        guard isReady, let ownPage, let shown, let files = reader?.ownMarkup?.files else { return }
-        let pressed = pressedLink.flatMap { now().timeIntervalSince($0.at) < 2 ? $0.index : nil }
-        pressedLink = nil
-        let origin = LinkReturn(
-            chapterIndex: shown.chapterIndex,
-            offset: focusedBlockRange?.lowerBound ?? shown.window.lowerBound,
-            link: pressed
-        )
+        guard isReady, let ownPage, let files = reader?.ownMarkup?.files, let origin = takePressedLink() else { return }
         guard path != ownPage.path else {
             goToAnchor(anchor, from: origin)
             return
@@ -1899,6 +1896,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         }
         guard let link = FormattedTextLinkPolicy.webLink(to: url?.absoluteString), linkQuestion == nil else { return }
         guard !links.asksFirst() else {
+            askedLink = takePressedLink()
             linkQuestion = link
             return
         }
@@ -1906,6 +1904,28 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         guard !FormattedTextLinkPolicy.isRepeatedPress(of: link.url, after: lastLinkPress, now: pressed) else { return }
         lastLinkPress = (link.url, pressed)
         links.open(link.url)
+    }
+
+    /// The place of the link that was pressed just now, by its number where
+    /// the page told it; nil while no text is shown.
+    private func takePressedLink() -> LinkReturn? {
+        let pressed = pressedLink.flatMap { now().timeIntervalSince($0.at) < 2 ? $0.index : nil }
+        pressedLink = nil
+        return shown.map {
+            LinkReturn(
+                chapterIndex: $0.chapterIndex, offset: focusedBlockRange?.lowerBound ?? $0.window.lowerBound, link: pressed
+            )
+        }
+    }
+
+    /// The person answered Cancel to the question about a web link, on the
+    /// iPhone. VoiceOver goes back to the link, where by itself it lands on
+    /// the word before it (FU46).
+    func cancelLinkQuestion() {
+        let asked = askedLink
+        endLinkQuestion()
+        guard voiceOverRuns(), let asked, asked.link != nil else { return }
+        focus(.link(asked.link, offset: asked.offset))
     }
 
     /// The person answered Open to the question about `link`, which opens
