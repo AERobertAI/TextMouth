@@ -15,6 +15,8 @@ struct PhoneReaderSheetContent: View {
     let sheet: PhoneReaderSheet
     /// The reader the sheet is over.
     let reader: ReaderViewModel
+    /// The passage selected just before the Export sheet opened.
+    var selectedText: String? = nil
     /// Tells the session a jump from a sheet moved the book, so it counts as
     /// opened.
     let noteJumped: @MainActor () -> Void
@@ -73,6 +75,7 @@ struct PhoneReaderSheetContent: View {
                 books: [library.bookByID(reader.book.id) ?? reader.book],
                 library: library,
                 fromReadingList: reader.isOpenedFromReadingList,
+                selectedText: selectedText,
                 beginHold: beginHold
             )
         case .navigationUnit:
