@@ -107,8 +107,8 @@ enum MarkdownCacheService {
     final class BatchWrite {
         private var journal: RereadJournal?
         private var previous: (text: PackageFileBeforeInstall, index: PackageFileBeforeInstall)?
-        /// Our write, once it is in place: the stamp it left, when, and whether it replaced an edit that travels by sync.
-        private var written: (stamp: FileStamp?, date: Date, dropsEdit: Bool)?
+        /// Our write, once it is in place: the stamp it left, and when it replaced an edit that travels by sync, if it did.
+        private var written: (stamp: FileStamp?, droppedAt: Date?)?
         /// What the book's Edit Text session, if one is open, knew of its files before our write.
         private var baseline: BookTextBaseline?
         private let access: MaintenanceFileAccess
@@ -192,9 +192,9 @@ enum MarkdownCacheService {
             }
         }
 
-        /// Our text is in place. The sync drop waits until the record is durable.
-        fileprivate func didWrite(_ stamp: FileStamp?, dropsEdit: Bool) {
-            written = (stamp, Date(), dropsEdit)
+        /// Our text is `book`'s now. The sync drop waits until the record is durable.
+        fileprivate func didWrite(_ stamp: FileStamp?, of book: Book, dropsEdit: Bool) {
+            written = (stamp, dropsEdit ? EditedTextTravel.time(in: book.tmbDirectory) : nil)
         }
 
         /// End the journal on every normal exit. Restore only files that still hold
@@ -202,8 +202,8 @@ enum MarkdownCacheService {
         func finish(_ book: Book, committed: Bool) {
             if committed {
                 // Dated by the write, so that an edit saved since is the newer one on every device.
-                if let written, written.dropsEdit {
-                    EditedTextTravel.noteDropped(in: book.tmbDirectory, at: written.date)
+                if let droppedAt = written?.droppedAt {
+                    EditedTextTravel.noteDropped(in: book.tmbDirectory, at: droppedAt)
                 }
             } else if let previous, let written {
                 PackageFileBeforeInstall.putBack(
@@ -511,7 +511,7 @@ enum MarkdownCacheService {
         // An edit that travels is dropped on the listener's other devices too (FU26),
         // but never for a text that was not written or may yet be undone.
         if let batch {
-            batch.didWrite(index.textCacheFingerprint?.cache.stamp ?? FileStamp(of: cachePath), dropsEdit: dropsEdit)
+            batch.didWrite(index.textCacheFingerprint?.cache.stamp ?? FileStamp(of: cachePath), of: book, dropsEdit: dropsEdit)
         } else if dropsEdit {
             EditedTextTravel.noteDropped(in: book.tmbDirectory)
         }

@@ -13,7 +13,8 @@ import TextMouthParsers
 // TextMouth was closed, so the book's places move with their words. An audiobook's edit is written
 // into its transcript, which travels already.
 //
-// Nothing a person wrote is replaced without a copy kept beside content.md first.
+// Nothing a person wrote is replaced without a copy kept beside content.md first. A device that only takes
+// what others write keeps none, as long as each new edit was written over the one it holds.
 // research/SYNC-BOOK-DATA-2026-11-30.md is the design.
 
 /// The edit of a book's text as it travels: `.editedText.json` in the book's package.
@@ -30,6 +31,9 @@ struct EditedTextEnvelope: Codable, Equatable, Sendable {
     /// The whole edited content.md; nil for a drop: the edit was replaced on purpose by the text
     /// of the book's own file (Redo Text Extraction, a re-read in another encoding).
     var text: String?
+    /// The digests of the edits it was written over (`EditedText.writtenOver`); nil for a drop, for a book's
+    /// first edit, and from TextMouth 0.6.17 or earlier.
+    var writtenOver: [String]?
 
     /// Whether the envelope says the edit was dropped.
     var isDrop: Bool { text == nil }
@@ -71,9 +75,10 @@ enum EditedTextTravel {
     /// book's own file, so the listener's other devices follow. Only a package that already holds a
     /// traveling edit is written to: a library that never synced gets no file (R1). Nothing is
     /// thrown: a note that can't be written leaves the edit to travel as it was.
-    static func noteDropped(in package: URL, at now: Date = Date()) {
-        guard let traveling = read(in: package), !traveling.isDrop else { return }
-        try? writeDrop(in: package, at: now)
+    /// - Parameter date: when it was replaced; nil for now (`time(in:now:)`).
+    static func noteDropped(in package: URL, at date: Date? = nil) {
+        guard holdsTravelingText(in: package) else { return }
+        try? writeDrop(in: package, at: date ?? time(in: package))
     }
 
     /// Writes a drop dated `date` as the traveling edit of the package at `package`: the edit was replaced
@@ -87,6 +92,13 @@ enum EditedTextTravel {
     /// devices may hold too.
     static func holdsTravelingText(in package: URL) -> Bool {
         read(in: package).map { !$0.isDrop } ?? false
+    }
+
+    /// The time of an edit or a drop made at `now` in the package at `package`: after the one that has traveled there by
+    /// then, whatever the clocks say. With this device's clock behind, or the other's ahead, the text that was written over
+    /// would come back at every look, since the later of two edits wins.
+    static func time(in package: URL, now: Date = Date()) -> Date {
+        read(in: package).map { max(now, $0.takenAt.addingTimeInterval(1)) } ?? now
     }
 
     // MARK: Deciding
@@ -106,13 +118,15 @@ enum EditedTextTravel {
 
     /// The decision for a device whose content.md holds the edit `local` (nil when it holds none)
     /// and whose package holds `traveling` (nil when it holds none). Of two edits that differ, the
-    /// one taken later wins, on every device alike. Pure.
+    /// one taken later wins, on every device alike. The file has whole seconds, and the row in memory
+    /// has more: of two edits taken in one second, each device would send its own again and again. Pure.
     static func decide(local: EditedText?, traveling: EditedTextEnvelope?) -> Decision {
         guard let traveling else { return local == nil ? .nothing : .publish }
         guard let local else { return traveling.isDrop ? .nothing : .take }
-        if traveling.isDrop { return local.takenAt > traveling.takenAt ? .publish : .dropped }
+        let isLater = local.takenAt.timeIntervalSince(traveling.takenAt) >= 1
+        if traveling.isDrop { return isLater ? .publish : .dropped }
         if traveling.digest == local.cacheDigest { return .nothing }
-        return local.takenAt > traveling.takenAt ? .publish : .take
+        return isLater ? .publish : .take
     }
 
     // MARK: Reconciling
@@ -143,7 +157,8 @@ enum EditedTextTravel {
     ///   the one the text was read from, since the check that takes an edit compares both; a book
     ///   never read here takes the edit as its first reading, so it is never read here without it;
     /// - keeps a copy beside content.md of any text there that TextMouth did not write (an edit of
-    ///   this device's own that lost, or a save no edit took), before anything is replaced;
+    ///   this device's own that lost, or a save no edit took), before anything is replaced; an edit
+    ///   that a sync brought needs none where the new one was written over it (`isContinued`);
     /// - writes the traveling text as content.md and runs `BookTextEditSessions.check`, which
     ///   parses it, indexes it, commits it to the book's record with the edit's own time, and moves
     ///   the book's places by the words around them (`PlaceRelocator`), from the text it replaces;
@@ -177,24 +192,34 @@ enum EditedTextTravel {
             case .publish:
                 // The other devices write this text as it is, so it must give the bytes of the digest it travels with.
                 guard let local, let bytes, let text = ContentMarkdown.exactText(of: bytes) else { return .nothing }
-                let envelope = EditedTextEnvelope(takenAt: local.takenAt, digest: local.cacheDigest, text: text)
+                let envelope = EditedTextEnvelope(
+                    takenAt: local.takenAt, digest: local.cacheDigest, text: text, writtenOver: local.writtenOver
+                )
                 guard envelope != traveling else { return .nothing }
                 return (try? write(envelope, in: package)) == nil ? .nothing : .published
             case .take:
                 guard let traveling, let text = traveling.text else { return .nothing }
-                return take(text, takenAt: traveling.takenAt, as: current, replacing: bytes, access: access, readingTexts: readingTexts)
+                return take(text, of: traveling, as: current, over: local, replacing: bytes, access: access, readingTexts: readingTexts)
             }
         }
     }
 
-    /// Takes `text`, an edit made on another device at `takenAt`, as the text of `book`, whose
-    /// content.md holds `oldBytes` now, as `reconcile` describes. A book whose text this device has
-    /// never read (`hasNoReadingHere`) takes the edit as its first reading, checked against the
-    /// book's own file as it is now: its content.md, if any, is another device's, fetched with the
-    /// book, and no place was saved in a reading of this device's, so the places stay as they
-    /// traveled and a reader finds them by their words.
+    /// Whether `edit`, which a book's content.md holds here, needs no copy as `traveling` replaces it: a sync
+    /// brought it, so nobody wrote it here, and the new one was written over it. Where the writer of the new
+    /// one hadn't received it, a copy stays here as well as on the device that wrote it, which may be gone. Pure.
+    static func isContinued(_ edit: EditedText?, by traveling: EditedTextEnvelope) -> Bool {
+        guard let edit, edit.isFromAnotherDevice == true else { return false }
+        return traveling.writtenOver?.contains(edit.cacheDigest) ?? false
+    }
+
+    /// Takes `text`, that of the edit `traveling` made on another device, as the text of `book`, whose
+    /// content.md holds `oldBytes` now, which are the edit `local` if it isn't nil, as `reconcile`
+    /// describes. A book whose text this device has never read (`hasNoReadingHere`) takes the edit as its
+    /// first reading, checked against the book's own file as it is now: its content.md, if any, is another
+    /// device's, fetched with the book, and no place was saved in a reading of this device's, so the
+    /// places stay as they traveled and a reader finds them by their words.
     private static func take(
-        _ text: String, takenAt: Date, as book: Book, replacing oldBytes: Data?,
+        _ text: String, of traveling: EditedTextEnvelope, as book: Book, over local: EditedText?, replacing oldBytes: Data?,
         access: MaintenanceFileAccess, readingTexts: ReadingTextCache
     ) -> Outcome {
         let cacheURL = MarkdownCacheService.cacheURL(for: book)
@@ -205,7 +230,7 @@ enum EditedTextTravel {
         if hasNoReadingHere(book, access: access) {
             guard !access.isInCloud(sourceURL), let source = FileFingerprint(of: sourceURL, hasher: access.hasher) else { return .waits }
             let baseline = BookTextBaseline(source: source, cache: .ofNoFile)
-            return install(newBytes, takenAt: takenAt, of: book, against: baseline, placesFrom: nil, keptCopy: nil, putBack: oldBytes, access: access, readingTexts: readingTexts)
+            return install(newBytes, from: traveling, of: book, against: baseline, placesFrom: nil, keptCopy: nil, putBack: oldBytes, access: access, readingTexts: readingTexts)
         }
         // The text this device read from the book's file, with what both files held then.
         guard let oldBytes, book.cacheFormatVersion == MarkdownCacheService.currentCacheVersion,
@@ -216,7 +241,7 @@ enum EditedTextTravel {
 
         // Text a person wrote here is kept beside content.md before it is replaced.
         var keptCopy: URL?
-        if DuplicateReplacement.holdsUnwrittenText(oldBytes, of: book, hasher: access.hasher) {
+        if !isContinued(local, by: traveling), DuplicateReplacement.holdsUnwrittenText(oldBytes, of: book, hasher: access.hasher) {
             keptCopy = BookTextEditSessions.keepCopy(of: cacheURL, bytes: oldBytes)
             guard keptCopy != nil else { return .waits }
         }
@@ -225,7 +250,7 @@ enum EditedTextTravel {
         let snapshot = wasWritten ? BookTextEditSessions.keepOldText(oldBytes, of: book) : nil
         defer { snapshot?.discard() }
         let baseline = BookTextBaseline(source: fingerprint.source, cache: fingerprint.cache)
-        return install(newBytes, takenAt: takenAt, of: book, against: baseline, placesFrom: snapshot, keptCopy: keptCopy, putBack: oldBytes, access: access, readingTexts: readingTexts)
+        return install(newBytes, from: traveling, of: book, against: baseline, placesFrom: snapshot, keptCopy: keptCopy, putBack: oldBytes, access: access, readingTexts: readingTexts)
     }
 
     /// Whether this device has never read `book`'s text: its row records no reading (no cache format, no
@@ -238,11 +263,11 @@ enum EditedTextTravel {
             && BookTextEditSessions.recordedEdit(of: book, access: access) == nil
     }
 
-    /// Writes `newBytes` as `book`'s content.md and has the check take them as an edit made at `takenAt`
+    /// Writes `newBytes` as `book`'s content.md and has the check take them as the edit `traveling`
     /// against `baseline` (`BookTextEditSessions.check`), moving the places from `snapshot`. When the check
     /// takes nothing, undo the write unless another save has replaced it.
     private static func install(
-        _ newBytes: Data, takenAt: Date, of book: Book, against baseline: BookTextBaseline, placesFrom snapshot: PlaceSnapshot?,
+        _ newBytes: Data, from traveling: EditedTextEnvelope, of book: Book, against baseline: BookTextBaseline, placesFrom snapshot: PlaceSnapshot?,
         keptCopy: URL?, putBack: Data?, access: MaintenanceFileAccess, readingTexts: ReadingTextCache
     ) -> Outcome {
         let cacheURL = MarkdownCacheService.cacheURL(for: book)
@@ -255,7 +280,7 @@ enum EditedTextTravel {
             return .waits
         }
         let found = BookTextEditSessions.check(
-            book, against: baseline, access: access, readingTexts: readingTexts, placesFrom: snapshot, editTakenAt: takenAt
+            book, against: baseline, access: access, readingTexts: readingTexts, placesFrom: snapshot, from: traveling
         ).found
         if case .adopted(let edit) = found {
             // The title only, never text.

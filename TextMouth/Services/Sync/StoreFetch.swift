@@ -503,7 +503,9 @@ struct StoreFetch: Sendable {
                 .mapValues { gone.contains($0) ? other : $0 }
                 .merging(gone.map { ($0, other) }) { _, new in new }
             noted[key] = notes
-            if let pointer, pointer.files.contains(where: { notes[$0.path] != nil }) { try? write(pointer, in: package, noting: &noted) }
+            if let pointer, pointer.recording != nil || pointer.files.contains(where: { notes[$0.path] != nil }) {
+                try? write(pointer, in: package, noting: &noted)
+            }
         }
     }
 
@@ -553,6 +555,10 @@ struct StoreFetch: Sendable {
 
     /// Does what `write(_:in:)` says, one pointer at a time. A deletion stays noted while the pointer lists the file as
     /// here and it is gone: one that another version brought back, or that was made again, can go missing like any other.
+    ///
+    /// While a version made here is being recorded, the pointer doesn't list that one's files yet. After a stop there it does
+    /// so only at the next sync (`afterStop`), and TextMouth can be quit before. So any file that is gone stays noted, or one
+    /// that was replaced meanwhile would pass for lost, and come back in the place of the new one (B236).
     private static func write(_ pointer: StorePointer, in package: URL, noting noted: inout [String: [String: String]]) throws {
         let key = package.standardizedFileURL.path
         noted[key] = noted[key]?.filter { isGone($0.key, in: package) }
@@ -560,7 +566,7 @@ struct StoreFetch: Sendable {
         var deleted = (pointer.deleted ?? [:]).merging(noted[key] ?? [:]) { _, new in new }
         if !deleted.isEmpty {
             let here = Set(pointer.files.lazy.filter(\.onThisDevice).map(\.path))
-            deleted = deleted.filter { here.contains($0.key) && isGone($0.key, in: package) }
+            deleted = deleted.filter { (pointer.recording != nil || here.contains($0.key)) && isGone($0.key, in: package) }
         }
         pointer.deleted = deleted.isEmpty ? nil : deleted
         try SavedFile.write(SyncFormats.encode(pointer), to: package.appendingPathComponent(StorePointer.fileName))
@@ -859,7 +865,15 @@ struct StoreFetch: Sendable {
             case .install, .keepBeforeInstalling: modified = Self.modified(destination)
             // Like StoreUpdatePlan, keep the manifest digest but no matching
             // time for a local edit. The next backup must hash it even at the same size.
-            case .changedHere: modified = 0
+            case .changedHere:
+                modified = 0
+                // Whoever wrote words here while these were away never saw them. They stay beside those here (B369). A damaged
+                // copy leaves nothing to keep, and the book must not stay away for it.
+                if StorePointer.correctableFiles.contains(file.path) {
+                    do {
+                        try await keepCopies(of: [file], from: pointer.manifest, of: pointer.bookID, in: package, holding: pointer)
+                    } catch SyncProblem.damaged {}
+                }
             }
             let entry = file.pointerEntry(here: true, modified: modified)
             if let existing { pointer.files[existing] = entry } else { pointer.files.append(entry) }

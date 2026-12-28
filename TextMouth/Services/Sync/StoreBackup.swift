@@ -429,8 +429,13 @@ struct StoreBackup: Sendable {
         // Before the copying, which may need their room. The package or the sync folder holds each of these blobs whole.
         removeLockedCopies(of: present.union(entries.map(\.blob)), in: bookFolder)
 
-        // The same book as the pointer names (no traveling file differs): its manifest stands, and nothing goes up.
-        if !changesKind, let pointer, present.contains(pointer.manifest),
+        // The same book as the pointer names (no traveling file differs): its manifest stands, and nothing goes up. But
+        // where the pointer names words that the package doesn't hold, somebody put back the ones they went on from. Then a
+        // version says so with the same files, or a device that has those words would send them again.
+        let isPutBack = pointer?.carriedFrom?.contains { path, waiting in
+            entries.contains { $0.path == path && $0.sha256 != waiting.sha256 }
+        } == true
+        if !changesKind, !isPutBack, let pointer, present.contains(pointer.manifest),
            pointer.files.filter(\.travels).map({ "\($0.path)\u{0}\($0.sha256)" }).sorted() == Self.travelingVersion(entries) {
             return try unchangedResult(for: pointer, in: package, times: modified, files: files)
         }
@@ -455,19 +460,12 @@ struct StoreBackup: Sendable {
             formatVersion: SyncFormats.currentVersion, bookID: bookID, files: entries,
             madeFrom: versions, madeWithout: pointer?.madeWithout(among: versions)
         )
-        // A carried correction may have been corrected again. Keep its history while the file stays,
-        // and drop it if the copy in the package went back to the book's own version instead (B366).
-        if let pointer, let earlier = pointer.carriedFrom {
-            var carried: [String: StoreManifest.CarriedFile] = [:]
-            for entry in entries {
-                guard let old = earlier[entry.path] else { continue }
-                let known = pointer.files.first { $0.path == entry.path }
-                if old.sha256 == entry.sha256 || known?.sha256 != entry.sha256 {
-                    carried[entry.path] = pointer.textChanged(at: entry.path, to: entry.sha256)
-                }
-            }
-            if !carried.isEmpty { manifest.carriedFrom = carried }
+        // A carried correction may have been corrected again, or an earlier wording put back. Its history goes on while the
+        // file stays (B366). A version with none says so too, which tells it from an older TextMouth's (B369).
+        let histories = entries.compactMap { entry in
+            pointer.flatMap { $0.carriedFrom?[entry.path] == nil ? nil : (entry.path, $0.textChanged(at: entry.path, to: entry.sha256)) }
         }
+        manifest.carriedFrom = Dictionary(uniqueKeysWithValues: histories)
         // Of several files that could open the book, the others are told which one does here (B237).
         let names = manifest.rowNames(in: package)
         if names.count > 1 { manifest.opens = names.first { $0 == source } }
@@ -715,6 +713,8 @@ struct StoreBackup: Sendable {
             files: entries.map { entry in
                 entry.pointerEntry(here: found.contains(entry.path) || !away.contains(entry.path), modified: times[entry.path] ?? 0)
             } + retained,
+            // Of a deletion made before TextMouth was last started, only this tells (`StoreFetch.afterStop`).
+            deleted: previous?.deleted,
             // A restored library's copy, which didn't change, stays the version of the device that made it.
             madeFrom: contents.madeFrom, madeWithout: contents.madeWithout, carriedFrom: contents.carriedFrom,
             madeHere: previous?.manifest == manifest ? previous?.madeHere : true,

@@ -271,6 +271,13 @@ enum PictureWording {
         InterfaceText.line("describePictures.newerVersion", "A newer TextMouth made this book's descriptions. Update TextMouth to change them.")
     }
 
+    /// The reason given when it can't be done just now, as the cloud
+    /// refusals end.
+    static var tryAgain: String {
+        // Translators: Last sentence of why a cloud operation was refused for now: wait and try again.
+        InterfaceText.line("common.tryAgainInAMoment", "Try again in a moment.")
+    }
+
     /// Said when the work failed. `reason` is a whole sentence.
     static func failed(_ reason: String) -> String {
         // Translators: Said when the Describe Pictures command failed. %@ is a whole sentence that gives the reason.
