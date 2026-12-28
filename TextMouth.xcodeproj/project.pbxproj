@@ -20224,7 +20224,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.6.16;
+				MARKETING_VERSION = 0.6.17;
 				OTHER_LDFLAGS = "$(inherited) $(TEXTMOUTH_MODULES_LOAD)";
 				PRODUCT_BUNDLE_IDENTIFIER = com.textmouth.TextMouth.iOS;
 				PRODUCT_MODULE_NAME = TextMouth;
@@ -20498,7 +20498,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 0.6.16;
+				MARKETING_VERSION = 0.6.17;
 				OTHER_LDFLAGS = "$(inherited) $(TEXTMOUTH_MODULES_LOAD)";
 				PRODUCT_BUNDLE_IDENTIFIER = com.textmouth.TextMouth;
 				PRODUCT_NAME = TextMouth;
@@ -21135,7 +21135,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.6.16;
+				MARKETING_VERSION = 0.6.17;
 				OTHER_LDFLAGS = "$(inherited) $(TEXTMOUTH_MODULES_LOAD)";
 				PRODUCT_BUNDLE_IDENTIFIER = com.textmouth.TextMouth.iOS;
 				PRODUCT_MODULE_NAME = TextMouth;
@@ -21485,7 +21485,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 0.6.16;
+				MARKETING_VERSION = 0.6.17;
 				OTHER_LDFLAGS = "$(inherited) $(TEXTMOUTH_MODULES_LOAD)";
 				PRODUCT_BUNDLE_IDENTIFIER = com.textmouth.TextMouth;
 				PRODUCT_NAME = TextMouth;
