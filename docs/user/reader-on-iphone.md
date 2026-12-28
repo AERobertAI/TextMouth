@@ -248,6 +248,7 @@ A link changes nothing about the speech or the highlight.
   A double tap on it asks "Open example.com in your browser?", naming only the site; a mail link asks "Write to someone@example.com in your mail app?"
 - The question has two buttons, Cancel and Open.
   Cancel comes first and is the default; Open opens the link in your browser or mail app.
+  After Cancel, VoiceOver is back on the link.
 - A site in another script is named in its ASCII form, such as "xn--…", which VoiceOver reads as letters, so a name that only looks like another cannot pass for it.
   A web address's user name and password are never named.
 - Ask before opening web links, under Reading in Settings, is after Play from VoiceOver's place and on by default.
