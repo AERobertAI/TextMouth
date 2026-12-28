@@ -75,7 +75,8 @@ package struct TranscriptPassageMark: Codable, Hashable, Sendable {
     package var entry: Int
     /// How far into its words, in UTF-16 units.
     package var offset: Int
-    /// The digest of its words, which are never copied out of the book.
+    /// The digest of its words, kind, boundary and recording. The words
+    /// themselves are never copied out of the book.
     package var words: String
 
     package init(chapter: Int, cursor: Int, entry: Int, offset: Int, words: String) {

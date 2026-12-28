@@ -561,6 +561,33 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertNil(sung.place(of: row, at: 24, inChapter: 0), "either of two")
     }
 
+    /// A repeated line within the same tenth of a second is not evidence
+    /// that the passage survived an edit or a change of recording.
+    func testAPlaceRejectsTheSameWordsAtANewBoundaryOrOnAnotherRecording() throws {
+        let world = try makeIntegrationWorld("Changed moment")
+        var (book, transcript) = try makeNarratedBookWithPassages(in: world)
+        transcript.passages = [TranscriptFixtures.passage("Read twice.", at: 2_400)]
+        let original = try TranscriptStore.install(transcript, for: book).text
+        let mark = try XCTUnwrap(original.mark(of: .init(entry: 1, offset: 5), at: 24, inChapter: 0))
+        XCTAssertNotNil(original.place(of: mark, at: 24, inChapter: 0))
+
+        for replacement in [
+            TranscriptFixtures.passage("Read twice.", at: 2_450),
+            TranscriptFixtures.passage("Read twice.", at: 2_400, kind: .heading),
+        ] {
+            transcript.passages = [replacement]
+            let changed = try TranscriptStore.install(transcript, for: book).text
+            XCTAssertNil(changed.place(of: mark, at: 24, inChapter: 0))
+        }
+
+        var index = original.index
+        var file = try XCTUnwrap(index.audioFiles.first)
+        file.fingerprint.digest = "different"
+        index.audioFiles = [file] + index.audioFiles.dropFirst()
+        let rerecorded = TranscriptText(chapters: original.chapters, index: index)
+        XCTAssertNil(rerecorded.place(of: mark, at: 24, inChapter: 0))
+    }
+
     /// A passage is five numbers in the index, and a sentence four, as
     /// before. A kind that only a later TextMouth knows is read as any other.
     func testAPassageIsFiveNumbersInTheIndex() throws {

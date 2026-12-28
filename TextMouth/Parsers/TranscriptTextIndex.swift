@@ -347,12 +347,21 @@ package final class TranscriptText: Sendable {
     package let chapters: [Chapter]
     /// The transcript text's index, with each chapter's sentences.
     package let index: BookContentTranscriptIndex
+    /// Computed once from the stored fingerprints. A move or a new file
+    /// date leaves this alone, while a new performance changes it.
+    private let recordingDigest: String
 
     /// Makes one from each stored property, as the initializer Swift writes does; written
     /// out so that code outside this module can call it (FR76).
     package init(chapters: [Chapter], index: BookContentTranscriptIndex) {
         self.chapters = chapters
         self.index = index
+        if index.transcript.source?.passages != nil {
+            let recordings = index.audioFiles.map { $0.fingerprint.mp3PlaybackDigest ?? $0.fingerprint.digest }
+            recordingDigest = Self.digest(of: recordings.joined(separator: "\n"))
+        } else {
+            recordingDigest = ""
+        }
     }
 
     /// The reading text of chapter `chapterIndex`, or nil when there is none.
@@ -566,10 +575,10 @@ package final class TranscriptText: Sendable {
     package func mark(
         of place: TranscriptPassagePlace, at audioOffset: Int, inChapter chapterIndex: Int
     ) -> TranscriptPassageMark? {
-        entry(place.entry, inChapter: chapterIndex).flatMap { text(of: $0, inChapter: chapterIndex) }.map {
+        entry(place.entry, inChapter: chapterIndex).flatMap { identity(of: $0, inChapter: chapterIndex) }.map {
             TranscriptPassageMark(
                 chapter: chapterIndex, cursor: audioOffset, entry: place.entry, offset: place.offset,
-                words: Self.digest(of: $0)
+                words: $0
             )
         }
     }
@@ -597,9 +606,11 @@ package final class TranscriptText: Sendable {
         // of its chapter, so it can be up to two away from the words' moment.
         let time = Transcript.milliseconds(AudioBookParser.time(forCharacterOffset: audioOffset))
         let reach = Transcript.milliseconds(AudioBookParser.time(forCharacterOffset: 2))
+        /// The time window permits rounding of the cursor, never a move
+        /// of the actual paragraph, whose precise time is in its identity.
         func holdsWords(_ number: Int) -> Bool {
             abs(entries[number].startMilliseconds - time) < reach
-                && text(of: entries[number], inChapter: chapterIndex).map(Self.digest(of:)) == mark.words
+                && identity(of: entries[number], inChapter: chapterIndex) == mark.words
         }
         // An edit elsewhere in the chapter changes the numbers and not these
         // words. Of several with the same words none is picked.
@@ -611,7 +622,16 @@ package final class TranscriptText: Sendable {
         }
     }
 
-    /// What tells `words` from any others in a record.
+    /// An edit before the passage may renumber it. Bind the words to
+    /// their role and exact boundary in this recording, leaving out the
+    /// number so the same passage can still be found after such an edit.
+    private func identity(of entry: BookContentSentenceIndex, inChapter chapterIndex: Int) -> String? {
+        guard let words = text(of: entry, inChapter: chapterIndex) else { return nil }
+        let kind = entry.unrecorded?.rawValue ?? 0
+        return Self.digest(of: "\(recordingDigest)|\(kind)|\(entry.startMilliseconds)|\(words)")
+    }
+
+    /// Only the digest leaves the book.
     private static func digest(of words: String) -> String {
         FingerprintHasher.md5.digestOfData(Data(words.utf8))
     }
