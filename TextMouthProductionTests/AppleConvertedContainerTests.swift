@@ -444,9 +444,9 @@ final class AppleConvertedContainerTests: XCTestCase {
         let movie = Samples.riff("LIST", Array("movi".utf8) + Samples.riff("00wb", Array(repeating: 0, count: 16)))
         let first = Samples.riff("RIFF", joinedBytes(Array("AVI ".utf8), header, movie))
         let later = Samples.riff("RIFF", joinedBytes(Array("AVIX".utf8), header, movie))
-        /// Give the outer RIFF a recorder's placeholder size.
-        func sized(_ size: UInt32) -> [UInt8] {
-            joinedBytes(Array("RIFF".utf8), Samples.little(size), Array(first.dropFirst(8)))
+        /// Give the RIFF or either list a recorder's placeholder size.
+        func sized(_ size: UInt32, at offset: Int = 4) -> [UInt8] {
+            joinedBytes(Array(first.prefix(offset)), Samples.little(size), Array(first.dropFirst(offset + 4)))
         }
         /// Read only the headers of each variant.
         func changes(_ bytes: [UInt8]) throws -> [AudioHeaderChange] {
@@ -454,15 +454,23 @@ final class AppleConvertedContainerTests: XCTestCase {
         }
         let expected = try changes(first)
         XCTAssertEqual(expected.count, 1)
-        for bytes in [Array(first.dropLast(8)), sized(0), sized(.max), first + later, sized(0) + later] {
+        for bytes in [Array(first.dropLast(8)), first + later, sized(0) + later] {
             XCTAssertEqual(try changes(bytes), expected)
         }
-        XCTAssertEqual(try changes(sized(2)), [])
+        // Each LIST follows the preceding header's twelve bytes.
+        for offset in [4, 16, 28] {
+            for size: UInt32 in [0, 2, 4, 40, .max] {
+                XCTAssertEqual(try changes(sized(size, at: offset)), expected)
+            }
+        }
+        let format = try XCTUnwrap(Data(first).range(of: Data("strf".utf8)))
+        XCTAssertEqual(try changes(sized(.max, at: format.upperBound)), expected)
+        XCTAssertEqual(try changes(sized(39, at: format.upperBound)), [])
         XCTAssertEqual(try changes(Samples.riff("RIFF", joinedBytes(Array("AVI ".utf8), movie, header))), [])
         XCTAssertEqual(try changes(joinedBytes(Array("RIFF".utf8), Samples.little(UInt32(0)), Array("AVI ".utf8), later, header)), [])
     }
 
-    /// A damaged size must never lead outside its list. A video, a partial
+    /// A damaged size must never lead outside the file. A video, a partial
     /// GUID, a different codec or a format inconsistent with its frame size
     /// is never a reason to patch a film.
     func testAVIPassesOverOtherAndDamagedFormats() throws {

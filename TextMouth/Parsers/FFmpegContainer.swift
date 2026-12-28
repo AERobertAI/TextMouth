@@ -532,65 +532,55 @@ package enum RealMediaHeader {
 /// Microsoft's AVI RIFF layout stores each stream's format in its own
 /// strl list inside hdrl. Only an auds stream uses a WAVE header (B362).
 package enum AVIHeader {
-    /// The three levels of the header. Never descend into movi, the film
-    /// itself, or the later AVIX segments of a long OpenDML file.
-    private enum Level { case file, headers, stream }
+    /// The next format belongs to sound only after LIST hdrl, LIST strl
+    /// and strh auds, in that order. A video stream can have a strf too.
+    private enum Part { case file, headers, stream, sound }
 
-    /// The valid-bit fields to change in a copy. Check all sound streams
-    /// since FFmpeg chooses which to play after reading their headers.
+    /// A recorder may leave the outer RIFF or either LIST size wrong.
+    /// FFmpeg still uses the whole headers before movi. Follow those
+    /// markers, skipping each ordinary chunk by its own padded size.
     package static func headerChanges(fileAt url: URL) -> [AudioHeaderChange] {
         guard let file = OwnAudioBytes(localFile: url), let start = try? file.read(at: 0, count: 12),
-              start.holds("RIFF"), start.holds("AVI ", at: 8),
-              let size = start.littleEndian(UInt32.self, at: 4), size == 0 || size >= 4 else { return [] }
+              start.holds("RIFF"), start.holds("AVI ", at: 8) else { return [] }
         var changes: [AudioHeaderChange] = []
-        // One budget for the whole walk, including every stream list.
-        var remaining = 10_000
-
-        /// Read only a chunk header and its first four bytes. Sizes leave
-        /// out both the header and the pad byte after an odd payload.
-        func walk(_ range: Range<Int>, level: Level) {
-            var position = range.lowerBound
-            var isSound = false
-            while remaining > 0, range.upperBound - position >= 8 {
-                remaining -= 1
-                let header = file.readUpTo(at: position, count: min(12, range.upperBound - position))
-                let body = position + 8
-                guard let length = header.littleEndian(UInt32.self, at: 4), Int(length) <= range.upperBound - body else { return }
-                let end = body + Int(length)
-                position = end + Int(length & 1)
-                switch level {
-                case .file:
-                    // A film whose size was left open can still have
-                    // later RIFF segments. Only the first header counts.
-                    if header.holds("RIFF") || (length >= 4 && header.holds("LIST") && header.holds("movi", at: 8)) { return }
-                    if length >= 4, header.holds("LIST"), header.holds("hdrl", at: 8) {
-                        walk((body + 4)..<end, level: .headers)
-                        return
+        var part = Part.file
+        var position = 12
+        for _ in 0..<10_000 {
+            let header = file.readUpTo(at: position, count: 12)
+            guard let size = header.littleEndian(UInt32.self, at: 4) else { break }
+            let body = position + 8
+            // No sample data, index or later OpenDML segment can declare
+            // the format of one of the film's original streams.
+            if header.holds("RIFF") { break }
+            if header.holds("LIST") {
+                if header.holds("movi", at: 8) { break }
+                if part == .file, header.holds("hdrl", at: 8) {
+                    part = .headers
+                    position = body + 4
+                    continue
+                }
+                if part != .file, header.holds("strl", at: 8) {
+                    part = .stream
+                    position = body + 4
+                    continue
+                }
+            } else if part == .stream || part == .sound {
+                if header.holds("strh") {
+                    part = size >= 4 && header.holds("auds", at: 8) ? .sound : .headers
+                } else if header.holds("strf") {
+                    // Even a truncated chunk must hold all forty bytes,
+                    // including the full PCM GUID, before we use it.
+                    let count = Int(WaveHeader.formatLength)
+                    if part == .sound, Int(size) >= count, let format = try? file.read(at: body, count: count),
+                       let change = WaveHeader.embeddedDepthChange(format, at: body) {
+                        changes.append(change)
                     }
-                case .headers:
-                    if length >= 4, header.holds("LIST"), header.holds("strl", at: 8) {
-                        walk((body + 4)..<end, level: .stream)
-                    }
-                case .stream:
-                    if header.holds("strh") {
-                        isSound = length >= 4 && header.holds("auds", at: 8)
-                    } else if header.holds("strf") {
-                        let count = Int(WaveHeader.formatLength)
-                        if isSound, Int(length) >= count, let format = try? file.read(at: body, count: count),
-                           let change = WaveHeader.embeddedDepthChange(format, at: body) {
-                            changes.append(change)
-                        }
-                        return
-                    }
+                    part = .headers
                 }
             }
+            guard Int(size) <= file.count - body else { break }
+            position = body + Int(size) + Int(size & 1)
         }
-
-        // An unfinished recording can leave the size zero or lose its
-        // end. FFmpeg still plays the sound it has. Require complete
-        // header lists, but never require all of the movie data.
-        let end = size == 0 ? file.count : min(file.count, 8 + Int(size))
-        walk(12..<end, level: .file)
         return changes
     }
 }
