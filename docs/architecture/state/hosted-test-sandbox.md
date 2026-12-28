@@ -11,7 +11,7 @@ The process's runtime.
 
 - Owner: TextMouthRuntime.current, decided once at first use: whether the process hosts the tests (the XCTestConfigurationFilePath environment variable is set), the directory that stands for the user's home, and the preferences store.
   In a test host they are a TextMouthTests- folder named after the process number, in the temporary directory, and a preferences store of the process's own, emptied at the start.
-  [Where it is kept](../../developer/testing.md#where-a-hosted-tests-preferences-are-kept) says why it has no path for a name on the iPhone.
+  [Where it is kept](../../developer/testing.md#where-a-hosted-tests-preferences-are-kept) says how it is named, and why: on the Mac it lies in the user's caches, in a folder with the sandbox's name.
   A new process clears whatever an earlier process with its number left in that folder (clearEarlierSandbox(at:)), moving a kept one aside under its name followed by -kept- and a short suffix.
 - Who may write it: no one; it is immutable.
   A test that needs the app's behavior builds a runtime value of its own.
@@ -27,11 +27,11 @@ The process's runtime.
 Sandboxes left behind.
 
 - Owner: HostedSandboxCleanup, which the test bundle's principal class, TextMouthTestBundle, registers.
-  As the bundle starts, it deletes, off the main thread, the sandboxes earlier processes left behind (TextMouthRuntime.removeAbandonedSandboxes).
+  As the bundle starts, it deletes, off the main thread, the sandboxes earlier processes left behind (TextMouthRuntime.removeAbandonedSandboxes), and on the Mac the folders of their stores in the caches.
   They are folders named for another process that has ended, as isFolderMakerRunning judges it, the one rule of both sweeps of folders that ended processes leave behind, this one and the archive extraction sweep at launch.
   The system reuses process numbers, so a running process with the folder's number counts as its maker only when it started no later than an hour after the folder was made (folderMakerStartAllowance, and startDate(ofProcess:), read with sysctl).
   When either date is unknown, the folder is kept, and so are kept sandboxes and anything that is not a plain folder.
-  As the bundle finishes, it waits for that sweep, at most a minute, and deletes its own sandbox (finishWithSandbox()), unless TEXTMOUTH_KEEP_SANDBOX is 1, which marks it kept with a KEPT-SANDBOX.txt file instead.
+  As the bundle finishes, it waits for that sweep, at most a minute, and deletes its own sandbox and its store's folder (finishWithSandbox()), unless TEXTMOUTH_KEEP_SANDBOX is 1, which marks both kept with a KEPT-SANDBOX.txt file instead.
   A run that crashes leaves its sandbox to the next run's sweep.
 
 ## Config saves a test leaves waiting
