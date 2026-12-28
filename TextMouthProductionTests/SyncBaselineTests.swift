@@ -129,6 +129,34 @@ final class SyncBaselineTests: XCTestCase {
         XCTAssertEqual(SyncMerge.changes(from: baseline, to: after, atLaunch: false), [:])
     }
 
+    /// A track and a cut can give the same time a different meaning. The saved
+    /// position and the separately stored bookmark mark belong to this device's
+    /// own recording. Restoring the index needs neither a player nor its files.
+    func testOlderIndexTakesTheRecordedTrackAndTimeOffline() throws {
+        let book = Fixtures.book(format: .audio)
+        var latest = book
+        var place = ReadingPosition(chapterIndex: 1, characterOffset: 37)
+        let file = AudioEditPlaces.File(book: book.md5Hash, track: "two.wav", render: "edited")
+        let mark = AudioEditPlaces.Mark(file: file, at: place.place)
+        place.audioPlace = mark
+        latest.readingPosition = place
+        var note = Bookmark(number: 1, chapterIndex: 1, characterOffset: 37)
+        note.audioPlace = mark
+        latest.bookmarks = [note]
+        var baseline = recorded(Library(books: [latest]))
+        let key = SyncKey.bookmark(book: book.id, id: note.id)
+        baseline.values[try XCTUnwrap(key.audioPlaceKey)] = SyncValueCoding.json(mark)
+        // Round-trip the stored form, which separates the time from its track.
+        let data = try SyncFormats.encode(baseline)
+        let saved = try SyncValueCoding.makeDecoder().decode(SyncProjection.self, from: data)
+        let restored = saved.restoringOlderIndex(Library(books: [book]), removals: [:])
+        let row = try XCTUnwrap(restored.books.first)
+        XCTAssertEqual(row.readingPosition?.audioPlace, mark)
+        XCTAssertEqual(row.bookmarks.first?.audioPlace, mark)
+        XCTAssertEqual(row.bookmarks.first?.id, note.id)
+        XCTAssertEqual(SyncMerge.changes(from: saved, to: .of(restored, contents: [:]), atLaunch: false), [:])
+    }
+
     /// A missing row by itself is never an instruction to remove it. A later edit
     /// brings a marked row back, and a remote change a device hasn't applied waits.
     func testOlderIndexDropsOnlyRemovalsThatStand() {

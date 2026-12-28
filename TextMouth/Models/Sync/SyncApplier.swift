@@ -85,6 +85,8 @@ private struct SyncApplier {
     var audioEdition: (Book) -> AudioEditPlaces.Edition? = { _ in nil }
     private var edition: AudioEditPlaces.Edition?
     private var lookedForEdition = false
+    /// Local choices already landed on this device. Restore them without a host or a file read.
+    private var restoringIndex = false
     /// This device's subscriptions as the merge leaves them, or nil when the host gave none.
     private var mergedFeeds: [Feed]?
 
@@ -216,15 +218,16 @@ private struct SyncApplier {
     /// The same merge, without handing any file operation over to the host. Normally the
     /// host takes removals off the list after moving their packages. Here only rows go.
     mutating func restoreIndex() -> Library {
+        restoringIndex = true
         applyFolders()
-        applyBooks(restoringIndex: true)
+        applyBooks()
         applyReadingList()
         library.readingList.remove(Set(booksToRemove))
         return library
     }
 
     /// Removes the books that were removed, changes the others, and in a live merge adds the books other devices made.
-    private mutating func applyBooks(restoringIndex: Bool = false) {
+    private mutating func applyBooks() {
         let index = SyncFolderIndex(source.folders)
         var removed: [UUID] = []
         for position in library.books.indices {
@@ -378,9 +381,10 @@ private struct SyncApplier {
             return restored
         }
         let value = JSONValue.object(fields)
-        // A new placeholder has nothing to play yet. Its first opening
-        // checks the saved mark against the downloaded chapters.
-        if book.tmbDirectoryName.isEmpty { return value }
+        // A new placeholder has nothing to play yet. A time from our own
+        // record is already in this device's recording and track order.
+        // Keep its evidence for the check against the chapters at opening.
+        if restoringIndex || book.tmbDirectoryName.isEmpty { return value }
         // The same place, including a rename, needs no inspection of the
         // package. A fresh download checks it again on opening.
         if local?["audioPlace"] == raw, local?["chapterIndex"] == fields["chapterIndex"],
