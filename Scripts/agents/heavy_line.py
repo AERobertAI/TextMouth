@@ -44,6 +44,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import heavy_lock  # noqa: E402
 import lock_tickets  # noqa: E402
+import process_groups  # noqa: E402
 import repo_paths  # noqa: E402
 import resource_guard  # noqa: E402
 
@@ -589,7 +590,7 @@ class Job:
             for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
                 signal.signal(number, signal.SIG_IGN)
             end_family(child.pid, seen, load_settings()[0]["grace_seconds"])
-            child.wait()
+            process_groups.collect(child)
             keeper.stop()
 
     def run(self):

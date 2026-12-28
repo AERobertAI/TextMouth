@@ -13,10 +13,12 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 AGENTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTS))
 import runner_list  # noqa: E402
+import time_limit  # noqa: E402
 
 SCRIPT, TIME_LIMIT = AGENTS / "download-ios-platform.sh", AGENTS / "time_limit.py"
 # A stand-in's words for a command that never ends. It leaves a program of its own behind, whose number it notes.
@@ -117,7 +119,9 @@ class TimeLimitTests(unittest.TestCase):
             note = Path(folder) / "pid"
             limit = subprocess.Popen([sys.executable, "-I", "-B", str(TIME_LIMIT), "30", "sh", "-c",
                                       f'echo $$ > "{note}.new"; mv "{note}.new" "{note}"; exec sleep 30'],
-                                     stderr=subprocess.DEVNULL)
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            # Were it to outlive a failure, it would hold what reads this test's output.
+            self.addCleanup(limit.kill)
             for _ in range(500):
                 if note.exists():
                     break
@@ -126,6 +130,27 @@ class TimeLimitTests(unittest.TestCase):
             limit.wait(timeout=10)
             with self.assertRaises(ProcessLookupError):
                 os.kill(int(note.read_text()), 0)
+
+    def test_an_interrupt_right_after_the_lock_was_taken_ends_the_script(self):
+        """That instant is a few steps of Python long. It came once in hundreds of runs, and the script never ended (TL122)."""
+        class Interrupted(subprocess.Popen):
+            """A command whose first wait takes Popen's lock, and is cut short by Control-C before it can give it back."""
+
+            def wait(self, timeout=None):
+                if timeout is None:
+                    return super().wait()
+                self._waitpid_lock.acquire()
+                raise KeyboardInterrupt
+
+        def give_up(_number, _frame):
+            raise TimeoutError("the script still waited after ten seconds")
+
+        # The wait that never ended can be cut short by a signal alone.
+        self.addCleanup(signal.signal, signal.SIGALRM, signal.signal(signal.SIGALRM, give_up))
+        self.addCleanup(signal.alarm, 0)
+        signal.alarm(10)
+        with mock.patch.object(time_limit.subprocess, "Popen", Interrupted), self.assertRaises(KeyboardInterrupt):
+            time_limit.run(30, ["sleep", "30"])
 
 
 if __name__ == "__main__":

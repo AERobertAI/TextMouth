@@ -14,6 +14,7 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 # tools_tests.py is beside this folder; python3 -I leaves both out of sys.path.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -32,6 +33,8 @@ MEETS = """    def test_meets(self):
             self.assertLess(time.monotonic(), deadline, "the other file never ran beside this one")
             time.sleep(0.02)
 """
+# Passes, and leaves a program behind that goes on holding the file's output.
+LEAVES = "    def test_leaves(self):\n        os.system('sleep 20 &')\n"
 # Passes only at a lower priority than the one this file was written with, or at the lowest (19 on Linux, 20 on the Mac).
 IS_NICER = ("    def test_is_nicer(self):\n"
             "        self.assertGreaterEqual(os.getpriority(os.PRIO_PROCESS, 0), min({nice} + 1, 19))\n")
@@ -74,6 +77,16 @@ class ToolsTestsRunnerTests(unittest.TestCase):
         self.assertIn("FAILED test_bad.py", printed)
         self.assertIn("'the words' != 'other words'", printed)
         self.assertNotRegex(printed, r"(?m)^OK$")
+
+    def test_a_program_left_behind_fails_its_file_and_does_not_hold_the_run(self):
+        self.write("test_good.py", PASSES.format(name="a"))
+        self.write("test_leaves.py", LEAVES)
+        # Time enough for a file that ends by itself, also on a busy Mac, and less than the program takes.
+        with mock.patch.object(tools_tests, "FILE_SECONDS", 8):
+            passed, printed = self.run_folder()
+        self.assertFalse(passed)
+        self.assertRegex(printed, r"FAILED test_leaves.py: status 124, 1 tests, \d+ s\n")
+        self.assertIn("a program that it left behind, was still at work", printed)
 
     def test_a_file_that_cannot_be_loaded_fails(self):
         self.write("test_good.py", PASSES.format(name="a"))

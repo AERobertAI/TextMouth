@@ -3,6 +3,7 @@
 The command leads a group of its own when Popen started it with `start_new_session=True`.
 Python 3 standard library only.
 """
+import contextlib
 import os
 import subprocess
 
@@ -31,3 +32,13 @@ def end_group(child, steps):
             return
         except subprocess.TimeoutExpired:
             continue
+
+
+def collect(child):
+    """Waits until `child` (a Popen) has ended, as its own `wait` does, in a script that a signal's exception is ending.
+
+    Popen's `wait` and `poll` take a lock, and such an exception may come in the instant before they are sure to give it back. The
+    next `wait` then never returned, which held the script, and whoever read its output, for good (TL122)."""
+    if child.returncode is None:
+        with contextlib.suppress(ChildProcessError):  # It is collected already, and its status was lost with the exception.
+            child.returncode = os.waitstatus_to_exitcode(os.waitpid(child.pid, 0)[1])
