@@ -332,6 +332,7 @@ class LaunchTests(FolderTestCase):
             return set(re.search(r"case (\w+(?:, \w+){2,})\n", block).group(1).split(", "))
         reading_list = source("Models/ReadingList.swift")
         self.assertEqual(set(trial.EMPTY_LIBRARY), keys(source("Models/Library.swift")))
+        self.assertEqual(trial.EMPTY_LIBRARY["indexNumber"], 1)
         # The scope is written only when one is set.
         self.assertEqual(set(trial.EMPTY_LIBRARY["readingList"]) | {"playbackScope"}, keys(reading_list))
         self.assertIn(f"case {trial.EMPTY_LIBRARY['readingList']['continuation']}\n", reading_list)

@@ -323,13 +323,11 @@ enum TextMouthPaths {
         return names.filter { $0 != shared && $0.hasSuffix("-\(book.id.uuidString.lowercased()).tmb") }.min() ?? usual
     }
 
-    /// Full path to a .tmb package in a given library folder
-    static func tmbPath(folderPath: String, tmbName: String) -> URL {
-        if folderPath.isEmpty {
-            return libraryDir.appendingPathComponent(tmbName, isDirectory: true)
-        }
-        return libraryDir.appendingPathComponent(folderPath, isDirectory: true)
-            .appendingPathComponent(tmbName, isDirectory: true)
+    /// Full path to a .tmb package in a given folder of the library at `library`, this one's own if none is named.
+    /// The top level adds no part of its own: an empty one would double the slash in a path that a row keeps.
+    static func tmbPath(folderPath: String, tmbName: String, in library: URL = libraryDir) -> URL {
+        let folder = folderPath.isEmpty ? library : library.appendingPathComponent(folderPath, isDirectory: true)
+        return folder.appendingPathComponent(tmbName, isDirectory: true)
     }
 
     /// Path to the book file inside a .tmb package

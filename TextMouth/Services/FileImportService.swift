@@ -5533,8 +5533,7 @@ enum FileImportService {
 
     /// Where `book`'s package belongs in the library folder `libraryDir`, as its row says.
     private static func packagePlace(of book: Book, in libraryDir: URL) -> URL {
-        libraryDir.appendingPathComponent(book.folderPath, isDirectory: true)
-            .appendingPathComponent(book.tmbDirectoryName, isDirectory: true)
+        TextMouthPaths.tmbPath(folderPath: book.folderPath, tmbName: book.tmbDirectoryName, in: libraryDir)
     }
 
     /// When the record in the package at `url` was last written, in
@@ -5638,12 +5637,15 @@ enum FileImportService {
         // the record holds included, its text cache's fingerprints too. A
         // package in the Library folder is a library book, whatever feed its
         // record names (FR11).
-        let book = Book(
+        var book = Book(
             record: info,
             filePath: bookFile.path,
             folderPath: folderPath,
             tmbDirectoryName: url.lastPathComponent
         ).placedInLibraryFolder()
+        // The walk can spell the way to the library otherwise than every other
+        // row does, past a link or as /private/var for /var.
+        book.filePath = packagePlace(of: book, in: libraryDir).appendingPathComponent(fileName).path
         return (book, info.metadata.folderPath)
     }
 

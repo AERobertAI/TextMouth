@@ -436,6 +436,84 @@ private struct SyncHistory {
         }
     }
 
+    /// One random change such as a listener makes, or none where the library refuses it. `step` gives a new folder its ID,
+    /// so that a seed replays.
+    static func change(_ library: inout Library, step: Int, using random: inout SyncSeededGenerator) {
+        let book = F.id(Int.random(in: 1...6, using: &random)), folder = library.folders.randomElement(using: &random)
+        let name = ["A", "B", "C", "a"].randomElement(using: &random) ?? "A", isOn = Bool.random(using: &random)
+        let path = isOn ? library.folders.randomElement(using: &random)?.fullPath ?? "" : ""
+        let scope = isOn ? PlaybackScope(audio: PlaybackChoices(speed: Double(Int.random(in: 4...12, using: &random)) / 4)) : nil
+        switch Int.random(in: 0..<13, using: &random) {
+        case 0, 1:
+            guard let made = library.createFolder(name: name, parentPath: path) else { return }
+            library.folders = library.folders.map { $0.id == made.id ? made.withID(F.id(100 + step)) : $0 }
+        case 2: if let folder { library.renameFolder(id: folder.id, to: name) }
+        case 3: if let folder { library.moveFolder(id: folder.id, toParentPath: path) }
+        case 4: if let folder { library.removeFolder(id: folder.id) }
+        case 5:
+            library.folders = library.folders.map { row in
+                var row = row
+                if row.id == folder?.id { row.playbackScope = scope }
+                return row
+            }
+        case 6, 7: library.edit(book) { $0.folderPath = path }
+        case 8: library.removeBook(id: book)
+        case 9: if library.books.contains(where: { $0.id == book }) { library.readingList.append([book]) }
+        case 10: library.readingList.remove([book])
+        case 11: library.readingList.move(book, isOn ? .up : .down)
+        default:
+            library.readingList.removesFinished = isOn
+            library.readingList.playbackScope = scope
+        }
+    }
+
+    /// Two devices change folders, books and the Reading List, take what the other has, sometimes only a part of it, and
+    /// start again, in a random order. At some starts one finds a library.json of any earlier moment (B120), whose books are
+    /// read from their packages. That must change nothing in the library as it was, and send nothing. In the end both
+    /// devices have one library. Returns what went wrong first.
+    static func puttingBack(seed: UInt64, root: URL) async throws -> String? {
+        var random = SyncSeededGenerator(seed: seed)
+        let rows = (1...6).map { F.book(id: F.id($0)) }
+        let start = Library(books: rows, folders: [BookFolder(id: F.id(11), name: "A")], readingList: ReadingList(bookIDs: rows.map(\.id)))
+        var devices = try [1, 2].map { try Device($0, root: root, library: start, time: 100) }
+        for device in devices { try await device.engine.record(library: device.library) }
+        for row in rows { try await devices[0].engine.recordContent(F.content(of: row), for: row.id, joining: true) }
+        var earlier = [[start], [start]]
+        /// The keys of what syncs whose values are not the same in both libraries.
+        func differences(_ library: Library, _ other: Library) -> [String] {
+            let one = SyncProjection.of(library, contents: [:]).values, two = SyncProjection.of(other, contents: [:]).values
+            return Set(one.keys).union(two.keys).filter { one[$0] != two[$0] }.map(\.text).sorted()
+        }
+
+        for step in 1...40 {
+            let at = Int.random(in: 0...1, using: &random), time = TimeInterval(100 + step)
+            switch Int.random(in: 0..<8, using: &random) {
+            case 0..<5:
+                change(&devices[at].library, step: step, using: &random)
+                try await devices[at].record()
+            case 5, 6:
+                let isWhole = Bool.random(using: &random)
+                let sent = devices[1 - at].entries.sorted { $0.key.text < $1.key.text }
+                try await devices[at].receive(sent.filter { _ in isWhole || Bool.random(using: &random) }, time: time)
+            default:
+                guard var copy = earlier[at].randomElement(using: &random), let record = devices[at].files.recordedArrangement() else { continue }
+                copy.books = devices[at].library.books
+                let restored = record.restoringArrangement(ofOlder: copy), changes = differences(devices[at].library, restored)
+                if !changes.isEmpty { return "step \(step) changed \(changes)" }
+                devices[at].library = restored
+                try devices[at].reopen(time)
+                let sent = try await devices[at].engine.record(library: restored).recorded
+                if sent > 0 { return "step \(step) sent \(sent)" }
+            }
+            earlier[at].append(devices[at].library)
+        }
+        for round in 1...3 {
+            for at in 0...1 { try await devices[at].receive(devices[1 - at].entries, time: TimeInterval(1_000 * round + at)) }
+        }
+        let apart = differences(devices[0].library, devices[1].library)
+        return apart.isEmpty ? nil : "the devices differ in \(apart)"
+    }
+
     /// Pick independent optional events. Include a complete schedule to
     /// cover the conjunction of every cut even in a short run.
     static func events(seed: UInt64) -> [Event] {
@@ -479,6 +557,14 @@ extension SyncMergePropertyTests {
                 let minimal = await shortest(events, showing: problem)
                 return XCTFail("Seed \(seed) \(problem), shortest \(minimal.map(\.rawValue)), original \(events.map(\.rawValue))")
             }
+        }
+    }
+
+    /// An older library.json put back at any moment of any history changes nothing that syncs (B120).
+    func testAnOlderIndexInAnyHistory() async throws {
+        for seed in UInt64(1)...12 {
+            let root = try makeSandboxDirectory("sync-older-index-\(seed)")
+            if let problem = try await SyncHistory.puttingBack(seed: seed, root: root) { return XCTFail("Seed \(seed): \(problem)") }
         }
     }
 

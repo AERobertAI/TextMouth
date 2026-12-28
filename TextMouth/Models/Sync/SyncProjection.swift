@@ -297,6 +297,9 @@ struct SyncFolderIndex: Sendable {
 /// so a caller cannot keep one wrongly. A baseline is saved and read as
 /// itself (`Codable`).
 struct SyncProjection: Equatable, Sendable {
+    /// In a baseline, the number of the library.json it was saved beside (B120, `Library.IndexNumber`). It has no key, so
+    /// it never leaves this device.
+    var indexNumber: Int64?
     /// Each key's value. A book's place on the reading list is its order, a
     /// whole number, in the projection of a library, and its order key, a
     /// string, in a baseline; `SyncMerge.changes` knows both.
@@ -509,6 +512,7 @@ struct SyncProjection: Equatable, Sendable {
         }
         var values: SyncOwnList<Pair>
         var byHand: SyncOwnList<SyncKey>
+        var indexNumber: Int64?
     }
 }
 
@@ -516,6 +520,7 @@ extension SyncProjection: Codable {
     /// Reads a baseline written by `encode(to:)`.
     init(from decoder: Decoder) throws {
         let stored = try Stored(from: decoder)
+        indexNumber = stored.indexNumber
         values = Dictionary(stored.values.known.map { ($0.key, $0.value) }, uniquingKeysWith: { _, last in last })
         byHand = Set(stored.byHand.known)
         laterValues = stored.values.later
@@ -527,7 +532,8 @@ extension SyncProjection: Codable {
         let pairs = values.sorted { $0.key.text < $1.key.text }.map { Stored.Pair(key: $0.key, value: $0.key.wireValue($0.value)) }
         let stored = Stored(
             values: SyncOwnList(known: pairs, later: laterValues),
-            byHand: SyncOwnList(known: byHand.sorted { $0.text < $1.text }, later: laterByHand)
+            byHand: SyncOwnList(known: byHand.sorted { $0.text < $1.text }, later: laterByHand),
+            indexNumber: indexNumber
         )
         try stored.encode(to: encoder)
     }
@@ -760,6 +766,26 @@ extension SyncProjection {
             }
         })
         restored.readingList = SyncMerge.apply(listed, to: restored, voices: nil).library.readingList
+        return restored
+    }
+
+    /// `copy`, an older library.json whose books were read again from their packages (B120), with the folders and the
+    /// Reading List of this baseline. What `copy` has of those and this baseline doesn't was removed since. What doesn't
+    /// sync stays, as a feed's items on the list and the sort settings, which go along with a folder's new name.
+    func restoringArrangement(ofOlder copy: Library) -> Library {
+        let isArranged = { (key: SyncKey) in
+            switch key {
+            case .readingList, .readingListOption: true
+            default: key.folderID != nil
+            }
+        }
+        var record = self
+        for key in Self.of(copy, contents: [:]).values.keys where isArranged(key) && values[key] == nil {
+            record.values[key] = .null
+        }
+        var restored = SyncMerge.apply(SyncRegisters(entries: record.entries(where: isArranged)), to: copy, voices: nil).library
+        // The merge moves the books of a folder that has another name now. These lie there already.
+        restored.books = copy.books
         return restored
     }
 

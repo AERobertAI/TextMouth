@@ -73,6 +73,24 @@ A changed book follows the usual [connection setting](#when-sync-runs), and a li
 If a book had changes that hadn't synced when the backup was made, they are in use again, and a newer book file, descriptions, or transcript stays as a copy.
 An older TextMouth on another device reads the book's record as before but has no part in this.
 
+### Restoring an older library index
+<!-- id: sync-older-library-index; keys: library.json, backup, Time Machine, undo, B120; src: TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/Sync/SyncLocalFiles.swift, TextMouth/Models/Sync/SyncProjection.swift -->
+
+With sync on, an older library.json that you put back from a backup undoes nothing that syncs, here or on your other devices.
+TextMouth sees that it is older than what this device last recorded for sync, and makes the library again, even offline:
+
+- Each book comes back from [its own record](book-packages.md), with its latest title, place, bookmarks and settings.
+  A book you removed since the backup stays away, and one you added since is there.
+- The folders and the Reading List are those that sync last recorded.
+- Your sort settings, the Listening Options of folders, and the episodes and articles on the Reading List come from the copy.
+
+With thousands of books, TextMouth takes a few seconds longer to open that once.
+A copy from a version before 0.6.19 counts as older too.
+
+To undo something that syncs, change it in TextMouth instead.
+The files of a book you removed can be in the Trash or in Recently Deleted (see [Removing books and folders](removing-books.md)).
+If you restore the whole data directory from a backup, TextMouth opens the library as the backup has it.
+
 ### Your place when a recording changes
 <!-- id: sync-places-recording; keys: recording, bookmarks, Replace Existing, track order, B213, B250; src: TextMouth/Models/AudioEditPlaces.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Services/NarratedPlaces.swift -->
 

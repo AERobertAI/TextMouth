@@ -7,6 +7,10 @@ import TextMouthParsers
 enum LibraryLoadResult {
     /// The index was read and decoded.
     case loaded(Library)
+    /// The index was read, but is older than this device's sync record (B120).
+    /// The library as it is without it, made again from the books' packages
+    /// and that record, which has yet to be saved.
+    case older(Library)
     /// No index exists at the current or the legacy location: a fresh install.
     case missing
     /// An index exists but could not be read or decoded. Its bytes were
@@ -14,12 +18,12 @@ enum LibraryLoadResult {
     /// `LibraryPersistenceService`.
     case unreadable(LibraryIndexReadFailure)
 
-    /// The decoded library, or nil when the index was missing or unreadable.
+    /// The library, or nil when the index was missing or unreadable.
     var library: Library? {
-        if case .loaded(let library) = self {
-            return library
+        switch self {
+        case .loaded(let library), .older(let library): library
+        case .missing, .unreadable: nil
         }
-        return nil
     }
 }
 

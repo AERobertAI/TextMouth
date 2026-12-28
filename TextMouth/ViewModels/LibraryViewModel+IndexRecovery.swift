@@ -293,7 +293,7 @@ extension LibraryViewModel {
     func loadLibraryIndex() {
         let result = LibraryPersistenceService.load()
         switch result {
-        case .loaded(let loaded):
+        case .loaded(let loaded), .older(let loaded):
             library = loaded
         case .missing:
             // No library.json, but each feed's index may be there (FR11).
@@ -307,6 +307,8 @@ extension LibraryViewModel {
         if case .missing = result, takeArrangementFromSync(readingList: true) {
             save()
         }
+        // The file still holds the older index this library replaces.
+        if case .older = result { save() }
     }
 
     /// Reads library.json again once the data directory is back after it was
@@ -324,7 +326,7 @@ extension LibraryViewModel {
             return
         }
         switch LibraryPersistenceService.load() {
-        case .loaded(let loaded):
+        case .loaded(let loaded), .older(let loaded):
             library = Self.carryingRecoverySessionState(from: library, into: loaded)
             resumeStartupWork()
         case .missing:
@@ -507,7 +509,7 @@ extension LibraryViewModel {
             recovery.lastAttempt = outcome
             indexRecovery = recovery
             return outcome
-        case .loaded(let loaded):
+        case .loaded(let loaded), .older(let loaded):
             var merged = Self.carryingRecoverySessionState(from: library, into: loaded)
             // The provisional shelf can be incomplete even for a feed it
             // knew. Never save it over a newer or still unavailable index

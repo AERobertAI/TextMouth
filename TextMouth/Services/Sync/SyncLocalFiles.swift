@@ -230,13 +230,31 @@ struct SyncLocalFiles: Sendable {
         items.isEmpty ? nil : "SYNC_RUN: \(file.lastPathComponent) holds keys of a later TextMouth, passed by and kept: \(SyncKey.kinds(of: items))" // l10n: no (debug log text)
     }
 
-    /// The library of `dataDirectory` as the sync last recorded it on this device: the baseline of the store this
-    /// device joined. Nil while sync is off, when nothing is read (R1), and before the first record.
-    static func lastRecordedLibrary(in dataDirectory: URL, preferences: UserDefaults) -> SyncProjection? {
+    /// The files in `dataDirectory` of the store this device joined. Nil while sync is off, when nothing is read (R1).
+    private static func ofJoinedStore(in dataDirectory: URL, preferences: UserDefaults) -> SyncLocalFiles? {
         guard SyncPreferences.bookmark.read(from: preferences) != nil,
               let storeID = SyncPreferences.storeID.read(from: preferences) else { return nil }
-        let files = SyncLocalFiles(dataDirectory: dataDirectory, storeID: storeID)
-        return files.recordedArrangement()
+        return SyncLocalFiles(dataDirectory: dataDirectory, storeID: storeID)
+    }
+
+    /// The library of `dataDirectory` as the sync last recorded it on this device: the baseline of the store this
+    /// device joined. Nil while sync is off, and before the first record.
+    static func lastRecordedLibrary(in dataDirectory: URL, preferences: UserDefaults) -> SyncProjection? {
+        ofJoinedStore(in: dataDirectory, preferences: preferences)?.recordedArrangement()
+    }
+
+    /// The number of the library.json beside which that record was saved (B120): every launch asks, so nothing else of the
+    /// baseline is read, which has megabytes for a large library. Nil also for a record from before 0.6.19.
+    static func recordedIndexNumber(in dataDirectory: URL, preferences: UserDefaults) -> Int64? {
+        guard let files = ofJoinedStore(in: dataDirectory, preferences: preferences) else { return nil }
+        return DatalessFiles.withoutDownloading {
+            (try? Data(contentsOf: files.baselineURL, options: .mappedIfSafe)).flatMap { Library.IndexNumber.find(in: $0, [])?.number }
+        }
+    }
+
+    /// The number of this library's index now, while this process has it open.
+    var indexNumber: Int64? {
+        LibraryPersistenceService.indexNumber(in: root.deletingLastPathComponent().deletingLastPathComponent())
     }
 
     /// The recovery source for an already selected store. A missing

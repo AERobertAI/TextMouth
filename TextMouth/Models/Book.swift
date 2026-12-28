@@ -1511,8 +1511,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
                 return FeedPaths.packageDirectory(named: tmbDirectoryName, of: feedLink.feedID, in: root)
             }
             let library = root.appendingPathComponent(TextMouthPaths.libraryFolderName, isDirectory: true)
-            let folder = folderPath.isEmpty ? library : library.appendingPathComponent(folderPath, isDirectory: true)
-            return folder.appendingPathComponent(tmbDirectoryName, isDirectory: true)
+            return TextMouthPaths.tmbPath(folderPath: folderPath, tmbName: tmbDirectoryName, in: library)
         }
     }
 

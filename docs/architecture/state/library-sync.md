@@ -59,7 +59,7 @@ A blob altered at its full length isn't found, nor one of size 0 that is only in
 In `Sync/<store id>/` of the data directory (`TextMouthPaths.syncDir`), on the device's own disk and never in iCloud Drive:
 - `device.json` (`deviceID`, `incarnation`, `installID`, `lastSeq`, and when the last snapshot was made), `clock.json`, and `cursors.json`, each other device's last `seq` merged;
 - `registers.json`, every key's winning entry, with `throughSeq`, the last outbox file in it;
-- `baseline.json`, the library's values as last recorded or applied;
+- `baseline.json`, the library's values as last recorded or applied, and the number of [the library.json beside it](library-sync-devices.md#an-older-libraryjson);
 - `Removals/`, one [book removal receipt](#book-removal-receipts) per request, named by its UUID.
 - `Outbox/`, with `outbox.json` giving each file's state, and `Staging/`, where files are made whole before they move.
 
