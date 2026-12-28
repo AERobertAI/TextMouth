@@ -760,11 +760,13 @@ final class SpeechExportSupportTests: XCTestCase {
     }
 
     /// The launch sweep keeps an export's folder that changed within the last week, on the Mac and the iPhone, for the
-    /// export that may go on from it, and removes one older, and a stray file as old.
+    /// export that may go on from it, and removes one older, and a stray file as old. The note says no more to it: these
+    /// chapters are of a book that no library holds (FR29).
     func testTheSweepKeepsAWeeksChapters() throws {
         XCTAssertEqual(SpeechExportStore.launchKeepDuration, 7 * 24 * 60 * 60)
         let store = try makeStore()
         XCTAssertEqual(try store.open(), 0)
+        store.write(Self.makeNote())
         try writeChapter(at: store.chapterURL(0))
         let stray = store.root.appendingPathComponent("stray.txt")
         try Data("x".utf8).write(to: stray)
@@ -775,7 +777,7 @@ final class SpeechExportSupportTests: XCTestCase {
 
         SpeechExportStore.sweep(root: store.root, now: now)
 
-        XCTAssertTrue(exists(store.chapterURL(0)), "A chapter of three days ago was swept")
+        XCTAssertEqual(SpeechExportStore.kept(in: store.root)?.spoken, 1, "A chapter of three days ago was swept")
         XCTAssertFalse(exists(stray), "A stray file older than the week was kept")
 
         // Eight days on, the folder is a day too old.

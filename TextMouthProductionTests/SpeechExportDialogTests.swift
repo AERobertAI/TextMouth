@@ -614,6 +614,32 @@ final class SpeechExportDialogTests: XCTestCase {
         XCTAssertTrue(isCleared, "the line told of chapters that are gone")
     }
 
+    /// Chapters whose note is missing, as those an earlier TextMouth left, or damaged are not told of: the dialog starts as the
+    /// book is spoken. Export goes on from them all the same, and notes them again (FR29).
+    func testChaptersWithoutAReadableNoteAreUsedButNotToldOf() async throws {
+        var dialog = try await makeDialogCutShort("Speech Dialog Note")
+        let kept = try XCTUnwrap(SpeechExportStore.kept(in: dialog.storeRoot))
+        let note = dialog.storeRoot.appendingPathComponent(kept.key).appendingPathComponent("Export.json")
+        let synthesizer = FakeSpeechBufferSynthesizer(framesPerUnit: 1_000, refuses: { $0.text.contains("Six") })
+        dialog.environment.synthesizer = synthesizer
+        for (damage, name) in [(nil, "missing"), (Data("{".utf8), "damaged")] {
+            try FileManager.default.removeItem(at: note)
+            try damage?.write(to: note)
+
+            let model = try await reopen(dialog)
+
+            let options = try XCTUnwrap(model.speechOptions, name)
+            XCTAssertNil(options.keptWords, name)
+            XCTAssertFalse(options.canDiscardChapters, name)
+            XCTAssertEqual(options.wordsPerMinute, Self.bookSpeed, name)
+            _ = try await end(of: ExportRun(of: model))
+            XCTAssertEqual(SpeechExportStore.kept(in: dialog.storeRoot), kept, "\(name): the chapters were lost, or not noted again")
+        }
+        let spoken = synthesizer.written.map(\.text)
+        XCTAssertFalse(spoken.isEmpty, "the exports never came to the last chapter")
+        XCTAssertTrue(spoken.allSatisfy { $0.contains("Six seven eight.") }, "chapters kept were spoken again: \(spoken)")
+    }
+
     /// Discard Spoken Chapters deletes them at once. The line goes, also one that a look had just found the chapters for, and
     /// the dialog says so in place of how the export ended, which told that they are kept. The next export begins with the
     /// first. While they are in use they stay, and the reason is said (FR29).
