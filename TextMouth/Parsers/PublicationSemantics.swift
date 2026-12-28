@@ -86,16 +86,18 @@ package enum PublicationSemantics {
 
     /// A link to a note: one that EPUB 3 types `noteref` (or DPUB-ARIA gives the
     /// `doc-noteref` role), or a raised or bracketed number or sign that goes
-    /// to a place in a page, as older books have it. `isNoteLink` in Formatted
-    /// Text's script finds more of them, by where they go.
+    /// to a place in a page, as older books have it, or a raised letter, as the
+    /// notes of tables have it. `isNoteLink` in Formatted Text's script finds
+    /// more of them, by where they go.
     package static func isNoteLink(_ element: Element, typeNames: [String]?) -> Bool {
         guard element.tagName().lowercased() == "a" else { return false }
         if hasEPUBType("noteref", element, typeNames: typeNames) || hasRole("doc-noteref", element) { return true }
         guard (try? element.attr("href"))?.contains("#") == true else { return false }
         let words = ((try? element.text()) ?? "").trimmingCharacters(in: .whitespaces)
         let mark = words.trimmingCharacters(in: CharacterSet(charactersIn: "[]()"))
-        guard !mark.isEmpty, mark.allSatisfy({ $0.isNumber || "*†‡§".contains($0) }) else { return false }
-        return mark != words || element.parent()?.tagName().lowercased() == "sup" || (try? element.select("sup").isEmpty()) == false
+        let isRaised = element.parent()?.tagName().lowercased() == "sup" || (try? element.select("sup").isEmpty()) == false
+        if isRaised && mark.count == 1 { return true }
+        return !mark.isEmpty && mark.allSatisfy { $0.isNumber || "*†‡§".contains($0) } && (isRaised || mark != words)
     }
 
     /// Page lists and landmarks locate print pages and major regions of a book.

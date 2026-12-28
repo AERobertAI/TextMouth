@@ -65,7 +65,7 @@ Only a header that the file declares names columns, since many tables of web pag
 - A header cell across the whole table is its title and names nothing, and so does the header of a table of one column.
   So are the header's first rows with words in their first cell alone, above one that names that column and more.
   Right below a header of `th` rows without a `thead`, such a row is a heading over the rows below, unless a cell of the header reaches into it.
-- The number of a page or a note in a header cell is no part of the name (`PublicationSemantics.isNoteLink`), though the header's own row reads it.
+- The number of a page, and the number or letter of a note (`PublicationSemantics.isNoteLink`), in a header cell are no part of the name, though the header's own row reads them.
 - A name of more than 200 UTF-16 units isn't said, nor any of a header of more than 8 rows.
 - The header's rows, a row of one `th` cell and a repeated header read as they are.
   A cell without words says no name, nor does one that stands apart, such as a list or an inner table, which has names of its own.

@@ -218,7 +218,7 @@ A row that reads "Ada, 1851" then reads "Name: Ada, Year: 1851".
 - A cell in a column without a name has none before it, and an empty cell says nothing.
 - A name over several columns is said in each of them.
   Of two header rows the upper is said first, as in "Population 2010: 64" under "Population" and "2010".
-- A title over the whole table is not said before the cells, nor is a name longer than 200 characters, nor the number of a note in the header.
+- A title over the whole table is not said before the cells, nor is a name longer than 200 characters, nor the number or letter of a note in the header.
 - A table in a Word 97-2003, Word 2003 XML or KFX file has them only where every row has as many cells.
 - Braille books, saved mail and PowerPoint 97-2003 files have no column names, nor do the tables in a document's headers and footers.
 
