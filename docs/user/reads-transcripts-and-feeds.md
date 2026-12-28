@@ -20,7 +20,7 @@ The iPhone transcribes too (see [On the iPhone](transcribing.md#on-the-iphone)).
 - To read a caption file on its own, see [Caption files as books](reads-text-files.md#caption-files-as-books).
 
 ### Narrator or Text
-<!-- id: narrator-or-text; keys: Reading pop-up, narrated EPUB, DAISY audio, own voice, timed words, narration, FR113; status: incomplete; issues: FR113; src: TextMouth/ViewModels/TranscriptBookInfoModel.swift, TextMouth/ViewModels/ReaderViewModel+Transcript.swift, TextMouth/Platform/iOS/Views/Library/PhoneBookDetailsEditor.swift, TextMouth/Views/Reader/MetadataEditorView.swift -->
+<!-- id: narrator-or-text; keys: Reading pop-up, narrated EPUB, DAISY audio, own voice, timed words, narration, FR113; src: TextMouth/ViewModels/TranscriptBookInfoModel.swift, TextMouth/ViewModels/ReaderViewModel+Transcript.swift, TextMouth/Platform/iOS/Views/Library/PhoneBookDetailsEditor.swift, TextMouth/Views/Reader/MetadataEditorView.swift -->
 
 Since 0.6.14, on the Mac and the iPhone:
 - Book Settings has a Reading pop-up for a narrated EPUB, and for a DAISY audio book from a ZIP, whose publisher timed the words to the recording.
@@ -30,11 +30,27 @@ Since 0.6.14, on the Mac and the iPhone:
 - Your place, bookmarks, skipped headings, chapter pauses, and sleep timer stay as they are, since the book goes on counting the recording's time.
 - Text is spoken at your words per minute and pitch, times the audiobook's speed and pitch.
 - A chapter with no timed words plays its recording.
-- Text reads only what the narrator reads: a passage that wasn't recorded is not read yet (FR113).
+- Either choice also reads [what the narrator left out](#what-the-narrator-left-out).
 - The choice is kept for each book on each device, and doesn't sync.
 - The pop-up is missing when the book has no timed words, when its audio changed since, and while its files are only in the cloud.
 - A DAISY book imported before 0.6.14 has no timed words; import it again to have them.
 - Text leaves out the page numbers the narrator reads in a DAISY 3 book imported since 0.6.17; import an older one again to leave them out.
+
+### What the narrator left out
+<!-- id: passages-narrator-left-out; keys: dedication, footnote, table, copyright page, title page, unrecorded, own voice, FR113; src: TextMouth/Parsers/TranscriptPassage.swift, TextMouth/ViewModels/ReaderViewModel+Transcript.swift, TextMouth/ViewModels/ReaderViewModel+Navigation.swift, TextMouth/Services/NarrationTranscript.swift -->
+
+Since 0.6.18, on the Mac and the iPhone, your own voice reads the passages of such a book that have no recording, such as a dedication, a footnote, a table, or the copyright page:
+- With Narrator, the recording stops where the passage stands, your voice reads it, and the recording goes on, so the two never sound at once.
+  With Text, your voice reads it in its turn.
+- Only whole paragraphs are read so, not words missing from a sentence, and not a picture's description.
+- A heading right above words that the narrator reads is read with Text only, since narrators often say it in other words.
+- What stands before the first heading, such as the title page, is heard as the book begins, and Next Heading goes past it.
+- A skip by seconds goes through these passages too.
+  Percentages and times count the recording alone.
+- Your place, and a bookmark, stay at their word in such a passage, on your other devices too.
+  A TextMouth older than 0.6.18 goes to that moment of the recording.
+- A book imported before 0.6.18 has none of these passages: import it again and choose Replace Existing.
+  If you had edited or cleaned up its transcript, that one stays, without them.
 
 ### The language of a transcript
 <!-- id: language-transcript; keys: transcriptionLocale, locale, speech model, download, en-GB; src: TextMouth/Models/TranscriptionLanguage.swift, TextMouth/Services/TranscriptionModelInstaller.swift -->

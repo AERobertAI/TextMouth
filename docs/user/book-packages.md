@@ -267,7 +267,8 @@ transcript.json: an audiobook's transcript, present once the book has been trans
 - the date,
 - the date of your last edit of it, once you have edited it,
 - its last cleanup, once it has been cleaned up (when, whose rules, their version and date, and how many corrections),
-- and, for each audio file, its fingerprint (its size, modification time, and digest) and every sentence heard in it, with each word's start and end in milliseconds and the recognizer's confidence.
+- for each audio file, its fingerprint (its size, modification time, and digest) and every sentence heard in it, with each word's start and end in milliseconds and the recognizer's confidence,
+- and, since 0.6.18, the passages that a narrator [left out](reads-transcripts-and-feeds.md#what-the-narrator-left-out), each with its place in the recording.
 
 TextMouth writes the book's content.md from it, a heading for each chapter and a paragraph for every few sentences.
 Before each paragraph stands [a line with the time it starts at](editing-book-text.md#times-in-a-transcripts-text), which is never spoken.

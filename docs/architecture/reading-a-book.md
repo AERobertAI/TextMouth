@@ -127,6 +127,27 @@ So an audiobook may be playing from either service:
 - `NarrationChoice` keeps the choice in this device's preferences, by the book's ID, and tells open readers.
   A change while Where Am I? speaks, or in a chapter pause, waits for its end.
 
+### Passages without a recording
+<!-- id: passages-without-recording; keys: FR113, passageCursor, TranscriptPassagePlace, TranscriptPassageMark, passageTurn, stopsRecording, headingPlace, front matter; src: TextMouth/Parsers/TranscriptPassage.swift, TextMouth/Parsers/TranscriptTextIndex.swift, TextMouth/ViewModels/ReaderViewModel+Transcript.swift, TextMouth/ViewModels/ReaderViewModel+Navigation.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/Models/FineWords.swift, TextMouthProductionTests/TranscriptTextTests.swift, TextMouthProductionTests/AudioClipChainTests.swift -->
+
+A narrated book's transcript keeps the paragraphs that no clip reads ([how an import finds them](state/imports-daisy.md#paragraphs-that-no-clip-reads)).
+The text's index has each among the sentences, at the moment between two phrases where it is read, lasting no time and marked with what it is (`BookContentSentenceIndex.unrecorded`).
+- Passages in a row share one time with the sentence after them, and the time alone means that sentence, as in an older TextMouth.
+  Only at a chapter's start, and past its last recorded words, does it mean the first passage there, which is still to be read.
+- So the cursor names its words as well (`passageCursor`): an entry of the chapter, and how far into it.
+  Setting `currentChapterIndex` or `currentCharacterOffset` forgets them, so move the cursor with `cursorPlace`.
+- With Narrator, the recording plays up to the next passages (`nextPassageTurn`, `AudioClipChain.cut(at:)`), `readPassagesAfterRecording()` gives them to the voice, and `playRecordingAfterPassages(upTo:)` goes on.
+  Each play stops the other service first, so the two never sound at once.
+- In a chapter with passages a jump starts the play afresh instead of seeking, since the recording may have to stop elsewhere (`takesPassageTurns`).
+- A heading right over recorded words (`Kind.heading`) doesn't stop the recording: only Text reads it.
+- Front matter (`Kind.front`) comes before the first heading, which begins the audiobook at the same tick.
+  A jump to that heading names the words after it (`headingPlace(inChapter:)`).
+- A skip by seconds takes each passage for about as long as the voice needs (`place(skipping:from:in:ticksPerCharacter:)`).
+  Percentages and times count the recording alone.
+- A saved place keeps the recording's time, and beside it a `TranscriptPassageMark` (its key `passage`): the entry, the offset, and a digest of the words, never the words.
+  The mark counts only with the time it was saved with, and where the same words still stand then; otherwise the time alone decides.
+  [Sync](state/library-sync.md#places-in-passages-without-a-recording) carries it beside a bookmark.
+
 ## Pausing and closing the reader
 <!-- id: pausing-closing-reader; keys: close window, teardown, cleanup, save position, release resources, Pause button; src: TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/LibraryWindowRouter.swift, TextMouth/Services/NowPlayingService.swift, TextMouth/Services/ReaderWorkingCopy.swift -->
 

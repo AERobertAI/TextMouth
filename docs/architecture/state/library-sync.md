@@ -304,6 +304,15 @@ Replace Existing gives a carried time the new recording's mark even when its cha
 The baseline remembers the file for a received bookmark too, so a change of recording goes out once even at the same time.
 A place saved without a mark still travels by chapter and offset alone.
 
+### Places in passages without a recording
+<!-- id: library-sync-passage-places; keys: FR113, passage, TranscriptPassageMark, passageKey, companion, narrated book, bookmark; src: TextMouth/Models/Sync/SyncValueCoding.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouthProductionTests/SyncApplyTests.swift, TextMouthProductionTests/SyncMergePropertyTests.swift -->
+
+A place in [a passage that a narrator left out](../reading-a-book.md#passages-without-a-recording) has the key `passage` beside its recording time.
+It travels as `audioPlace` does, in a position's own value and in a companion of a bookmark's (`SyncKey.passageKey`), so an older device neither answers it nor loses it.
+A companion counts while its chapter and offset are the bookmark's, whatever an older device renames.
+Nothing clears one in the store: an app just updated lacks it in its own rows until its first merge, and clearing it would lose the words everywhere.
+A device whose book lacks the words opens at the time alone and keeps the mark.
+
 ### Places of a book that became a recording
 <!-- id: library-sync-places-of-other-kind; keys: B250, FU83, booksOfOtherKind, isOfOtherFiles, placesInWords, syncPlacesInRecording, booksAwaitingUpload, text to audio; src: TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/Services/NarratedPlaces.swift -->
 
@@ -320,7 +329,7 @@ So the reading position, bookmarks and skipped headings travel with the files th
 - What the row lets go of as its files change, such as a voice, is no person's change (`didTurn`).
 
 When `NarratedPlaces` moves a position or bookmark into the recording, it keeps its original numbers and words inside `audioPlace` (B272).
-They stay there even if the narrator left out the passage and the time is approximate.
+They stay there even if the recording's text lacks the words and the time is approximate.
 If another device's text wins, `SyncApplier` answers with that text place, whose words a reader can find again.
 Even when letter 101 became time 10.1 seconds, the other device takes the words with the unchanged number.
 If the position had no words, the winning text and the original offsets together identify the reply.

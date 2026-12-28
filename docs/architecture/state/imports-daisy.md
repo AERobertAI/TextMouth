@@ -109,7 +109,7 @@ A talking book's placeholder chapter names are named from its audio on the Mac (
 - The copy names tracks apart that differ only in capitals (`uniqueAudioFileName`), as a DAISY book's copy does, since most disks take such names for one.
 
 ## A DAISY audio book's timed words
-<!-- id: daisy-audio-timed-words; keys: FR113, DAISYAudioConversion.phrases, daisyNarration, memberPath, NCC, SMIL text; status: incomplete; issues: FR113; src: TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Services/NarrationTranscript.swift, TextMouth/Services/FileImportService.swift, TextMouthProductionTests/DAISYPackageImportTests.swift -->
+<!-- id: daisy-audio-timed-words; keys: FR113, DAISYAudioConversion.phrases, daisyNarration, memberPath, NCC, SMIL text; src: TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Services/NarrationTranscript.swift, TextMouth/Services/FileImportService.swift, TextMouthProductionTests/DAISYPackageImportTests.swift -->
 
 - `DAISYAudioConverter` also returns `phrases`, a clip and the words of the element it reads, from each text document the played SMIL files name.
   They keep the SMIL's own times where the player joins clips.
@@ -121,7 +121,22 @@ A talking book's placeholder chapter names are named from its audio on the Mac (
 - `attach` says whether it wrote at least one sentence.
   The import passes that on as `ArchiveLeftovers.importedTimedText`, which chooses the first sentence of the notice about the kept archive.
 - Its origin is `narration`, so what asks for that origin treats the book as a narrated EPUB: Replace Existing moves a text copy's places into it (`NarratedPlaces.canFollow(from:to:)`).
-- Passages without a clip are not kept, which the rest of FR113 needs.
+
+## Paragraphs that no clip reads
+<!-- id: paragraphs-no-clip-reads; keys: FR113, TranscriptPassage, Transcript.passages, unreadParagraphs, openings, lacksPassages, dedication, title page; src: TextMouth/Parsers/TranscriptPassage.swift, TextMouth/Parsers/EPUBMediaOverlayText.swift, TextMouth/Parsers/EPUBMediaOverlays.swift, TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Services/NarrationTranscript.swift, TextMouth/Services/TranscriptTextBuilder.swift, TextMouthModuleTests/EPUBMediaOverlayTests.swift, TextMouthModuleTests/DAISYAudioFileTests.swift -->
+
+An EPUB's narration and a DAISY audio book both keep the whole paragraphs that no clip reads, for [the voice to read](../reading-a-book.md#passages-without-a-recording).
+- `EPUBNarratedDocument.unreadParagraphs` has those with a letter or a digit, without page numbers and the book's contents list.
+  Words beside a clip's in one paragraph join the clip's, and a picture's description is only counted (`unnarratedLetters`).
+- `TranscriptPassage.passages(of:among:openings:)` places each after the first reading of the words before it in the text, or before the first phrase.
+- One between two chapters ends the earlier chapter, unless it stands under the heading that opens the later one.
+  Only an EPUB's navigation tells where that heading stands (`openings`); in a DAISY book every such passage ends the earlier chapter.
+- A document without clips gets no chapter of its own, so the audiobook's chapters and times stay as they were, and its headings are in no list of headings.
+  A DAISY 2.02 document that no clip names is unknown to the import, and its words are lost.
+- `Transcript.passages` keeps them apart from the timed sentences, of which captions are made.
+  It is optional: an older TextMouth passes over it, and drops it as it saves an edit.
+- `TranscriptSource.passages` counts them, so an index that an older TextMouth wrote, which lacks them, is known and written again (`lacksPassages`).
+- Books imported before 0.6.18 have none, and their packages hold no EPUB or DAISY text to read them from.
 
 ## The rules of a placeholder chapter name
 <!-- id: chapter-name-rules; keys: ChapterNameRules, generic name, Roman numeral, label word, Section 3, window, heardName, ChapterNameRulesTests; src: TextMouth/Parsers/ChapterNameRules.swift, TextMouthProductionTests/ChapterNameRulesTests.swift -->
