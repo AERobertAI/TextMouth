@@ -126,9 +126,12 @@ package struct EPUBNarration {
         let targets = navigation.map { (path: archive.file(at: $0.path)?.path, target: $0) }
 
         // The documents of the reading order, then any other the overlays read.
+        // A SMIL target can be a note in an appendix outside the reading
+        // order. It supplies its recorded words alone, never a new passage.
+        let spine = EPUBParser.readingOrderPaths(archive: archive, opfPath: opfPath, opfData: opfData)
+        let linear = Set(spine.filter(\.linear).map(\.path))
         var listed: Set<String> = []
-        let paths = (EPUBParser.readingOrderPaths(archive: archive, opfPath: opfPath, opfData: opfData)
-            + readings.compactMap(\.document)).filter { listed.insert($0).inserted }
+        let paths = (spine.map(\.path) + readings.compactMap(\.document)).filter { listed.insert($0).inserted }
         let elements = Dictionary(grouping: readings, by: \.document).mapValues { Set($0.map(\.element)) }
         let fragments = Dictionary(grouping: targets) { $0.path }.mapValues { Set($0.map { $0.target.fragment }) }
         var documents: [String: (number: Int, text: EPUBNarratedDocument)] = [:]
@@ -142,6 +145,7 @@ package struct EPUBNarration {
             documents[path] = (number, text)
             paragraphs = text.nextParagraph
             narratedLetters += text.narratedLetters
+            guard linear.contains(path) else { continue }
             unnarratedLetters += text.unnarratedLetters
             unread += text.unreadParagraphs.map { (place: Place(document: number, element: $0.element), paragraph: $0) }
         }

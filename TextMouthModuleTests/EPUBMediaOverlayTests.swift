@@ -293,6 +293,32 @@ final class EPUBMediaOverlayTests: XCTestCase {
         ])
     }
 
+    /// An overlay can point outside the ordinary reading order. Keep the
+    /// words it names, without reading the rest of the linked documents.
+    func testALinkToANoteDoesNotBringInTheWholeSupplement() throws {
+        var fixture = NarratedEPUBFixture(documents: [
+            Document("one", "<p id='a'>Read.</p><p>After.</p>", pars: [
+                Par("one.xhtml#a", 0, 1), Par("extra.xhtml#n", 1, 2), Par("other.xhtml#n", 2, 3),
+            ]),
+            Document("extra", "<p id='n'>Note.</p><p>Index.</p>"),
+            Document("other", "<p id='n'>Map.</p><p>Key.</p>"),
+        ])
+        fixture.files["OEBPS/content.opf"] = Data("""
+            <package xmlns="http://www.idpf.org/2007/opf" version="3.0">
+            <metadata/><manifest>
+            <item id="one" href="one.xhtml" media-type="application/xhtml+xml" media-overlay="read"/>
+            <item id="read" href="one.smil" media-type="application/smil+xml"/>
+            <item id="extra" href="extra.xhtml" media-type="application/xhtml+xml"/>
+            <item id="other" href="other.xhtml" media-type="application/xhtml+xml"/>
+            </manifest><spine><itemref idref="one"/><itemref idref="extra" linear="no"/></spine>
+            </package>
+            """.utf8)
+        let book = try narration(of: fixture)
+        XCTAssertEqual(lines(of: book), ["0.0-1.0: Read.", "1.0-2.0: Note.", "2.0-3.0: Map."])
+        XCTAssertEqual(book.unrecorded.map(\.text), ["After."])
+        XCTAssertEqual(book.unnarratedLetters, 5)
+    }
+
     /// A book that is read whole has no passages, whatever the narration
     /// reads of it: words, or a document as one.
     func testANarrationOfEverythingLeavesNoPassages() throws {
