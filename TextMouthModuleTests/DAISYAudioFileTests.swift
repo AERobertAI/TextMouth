@@ -618,7 +618,9 @@ final class DAISYAudioFileTests: XCTestCase {
             files["livre.smil"] = """
                 <smil><body><seq>
                 <par><text src="start.\(suffix)"/></par>
-                <par id="p1"><text src="main.\(suffix)#a"/><audio src="read.mp3" clipBegin="0s" clipEnd="2s"/></par>
+                <par id="p1"><text src="main.\(suffix)#a"/><audio src="read.mp3" clipBegin="0s" clipEnd="1s"/></par>
+                <par><text src="cue.\(suffix)"/></par>
+                <par><audio src="read.mp3" clipBegin="1s" clipEnd="2s"/></par>
                 <par><text src="notes.\(suffix)#first"/></par><par><text src="notes.\(suffix)#last"/></par>
                 <par><text src="ncc.html"/></par><par><text src="missing.\(suffix)"/></par>
                 <par id="p2"><text src="main.\(suffix)#b"/><audio src="read.mp3" clipBegin="2s" clipEnd="4s"/></par>
@@ -628,7 +630,7 @@ final class DAISYAudioFileTests: XCTestCase {
             files["read.mp3"] = "first"
             for (name, words) in [
                 ("main", "<p id='a'>Read.</p><p id='b'>Again.</p>"),
-                ("start", "<p>For Jo.</p>"), ("end", "<p>Printed in May.</p>"),
+                ("start", "<p>For Jo.</p>"), ("end", "<p>Printed in May.</p>"), ("cue", "<p>The bell.</p>"),
                 ("notes", "<p id='first'>A note.</p><p id='last'>A second.</p>"), ("unlisted", "<p>Outside.</p>")
             ] {
                 files[name + "." + suffix] = version == .daisy202
@@ -640,10 +642,11 @@ final class DAISYAudioFileTests: XCTestCase {
             let provider = try ArchiveFileProvider(wholeArchive: Archive(url: zip, accessMode: .read), holdingToDeclaredSizes: true)
             let book = try DAISYAudioConverter.convert(from: provider, version: version, toDirectory: makeSandboxDirectory("DAISYSilent"))
             XCTAssertEqual(book.phrases.flatMap(\.passages).map(\.text), ["Read.", "Again."], "\(version)")
-            XCTAssertEqual(book.unrecorded.map(\.text), ["For Jo.", "A note.", "A second.", "Printed in May."], "\(version)")
-            XCTAssertEqual(book.unrecorded.map(\.atMilliseconds), [0, 2000, 2000, 4000], "\(version)")
-            XCTAssertEqual(book.unrecorded.map(\.chapter), [0, 0, 0, 1], "\(version)")
-            XCTAssertEqual(book.unrecorded.map(\.kind), [.front, .text, .text, .text], "\(version)")
+            XCTAssertEqual(book.unrecorded.map(\.text), ["For Jo.", "The bell.", "A note.", "A second.", "Printed in May."], "\(version)")
+            // The uncaptioned second must play between the cue and notes.
+            XCTAssertEqual(book.unrecorded.map(\.atMilliseconds), [0, 1000, 2000, 2000, 4000], "\(version)")
+            XCTAssertEqual(book.unrecorded.map(\.chapter), [0, 0, 0, 0, 1], "\(version)")
+            XCTAssertEqual(book.unrecorded.map(\.kind), [.front, .text, .text, .text, .text], "\(version)")
         }
     }
 

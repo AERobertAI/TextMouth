@@ -892,8 +892,9 @@ package enum DAISYAudioConverter {
             return target
         }
         var readings: [String: [Reading]] = [:]
-        // Every reading that a section plays, in turn, with its document.
-        var heard: [(document: String, reading: Reading, place: (chapter: Int, clip: Int))] = []
+        // Count every played clip, including effects and introductions
+        // without text. A passage may fall on either side of one.
+        var heard: [(document: String?, reading: Reading, place: (chapter: Int, clip: Int))] = []
         var silentDocuments: [(document: String, before: Int)] = []
         var named = Set<String>()
         var visited = Set<String>()
@@ -906,12 +907,12 @@ package enum DAISYAudioConverter {
             for clip in file.audioClips {
                 if !file.silent.isEmpty { boundaries.append(heard.count) }
                 number += 1
-                guard !clip.hasNoLength,
-                      let track = tracks[resolvedAudioPath(for: clip, smilPath: path)],
-                      let (document, id) = target(clip.textSource, in: path) else { continue }
+                guard !clip.hasNoLength, let track = tracks[resolvedAudioPath(for: clip, smilPath: path)] else { continue }
                 let timing = DAISYPlaybackSequence.Clip(audioPath: track, startTime: clip.startTime, endTime: clip.endTime)
-                readings[document, default: []].append((id, timing))
-                if let place = played[number] { heard.append((document, (id, timing), place)) }
+                let source = target(clip.textSource, in: path)
+                let reading: Reading = (source?.id ?? "", timing)
+                if let source { readings[source.document, default: []].append(reading) }
+                if let place = played[number] { heard.append((source?.document, reading, place)) }
             }
             // Convert from all the SMIL clips to the ones actually played.
             // The file itself can be entirely silent.
@@ -921,6 +922,9 @@ package enum DAISYAudioConverter {
                 silentDocuments.append((document, before))
             }
         }
+
+        // Without timed words the book has no transcript to attach to.
+        guard !readings.isEmpty else { return ([], []) }
 
         // Parse each document once. A par may have several clips for a single
         // element. Give it one copy of its words, at the first clip, as in an EPUB media overlay.
@@ -953,7 +957,7 @@ package enum DAISYAudioConverter {
         // The text goes on from document to document as the book plays them.
         var numbers: [String: Int] = [:]
         var unread: [TranscriptPassage.Unread] = []
-        for path in heard.lazy.map(\.document) where numbers[path] == nil {
+        for path in heard.lazy.compactMap(\.document) where numbers[path] == nil {
             let number = numbers.count
             numbers[path] = number
             unread += (texts[path]?.unreadParagraphs ?? []).map {
@@ -961,17 +965,18 @@ package enum DAISYAudioConverter {
             }
         }
         let recording = heard.map { document, reading, place in
-            let text = texts[document]
+            let text = document.flatMap { texts[$0] }
             return TranscriptPassage.Heard(
                 place: text?.positions[reading.id].map {
-                    EPUBNarration.Place(document: numbers[document, default: 0], element: $0.element)
+                    EPUBNarration.Place(document: document.flatMap { numbers[$0] } ?? 0, element: $0.element)
                 },
                 readsWords: text?.passages[reading.id] != nil, stretch: reading.clip,
                 chapter: place.chapter, clip: place.clip
             )
         }
-        // The first phrase reads the heading that opens the first section.
-        let openings = recording.first?.place.map { [0: $0] } ?? [:]
+        // An uncaptioned introduction can precede the first heading.
+        let first = recording.lazy.filter { $0.chapter == 0 }.compactMap(\.place).first
+        let openings = first.map { [0: $0] } ?? [:]
         var extra: [Int: [EPUBNarratedDocument.UnreadParagraph]] = [:]
         for (document, before) in silentDocuments {
             extra[before, default: []] += texts[document]?.unreadParagraphs ?? []
