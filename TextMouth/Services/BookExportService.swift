@@ -1857,7 +1857,7 @@ enum BookExportService {
             // system makes one there. The file is moved in as the job's last
             // step, so a move that fails, say to a name taken during the hours
             // the book was spoken, leaves every spoken chapter kept.
-            try withScratchFile(for: target, cancellation: cancellation, delivery: delivery) { scratch, deliver in
+            try withScratchFile(for: target, cancellation: cancellation, delivery: delivery, writerCleansUp: true) { scratch, deliver in
                 missingChapters = try SpeechExportJob.run(
                     request,
                     markdown: bytes,
@@ -1913,11 +1913,22 @@ enum BookExportService {
         for target: URL,
         cancellation: BookExportCancellation,
         delivery: BookExportDelivery,
+        writerCleansUp: Bool = false,
         _ body: (_ scratch: URL, _ deliver: () throws -> Void) throws -> Void
     ) throws {
         let scratchFolder = try delivery.makeScratchFolder(target)
         guard let made = ItemIdentity(ofItemAt: scratchFolder) else { throw POSIXError(errno: errno) }
-        defer { removeItem(at: scratchFolder, ifStill: made) }
+        defer {
+            if writerCleansUp {
+                // A speech writer removes only its own file. Anything
+                // left in the folder may have arrived while it spoke.
+                if ItemIdentity(ofItemAt: scratchFolder) == made {
+                    FolderContents.removeIfEmpty(scratchFolder)
+                }
+            } else {
+                removeItem(at: scratchFolder, ifStill: made)
+            }
+        }
         let scratch = scratchFolder.appendingPathComponent(target.lastPathComponent)
         try body(scratch) {
             try cancellation.checkCancelled()
@@ -2123,7 +2134,7 @@ enum BookExportService {
     /// Writing to a descriptor can succeed even after another program moves
     /// the file away or takes its name. The same can happen to a folder.
     @discardableResult
-    private static func verifyIdentity(at target: URL, made: ItemIdentity?) throws -> ItemIdentity {
+    static func verifyIdentity(at target: URL, made: ItemIdentity?) throws -> ItemIdentity {
         guard let found = ItemIdentity(ofItemAt: target) else { throw POSIXError(errno: errno) }
         guard let made else { throw POSIXError(.EIO) }
         guard found == made else { throw targetExistsError(target) }

@@ -37,6 +37,10 @@ struct SpeechExportChapterFile: Equatable, Sendable {
 /// already queues the sound on disk. A single count is enough to wake the
 /// reader even if many short chapters finish during one long encode.
 struct SpeechExportEncoder: Sendable {
+    /// Keep the identity taken at close through the final progress update.
+    /// A later lookup alone cannot tell a replacement from the book.
+    typealias Output = (markers: Bool, made: BookExportService.ItemIdentity)
+
     let chapters: [SpeechExportChapterFile]
     let folder: URL
     let format: SpeechExportFormat
@@ -58,7 +62,7 @@ struct SpeechExportEncoder: Sendable {
         cancellation: BookExportCancellation,
         progress: @escaping @Sendable (Double) -> Void,
         speak: (_ stop: BookExportCancellation, _ ready: (Int) -> Void) throws -> Void = { _, _ in }
-    ) throws -> Bool {
+    ) throws -> Output {
         try cancellation.checkCancelled()
         guard !chapters.isEmpty else {
             throw AudioEditError.renderFailed("no chapters") // l10n: no (debug log)
@@ -77,7 +81,10 @@ struct SpeechExportEncoder: Sendable {
         let writer = Task.detached(priority: AsyncBridge.waitPriority(for: Task.currentPriority)) {
             do {
                 let markers = try await encoder.join(stream, progress: progress)
-                return (markers: markers, made: BookExportService.ItemIdentity(ofItemAt: destination))
+                guard let made = BookExportService.ItemIdentity(ofItemAt: destination), made.kind == S_IFREG else {
+                    throw CocoaError(.fileNoSuchFile)
+                }
+                return (markers: markers, made: made)
             } catch {
                 voiceStop.cancel()
                 throw error
@@ -102,7 +109,12 @@ struct SpeechExportEncoder: Sendable {
                 if case .failure(let error) = speech, !(error is CancellationError) { throw error }
                 let finished = try audio.get()
                 try speech.get()
-                return finished.markers
+                // Report completion only after the tags, markers and
+                // buffered packets have all reached the closed file.
+                progress(1)
+                try cancellation.checkCancelled()
+                try BookExportService.verifyIdentity(at: destination, made: finished.made)
+                return finished
             } catch {
                 // Each writer cleans up its own incomplete file. Only a
                 // completed writer can have left us a file to remove here.
@@ -191,7 +203,9 @@ struct SpeechExportEncoder: Sendable {
                 try await AudioEditRenderer.readStretches(
                     .opened(pieces), timelineRate: first.sampleRate, settings: settings, startingAt: position,
                     progress: { part in
-                        if canReport { progress((Double(index) + part) / Double(chapters.count)) }
+                        if canReport, index + 1 < chapters.count || part < 1 {
+                            progress((Double(index) + part) / Double(chapters.count))
+                        }
                     },
                     consume: consume
                 )

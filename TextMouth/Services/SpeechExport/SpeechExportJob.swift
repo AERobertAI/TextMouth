@@ -251,20 +251,19 @@ enum SpeechExportJob {
 
             let marked = try context.environment.power.whileHeld(reason: powerAssertionReason) {
                 let reporter = ProgressReporter(listener: context.progress, interval: progressInterval)
-                let marked = try plan.encode(to: destination, counts: &counts, reporter: reporter)
-                let made = BookExportService.ItemIdentity(ofItemAt: destination)
-                do {
-                    try cancellation.checkCancelled()
-                    try deliver()
-                } catch {
-                    // A failed delivery may already have moved the file or
-                    // found its scratch name taken by somebody else.
-                    BookExportService.removeItem(at: destination, ifStill: made)
-                    throw error
+                let file = try plan.encode(to: destination, counts: &counts, reporter: reporter)
+                // A copy leaves the original in scratch. A failed move can
+                // leave one too. Neither owns a replacement at that name.
+                var keepFile = false
+                defer {
+                    if !keepFile { BookExportService.removeItem(at: destination, ifStill: file.made) }
                 }
+                try cancellation.checkCancelled()
+                try deliver()
+                keepFile = delivery == nil
                 // Only a file in its place lets the kept chapters go.
                 plan.store.removeAll()
-                return marked
+                return file.markers
             }
             log(.finished, counts, since: started)
             context.progress(.ended(kept: 0, total: counts.total))
@@ -533,11 +532,11 @@ extension SpeechExportJob {
         /// Start with the kept prefix and publish each new chapter only
         /// after its file is closed and renamed. Only the speaking thread
         /// owns the counts. Its last report hands progress to the writer.
-        func encode(to destination: URL, counts: inout ChapterCounts, reporter: ProgressReporter) throws -> Bool {
+        func encode(to destination: URL, counts: inout ChapterCounts, reporter: ProgressReporter) throws -> SpeechExportEncoder.Output {
             let count = sections.count
             let shares = self.shares
             reporter.report(shares.progress(finished: counts.done), urgent: true)
-            let marked = try SpeechExportEncoder.encode(
+            return try SpeechExportEncoder.encode(
                 sections.enumerated().map { index, section in
                     SpeechExportChapterFile(name: store.chapterName(index), title: section.title)
                 },
@@ -547,7 +546,7 @@ extension SpeechExportJob {
                 to: destination,
                 cancellation: cancellation,
                 progress: { fraction in
-                    reporter.report(.encoding(chapters: count, fraction: fraction), urgent: false)
+                    reporter.report(.encoding(chapters: count, fraction: fraction), urgent: fraction == 1)
                 }
             ) { stop, ready in
                 for index in counts.kept..<count {
@@ -561,8 +560,6 @@ extension SpeechExportJob {
                 }
                 reporter.report(.encoding(chapters: count, fraction: 0), urgent: true)
             }
-            reporter.report(.encoding(chapters: count, fraction: 1), urgent: true)
-            return marked
         }
 
         /// How long `words` words take to speak at the request's speed.
