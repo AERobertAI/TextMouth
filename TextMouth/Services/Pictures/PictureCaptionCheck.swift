@@ -49,9 +49,6 @@ enum PictureCaptionCheck {
                 guard !quote.isEmpty, printed.contains(quote) else { return nil }
                 scene.append(quotation)
                 rest = rest[rest.index(after: end)...]
-                // A suffix outside the quotes would turn a checked word
-                // into a different one when read aloud, as in “Open”ing.
-                if let next = rest.first, next.isLetter || next.isNumber { return nil }
             } else if pairs.values.contains(first) || first.unicodeScalars.first?.properties.isQuotationMark == true {
                 return nil
             } else {
@@ -59,9 +56,10 @@ enum PictureCaptionCheck {
             }
         }
 
-        // Some writers omit the quotes after "titled" or "says". Only
-        // accept an exact reading to the end of the sentence there, too.
-        var quotes = scene.count(where: { $0 == quotation })
+        // Whether or not the writer supplied quotes, require one exact
+        // reading to the end. Otherwise “Open”ing or “Open” and closed
+        // could pass on the strength of the word Open alone.
+        let quotes = scene.count(where: { $0 == quotation })
         var describesPrint = false
         var previous = ""
         for word in scene.split(whereSeparator: { !$0.isLetter }) {
@@ -76,17 +74,17 @@ enum PictureCaptionCheck {
             let surface = printSurfaces.contains(token)
             if surface { describesPrint = true }
             let after = scene[word.endIndex...].drop(while: \.isWhitespace)
-            let labelled = surface && (after.first == ":" || after.first == "：")
+            let labelled = (surface || token == "text" || token == "letters") && (after.first == ":" || after.first == "：")
             guard labelled || printCues.contains(token) || (describesPrint && surfaceCues.contains(token)) else { continue }
             let tail = after.drop(while: { $0.isWhitespace || $0 == ":" || $0 == "：" || $0 == "," })
-            if tail.first == quotation {
-                quotes -= 1
-                continue
-            }
             // Strip at most the caption's own terminal mark. A sign's
             // decimals, punctuation and signs must match the source.
             let body = tail.last?.isSentenceTerminal == true ? tail.dropLast() : tail
-            guard quotes == 0, !body.isEmpty, printed.contains(String(body)) || printed.contains(String(tail)) else { return nil }
+            if quotes == 0 {
+                guard !body.isEmpty, printed.contains(String(body)) || printed.contains(String(tail)) else { return nil }
+            } else {
+                guard quotes == 1, body.count == 1, body.first == quotation else { return nil }
+            }
             return String(scene[..<word.endIndex])
         }
         // A portrait of “…” could claim an identity even if the same
@@ -96,7 +94,7 @@ enum PictureCaptionCheck {
 
     /// The text of an inscription can follow these words without quotes.
     private static let printCues: Set<String> = [
-        "reads", "says", "saying", "titled", "captioned", "labelled", "labeled", "marked", "word", "words", "spells",
+        "reads", "says", "saying", "titled", "captioned", "labelled", "labeled", "marked", "word", "words", "spell", "spells",
         "dice", "titulado", "titulada", "intitulé", "intitulée", "indique", "diz", "lautet", "betitelt", "recita",
         "palabra", "palabras", "mot", "mots", "wort", "wörter", "parola", "parole", "scritta", "palavra", "palavras",
         "woord", "woorden", "ordet", "orden", "kelimesi", "yazıyor",

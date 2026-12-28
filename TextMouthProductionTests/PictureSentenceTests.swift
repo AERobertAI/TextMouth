@@ -279,6 +279,8 @@ final class PictureSentenceTests: XCTestCase {
         for (language, text) in [
             ("en", "A door with closed printed on it."), ("en", "A poster with closed written across it."),
             ("en", "A label: closed."), ("en", "A sign reads “Open”ing."),
+            ("en", "A sign reads “Open” and closed."), ("en", "A sign reads: “Open” today."),
+            ("en", "The letters spell closed."), ("en", "A card with text: closed."),
             ("es", "Un cartel con la palabra entrada."), ("fr", "Une affiche avec le mot entrée."),
             ("it", "Un cartello con la scritta ingresso."), ("pt-BR", "Uma placa com a palavra entrada."),
             ("ja", "看板には入口と書かれています。"), ("zh-Hans", "牌子上写着入口。"),
