@@ -30,6 +30,9 @@ struct PictureDescriber: Sendable {
     /// Give an image and its fallback one budget between progress
     /// announcements. Tests can exercise the limit without a long wait.
     var captionTimeLimit: Duration = .seconds(30)
+    /// The next older description to try in a long book. A refusal
+    /// leaves that picture's record exactly as it was.
+    var resumeUpgradesAt: String?
 
     /// The most pictures one run describes: a book with more is described
     /// in several runs, each of which the user asks for, so no run goes on
@@ -76,6 +79,8 @@ struct PictureDescriber: Sendable {
         var describedCount: Int
         /// Whether a caption took the place of earlier machine words.
         var replacedEarlierDescription: Bool
+        /// Digest of the next older entry to try, if a batch stopped short.
+        var nextUpgrade: String?
         /// How many pictures were left for another run: past the limit, not
         /// reached before the run was cancelled, or not read because text
         /// recognition stopped (B252).
@@ -126,12 +131,18 @@ struct PictureDescriber: Sendable {
         var positions: [String: Int] = [:]
         for index in record.pictures.indices { positions[record.pictures[index].digest] = index }
         var waiting = places.filter { positions[$0.digest] == nil }
+        let newCount = waiting.count
         if !positions.isEmpty, availableWriter?.canCaption == true {
-            waiting += places.filter { place in
+            let earlier = places.filter { place in
                 guard let index = positions[place.digest] else { return false }
                 let old = record.pictures[index]
                 return old.source == .machine && old.tier != .caption
             }
+            // Otherwise a whole batch of refusals would occupy every
+            // subsequent run. If sync changed the book, start safely at
+            // the beginning when the next digest is no longer there.
+            let start = resumeUpgradesAt.flatMap { digest in earlier.firstIndex { $0.digest == digest } }
+            waiting += earlier[(start ?? earlier.startIndex)...]
         }
         let batch = waiting.prefix(max(0, picturesPerRun))
         var described = 0
@@ -165,6 +176,7 @@ struct PictureDescriber: Sendable {
         }
         return Outcome(
             record: record, describedCount: described, replacedEarlierDescription: replaced,
+            nextUpgrade: waiting.dropFirst(max(newCount, reached)).first?.digest,
             leftCount: waiting.count - reached + unread,
             wasCancelled: !stops.isSettled && reached < batch.count, recognitionStop: stops.stop
         )

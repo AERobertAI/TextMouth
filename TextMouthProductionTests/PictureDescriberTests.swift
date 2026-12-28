@@ -662,6 +662,35 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertEqual(writer.captionCount, 0)
     }
 
+    /// A full batch of refusals must not keep a long book's later
+    /// pictures out of reach. No retry state goes in the book itself.
+    func testRefusalsDoNotBlockTheNextBatchOfEarlierDescriptions() async throws {
+        let first = try picture(gray: 0.2)
+        let second = try picture(gray: 0.6)
+        let pictures = [first, second]
+        let earlier = PictureDescriptionRecord(pictures: pictures.map {
+            PictureDescription(digest: $0.digest, text: "An earlier description.", createdAt: PictureFixtures.date)
+        })
+        let reader = ScriptedEvidenceReader.finding(PictureEvidence())
+        let refused = ScriptedSentenceWriter(outcome: .refused, captionOutcome: .refused)
+        var describer = PictureFixtures.describer(reader: reader, writer: refused)
+        describer.picturesPerRun = 1
+        let limited = describer
+        let start = try await value { try await limited.describing(pictures, beside: earlier) }
+        XCTAssertEqual(start.record.pictures, earlier.pictures)
+        XCTAssertEqual(start.nextUpgrade, second.digest)
+        XCTAssertEqual(start.leftCount, 1)
+
+        describer.resumeUpgradesAt = start.nextUpgrade
+        describer.sentenceWriter = ScriptedSentenceWriter(outcome: .refused, captionOutcome: .sentence("A sailboat."))
+        let resumed = describer
+        let finish = try await value { try await resumed.describing(pictures, beside: start.record) }
+        XCTAssertEqual(finish.record.description(forDigest: first.digest), earlier.description(forDigest: first.digest))
+        XCTAssertEqual(finish.record.description(forDigest: second.digest)?.tier, .caption)
+        XCTAssertEqual(finish.leftCount, 0)
+        XCTAssertNil(finish.nextUpgrade)
+    }
+
     /// A long book's undescribed pictures go first. The earlier record
     /// survives beside its replacement, and an edit made meanwhile wins.
     func testASecondRunKeepsThePreviousRecordBesideTheCaptions() async throws {

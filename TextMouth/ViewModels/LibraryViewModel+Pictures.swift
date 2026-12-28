@@ -47,6 +47,9 @@ final class PictureDescriptionJobs: ObservableObject {
     @Published private(set) var cancellable: [UUID: Task<String, Never>] = [:]
     /// Keep refusing a second run through the save and text rewrite.
     private var bookIDs: Set<UUID> = []
+    /// Resume a long book's upgrades in this app session. Leave the
+    /// on-disk and synced records free of device-specific retry state.
+    var nextUpgrade: [UUID: String] = [:]
     /// The iPhone stops looking at pictures when it leaves the screen.
     private var inBackground = false
     private var endHold: (@MainActor () -> Void)?
@@ -170,7 +173,8 @@ extension LibraryViewModel {
         of book: Book, describer: PictureDescriber?, jobs: PictureDescriptionJobs,
         announce: (@MainActor (String) -> Void)?
     ) async -> String {
-        let describer = describer ?? PictureDescriber.current(preferences: TextMouthRuntime.current.preferences)
+        var describer = describer ?? PictureDescriber.current(preferences: TextMouthRuntime.current.preferences)
+        describer.resumeUpgradesAt = jobs.nextUpgrade[book.id]
         let places: [BookPicturePlace]
         let existing: PictureDescriptionRecord?
         switch await Self.pictureDescriptionReadiness(of: book) {
@@ -224,6 +228,9 @@ extension LibraryViewModel {
                 "\(Self.picturesDescribedLogTag): \(book.title): \(outcome.describedCount) described, \(outcome.leftCount) left, \(record.pictures.count) in all"
             )
         }
+
+        // Only skip a batch on the next run once its results are safe.
+        jobs.nextUpgrade[book.id] = outcome.nextUpgrade
 
         // Describing takes time, in which the user may have edited the
         // book's text: writing the text anew would replace that edit, so it
