@@ -292,7 +292,7 @@ package enum PublicationSemantics {
     /// only ASCII capitals to lower case, and SwiftSoup compares names the
     /// same way, so markup without those letters holds no hidden element.
     package static func mayCarryHiddenAttribute(_ source: String) -> Bool {
-        mayContain(source, word: Array("hidden".utf8))
+        mayContain(source, word: "hidden")
     }
 
     /// Whether markup written as `source` can hold a page-break element
@@ -300,29 +300,34 @@ package enum PublicationSemantics {
     /// capitals. Both `epub:type="pagebreak"` and `role="doc-pagebreak"`
     /// spell the word out in a token compared without regard to case.
     package static func mayCarryPageBreak(_ source: String) -> Bool {
-        mayContain(source, word: Array("pagebreak".utf8))
+        mayContain(source, word: "pagebreak")
     }
 
     /// Whether `source` holds the lowercase ASCII letters `word`, in any mix
-    /// of capitals. A failed match restarts at the byte that broke it, which
-    /// is right only for a word whose first letter occurs nowhere else in it
-    /// ("hidden" and "pagebreak" both qualify).
-    private static func mayContain(_ source: String, word: [UInt8]) -> Bool {
-        var matched = 0
-        for byte in source.utf8 {
-            // An ASCII capital differs from its small letter in bit 5 alone,
-            // and no other byte becomes one of these small letters with it set.
-            let folded = byte | 0x20
-            if folded == word[matched] {
-                matched += 1
-                if matched == word.count { return true }
-            } else {
-                // No part of `word` after its first letter begins it again,
-                // so a failed match can only restart at this byte.
-                matched = folded == word[0] ? 1 : 0
+    /// of capitals. Most documents lack both words, so walk the bytes in
+    /// place and check the rest of the word only where its first letter fits.
+    private static func mayContain(_ source: String, word: StaticString) -> Bool {
+        var text = source
+        return text.withUTF8 { bytes in
+            word.withUTF8Buffer { letters in
+                guard let first = letters.first else { return true }
+                let lastStart = bytes.count - letters.count
+                var start = 0
+                while start <= lastStart {
+                    // Only an ASCII letter or its capital can become that
+                    // lowercase letter by setting bit 5.
+                    if bytes[start] | 0x20 == first {
+                        var offset = 1
+                        while offset < letters.count, bytes[start + offset] | 0x20 == letters[offset] {
+                            offset += 1
+                        }
+                        if offset == letters.count { return true }
+                    }
+                    start += 1
+                }
+                return false
             }
         }
-        return false
     }
 
     /// Match one whitespace-separated token without regard to case. Every

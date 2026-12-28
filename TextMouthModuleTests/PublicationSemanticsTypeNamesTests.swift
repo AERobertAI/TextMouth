@@ -79,6 +79,16 @@ final class PublicationSemanticsTypeNamesTests: XCTestCase {
         XCTAssertNil(PublicationSemantics.typeAttributeNames(in: markup + "<p é:type='toc'>"))
     }
 
+    /// The last possible start can be inside a failed match, after bytes
+    /// that are neither ASCII nor part of a name. Only ASCII case folds.
+    func testReadingFlowFindsTheLastPossibleMatch() {
+        let prefix = "é\u{0}本 "
+        XCTAssertTrue(PublicationSemantics.mayCarryHiddenAttribute(prefix + "hiddeHiDdEn"))
+        XCTAssertTrue(PublicationSemantics.mayCarryPageBreak(prefix + "pagebreaPaGeBrEaK"))
+        XCTAssertFalse(PublicationSemantics.mayCarryHiddenAttribute(prefix + "h\u{130}dden"))
+        XCTAssertFalse(PublicationSemantics.mayCarryPageBreak(prefix + "pagebrea\u{212A}"))
+    }
+
     /// Anything the scan cannot be sure of gives nil, so the list decides.
     func testMarkupItCannotBeSureOfGivesNoNames() {
         // Prose or a value with ":type" after a space or another character.
