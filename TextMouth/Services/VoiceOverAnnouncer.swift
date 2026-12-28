@@ -220,6 +220,12 @@ enum VoiceOverAnnouncer {
         #endif
     }
 
+    #if os(iOS)
+    /// Whether the screen in front is changing in this moment. A test says so
+    /// itself.
+    static var screenIsChanging: @MainActor () -> Bool = VoiceOverLanding.screenIsChanging
+    #endif
+
     /// How long an answer waits between two looks at where VoiceOver is, in
     /// seconds.
     static let landingLook: TimeInterval = 0.25
@@ -660,6 +666,8 @@ final class AnnouncementAfterSheet {
 /// As a sheet opens or closes, VoiceOver falls silent in the middle of the
 /// words, and iOS tells that they were said (72 of 72). VoiceOver is on
 /// nothing in that moment, as it isn't at the end of words that were said.
+/// iOS tells the same as a page of a navigation stack comes in or goes (47 of
+/// 47), but while VoiceOver is still on the old one. UIKit knows of the page.
 /// The observers are on the main queue, as every observer of the iPhone app is.
 @MainActor
 final class PhoneAnnouncementWait {
@@ -768,8 +776,9 @@ final class PhoneAnnouncementWait {
         for observer in observers { notificationCenter.removeObserver(observer) }
         observers = []
         Self.running[ObjectIdentifier(self)] = nil
-        // Whether VoiceOver has left its screen since the post, and is on nothing yet.
-        let isGone = start != nil && start != .nowhere && VoiceOverAnnouncer.place() == .nowhere
+        // Whether VoiceOver has left its screen since the post, and is on nothing yet, or is about to leave it for a page.
+        let isGone = start != nil
+            && (start != .nowhere && VoiceOverAnnouncer.place() == .nowhere || VoiceOverAnnouncer.screenIsChanging())
         finish(isWhole: isWhole && !isGone)
     }
 

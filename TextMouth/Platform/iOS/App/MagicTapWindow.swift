@@ -185,14 +185,6 @@ final class MagicTapWindow: UIWindow {
     /// shortcut can inherit the shortcut's modifier flags.
     private weak var shortcutPresenter: UIViewController?
 
-    /// Key dispatch and the views that register shortcuts and Escape
-    /// must agree about which controller is in front.
-    var frontController: UIViewController? {
-        var controller = rootViewController
-        while let next = controller?.presentedViewController { controller = next }
-        return controller
-    }
-
     /// The registered sheet in the front controller. Remember it even
     /// while its own menu takes the key, to prevent default dismissal.
     private var frontSheet: PhoneSheetEscapeHost? {
@@ -741,3 +733,14 @@ extension MagicTapWindow {
     }
 }
 #endif
+
+extension UIWindow {
+    /// The controller presented last, or else the window's own. Key dispatch,
+    /// the views that register shortcuts and Escape, and whatever follows
+    /// VoiceOver must agree about which controller is in front.
+    var frontController: UIViewController? {
+        var controller = rootViewController
+        while let next = controller?.presentedViewController { controller = next }
+        return controller
+    }
+}
