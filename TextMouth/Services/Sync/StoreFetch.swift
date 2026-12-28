@@ -182,7 +182,7 @@ extension StorePointer {
     var contents: StoreManifest {
         StoreManifest(
             formatVersion: SyncFormats.currentVersion, bookID: bookID, files: files.map(\.manifestEntry), madeFrom: madeFrom,
-            madeWithout: madeWithout
+            madeWithout: madeWithout, carriedFrom: carriedFrom
         )
     }
 
@@ -396,7 +396,8 @@ struct StoreFetch: Sendable {
         StorePointer(
             formatVersion: SyncFormats.currentVersion, storeID: storeID, bookID: manifest.bookID,
             manifest: manifestName, uploaded: manifestName,
-            files: manifest.files.map { $0.pointerEntry(here: false) }, madeFrom: manifest.madeFrom, madeWithout: manifest.madeWithout
+            files: manifest.files.map { $0.pointerEntry(here: false) }, madeFrom: manifest.madeFrom, madeWithout: manifest.madeWithout,
+            carriedFrom: manifest.carriedFrom
         )
     }
 
@@ -788,6 +789,7 @@ struct StoreFetch: Sendable {
         pointer.files += unlisted
         // A placeholder made from a row alone doesn't know these yet.
         pointer.madeFrom = manifest.madeFrom
+        pointer.carriedFrom = pointer.carryingFiles(into: manifest)
         // A track changed here stays in use while the missing ones come, so the next version still says what it was made
         // without (FU104).
         if try pointer.madeWithout == nil || Self.changedBookFiles(pointer, in: package).isEmpty { pointer.madeWithout = manifest.madeWithout }

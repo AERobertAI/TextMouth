@@ -455,6 +455,10 @@ struct StoreBackup: Sendable {
             formatVersion: SyncFormats.currentVersion, bookID: bookID, files: entries,
             madeFrom: versions, madeWithout: pointer?.madeWithout(among: versions)
         )
+        // Only the actual correction goes on from those drafts, even if it changed while the book came (B366).
+        if let carried = pointer?.carriedFrom?.filter({ path, file in
+            entries.contains { $0.path == path && $0.sha256 == file.sha256 }
+        }), !carried.isEmpty { manifest.carriedFrom = carried }
         // Of several files that could open the book, the others are told which one does here (B237).
         let names = manifest.rowNames(in: package)
         if names.count > 1 { manifest.opens = names.first { $0 == source } }
@@ -703,7 +707,7 @@ struct StoreBackup: Sendable {
                 entry.pointerEntry(here: found.contains(entry.path) || !away.contains(entry.path), modified: times[entry.path] ?? 0)
             } + retained,
             // A restored library's copy, which didn't change, stays the version of the device that made it.
-            madeFrom: contents.madeFrom, madeWithout: contents.madeWithout,
+            madeFrom: contents.madeFrom, madeWithout: contents.madeWithout, carriedFrom: contents.carriedFrom,
             madeHere: previous?.manifest == manifest ? previous?.madeHere : true,
             unheld: unheld
         )
@@ -755,7 +759,8 @@ struct StoreBackup: Sendable {
         try StoreFetch.handOn(StorePointer(
             formatVersion: SyncFormats.currentVersion, storeID: storeID, bookID: bookID, manifest: result.manifestName,
             uploaded: result.manifestName, files: result.manifest.files.map { $0.pointerEntry(here: true, modified: 0) },
-            madeFrom: result.manifest.madeFrom, madeWithout: result.manifest.madeWithout, madeHere: true
+            madeFrom: result.manifest.madeFrom, madeWithout: result.manifest.madeWithout,
+            carriedFrom: result.manifest.carriedFrom, madeHere: true
         ), to: new)
     }
 

@@ -389,6 +389,16 @@ struct StoreUpdatePlan: Equatable, Sendable {
 }
 
 extension StorePointer {
+    /// The incoming version's history, with that of any correction this device still has to send.
+    /// An unsent correction has already given up its pointer entry, but its bytes stay in the package (B366).
+    func carryingFiles(into manifest: StoreManifest) -> [String: StoreManifest.CarriedFile]? {
+        var next = manifest.carriedFrom ?? [:]
+        for (path, file) in carriedFrom ?? [:] where !files.contains(where: { $0.path == path && $0.sha256 == file.sha256 }) {
+            next[path] = file
+        }
+        return next.isEmpty ? nil : next
+    }
+
     /// This pointer as though its version, made from `base`, had not gone up yet, where `manifest`, which another device made
     /// from `base` at the same time and which won, left a file as it was in `base` (FU20). What was changed, added, or
     /// deleted here since then stays so, as any change made here does, and goes up with the next version. The later version
@@ -556,36 +566,61 @@ extension StoreFetch {
     /// A version before the fork proves nothing: someone can have restored an earlier wording on purpose.
     /// - Returns: Files to keep a copy of if replaced, where a missing version leaves the comparison in doubt.
     private func countCorrectionsAsUnsent(
-        in pointer: inout StorePointer, since shared: String?, wonBy manifest: StoreManifest
+        in pointer: inout StorePointer, from old: StorePointer, since shared: String?, base: StoreManifest?, wonBy manifest: StoreManifest
     ) async throws -> Set<String> {
         let earlier = (pointer.madeFrom ?? []).prefix(StoreManifest.mostVersionsNamed).prefix {
             $0 != shared && $0 != StoreManifest.beginning
         }
-        guard !earlier.isEmpty else { return [] }
+        guard !earlier.isEmpty || old.carriedFrom != nil else { return [] }
+        var carried = old.carriedFrom ?? [:]
+        var histories: [String: StoreManifest.CarriedFile] = [:]
         var disputed: [String: StoreManifest.File] = [:]
+        var versions: [String] = [], seen: Set<String> = []
         for path in Self.correctableFiles {
-            guard let here = pointer.files.first(where: { $0.path == path }), here.onThisDevice,
-                  let other = manifest.files.first(where: { $0.path == path }), other.sha256 != here.sha256 else { continue }
+            guard let here = old.files.first(where: { $0.path == path }), here.onThisDevice,
+                  here.sha256 != base?.files.first(where: { $0.path == path })?.sha256 else { continue }
+            // Two devices can each have taken the third one's book before learning of the other's new version.
+            // Only the history of this file, up to the fork, still tells of the correction then.
+            let previous = carried[path]
+            let inherited = previous?.sha256 == here.sha256 ? previous?.versions ?? [] : []
+            let known = Set((base?.madeFrom ?? []) + (base?.carriedFrom?[path]?.versions ?? []))
+            let names = Array((Array(earlier) + inherited.prefix { $0 != shared && !known.contains($0) })
+                .prefix(StoreManifest.mostVersionsNamed))
+            guard !names.isEmpty else { continue }
+            let history = StoreManifest.CarriedFile(sha256: here.sha256, versions: names)
+            // FU20 has already set this file aside to send with the new book.
+            if !pointer.files.contains(where: { $0.path == path && $0.sha256 == here.sha256 }) {
+                carried[path] = history
+                continue
+            }
+            guard let other = manifest.files.first(where: { $0.path == path }), other.sha256 != here.sha256 else { continue }
             disputed[path] = other
+            histories[path] = history
+            for name in names where seen.insert(name).inserted { versions.append(name) }
         }
+        pointer.carriedFrom = carried.isEmpty ? nil : carried
         guard !disputed.isEmpty else { return [] }
         // Only the manifests, one at a time, and only until each draft has been found.
         let present = Set(try folder.access.list(folder.bookFolder(pointer.bookID)).map(\.name))
-        var missing = false
-        for name in earlier {
+        var missing: Set<String> = []
+        for name in versions {
+            let paths = disputed.keys.filter { histories[$0]?.versions.contains(name) == true }
+            guard !paths.isEmpty else { continue }
             guard present.contains(name), let version = try await readableManifest(named: name, of: pointer.bookID) else {
-                missing = true
+                missing.formUnion(paths)
                 continue
             }
-            for file in version.files {
+            for file in version.files where paths.contains(file.path) {
                 guard let draft = disputed[file.path], draft.sha256 == file.sha256,
                       let index = pointer.files.firstIndex(where: { $0.path == file.path }) else { continue }
                 pointer.files[index] = draft.pointerEntry(here: true)
+                carried[file.path] = histories[file.path]
+                pointer.carriedFrom = carried
                 disputed[file.path] = nil
                 if disputed.isEmpty { return [] }
             }
         }
-        return missing ? Set(disputed.keys) : []
+        return missing.intersection(disputed.keys)
     }
 
     /// Those of the versions `names` of the book `bookID` that can be read. One that is damaged, that a later TextMouth
@@ -748,6 +783,7 @@ extension StoreFetch {
         var pointer = StorePointer(
             formatVersion: SyncFormats.currentVersion, storeID: storeID, bookID: bookID, manifest: version, uploaded: version,
             files: files, deleted: deleted, madeFrom: manifest.madeFrom, madeWithout: manifest.madeWithout,
+            carriedFrom: manifest.carriedFrom,
             // Who made that version isn't known here, and a kept copy too many is better than one too few (B161).
             madeHere: true, unheld: unheld.isEmpty ? nil : unheld
         )
@@ -1118,6 +1154,7 @@ extension StoreFetch {
             pointer.files = own.map { $0.pointerEntry(here: false) }
             pointer.madeFrom = manifest.madeFrom
             pointer.madeWithout = manifest.madeWithout
+            pointer.carriedFrom = manifest.carriedFrom
             pointer.madeHere = nil
             try Self.write(pointer, in: package)
             outcome.contentPath = manifest.nameToOpen(in: package)
@@ -1147,7 +1184,7 @@ extension StoreFetch {
         if let fork {
             // Written first, so that a stop anywhere below leaves changes to send, as before they went up.
             var unsent = fork.base.map { pointer.countingAsUnsent(since: $0, wonBy: manifest) } ?? pointer
-            uncertain = try await countCorrectionsAsUnsent(in: &unsent, since: fork.name, wonBy: manifest)
+            uncertain = try await countCorrectionsAsUnsent(in: &unsent, from: pointer, since: fork.name, base: fork.base, wonBy: manifest)
             // A shared version that disappeared can hide even the change from a draft to a correction.
             if fork.base == nil { uncertain = Self.correctableFiles }
             if unsent != pointer {
@@ -1305,6 +1342,7 @@ extension StoreFetch {
         }
         try Self.removeIndex(damaged: damaged, in: package)
         let retired = try retireSource(plan.replacedSource, of: pointer, in: package, replacedBy: manifest)
+        pointer.carriedFrom = pointer.carryingFiles(into: manifest)
         pointer.files = (plan.entries + here).sorted { $0.path < $1.path }
         if let retired { pointer.files.removeAll { $0.path == retired } }
         // Where a file made here stays in the place of one of this version's, the next version says so (FU104). So it does
