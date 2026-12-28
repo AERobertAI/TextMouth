@@ -297,6 +297,9 @@ struct SyncFolderIndex: Sendable {
 /// so a caller cannot keep one wrongly. A baseline is saved and read as
 /// itself (`Codable`).
 struct SyncProjection: Equatable, Sendable {
+    /// The library.json last recorded here (B120). Only baseline.json carries it.
+    /// It is never a key, so no snapshot, change or other device sees this device's numbering.
+    var indexNumber: Int64?
     /// Each key's value. A book's place on the reading list is its order, a
     /// whole number, in the projection of a library, and its order key, a
     /// string, in a baseline; `SyncMerge.changes` knows both.
@@ -516,6 +519,7 @@ extension SyncProjection: Codable {
     /// Reads a baseline written by `encode(to:)`.
     init(from decoder: Decoder) throws {
         let stored = try Stored(from: decoder)
+        indexNumber = Library.IndexNumber.read(from: decoder)
         values = Dictionary(stored.values.known.map { ($0.key, $0.value) }, uniquingKeysWith: { _, last in last })
         byHand = Set(stored.byHand.known)
         laterValues = stored.values.later
@@ -530,6 +534,7 @@ extension SyncProjection: Codable {
             byHand: SyncOwnList(known: byHand.sorted { $0.text < $1.text }, later: laterByHand)
         )
         try stored.encode(to: encoder)
+        if let indexNumber { try Library.IndexNumber(indexNumber: indexNumber).encode(to: encoder) }
     }
 }
 

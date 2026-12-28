@@ -215,12 +215,27 @@ actor SyncEngine {
 
     // MARK: Recording
 
+    /// Date the values and save them in the same atomic write (B120). A backup of content alone
+    /// cannot date the library. Leave the old number in memory too if the write needs a retry.
+    private func saveBaseline(fromIndex number: Int64? = nil) throws {
+        var recorded = baseline
+        if let number { recorded.indexNumber = number }
+        try local.saveBaseline(recorded)
+        baseline = recorded
+    }
+
     /// Stamps `changes`, writes them as the next outbox file, and puts them in the registers. The
     /// outbox file is written first, then the clock, registers, and (when asked) baseline, so a crash in
     /// between is found at the next start.
     @discardableResult
-    private func append(_ pairs: [PendingChange], updatingBaseline: Bool, joining: Bool = false) throws -> Int {
-        guard !pairs.isEmpty else { return 0 }
+    private func append(
+        _ pairs: [PendingChange], updatingBaseline: Bool, joining: Bool = false, fromIndex number: Int64? = nil
+    ) throws -> Int {
+        guard !pairs.isEmpty else {
+            // An index written just for a device-only choice is newer too.
+            if let number, number != baseline.indexNumber { try saveBaseline(fromIndex: number) }
+            return 0
+        }
         let deviceID = outbox.device.deviceID
         // A device's first record in a store is a joining, restored, or copied library: its old places and
         // undated values are stamped as old as they are, so they lose to what the store holds already.
@@ -284,7 +299,7 @@ actor SyncEngine {
         try stopAfter?(.outboxWrite)
         try local.saveClock(clock)
         try local.saveRegisters(registers)
-        if updatingBaseline { try local.saveBaseline(baseline) }
+        if updatingBaseline { try saveBaseline(fromIndex: number) }
         return outgoing.count
     }
 
@@ -305,6 +320,7 @@ actor SyncEngine {
         library: Library, feeds: [Feed]? = nil, rules: SyncRuleFiles = SyncRuleFiles(), readAgain: Bool = false,
         removalIDs: Set<UUID>? = nil, confirming: Set<SyncKey> = []
     ) throws -> SyncRecordResult {
+        let number = local.savedIndexNumber
         // A book's content is what this device holds of it, never the registers' winner: another device's
         // version is no change of this device's, and stays out of the baseline until its files are here (B37).
         var projection = SyncProjection.of(library, contents: heldContents(), feeds: feeds, rules: rules.lists)
@@ -452,7 +468,7 @@ actor SyncEngine {
                     || (answers == nil && isReadFromFile(key)) || key.ruleList.map(joiningRules.contains) ?? false,
                 staysHere: staying.contains(key), answers: answers, reserved: requested[key]
             )
-        }, updatingBaseline: true)
+        }, updatingBaseline: true, fromIndex: number)
         if outbox.device.hasRecordedLibrary != true {
             try outbox.updateDevice { $0.hasRecordedLibrary = true }
         }
@@ -871,7 +887,7 @@ actor SyncEngine {
         // local edits would advance the baseline past the record on disk.
         isMergeUnsaved = (!application.appliedKeys.isEmpty && application.appliedKeys.isDisjoint(with: keys))
             || application.appliedKeys.contains { $0.feedID != nil && !keys.contains($0) }
-        try local.saveBaseline(baseline)
+        try saveBaseline(fromIndex: keys.isEmpty ? nil : local.savedIndexNumber)
         // A host that deferred the folder change still holds the original
         // row. Publishing the fold now would forget it in the baseline.
         let marks = application.entriesToRecord.filter { key, _ in
@@ -890,7 +906,7 @@ actor SyncEngine {
         // any other unsaved part of a merge, or recording it as ours would advance the baseline anyway.
         guard saved else { isMergeUnsaved = true; return }
         baseline.absorbApplied(keys, from: registers)
-        try local.saveBaseline(baseline)
+        try saveBaseline(fromIndex: keys.isEmpty ? nil : local.savedIndexNumber)
     }
 
     /// Takes into the baseline what no person changed in `row`, whose files a sync has just turned from a text into a

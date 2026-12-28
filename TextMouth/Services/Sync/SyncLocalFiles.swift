@@ -43,6 +43,13 @@ struct SyncCursors: Codable, Equatable, Sendable {
 struct SyncLocalFiles: Sendable {
     /// `Sync/<store id>/`: this store's folder.
     let root: URL
+    /// A detached store has no authority to date a library, even if another is open.
+    private var dataDirectory: URL?
+
+    /// The number that reached disk for this store's library, including when a later checkpoint is still waiting.
+    var savedIndexNumber: Int64? {
+        dataDirectory.flatMap { LibraryPersistenceService.savedIndexNumber(in: $0) }
+    }
 
     /// The files of the store `storeID` under `syncFolder` (`TextMouthPaths.syncDir`).
     init(syncFolder: URL, storeID: UUID) {
@@ -52,6 +59,7 @@ struct SyncLocalFiles: Sendable {
     /// The files of the store `storeID` in the data directory `dataDirectory`.
     init(dataDirectory: URL, storeID: UUID) {
         self.init(syncFolder: dataDirectory.appendingPathComponent(TextMouthPaths.syncFolderName, isDirectory: true), storeID: storeID)
+        self.dataDirectory = dataDirectory
     }
 
     /// The files kept in `root`, for tests that make their own folder.

@@ -83,6 +83,61 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertEqual(result.recorded, 0, "Nothing from the backup may travel")
     }
 
+    /// A checkpoint in the journal has no newer library.json yet. Even a recording with
+    /// nothing to send dates that file once it is written. A detached engine dates none.
+    @MainActor
+    func testOnlyTheLocalRecordTakesTheCompletedIndexNumber() async throws {
+        let files = try joinedLibrary()
+        let engine = try SyncEngine(local: files, identity: identity())
+        let row = SyncTestFixtures.book()
+        var library = Library(books: [row])
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
+        try await engine.record(library: library)
+        XCTAssertEqual(files.loadBaseline().indexNumber, 1)
+        XCTAssertFalse(String(decoding: try SyncFormats.encode(files.loadRegisters()), as: UTF8.self).contains("indexNumber"))
+        library.edit(row.id) { $0.readingPosition = ReadingPosition(chapterIndex: 1, characterOffset: 25) }
+        LibraryPersistenceService.saveReadingCheckpoint(library, of: row.id)
+        try await engine.record(library: library)
+        XCTAssertEqual(files.loadBaseline().indexNumber, 1)
+        XCTAssertTrue(LibraryPersistenceService.booksWithCheckpointsAhead().contains(row.id))
+        LibraryPersistenceService.flushPendingSave()
+        let noEdit = try await engine.record(library: library)
+        XCTAssertEqual(noEdit.recorded, 0)
+        XCTAssertEqual(files.loadBaseline().indexNumber, 2)
+
+        let other = local(try makeSandboxDirectory("another-library"), "other")
+        let detached = try SyncEngine(local: other, identity: identity())
+        try await detached.record(library: library)
+        XCTAssertNil(other.loadBaseline().indexNumber)
+    }
+
+    /// A change coming from another device dates this device's file once it lands.
+    /// Between the two writes a restart has a newer index, never an older one.
+    @MainActor
+    func testAppliedValuesDateTheIndexThatLanded() async throws {
+        let files = try joinedLibrary()
+        let row = SyncTestFixtures.book()
+        let library = Library(books: [row])
+        let engine = try SyncEngine(local: files, identity: identity())
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
+        try await engine.record(library: library)
+        var registers = files.loadRegisters()
+        let title = SyncTestFixtures.entry(.book(row.id, .title), .string("Elsewhere"), wall: 9_000_000_000_000, byHand: true)
+        registers.merge([title])
+        try files.saveRegisters(registers)
+        let receiving = try SyncEngine(local: files, identity: identity())
+        let application = await receiving.application(for: library, voices: nil)
+        XCTAssertEqual(application.library.books.first?.title, "Elsewhere")
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(application.library))
+        XCTAssertEqual(files.loadBaseline().indexNumber, 1)
+        let restarted = LibraryViewModel(initializeServices: false)
+        restarted.loadLibraryIndex()
+        XCTAssertEqual(restarted.library.books.first?.title, "Elsewhere")
+        try await receiving.didApply(application, keys: application.appliedKeys)
+        XCTAssertEqual(files.loadBaseline().indexNumber, 2)
+        XCTAssertEqual(files.loadBaseline().values[title.key], title.value)
+    }
+
     /// The upload waits across a removal, both before and after its mark arrives.
     func testLateBackupCannotOutrankRemoval() async throws {
         let files = local(try makeSandboxDirectory("late-backup"), "a")
