@@ -241,23 +241,37 @@ final class ReaderTextAreaAccessibilityTests: XCTestCase {
         XCTAssertEqual(ReaderTextArea.selectionForExport(from: view, showing: visible), "1")
     }
 
-    /// An input client can widen the proposed range to include neighbours.
-    /// The additional digit is part of the book but was never selected.
-    private final class WiderReply: NSTextView {
-        /// Simulate a client supplying a larger piece of its storage.
+    /// Simulate an input client adjusting just the requested selection.
+    /// Leave AppKit's own requests during setup alone.
+    private final class AdjustingInput: NSTextView {
+        var selectionResponse: (range: NSRange, words: String)?
+
+        /// Return the actual range independently of the words' length.
         override func attributedSubstring(
             forProposedRange range: NSRange, actualRange: NSRangePointer?
         ) -> NSAttributedString? {
-            actualRange?.pointee = NSRange(location: range.location, length: 2)
-            return NSAttributedString(string: "12")
+            guard let selectionResponse, range == NSRange(location: 0, length: 1) else {
+                return super.attributedSubstring(forProposedRange: range, actualRange: actualRange)
+            }
+            actualRange?.pointee = selectionResponse.range
+            return NSAttributedString(string: selectionResponse.words)
         }
     }
 
-    /// Do not accept the client's larger substring as the selection.
+    /// Neither a shift by one digit nor an extra digit is the selection.
+    /// Check the exact response too, so refusing every reply cannot pass.
     func testAnAdjustedInputReplyCannotAddWordsToTheSelection() {
-        let view = WiderReply(frame: NSRect(x: 0, y: 0, width: 300, height: 100))
+        let view = AdjustingInput(frame: NSRect(x: 0, y: 0, width: 300, height: 100))
         view.string = "12"
-        view.setSelectedRange(NSRange(location: 0, length: 1))
+        let selected = NSRange(location: 0, length: 1)
+        view.setSelectedRange(selected)
+        view.selectionResponse = (selected, "1")
+        XCTAssertEqual(ReaderTextArea.exactInputSelection(of: view), "1")
+        view.selectionResponse = (NSRange(location: 1, length: 1), "2")
+        XCTAssertNil(ReaderTextArea.exactInputSelection(of: view))
+        view.selectionResponse = (NSRange(location: 0, length: 2), "12")
+        XCTAssertNil(ReaderTextArea.exactInputSelection(of: view))
+        view.selectionResponse = (selected, "12")
         XCTAssertNil(ReaderTextArea.exactInputSelection(of: view))
     }
 
