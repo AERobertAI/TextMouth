@@ -110,7 +110,7 @@ Not yet checked:
 - A file that is valid, but whose samples are 64-bit integers or another form no decoder reads, is refused with that form and what to convert it to, not as damaged (see [Import progress and errors](import-progress-and-errors.md#audio-whose-samples-textmouth-cant-decode)).
 
 ### Converted audio on the iPhone
-<!-- id: converted-audio-on-iphone; keys: iPhone, Ogg, Opus, AC-3, AMR, CAF, Add it on your Mac, same book; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Parsers/FFmpegContainer.swift, TextMouth/Parsers/AIFFMarkerReader.swift, TextMouth/Phone/PhoneImportWording.swift -->
+<!-- id: converted-audio-on-iphone; keys: iPhone, Ogg, Opus, AC-3, AMR, CAF, Add it on your Mac, same book; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Parsers/FFmpegContainer.swift, TextMouth/Parsers/CAFMarkerReader.swift, TextMouth/Parsers/AIFFMarkerReader.swift, TextMouth/Phone/PhoneImportWording.swift -->
 
 - The iPhone converts every format above too, and each file becomes the same book as on the Mac: the same title and author, the same chapters, and an .m4a of the same kind.
 - An iPhone can start no separate program, so the converter built into the app does the work: the one that reads [the formats only ffmpeg reads](#formats-only-ffmpeg-reads).
@@ -119,6 +119,9 @@ Not yet checked:
 - A file that is damaged is refused in the converter's words, such as "TextMouth can't read “NAME” as CAF.
   It may be damaged, or named for another format."
   A file that holds no audio at all says "The audio file NAME could not be read for converting.", as on the Mac.
+- The iPhone reads CAF recordings of AAC-LD with 512 frames per packet and plain AAC-ELD with 480 or 512.
+  The rates it reads are 22,050, 24,000, 32,000, 44,100 and 48,000 Hz.
+  Add the book on your Mac if it uses 480-frame AAC-LD, AAC-ELD with spectral band replication (SBR), or a program config element to name the channels.
 - A CAF or AIFC file whose sound is in a rare kind that only Apple's converter reads is refused with "TextMouth can't convert the sound of “NAME”: it is in a kind of audio it does not read.
   Add it on your Mac, then send the book here."
 - What differs from the Mac's file:
@@ -170,7 +173,7 @@ Not yet checked:
   While one converts, the app's memory is watched as FFmpeg's is (see below), and a file that needs more is stopped with "Converting NAME was stopped because the app's memory grew by more than N MB while it ran."
 
 ## Formats only ffmpeg reads
-<!-- id: formats-only-ffmpeg-reads; keys: FFmpeg, WMA, Speex, Musepack, WebM, Matroska, converter; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Parsers/FFmpegContainer.swift, TextMouth/Services/FFmpegReport.swift, TextMouth/Models/FFmpegImportWording.swift -->
+<!-- id: formats-only-ffmpeg-reads; keys: FFmpeg, WMA, Speex, Musepack, WebM, Matroska, converter; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Parsers/FFmpegContainer.swift, TextMouth/Services/FFmpegReport.swift, TextMouth/Models/FFmpegImportWording.swift, TextMouthFFmpeg/Session/session.c -->
 
 - TextMouth converts, as it is imported, the audio of these formats, which macOS cannot read, with the converter it carries inside the app, so nothing needs installing:
   - Windows Media Audio (.wma, .asf), and the sound of Windows Media video (.wmv);
@@ -185,8 +188,8 @@ Not yet checked:
 - Each file becomes an .m4a file in the book's package, as the other converted audio does (see above): lossless audio becomes Apple Lossless, and any other audio, AAC included, becomes AAC at about its own bit rate, mixed to stereo when it has more channels.
 - The file's chapters and tags come along, including the narrator and series.
   With a series name, TextMouth keeps a whole number in the series from 1 to 32,767.
-  Its sound stream is the one it marks as its default, else its first.
-  A video's picture is dropped, and so is cover art.
+  TextMouth takes the default sound track it can play, or the first it can play, and leaves out the picture and cover art.
+  An AVI, Matroska or WebM film keeps its sound and length even when each 24-bit sample takes four bytes.
   A file with no sound stream is refused with "“NAME” holds no sound to import."
 - A file whose bytes are not of the format its name says is refused with this sentence: "TextMouth can't read “NAME” as WMA.
   It may be damaged, or named for another format."
