@@ -215,7 +215,11 @@ package enum PublicationIndexFile: Equatable, Sendable {
                 return bookAlone(book, at: folder, listedBy: below)
             }
         }
-        guard let book = publication(at: own, kinds: [.epub, .eBraille]) else { return .refused(.noBook) }
+        guard let book = publication(at: own, kinds: [.epub, .eBraille]) else {
+            // A book's details listing nothing beside them make no book
+            // (`PublicationFolder.isDetailsRecord(_:)`).
+            return .refused(PublicationFolder.isDetailsRecord(url) ? .listedFilesMissing : .noBook)
+        }
         return bookAlone(book, at: own, listedBy: [url.lastPathComponent], needsAListedFile: true)
     }
 
@@ -266,6 +270,9 @@ package enum PublicationIndexFile: Equatable, Sendable {
         guard let example = ownership.others(in: folder).min(by: { $0.localizedStandardCompare($1) == .orderedAscending }) else {
             return .folder(folder, book)
         }
+        // A loose book whose own files are certain comes in limited to them,
+        // as Import Folder brings it in.
+        if let limited = looseBook(book, at: folder)?.book { return .folder(folder, limited) }
         return .refused(.holdsOtherFiles(folder: folder.lastPathComponent, example: example))
     }
 
@@ -294,12 +301,7 @@ package enum PublicationIndexFile: Equatable, Sendable {
         // A package document's links start from its own folder; an Office or
         // OpenDocument package's paths, from the package's top.
         let base = [.epub, .eBraille].contains(book.kind) ? Array(listing.dropLast()) : []
-        let listed = (MarkerFacts.read(of: listing, in: folder, limit: listingReadLimit)?.listedPaths ?? [])
-            // A web address is no file of the book, and a directory's entry
-            // (OpenDocument lists them) is no file.
-            .filter { !$0.contains("://") && !$0.hasSuffix("/") }
-            .compactMap { pathInsideBook(pathComponents($0), from: base) }
-            .filter { !$0.isEmpty }
+        let listed = listedFiles(by: listing, in: folder, base: base)
         var own = harmlessTopNames.union(listing.prefix(1))
         switch book.kind {
         case .wordDocument, .presentation, .workbook: own.formUnion(["[Content_Types].xml", "_rels"])
@@ -309,6 +311,25 @@ package enum PublicationIndexFile: Equatable, Sendable {
         }
         own.formUnion(containerRootfiles(in: folder).compactMap(\.first) + listed.compactMap(\.first))
         return Ownership(own: Set(own.map { $0.lowercased() }), listed: listed)
+    }
+
+    /// The files the listing file at `listing` (its path's parts in `folder`)
+    /// lists, each as its path's parts from the folder's top, its links read
+    /// from `base`. A link that leaves the folder is left out.
+    private static func listedFiles(by listing: [String], in folder: URL, base: [String]) -> [[String]] {
+        (MarkerFacts.read(of: listing, in: folder, limit: listingReadLimit)?.listedPaths ?? [])
+            // A web address is no file of the book, and a directory's entry
+            // (OpenDocument lists them) is no file.
+            .filter { !$0.contains("://") && !$0.hasSuffix("/") }
+            .compactMap { pathInsideBook(pathComponents($0), from: base) }
+            .filter { !$0.isEmpty }
+    }
+
+    /// Whether the package document at `url` lists none of the files beside it.
+    static func listsNoFileBesideIt(packageDocumentAt url: URL) -> Bool {
+        let folder = url.deletingLastPathComponent()
+        return !listedFiles(by: [url.lastPathComponent], in: folder, base: [])
+            .contains { PublicationFolder.regularFileExists($0, in: folder) }
     }
 
     // MARK: A Loose Book in a Folder (FR79)

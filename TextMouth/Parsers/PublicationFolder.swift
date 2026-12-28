@@ -151,12 +151,31 @@ package struct PublicationFolder: Equatable, Sendable {
         // EPUB's, of DAISY 3's or none it is a DAISY book's.
         let packageDocuments = names.filter { ($0 as NSString).pathExtension.lowercased() == "opf" }
         if packageDocuments.count == 1, let only = packageDocuments.first {
-            if MarkerFacts.read(of: [only], in: folder)?.rootNamespace == epubPackageNamespace { return .epub }
+            // One listing none of the files beside it is a book's details,
+            // no book (`isDetailsRecord(_:)`).
+            let document = folder.appendingPathComponent(only)
+            if isEPUBPackageDocument(document), !PublicationIndexFile.listsNoFileBesideIt(packageDocumentAt: document) {
+                return .epub
+            }
             return nil
         }
         if !packageDocuments.isEmpty { return nil }
         if let officeKind = officeOpenXMLKind(of: folder, names: names) { return officeKind }
         return openDocumentKind(mimetype: mimetype, in: folder, names: names)
+    }
+
+    /// Whether the file at `url` is a package document of EPUB's namespace.
+    private static func isEPUBPackageDocument(_ url: URL) -> Bool {
+        MarkerFacts.read(of: [url.lastPathComponent], in: url.deletingLastPathComponent())?.rootNamespace == epubPackageNamespace
+    }
+
+    /// Whether the file at `url` is a book's details kept beside its file: a
+    /// package document of EPUB's namespace listing none of the files beside
+    /// it, as the `metadata.opf` a Calibre library keeps in each book's folder
+    /// (FR79). Its folder is no book kept unpacked, nor a DAISY book.
+    package static func isDetailsRecord(_ url: URL) -> Bool {
+        url.pathExtension.lowercased() == "opf" && isEPUBPackageDocument(url)
+            && PublicationIndexFile.listsNoFileBesideIt(packageDocumentAt: url)
     }
 
     /// Office Open XML: `[Content_Types].xml` and `_rels/.rels`, whose
