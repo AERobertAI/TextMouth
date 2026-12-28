@@ -71,10 +71,11 @@ The Mac:
 - High priority stops what VoiceOver is saying (read in public code: Firefox, mozAccessible.mm).
   Posted up to 0.8 seconds after VoiceOver had landed on Play, a sentence was whole in 71 of 72, and the button's name was cut off in 71 of 72 (measured, `vo-said`).
   A report says that such a sentence is lost while VoiceOver names an element (291748, since macOS 15); none was here.
-- Medium and low priority wait for the name: posted 0.1 to 0.8 seconds after the landing, the name and then the sentence were whole in 108 of 108 (measured, `vo-said`).
+- Medium and low priority wait for the name: posted 0.1 to 0.8 seconds after the landing, the name and then the sentence were whole in 108 of 108, and in 180 of 180 at VoiceOver's fastest rate (measured, `vo-said`, `vo-said-fast`).
   Posted in the moment of the landing, they came in place of the name, which was never said in 35 of 36.
   So `VoiceOverLanding.whenArrived(in:_:)` has words wait until 0.15 seconds after the landing.
-- VoiceOver's own move cuts an announcement off: "Jumped to page 6." was broken off after 0.06 to 0.19 seconds, 12 of 12, as VoiceOver took itself to the toolbar (measured, macOS 27.0.1, B343).
+- VoiceOver's own move cuts an announcement off: "Jumped to page 6." was broken off in 73 of 84 jumps to another chapter, as the panel closed and VoiceOver went elsewhere (measured, macOS 27.0.1, B343).
+  So do its words about a selection: the reason why a page number was refused was broken off by "200 selected" (measured, 3 of 3, B368).
 - A sentence said 0.6 seconds after a sheet closed was heard whole (measured; `VoiceOverAnnouncer.afterSheetDelay`).
 - The Mac sends no notice of an announcement's end.
 - `VoiceOverAnnouncer.audioIsBusy` is always false on the Mac, so what `announceProgress` holds back on the iPhone while a book plays is said on the Mac.

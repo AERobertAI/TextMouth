@@ -82,7 +82,7 @@ final class MagicTapWindow: UIWindow {
     ///
     /// UIKit doesn't always run a command for the key. A title being typed in
     /// took it for its own Return, which only ends the typing, once in 106
-    /// presses with SwiftUI's shortcut and once in 28 with the menu's command
+    /// presses with SwiftUI's shortcut and once in 88 with the menu's command
     /// (iOS 27.2, B358). The application heard of the key each time.
     private func saveAfterDispatch(of press: UIPress) -> (@MainActor () -> Void)? {
         guard let key = press.key, KeyBinding.phoneKey(key) == PhoneShortcuts.saveBookDetails, saveInFront != nil else { return nil }
