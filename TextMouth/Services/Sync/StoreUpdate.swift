@@ -61,7 +61,7 @@ enum StoreLocalFile: Equatable, Sendable {
 /// - of a version that wasn't made from the one this device holds (`StoreManifest.fork`), each file of the
 ///   book's own that goes for it becomes a kept copy first (B161);
 /// - of the picture descriptions or the transcript that two devices each changed without the other's in view, the one
-///   that isn't in use here becomes a kept copy too, whichever that is (B369);
+///   that isn't in use here becomes a kept copy too, whichever that is, if a person had a hand in it (B369);
 /// - any other changed file is fetched, and a new file is fetched when its kind is on this device;
 /// - a traveling file the new manifest dropped is removed, unless this device changed it;
 /// - a file whose name changed only in capitals is one file on a volume that ignores them, as a Mac's does: it is
@@ -85,6 +85,9 @@ struct StoreUpdatePlan: Equatable, Sendable {
     var keepIncoming: [StoreManifest.File] = []
     /// The digests of descriptions and transcripts already changed here when another version of them came (B366).
     var writtenBeforeTaking: [String: String] = [:]
+    /// Whose words give way of each description and transcript that two devices wrote apart (B369). They are among those to
+    /// keep until both are at hand (`keepWords(where:)`).
+    var wordsApart: [String: WordsGivingWay] = [:]
     /// Whether a file of the book that two devices changed at once is among the copies to keep.
     var keepsBothFiles = false
     /// Whether it is one that this device had, which the other's takes the place of.
@@ -104,6 +107,43 @@ struct StoreUpdatePlan: Equatable, Sendable {
 
     /// The bytes the fetch needs room for.
     var bytesToFetch: Int64 { (fetch + keepIncoming).reduce(Int64(0)) { $0 + $1.size } }
+
+    /// Whose words give way where two devices wrote them apart.
+    enum WordsGivingWay: Equatable, Sendable {
+        /// The other device's: those here haven't gone up yet, and stay in use.
+        case incoming
+        /// Those here, which went up before the other's.
+        case local
+    }
+
+    /// Keeps the words that give way, and tells of them, only where `isByHand` says that a person had a hand in them. Describe
+    /// Pictures or Transcribe Audio can run on two devices before either has the other's result. Nobody changed those
+    /// words, so the later ones simply stand, without a copy, and nobody hears of a change made twice.
+    mutating func keepWords(where isByHand: (_ path: String, _ words: WordsGivingWay) -> Bool) {
+        for (path, words) in wordsApart {
+            if isByHand(path, words) {
+                keepsBothFiles = true
+                if words == .local { setsOwnFileAside = true }
+            } else {
+                keepLocal[path] = nil
+                keepIncoming.removeAll { $0.path == path }
+            }
+        }
+    }
+
+    /// Whether a person had a hand in the words of `going`, the descriptions or the transcript at `path`, that `staying`
+    /// lacks: a corrected description, or a transcript that was edited, cleaned up, or brought from a file. What can't be
+    /// read counts as a person's too.
+    static func isByHand(_ going: Data, at path: String, missingFrom staying: Data?) -> Bool {
+        if path == TextMouthPaths.transcriptFileName {
+            guard let origin = try? JSONDecoder().decode(TranscriptStore.Provenance.self, from: going), origin.isOfThisLayout else { return true }
+            // Nothing names a source where Transcribe Audio wrote it, and a podcast's own comes with the episode.
+            return origin.isTouched || origin.source.map { $0.knownOrigin != .podcast } ?? false
+        }
+        guard let record = try? PictureDescriptionStore.decoded(going), record.version == PictureDescriptionRecord.currentVersion else { return true }
+        let others = staying.flatMap { try? PictureDescriptionStore.decoded($0) }?.descriptionsByDigest ?? [:]
+        return record.pictures.contains { $0.isEdited && others[$0.digest]?.text != $0.text }
+    }
 
     /// The plan that takes the package `pointer` describes to `manifest`.
     /// - Parameters:
@@ -236,7 +276,7 @@ struct StoreUpdatePlan: Equatable, Sendable {
                     // These stay in use, and the other device's words beside them (B369).
                     plan.writtenBeforeTaking[file.path] = sha256
                     plan.keepIncoming.append(file)
-                    plan.keepsBothFiles = true
+                    plan.wordsApart[file.path] = .incoming
                 }
                 if file.isBookFile { keepsOwnFile = true }
             case .missing where known == nil && !(file.isBookFile ? holdsContent : holdsAnything):
@@ -299,8 +339,12 @@ struct StoreUpdatePlan: Equatable, Sendable {
                 guard pointer.madeHere == true else { continue }
                 plan.keepIncoming.append(known.manifestEntry)
             }
-            plan.keepsBothFiles = true
-            plan.setsOwnFileAside = true
+            if known.role == "content" {
+                plan.keepsBothFiles = true
+                plan.setsOwnFileAside = true
+            } else {
+                plan.wordsApart[known.path] = .local
+            }
         }
 
         // 4. The record, and the text a device reads for itself.
@@ -1312,7 +1356,7 @@ extension StoreFetch {
         func requireUnchanged(_ path: String) throws {
             if let date = seen[path], date != Self.modified(package.appendingPathComponent(path)) { throw UpdateDeferred() }
         }
-        let plan = try currentPlan()
+        var plan = try currentPlan()
         if !plan.fetch.isEmpty || !plan.keepIncoming.isEmpty, !mayFetch(plan.bytesToFetch) { throw UpdateDeferred() }
 
         // Every blob first, so a fetch that fails leaves the book exactly as it was.
@@ -1341,9 +1385,18 @@ extension StoreFetch {
         try Self.requirePackage(package, holding: pointer)
         guard try currentPlan() == plan else { throw UpdateDeferred() }
 
+        // Of words written apart, both are at hand now: those here in the package, unless only the sync folder had them.
+        let toKeep = staged.dropFirst(arriving.count)
+        plan.keepWords { path, words in
+            let here = package.appendingPathComponent(path)
+            let going = toKeep.first { $0.file.path == path }?.url ?? here
+            let staying = words == .incoming ? here : arriving.first { $0.file.path == path }?.url
+            guard let bytes = try? Data(contentsOf: going) else { return true }
+            return StoreUpdatePlan.isByHand(bytes, at: path, missingFrom: staying.flatMap { try? Data(contentsOf: $0) })
+        }
         // Preserve every disputed revision before the first install or
         // pointer write. A failed copy is safe to retry by its digest.
-        for item in staged.dropFirst(arriving.count) {
+        for item in toKeep where plan.keepIncoming.contains(item.file) {
             // One that this device made and freed comes back from the version it holds.
             let isOwn = pointer.files.contains { $0.path == item.file.path && $0.sha256 == item.file.sha256 }
             let version = isOwn ? pointer.manifest : manifestName

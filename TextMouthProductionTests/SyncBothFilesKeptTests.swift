@@ -839,6 +839,117 @@ final class SyncBothFilesKeptTests: XCTestCase {
         }
     }
 
+    /// The bytes of the picture descriptions, or the transcript, that TextMouth writes on a device by itself at `time`.
+    /// Two devices that do the same work never write the same bytes, since each says when it was done.
+    private func computersWords(at path: String, time: TimeInterval) throws -> String {
+        let made = Date(timeIntervalSince1970: time)
+        let bytes = if path == TextMouthPaths.transcriptFileName {
+            try TranscriptStore.encoded(transcript(at: made))
+        } else {
+            try PictureDescriptionStore.encoded(.init(pictures: [picture("a", "Two doors.", at: made)]))
+        }
+        return String(decoding: bytes, as: UTF8.self)
+    }
+
+    /// The description of the picture that `letter` stands for, by the computer unless `source` says otherwise.
+    private func picture(
+        _ letter: Character, _ text: String, source: PictureDescriptionSource = .machine, at time: Date = Date(timeIntervalSince1970: 1)
+    ) -> PictureDescription {
+        PictureDescription(digest: String(repeating: letter, count: 64), source: source, text: text, createdAt: time)
+    }
+
+    /// A transcript as Transcribe Audio writes it at `time`.
+    private func transcript(at time: Date = Date(timeIntervalSince1970: 1)) -> Transcript {
+        Transcript(
+            version: Transcript.currentVersion, locale: "en-US", model: .init(engine: "", assetStatus: "", systemVersion: ""),
+            app: .current, createdAt: time, files: []
+        )
+    }
+
+    /// Describe Pictures or Transcribe Audio ran on both devices before either had the other's result, as in a library that
+    /// both sent for the first time. Nobody changed a word. So the later ones are in use on both, without a copy, and the
+    /// listener hears of no change made twice.
+    func testWordsThatOnlyTheComputerWroteAreNoChangeMadeTwice() async throws {
+        for path in corrected {
+            for isSent in [true, false] {
+                let devices = try await makeDevices()
+                let a = try XCTUnwrap(devices.first), b = try XCTUnwrap(devices.last)
+                let first = try computersWords(at: path, time: 1), second = try computersWords(at: path, time: 2)
+                try write(first, as: path, on: a)
+                if isSent { try send(from: a) }
+                try write(second, as: path, on: b)
+                var latest = try send(from: b)
+
+                let outcome = try await take(latest, on: a)
+                XCTAssertFalse(outcome.keptBothFiles, "\(path), sent: \(isSent)")
+                XCTAssertEqual(hasChange(a, since: latest), !isSent)
+                if !isSent { latest = try send(from: a) }
+                let last = try await take(latest, on: b)
+                XCTAssertFalse(last.keptBothFiles)
+                for device in devices {
+                    XCTAssertEqual(text(of: path, on: device), isSent ? second : first)
+                    XCTAssertEqual(try keptFiles(in: device.package), [])
+                }
+            }
+        }
+    }
+
+    /// One description of two that the computer wrote was corrected, and the words that give way hold it. They are kept,
+    /// and the listener is told, whether they had been sent or were on their way in.
+    func testACorrectedDescriptionAmongTheComputersIsKept() async throws {
+        let path = TextMouthPaths.pictureDescriptionsFileName
+        let record = PictureDescriptionRecord(pictures: [picture("a", "Two doors."), picture("b", "The harbor in Ghent.", source: .edited)])
+        let byHand = String(decoding: try PictureDescriptionStore.encoded(record), as: UTF8.self)
+        for isSent in [true, false] {
+            let devices = try await makeDevices()
+            let a = try XCTUnwrap(devices.first), b = try XCTUnwrap(devices.last), others = try computersWords(at: path, time: 2)
+            try write(isSent ? byHand : others, as: path, on: a)
+            if isSent { try send(from: a) }
+            try write(isSent ? others : byHand, as: path, on: b)
+            let outcome = try await take(try send(from: b), on: a)
+            XCTAssertTrue(outcome.keptBothFiles)
+            XCTAssertEqual(outcome.usesOwnFile, !isSent)
+            XCTAssertEqual(text(of: path, on: a), others)
+            XCTAssertEqual(try keptFiles(in: a.package), [byHand])
+        }
+    }
+
+    /// Which words a person had a hand in, of those that give way.
+    func testWhatTellsAPersonsWordsFromTheComputers() throws {
+        /// Whether a person's words go with the descriptions `going`, where `staying` are in use.
+        func isByHand(_ going: [PictureDescription], besides staying: [PictureDescription]?) throws -> Bool {
+            StoreUpdatePlan.isByHand(
+                try PictureDescriptionStore.encoded(.init(pictures: going)), at: TextMouthPaths.pictureDescriptionsFileName,
+                missingFrom: try staying.map { try PictureDescriptionStore.encoded(.init(pictures: $0)) }
+            )
+        }
+        let machine = picture("a", "Two doors."), edited = picture("a", "The harbor in Ghent.", source: .edited)
+        XCTAssertFalse(try isByHand([machine], besides: [edited]))
+        XCTAssertFalse(try isByHand([machine], besides: nil), "deleted on the other device")
+        XCTAssertTrue(try isByHand([edited], besides: [machine]))
+        XCTAssertTrue(try isByHand([edited], besides: nil))
+        XCTAssertTrue(try isByHand([picture("b", "", source: .edited)], besides: [machine]), "a description that the listener emptied")
+        XCTAssertFalse(try isByHand([edited, machine], besides: [picture("a", edited.text, source: .edited, at: .distantPast)]), "the same words")
+
+        /// Whether a person had a hand in the transcript of the recognizer once `change` was made to it.
+        func isByHand(_ change: (inout Transcript) -> Void) throws -> Bool {
+            var going = transcript()
+            change(&going)
+            return StoreUpdatePlan.isByHand(try TranscriptStore.encoded(going), at: TextMouthPaths.transcriptFileName, missingFrom: nil)
+        }
+        XCTAssertFalse(try isByHand { _ in })
+        XCTAssertTrue(try isByHand { $0.editedAt = Date(timeIntervalSince1970: 2) })
+        XCTAssertTrue(try isByHand {
+            $0.cleanedUp = .init(cleanedAt: Date(timeIntervalSince1970: 2), rulesVersion: 1, rulesDate: "", rules: "user", corrections: 1)
+        })
+        XCTAssertTrue(try isByHand { $0.source = .init(origin: .attached, format: .webVTT) })
+        XCTAssertFalse(try isByHand { $0.source = .init(origin: .podcast, format: .webVTT) })
+        XCTAssertTrue(try isByHand { $0.version = Transcript.currentVersion + 1 }, "a later TextMouth's")
+        for path in corrected {
+            XCTAssertTrue(StoreUpdatePlan.isByHand(Data("no such file".utf8), at: path, missingFrom: nil), "what can't be read")
+        }
+    }
+
     // MARK: - One change was not sent yet
 
     /// The other device's version comes before this one sent its own change: the file here stays the book, and the other's
