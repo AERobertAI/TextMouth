@@ -58,15 +58,19 @@ A device never replaces text you edited on it without keeping that copy.
 The text each device reads for itself, and its own record, do not travel.
 If you changed the book on two devices before either had the other's change, both end with one version, put together file by file: a file that only one device changed is as that device left it.
 Of a file that both changed, the later version's is used.
-Of the book's own file, the one that isn't in use stays as a copy, in Book Settings under [Kept Copies](kept-copies.md).
+Of the book's own file, its picture descriptions, and its transcript, the one that isn't in use stays as a copy, in Book Settings under [Kept Copies](kept-copies.md).
+Descriptions and a transcript that nobody corrected are not kept: the later ones are simply used.
 VoiceOver says once that the book was changed on two devices at once, and whose file is in use.
 The device whose file isn't in use always keeps it and says so.
 A device that was asked to take the other file while its own change was waiting keeps that one, and says so too.
+Of picture descriptions and a transcript, only that device then has the copy.
 The copies don't sync.
-To use one, export or share it out of Kept Copies, and choose Replace Existing for the book.
+To use a kept book file, export or share it out of Kept Copies, and choose Replace Existing for the book.
 A device with version 0.6.10 or earlier keeps no copy and doesn't say what its changes were based on, so update every device.
+One with version 0.6.17 or earlier keeps no picture descriptions and no transcript.
 With version 0.6.12 or earlier on either device, a device that had already sent its change can lose its file from use without a word; the copy is then on the other device alone.
 A changed book follows the usual [connection setting](#when-sync-runs), and a library restored from a backup takes the recorded version instead of putting an old one back.
+If a book had changes that hadn't synced when the backup was made, they are in use again, and a newer book file, descriptions, or transcript stays as a copy.
 An older TextMouth on another device reads the book's record as before but has no part in this.
 
 ### Your place when a recording changes

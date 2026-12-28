@@ -206,7 +206,8 @@ A listed key stays out of `appliedKeys` until its files are here, so the baselin
 
 Taking it (`SyncCenter.updateContents`, `StoreFetch.update`, `StoreUpdatePlan.make`), for each book:
 - it waits while the book is in use, while its own copy is queued or on its way up, while sync may not run, and while the files can't be fetched: offline, not downloaded, no room, or a path the download rule holds back (`mayDownload(asked:)`, under The moments);
-- a file whose digest the pointer names stays; a changed file that is away stays away; a changed file this device also changed and has not uploaded is kept, and the backup then uploads the two together (`keptLocalChanges`); any other changed file is fetched, a dropped one removed;
+- a file whose digest the pointer names stays; a changed one that is away stays away; any other changed file is fetched, a dropped one removed;
+- one that this device changed too and hasn't uploaded stays for the next backup (`keptLocalChanges`), with the other device's descriptions or transcript as a kept download (B369);
 - a version that names none of the book's own files deletes none, since an older TextMouth can upload one after someone deleted them (`readManifest`, B38);
 - one without room when its turn comes waits for a later sync, and the status counts it (`SyncStatus.updatesShortOfRoom`, FU109);
 - a name that differs only in capitals is one file on a Mac's volume, so that file is given its new name and never removed;
@@ -234,7 +235,7 @@ When two devices record versions before either sees the other's, the registers k
 - `arriving` lists the files of another device's version on their way in, each known by its bytes, and whether both devices' files are kept.
   `landed` names the book's own files that came under new names: if the book is changed here before the update goes on, they go again (`takingBackLanded`).
 - `keptBothUsingOwnFile` stays until the listener has been told of the [other file that was kept](library-sync-devices.md#a-file-changed-on-two-devices-at-once), and is cleared only for the same book, store and manifest (`reportedKeptFiles`, FU109).
-- `readingFilesChanged` says that new picture descriptions or Kindle page numbers came, so a row that a failed save left behind still reads its text again.
+- `readingFilesChanged` says that new picture descriptions or Kindle page numbers came, so the text is still read again after a stop or a failed save of the row.
 
 An older TextMouth drops the keys it doesn't know when it writes the pointer: 0.6.12 and earlier all four and `unheld`, 0.6.13 the last two, and 0.6.16 and earlier `landed`.
 
