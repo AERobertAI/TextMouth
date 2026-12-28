@@ -102,6 +102,9 @@ final class SpeechExportOptionsTests: XCTestCase {
     /// Every label, hint, value, item, and line of the options, and the
     /// words a file's name is made of, exactly.
     func testEveryWordOfTheOptions() {
+        XCTAssertEqual(SpeechExportWording.estimate(seconds: 3_612, bytes: 50_000_000), "About 1 hour of audio, 50 MB.")
+        XCTAssertEqual(SpeechExportWording.selectedText, "Selected text")
+        XCTAssertEqual(SpeechExportWording.selectedTextHint, "Exports only the text selected in the reader.")
         XCTAssertEqual(SpeechExportWording.formatLabel, "Format")
         XCTAssertEqual(
             SpeechExportWording.formatHint,

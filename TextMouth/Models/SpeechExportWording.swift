@@ -15,6 +15,26 @@ import TextMouthParsers
 /// sentence's own plural string, or, for a limit that never varies (the
 /// MP3's 255 chapters), a written number.
 enum SpeechExportWording {
+    /// The duration is the file's playing time. For books long enough
+    /// to count in minutes, leave seconds out of this estimate.
+    static func estimate(seconds: TimeInterval, bytes: Int64) -> String {
+        let length = seconds >= 60 ? (seconds / 60).rounded() * 60 : seconds.rounded(.up)
+        // Translators: In the spoken audio export options, %1$@ is the playing time in words and %2$@ the estimated size of the finished file, such as 50 MB.
+        return InterfaceText.line("speechExport.estimate", "About \(TimeFormatting.spoken(length)) of audio, \(bytes.interfaceFileSize()).")
+    }
+
+    /// A reader with a selection can export just those words.
+    static var selectedText: String {
+        // Translators: A choice in the spoken audio export options. Also used after the title in the name of the exported file.
+        InterfaceText.line("speechExport.selectedText", "Selected text")
+    }
+
+    /// What choosing the selection does to the range.
+    static var selectedTextHint: String {
+        // Translators: Hint for Selected text in the spoken audio export options.
+        InterfaceText.line("speechExport.selectedTextHint", "Exports only the text selected in the reader.")
+    }
+
     // MARK: Chapters Already Spoken
 
     /// How many chapters an earlier export of the book left spoken, and their
