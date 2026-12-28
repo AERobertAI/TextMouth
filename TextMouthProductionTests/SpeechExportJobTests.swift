@@ -656,6 +656,27 @@ final class SpeechExportJobTests: XCTestCase {
         XCTAssertEqual(SpeechExportStore.kept(in: sandbox.storeRoot), earlier)
     }
 
+    /// Even a dangling link occupies a scratch name. An unusable destination
+    /// must leave the previous pitch's two chapters ready to resume.
+    func testAnOccupiedScratchNameKeepsTheEarlierExport() async throws {
+        let sandbox = try makeSandbox()
+        let destination = sandbox.destination()
+        let stopped = await stopAtTheThirdChapter(Self.request(), in: sandbox, to: destination)
+        XCTAssertTrue(stopped is CancellationError)
+        let earlier = try XCTUnwrap(SpeechExportStore.kept(in: sandbox.storeRoot))
+        let link = destination.appendingPathExtension("missing")
+        try FileManager.default.createSymbolicLink(at: destination, withDestinationURL: link)
+        let fake = Self.makeFake()
+        let failed = await failure(
+            exporting: Self.request(pitch: 1.25), in: sandbox, to: destination,
+            context: context(sandbox, synthesizer: fake)
+        )
+        XCTAssertEqual((failed as? CocoaError)?.code, .fileWriteFileExists)
+        XCTAssertEqual(fake.written, [])
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: destination.path), link.path)
+        XCTAssertEqual(SpeechExportStore.kept(in: sandbox.storeRoot), earlier)
+    }
+
     /// While another export holds the store, an export is refused as busy
     /// before it reads anything: nothing is spoken, the Mac is never kept
     /// awake, and its log line counts no chapters at all.

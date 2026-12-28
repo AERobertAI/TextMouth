@@ -72,9 +72,7 @@ struct SpeechExportEncoder: Sendable {
         }
         // The caller supplies an unused scratch name. Never remove an
         // existing file on a Stop or an early refusal.
-        guard BookExportService.ItemIdentity(ofItemAt: destination) == nil else {
-            throw CocoaError(.fileWriteFileExists)
-        }
+        try BookExportService.requireUnusedName(at: destination)
         let encoder = Self(chapters: chapters, folder: folder, format: format, metadata: metadata, destination: destination)
         let (stream, sender) = AsyncStream<Int>.makeStream(bufferingPolicy: .bufferingNewest(1))
         let voiceStop = BookExportCancellation()
@@ -218,9 +216,7 @@ struct SpeechExportEncoder: Sendable {
         // Speaking the first chapter may have taken minutes. Check the
         // private scratch name again before handing it to a writer.
         try Task.checkCancellation()
-        guard BookExportService.ItemIdentity(ofItemAt: destination) == nil else {
-            throw CocoaError(.fileWriteFileExists)
-        }
+        try BookExportService.requireUnusedName(at: destination)
         switch format {
         case .mp3:
             try await AudioEditRenderer.writeMP3(

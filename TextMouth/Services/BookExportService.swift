@@ -2254,6 +2254,12 @@ enum BookExportService {
         try? FileManager.default.removeItem(at: target)
     }
 
+    /// Even a dangling link occupies a name. Check before discarding
+    /// earlier work, then still create the file exclusively at write time.
+    static func requireUnusedName(at target: URL) throws {
+        guard ItemIdentity(ofItemAt: target) == nil else { throw targetExistsError(target) }
+    }
+
     /// The error of a failed exclusive creation at `target`, whose `errno`
     /// was `code`: the name is taken (`EEXIST`), or the system's error.
     private static func creationError(_ code: Int32, target: URL) -> Error {

@@ -62,9 +62,7 @@ enum ChapterTrackWriter {
         let tags = (try? await asset.load(.metadata)) ?? []
         // Loading the tracks can take time. Refuse an occupied name
         // outside the partial copy's cleanup, even for a dangling link.
-        guard BookExportService.ItemIdentity(ofItemAt: destination) == nil else {
-            throw CocoaError(.fileWriteFileExists)
-        }
+        try BookExportService.requireUnusedName(at: destination)
         do {
             try await copy(track, of: asset, hint: hint, tags: tags, chapters: chapters, to: destination)
         } catch {

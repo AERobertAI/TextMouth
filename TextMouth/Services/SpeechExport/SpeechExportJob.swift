@@ -243,6 +243,7 @@ enum SpeechExportJob {
                 try plan.checkSpace(
                     keeping: counts.kept, destination: destination, delivery: delivery, environment: context.environment
                 )
+                try BookExportService.requireUnusedName(at: destination)
             }
             plan.store.write(SpeechExportNote(
                 bookID: request.bookID, bookTitle: request.bookTitle, range: request.range, wordsPerMinute: request.voice.wordsPerMinute,
