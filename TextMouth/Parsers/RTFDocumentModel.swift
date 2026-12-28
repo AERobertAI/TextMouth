@@ -183,9 +183,9 @@ package struct RTFTable: Equatable {
     /// How many of its first rows are its header, which names the columns
     /// (FR25); 0 where no names are asked for.
     package var headerRows = 0
-    /// How many columns its wide cells cover, if it has a header
-    /// (`DocumentTable.widths`).
-    package var widths: [Int: [Int: Int]] = [:]
+    /// The columns that its cells stand in, if it has a header
+    /// (`DocumentTable.columns`).
+    package var columns: [Int: [Int: Range<Int>]] = [:]
 }
 
 /// One block of the document's body, in order.

@@ -1657,9 +1657,9 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         /// makes every table with it, one without a header too.
         func finished(styleShowsHeader: Bool) -> DocumentTable {
             var table = table
-            (table.rows, table.widths) = DocumentTable.aligned(table.rows, starts: rowStarts, ends: rowEnds)
             let showsHeader = styleShowsHeader || (firstRowIsBold && laterRowIsPlain)
             if table.headerRows == 0, looksForHeader, showsHeader { table.headerRows = 1 }
+            (table.rows, table.columns) = DocumentTable.aligned(table.rows, starts: rowStarts, ends: rowEnds, headerRows: table.headerRows)
             return table
         }
     }

@@ -13,7 +13,9 @@ import TextMouthBase
 ///   the top down. Under a "Population" that spans "2010" and "2020", a cell
 ///   reads "Population 2010: 64", and one across both reads "Population: 80".
 /// - A header cell across the whole header names no column: it is the table's
-///   title, or its only column, which needs no telling apart.
+///   title, or its only column, which needs no telling apart. Nor do the first
+///   rows with words in their first cell alone, above one that names that
+///   column and more: a title typed there.
 /// - A header cell without words names nothing. Nor is a name said that is
 ///   longer than `maximumLength`, or any of a header deeper than `maximumRows`.
 ///
@@ -52,7 +54,7 @@ package struct TableColumnNames: Sendable {
     package init(header rows: [[HeaderCell]]) {
         let width = rows.joined().lazy.map(\.columns.upperBound).max() ?? 0
         var headers = Array(repeating: [HeaderCell](), count: rows.count > Self.maximumRows ? 0 : width)
-        for cell in rows.joined() where !headers.isEmpty && cell.columns.count < width {
+        for cell in (headers.isEmpty ? [] : Self.withoutTitles(rows)).joined() where cell.columns.count < width {
             // Cut where it is too long to be said, or every wide cell of the
             // table would pay for a long text over its columns.
             let scalars = cell.words.whitespaceCollapsed.unicodeScalars.prefix(Self.maximumLength + 1)
@@ -64,6 +66,18 @@ package struct TableColumnNames: Sendable {
         }
         self.headers = headers
         names = headers.map(Self.name(of:))
+    }
+
+    /// The `rows` of a header without the titles typed into the first cell of
+    /// its first ones. Such a row further down is part of the names: the cells
+    /// beside its words may be those above, reaching down, which the readers of
+    /// Word, rich text and OpenDocument take for empty ones.
+    private static func withoutTitles(_ rows: [[HeaderCell]]) -> ArraySlice<[HeaderCell]> {
+        /// The cells of `row` that say something.
+        func saying(_ row: [HeaderCell]) -> [HeaderCell] { row.filter { !$0.words.whitespaceCollapsed.isEmpty } }
+        let below = rows.drop(while: { saying($0).allSatisfy { $0.columns == 0..<1 } })
+        let isBelowTitles = below.contains { let said = saying($0); return said.count > 1 && said[0].columns.lowerBound == 0 }
+        return isBelowTitles ? below : rows[...]
     }
 
     /// How many columns have a name.
@@ -209,5 +223,46 @@ package struct TableGrid {
         }
         column = after
         return place
+    }
+}
+
+/// Where a document says at which borders each row's cells begin and end, as
+/// Word and rich text do.
+extension TableColumnNames {
+    /// The columns of a header that the cells of a table's rows stand in, if
+    /// only in part. Where one row parts the first of two columns and another
+    /// row the second, only the borders tell which heading a cell is under.
+    /// - Parameters:
+    ///   - rows: The borders of each row's cells, one more than it has cells.
+    ///   - headerRows: How many of the first rows are the header. Its columns
+    ///     lie between its borders, and a cell before them stands in none.
+    ///   - slack: How far apart two borders may be that are one.
+    static func columns(of rows: [[Int]], headerRows: Int, slack: Int) -> [[Range<Int>]] {
+        let borders = Set(rows.prefix(headerRows).joined()).sorted()
+        /// How many of them are at `place` or before it.
+        func count(upTo place: Int) -> Int {
+            var low = 0, high = borders.count
+            while low < high {
+                let middle = (low + high) / 2
+                if borders[middle] <= place { low = middle + 1 } else { high = middle }
+            }
+            return low
+        }
+        var columns = rows.map { row in
+            zip(row, row.dropFirst()).map { start, end in
+                let first = count(upTo: start + slack) - 1, after = count(upTo: end - slack - 1)
+                return first >= 0 && first < after ? first..<after : 0..<0
+            }
+        }
+        // Where no row has more cells than the header's last, a border that
+        // stands elsewhere in a row was moved there, and parts no column: each
+        // of the row's cells is still under the heading of its place.
+        if let last = columns.prefix(headerRows).last, columns.allSatisfy({ $0.count <= last.count }) {
+            for index in columns.indices.dropFirst(headerRows)
+            where columns[index].count == last.count && zip(columns[index], last).allSatisfy({ $0.overlaps($1) }) {
+                columns[index] = last
+            }
+        }
+        return columns
     }
 }
