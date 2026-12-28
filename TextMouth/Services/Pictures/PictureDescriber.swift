@@ -424,8 +424,9 @@ extension PictureDescriptionStore {
         let package = book.tmbDirectory, url = TextMouthPaths.pictureDescriptionsPath(in: package)
         // Another file came in each time round, which can't go on for ever.
         for _ in 1...5 {
-            let before = PackageFileBeforeInstall(url)
-            guard before.isKept else { break }
+            // The exchange acts on the name itself. Refuse a link
+            // before its target's contents could replace the backup.
+            guard let before = try? PackageFileBeforeInstall(checkingTextAt: url) else { break }
             // A free name takes the record as it is.
             guard let earlier = before.keptFile else {
                 if try TranscriptStore.installText(encoded(record), replacing: nil, for: book, at: url) != nil { return false }

@@ -1053,6 +1053,31 @@ final class PictureDescriberTests: XCTestCase {
         }
     }
 
+    /// A link arriving during recognition cannot be exchanged. Refuse
+    /// it without copying the linked file over the previous descriptions.
+    func testALinkInPlaceOfTheDescriptionsLeavesThePreviousCopyAlone() throws {
+        let book = try makeBook(holding: makeEPUB().url)
+        let package = book.tmbDirectory
+        let place = TextMouthPaths.pictureDescriptionsPath(in: package)
+        let backup = TextMouthPaths.pictureDescriptionsBeforeDescribingPath(in: package)
+        let target = package.appendingPathComponent("other.json")
+        let files = FileManager.default
+        let saved = PictureDescriptionRecord(pictures: [PictureFixtures.machine("a1", "Saved words.")])
+        let other = PictureDescriptionRecord(pictures: [PictureFixtures.machine("b2", "Unrelated words.")])
+        let original = try PictureDescriptionStore.encoded(saved)
+        let linked = try PictureDescriptionStore.encoded(other)
+        try original.write(to: backup)
+        try linked.write(to: target)
+        try files.createSymbolicLink(at: place, withDestinationURL: target)
+
+        XCTAssertThrowsError(try PictureDescriptionStore.writeDescribed(saved, since: nil, for: book)) {
+            XCTAssertEqual($0.localizedDescription, PictureWording.tryAgain)
+        }
+        XCTAssertEqual(try Data(contentsOf: backup), original)
+        XCTAssertEqual(try Data(contentsOf: target), linked)
+        XCTAssertNoThrow(try files.destinationOfSymbolicLink(atPath: place.path))
+    }
+
     /// Descriptions that a later TextMouth on another device wrote, which
     /// came while the run went on, stay as they are, and the run says that
     /// its own weren't saved.
