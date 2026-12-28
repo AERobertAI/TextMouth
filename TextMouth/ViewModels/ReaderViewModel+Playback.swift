@@ -2315,7 +2315,10 @@ extension ReaderViewModel {
     /// preceding chapter placeholder lengths converted from chars to
     /// seconds.
     func chapterStartTime(_ chapterIndex: Int) -> TimeInterval {
-        audioLayout.chapterStartTime(chapterIndex: chapterIndex, chapterUTF16Lengths: chapterUTF16Lengths)
+        // The content already indexes each chapter's start. A segmented
+        // book needs no array of all the other chapters' lengths for a seek.
+        guard audioLayout == .chaptersInOneFile, let content, content.chapters.indices.contains(chapterIndex) else { return 0 }
+        return AudioBookParser.time(forCharacterOffset: content.chapterStartOffset(chapterIndex))
     }
 
     /// The time on the line the audio service reports at which the cursor's

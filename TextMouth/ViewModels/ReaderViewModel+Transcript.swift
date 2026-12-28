@@ -135,7 +135,7 @@ extension ReaderViewModel {
     /// Whether the voice and the recording take turns in the cursor's
     /// chapter, so that the recording can't be played on across its passages.
     var takesPassageTurns: Bool {
-        narratedEntries.contains { $0.stopsRecording }
+        narratedTranscript?.passageRanges(inChapter: currentChapterIndex).isEmpty == false
     }
 
     /// What the voice speaks from the cursor on, or nil when the recording
@@ -171,7 +171,7 @@ extension ReaderViewModel {
         guard let time = recordingGivesWayAt.map(Transcript.milliseconds) else { return false }
         // Without them, after a change of the text, the recording goes on
         // from the cursor, so that nothing of it is passed over.
-        if let passage = narratedEntries.first(where: { $0.stopsRecording && $0.startMilliseconds == time }) {
+        if let passage = narratedTranscript?.firstPassage(atMilliseconds: time, inChapter: currentChapterIndex) {
             moveCursor(toNarrationAt: passage.characterOffset)
         }
         playAudioChapter()
@@ -296,15 +296,19 @@ extension ReaderViewModel {
         // all the passages on the way as well.
         if let named = place.passage, named.entry == next { end = end.clampedPlus(ticks(named.offset)) }
         var passages: [(start: TextPlace, words: BookContentSentenceIndex)] = []
-        for (chapter, (audio, text)) in zip(content.chapters, content.transcript?.index.chapters ?? []).enumerated() {
-            for (entry, words) in text.sentences.enumerated() where words.stopsRecording {
+        guard let transcript = content.transcript else { return normalizedPlace(chapterIndex: 0, offset: end, in: content) }
+        for (chapter, audio) in content.chapters.enumerated() {
+            guard let text = transcript.index.chapter(chapter) else { continue }
+            for run in transcript.passageRanges(inChapter: chapter) {
                 let tick = narrationTick(
-                    at: words.characterOffset, among: text.sentences, from: 0, length: audio.text.utf16Length
+                    at: text.sentences[run.lowerBound].characterOffset, among: text.sentences, from: 0, length: audio.text.utf16Length
                 )
-                passages.append((
-                    TextPlace(chapter: chapter, offset: tick, passage: TranscriptPassagePlace(entry: entry, offset: 0)), words
-                ))
-                if (chapter, entry) < (place.chapter, next ?? .max) { end = end.clampedPlus(ticks(words.characterCount)) }
+                for entry in run {
+                    let words = text.sentences[entry]
+                    let named = TranscriptPassagePlace(entry: entry, offset: 0)
+                    passages.append((TextPlace(chapter: chapter, offset: tick, passage: named), words))
+                    if (chapter, entry) < (place.chapter, next ?? .max) { end = end.clampedPlus(ticks(words.characterCount)) }
+                }
             }
         }
 
@@ -315,7 +319,7 @@ extension ReaderViewModel {
             let into = end.clampedMinus(content.globalOffset(chapterIndex: start.chapter, localOffset: start.offset))
             guard into >= 0 else { break }
             guard into >= ticks(words.characterCount) else {
-                let text = content.transcript?.text(of: words, inChapter: start.chapter) ?? ""
+                let text = transcript.text(of: words, inChapter: start.chapter) ?? ""
                 found.passage?.offset = text.snappedWordStart(at: Int(Double(into) / ticksPerCharacter))
                 return found
             }
@@ -403,7 +407,7 @@ extension ReaderViewModel {
     nonisolated static func transcriptSentenceStart(in content: DocumentContent, chapterIndex: Int, textOffset: Int) -> Int? {
         guard let transcript = content.transcript,
               let sentences = transcript.index.chapter(chapterIndex)?.sentences, !sentences.isEmpty else { return nil }
-        let index = sentences.firstIndex { $0.characterEnd > textOffset } ?? sentences.count - 1
+        let index = min(TranscriptText.entry(atTextOffset: textOffset, among: sentences), sentences.count - 1)
         let start = sentences[index].characterOffset
         if sentences[index].unrecorded != nil, let words = transcript.text(of: sentences[index], inChapter: chapterIndex) {
             let inside = sentenceStart(in: words, before: textOffset - start)

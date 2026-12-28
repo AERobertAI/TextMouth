@@ -350,6 +350,9 @@ package final class TranscriptText: Sendable {
     /// Computed once from the stored fingerprints. A move or a new file
     /// date leaves this alone, while a new performance changes it.
     private let recordingDigest: String
+    /// Runs of consecutive passages at one boundary, by chapter. Most
+    /// chapters have few or none, even when they hold many sentences.
+    private let stops: [[ClosedRange<Int>]]
 
     /// Makes one from each stored property, as the initializer Swift writes does; written
     /// out so that code outside this module can call it (FR76).
@@ -359,9 +362,34 @@ package final class TranscriptText: Sendable {
         if index.transcript.source?.passages != nil {
             let recordings = index.audioFiles.map { $0.fingerprint.mp3PlaybackDigest ?? $0.fingerprint.digest }
             recordingDigest = Self.digest(of: recordings.joined(separator: "\n"))
+            stops = index.chapters.map { Self.passageRanges(among: $0.sentences) }
         } else {
             recordingDigest = ""
+            stops = []
         }
+    }
+
+    /// Make the runs once, while loading the immutable text. A heading
+    /// between passages breaks a run, even when they all share a time.
+    private static func passageRanges(among entries: [BookContentSentenceIndex]) -> [ClosedRange<Int>] {
+        var ranges: [ClosedRange<Int>] = []
+        var next = 0
+        while next < entries.count {
+            let start = next
+            next += 1
+            guard entries[start].stopsRecording else { continue }
+            while next < entries.count, entries[next].stopsRecording,
+                  entries[next].startMilliseconds == entries[start].startMilliseconds {
+                next += 1
+            }
+            ranges.append(start...(next - 1))
+        }
+        return ranges
+    }
+
+    /// The runs of entries in this chapter that take the voice's turn.
+    package func passageRanges(inChapter chapter: Int) -> [ClosedRange<Int>] {
+        stops.indices.contains(chapter) ? stops[chapter] : []
     }
 
     /// The reading text of chapter `chapterIndex`, or nil when there is none.
@@ -553,6 +581,8 @@ package final class TranscriptText: Sendable {
     package func passageTurn(
         atAudioOffset audioOffset: Int, passage: TranscriptPassagePlace?, inChapter chapterIndex: Int
     ) -> TranscriptPassageTurn? {
+        let runs = passageRanges(inChapter: chapterIndex)
+        guard !runs.isEmpty else { return nil }
         let entries = index.chapter(chapterIndex)?.sentences ?? []
         let named = passage.flatMap { entries.indices.contains($0.entry) ? $0 : nil }
         let time = named.map { entries[$0.entry].startMilliseconds }
@@ -560,14 +590,31 @@ package final class TranscriptText: Sendable {
         // A passage read to its end is past.
         let from = named.map { $0.offset < entries[$0.entry].characterCount ? $0.entry : $0.entry + 1 }
             ?? Self.entry(atMilliseconds: time, among: entries) ?? 0
-        guard let first = entries.indices[from...].first(where: {
-            entries[$0].stopsRecording && entries[$0].startMilliseconds >= time
-        }) else { return nil }
-        let start = entries[first].startMilliseconds
-        let count = entries[first...].prefix { $0.stopsRecording && $0.startMilliseconds == start }.count
+        // A resume in the middle of a run reads only what remains.
+        guard let run = Self.nextRun(in: runs, among: entries, from: from, atOrAfter: time) else { return nil }
+        let start = entries[run.lowerBound].startMilliseconds
         return TranscriptPassageTurn(
-            entries: first...(first + count - 1), time: Transcript.seconds(start), isNow: start == time
+            entries: max(from, run.lowerBound)...run.upperBound, time: Transcript.seconds(start), isNow: start == time
         )
+    }
+
+    /// The first passage at a cut, or nil if a new transcript has moved it.
+    package func firstPassage(atMilliseconds time: Int, inChapter chapter: Int) -> BookContentSentenceIndex? {
+        let runs = passageRanges(inChapter: chapter)
+        guard let entries = index.chapter(chapter)?.sentences,
+              let run = Self.nextRun(in: runs, among: entries, from: 0, atOrAfter: time) else { return nil }
+        let passage = entries[run.lowerBound]
+        return passage.startMilliseconds == time ? passage : nil
+    }
+
+    /// Both the entry numbers and the times are in reading order. Skip
+    /// runs that end before the cursor or start before the recording.
+    private static func nextRun(
+        in runs: [ClosedRange<Int>], among entries: [BookContentSentenceIndex], from: Int, atOrAfter time: Int
+    ) -> ClosedRange<Int>? {
+        let past = lastIndex(in: runs) { $0.upperBound < from || entries[$0.lowerBound].startMilliseconds < time }
+        let next = past.map { $0 + 1 } ?? 0
+        return runs.indices.contains(next) ? runs[next] : nil
     }
 
     /// `place`, which a reader's audio cursor at `audioOffset` in chapter
@@ -614,10 +661,19 @@ package final class TranscriptText: Sendable {
         }
         // An edit elsewhere in the chapter changes the numbers and not these
         // words. Of several with the same words none is picked.
-        let found = entries.indices.contains(mark.entry) && holdsWords(mark.entry)
-            ? [mark.entry] : entries.indices.filter(holdsWords)
-        guard found.count == 1 else { return nil }
-        return found.first.map {
+        var found: Int?
+        if entries.indices.contains(mark.entry), holdsWords(mark.entry) {
+            found = mark.entry
+        } else {
+            let earlier = Self.lastIndex(in: entries) { $0.startMilliseconds <= time - reach }
+            for number in entries.indices[(earlier.map { $0 + 1 } ?? 0)...] {
+                if entries[number].startMilliseconds - time >= reach { break }
+                guard holdsWords(number) else { continue }
+                guard found == nil else { return nil }
+                found = number
+            }
+        }
+        return found.map {
             TranscriptPassagePlace(entry: $0, offset: min(max(0, mark.offset), entries[$0].characterCount))
         }
     }

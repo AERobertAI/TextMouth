@@ -2247,6 +2247,52 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertEqual(ReaderViewModel.place(skipping: 1, from: first, in: content, ticksPerCharacter: .nan).offset, 1)
     }
 
+    /// Time the three main-thread lookups with the first passage right at
+    /// the end. A short silent track suffices, since no player is started.
+    func testTheFirstPassageAfterTwentyThousandSentences() throws {
+        let world = try makeIntegrationWorld("Long chapter")
+        let (book, transcript) = try makeNarratedBookWithPassages(
+            in: world, passages: [TranscriptFixtures.passage("End.", at: 8_000)]
+        )
+        let text = try TranscriptStore.install(transcript, for: book).text
+        let reader = world.openReader(for: book)
+        waitForReaderToLoad(reader)
+        let count = 20_000
+        var chapter = try XCTUnwrap(text.chapters.first)
+        var index = text.index
+        var part = try XCTUnwrap(index.chapters.first)
+        chapter.text = String(repeating: "Go. ", count: count) + "End."
+        part.text.characterCount = chapter.text.utf16Length
+        part.sentences = (0..<count).map { number in
+            BookContentSentenceIndex(
+                characterOffset: number * 4, characterCount: 3,
+                startMilliseconds: number / 3, endMilliseconds: number / 3 + 1
+            )
+        }
+        part.sentences.append(BookContentSentenceIndex(
+            characterOffset: count * 4, characterCount: 4, startMilliseconds: 8_000, endMilliseconds: 8_000, unrecorded: .text
+        ))
+        index.chapters = [part] + index.chapters.dropFirst()
+        let timed = TranscriptText(chapters: [chapter] + text.chapters.dropFirst(), index: index)
+        reader.showTranscript(timed)
+        XCTAssertEqual(timed.passageRanges(inChapter: 0), [count...count])
+        XCTAssertEqual(reader.nextPassageTurn?.entries, count...count)
+        XCTAssertTrue(reader.takesPassageTurns)
+        XCTAssertEqual(reader.cursorSeekTime, 0)
+
+        // Report times without a flaky pass/fail limit on shared Macs.
+        var total = 0
+        let elapsed = LibraryBenchmarkClock.medianMilliseconds(runs: 5) {
+            for _ in 0..<100 {
+                total += reader.nextPassageTurn?.entries.lowerBound ?? 0
+                total += reader.takesPassageTurns ? 1 : 0
+                total += reader.cursorSeekTime == 0 ? 0 : 1
+            }
+        }
+        XCTAssertEqual(total, (count + 1) * 500)
+        LibraryBenchmarkClock.report("FR113 100 lookups of next turn, takes turns and seek time", elapsed)
+    }
+
     /// Ten seconds on in a long passage, the voice reads on from there, and
     /// back past its beginning the recording plays.
     func testASkipByTimeStaysInALongPassage() throws {
