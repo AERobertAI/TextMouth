@@ -72,13 +72,16 @@ struct WordTally {
         /// Adds the Character that begins with `first`.
         mutating func add(_ first: Unicode.Scalar) {
             isEmpty = false
-            if let script = WordScript.script(ofLetter: first) {
+            // No ASCII letter is Hangul or belongs to a script without
+            // spaces. No ASCII punctuation breaks a name within a run.
+            if first.isASCII {
+                if Ascii.isLetterOrDigit(UInt8(first.value)) { addSpacedLetter() }
+            } else if let script = WordScript.script(ofLetter: first) {
                 unspacedLetters += 1
                 unspacedWords += 1 / script.charactersPerWord
                 isInSpacedWord = false
-            } else if Self.isLetterOrNumber(first) {
-                if !isInSpacedWord { spacedWords += 1 }
-                isInSpacedWord = true
+            } else if first.properties.isAlphabetic || first.properties.numericType != nil {
+                addSpacedLetter()
                 holdsKorean = holdsKorean || WordScript.isKorean(first)
             } else if WordScript.holds(first) {
                 // One of their marks divides two names (iPhone、iPad), where
@@ -87,13 +90,11 @@ struct WordTally {
             }
         }
 
-        /// Whether `scalar` can make a word. ASCII is judged without the
-        /// Unicode tables, which every word of an English book would ask.
-        private static func isLetterOrNumber(_ scalar: Unicode.Scalar) -> Bool {
-            switch scalar {
-            case "a"..."z", "A"..."Z", "0"..."9": true
-            default: !scalar.isASCII && (scalar.properties.isAlphabetic || scalar.properties.numericType != nil)
-            }
+        /// Count a word only at its first letter or digit, even when the
+        /// letters that follow it use another alphabet.
+        private mutating func addSpacedLetter() {
+            if !isInSpacedWord { spacedWords += 1 }
+            isInSpacedWord = true
         }
     }
 }
