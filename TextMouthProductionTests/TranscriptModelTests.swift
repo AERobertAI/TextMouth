@@ -48,6 +48,35 @@ final class TranscriptModelTests: XCTestCase {
         XCTAssertLessThan(try XCTUnwrap(text.range(of: "\"app\"")).lowerBound, try XCTUnwrap(text.range(of: "\"files\"")).lowerBound)
     }
 
+    /// What a book's narration leaves out (FR113) is a part of the file's
+    /// own, beside the sentences: an earlier TextMouth, which reads the same
+    /// layout, passes over it. The source counts it, and a source is what
+    /// that TextMouth keeps whole.
+    func testPassagesWithoutARecordingAreAPartOfTheirOwn() throws {
+        var transcript = TranscriptFixtures.twoFiles
+        transcript.source = .narration
+        transcript.passages = [TranscriptFixtures.passage("For the ferrymen.", clip: 2, at: 40, kind: .heading)]
+        let bytes = try TranscriptStore.encoded(transcript)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+
+        XCTAssertEqual(try TranscriptStore.decoded(bytes), transcript)
+        XCTAssertEqual(object["version"] as? Int, 1)
+        XCTAssertEqual(
+            Set(try XCTUnwrap((object["passages"] as? [[String: Any]])?.first).keys),
+            ["text", "chapter", "clip", "atMilliseconds", "kind"]
+        )
+        XCTAssertEqual((object["source"] as? [String: Any])?["passages"] as? Int, 1)
+        XCTAssertEqual(transcript.note.source?.passages, 1)
+
+        // A single initializer call must write the same count as assigning
+        // the passages after the transcript has been created.
+        let together = Transcript(
+            version: transcript.version, locale: transcript.locale, model: transcript.model, app: transcript.app,
+            createdAt: transcript.createdAt, files: transcript.files, source: .narration, passages: transcript.passages
+        )
+        XCTAssertEqual(together, transcript)
+    }
+
     /// A word without a confidence is written as four numbers and read back
     /// without one; a null in the confidence's place reads as none too.
     func testAWordWithoutAConfidenceHasNone() throws {
@@ -105,6 +134,31 @@ final class TranscriptModelTests: XCTestCase {
     func testATranscriptAsTheRecognizerMakesItIsValid() {
         XCTAssertNil(TranscriptFixtures.twoFiles.validationFailure())
         XCTAssertNil(TranscriptFixtures.transcript([]).validationFailure())
+    }
+
+    /// Damaged optional paragraphs cannot become an empty speech turn,
+    /// a second paragraph in content.md, or an impossible player limit.
+    /// The diagnostic gives the field without copying a listener's words.
+    func testPassagesHaveOneLineAndAFileTime() throws {
+        var transcript = TranscriptFixtures.twoFiles
+        transcript.source = .daisyNarration
+        let cases: [(TranscriptPassage, String)] = [
+            (TranscriptFixtures.passage("   ", at: 0), "text"),
+            (TranscriptFixtures.passage("Print.\r\n# More", at: 0), "text"),
+            (TranscriptFixtures.passage("Print.", chapter: -1, at: 0), "chapter"),
+            (TranscriptFixtures.passage("Print.", clip: -1, at: 0), "clip"),
+            (TranscriptFixtures.passage("Print.", at: .min), "atMilliseconds"),
+            (TranscriptFixtures.passage("Print.", at: .max), "atMilliseconds")
+        ]
+        let valid = TranscriptFixtures.passage("Print.", at: 0)
+        transcript.passages = [valid]
+        XCTAssertNil(transcript.validationFailure())
+        for (damaged, field) in cases {
+            transcript.passages = [valid, damaged]
+            let reason = try XCTUnwrap(transcript.validationFailure(), field)
+            XCTAssertTrue(reason.hasPrefix("passages[1].\(field)"), reason)
+            XCTAssertFalse(reason.contains("Print."))
+        }
     }
 
     /// Each kind of damage is found, and its reason names the first field

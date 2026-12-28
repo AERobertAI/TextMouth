@@ -260,6 +260,11 @@ actor SyncEngine {
             if let key = pair.key.audioPlaceKey, pair.value["audioPlace"] != nil || registers.entries[key] != nil {
                 companions.append(SyncEntry(key: key, value: pair.value["audioPlace"] ?? .null, stamp: stamp, byHand: false))
             }
+            // Keep an older device's rename distinct from a move (FR113).
+            if let key = pair.key.passageKey,
+               let words = SyncKey.passageChange(for: pair.value, previous: registers.entries[key]?.value) {
+                companions.append(SyncEntry(key: key, value: words, stamp: stamp, byHand: false))
+            }
             // The same stamp as the backup, so this hint can never bring
             // back a removed book that the backup itself wouldn't.
             if case .book(let id, .content) = pair.key, let original = pair.value["audioImportHash"],

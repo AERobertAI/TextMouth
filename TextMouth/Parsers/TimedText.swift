@@ -426,12 +426,18 @@ package enum TranscriptParagraphs {
         package var text: String
         package var startMilliseconds: Int
         package var endMilliseconds: Int
+        /// What it is when no audio reads it: a passage that a book's
+        /// narrator left out (FR113), which lasts no time.
+        package var unrecorded: TranscriptPassage.Kind?
 
         /// Keep the times until the paragraph breaks have been decided.
-        package init(text: String, startMilliseconds: Int, endMilliseconds: Int) {
+        package init(
+            text: String, startMilliseconds: Int, endMilliseconds: Int, unrecorded: TranscriptPassage.Kind? = nil
+        ) {
             self.text = text
             self.startMilliseconds = startMilliseconds
             self.endMilliseconds = endMilliseconds
+            self.unrecorded = unrecorded
         }
     }
 
@@ -447,6 +453,7 @@ package enum TranscriptParagraphs {
     /// The paragraphs of `sentences`, in order: a new paragraph starts after
     /// `sentencesPerParagraph` sentences, before a sentence that would take
     /// one past `paragraphLength`, and after a silence of `paragraphPause`.
+    /// A passage that no audio reads is a paragraph of its own.
     package static func paragraphs(of sentences: [Sentence]) -> [[Sentence]] {
         var paragraphs: [[Sentence]] = []
         var current: [Sentence] = []
@@ -455,6 +462,7 @@ package enum TranscriptParagraphs {
             let sentenceLength = sentence.text.utf16.count
             if let previous = current.last,
                current.count >= sentencesPerParagraph
+                || sentence.unrecorded != nil || previous.unrecorded != nil
                 || length + 1 + sentenceLength > paragraphLength
                 || sentence.startMilliseconds.clampedMinus(previous.endMilliseconds) >= paragraphPause {
                 paragraphs.append(current)

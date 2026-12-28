@@ -305,7 +305,7 @@ Not yet checked:
 - A DAISY audio book in a ZIP becomes one audiobook whose sections are its headings.
 - When the book marks the [printed pages](reads-pages-and-limits.md#pages-in-daisy-books), you can jump to a page in the recording by its number.
 - A section plays all of its heading's narration, even where it runs on into other audio files.
-- Words that the book times to its recording come with it as its transcript, since 0.6.14, and [your own voice can read them](reads-transcripts-and-feeds.md#narrator-or-text).
+- Words that the book times to its recording come with it as its transcript, since 0.6.14, and [your own voice can read them](reads-transcripts-and-feeds.md#narrator-or-text), as it reads [what the narrator left out](reads-transcripts-and-feeds.md#what-the-narrator-left-out).
   The navigation's headings alone are no transcript.
 - Audio files whose names differ only in capitals are all kept, and a time that names no place in a recording counts as its start.
 - Each section keeps the level of its heading, so a chapter under a part is a level below it in the Headings list.

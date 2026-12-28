@@ -689,6 +689,48 @@ final class TranscriptExportTests: XCTestCase {
 
     // MARK: - Exporting
 
+    /// A printed note belongs in every text export once. The bytes of the
+    /// two caption formats still describe just the three recorded lines.
+    func testPrintedNotesGoToTextWritersAndStayOutOfCaptions() throws {
+        let world = try makeIntegrationWorld("Printed note exports")
+        let note = "Unlisted berth."
+        let book = try makeTranscribedBook(in: world, passages: [
+            TranscriptFixtures.passage(note, at: 1_500)
+        ])
+        let offer = BookExportService.offer(for: book)
+        XCTAssertNil(offer.item(.spokenAudio), "Speech export is a text book command")
+        let model = BookExportModel(books: [book])
+        model.setChecked(true, for: .transcript)
+
+        /// Run the same export a selection in the sheet would request.
+        func exported(_ id: String, as suffix: String) throws -> URL {
+            model.setConversionID(id, for: .transcript)
+            let folder = try makeSandboxDirectory("Notes \(id)")
+            let result = BookExportService.export([offer], kinds: [.transcript], conversions: model.conversions, to: folder)
+            XCTAssertEqual(result.failures, [], id)
+            return try XCTUnwrap(result.exported.first { $0.pathExtension == suffix }, id)
+        }
+        XCTAssertEqual(try Data(contentsOf: exported("transcript-webvtt", as: "vtt")), Data(Self.harbourWebVTT.utf8))
+        XCTAssertEqual(try Data(contentsOf: exported("transcript-srt", as: "srt")), Data([0xEF, 0xBB, 0xBF]) + Data(Self.harbourSubRip.utf8))
+        let json = try TranscriptStore.decoded(Data(contentsOf: exported("transcript-json", as: "json")))
+        XCTAssertEqual(json.passages?.map(\.text), [note])
+        let plain = try String(contentsOf: exported("transcript-txt-times", as: "txt"), encoding: .utf8)
+        XCTAssertTrue(plain.contains("00:00:01.500 " + note), plain)
+        XCTAssertEqual(plain.components(separatedBy: note).count, 2)
+        let pdf = try PDFStructureReader(contentsOf: exported(PDFExportWriter().id, as: "pdf"))
+        XCTAssertEqual(pdf.document.text.components(separatedBy: note).count, 2)
+        let xhtml = try epubText(in: exported(EPUBExportWriter().id, as: "epub"))
+        XCTAssertEqual(xhtml.components(separatedBy: note).count, 2)
+
+        // BRF and PEF feed the same paragraphs to the braille translator.
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let document = try ExportDocumentWalker.document(
+            fromContentBytes: Data(contentsOf: cache), at: cache, book: ExportBookDetails(title: book.title),
+            options: BRFExportWriter().walkOptions
+        )
+        XCTAssertEqual(BrailleExportBlocks.blocks(of: document).filter { $0 == .paragraph(text: note) }.count, 1)
+    }
+
     /// The plan of a transcript written as SubRip: one file,
     /// "<stem> - Transcript.srt", converted from the book's transcript.json,
     /// and not the Markdown the offer lists beside it.
@@ -804,6 +846,14 @@ final class TranscriptExportTests: XCTestCase {
         XCTAssertEqual(outcome.failures, [])
         let file = try XCTUnwrap(outcome.exported.first)
         XCTAssertEqual(outcome.exported.map(\.pathExtension), ["epub"])
+        let xhtml = try epubText(in: file)
+        for sentence in ["Gulls argue over the net shed.", "Berths 4 &amp; 5 stay shut till noon.", "The pilot boat ties up at the slip."] {
+            XCTAssertTrue(xhtml.contains(sentence), "the e-book lacks “\(sentence)”")
+        }
+    }
+
+    /// Check the EPUB container and join its chapter and navigation text.
+    private func epubText(in file: URL) throws -> String {
         let archive = try Archive(url: file, accessMode: .read)
         XCTAssertEqual(archive.map(\.path).first, "mimetype")
         var xhtml = ""
@@ -812,9 +862,7 @@ final class TranscriptExportTests: XCTestCase {
             _ = try archive.extract(entry) { bytes.append($0) }
             xhtml += String(decoding: bytes, as: UTF8.self)
         }
-        for sentence in ["Gulls argue over the net shed.", "Berths 4 &amp; 5 stay shut till noon.", "The pilot boat ties up at the slip."] {
-            XCTAssertTrue(xhtml.contains(sentence), "the e-book lacks “\(sentence)”")
-        }
+        return xhtml
     }
 
     /// Captions of a book whose transcript.json is only in the cloud, its
@@ -1153,9 +1201,13 @@ final class TranscriptExportTests: XCTestCase {
     /// seconds in `world`, transcribed as `harbourSentences` say: its
     /// transcript.json and the Markdown written from it installed as a
     /// transcription installs them.
-    private func makeTranscribedBook(in world: IntegrationWorld) throws -> Book {
+    private func makeTranscribedBook(in world: IntegrationWorld, passages: [TranscriptPassage]? = nil) throws -> Book {
         let book = try world.makeSilentAudioBook(title: "Harbour Captions", trackDurations: [3, 2])
-        let transcript = try TranscriptFixtures.transcript(of: book, sentences: Self.harbourSentences)
+        var transcript = try TranscriptFixtures.transcript(of: book, sentences: Self.harbourSentences)
+        if let passages {
+            transcript.source = .narration
+            transcript.passages = passages
+        }
         XCTAssertEqual(
             transcript.files.map(\.durationMilliseconds),
             [3_000, 2_000],

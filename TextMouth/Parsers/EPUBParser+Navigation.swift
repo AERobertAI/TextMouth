@@ -473,16 +473,17 @@ extension EPUBParser {
         return PreparedChapter(markdown: markdown, chapter: chapter, startTitle: startTitle, path: document.path)
     }
 
-    /// The paths of the documents the book's text is read from, in reading
-    /// order, each as the archive spells it. One the archive lacks is passed
-    /// over.
-    static func readingOrderPaths(archive: IndexedArchive, opfPath: String, opfData: OPFData) -> [String] {
-        opfData.spineItemRefs.compactMap { opfData.manifest[$0] }
-            .filter { spineRole(ofMediaType: $0.mediaType) == .document }
-            .compactMap { item in
-                let path = ParserUtilities.resolvedPackagePath(item.href, relativeTo: opfPath, preserveFragment: false)
-                return archive.file(at: path)?.path
-            }
+    /// Spine documents as the archive spells them. A supplementary entry may
+    /// have a recorded clip even though the book skips its remaining text.
+    static func readingOrderPaths(
+        archive: IndexedArchive, opfPath: String, opfData: OPFData
+    ) -> [(path: String, linear: Bool)] {
+        opfData.spineItemRefs.enumerated().compactMap { index, id in
+            guard let item = opfData.manifest[id], spineRole(ofMediaType: item.mediaType) == .document else { return nil }
+            let path = ParserUtilities.resolvedPackagePath(item.href, relativeTo: opfPath, preserveFragment: false)
+            guard let entry = archive.file(at: path) else { return nil }
+            return (entry.path, !opfData.supplementaryItems.contains(index))
+        }
     }
 
     /// Discover the EPUB 3 navigation document via its manifest properties and

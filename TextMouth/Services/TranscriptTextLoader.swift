@@ -181,6 +181,10 @@ enum TranscriptTextLoader {
             return nil
         }
 
+        if layer.lacksPassages {
+            rebuildReason = "an earlier TextMouth indexed it without its passages that no audio reads"  // l10n: no (debug log)
+            return nil
+        }
         var savedLayer = layer
         savedLayer.textCacheFingerprint = fingerprint
         savedLayer.audioFiles = audioFiles
@@ -218,8 +222,12 @@ enum TranscriptTextLoader {
         // shared library keeps valid layers across app versions.
         if savedLayer.transcript.source?.knownOrigin == .narration {
             for (chapter, entry) in zip(chapters, savedLayer.chapters) {
-                if let first = entry.sentences.first,
-                   first.characterOffset < TranscriptTextBuilder.bodyStart(in: chapter) {
+                guard let first = entry.sentences.first else { continue }
+                let start = TranscriptTextBuilder.bodyStart(in: chapter)
+                // The printed heading itself can supply the title, but no
+                // timed sentence may borrow its place in the text.
+                if first.unrecorded == .heading, first.characterOffset == 0, first.characterCount == start { continue }
+                if first.characterOffset < start {
                     rebuildReason = "a timed sentence overlaps the chapter heading" // l10n: no (debug log)
                     return nil
                 }

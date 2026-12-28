@@ -69,6 +69,8 @@ package struct BookContentTranscriptIndex: Codable, Hashable, Sendable {
     /// transcribed book's text is written again once as it opens.
     /// FR27 deliberately keeps this version. The optional time comments
     /// change neither and must not cause a rebuild on either device.
+    /// FR113 keeps it as well: only the text of a book with passages that no
+    /// audio reads changes, and `lacksPassages` finds those.
     package static let currentVersion = "1.1.0"
 
     /// The version of the writing and alignment this index was made by.
@@ -164,6 +166,14 @@ package struct BookContentTranscriptIndex: Codable, Hashable, Sendable {
     package func chapter(_ chapterIndex: Int) -> BookContentTranscriptChapterIndex? {
         chapters.indices.contains(chapterIndex) ? chapters[chapterIndex] : nil
     }
+
+    /// An earlier TextMouth can rewrite a chapter without the passage
+    /// markers. Compare the whole count, even if another chapter kept its
+    /// markers. Only a narration can have these additional paragraphs.
+    package var lacksPassages: Bool {
+        guard let source = transcript.source, source.knownOrigin == .narration else { return false }
+        return chapters.lazy.flatMap(\.sentences).count { $0.unrecorded != nil } != (source.passages ?? 0)
+    }
 }
 
 /// One audio file a transcript describes, as the transcript text's index
@@ -190,7 +200,9 @@ package struct BookContentTranscriptChapterIndex: Codable, Hashable, Sendable {
     /// place in the transcript text, length, words, and headings.
     package var text: BookContentChapterIndex
     /// The chapter's sentences, in order, each where it lies in the
-    /// chapter's text and when it was heard in the chapter's audio.
+    /// chapter's text and when it was heard in the chapter's audio. In a
+    /// narrated book, the passages that the narrator left out stand among
+    /// them (`BookContentSentenceIndex.unrecorded`).
     package var sentences: [BookContentSentenceIndex]
 
     /// Makes one from each stored property, as the initializer Swift writes does; written
@@ -237,6 +249,13 @@ package struct BookContentTranscriptChapterIndex: Codable, Hashable, Sendable {
 /// text, and its start and end in milliseconds from the chapter's start, as
 /// the chapter plays (a segmented chapter's clips one after another), as in
 /// `[1204, 61, 95040, 99300]`.
+///
+/// A whole passage that the recording of a narrated book leaves out (FR113)
+/// is an entry too, at the moment between two phrases where it is read. It
+/// lasts no time, and a fifth number says what it is, as in
+/// `[1266, 140, 99300, 99300, 1]`. An earlier TextMouth reads the four
+/// numbers and passes over the fifth, so the passage's words have their
+/// place and their time there too.
 package struct BookContentSentenceIndex: Hashable, Sendable {
     /// Where the sentence begins in its chapter's text, in UTF-16 units.
     package var characterOffset: Int
@@ -246,14 +265,24 @@ package struct BookContentSentenceIndex: Hashable, Sendable {
     package var startMilliseconds: Int
     /// When it ends, in milliseconds.
     package var endMilliseconds: Int
+    /// What a passage that no audio reads is; nil for a sentence.
+    package var unrecorded: TranscriptPassage.Kind?
+    /// Whether it is a passage at which the recording gives way to the
+    /// voice. A heading right over recorded words is not: the narrator says
+    /// what begins there in other words.
+    package var stopsRecording: Bool { unrecorded != nil && unrecorded != .heading }
 
     /// Makes one from each stored property, as the initializer Swift writes does; written
     /// out so that code outside this module can call it (FR76).
-    package init(characterOffset: Int, characterCount: Int, startMilliseconds: Int, endMilliseconds: Int) {
+    package init(
+        characterOffset: Int, characterCount: Int, startMilliseconds: Int, endMilliseconds: Int,
+        unrecorded: TranscriptPassage.Kind? = nil
+    ) {
         self.characterOffset = characterOffset
         self.characterCount = characterCount
         self.startMilliseconds = startMilliseconds
         self.endMilliseconds = endMilliseconds
+        self.unrecorded = unrecorded
     }
 
     /// Where the sentence ends in its chapter's text, in UTF-16 units.
@@ -263,22 +292,25 @@ package struct BookContentSentenceIndex: Hashable, Sendable {
 }
 
 extension BookContentSentenceIndex: Codable {
-    /// Reads a sentence as the index writes it: four whole numbers.
+    /// Reads a sentence as the index writes it: four whole numbers, and a
+    /// fifth for a passage that no audio reads.
     package init(from decoder: Decoder) throws {
         var container = try decoder.unkeyedContainer()
         characterOffset = try container.decode(Int.self)
         characterCount = try container.decode(Int.self)
         startMilliseconds = try container.decode(Int.self)
         endMilliseconds = try container.decode(Int.self)
+        unrecorded = try container.isAtEnd ? nil : container.decode(TranscriptPassage.Kind.self)
     }
 
-    /// Writes a sentence as four whole numbers.
+    /// Writes a sentence as four whole numbers, and a passage as five.
     package func encode(to encoder: Encoder) throws {
         var container = encoder.unkeyedContainer()
         try container.encode(characterOffset)
         try container.encode(characterCount)
         try container.encode(startMilliseconds)
         try container.encode(endMilliseconds)
+        if let unrecorded { try container.encode(unrecorded) }
     }
 }
 
@@ -296,6 +328,11 @@ extension BookContentSentenceIndex: Codable {
 /// from a place in the text starts that sentence. Text before a chapter's
 /// first sentence, its heading, has the chapter's start.
 ///
+/// All the passages that a narrator left out between two sentences share one
+/// time with the sentence after them (FR113), and the time alone means that
+/// sentence, on every version of TextMouth. So a place in a passage also
+/// says which (`TranscriptPassagePlace`).
+///
 /// An audiobook's reader keeps its cursor in time (`ReaderViewModel`'s
 /// audio cursor counts `ReaderViewModel.audioCharsPerSecond` characters a
 /// second), which `textOffset(atAudioOffset:inChapter:)` and
@@ -310,12 +347,49 @@ package final class TranscriptText: Sendable {
     package let chapters: [Chapter]
     /// The transcript text's index, with each chapter's sentences.
     package let index: BookContentTranscriptIndex
+    /// Computed once from the stored fingerprints. A move or a new file
+    /// date leaves this alone, while a new performance changes it.
+    private let recordingDigest: String
+    /// Runs of consecutive passages at one boundary, by chapter. Most
+    /// chapters have few or none, even when they hold many sentences.
+    private let stops: [[ClosedRange<Int>]]
 
     /// Makes one from each stored property, as the initializer Swift writes does; written
     /// out so that code outside this module can call it (FR76).
     package init(chapters: [Chapter], index: BookContentTranscriptIndex) {
         self.chapters = chapters
         self.index = index
+        if index.transcript.source?.passages != nil {
+            let recordings = index.audioFiles.map { $0.fingerprint.mp3PlaybackDigest ?? $0.fingerprint.digest }
+            recordingDigest = Self.digest(of: recordings.joined(separator: "\n"))
+            stops = index.chapters.map { Self.passageRanges(among: $0.sentences) }
+        } else {
+            recordingDigest = ""
+            stops = []
+        }
+    }
+
+    /// Make the runs once, while loading the immutable text. A heading
+    /// between passages breaks a run, even when they all share a time.
+    private static func passageRanges(among entries: [BookContentSentenceIndex]) -> [ClosedRange<Int>] {
+        var ranges: [ClosedRange<Int>] = []
+        var next = 0
+        while next < entries.count {
+            let start = next
+            next += 1
+            guard entries[start].stopsRecording else { continue }
+            while next < entries.count, entries[next].stopsRecording,
+                  entries[next].startMilliseconds == entries[start].startMilliseconds {
+                next += 1
+            }
+            ranges.append(start...(next - 1))
+        }
+        return ranges
+    }
+
+    /// The runs of entries in this chapter that take the voice's turn.
+    package func passageRanges(inChapter chapter: Int) -> [ClosedRange<Int>] {
+        stops.indices.contains(chapter) ? stops[chapter] : []
     }
 
     /// The reading text of chapter `chapterIndex`, or nil when there is none.
@@ -333,16 +407,35 @@ package final class TranscriptText: Sendable {
 
     /// The same sentence for a transcript just read from its file, before
     /// an index was saved. A pause belongs to the following sentence.
+    ///
+    /// Passages that no audio reads share their moment with the words after
+    /// them, and the moment alone means those words. At a chapter's
+    /// start, or when no recorded words share the moment, it means the
+    /// first passage there.
     package static func sentence(
         atMilliseconds milliseconds: Int, among sentences: [BookContentSentenceIndex]
     ) -> BookContentSentenceIndex? {
+        entry(atMilliseconds: milliseconds, among: sentences).map { sentences[$0] }
+    }
+
+    /// Which of `sentences` that is.
+    private static func entry(atMilliseconds milliseconds: Int, among sentences: [BookContentSentenceIndex]) -> Int? {
+        if milliseconds == 0, let first = sentences.first, first.unrecorded != nil, first.startMilliseconds == 0 {
+            return 0
+        }
         guard let last = lastIndex(in: sentences, where: { $0.startMilliseconds <= milliseconds }) else {
             return nil
         }
-        if milliseconds >= sentences[last].endMilliseconds, last + 1 < sentences.count {
-            return sentences[last + 1]
+        let sentence = sentences[last]
+        if milliseconds >= sentence.endMilliseconds, last + 1 < sentences.count,
+           sentence.unrecorded == nil || milliseconds > sentence.startMilliseconds {
+            return last + 1
         }
-        return sentences[last]
+        guard sentence.unrecorded != nil else { return last }
+        // Uncaptioned clips can separate two groups of passages. Stop at
+        // this time, even if no recorded sentence separates the groups.
+        let before = lastIndex(in: sentences) { $0.startMilliseconds < sentence.startMilliseconds }
+        return before.map { $0 + 1 } ?? 0
     }
 
     /// Where in chapter `chapterIndex`'s text the narration is `seconds`
@@ -380,9 +473,15 @@ package final class TranscriptText: Sendable {
     /// `audioOffset`, a reader's audio cursor in that chapter, which counts
     /// `ReaderViewModel.audioCharsPerSecond` characters a second: the start
     /// of the sentence heard then (`sentence(atAudioOffset:inChapter:)`),
-    /// or the chapter's start before its first sentence.
-    package func textOffset(atAudioOffset audioOffset: Int, inChapter chapterIndex: Int) -> Int {
-        sentence(atAudioOffset: audioOffset, inChapter: chapterIndex)?.characterOffset ?? 0
+    /// or the chapter's start before its first sentence. A cursor that
+    /// names its words, as `passage`, stands in those.
+    package func textOffset(
+        atAudioOffset audioOffset: Int, passage: TranscriptPassagePlace? = nil, inChapter chapterIndex: Int
+    ) -> Int {
+        guard let passage, let named = entry(passage.entry, inChapter: chapterIndex) else {
+            return sentence(atAudioOffset: audioOffset, inChapter: chapterIndex)?.characterOffset ?? 0
+        }
+        return named.characterOffset + min(max(0, passage.offset), named.characterCount)
     }
 
     /// The sentence of chapter `chapterIndex` heard at `audioOffset`, a
@@ -398,16 +497,45 @@ package final class TranscriptText: Sendable {
 
     /// The words of the sentence of chapter `chapterIndex` heard at
     /// `audioOffset` (`sentence(atAudioOffset:inChapter:)`), as the
-    /// chapter's reading text holds them. Nil before the chapter's first
-    /// sentence, for a chapter without sentences or text, and for a
-    /// sentence reaching past the end of the text.
-    package func sentenceText(atAudioOffset audioOffset: Int, inChapter chapterIndex: Int) -> String? {
-        guard let sentence = sentence(atAudioOffset: audioOffset, inChapter: chapterIndex),
-              let text = chapterText(chapterIndex),
-              sentence.characterEnd <= text.utf16Length else { return nil }
-        let start = text.index(atUTF16Offset: sentence.characterOffset)
-        let end = text.index(atUTF16Offset: sentence.characterEnd)
+    /// chapter's reading text holds them, or all of those that the cursor
+    /// names, as `passage`. Nil before the chapter's first sentence, for a
+    /// chapter without sentences or text, and for a sentence reaching past
+    /// the end of the text.
+    package func sentenceText(
+        atAudioOffset audioOffset: Int, passage: TranscriptPassagePlace? = nil, inChapter chapterIndex: Int
+    ) -> String? {
+        (passage.flatMap { entry($0.entry, inChapter: chapterIndex) }
+            ?? sentence(atAudioOffset: audioOffset, inChapter: chapterIndex))
+            .flatMap { text(of: $0, inChapter: chapterIndex) }
+    }
+
+    /// The words that a cursor at the start of chapter `chapterIndex` has to
+    /// name, so that it means the heading there and not the front matter
+    /// before it (`TranscriptPassage.Kind.front`). Nil without any.
+    package func headingPlace(inChapter chapterIndex: Int) -> TranscriptPassagePlace? {
+        let opening = index.chapter(chapterIndex)?.sentences.prefix { $0.startMilliseconds == 0 } ?? []
+        guard let last = opening.lastIndex(where: { $0.unrecorded == .front }) else { return nil }
+        // Words that begin only later follow audio without any, which is
+        // heard first: from the end of the front matter on.
+        return last + 1 < opening.endIndex
+            ? TranscriptPassagePlace(entry: last + 1, offset: 0)
+            : TranscriptPassagePlace(entry: last, offset: opening[last].characterCount)
+    }
+
+    /// The words of `entry`, a sentence or a passage of chapter
+    /// `chapterIndex`; nil when they reach past the end of the text.
+    package func text(of entry: BookContentSentenceIndex, inChapter chapterIndex: Int) -> String? {
+        guard let text = chapterText(chapterIndex), entry.characterEnd <= text.utf16Length else { return nil }
+        let start = text.index(atUTF16Offset: entry.characterOffset)
+        let end = text.index(atUTF16Offset: entry.characterEnd)
         return String(text[start..<end])
+    }
+
+    /// Sentence or passage `number` of chapter `chapterIndex`, or nil when
+    /// there is none.
+    private func entry(_ number: Int, inChapter chapterIndex: Int) -> BookContentSentenceIndex? {
+        guard let entries = index.chapter(chapterIndex)?.sentences, entries.indices.contains(number) else { return nil }
+        return entries[number]
     }
 
     /// The reader's audio cursor in chapter `chapterIndex` for the place
@@ -415,6 +543,165 @@ package final class TranscriptText: Sendable {
     /// (`chapterTime(atTextOffset:inChapter:)`), as the audio cursor counts it.
     package func audioOffset(atTextOffset offset: Int, inChapter chapterIndex: Int) -> Int {
         AudioBookParser.characterOffset(forTime: chapterTime(atTextOffset: offset, inChapter: chapterIndex))
+    }
+
+    // MARK: Places in Passages Without a Recording
+
+    /// The words that a cursor at `audioOffset` has to name, so that it
+    /// means the place `offset` in chapter `chapterIndex`'s text: those of
+    /// the passage holding the place, or of the sentence after a passage
+    /// where the time alone means other words. Nil when the time is enough.
+    package func passage(
+        atTextOffset offset: Int, heardAt audioOffset: Int, inChapter chapterIndex: Int
+    ) -> TranscriptPassagePlace? {
+        let sentences = index.chapter(chapterIndex)?.sentences ?? []
+        guard !sentences.isEmpty else { return nil }
+        let entry = min(Self.entry(atTextOffset: offset, among: sentences), sentences.count - 1)
+        let words = sentences[entry]
+        if words.unrecorded != nil {
+            let inside = max(offset, words.characterOffset) - words.characterOffset
+            return TranscriptPassagePlace(entry: entry, offset: min(inside, words.characterCount))
+        }
+        guard entry > 0, sentences[entry - 1].unrecorded != nil,
+              sentence(atAudioOffset: audioOffset, inChapter: chapterIndex) != words else { return nil }
+        return TranscriptPassagePlace(entry: entry, offset: 0)
+    }
+
+    /// Whether the place `offset` in chapter `chapterIndex`'s text is in a
+    /// passage that no audio reads, or in the space before one.
+    package func isUnrecorded(atTextOffset offset: Int, inChapter chapterIndex: Int) -> Bool {
+        let sentences = index.chapter(chapterIndex)?.sentences ?? []
+        return entry(min(Self.entry(atTextOffset: offset, among: sentences), sentences.count - 1), inChapter: chapterIndex)?
+            .unrecorded != nil
+    }
+
+    /// When the words that `place` names are read, in seconds into chapter
+    /// `chapterIndex`: exactly, where a cursor counts only whole ticks.
+    package func chapterTime(of place: TranscriptPassagePlace, inChapter chapterIndex: Int) -> TimeInterval? {
+        entry(place.entry, inChapter: chapterIndex).map { Transcript.seconds($0.startMilliseconds) }
+    }
+
+    /// The passages that a narrator's recording comes to next, and gives way
+    /// to (`BookContentSentenceIndex.stopsRecording`), from a reader's cursor
+    /// in chapter `chapterIndex` on; nil when there are none.
+    package func passageTurn(
+        atAudioOffset audioOffset: Int, passage: TranscriptPassagePlace?, inChapter chapterIndex: Int
+    ) -> TranscriptPassageTurn? {
+        let runs = passageRanges(inChapter: chapterIndex)
+        guard !runs.isEmpty else { return nil }
+        let entries = index.chapter(chapterIndex)?.sentences ?? []
+        let named = passage.flatMap { entries.indices.contains($0.entry) ? $0 : nil }
+        let time = named.map { entries[$0.entry].startMilliseconds }
+            ?? Transcript.milliseconds(AudioBookParser.time(forCharacterOffset: audioOffset))
+        // A passage read to its end is past.
+        let from = named.map { $0.offset < entries[$0.entry].characterCount ? $0.entry : $0.entry + 1 }
+            ?? Self.entry(atMilliseconds: time, among: entries) ?? 0
+        // A resume in the middle of a run reads only what remains.
+        guard let run = Self.nextRun(in: runs, among: entries, from: from, atOrAfter: time) else { return nil }
+        let start = entries[run.lowerBound].startMilliseconds
+        return TranscriptPassageTurn(
+            entries: max(from, run.lowerBound)...run.upperBound, time: Transcript.seconds(start), isNow: start == time
+        )
+    }
+
+    /// The first passage at a cut, or nil if a new transcript has moved it.
+    package func firstPassage(atMilliseconds time: Int, inChapter chapter: Int) -> BookContentSentenceIndex? {
+        let runs = passageRanges(inChapter: chapter)
+        guard let entries = index.chapter(chapter)?.sentences,
+              let run = Self.nextRun(in: runs, among: entries, from: 0, atOrAfter: time) else { return nil }
+        let passage = entries[run.lowerBound]
+        return passage.startMilliseconds == time ? passage : nil
+    }
+
+    /// Both the entry numbers and the times are in reading order. Skip
+    /// runs that end before the cursor or start before the recording.
+    private static func nextRun(
+        in runs: [ClosedRange<Int>], among entries: [BookContentSentenceIndex], from: Int, atOrAfter time: Int
+    ) -> ClosedRange<Int>? {
+        let past = lastIndex(in: runs) { $0.upperBound < from || entries[$0.lowerBound].startMilliseconds < time }
+        let next = past.map { $0 + 1 } ?? 0
+        return runs.indices.contains(next) ? runs[next] : nil
+    }
+
+    /// `place`, which a reader's audio cursor at `audioOffset` in chapter
+    /// `chapterIndex` names, as the record of that cursor's place keeps it.
+    package func mark(
+        of place: TranscriptPassagePlace, at audioOffset: Int, inChapter chapterIndex: Int
+    ) -> TranscriptPassageMark? {
+        entry(place.entry, inChapter: chapterIndex).flatMap { identity(of: $0, inChapter: chapterIndex) }.map {
+            TranscriptPassageMark(
+                chapter: chapterIndex, cursor: audioOffset, entry: place.entry, offset: place.offset,
+                words: $0
+            )
+        }
+    }
+
+    /// What a record of the cursor `audioOffset` in chapter `chapterIndex`
+    /// keeps of the words at `offset` in its text, which are heard then
+    /// (`passage(atTextOffset:heardAt:inChapter:)`).
+    package func mark(
+        atTextOffset offset: Int, heardAt audioOffset: Int, inChapter chapterIndex: Int
+    ) -> TranscriptPassageMark? {
+        passage(atTextOffset: offset, heardAt: audioOffset, inChapter: chapterIndex)
+            .flatMap { mark(of: $0, at: audioOffset, inChapter: chapterIndex) }
+    }
+
+    /// Where `mark`, which stands beside the place `audioOffset` in chapter
+    /// `chapterIndex`, is in this text. Nil when the place has moved since,
+    /// or the words don't stand at its moment any more: then only the time
+    /// says where it is.
+    package func place(
+        of mark: TranscriptPassageMark, at audioOffset: Int, inChapter chapterIndex: Int
+    ) -> TranscriptPassagePlace? {
+        guard mark.belongs(toChapter: chapterIndex, cursor: audioOffset) else { return nil }
+        let entries = index.chapter(chapterIndex)?.sentences ?? []
+        // The cursor counts whole ticks, and stays a tick short of the end
+        // of its chapter, so it can be up to two away from the words' moment.
+        let time = Transcript.milliseconds(AudioBookParser.time(forCharacterOffset: audioOffset))
+        let reach = Transcript.milliseconds(AudioBookParser.time(forCharacterOffset: 2))
+        /// The time window permits rounding of the cursor, never a move
+        /// of the actual paragraph, whose precise time is in its identity.
+        func holdsWords(_ number: Int) -> Bool {
+            abs(entries[number].startMilliseconds - time) < reach
+                && identity(of: entries[number], inChapter: chapterIndex) == mark.words
+        }
+        // An edit elsewhere in the chapter changes the numbers and not these
+        // words. Of several with the same words none is picked.
+        var found: Int?
+        if entries.indices.contains(mark.entry), holdsWords(mark.entry) {
+            found = mark.entry
+        } else {
+            let earlier = Self.lastIndex(in: entries) { $0.startMilliseconds <= time - reach }
+            for number in entries.indices[(earlier.map { $0 + 1 } ?? 0)...] {
+                if entries[number].startMilliseconds - time >= reach { break }
+                guard holdsWords(number) else { continue }
+                guard found == nil else { return nil }
+                found = number
+            }
+        }
+        return found.map {
+            TranscriptPassagePlace(entry: $0, offset: min(max(0, mark.offset), entries[$0].characterCount))
+        }
+    }
+
+    /// An edit before the passage may renumber it. Bind the words to
+    /// their role and exact boundary in this recording, leaving out the
+    /// number so the same passage can still be found after such an edit.
+    private func identity(of entry: BookContentSentenceIndex, inChapter chapterIndex: Int) -> String? {
+        guard let words = text(of: entry, inChapter: chapterIndex) else { return nil }
+        let kind = entry.unrecorded?.rawValue ?? 0
+        return Self.digest(of: "\(recordingDigest)|\(kind)|\(entry.startMilliseconds)|\(words)")
+    }
+
+    /// Only the digest leaves the book.
+    private static func digest(of words: String) -> String {
+        FingerprintHasher.md5.digestOfData(Data(words.utf8))
+    }
+
+    /// Which of `sentences`, in order, holds the place `offset` in their
+    /// text, or follows it when it lies between two; their number past them.
+    package static func entry(atTextOffset offset: Int, among sentences: [BookContentSentenceIndex]) -> Int {
+        lastIndex(in: sentences) { $0.characterEnd <= offset }.map { $0 + 1 } ?? 0
     }
 
     /// The last index of ordered sentences or chapters at which

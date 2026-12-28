@@ -101,10 +101,9 @@ final class PhoneBookTextView: UITextView {
     private var lastRefresh = Date.distantPast
     /// The highlighted sentence, as a range in the passage; nil for none.
     private var highlighted: Range<Int>?
-    /// The reading place the highlight was last placed for, as chapter and
-    /// UTF-16 offset; nil since the passage changed. The tick does nothing
-    /// more while the place stays here.
-    private var highlightedPlace: [Int]?
+    /// The reading place the highlight was last placed for; nil since the
+    /// passage changed. The tick does nothing more while the place stays here.
+    private var highlightedPlace: TextPlace?
     /// When the person last scrolled the text by touch; nil since it was shown.
     private var lastTouchScroll: Date?
     /// The highlight's color: the system's yellow, faint enough to read
@@ -283,13 +282,16 @@ final class PhoneBookTextView: UITextView {
     /// never its characters, and nothing is posted to VoiceOver.
     private func moveHighlight(of reader: ReaderViewModel, scrolls: Bool) {
         guard let shown, let content = shownContent, let chapter = shown.chapter else { return }
-        highlightedPlace = Self.place(of: reader)
+        highlightedPlace = reader.cursorPlace
+        // The words that the cursor names (FR113) are counted in the
+        // reader's own text; a text from before it has only their time.
+        let passage = content.transcript === reader.content?.transcript ? reader.passageCursor : nil
         let sentence = reader.currentChapterIndex == chapter
             ? SpokenSentencePolicy.spokenSentence(
                 inPassage: shown.text,
                 passageStart: shown.range.lowerBound,
                 place: ReaderViewModel.shownText(
-                    of: content, chapterIndex: chapter, cursorOffset: reader.currentCharacterOffset
+                    of: content, chapterIndex: chapter, cursorOffset: reader.currentCharacterOffset, passage: passage
                 ).offset
             )
             : nil
@@ -319,11 +321,6 @@ final class PhoneBookTextView: UITextView {
         let highest = max(0, contentSize.height - bounds.height)
         let top = min(max(0, rect.minY - textContainerInset.top), highest)
         setContentOffset(CGPoint(x: 0, y: top), animated: true)
-    }
-
-    /// `reader`'s place, as the chapter and the UTF-16 offset in it.
-    private static func place(of reader: ReaderViewModel) -> [Int] {
-        [reader.currentChapterIndex, reader.currentCharacterOffset]
     }
 
     /// The UTF-16 range `range` of `text`.
@@ -361,7 +358,7 @@ final class PhoneBookTextView: UITextView {
         let now = Date()
         let plan = PhonePassagePolicy.tickPlan(
             refreshDue: now.timeIntervalSince(lastRefresh) >= PhonePassagePolicy.refreshInterval,
-            placeMoved: highlightedPlace != Self.place(of: reader),
+            placeMoved: highlightedPlace != reader.cursorPlace,
             hasFocus: hasFocus,
             followsInBraille: followsInBraille(),
             secondsSinceScroll: lastTouchScroll.map { now.timeIntervalSince($0) }
@@ -372,7 +369,7 @@ final class PhoneBookTextView: UITextView {
         }
         // A refresh that showed a new passage has lit its first sentence and
         // noted the place already, so the place is asked about again here.
-        if plan.movesHighlight, highlightedPlace != Self.place(of: reader) {
+        if plan.movesHighlight, highlightedPlace != reader.cursorPlace {
             moveHighlight(of: reader, scrolls: true)
         }
     }
@@ -455,7 +452,7 @@ final class PhoneBookTextView: UITextView {
             passageLength: shown.range.count
         )
         let place = ReaderViewModel.cursor(atTextOffset: offset, chapterIndex: chapter, of: content, in: current)
-        model.listen(fromChapter: place.chapter, offset: place.offset)
+        model.listen(fromChapter: place.chapter, offset: place.offset, passage: place.passage)
         return true
     }
 
@@ -490,7 +487,7 @@ final class PhoneBookTextView: UITextView {
         let place = ReaderViewModel.cursor(atTextOffset: target.offset, chapterIndex: target.chapter, of: content, in: current)
         // What the turn does is the policy's: paused, it moves the place too.
         if PhonePassagePolicy.turnEffect(isPlaying: reader.isPlaybackUnderWay) == .movesPlaceAndText {
-            model.turnPage(toChapter: place.chapter, offset: place.offset)
+            model.turnPage(toChapter: place.chapter, offset: place.offset, passage: place.passage)
         }
         show(passageOf: reader, in: content, chapter: target.chapter, at: target.offset)
         UIAccessibility.post(

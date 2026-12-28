@@ -789,9 +789,8 @@ extension SyncValueCoding {
             guard case .object(let members) = value else { return value }
             return .object(members.filter { ["chapterIndex", "characterOffset", "lastUpdated"].contains($0.key) })
         case .bookmark:
-            guard case .object(var members) = value else { return value }
+            guard case .object(var members) = key.wireValue(value) else { return value }
             members["anchor"] = nil
-            members["audioPlace"] = nil
             return .object(members)
         case .book(_, .skippedHeadings):
             guard case .object(var members) = value else { return value }

@@ -100,11 +100,15 @@ final class MediaOverlayImportTests: XCTestCase {
             "tones.m4a 1000-2000 This one belongs to the second tone, 660 hertz.",
             "tones.m4a 2000-3000 And this one to the third tone, 880 hertz.",
         ])
-        XCTAssertEqual(TranscriptStore.provenance(in: book.tmbDirectory)?.source, .narration)
+        // The chapter heading alone was not timed to a tone.
+        var source = TranscriptSource.narration
+        source.passages = 1
+        XCTAssertEqual(TranscriptStore.provenance(in: book.tmbDirectory)?.source, source)
         XCTAssertFalse(TranscriptionOffers.offersTranscription(of: book))
 
         let saved = try XCTUnwrap(BookInfo.load(from: book.tmbDirectory).contentIndex)
         let text = try XCTUnwrap(TranscriptTextLoader.load(for: book, audioIndex: saved).text?.chapterText(0))
+        XCTAssertEqual(text.components(separatedBy: "Chapter One").count - 1, 1, text)
         XCTAssertTrue(text.contains("This one belongs to the second tone, 660 hertz."), text)
     }
 
@@ -180,6 +184,30 @@ final class MediaOverlayImportTests: XCTestCase {
         XCTAssertEqual(sentences(of: imported.book), ["a.wav 1000-4000 To the end.", "b.wav 0-2000 Then on."])
         let index = try XCTUnwrap(BookInfo.load(from: imported.book.tmbDirectory).contentIndex)
         XCTAssertEqual(index.restoredAudioSegments()?.flatMap(\.clips).map(\.endTime), [4, 2])
+    }
+
+    /// What the narration leaves out is kept in the transcript, apart from
+    /// its sentences, each passage with its place, held to its file's end as
+    /// a phrase is. A book that is read whole has no trace of it (FR113).
+    func testPassagesWithoutARecordingAreKeptInTheTranscript() throws {
+        let read = Document("one", "<p id=\"a\">Read.</p><p id=\"b\">To the end.</p>", pars: [
+            Par("one.xhtml#a", 0, 1), Par("one.xhtml#b", 1, 30),
+        ])
+        var some = read
+        some.body = "<p id=\"a\">Read.</p><p>Not read.</p><p id=\"b\">To the end.</p>"
+
+        let whole = try importBook(narratedBook(read, title: "Whole").write(in: self)).book
+        let book = try importBook(narratedBook(some, Document("two", "<p>After it all.</p>")).write(in: self)).book
+
+        let written = try String(contentsOf: whole.tmbDirectory.appendingPathComponent("transcript.json"), encoding: .utf8)
+        XCTAssertFalse(written.contains("passages"))
+        XCTAssertEqual(TranscriptStore.provenance(in: whole.tmbDirectory)?.source, .narration)
+        guard case .found(let transcript) = TranscriptStore.read(from: book.tmbDirectory) else { return XCTFail("no transcript") }
+        XCTAssertEqual(sentences(of: book), sentences(of: whole))
+        XCTAssertEqual(transcript.passages, [
+            TranscriptFixtures.passage("Not read.", at: 1000), TranscriptFixtures.passage("After it all.", at: 4000),
+        ])
+        XCTAssertEqual(transcript.source?.passages, 2)
     }
 
     /// A sound file that could be decoded only in part is told of, though a

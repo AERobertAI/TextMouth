@@ -65,6 +65,15 @@ package struct Transcript: Codable, Equatable, Sendable {
     /// earlier TextMouth reads a transcript with a source as any other
     /// (JSONDecoder passes over keys it does not know).
     package var source: TranscriptSource? = nil
+    /// The passages of a narrated book that its recording leaves out, in the
+    /// order a listener comes to them (FR113), apart from the sentences, so
+    /// that captions still match the audio. Nil when the recording reads
+    /// everything, and then left out of transcript.json. An earlier
+    /// TextMouth that saves an edited transcript drops them, and keeps their
+    /// count in the source (`TranscriptSource.passages`).
+    package var passages: [TranscriptPassage]? = nil {
+        didSet { source?.passages = passages?.count }
+    }
 
     /// Makes one from each stored property, as the initializer Swift writes does; written
     /// out so that code outside this module can call it (FR76).
@@ -77,7 +86,8 @@ package struct Transcript: Codable, Equatable, Sendable {
         files: [TranscriptFile],
         editedAt: Date? = nil,
         cleanedUp: TranscriptCleanupNote? = nil,
-        source: TranscriptSource? = nil
+        source: TranscriptSource? = nil,
+        passages: [TranscriptPassage]? = nil
     ) {
         self.version = version
         self.locale = locale
@@ -88,6 +98,9 @@ package struct Transcript: Codable, Equatable, Sendable {
         self.editedAt = editedAt
         self.cleanedUp = cleanedUp
         self.source = source
+        self.passages = passages
+        // Property observers do not run during initialization.
+        if let passages { self.source?.passages = passages.count }
     }
 
     /// What a book's record notes about this transcript (`BookState.transcript`).
@@ -442,13 +455,18 @@ package struct TranscriptSource: Codable, Hashable, Sendable, KeepsUnknownKeys {
     /// earlier TextMouth wrote, which cannot read this field and keeps
     /// `format` as the first file's.
     package var formats: [String]?
+    /// How many passages of the book the recording leaves out, as the import
+    /// kept them in the transcript (`Transcript.passages`, FR113); nil when
+    /// it leaves out none. An earlier TextMouth keeps this count, though it
+    /// doesn't know it, wherever it writes the source.
+    package var passages: Int?
     /// The keys of the stored source that this TextMouth does not know
     /// (V04), in transcript.json and in the book's record alike, written
     /// back as they were; none in a source made here.
     package var unknownKeys = UnknownKeys()
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
-        case origin, format, fileName, formats
+        case origin, format, fileName, formats, passages
     }
 
     /// The names of a source's keys that this version knows.
@@ -459,19 +477,20 @@ package struct TranscriptSource: Codable, Hashable, Sendable, KeepsUnknownKeys {
     package static let keySchema = StoredKeySchema(names: knownKeyNames)
 
     /// Reads a source as the synthesized decoder read it (its origin and
-    /// format required; its file name and formats optional), and keeps
-    /// every other key as it is (V04).
+    /// format required; the rest optional), and keeps every other key as it
+    /// is (V04).
     package init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         origin = try container.decode(String.self, forKey: .origin)
         format = try container.decode(String.self, forKey: .format)
         fileName = try container.decodeIfPresent(String.self, forKey: .fileName)
         formats = try container.decodeIfPresent([String].self, forKey: .formats)
+        passages = try container.decodeIfPresent(Int.self, forKey: .passages)
         unknownKeys = UnknownKeys(from: decoder, besides: Self.knownKeyNames)
     }
 
-    /// Writes the source as the synthesized encoder wrote it (its file name
-    /// and formats left out when nil), after the keys this version does not
+    /// Writes the source as the synthesized encoder wrote it (what is
+    /// optional left out when nil), after the keys this version does not
     /// know (V04).
     package func encode(to encoder: Encoder) throws {
         try unknownKeys.write(to: encoder)
@@ -480,6 +499,7 @@ package struct TranscriptSource: Codable, Hashable, Sendable, KeepsUnknownKeys {
         try container.encode(format, forKey: .format)
         try container.encodeIfPresent(fileName, forKey: .fileName)
         try container.encodeIfPresent(formats, forKey: .formats)
+        try container.encodeIfPresent(passages, forKey: .passages)
     }
 
     /// The source of a transcript that reached its book by `origin`, read
@@ -583,6 +603,22 @@ extension Transcript {
             }
             if let failure = Self.sentencesFailure(file.sentences, field: field) {
                 return failure
+            }
+        }
+        // Whether a chapter and clip still exist depends on the audio
+        // index. Check only the paragraph's own contract here, before a
+        // time becomes a player limit or the line becomes Markdown.
+        for (number, passage) in (passages ?? []).enumerated() {
+            let field = "passages[\(number)]"
+            if passage.chapter < 0 || passage.clip < 0 {
+                let part = passage.chapter < 0 ? "chapter" : "clip"
+                return "\(field).\(part) is negative"  // l10n: no (a validation reason for the debug log)
+            }
+            if !(0...Self.maximumMilliseconds).contains(passage.atMilliseconds) {
+                return "\(field).atMilliseconds is outside the file time limit"  // l10n: no (a validation reason for the debug log)
+            }
+            if passage.text.allSatisfy(\.isWhitespace) || passage.text.contains(where: \.isNewline) {
+                return "\(field).text must be one nonblank line"  // l10n: no (a validation reason for the debug log)
             }
         }
         return nil

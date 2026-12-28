@@ -12,6 +12,9 @@ import TextMouthParsers
 /// that no words can place goes to the same share of the recording: a bookmark and its note are never dropped. When not even
 /// that can be worked out, nothing is moved and the replacement is refused (`NotMoved`), so the old copy stays as it is.
 ///
+/// A passage that nobody recorded, and that the recording's book still holds (FR113), is found like any other words. Its
+/// time is that of the words after it, so the place says which of its own it is at.
+///
 /// An audiobook's places count time (P08). Keep the original text place inside its recording mark
 /// in case another device's text replaces this recording before the listener has read on (B272).
 /// When text replaces the recording, the sentence at a saved time can also supply the words to find (FU111).
@@ -22,9 +25,9 @@ enum NarratedPlaces {
         let edition: AudioEditPlaces.Edition
         /// The recording's chapters, each as long as it plays.
         var recording: BookContentIndex { edition.index }
-        /// The words it reads, laid over those chapters as the reader shows them, each sentence with its time; nil for one
-        /// that reads none, as of a picture book.
-        let words: TranscriptTextBuilder.Text?
+        /// The words it reads, laid over those chapters as the reader shows them, each sentence with its time, and the
+        /// passages it leaves out; nil for one that reads none, as of a picture book.
+        let words: TranscriptText?
     }
 
     /// Why a replacement could not move the old copy's places to the recording: nothing was replaced, and the question
@@ -77,11 +80,17 @@ enum NarratedPlaces {
     /// Lay out the timed words once, in the same chapters the reader uses.
     private static func timedWords(
         of book: Book, transcript: Transcript, recording: BookContentIndex
-    ) -> TranscriptTextBuilder.Text? {
+    ) -> TranscriptText? {
         TranscriptTextBuilder.text(
             of: TranscriptTextBuilder.chapters(of: transcript, over: recording, bookFileName: book.bookFileURL.lastPathComponent),
             bookTitle: book.title, bookAuthor: book.author
-        )
+        ).map { text in
+            // The reader writes it into a file as it first opens the book.
+            let fingerprint = TextCacheFingerprint(source: .ofNoFile, cache: .ofNoFile)
+            return TranscriptText(
+                chapters: text.chapters, index: TranscriptTextBuilder.index(of: text, from: transcript, fingerprint: fingerprint)
+            )
+        }
     }
 
     /// The narration in the package of `copy`, just imported. Writes nothing: the reader writes the text when it first
@@ -106,7 +115,8 @@ enum NarratedPlaces {
     /// - The position goes to the start of the sentence it was in, one at the book's end to the recording's end. It takes
     ///   the date after its reading's, as every place that moves without words does (`ReadingPosition.dateOnceMoved`).
     /// - A bookmark keeps its identity, number, note, and date. Those of one sentence stay a tenth of a second apart, in
-    ///   their order in the text, so that Next Bookmark reaches each.
+    ///   their order in the text, so that Next Bookmark reaches each. In a passage that nobody recorded, where all share one
+    ///   time, a place stays at its own word.
     /// - A skipped heading names the recording's heading of the same words, and waits where there is none.
     /// - Parameters:
     ///   - narration: read only for a book that has a place to move.
@@ -144,6 +154,12 @@ enum NarratedPlaces {
             let words = existing.isPasswordProtected ? nil : anchor ?? oldText?.anchor(at: place, measuredIn: nil)
             return .init(at: point, anchor: words, global: global)
         }
+        // What a record at `time` keeps of the words `spot` was found at.
+        func passage(of spot: Spot, at time: AudioEditPlaces.Place) -> TranscriptPassageMark? {
+            spot.inWords.flatMap {
+                narration.words?.mark(atTextOffset: $0.offset, heardAt: time.offset, inChapter: time.chapter)
+            }
+        }
         var moved = PlaceRelocator.Places(waitingSkippedHeadings: saved.waitingSkippedHeadings)
         if var position = saved.position, let spot = found.position {
             let text = source(position.place, position.anchor, global: position.globalCharacterOffset)
@@ -156,12 +172,14 @@ enum NarratedPlaces {
             position.globalCharacterOffset = narration.recording.chapterStartOffset(place.chapterIndex) + place.characterOffset
             position.anchor = nil
             position.audioPlace = edition.mark(at: position.place, from: text)
+            position.passage = spot.fit == .endOfBook ? nil : passage(of: spot, at: position.place)
             moved.position = position
         }
-        moved.bookmarks = bookmarks(saved.bookmarks, at: found.marks.map(\.place), in: narration.recording)
+        moved.bookmarks = bookmarks(saved.bookmarks, at: found.marks, in: narration.recording)
         for (number, old) in saved.bookmarks.enumerated() {
             let time = moved.bookmarks[number].place
             moved.bookmarks[number].audioPlace = edition.mark(at: time, from: source(old.place, old.anchor))
+            moved.bookmarks[number].passage = passage(of: found.marks[number], at: time)
         }
         var waiting: [String] = []
         for (skip, spot) in zip(saved.skippedHeadings, found.marks.dropFirst(saved.bookmarks.count)) {
@@ -223,20 +241,21 @@ enum NarratedPlaces {
         return Dictionary(uniqueKeysWithValues: values).filter { $0.value != .null }
     }
 
-    /// `bookmarks` at `places`, which may hold more, in their order. No two share a moment, and none rests at a chapter's
-    /// very end, where a reader never does.
-    private static func bookmarks(_ bookmarks: [Bookmark], at places: [PlaceClock.Place], in recording: BookContentIndex) -> [Bookmark] {
+    /// `bookmarks` at `spots`, which may hold more, in their order. No two share a moment, save in passages that nobody
+    /// recorded, where their words keep them apart. None rests at a chapter's very end, where a reader never does.
+    private static func bookmarks(_ bookmarks: [Bookmark], at spots: [Spot], in recording: BookContentIndex) -> [Bookmark] {
         var moved = bookmarks
-        let byChapter = Dictionary(grouping: bookmarks.indices) { places[$0].chapterIndex }
-        for (chapter, numbers) in byChapter {
+        for number in bookmarks.indices {
+            moved[number].chapterIndex = spots[number].place.chapterIndex
+            moved[number].characterOffset = spots[number].place.characterOffset
+            moved[number].anchor = nil
+        }
+        let recorded = bookmarks.indices.filter { !spots[$0].isUnrecorded }
+        for (chapter, numbers) in Dictionary(grouping: recorded, by: { moved[$0].chapterIndex }) {
             // As they are heard; those of one sentence as they stand in the text.
-            let inOrder = ordered(numbers, of: bookmarks) { places[$0].characterOffset }
-            let offsets = keptApart(inOrder.map { places[$0].characterOffset }, chapterLength: recording.chapters[chapter].characterCount)
-            for (number, offset) in zip(inOrder, offsets) {
-                moved[number].chapterIndex = chapter
-                moved[number].characterOffset = offset
-                moved[number].anchor = nil
-            }
+            let inOrder = ordered(numbers, of: bookmarks) { moved[$0].characterOffset }
+            let offsets = keptApart(inOrder.map { moved[$0].characterOffset }, chapterLength: recording.chapters[chapter].characterCount)
+            for (number, offset) in zip(inOrder, offsets) { moved[number].characterOffset = offset }
         }
         return moved
     }
@@ -308,7 +327,7 @@ enum NarratedPlaces {
         // damaged clock even if its transcript can still be decoded.
         let recording = recording().flatMap { $0.isValid(for: book.format, audioBaseURL: nil) ? $0 : nil }
         let clock = recording.map(PlaceClock.recording)
-        let timed: TranscriptTextBuilder.Text?
+        let timed: TranscriptText?
         if let transcript, let recording {
             guard let read = timedWords(of: book, transcript: transcript, recording: recording) else {
                 throw NotMoved(inText: true)
@@ -350,13 +369,14 @@ enum NarratedPlaces {
                   let recording, recording.chapters.indices.contains(at.chapter) else {
                 throw NotMoved(inText: true)
             }
-            if at.chapter == clock.end.chapterIndex, at.offset >= clock.end.characterOffset {
+            if at.passage == nil, at.chapter == clock.end.chapterIndex, at.offset >= clock.end.characterOffset {
                 return (words.endPlace, false)
             }
-            let milliseconds = Transcript.milliseconds(AudioBookParser.time(forCharacterOffset: at.offset))
-            if let timed, timed.sentences.indices.contains(at.chapter),
-               let sentence = TranscriptText.sentence(atMilliseconds: milliseconds, among: timed.sentences[at.chapter]) {
-                let found = search.relocate(nil, savedAt: TextPlace(chapter: at.chapter, offset: sentence.characterOffset))
+            // A checked passage identifies its own words even when its
+            // rounded clock tick falls before the first recorded sentence.
+            if let timed, at.passage != nil || timed.sentence(atAudioOffset: at.offset, inChapter: at.chapter) != nil {
+                let read = timed.textOffset(atAudioOffset: at.offset, passage: at.passage, inChapter: at.chapter)
+                let found = search.relocate(nil, savedAt: TextPlace(chapter: at.chapter, offset: read))
                 if found.finding.matchesWordsOrEnd { return (found.place, false) }
             }
             if atStart { return (at, false) }
@@ -367,8 +387,9 @@ enum NarratedPlaces {
         }
 
         if var position = moved.position {
-            let target = try find(position.textPlace, anchor: position.anchor, mark: position.audioPlace, isPosition: true)
+            let target = try find(position.textPlace(in: timed), anchor: position.anchor, mark: position.audioPlace, isPosition: true)
             position.audioPlace = nil
+            position.passage = nil
             position.chapterIndex = target.place.chapter
             position.characterOffset = target.place.offset
             position.headingIndex = nil
@@ -378,10 +399,11 @@ enum NarratedPlaces {
             moved.position = position
             report.hasPosition = target.estimated
         }
-        let targets = try moved.bookmarks.map { try find($0.textPlace, anchor: $0.anchor, mark: $0.audioPlace) }
+        let targets = try moved.bookmarks.map { try find($0.textPlace(in: timed), anchor: $0.anchor, mark: $0.audioPlace) }
         let apart = distinctWords(for: moved.bookmarks, at: targets.map(\.place), in: words)
         for (index, place) in apart.enumerated() {
             moved.bookmarks[index].audioPlace = nil
+            moved.bookmarks[index].passage = nil
             moved.bookmarks[index].chapterIndex = place.chapter
             moved.bookmarks[index].characterOffset = place.offset
             moved.bookmarks[index].anchor = TextAnchor(capturingAt: place, in: words)
@@ -470,6 +492,10 @@ enum NarratedPlaces {
         /// The place, short of its chapter's end.
         let place: PlaceClock.Place
         let fit: Fit
+        /// Where it was found in the recording's words, if it was.
+        var inWords: TextPlace?
+        /// Whether nobody recorded those words (FR113).
+        var isUnrecorded = false
     }
 
     /// The search for places in one narration.
@@ -495,12 +521,13 @@ enum NarratedPlaces {
                 var counts = PlaceRelocator.Counts()
                 counts.guessed = places.bookmarks.count + (places.position == nil ? 0 : 1)
                 return (
-                    try places.position.map { try spot(byShareOf: $0.textPlace, anchor: $0.anchor) },
-                    try places.bookmarks.map { try spot(byShareOf: $0.textPlace, anchor: $0.anchor) },
+                    try places.position.map { try spot(byShareOf: $0.textPlace(), anchor: $0.anchor) },
+                    try places.bookmarks.map { try spot(byShareOf: $0.textPlace(), anchor: $0.anchor) },
                     counts
                 )
             }
-            let text = DocumentContent(title: "", author: "", chapters: words.chapters, contentIndex: words.readingIndex)
+            let index = words.index.readingIndex
+            let text = DocumentContent(title: "", author: "", chapters: words.chapters, contentIndex: index)
             // Without the old text, a nil outcome means that every place that has words stands at its numbers.
             let outcome = oldText.map { old in PlaceRelocator.relocate(places, from: { old }, to: text) }
                 ?? PlaceRelocator.relocate(places, within: text)
@@ -510,49 +537,50 @@ enum NarratedPlaces {
             func placed(_ saved: TextPlace, _ anchor: TextAnchor?, at new: TextPlace, _ finding: PlaceRelocator.Finding) throws -> Spot {
                 // Without the old text, a place that nothing found still has its numbers there.
                 let wasFound = oldText != nil || (anchor != nil && finding != .guessed(.savedWords(.sameShare)))
-                guard wasFound, words.sentences.indices.contains(new.chapter) else {
+                guard wasFound, words.chapters.indices.contains(new.chapter) else {
                     return try spot(byShareOf: saved, anchor: anchor)
                 }
-                return spot(at: new, in: words, finding)
+                return spot(at: new, in: words, index, finding)
             }
             var position: Spot?
             if let saved = places.position, let new = found.position {
-                position = try placed(saved.textPlace, saved.anchor, at: new.textPlace, outcome?.positionFinding ?? .unchanged)
+                position = try placed(saved.textPlace(), saved.anchor, at: new.textPlace(), outcome?.positionFinding ?? .unchanged)
             }
             let marks = try places.bookmarks.indices.map { index in
                 let saved = places.bookmarks[index]
                 return try placed(
-                    saved.textPlace, saved.anchor, at: found.bookmarks[index].textPlace, outcome?.bookmarkFindings[index] ?? .unchanged
+                    saved.textPlace(), saved.anchor, at: found.bookmarks[index].textPlace(), outcome?.bookmarkFindings[index] ?? .unchanged
                 )
             }
             return (position, marks, outcome?.counts ?? PlaceRelocator.Counts())
         }
 
-        /// The time at which `place`, in the words the recording reads, is heard: the start of its sentence.
-        private func spot(at place: TextPlace, in words: TranscriptTextBuilder.Text, _ finding: PlaceRelocator.Finding) -> Spot {
-            let time = TranscriptText.chapterTime(atTextOffset: place.offset, among: words.sentences[place.chapter])
-            let offset = AudioBookParser.characterOffset(forTime: time)
+        /// The time at which `place`, in the words the recording reads, is heard: the start of its sentence. `index` is that
+        /// of those words.
+        private func spot(
+            at place: TextPlace, in words: TranscriptText, _ index: BookContentIndex, _ finding: PlaceRelocator.Finding
+        ) -> Spot {
+            let offset = words.audioOffset(atTextOffset: place.offset, inChapter: place.chapter)
             let heard = PlaceClock.Place(
                 chapterIndex: place.chapter,
                 characterOffset: min(offset, max(0, narration.recording.chapters[place.chapter].characterCount - 1))
             )
-            let index = words.readingIndex
             let isLast = place.isExactlyTheEnd(
                 chapterCount: index.chapters.count,
                 bookLength: index.totalCharacterCount,
                 chapterStart: index.chapterStartOffset,
                 chapterLength: { index.chapters[$0].characterCount }
             )
-            switch finding {
-            case .movedByTheDiff(.endOfBook):
-                return Spot(place: heard, fit: .endOfBook)
-            case .movedByTheDiff(.startOfBook):
-                return Spot(place: heard, fit: .startOfBook)
-            case .unchanged where isLast:
-                return Spot(place: heard, fit: .endOfBook)
-            default:
-                return Spot(place: heard, fit: finding.matchesWordsOrEnd ? .itsWords : .nearest)
+            let fit: Spot.Fit = switch finding {
+            case .movedByTheDiff(.endOfBook): .endOfBook
+            case .movedByTheDiff(.startOfBook): .startOfBook
+            case .unchanged where isLast: .endOfBook
+            default: finding.matchesWordsOrEnd ? .itsWords : .nearest
             }
+            return Spot(
+                place: heard, fit: fit, inWords: place,
+                isUnrecorded: words.isUnrecorded(atTextOffset: place.offset, inChapter: place.chapter)
+            )
         }
 
         /// The place as far into the recording as `saved`, a place saved with `anchor`, is into the book.
@@ -584,16 +612,6 @@ private extension PlaceRelocator.Finding {
             return false
         }
     }
-}
-
-private extension ReadingPosition {
-    /// The place in the text it was saved in.
-    var textPlace: TextPlace { TextPlace(chapter: chapterIndex, offset: characterOffset) }
-}
-
-private extension Bookmark {
-    /// The place in the text it was saved in.
-    var textPlace: TextPlace { TextPlace(chapter: chapterIndex, offset: characterOffset) }
 }
 
 /// Say only what TextMouth could match. An estimate can be the same fraction of a recording with no transcript.

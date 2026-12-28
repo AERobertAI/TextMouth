@@ -502,6 +502,24 @@ final class OnDiskContractTests: XCTestCase {
         )
     }
 
+    /// The keys that say which passage a position or a bookmark is in, where
+    /// a narrator left one out (FR113). A TextMouth older than the key keeps
+    /// it as an unknown key (V04) and goes by the place's time alone.
+    func testAPlaceInAPassageHoldsExactlyTheseKeys() throws {
+        let why = "a place in a passage without a recording opens at the recorded words after it"
+        let mark = TranscriptPassageMark(chapter: 1, cursor: 24, entry: 3, offset: 8, words: "digest")
+        var position = ReadingPosition(chapterIndex: 1, characterOffset: 24)
+        position.passage = mark
+        var bookmark = Bookmark(number: 1, chapterIndex: 1, characterOffset: 24)
+        bookmark.passage = mark
+        for record in [try JSONEncoder().encode(position), try JSONEncoder().encode(bookmark)] {
+            let passage = try XCTUnwrap(try Self.object(from: record)["passage"] as? [String: Any], Self.because("the key", why))
+            XCTAssertEqual(
+                Set(passage.keys), ["chapter", "cursor", "entry", "offset", "words"], Self.because("a passage's key", why)
+            )
+        }
+    }
+
     /// The keys of the removal marker Remove from Library Only writes into a
     /// package (removedFromLibrary.json), as it writes them, from a book with
     /// every field set. The marker is all a book added back keeps of its

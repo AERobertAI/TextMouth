@@ -100,6 +100,7 @@ Ask it too, rather than listing marks again.
 
 TranscriptText (Parsers/TranscriptTextIndex.swift): a transcribed audiobook's text with its timing, sentence by sentence: the sentence heard at a time, the place in the text for a time and the time for a place, and so the reader's audio cursor converted both ways.
 Search in Book, Where Am I?, and anything else that follows the narration in the text should use it rather than converting time again.
+In a narrated book the time alone can't tell [the passages without a recording](reading-a-book.md#passages-without-a-recording) apart: pass their `TranscriptPassagePlace` along.
 
 ## TranscriptSentence.rewrite
 <!-- id: transcriptsentence-rewrite; keys: edit transcript, word timings, clean up, retime; src: TextMouth/Parsers/Transcript.swift, TextMouth/Services/TranscriptEdit.swift, TextMouth/Services/TranscriptCleanup.swift -->

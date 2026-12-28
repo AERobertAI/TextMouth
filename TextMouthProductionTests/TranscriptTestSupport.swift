@@ -51,6 +51,14 @@ enum TranscriptFixtures {
         return TranscriptSentence(text: text, startMilliseconds: start, endMilliseconds: end, words: words)
     }
 
+    /// A passage of `text` that no audio reads (FR113), `time` milliseconds
+    /// into the file of its chapter's clip.
+    static func passage(
+        _ text: String, chapter: Int = 0, clip: Int = 0, at time: Int, kind: TranscriptPassage.Kind = .text
+    ) -> TranscriptPassage {
+        TranscriptPassage(text: text, chapter: chapter, clip: clip, atMilliseconds: time, kind: kind)
+    }
+
     /// A fingerprint for a file that was never on disk, of `byteCount`
     /// bytes, for tests that never compare it with a file.
     static func fingerprint(byteCount: Int64 = 4_096) -> FileFingerprint {

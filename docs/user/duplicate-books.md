@@ -114,7 +114,8 @@ Replace Existing makes the new copy the same book as the existing one, under the
 <!-- id: replace-keeps-places-narration; keys: narrated EPUB, estimated times, bookmarks moved, approximate position; src: TextMouth/Services/NarratedPlaces.swift, TextMouth/Services/DuplicateReplacement.swift -->
 
 - When a narrated EPUB, or a DAISY audio book with timed words, replaces the same book read from its text, each place goes to the start of the sentence that reads its words.
-  One whose words the recording leaves out goes to the nearest words it reads.
+  In a passage [without a recording](reads-transcripts-and-feeds.md#what-the-narrator-left-out) it stays at its word.
+  A place whose words are in neither goes to the nearest words that are.
   Where the recording reads none of the text, as in some picture books, each place goes as far into the recording as it was into the text.
   A skipped heading stays skipped where the recording has a heading of the same words.
 - VoiceOver names the bookmarks whose words weren't found, as in "2 bookmarks moved to estimated times in the recording.

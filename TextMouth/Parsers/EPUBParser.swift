@@ -992,6 +992,9 @@ package enum EPUBParser {
         package var author: String
         package var manifest: [String: ManifestItem]  // id -> item
         package var spineItemRefs: [String]  // ordered manifest IDs
+        /// Positions marked linear="no". The same document may occur more
+        /// than once, with a different place in the reading order each time.
+        package var supplementaryItems = IndexSet()
         package var spineTOCID: String? = nil
         package var guideTOCHrefs: [String] = []
     }
@@ -1036,8 +1039,14 @@ package enum EPUBParser {
             }
 
             // Spine
-            let spineItemRefs = index.elements(named: "itemref").compactMap { element -> String? in
-                element.attribute(forName: "idref")?.stringValue
+            var spineItemRefs: [String] = []
+            var supplementaryItems = IndexSet()
+            for element in index.elements(named: "itemref") {
+                guard let id = element.attribute(forName: "idref")?.stringValue else { continue }
+                if element.attribute(forName: "linear")?.stringValue == "no" {
+                    supplementaryItems.insert(spineItemRefs.count)
+                }
+                spineItemRefs.append(id)
             }
 
             guard !spineItemRefs.isEmpty else {
@@ -1057,6 +1066,7 @@ package enum EPUBParser {
                 author: author,
                 manifest: manifest,
                 spineItemRefs: spineItemRefs,
+                supplementaryItems: supplementaryItems,
                 spineTOCID: spine?.attribute(forName: "toc")?.stringValue,
                 guideTOCHrefs: guideTOCHrefs
             )

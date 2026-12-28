@@ -309,16 +309,19 @@ extension ReaderViewModel {
     /// For a transcribed audiobook (FR05), the transcript's sentence being
     /// heard at the cursor, as Where Am I quotes it (`whereAmIQuote(of:)`):
     /// the sentence the reader's text is shown around
-    /// (`shownText(of:chapterIndex:cursorOffset:)`). Nil for any other
-    /// book, before a chapter's first sentence, and in a chapter the
-    /// transcript has no sentences for.
+    /// (`shownText(of:chapterIndex:cursorOffset:passage:)`). A passage that
+    /// no audio reads (FR113) can be long, so it is quoted from the sentence
+    /// that the cursor is in. Nil for any other book, before a chapter's
+    /// first sentence, and in a chapter the transcript has no sentences for.
     var heardTranscriptSentence: String? {
         guard isAudioBook,
               let sentence = content?.transcript?.sentenceText(
                   atAudioOffset: currentCharacterOffset,
+                  passage: passageCursor,
                   inChapter: currentChapterIndex
               ) else { return nil }
-        return Self.whereAmIQuote(of: sentence)
+        let start = Self.sentenceStart(in: sentence, before: passageCursor?.offset ?? 0)
+        return Self.whereAmIQuote(of: String(sentence[sentence.index(atUTF16Offset: start)...]))
     }
 
     /// `sentence` as Where Am I quotes it: its words, one space apart, as a
