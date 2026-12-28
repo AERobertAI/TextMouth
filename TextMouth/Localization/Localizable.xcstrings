@@ -114217,6 +114217,786 @@
         }
       }
     },
+    "bookSettings.nameChapters" : {
+      "comment" : "Button in Book Settings for an audiobook whose chapters are named only with numbers: names each from what the narrator says at its start. Title case.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تسمية الفصول من الكلام"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "কথা থেকে অধ্যায়ের নাম দিন"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kapitel nach dem Gesprochenen benennen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name Chapters from the Speech"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nombrar capítulos según la narración"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نام‌گذاری فصل‌ها از روی گفتار"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nommer les chapitres d’après la narration"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "מתן שמות לפרקים לפי הדיבור"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "बोले गए शब्दों से अध्यायों के नाम रखें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Namai Bab dari Ucapan"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dai nome ai capitoli dal parlato"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "読み上げ内容から章に名前を付ける"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "말한 내용으로 장 이름 짓기"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hoofdstukken noemen naar de gesproken tekst"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nazwij rozdziały na podstawie mowy"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nomear Capítulos pela Fala"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Назвать главы по речи"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Namnge kapitel efter talet"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ตั้งชื่อบทจากเสียงพูด"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bölümleri Konuşmaya Göre Adlandır"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Назвати розділи за мовленням"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "بولی گئی بات سے ابواب کے نام رکھیں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đặt tên chương theo lời đọc"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "根据语音命名章节"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "依語音內容命名章節"
+          }
+        }
+      }
+    },
+    "bookSettings.nameChaptersHint" : {
+      "comment" : "Hint of the button that names an audiobook's chapters from what the narrator says.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يستمع إلى بداية كل فصل اسمه رقم فقط، ويسميه بحسب ما يُقال. لا يُشغَّل أي صوت."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "যেসব অধ্যায়ের নাম শুধু একটি সংখ্যা, সেগুলোর প্রতিটির শুরু শুনে, যা বলা হয়েছে তা থেকে নাম দেয়। কিছুই জোরে বাজে না।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hört den Anfang jedes nur mit einer Nummer benannten Kapitels an und benennt es nach dem Gesagten. Es wird nichts laut abgespielt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listens to the start of each chapter named only with a number, and names it from what is said. Nothing plays aloud."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Escucha el comienzo de cada capítulo que solo tiene un número y le da un nombre según lo que se dice. No se reproduce nada en voz alta."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "به آغاز هر فصلی که نامش فقط عدد است گوش می‌دهد و از روی آنچه گفته می‌شود نامی به آن می‌دهد. هیچ صدایی پخش نمی‌شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Écoute le début de chaque chapitre désigné seulement par un numéro et le nomme d’après ce qui est dit. Rien n’est lu à voix haute."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "מאזין לתחילת כל פרק ששמו הוא מספר בלבד, ונותן לו שם לפי מה שנאמר. שום דבר לא מושמע בקול."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "जिन अध्यायों का नाम केवल एक संख्या है, उनमें से हर एक की शुरुआत सुनता है और कही गई बात से उसका नाम रखता है। कुछ भी ज़ोर से नहीं बजता।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mendengarkan awal setiap bab yang hanya bernama angka, lalu menamainya dari yang diucapkan. Tidak ada yang diputar dengan suara."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ascolta l’inizio di ogni capitolo che ha solo un numero e gli dà un nome in base a ciò che viene detto. Non viene riprodotto nulla ad alta voce."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "番号だけの章は冒頭を聞き取り、話されている内容から名前を付けます。音は再生されません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "번호만 있는 장의 첫 부분을 듣고, 말한 내용으로 이름을 붙입니다. 소리는 재생되지 않습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Luistert naar het begin van elk hoofdstuk dat alleen een nummer heeft en noemt het naar wat er wordt gezegd. Er wordt niets hardop afgespeeld."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Słucha początku każdego rozdziału oznaczonego tylko numerem i nadaje mu nazwę z tego, co zostało powiedziane. Nic nie jest odtwarzane na głos."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ouve o começo de cada capítulo que tem só um número e o nomeia pelo que é dito. Nada é reproduzido em voz alta."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Прослушивает начало каждой главы, названной только номером, и называет её по сказанному. Звук не воспроизводится."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lyssnar på början av varje kapitel som bara har ett nummer och namnger det efter det som sägs. Inget spelas upp högt."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ฟังช่วงต้นของแต่ละบทที่มีชื่อเป็นเพียงตัวเลข แล้วตั้งชื่อจากสิ่งที่พูด ไม่มีการเล่นเสียงออกมา"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Adı yalnızca bir sayı olan her bölümün başını dinler ve söylenenlere göre adlandırır. Hiçbir şey sesli çalınmaz."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Прослуховує початок кожного розділу, названого лише номером, і називає його за сказаним. Звук не відтворюється."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "جن ابواب کا نام صرف ایک نمبر ہے، ان میں سے ہر ایک کا آغاز سنتا ہے اور کہی گئی بات سے اس کا نام رکھتا ہے۔ کچھ بھی اونچی آواز میں نہیں چلتا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nghe phần đầu của mỗi chương chỉ có tên là số và đặt tên theo những gì được nói. Không phát tiếng ra ngoài."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "聆听每个仅以数字命名的章节开头，根据所说的内容为其命名。不会播放任何声音。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "聆聽每個僅以數字命名的章節開頭，依所說內容為其命名。不會播放任何聲音。"
+          }
+        }
+      }
+    },
+    "bookSettings.namesNotSaved" : {
+      "comment" : "Shown and announced when new chapter names could not be saved. %@ is why, a sentence from the system or the app.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تعذّر حفظ أسماء الفصول. %@"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "অধ্যায়ের নামগুলো সেভ করা যায়নি। %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die Kapitelnamen konnten nicht gesichert werden. %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The chapter names could not be saved. %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No se pudieron guardar los nombres de los capítulos. %@"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نام فصل‌ها ذخیره نشد. %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Impossible d’enregistrer les noms des chapitres. %@"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לא ניתן היה לשמור את שמות הפרקים. %@"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "अध्यायों के नाम सेव नहीं किए जा सके। %@"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nama bab tidak dapat disimpan. %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Impossibile salvare i nomi dei capitoli. %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "章の名前を保存できませんでした。%@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "장 이름을 저장할 수 없습니다. %@"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De hoofdstuknamen konden niet worden bewaard. %@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nie udało się zapisać nazw rozdziałów. %@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Não foi possível salvar os nomes dos capítulos. %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не удалось сохранить названия глав. %@"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kapitelnamnen kunde inte sparas. %@"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "บันทึกชื่อบทไม่ได้ %@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bölüm adları kaydedilemedi. %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не вдалося зберегти назви розділів. %@"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ابواب کے نام محفوظ نہیں ہو سکے۔ %@"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Không lưu được tên chương. %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "无法存储章节名称。%@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "無法儲存章節名稱。%@"
+          }
+        }
+      }
+    },
+    "bookSettings.namesRestored" : {
+      "comment" : "VoiceOver announcement once an audiobook's own chapter names are back.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "عادت أسماء فصول الكتاب الأصلية."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "বইয়ের নিজস্ব অধ্যায়ের নামগুলো ফিরে এসেছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die eigenen Kapitelnamen des Buchs sind wieder da."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The book’s own chapter names are back."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Han vuelto los nombres de capítulo del libro."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نام‌های فصل خود کتاب برگشت."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Les noms de chapitre du livre sont rétablis."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "שמות הפרקים המקוריים של הספר חזרו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "किताब के अपने अध्याय नाम वापस आ गए हैं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nama bab asli buku sudah kembali."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "I nomi dei capitoli del libro sono stati ripristinati."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "本の元の章名に戻りました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "책의 원래 장 이름이 돌아왔습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De eigen hoofdstuknamen van het boek zijn terug."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Przywrócono własne nazwy rozdziałów książki."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Os nomes de capítulo do livro voltaram."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Названия глав из книги возвращены."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bokens egna kapitelnamn är tillbaka."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "คืนชื่อบทเดิมของหนังสือแล้ว"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kitabın kendi bölüm adları geri geldi."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Назви розділів із книжки повернено."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کتاب کے اپنے ابواب کے نام واپس آ گئے ہیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tên chương gốc của sách đã trở lại."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "已恢复图书原有的章节名称。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "已恢復書籍原有的章節名稱。"
+          }
+        }
+      }
+    },
+    "bookSettings.noSpeechModel" : {
+      "comment" : "Shown and announced when the chapters of an audiobook can't be named because the speech model for its language is not installed. %@ is the language's name, such as \"English\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لا يوجد نموذج كلام مثبّت للغة %@. نزّله باستخدام «تفريغ الصوت»، ثم حاول مرة أخرى."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ ভাষার কোনো স্পিচ মডেল ইনস্টল করা নেই। “অডিও ট্রান্সক্রাইব করুন” দিয়ে সেটি ডাউনলোড করে আবার চেষ্টা করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Für %@ ist kein Sprachmodell installiert. Laden Sie es mit „Audio transkribieren“ und versuchen Sie es dann erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No speech model for %@ is installed. Download it with Transcribe Audio, then try again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No hay ningún modelo de voz instalado para %@. Descárgalo con Transcribir audio y vuelve a intentarlo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "هیچ مدل گفتاری برای %@ نصب نشده است. آن را با «رونویسی صدا» بارگیری کنید و دوباره امتحان کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aucun modèle vocal n’est installé pour la langue : %@. Téléchargez-le avec Transcrire l’audio, puis réessayez."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לא מותקן מודל דיבור עבור %@. אפשר להוריד אותו דרך „תמלל שמע” ולנסות שוב."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ के लिए कोई स्पीच मॉडल इंस्टॉल नहीं है। उसे “ऑडियो ट्रांसक्राइब करें” से डाउनलोड करें, फिर दोबारा कोशिश करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Model ucapan untuk %@ belum terpasang. Unduh dengan Transkripsikan Audio, lalu coba lagi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Non è installato nessun modello vocale per la lingua: %@. Scaricalo con Trascrivi audio, poi riprova."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@の音声モデルがインストールされていません。「オーディオを文字起こし」でダウンロードしてから、もう一度お試しください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ 음성 모델이 설치되어 있지 않습니다. ‘오디오 대본 만들기’로 다운로드한 다음 다시 시도하세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Er is geen spraakmodel voor %@ geïnstalleerd. Download het met Transcribeer audio en probeer het opnieuw."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nie zainstalowano modelu mowy dla języka: %@. Pobierz go poleceniem Transkrybuj dźwięk i spróbuj ponownie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Não há um modelo de fala instalado para %@. Baixe-o com Transcrever áudio e tente novamente."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не установлена речевая модель для языка: %@. Загрузите её командой «Расшифровать аудио» и повторите попытку."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ingen talmodell för %@ är installerad. Hämta den med Transkribera ljud och försök igen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ยังไม่ได้ติดตั้งโมเดลเสียงพูดสำหรับ%@ ดาวน์โหลดด้วย “ถอดเสียงจากไฟล์เสียง” แล้วลองอีกครั้ง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ için yüklü bir konuşma modeli yok. Sesi Yazıya Dök ile indirip yeniden deneyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не встановлено мовленнєву модель для мови: %@. Завантажте її командою «Транскрибувати аудіо» й повторіть спробу."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ کے لیے کوئی اسپیچ ماڈل انسٹال نہیں ہے۔ اسے “آڈیو ٹرانسکرائب کریں” سے ڈاؤن لوڈ کریں، پھر دوبارہ کوشش کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chưa cài mô hình giọng nói cho %@. Hãy tải về bằng Chép lời âm thanh rồi thử lại."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "尚未安装%@的语音模型。请通过“转录音频”下载，然后重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "尚未安裝%@的語音模型。請透過「轉錄音訊」下載，然後再試一次。"
+          }
+        }
+      }
+    },
     "bookSettings.resetButtonTitle.global" : {
       "comment" : "Button of Book Settings that removes the book's own voice, speed and pitch, or an audiobook's own speed and pitch, once the speed or pitch for every audiobook is not the normal one.",
       "extractionState" : "manual",
@@ -115461,6 +116241,318 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "將此書的語音、速度與音調重置為全域預設值"
+          }
+        }
+      }
+    },
+    "bookSettings.restoreNames" : {
+      "comment" : "Button in Book Settings that replaces the chapter names heard in an audiobook's speech with the names the book itself had. Title case.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "استخدام أسماء فصول الكتاب الأصلية"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "বইয়ের নিজস্ব অধ্যায়ের নাম ব্যবহার করুন"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Eigene Kapitelnamen des Buchs verwenden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use the Book’s Own Chapter Names"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Usar los nombres de capítulo del libro"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "استفاده از نام‌های فصل خود کتاب"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Utiliser les noms de chapitre du livre"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "שימוש בשמות הפרקים המקוריים של הספר"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "किताब के अपने अध्याय नाम इस्तेमाल करें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gunakan Nama Bab Asli Buku"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Usa i nomi dei capitoli del libro"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "本の元の章名を使う"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "책의 원래 장 이름 사용"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Eigen hoofdstuknamen van het boek gebruiken"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Użyj własnych nazw rozdziałów książki"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Usar os Nomes de Capítulo do Livro"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Использовать названия глав из книги"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Använd bokens egna kapitelnamn"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ใช้ชื่อบทเดิมของหนังสือ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kitabın Kendi Bölüm Adlarını Kullan"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Використати назви розділів із книжки"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کتاب کے اپنے ابواب کے نام استعمال کریں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dùng tên chương gốc của sách"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "使用图书原有的章节名称"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "使用書籍原有的章節名稱"
+          }
+        }
+      }
+    },
+    "bookSettings.restoreNamesHint" : {
+      "comment" : "Hint of the button that puts an audiobook's own chapter names back.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يعيد الأسماء التي كانت في الكتاب. يبقى أي اسم كُتب بعد ذلك."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "বইয়ে যে নামগুলো ছিল সেগুলো ফিরিয়ে আনে। এরপর টাইপ করা নাম থেকে যায়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Stellt die Namen des Buchs wieder her. Ein seitdem eingetippter Name bleibt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puts back the names the book had. A name typed since stays."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Recupera los nombres que tenía el libro. Un nombre escrito después se conserva."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نام‌هایی را که کتاب داشت برمی‌گرداند. نامی که بعداً تایپ شده باشد می‌ماند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Rétablit les noms qu’avait le livre. Un nom saisi depuis est conservé."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "מחזיר את השמות שהיו בספר. שם שהוקלד מאז נשאר."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "किताब के जो नाम थे उन्हें वापस लाता है। बाद में टाइप किया गया नाम बना रहता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mengembalikan nama yang dimiliki buku. Nama yang diketik sesudahnya tetap ada."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ripristina i nomi che aveva il libro. Un nome digitato in seguito resta."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "本にあった名前に戻します。その後に入力した名前は残ります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "책에 있던 이름을 되돌립니다. 그 뒤에 입력한 이름은 남습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zet de namen terug die het boek had. Een naam die daarna is getypt, blijft staan."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Przywraca nazwy z książki. Nazwa wpisana później zostaje."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Restaura os nomes que o livro tinha. Um nome digitado depois permanece."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Возвращает названия, которые были в книге. Название, введённое позже, сохраняется."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Återställer namnen som boken hade. Ett namn som skrivits in sedan dess behålls."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "คืนชื่อที่หนังสือมีอยู่ ชื่อที่พิมพ์ภายหลังจะคงอยู่"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kitaptaki adları geri getirir. Sonradan yazılan bir ad kalır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Повертає назви, які були в книжці. Назва, введена пізніше, зберігається."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کتاب کے جو نام تھے انہیں واپس لاتا ہے۔ بعد میں ٹائپ کیا گیا نام برقرار رہتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Khôi phục các tên mà sách có. Tên được nhập sau đó vẫn giữ nguyên."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "恢复图书原有的名称。此后键入的名称会保留。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "恢復書籍原有的名稱。之後輸入的名稱會保留。"
           }
         }
       }

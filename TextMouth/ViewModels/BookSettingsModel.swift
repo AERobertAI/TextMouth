@@ -38,6 +38,8 @@ final class BookSettingsModel: ObservableObject {
         let canReset: Bool
         /// Whether the book is being read again with another choice.
         let isReadingAgain: Bool
+        /// Whether its chapter names are being changed.
+        let isNaming: Bool
     }
 
     /// The book as the sheet opened with it.
@@ -50,6 +52,8 @@ final class BookSettingsModel: ObservableObject {
     let reread: BookInfoRereadModel
     /// Where the book's transcript came from, and its Narrator or Text.
     let transcript: TranscriptBookInfoModel
+    /// A talking book's chapter names (FMT63).
+    let chapterNames: ChapterNamesModel
     /// How many kept copies the book has, and their size (FU104); nil for
     /// none, and until they are counted.
     @Published private(set) var keptCopies: String?
@@ -100,6 +104,8 @@ final class BookSettingsModel: ObservableObject {
         self.reread = reread
         let transcript = TranscriptBookInfoModel()
         self.transcript = transcript
+        let chapterNames = ChapterNamesModel(book: book, library: library)
+        self.chapterNames = chapterNames
         let closedBook = ClosedBookPlayback(
             book, in: library, settings: settings, fromReadingList: fromReadingList, voiceLookup: voiceLookup
         )
@@ -114,13 +120,14 @@ final class BookSettingsModel: ObservableObject {
         let playback: any BookPlayback = openReader ?? closedBook
         shown = Self.shown(
             playback, info: Self.info(of: reader, isCloudOnly: false, read: info, book: playback.book),
-            transcript: transcript, reread: reread
+            transcript: transcript, reread: reread, chapterNames: chapterNames
         )
 
         follow(library.objectWillChange)
         follow(settings.objectWillChange)
         follow(transcript.objectWillChange)
         follow(reread.objectWillChange)
+        follow(chapterNames.objectWillChange)
         follow(BookCloudStates.shared.objectWillChange)
         catalog.didList.map { VoiceOption.offered(by: catalog) }.assign(to: &$voices)
         catalog.loadIfNeeded()
@@ -156,7 +163,8 @@ final class BookSettingsModel: ObservableObject {
 
     /// What the sheet draws for `playback`'s book.
     private static func shown(
-        _ playback: any BookPlayback, info: LibraryBookInfo, transcript: TranscriptBookInfoModel, reread: BookInfoRereadModel
+        _ playback: any BookPlayback, info: LibraryBookInfo, transcript: TranscriptBookInfoModel, reread: BookInfoRereadModel,
+        chapterNames: ChapterNamesModel
     ) -> Shown {
         var book = playback.book
         // Only the library is told that a book was opened: the copy an open
@@ -166,7 +174,8 @@ final class BookSettingsModel: ObservableObject {
         let layout = BookSettingsLayout(
             of: book, info: info, feedTitle: playback.libraryViewModel.feedTitle(of: book),
             transcriptLine: transcript.line, offersNarration: transcript.offersNarration,
-            liesInAPlace: liesInAPlace, syncIsOn: BookCloudStates.shared.syncIsOn
+            liesInAPlace: liesInAPlace, syncIsOn: BookCloudStates.shared.syncIsOn,
+            offersChapterNames: chapterNames.offer != nil
         )
         let sliders = PlaybackScopeSlider.of(PlaybackKind(of: book))
         return Shown(
@@ -176,7 +185,7 @@ final class BookSettingsModel: ObservableObject {
             endOfBook: playback.effectiveEndOfBookBehavior, hasOwnEndOfBook: book.localEndOfBookBehavior != nil,
             defaultAudioSpeed: playback.settingsViewModel.defaultAudioSpeed,
             defaultAudioPitch: playback.settingsViewModel.defaultAudioPitch,
-            canReset: playback.hasLocalSettings, isReadingAgain: reread.isReadingAgain
+            canReset: playback.hasLocalSettings, isReadingAgain: reread.isReadingAgain, isNaming: chapterNames.isWorking
         )
     }
 
@@ -191,7 +200,7 @@ final class BookSettingsModel: ObservableObject {
     /// Reads everything again, and publishes what differs.
     private func refresh() {
         followTheReader()
-        let latest = Self.shown(playback, info: info, transcript: transcript, reread: reread)
+        let latest = Self.shown(playback, info: info, transcript: transcript, reread: reread, chapterNames: chapterNames)
         if latest != shown { shown = latest }
     }
 
@@ -213,9 +222,11 @@ final class BookSettingsModel: ObservableObject {
     func load() async {
         async let transcript: Void = transcript.load(for: openedBook)
         async let file: Void = lookAtTheReadersFile()
+        async let names: Void = chapterNames.load()
         await reread.load()
         await transcript
         await file
+        await names
     }
 
     /// Learns whether the file of a reader's book is only in the cloud. The

@@ -878,7 +878,7 @@ final class BookManifestEditSessions: Sendable {
     /// (`AudioBookParser.trackPaths(in:)`). One still to be fetched from the
     /// sync folder is not listed at all, and a take without it would drop its
     /// chapter from the book's record (B223).
-    private static func hasTrackOnlyInCloud(_ tracks: [String], of book: Book, isDataless: (URL) -> Bool) -> Bool {
+    static func hasTrackOnlyInCloud(_ tracks: [String], of book: Book, isDataless: (URL) -> Bool) -> Bool {
         let folder = book.bookFileURL
         return StoreFetch.isMissingFiles(book.tmbDirectory) || tracks.contains { isDataless(folder.appendingPathComponent($0)) }
     }
@@ -939,7 +939,16 @@ final class BookManifestEditSessions: Sendable {
             // record builds its index from the manifest as it loads.
             return .missing
         }
-        guard let shown = read.record.contentIndex, shown.audioLayout == .multiFile else { return .missing }
+        guard let shown = read.record.contentIndex else { return .missing }
+        // A talking book's sections change their names alone (FMT63): a
+        // naming made on another device, or a name typed in the manifest.
+        if shown.audioLayout == .segmented {
+            guard let sections = (try? AudioManifest.decoded(from: read.bytes))?.segments, sections.count == shown.chapters.count,
+                  sections.map(\.title) != shown.chapters.map(\.title) else { return .unchanged }
+            guard !hasTrackOnlyInCloud(read.tracks, of: book, isDataless: isDataless) else { return .inCloud }
+            return take(book, manifestAt: location, digest: hasher.digestOfData(read.bytes), owed: owed, renamingSections: true)
+        }
+        guard shown.audioLayout == .multiFile else { return .missing }
         if manifest(read.bytes, at: location, arranges: book, as: shown, tracks: read.tracks, showingPauses: pauses, owed: owed) {
             return .unchanged
         }
@@ -1204,12 +1213,16 @@ final class BookManifestEditSessions: Sendable {
     /// to the book's record, or refuses it, changing nothing, with the
     /// problem in the import's words (see `check(_:against:owed:hasher:isDataless:)`).
     /// A title, author or detail the manifest is owed (`owed`) is not adopted.
+    /// With `renamingSections`, the manifest is a talking book's, whose
+    /// sections keep their audio and change their names alone (FMT63): its
+    /// places stay, and its title, author and details are the row's.
     /// Reads every track: runs off the main thread, as storage work.
-    private static func take(
+    static func take(
         _ book: Book,
         manifestAt location: AudioManifestLocation,
         digest: String,
-        owed: Set<Book.MetadataField>
+        owed: Set<Book.MetadataField>,
+        renamingSections: Bool = false
     ) -> BookManifestEditCheck {
         let folder = book.bookFileURL
 
@@ -1225,7 +1238,7 @@ final class BookManifestEditSessions: Sendable {
         } catch {
             return refuse(error.localizedDescription)
         }
-        guard (manifest.segments ?? []).isEmpty else {
+        guard renamingSections || (manifest.segments ?? []).isEmpty else {
             return refuse(BookManifestEditWording.sectionsGiven)
         }
         let analysis: BookContentAnalysisService.Result
@@ -1238,12 +1251,12 @@ final class BookManifestEditSessions: Sendable {
         // arrangement, and its layer kept in the index committed.
         let transcript = TranscriptTextLoader.load(for: book, audioIndex: analysis.index)
         let index = transcript.index
-        guard index.audioLayout == .multiFile else {
+        guard index.audioLayout == (renamingSections ? .segmented : .multiFile) else {
             return refuse(BookManifestEditWording.sectionsGiven)
         }
         // The book's places follow their tracks, committed with the
         // analysis, or not at all.
-        let moved = movedPlaces(of: book, to: index)
+        let moved = renamingSections ? nil : movedPlaces(of: book, to: index)
         let committed: Book?
         do {
             committed = try LibraryPersistenceService.saveContentAnalysis(
@@ -1269,7 +1282,7 @@ final class BookManifestEditSessions: Sendable {
         }
         // A field the manifest is owed keeps the row's value, and so does one it doesn't change: the row may have another by
         // now, from another device.
-        var changes = manifest.changes(to: book).filter { !owed.contains($0.key) }
+        var changes = renamingSections ? [:] : manifest.changes(to: book).filter { !owed.contains($0.key) }
         return .adopted(BookManifestEdit(
             committed: committed,
             index: index,

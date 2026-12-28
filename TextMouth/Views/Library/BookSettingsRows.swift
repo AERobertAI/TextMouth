@@ -139,6 +139,41 @@ struct BookRereadRow: View {
     }
 }
 
+/// A talking book's chapter names (FMT63): Name Chapters from the Speech,
+/// which reads Cancel while it works, and Use the Book's Own Chapter Names.
+/// Both stay where they are, dimmed while there is nothing to do, so
+/// VoiceOver keeps the button pressed.
+struct BookChapterNamesRows: View {
+    @ObservedObject var model: ChapterNamesModel
+
+    var body: some View {
+        Button {
+            if model.isNaming {
+                model.cancel()
+            } else {
+                Task { await model.name() }
+            }
+        } label: {
+            Text(model.isNaming ? CommonWording.cancel : BookSettingsWording.nameChaptersTitle).rowText()
+        }
+        .accessibilityHint(model.isNaming ? "" : BookSettingsWording.nameChaptersHint)
+        .disabled(!model.isNaming && (model.isWorking || model.offer?.canName != true))
+        Button {
+            Task { await model.restore() }
+        } label: {
+            Text(BookSettingsWording.restoreNamesTitle).rowText()
+        }
+        .accessibilityHint(BookSettingsWording.restoreNamesHint)
+        .disabled(model.isWorking || model.offer?.canRestore != true)
+        if let progress = model.progress {
+            SheetWorkIndicator(label: progress)
+        }
+        if let message = model.message {
+            Text(message).rowText()
+        }
+    }
+}
+
 /// Kept on all devices (FR43, section 16), while sync is on: it keeps the book's
 /// files on every device that syncs. VoiceOver reads the switch's new value, so
 /// nothing is said besides. Under it Remove Download, for a book whole on this

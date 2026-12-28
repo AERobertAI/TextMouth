@@ -3849,13 +3849,11 @@ enum FileImportService {
             // Cancel pressed while the audio converted stops the import here;
             // one pressed during the naming that follows stops only that.
             try ImportCancellation.throwIfCancelled()
-            let chapterNaming = try nameChapters(
-                of: &conversion, audioDirectory: audioDirectory, by: chapterNames, run: &run, in: staging.directory
-            )
             let encoder = StoredJSON.encoder([.prettyPrinted, .sortedKeys])
-            try encoder.encode(conversion.manifest).write(to: audioDirectory.appendingPathComponent("manifest.json"))
+            let manifestURL = audioDirectory.appendingPathComponent(AudioManifest.fileName)
+            try encoder.encode(conversion.manifest).write(to: manifestURL)
 
-            let staged = stagedAudioBook(
+            var staged = stagedAudioBook(
                 id: bookID,
                 title: metadata.title,
                 author: metadata.author,
@@ -3866,6 +3864,17 @@ enum FileImportService {
                 dateAdded: dateAdded,
                 staging: staging,
                 source: shown, web: web
+            )
+            // Audio the app converts (MP2, Ogg) is converted before the
+            // naming, so its chapters are heard too. The publishing below
+            // finds nothing left to convert.
+            run.audioNotice = joinedNotices(run.audioNotice, try convertImportedAudio(
+                of: &staged, in: staging, keepingOriginals: keepsOriginalsOfConvertedAudio(feedLink: nil), run: &run
+            ))
+            // The manifest as the conversion left it, naming the converted files.
+            let chapterNaming = try nameChapters(
+                manifestAt: manifestURL, language: conversion.language, audioDirectory: audioDirectory,
+                by: chapterNames, run: &run, in: staging.directory
             )
             var importedTimedText = false
             var imported = try finishingImport(afterNaming: chapterNaming) {
