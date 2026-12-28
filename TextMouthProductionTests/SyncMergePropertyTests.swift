@@ -54,6 +54,103 @@ final class SyncMergePropertyTests: XCTestCase {
         return delivered
     }
 
+    /// Take a copy partway through a shuffled history. Deliver the changes in another
+    /// order with repeats, as the other sync properties do, and put the copy back.
+    /// No device, disk, user defaults, window or network is involved. Drain Foundation's
+    /// temporary objects at each seed so a longer run needs no more memory.
+    func testOlderIndexHistories() throws {
+        for seed in 0..<UInt64(Self.caseCount) {
+            try autoreleasepool { try checkOlderIndex(seed: seed) }
+        }
+    }
+
+    /// Each seed replays the edit order, the cut where the copy was made and the
+    /// deliveries. The next recording is the oracle for every synced value at once.
+    private func checkOlderIndex(seed: UInt64) throws {
+        enum Edit: String, CaseIterable {
+            case rename, move, title, speed, place, marks, sort, order, options, remove
+        }
+        var random = SyncSeededGenerator(seed: seed)
+        let edits = Edit.allCases.shuffled(using: &random)
+        let cut = edits.indices.randomElement(using: &random) ?? 0
+        let history = "Seed \(seed), copy before \(cut), \(edits.map(\.rawValue))"
+        let time = Date(timeIntervalSince1970: 1_000)
+        let folder = BookFolder(id: Fixtures.id(11), name: "Earlier", dateCreated: time)
+        let first = Fixtures.id(1), second = Fixtures.id(2), gone = Fixtures.id(3)
+        var library = Library(
+            books: [Fixtures.book(id: first, folderPath: folder.name), Fixtures.book(id: second), Fixtures.book(id: gone)],
+            folders: [folder], readingList: ReadingList(bookIDs: [first, second, gone])
+        )
+        library.edit(first) {
+            $0.bookmarks = [Bookmark(id: Fixtures.id(20), number: 1, chapterIndex: 0, characterOffset: 5, dateCreated: time)]
+            $0.manualSortOrder = 1
+        }
+        var baseline = SyncProjection()
+        var entries: [SyncEntry] = []
+        var number: Int64 = 0
+        var backup = Data()
+
+        /// Each completed save gets a number. A recording can cover more than one
+        /// save. Use real change detection, including list order keys and removals.
+        func save(record: Bool) {
+            number = Library.IndexNumber.next(after: number)
+            guard record else { return }
+            let now = SyncProjection.of(library, contents: [:])
+            let changed = SyncMerge.changes(from: baseline, to: now, atLaunch: false).map { key, value in
+                Fixtures.entry(key, value, wall: number, byHand: now.byHand.contains(key))
+            }
+            baseline.absorb(changed)
+            baseline.indexNumber = number
+            entries += changed
+        }
+
+        save(record: true)
+        for (step, edit) in edits.enumerated() {
+            if step == cut { backup = try LibraryPersistenceService.encodedIndex(library, number: number) }
+            switch edit {
+            case .rename:
+                library.folders = [BookFolder(id: folder.id, name: "Renamed", dateCreated: time)]
+                library.edit(first) { $0.folderPath = "Renamed" }
+                library.edit(second) { if $0.folderPath == folder.name { $0.folderPath = "Renamed" } }
+            case .move:
+                let path = library.folders.first?.name ?? ""
+                library.edit(second) { $0.folderPath = path }
+            case .title:
+                library.edit(first) {
+                    $0.title = "Revised"
+                    $0.markEditedByHand([.title])
+                }
+            case .speed: library.edit(second) { $0.localWPM = 208 }
+            case .place:
+                var place = ReadingPosition(chapterIndex: 4, characterOffset: 31)
+                place.lastUpdated = time
+                library.edit(second) { $0.readingPosition = place }
+            case .marks:
+                library.edit(first) {
+                    $0.bookmarks = [Bookmark(id: Fixtures.id(21), number: 1, chapterIndex: 4, characterOffset: 3, dateCreated: time)]
+                }
+            case .sort: library.edit(first) { $0.manualSortOrder = 8 }
+            case .order: _ = library.readingList.move(second, .up)
+            case .options: library.readingList.removesFinished.toggle()
+            case .remove: library.removeBook(id: gone)
+            }
+            save(record: step == edits.count - 1 || Bool.random(using: &random))
+        }
+
+        let copy = try StoredJSON.decoder(isoDates: true).decode(Library.IndexFile.self, from: backup)
+        let record = try SyncValueCoding.makeDecoder().decode(SyncProjection.self, from: SyncFormats.encode(baseline))
+        let old = try XCTUnwrap(copy.number, history)
+        let latest = try XCTUnwrap(record.indexNumber, history)
+        XCTAssertLessThan(old, latest, history)
+        let registers = Fixtures.registers(deliveries(of: entries, using: &random))
+        let restored = record.restoringOlderIndex(copy.library, removals: registers.indexRemovals)
+        XCTAssertEqual(restored.books.map(\.id), [first, second], history)
+        XCTAssertEqual(restored.books.first?.manualSortOrder, copy.library.books.first?.manualSortOrder, history)
+        XCTAssertEqual(restored.readingList, library.readingList, history)
+        let now = SyncProjection.of(restored, contents: [:])
+        XCTAssertEqual(SyncMerge.changes(from: record, to: now, atLaunch: false), [:], history)
+    }
+
     /// Any order of delivery, with repeats, gives the same registers, and each key holds its highest entry.
     func testOrderOfDeliveryDoesNotMatter() {
         for seed in 0..<UInt64(Self.caseCount) {
