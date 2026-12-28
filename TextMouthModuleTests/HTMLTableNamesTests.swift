@@ -84,6 +84,56 @@ final class HTMLTableNamesTests: XCTestCase {
         )
     }
 
+    /// Such a heading may stand in the first of a row's `th` cells, the others
+    /// being empty, also right below the header.
+    func testAHeadingInTheFirstOfARowsCells() throws {
+        XCTAssertEqual(
+            try rows("""
+            <table><tr><th>Boat</th><th>Oars</th></tr><tr><th>North</th><th></th></tr><tr><td>Tern</td><td>4</td></tr>
+            <tr><th>South</th><th></th></tr><tr><td>Gull</td><td>6</td></tr></table>
+            """),
+            ["Boat, Oars", "North", "Boat: Tern, Oars: 4", "South", "Boat: Gull, Oars: 6"]
+        )
+        // It names no column that the header leaves without a name either
+        XCTAssertEqual(
+            try rows("""
+            <table><tr><td></td><th>2019</th><th>2020</th></tr><tr><th>Assets</th><th></th><th></th></tr><tr><td>Cash</td><td>1</td><td>2</td></tr>
+            <tr><th>Loans</th><th></th><th></th></tr><tr><td>Bank</td><td>3</td><td>4</td></tr></table>
+            """),
+            ["2019, 2020", "Assets", "Cash, 2019: 1, 2020: 2", "Loans", "Bank, 2019: 3, 2020: 4"]
+        )
+        // One that a `thead` declares, or a cell of the header reaches into, is the header's
+        XCTAssertEqual(
+            try rows("""
+            <table><thead><tr><th>Depth</th><th>Salt</th></tr><tr><th>(m)</th><th></th></tr></thead><tr><td>20</td><td>35</td></tr></table>
+            """),
+            ["Depth, Salt", "(m)", "Depth (m): 20, Salt: 35"]
+        )
+        XCTAssertEqual(
+            try rows("""
+            <table><tr><th>Route</th><th rowspan="2">Miles</th><th>Fare</th></tr><tr><th>by sea</th><th></th></tr>
+            <tr><td>Ely</td><td>9</td><td>2</td></tr></table>
+            """),
+            ["Route, Miles, Fare", "by sea", "Route by sea: Ely, Miles: 9, Fare: 2"]
+        )
+    }
+
+    /// The number of a note is no part of a name, by whatever a book tells it,
+    /// nor is the letter that the notes of a table often have. The words of
+    /// another link are, and so is a number that is no link.
+    func testTheNumberOfANoteIsNoPartOfAName() throws {
+        for (mark, name) in [
+            ("<a epub:type='noteref' href='#n'>1</a>", "Oars"), ("<a role='doc-noteref' href='notes.html#n'>one</a>", "Oars"),
+            ("<sup><a href='#n'>1</a></sup>", "Oars"), ("<a href='#n'><sup>*</sup></a>", "Oars"), ("<a href='notes.html#n'>[12]</a>", "Oars"),
+            ("<sup><a href='#n'>a</a></sup>", "Oars"), ("<a href='#n'><sup>b</sup></a>", "Oars"), ("<sup><a href='#n'>[c]</a></sup>", "Oars"),
+            ("<sup>2</sup>", "Oars2"), ("<a href='#n'>2</a>", "Oars2"), ("<sup><a href='#n'>nd</a></sup>", "Oarsnd"),
+            ("<a href='https://example.org/'>[2]</a>", "Oars[2]"), (" <a href='#n'>(m)</a>", "Oars (m)"),
+        ] {
+            let last = try XCTUnwrap(rows("<table><tr><th>Boat</th><th>Oars\(mark)</th></tr><tr><td>Tern</td><td>4</td></tr></table>").last)
+            XCTAssertEqual(last, "Boat: Tern, \(name): 4", mark)
+        }
+    }
+
     /// Two header rows are said from the top down, each cell over the columns
     /// it spans, and a cell takes the names of the columns it stands in.
     func testHeaderCellsThatSpanColumnsAndRows() throws {
@@ -221,15 +271,15 @@ final class HTMLTableNamesTests: XCTestCase {
     }
 
     /// A cell that is read on its own is a paragraph, which begins with its
-    /// column's name. So does the first sentence of one that is read sentence
-    /// by sentence. A header cell, a cell without words and one of blocks have
-    /// none, and a row that is read as a whole stays as it is.
+    /// column's name, also if the cell is read sentence by sentence. A header
+    /// cell, a cell without words and one of blocks have none, and a row that is
+    /// read as a whole stays as it is.
     func testCellsOfATalkingBookReadOneByOne() throws {
         XCTAssertEqual(
             try talkingRows(["name", "life", "ada", "years", "empty", "list"]),
             ["Name", "Life", "Name: Ada", "Life: Born 1851. Died 1912.", "Unknown"]
         )
-        XCTAssertEqual(try talkingRows(["ada1", "years1", "years2"]), ["Name: Ada", "Life: Born 1851.", "Died 1912."])
+        XCTAssertEqual(try talkingRows(["ada1", "years1", "years2"]), ["Name: Ada", "Life: Born 1851. Died 1912."])
         XCTAssertEqual(try talkingRows(["table"]), ["Name, Life", "Name: Ada, Life: Born 1851. Died 1912.", "Unknown"])
         XCTAssertEqual(try talkingRows(["header", "row"]), ["Name Life", "Ada Born 1851. Died 1912."])
     }

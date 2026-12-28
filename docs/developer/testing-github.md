@@ -282,9 +282,9 @@ Each reporting shard or iPhone job gives one `ITERATIONS` line and no `RETRIED` 
 - **Cause unknown**
   - The runner skips `IntegrationPersistenceTests.testReadOnlyDataDirectoryShowsTheFailedSaveUntilRetryWritesIt` after a five-second wait for the main queue failed in three of five full runs.
   - It skips `LibraryLaunchFilesTests.testNoMoreThanEightLaunchFilesAreReadAtOnce` after queued reads took over eight seconds in two of twelve runs.
-  - Repeat the restored `MenuKeyShortcutTests.testTheMenusShowTheKeysInForceAndFollowAChange` (Q74) with both Library menu tests, since run 51511343337 followed four edits and missed the key given back after removal.
   - `IntegrationWindowRoutingTests.testFinishedBookOpensOneReaderForTheNextBookWithNoLibraryWindow` and two ContinueToNextBookTests: an audio book did not finish loading.
 - **Explained and fixed:**
+  - `MenuKeyShortcutTests` saw the menus keep their default keys in three runs, because the process's settings store was named by a path and could cover new values with an old one (Q74, [where it is kept now](testing.md#where-a-hosted-tests-preferences-are-kept)).
   - `RecordingSaveTests.testSavingARecordingAddsItsBookToTheLibrary` saved a take to be kept for one day under a date in October, so the sweep after each save deleted it, at times before the test looked.
   - `LibraryFeedMoveToFolderTests` heard a Delete Download test's late record save fail after its folders were gone because teardown stopped the engine without waiting for writes.
     Every extra engine comes from [`makeFeedEngine(on:)`](../architecture/state/hosted-test-sandbox.md), which waits for writes at teardown.

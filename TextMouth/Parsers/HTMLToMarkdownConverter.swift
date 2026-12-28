@@ -602,13 +602,14 @@ package enum HTMLToMarkdownConverter {
         let rows = groups.flatMap { child in
             child.tagName() == "tr" ? [child] : child.children().array()
         }
-        // The header, and how wide a cell is, are written for an extraction
-        // that names the columns.
+        // The header, and the columns that a cell stands in, are written for
+        // an extraction that names them.
         let headerRows = groups.first { $0.tagName() == "thead" }?.children().count ?? 0
-        var widths: [Int: [Int: Int]] = [:]
+        var columns: [Int: [Int: Range<Int>]] = [:]
         for (index, row) in rows.enumerated() where headerRows > 0 {
-            for (place, cell) in row.children().array().enumerated() where cell.hasAttr("colspan") {
-                widths[index, default: [:]][place] = TableGrid.span(try? cell.attr("colspan"))
+            for (place, cell) in row.children().array().enumerated() where cell.hasAttr("data-columns") {
+                let numbers = ((try? cell.attr("data-columns")) ?? "").split(separator: " ").compactMap { Int($0) }
+                if numbers.count == 2 { columns[index, default: [:]][place] = numbers[0]..<numbers[0] + numbers[1] }
             }
         }
         return DocumentTable(rows: rows.map { row in
@@ -628,7 +629,7 @@ package enum HTMLToMarkdownConverter {
                 }
                 return contents + [.text(DocumentTable.line(of: [words]))]
             }
-        }, widths: widths, headerRows: headerRows)
+        }, columns: columns, headerRows: headerRows)
     }
 
     /// Write one row of a table read with commas (B26). Each cell is

@@ -18,6 +18,7 @@ The iPhone does it too, from its Export sheet's "Text as spoken audio" switch (s
   If the text can't be read, it says "This book's text can't be read, so it can't be spoken into an audio file."
 - The options follow the checkbox, in this order.
   They are dimmed while an export runs.
+  - After an export that was cut short, a line about the chapters it spoke, and a button that discards them (see [Going on with an export](#going-on-with-an-export)).
   - Format, a pop-up with M4B, M4A, and MP3.
     Its hint is "Chooses the file format.
     M4B is an audiobook; M4A and MP3 play in more apps.
@@ -27,11 +28,9 @@ The iPhone does it too, from its Export sheet's "Text as spoken audio" switch (s
   - To, a pop-up of each heading and "End of the book".
     Its hint is "The heading whose section ends the audio, with its subheadings, or the end of the book."
   - Speed, a slider, read as a value such as "200 words per minute".
-    Its hint is "How fast the voice speaks in the file.
-    It starts at the book's speed."
+    Its hint is "How fast the voice speaks in the file."
   - Pitch, a slider, read as "Normal (1.0x)" or "1.5x".
-    Its hint is "How high the voice sounds in the file.
-    It starts at the book's pitch."
+    Its hint is "How high the voice sounds in the file."
   - A line naming the voice, as in "Voice: Moira", and a line about Apple's licence: "Speech from the Mac's voices is for personal, non-commercial use, under Apple's licence."
 - A heading is listed as the headings panel says it, as in "Chapter 3 - level 1", or "Skipped, Notes - level 2" for one you skip.
 - A book with no headings has no From and To.
@@ -39,6 +38,7 @@ The iPhone does it too, from its Export sheet's "Text as spoken audio" switch (s
 - The options have no group of their own.
   VoiceOver reaches them one after another, right after the checkbox, as it does the braille options (see [Exporting braille files](exporting-braille.md)).
 - The voice, speed, and pitch start from what the book is read with: its own, [its feed's or its folder's](own-voice-and-speed.md), or the global ones.
+  Only after an export that was cut short do the speed and pitch start as that export's.
   While the system finds the voice, you can still choose which files to export.
   Export waits for the voice unless you uncheck "Text as spoken audio".
 
@@ -58,23 +58,45 @@ The iPhone does it too, from its Export sheet's "Text as spoken audio" switch (s
 - Export speaks the book chapter by chapter, and the progress says which: "Speaking chapter 2 of 12…".
   Then it says "Encoding the audio file…".
 - The file is named after the book and the range, as in "Middlemarch - Audio" for the whole book, or "Middlemarch - Chapter 2 to End".
-- Stop keeps the chapters already spoken.
-  Its hint is "Stops the export and keeps the chapters already spoken until TextMouth quits, a different spoken audio export starts, or the book's voice, text, substitutions, or pauses change.
+- Stop keeps the chapters already spoken for a week.
+  Its hint is "Stops the export and keeps the chapters already spoken for a week, until a different spoken audio export starts, or until the book's voice, text, substitutions, or pauses change.
   Exporting the same range at the same speed and pitch goes on from them."
-- The end says what was kept: "Kept 5 of 12 chapters until TextMouth quits, a different spoken audio export starts, or the book's voice, text, substitutions, or pauses change.
+- The end says what was kept: "Chapters kept for a week: 5 of 12.
+  They stay until a different spoken audio export starts, or until the book's voice, text, substitutions, or pauses change.
   To go on from chapter 6, export the same range at the same speed and pitch."
   There is a form for all chapters and one for a single chapter.
 - Kept chapters live in this Mac's Caches folder, in a folder named Speech Export.
-  TextMouth empties it at the next launch.
+  TextMouth deletes those older than a week as it launches, and macOS may empty the folder when the disk runs low.
 - Quitting TextMouth during an export stops it as Stop does, then quits.
   It waits at most 5 seconds.
-  The chapters already made stay until the next launch empties them.
   - A small window titled "Quitting TextMouth" appears, and VoiceOver says: "TextMouth is finishing up before it quits: stopping a speech export with the chapters it finished kept.
     It quits when that is done."
     With several exports it says "stopping 2 speech exports with the chapters they finished kept".
   - Pressing Command-Q again, or choosing Quit in the Dock again, says the same words again and does not cut the export off (0.4.4).
   - Logging out, restarting, or shutting down waits for the export to stop, up to 5 seconds, and is not cancelled.
 - The spoken chapters are deleted only after the finished file is in the chosen folder, so a file that can't be put there loses no chapters.
+
+## Going on with an export
+<!-- id: export-spoken-audio-go-on; keys: resume, cut short, quit, already spoken, Discard Spoken Chapters, kept chapters, a week; src: TextMouth/ViewModels/SpeechExportOptionsState.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Models/SpeechExportWording.swift, TextMouth/Services/SpeechExport/SpeechExportStore.swift -->
+
+- An export that Stop, a quit, a crash, or a chapter the voice can't speak has cut short can go on within a week.
+  Check "Text as spoken audio" for the same book: the options are set as that export's were, its format, range, speed, and pitch.
+  Export then speaks only the chapters that are missing.
+- The first line after the checkbox says how much is spoken, as in "Chapters already spoken: 5 of 12, 310 MB."
+  It isn't announced; VoiceOver reads it on the way to the options.
+- The line goes on with what Export does with these chapters, and changes with the options:
+  - "With these options, the export goes on from chapter 6."
+    So it does in another format too.
+  - "With these options, only the audio file is left to make."
+  - "With these options, the export deletes them and starts over.", for another range, speed, or pitch.
+  - "The book's text or the way it is spoken has changed, so the export deletes them and starts over.", for a new text, voice, substitution rule, or pause.
+- The button after the line, Discard Spoken Chapters, asks no question.
+  Its hint is "Deletes them at once.
+  The next export starts over."
+  VoiceOver goes on to Format, where you hear "Spoken chapters discarded."
+- Only one export's chapters are kept.
+  In another book's dialog the line says "Exporting this book deletes the chapters already spoken of “Middlemarch”: 5 of 12, 310 MB."
+- While spoken audio is being exported in any window, there is no such line.
 
 ## When a book can't be spoken
 <!-- id: export-spoken-audio-refusals; keys: Personal Voice, no voice, disk space, silence, -60 dBFS, spoken chapters folder; src: TextMouth/Services/SpeechExport/SpeechExportError.swift, TextMouth/Services/SpeechExport/SpeechExportSpace.swift, TextMouth/Services/SpeechExport/SpeechExportVoice.swift, TextMouth/Services/SpeechExport/SpeechChapterRenderer.swift -->
@@ -112,4 +134,4 @@ The iPhone does it too, from its Export sheet's "Text as spoken audio" switch (s
 - Time ranges, a selection, and the formats WAV, AIFF, CAF, Apple Lossless, and FLAC are not offered.
 - Each chapter is not encoded while the next is spoken: the file is encoded once, at the end.
 - Premium and neural voices were not measured.
-- Whether VoiceOver reads the MP3 line, "Reading the book's headings…", and the unreadable-text line well in the drawn dialog was not checked by hand.
+- Whether VoiceOver reads the MP3 line, "Reading the book's headings…", the unreadable-text line, and the line about chapters already spoken well in the drawn dialog was not checked by hand, nor where it goes after Discard Spoken Chapters.

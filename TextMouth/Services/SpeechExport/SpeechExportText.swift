@@ -92,7 +92,7 @@ struct SpeechPreparationSettings: Equatable, Sendable {
 
 /// The part of a book a speech export reads (FMT43): from one heading
 /// through another, either end of the book standing in for a heading.
-struct SpeechExportRange: Equatable, Sendable {
+struct SpeechExportRange: Codable, Equatable, Sendable {
     /// The `Heading.id` of the first heading read; nil for the book's
     /// beginning, with any text before its first heading.
     var fromHeadingID: String?

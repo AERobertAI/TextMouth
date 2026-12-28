@@ -255,7 +255,7 @@ package struct MarkdownPageMarker: Equatable, Sendable {
     /// "Page12" name the pages "12", "xii", "3", and "12". "Page" alone
     /// stays, and names no page (`namesNoPage`); so do words that only
     /// begin with the letters, such as "Pages 4", "Pageant", and "Page-1".
-    private static func withoutPagePrefix(_ label: String) -> String {
+    static func withoutPagePrefix(_ label: String) -> String {
         let word = "page"
         guard String(label.prefix(word.count)).lowercased() == word else { return label }
         var rest = label.dropFirst(word.count)

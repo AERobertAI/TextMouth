@@ -243,7 +243,7 @@ Time Machine leaves it out of backups.
 ## Speech Export cache
 <!-- id: speech-export-cache; keys: spoken audio, stopped export, kept chapters, Caches; src: TextMouth/Services/SpeechExport/SpeechExportStore.swift -->
 
-~/Library/Caches/com.textmouth.TextMouth/Speech Export: the chapters an export of spoken audio has made, so that a stopped one can go on from them (see [While it runs](exporting-spoken-audio.md#while-it-runs)).
+~/Library/Caches/com.textmouth.TextMouth/Speech Export: the chapters of a spoken audio export that was cut short, and a note of what it was asked for, so that it can go on within a week (see [Going on with an export](exporting-spoken-audio.md#going-on-with-an-export)).
 
 ## ProtectionLooks.json
 <!-- id: protection-looks-json; keys: password, protected book, encrypted, Caches; src: TextMouth/Parsers/UnlockedSources.swift -->

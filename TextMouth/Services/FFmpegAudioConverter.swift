@@ -912,7 +912,7 @@ enum FFmpegAudioConverter {
 
     /// The copy of `source`, read as `container`, that the session reads in
     /// its place, or nil when it reads `source` itself. These files
-    /// hold sound that FFmpeg 9.0.2 decodes, but not from the file as it is:
+    /// hold sound that FFmpeg 9.0.3 decodes, but not from the file as it is:
     /// - A CAF file of packets of one size, IMA4 or iLBC, as afconvert writes
     ///   it. Its `pakt` chunk states no packets and counts the frames the last
     ///   packet leaves over, which the CAF demuxer refuses. The copy states

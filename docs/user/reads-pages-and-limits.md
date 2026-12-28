@@ -68,7 +68,7 @@ Both apps use the same readers and limits for pages and tables.
 - The first launch of version 0.4.7 reads every DAISY book again, once, as the DAISY page reader changed (version 1.0.1), and your place follows its words.
   Only a DAISY 3 book of several DTBook files, with a page that holds no words after an earlier page or with files that were read out of order, ends with another text; every other DAISY book reads byte for byte as before.
 - A DAISY 2.02 page entry's own number or caption, as "12" under the label "Page 12", is not read either.
-- Any longer or other text a DAISY 2.02 page entry points at is read.
+- Any longer or other text a DAISY 2.02 page entry points at is read, and so are a picture's description and a chapter's heading that says only that number.
 
 ### Pages in rich text
 <!-- id: pages-rich-text; keys: pagebb, sbknone, sbkcol, section break, break limit; src: TextMouth/Parsers/RTFInterpreter.swift, TextMouth/Parsers/RTFBlockBuilder.swift, TextMouth/Parsers/RTFDocumentReader.swift -->
@@ -218,7 +218,7 @@ A row that reads "Ada, 1851" then reads "Name: Ada, Year: 1851".
 - A cell in a column without a name has none before it, and an empty cell says nothing.
 - A name over several columns is said in each of them.
   Of two header rows the upper is said first, as in "Population 2010: 64" under "Population" and "2010".
-- A title over the whole table is not said before the cells, nor is a name longer than 200 characters.
+- A title over the whole table is not said before the cells, nor is a name longer than 200 characters, nor the number or letter of a note in the header.
 - A table in a Word 97-2003, Word 2003 XML or KFX file has them only where every row has as many cells.
 - Braille books, saved mail and PowerPoint 97-2003 files have no column names, nor do the tables in a document's headers and footers.
 

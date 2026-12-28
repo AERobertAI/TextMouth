@@ -53,6 +53,16 @@ final class VoiceOverAnnouncerTests: XCTestCase {
         XCTAssertNil(recorded.window)
     }
 
+    /// An empty announcement would only cut off what an iPhone's VoiceOver is
+    /// saying (B372), and some callers have no words when a failure has none.
+    func testAnEmptyAnnouncementIsNotPosted() {
+        let recorder = recordingAnnouncements {
+            VoiceOverAnnouncer.announce("")
+            VoiceOverAnnouncer.announce("Chapter 2")
+        }
+        XCTAssertEqual(recorder.announcements.map(\.message), ["Chapter 2"])
+    }
+
     /// A caller's window and priority reach the poster unchanged.
     func testAnnounceForwardsTheCallersWindowAndPriority() throws {
         let window = NSWindow(

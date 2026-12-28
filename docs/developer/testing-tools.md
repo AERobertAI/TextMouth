@@ -90,7 +90,7 @@ The checks compare with `main`, or with REF by `LINT_BASE=REF`.
 
 - `make lint-tests` runs
   - `source_rules.py`, which holds the whole working tree to rules from the Swift tests: where shared code may name iPhone types, which helpers tests use, how imports carry the Reading List choice.
-    It also refuses [a text field in a `ScrollView`](../architecture/platforms-phone-interface.md#phonefieldscrollview-a-scrolling-panel-with-a-text-field) on the iPhone, in the app's own containers too.
+    It also refuses [a text field in a `ScrollView`](../architecture/platforms-phone-interface.md#phonefieldscrollview-a-scrolling-panel-with-a-text-field) on the iPhone, in the app's own containers too, and, outside `#if DEBUG`, a test of what only Debug builds have.
     Run it before preparing the list; `make check` and the merge script run it too.
   - `trap-lint.py` flags tests that can crash the host, play sound, record or touch the real library.
     Three rules include iPhone unit tests.

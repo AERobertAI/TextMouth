@@ -56,20 +56,25 @@ Only a header that the file declares names columns, since many tables of web pag
 - A spreadsheet's rule is its own: the first row in which two cells or more say something (`SheetRowLines`).
 
 ## What is said before a cell
-<!-- id: column-names-label-rules; keys: TableColumnNames, HeaderCell, TableGrid, colspan, two header rows, maximumLength; src: TextMouth/Parsers/TableColumnNames.swift, TextMouth/Parsers/HTMLTableNames.swift, TextMouth/Parsers/SheetRows.swift, TextMouth/Parsers/DAISYParser.swift, TextMouthModuleTests/TableColumnNamesTests.swift, TextMouthModuleTests/HTMLTableNamesTests.swift -->
+<!-- id: column-names-label-rules; keys: TableColumnNames, HeaderCell, TableGrid, colspan, gridSpan, cellx, note number, maximumLength; src: TextMouth/Parsers/TableColumnNames.swift, TextMouth/Parsers/HTMLTableNames.swift, TextMouth/Parsers/PublicationSemantics.swift, TextMouth/Parsers/ContentMarkdown.swift, TextMouth/Parsers/SheetRows.swift, TextMouth/Parsers/DAISYParser.swift, TextMouthModuleTests/TableColumnNamesTests.swift, TextMouthModuleTests/HTMLTableNamesTests.swift, TextMouthModuleTests/DocumentTableNamesTests.swift -->
 
 `TableColumnNames` decides it for all formats but spreadsheets, which share `label(of:)`, the words around a name.
 - The name is the words of the header cells over all of the cell's columns, from the top down: under "Population" over "2010" and "2020", "Population 2010: 64".
   A cell over both columns reads "Population: 80".
 - A colon and a space follow it, or only a space after a name that ends in a colon or a question mark.
 - A header cell across the whole table is its title and names nothing, and so does the header of a table of one column.
+  So are the header's first rows with words in their first cell alone, above one that names that column and more.
+  Right below a header of `th` rows without a `thead`, such a row is a heading over the rows below, unless a cell of the header reaches into it.
+- The number of a page, and the number or letter of a note (`PublicationSemantics.isNoteLink`), in a header cell are no part of the name, though the header's own row reads them.
 - A name of more than 200 UTF-16 units isn't said, nor any of a header of more than 8 rows.
 - The header's rows, a row of one `th` cell and a repeated header read as they are.
   A cell without words says no name, nor does one that stands apart, such as a list or an inner table, which has names of its own.
-- The SMIL files of a DAISY 2.02 book may point at single cells or at sentences in them, and each is a paragraph of its own.
-  The one with a cell's first words begins with its column's name (`DAISY202CellNames`).
+- The SMIL files of a DAISY 2.02 book may point at single cells or at the sentences in them, and each cell is then a paragraph of its own.
+  It begins with its column's name (`DAISY202CellNames`).
   A row that they point at as a whole has no names, nor has what is left of a table after one of its cells was read.
 - `TableGrid` gives each cell its columns where cells span columns and rows, by HTML's rule.
+  Word and rich text say at which borders a cell begins and ends, and the header's borders make the columns (`TableColumnNames.columns(of:headerRows:slack:)`).
+  A border moved in one row makes none where no row has more cells than the header.
 - `TableExtraction.takesNames(_:)` holds all the names of a text to 64 MB, so a crafted table can't ask for hundreds of times its size.
   A table whose names don't fit reads without them.
 

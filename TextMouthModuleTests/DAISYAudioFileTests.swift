@@ -241,9 +241,7 @@ final class DAISYAudioFileTests: XCTestCase {
                     細くたなびきたる。</sent>
                 """, reading: ["s1", "s2"])
             XCTAssertEqual(book.phrases, sentences, "\(version)")
-            // DAISY 2.02 makes a paragraph of each sentence.
-            let paragraphs = version == .daisy3 ? [sentences[0], sentences[1] + sentences[2]] : sentences
-            XCTAssertEqual(book.text, paragraphs.joined(separator: "\n\n"), "\(version)")
+            XCTAssertEqual(book.text, sentences[0] + "\n\n" + sentences[1] + sentences[2], "\(version)")
         }
     }
 
@@ -270,6 +268,30 @@ final class DAISYAudioFileTests: XCTestCase {
         }
     }
 
+    /// HTML knows none of these elements of DTBook, or means another by the
+    /// name. The lines of a poem, the columns of a list's item, a picture's
+    /// note, and an author under a title are as far apart in the timed words
+    /// as in the book's text, and a Japanese title of two source lines is one
+    /// in both. A title that a citation names is part of its sentence.
+    func testDTBooksOwnElementsDivideTheTimedWordsAsTheText() throws {
+        let book = try timedBook(.daisy3, """
+            </p><poem id="a"><title>Terns</title><author>Anna</author><linegroup>
+            <line><linenum>1</linenum>The gull is out</line><line>the tern is home</line>
+            </linegroup></poem><poem id="b"><title>枕の
+            草子</title><linegroup>
+            <line>春は曙</line>
+            <line>夏は夜</line>
+            </linegroup></poem><list id="c"><li><lic>Boats</lic><lic>12</lic></li></list>
+            <p id="d">See <cite><title>Terns</title> by <author>Anna</author></cite>.</p>
+            <p id="e">One<prodnote>a map</prodnote>two</p><sidebar id="f"><hd>Nets</hd><p>Old men</p></sidebar><p>
+            """, reading: ["a", "b", "c", "d", "e", "f"])
+        XCTAssertEqual(book.text, [
+            "枕草子", "Terns", "Anna", "1 The gull is out", "the tern is home", "枕の草子", "春は曙", "夏は夜", "Boats 12",
+            "See Terns by Anna.", "One", "a map", "two", "Nets", "Old men",
+        ].joined(separator: "\n\n"))
+        XCTAssertEqual(book.phrases.joined(separator: "\n\n"), book.text)
+    }
+
     /// Page clips have duration but add no space inside a Japanese
     /// sentence. The first words after each keep their beginning time.
     func testTheTimedWordsAcrossAPageStillJoinThroughPunctuation() throws {
@@ -279,9 +301,7 @@ final class DAISYAudioFileTests: XCTestCase {
             for wrap in ["", "\n"] {
                 let passage = "<sent id=\"s1\">春<span>—</span>\nは</sent>\(number)<sent id=\"s2\"><span>“</span>\(wrap)曙。”</sent>"
                 let book = try timedBook(version, passage, reading: ["s1", "n", "s2"], pageEntries: entry)
-                // DAISY 2.02 gives each sentence a paragraph of its own.
-                let line = version == .daisy3 ? "" : "\n\n"
-                XCTAssertEqual(book.text, "枕草子\n\n春—は\(line)“曙。”", "\(version)")
+                XCTAssertEqual(book.text, "枕草子\n\n春—は“曙。”", "\(version)")
                 XCTAssertEqual(book.phrases, ["枕草子", "春—は", "“曙。”"], "\(version)")
                 XCTAssertEqual(book.seconds, 8, "\(version)")
                 XCTAssertEqual(book.starts, [0, 2, 6], "\(version)")
@@ -318,7 +338,7 @@ final class DAISYAudioFileTests: XCTestCase {
             let entry = "<span class=\"page-\(kind)\"><a href=\"livre.smil#p3\">\(label)</a></span>"
             let book = try timedBook(.daisy202, paragraph, reading: ["s1", "n", "s2"], pageEntries: entry)
             XCTAssertEqual(book.phrases, ["枕草子", "The ferry", " was late."], kind)
-            XCTAssertEqual(book.text, "枕草子\n\nThe ferry\n\nwas late.", kind)
+            XCTAssertEqual(book.text, "枕草子\n\nThe ferry was late.", kind)
             XCTAssertEqual(book.starts, [0, 2, 6], kind)
             XCTAssertEqual(book.seconds, 8, kind)
         }
@@ -343,9 +363,55 @@ final class DAISYAudioFileTests: XCTestCase {
             .daisy202, paragraph, reading: ["s1", "a", "b", "s2", "s3", "s4"], pageEntries: entries, silentBefore: "s4"
         )
         XCTAssertEqual(book.phrases, ["枕草子", "At noon.", " Page 12", " 1984", " 14"])
-        XCTAssertEqual(book.text, "枕草子\n\nAt noon.\n\nPage 12\n\n1984\n\n14")
+        XCTAssertEqual(book.text, "枕草子\n\nAt noon. Page 12 1984 14")
         XCTAssertEqual(book.starts, [0, 2, 8, 10, 12])
         XCTAssertEqual(book.seconds, 14)
+    }
+
+    /// An NCC entry can say "Page 12" where the book has only the number, in
+    /// either numbering. That is the page's own label, another number isn't.
+    func testANumberUnderAnEntryThatSaysPageIsNotRead() throws {
+        let entry = "<span class=\"page-normal\"><a href=\"livre.smil#p3\">Page 12</a></span>"
+        for (words, heard) in [("12", []), ("xii", []), ("Page 12", []), ("13", ["13"])] {
+            let paragraph = "<sent id=\"s\">At noon.</sent> <sent id=\"n\">\(words)</sent>"
+            let book = try timedBook(.daisy202, paragraph, reading: ["s", "n"], pageEntries: entry)
+            XCTAssertEqual(book.text, "枕草子\n\n" + (["At noon."] + heard).joined(separator: " "), words)
+            XCTAssertEqual(book.phrases, ["枕草子", "At noon."] + heard.map { " " + $0 }, words)
+        }
+    }
+
+    /// A page entry can point at a picture. Its description is heard and
+    /// timed, unless it is just the number of the page.
+    func testAPageEntryNeverTakesAPicturesDescription() throws {
+        let entry = "<span class=\"page-normal\"><a href=\"livre.smil#p3\">2</a></span>"
+        let map = "<img src=\"map.png\" alt=\"Map\"/>"
+        for (picture, words) in [
+            ("<sent id=\"n\">\(map)</sent>", ["Map"]), ("<sent id=\"n\">2 \(map)</sent>", ["2 Map"]),
+            ("<img id=\"n\" src=\"map.png\" alt=\"Map\"/>", ["Map"]), ("<sent id=\"n\"><img src=\"two.png\" alt=\"2\"/></sent>", []),
+        ] {
+            let book = try timedBook(.daisy202, "<sent id=\"s\">At noon.</sent> \(picture)", reading: ["s", "n"], pageEntries: entry)
+            // A picture that the recording points at itself is a paragraph of its own.
+            let space = picture.hasPrefix("<img") ? "\n\n" : " "
+            XCTAssertEqual(book.text, "枕草子\n\n" + (["At noon."] + words).joined(separator: space), picture)
+            XCTAssertEqual(book.phrases, ["枕草子", "At noon."] + words.map { " " + $0 }, picture)
+        }
+    }
+
+    /// A chapter's name is often its number, and the first chapter begins on
+    /// page 1. When the page's entry points at that heading, or at the
+    /// sentence that is all of it, the name is heard and timed. The number of
+    /// the page inside a heading is not, nor a heading of a page class.
+    func testAPageEntryNeverTakesAChaptersNumber() throws {
+        let entry = "<span class=\"page-normal\"><a href=\"livre.smil#p2\">1</a></span>"
+        for (heading, words) in [
+            ("<h2 id=\"n\">1</h2>", ["1"]), ("<h2 id=\"n\">I.</h2>", ["I."]), ("<h2><sent id=\"n\">1</sent></h2>", ["1"]),
+            ("<h2 id=\"n\" class=\"page-normal\">1</h2>", []),
+            ("<h2><span class=\"page-normal\" id=\"n\">1</span><sent id=\"s\">Boats</sent></h2>", ["Boats"]),
+        ] {
+            let book = try timedBook(.daisy202, "</p>\(heading)<p>", reading: heading.contains("Boats") ? ["n", "s"] : ["n"], pageEntries: entry)
+            XCTAssertEqual(book.text, (["枕草子"] + words).joined(separator: "\n\n"), heading)
+            XCTAssertEqual(book.phrases, ["枕草子"] + words, heading)
+        }
     }
 
     /// The class alone identifies a number inside a narrated sentence,
@@ -384,13 +450,28 @@ final class DAISYAudioFileTests: XCTestCase {
         }
     }
 
+    /// A span of a page class that the NCC doesn't list can hold a sentence,
+    /// as one does that its page forgot to close. Only a name as short as a
+    /// page's leaves the timed words by its class.
+    func testASentenceInAPageSpanKeepsItsTimedWords() throws {
+        let sentence = "Page 12 of the printed book holds a map of the harbour."
+        for (words, heard) in [(sentence, [" " + sentence]), ("Page 12", [])] {
+            let paragraph = "<sent id=\"s\">At noon.</sent> <span class=\"page-normal\" id=\"n\">\(words)</span>"
+            let book = try timedBook(.daisy202, paragraph, reading: ["s", "n"])
+            XCTAssertEqual(book.phrases, ["枕草子", "At noon."] + heard)
+            XCTAssertEqual(book.text, "枕草子\n\nAt noon. " + words)
+            XCTAssertEqual(book.seconds, 6)
+        }
+    }
+
     /// Converts a book of one heading and one `paragraph` (its sentences are
     /// DTBook's `sent`), whose recording gives the heading and then each element
     /// of `ids` two seconds of its track. The markup `before` precedes them.
-    /// - Returns: the words timed to each clip that has any, the book's text,
-    ///   how many seconds of the track it plays, the original start
-    ///   time of each clip with words, and each passage that no clip reads as
-    ///   "chapter.clip@milliseconds: words", marked when it is front matter.
+    /// - Returns: the words timed to each clip that has any, a blank line
+    ///   between two paragraphs, the book's text, how many seconds of the
+    ///   track it plays, the original start time of each clip with words, and
+    ///   each passage that no clip reads as "chapter.clip@milliseconds: words",
+    ///   marked when it is front matter.
     private func timedBook(
         _ version: DAISYVersion, _ paragraph: String, reading ids: [String], before: String = "", pageEntries: String = "",
         silentBefore: String? = nil
@@ -421,7 +502,7 @@ final class DAISYAudioFileTests: XCTestCase {
         let text = try MarkdownDocParser.parseChapter(markdown: DAISYParser.extractMarkdown(from: zip)).text
         let clipsPlayed = recording.manifest.segments?.flatMap(\.clips) ?? []
         return (
-            recording.phrases.map { $0.passages.map(\.text).joined() }, text,
+            recording.phrases.map { $0.passages.map(\.text).joined(separator: "\n\n") }, text,
             clipsPlayed.reduce(0) { $0 + $1.endTime - $1.startTime }, recording.phrases.map(\.clip.startTime),
             recording.unrecorded.map {
                 "\($0.chapter).\($0.clip)@\($0.atMilliseconds): \($0.text)" + ($0.kind == .front ? " (front)" : "")

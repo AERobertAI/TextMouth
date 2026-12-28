@@ -32,6 +32,14 @@ struct EditedText: Codable, Hashable, Sendable, KeepsUnknownKeys {
     var cacheDigest: String
     /// When TextMouth took the edit as the book's text.
     var takenAt: Date
+    /// True for an edit made on another device, which a sync brought here
+    /// (`EditedTextTravel`). Nil for one made here, and for one that
+    /// TextMouth 0.6.17 or earlier took.
+    var isFromAnotherDevice: Bool?
+    /// The digests of the edits that this one was written over, the newest
+    /// first (`namedByTheNext`). Nil for a book's first edit, and for one
+    /// that TextMouth 0.6.17 or earlier took.
+    var writtenOver: [String]?
     /// The keys of the stored record that this TextMouth does not know
     /// (V04), written back as they were; none in a record made here.
     var unknownKeys = UnknownKeys()
@@ -41,7 +49,7 @@ struct EditedText: Codable, Hashable, Sendable, KeepsUnknownKeys {
 // initializer.
 extension EditedText {
     private enum CodingKeys: String, CodingKey, CaseIterable {
-        case cacheDigest, takenAt
+        case cacheDigest, takenAt, isFromAnotherDevice, writtenOver
     }
 
     /// The names of the record's keys that this version knows.
@@ -51,12 +59,22 @@ extension EditedText {
     /// can hold unknown keys (`StoredKeyScan`).
     static let keySchema = StoredKeySchema(names: knownKeyNames)
 
-    /// Reads a record as the synthesized decoder read it, both fields
-    /// required, and keeps every other key as it is (V04).
+    /// What an edit written over this one says of the edits before it
+    /// (`writtenOver`): this one, and those this one names. Each save in a
+    /// text editor is an edit, and each name takes 35 bytes in the library's
+    /// index, so at most 50 are named.
+    var namedByTheNext: [String] {
+        Array(([cacheDigest] + (writtenOver ?? [])).prefix(50))
+    }
+
+    /// Reads a record as the synthesized decoder read it, the digest and
+    /// the time required, and keeps every other key as it is (V04).
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         cacheDigest = try container.decode(String.self, forKey: .cacheDigest)
         takenAt = try container.decode(Date.self, forKey: .takenAt)
+        isFromAnotherDevice = try container.decodeIfPresent(Bool.self, forKey: .isFromAnotherDevice)
+        writtenOver = try container.decodeIfPresent([String].self, forKey: .writtenOver)
         unknownKeys = UnknownKeys(from: decoder, besides: Self.knownKeyNames)
     }
 
@@ -67,6 +85,8 @@ extension EditedText {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(cacheDigest, forKey: .cacheDigest)
         try container.encode(takenAt, forKey: .takenAt)
+        try container.encodeIfPresent(isFromAnotherDevice, forKey: .isFromAnotherDevice)
+        try container.encodeIfPresent(writtenOver, forKey: .writtenOver)
     }
 }
 

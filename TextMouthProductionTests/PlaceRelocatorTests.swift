@@ -546,6 +546,23 @@ final class PlaceRelocatorTests: XCTestCase, MillBookReading {
         })
     }
 
+    /// A longer line that holds all of a place's line is the place's own when
+    /// the lines read differently now: "CHAPTER I." goes with its chapter,
+    /// whose heading a new reading joins to its title, and not to a list of
+    /// the chapters that it puts in above. Where the next line follows as it
+    /// did, the longer line is another one, and the place's row stays its own.
+    func testALongerLineTakesAPlaceOnlyWhereTheLinesChanged() throws {
+        let story = "CHAPTER I.\n\nThe Press\n\nThe shop on Tanner Lane had printed handbills for forty years.\n\n"
+            + "CHAPTER II.\n\nThe Apprentice\n\nDesmond arrived in March with a cardboard suitcase."
+        let joined = try ["\n\nThe Press", "\n\nThe Apprentice"].map { Edit(at: try Phrase.offset(of: $0, in: story), inserted: " ", removed: 2) }
+        let goods = "Elm, 3 metres\n\nOak, 40 metres\n\nAsh, 9 metres, sold out"
+        let row = Edit(at: try Phrase.offset(of: "Ash", in: goods), inserted: "Oak, 40 metres, planed\n\n")
+        for (old, edits) in [(story, [Edit(at: 0, inserted: "CHAPTER I.\n\nCHAPTER II.\n\n")] + joined), (goods, [row])] {
+            let new = rebuilding(old, edits)
+            assertEveryWordLands(from: [old], to: [new.text], truth(of: [new]))
+        }
+    }
+
     /// A kept place never jumps back across a solid match to an earlier copy
     /// of its words (REV15, V15): a place in the second of two copies of a
     /// line, which the new text removes, goes where the text after the

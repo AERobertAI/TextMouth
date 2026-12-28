@@ -333,6 +333,12 @@ final class BookExportModel: ObservableObject, Identifiable {
     private let substitutionService: TextSubstitutionService
     /// The speech exports under way, which a quit stops cleanly first.
     private let speechExportsUnderWay: SpeechExportsUnderWay
+    /// The latest look at the chapters an earlier speech export left: an
+    /// earlier look that ends after it began changes nothing.
+    private var keptChaptersLook = UUID()
+    /// What has the options look at them again as an export begins or ends, in
+    /// any window.
+    private var speechExportsSubscription: AnyCancellable?
     /// How the question about a chapter nested too deeply (FR24) is put to
     /// the person; nil where nobody can be asked, when such a chapter fails
     /// its book's file as it did before the question.
@@ -580,7 +586,7 @@ final class BookExportModel: ObservableObject, Identifiable {
     private func makeSpeechOptionsOnce() {
         guard case .notMade = speechOptionsMaking,
               choices.contains(where: { $0.kind == .spokenAudio && $0.isAvailable }) else { return }
-        guard let offer = offers.first, let markdown = offer.item(.spokenAudio)?.files.first?.source.url else {
+        guard let offer = offers.first, let markdown = speechText else {
             speechOptionsMaking = .unreadable
             return
         }
@@ -608,10 +614,90 @@ final class BookExportModel: ObservableObject, Identifiable {
                 speechOptionsMaking = .unreadable
                 return
             }
-            speechOptionsMaking = .made(SpeechExportOptionsState(
+            let options = SpeechExportOptionsState(
                 headings: headings, skippedHeadingIDs: Set(book.skippedHeadingIDs ?? []), voice: voice, settings: settings
-            ))
+            )
+            // Before the options show, so that VoiceOver doesn't pass the line's place before the line is there.
+            await tellOfKeptChapters(in: options, startingAsTheirs: true)
+            guard case .making(request) = speechOptionsMaking else { return }
+            options.rangeChosen = { [weak self] in self?.lookAtKeptChapters() }
+            speechExportsSubscription = speechExportsUnderWay.changed.sink { [weak self] in
+                // Exports begin and end on the main actor.
+                MainActor.assumeIsolated { self?.lookAtKeptChapters() }
+            }
+            speechOptionsMaking = .made(options)
         }
+    }
+
+    /// The book's text cache, which speech is made from; nil where spoken
+    /// audio isn't offered.
+    private var speechText: URL? {
+        offers.first?.item(.spokenAudio)?.files.first?.source.url
+    }
+
+    /// Has the options, once made, tell of the chapters an earlier speech
+    /// export left as they are now (FR29): the range, the book, its settings,
+    /// or the chapters themselves may have changed.
+    func lookAtKeptChapters() {
+        guard let options = speechOptions else { return }
+        Task { [weak self] in await self?.tellOfKeptChapters(in: options) }
+    }
+
+    /// Has `options` tell of the chapters an earlier speech export left, or of
+    /// none while an export runs, in any window: they are its own then.
+    ///
+    /// Whether Export would go on from them is decided as the export decides
+    /// it, by their key, which takes the whole text prepared for speech: off
+    /// the main thread, and only while chapters are kept.
+    /// - Parameter startingAsTheirs: Whether the options first take on what
+    ///   that export was asked for, if it was this book's.
+    private func tellOfKeptChapters(in options: SpeechExportOptionsState, startingAsTheirs: Bool = false) async {
+        let look = UUID()
+        keptChaptersLook = look
+        guard !speechExportsUnderWay.isRunning else {
+            options.keptChapters = nil
+            return
+        }
+        let root = speechEnvironment.storeRoot
+        let kept = await OffMainWork.run { SpeechExportStore.kept(in: root) }
+        if startingAsTheirs, let note = kept?.note, note.bookID == books.first?.id { options.start(as: note) }
+        var told: SpeechExportOptionsState.KeptChapters?
+        if let kept, let text = speechText, var request = speechRequest(with: options) {
+            request.voice.wordsPerMinute = kept.note.wordsPerMinute
+            request.voice.pitch = kept.note.pitch
+            let key = await OffMainWork.run { [access, request, voice = options.voice] in
+                try? access.read(text) {
+                    try SpeechExportJob.key(of: request, markdown: Data(contentsOf: text), source: text, lookingUp: { _ in voice })
+                }
+            }
+            told = SpeechExportOptionsState.KeptChapters(
+                kept: kept, areAnotherBooks: kept.note.bookID != request.bookID, range: request.range, fit: key.map { $0 == kept.key }
+            )
+        }
+        guard keptChaptersLook == look, !speechExportsUnderWay.isRunning else { return }
+        options.keptChapters = told
+    }
+
+    /// Deletes the chapters an earlier speech export left, without a question,
+    /// since they can be spoken again (FR29), and before anything else, so that
+    /// an export asked for next can't meet them half gone.
+    /// - Returns: What has come of it, to be said. The dialog shows it too, in
+    ///   place of how the last export ended, which can tell of the chapters.
+    func discardKeptChapters() -> String {
+        let words: () -> String
+        do {
+            try SpeechExportStore.discard(in: speechEnvironment.storeRoot)
+            // A look under way can have found them before.
+            keptChaptersLook = UUID()
+            speechOptions?.keptChapters = nil
+            words = { SpeechExportWording.discarded }
+        } catch {
+            lookAtKeptChapters()
+            words = { error.localizedDescription }
+        }
+        summaryWording = words
+        finishedWording = nil
+        return words()
     }
 
     /// Whether an export is under way.
@@ -986,7 +1072,7 @@ final class BookExportModel: ObservableObject, Identifiable {
             case .making:
                 return AnyView(ProgressView(SpeechExportWording.readingHeadings).progressViewStyle(.linear))
             case .made(let options):
-                return AnyView(SpeechExportOptionsView(state: options))
+                return AnyView(SpeechExportOptionsView(state: options, discard: discardKeptChapters))
             case .unreadable:
                 return AnyView(Text(SpeechExportWording.unreadableText).fixedSize(horizontal: false, vertical: true))
             }
@@ -1014,16 +1100,16 @@ final class BookExportModel: ObservableObject, Identifiable {
             case nil: break
             }
         }
-        if isChecked(.spokenAudio), let request = speechRequest {
+        if isChecked(.spokenAudio), let options = speechOptions, let request = speechRequest(with: options) {
             made[.spokenAudio] = .speech(request)
         }
         return made
     }
 
     /// What a speech export of the one book speaks, as the library holds the
-    /// book now and the options stand now; nil without options.
-    private var speechRequest: SpeechExportRequest? {
-        guard let options = speechOptions, let book = currentBooks(books).first else { return nil }
+    /// book now and `options` stand now.
+    private func speechRequest(with options: SpeechExportOptionsState) -> SpeechExportRequest? {
+        guard let book = currentBooks(books).first else { return nil }
         let choices = options.choices
         let fileTitle = options.fileTitle(bookTitle: book.title)
         return SpeechExportRequest(
@@ -1146,8 +1232,8 @@ final class BookExportModel: ObservableObject, Identifiable {
             return nil
         }
         // The folder speech exports keep their chapters in is emptied when a
-        // speech export finishes, and at the next launch, so nothing is
-        // exported into it.
+        // speech export finishes, and of what a week left behind at a launch,
+        // so nothing is exported into it.
         guard staged != nil || !Self.isFolder(folder, inside: speechEnvironment.storeRoot) else {
             self.cancellation = nil
             phase = earlier.phase

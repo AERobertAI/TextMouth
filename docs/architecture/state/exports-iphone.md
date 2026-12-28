@@ -96,8 +96,8 @@ What differs is how it keeps running, who stops it, and what it says.
   `sheetClosed(_:)` then makes the card (`cardModel`, told to the Library by `cardEvents`) and lowers the end's announcement.
   A file of the same book can follow the spoken audio (a transcript, an original), and may ask about a chapter nested too deeply, so `PhoneExportQuestionPrompt` answers Cancel Export at once once the sheet has closed, and the end says so.
   `testAFileCanFollowTheSpokenAudioSoThePromptHasToAnswerForAClosedSheet` pins the order.
-- `SpeechExportStore` keeps an export's chapters for a week on the iPhone (`keptOnPhone`), and the iPhone's launch sweep removes older ones (`sweep(keeping:)`, from the app delegate); the Mac keeps them until it quits.
-- The words that name the Mac take the iPhone's through an `onPhone` parameter whose default is `SpeechRefusalWording.runsOnPhone`: the two refusals, the engine's refusal, the licence line, Stop's hint, and the kept sentences.
+- The chapters an export leaves, the line about them, and the button that discards them are [the Mac's](exports.md#kept-chapters-of-spoken-audio); `PhoneExportOffer.speechRows` puts both rows first.
+- The words that name the Mac take the iPhone's through an `onPhone` parameter whose default is `SpeechRefusalWording.runsOnPhone`: the two refusals, the engine's refusal, and the licence line.
 - Tests:
   - the speech export's suites run on the Mac's host with a fake synthesizer that makes a tone in memory, never aloud;
   - `PhoneExportSpeechTests` is plain-value tests shared with the iPhone's bundle, and the session's tests are in `SpeechExportDialogTests`;

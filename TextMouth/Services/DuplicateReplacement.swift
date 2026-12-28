@@ -909,7 +909,7 @@ enum DuplicateReplacement {
         }
         // An edit that traveled is the old copy's text, which the new copy replaces on every device.
         if EditedTextTravel.holdsTravelingText(in: old.package) {
-            carried.travelingEditDroppedAt = now
+            carried.travelingEditDroppedAt = EditedTextTravel.time(in: old.package, now: now)
         }
         return carried
     }

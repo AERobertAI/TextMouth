@@ -855,7 +855,9 @@ final class ContentAnalysisMergeTests: XCTestCase {
             cacheFormatVersion: "cache-\(seed)",
             contentIndexVersion: "index-\(seed)",
             textCacheFingerprint: fingerprint(seed: seed),
-            editedText: EditedText(cacheDigest: "cache-\(seed)", takenAt: date.addingTimeInterval(4)),
+            editedText: EditedText(
+                cacheDigest: "cache-\(seed)", takenAt: date.addingTimeInterval(4), isFromAnotherDevice: true, writtenOver: ["edit-\(seed)"]
+            ),
             pageReaderVersion: "pages-\(seed)",
             metadataReaderVersion: "reader-\(seed)",
             handEdits: Book.HandEdits(

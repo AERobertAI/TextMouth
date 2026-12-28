@@ -38,9 +38,14 @@ The previous file is kept beside it when a run replaces it (`pictureDescriptions
 One `PictureDescription` per picture holds the SHA-256 of the picture's bytes (what finds it again after a rebuild), its chapter and order, and its `source` (`author`, `machine`, `edited`).
 It also holds its `tier`, `engine`, and `language`, the `mark` in the words written then, the text, and the `system` and `createdAt`.
 The author's own alt text is never recorded: the book holds it.
-It syncs as transcript.json does, with the package; a second device that already holds the book was not traced.
+It syncs as transcript.json does, with the package; a device that already holds the book takes a newer file and reads the text again (`StoreUpdateOutcome.changedReadingFiles`).
+Of two files written apart, [the one that isn't in use is kept](library-sync-devices.md#a-file-changed-on-two-devices-at-once).
 A run that ends logs counts only, under `PICTURES_DESCRIBED`.
-A description edited while a run goes on is kept, not written over.
+
+A sync can bring another device's file while a run goes on, and the listener can edit one.
+So the run writes only over the file it has just read (`PictureDescriptionStore.writeDescribed`), and reads again if another came between.
+What changed in it since the run began stays (`PictureDescriptionRecord.takingChanges(in:since:)`): a person's words before the run's own, and another device's descriptions of pictures that the run didn't describe.
+Over a later TextMouth's file, or one still in the cloud, it writes nothing and says so.
 
 ## The picture marker and Chapter.pictures
 <!-- id: picture-marker; keys: MarkdownPictureMarker, PictureLine, PictureMarkdown, PictureNoteMark, PictureNoteMixer, BookPictureCount, none, content.md; src: TextMouth/Parsers/MarkdownPictureMarker.swift, TextMouth/Parsers/PictureMarkdown.swift, TextMouth/Parsers/PictureDescription.swift, TextMouth/Parsers/EPUBPictures.swift, TextMouth/Parsers/DocumentContent.swift, TextMouth/Services/Pictures/PictureNote.swift, TextMouth/Services/Pictures/BookPictureCount.swift, TextMouth/Views/Library/BookPictureCountRow.swift -->

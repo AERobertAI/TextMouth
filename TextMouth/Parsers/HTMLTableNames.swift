@@ -16,7 +16,9 @@ import TextMouthBase
 /// (`TableGrid`). Not every row of `th` cells further down is another header:
 /// - One that says something in only one cell is a heading over the rows below
 ///   it, and one that repeats the header says it again. Both read as they
-///   are, and the names go on after them.
+///   are, and the names go on after them. Right below the header, a heading is
+///   one that says something in its first cell alone, and that no cell of the
+///   header reaches into.
 /// - One in which two cells or more hold letters is a header of its own, unless
 ///   a `thead` gave the names.
 /// - Any other is a row like the rest, as the totals are.
@@ -67,6 +69,12 @@ struct MarkupTableNames {
             // A title, or a heading over the rows below it.
             if cells.count == 1, isWhole { return [] }
             let said = cells.indices.map(words)
+            if !inHead, isWhole, !said[0].isEmpty, said.dropFirst().allSatisfy(\.isEmpty),
+               header.joined().contains(where: { $0.columns.lowerBound > 0 && !$0.words.isEmpty }) {
+                // A heading right below the header, whose names are in force from here on
+                endHeader(inHead: false)
+                return []
+            }
             if inHead || !header.isEmpty || (names == nil && !hasReadRow) || beginsHeader(said) {
                 header.append(zip(said, columns).map { TableColumnNames.HeaderCell($0, over: $1) })
                 return []
@@ -159,12 +167,12 @@ struct HTMLTableNames {
     }
 
     /// The words of the header cell `cell`, without the numbers of pages that
-    /// begin in it.
+    /// begin in it and of notes: "Year", of a row that reads "Boat, Year1".
     private static func words(of cell: Element, flow: PublicationSemantics.ReadingFlow) -> String {
-        /// The elements inside `element` that begin a page.
-        func pageBreaks(in element: Element) -> [Element] {
-            element.children().array().flatMap { flow.isPageBreak($0) ? [$0] : pageBreaks(in: $0) }
+        /// The elements inside `element` that hold such a number.
+        func numbers(in element: Element) -> [Element] {
+            element.children().array().flatMap { flow.isPageBreak($0) || flow.isNoteLink($0) ? [$0] : numbers(in: $0) }
         }
-        return HTMLReadingText.label(of: cell, leavingOut: flow.mayHoldPageBreaks ? pageBreaks(in: cell) : [])
+        return HTMLReadingText.label(of: cell, leavingOut: numbers(in: cell))
     }
 }

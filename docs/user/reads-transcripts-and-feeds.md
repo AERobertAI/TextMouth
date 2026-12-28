@@ -34,7 +34,9 @@ Since 0.6.14, on the Mac and the iPhone:
 - The choice is kept for each book on each device, and doesn't sync.
 - The pop-up is missing when the book has no timed words, when its audio changed since, and while its files are only in the cloud.
 - A DAISY book imported before 0.6.14 has no timed words; import it again to have them.
-- Text leaves out the page numbers the narrator reads in a DAISY 3 book imported since 0.6.17; import an older one again to leave them out.
+- Text leaves out the page numbers the narrator reads, in a DAISY 3 book imported since 0.6.17 and a DAISY 2.02 book imported since 0.6.18.
+  In a DAISY 3 book imported since 0.6.18, the lines of a poem and the columns of a list are also apart.
+  Import an older book again to have this.
 
 ### What the narrator left out
 <!-- id: passages-narrator-left-out; keys: dedication, footnote, table, copyright page, title page, unrecorded, own voice, FR113; src: TextMouth/Parsers/TranscriptPassage.swift, TextMouth/ViewModels/ReaderViewModel+Transcript.swift, TextMouth/ViewModels/ReaderViewModel+Navigation.swift, TextMouth/Services/NarrationTranscript.swift -->

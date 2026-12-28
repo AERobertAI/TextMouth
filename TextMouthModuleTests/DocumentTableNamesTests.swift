@@ -113,6 +113,51 @@ final class DocumentTableNamesTests: XCTestCase {
         }
     }
 
+    /// Where one row parts the first of the header's columns and another row
+    /// the second, each cell follows the name that it stands under.
+    func testRowsThatPartDifferentColumns() throws {
+        let table = Table(rows: [
+            [Cell("Boat", width: 2), Cell("Oars", width: 2)], [Cell("Tern", width: 2), "4", "spare"],
+            ["Gull", "red", Cell("6", width: 2)], ["Skua", Cell("sunk", width: 2), "2"],
+        ])
+        for kind in TableDocument.withSpans {
+            XCTAssertEqual(try rows(table, in: kind), [
+                "Boat, Oars", "Boat: Tern, Oars: 4, Oars: spare", "Boat: Gull, Boat: red, Oars: 6", "Boat: Skua, sunk, Oars: 2",
+            ], "\(kind)")
+        }
+        // The rows of a header may part them differently too
+        let parted = Table(rows: [["Boat", Cell("Crew", width: 2)], [Cell("Name", width: 2), "Age"], ["Tern", "Ada", "36"]], headerRows: 2)
+        for kind in TableDocument.withSpans where kind != .powerPoint {
+            XCTAssertEqual(try rows(parted, in: kind), ["Boat, Crew", "Name, Age", "Boat Name: Tern, Crew Name: Ada, Crew Age: 36"], "\(kind)")
+        }
+    }
+
+    /// Where the header's other cells reach down beside it, the one cell of its
+    /// second row goes on with the first column's name, also in the documents
+    /// whose readers take a cell reached from above for an empty one. A title
+    /// typed above the header is no part of the name.
+    func testOneCellInARowOfTheHeader() throws {
+        let tall = Table(rows: [
+            ["Boat", Cell("Oars", reachesDown: true), Cell("Sails", reachesDown: true)], ["(home port)", .covered, .covered], ["Tern", "4", "1"],
+        ], headerRows: 2)
+        let titled = Table(rows: [["Boats of 1910", "", ""], ["Boat", "Oars", "Sails"], ["Tern", "4", "1"]], headerRows: 2)
+        for kind in TableDocument.withSpans where kind != .powerPoint {
+            XCTAssertEqual(try rows(tall, in: kind), ["Boat, Oars, Sails", "(home port)", "Boat (home port): Tern, Oars: 4, Sails: 1"], "\(kind)")
+            XCTAssertEqual(try rows(titled, in: kind), ["Boats of 1910", "Boat, Oars, Sails", "Boat: Tern, Oars: 4, Sails: 1"], "\(kind)")
+        }
+    }
+
+    /// A border moved in one row makes a column more in the grid of a Word
+    /// table, and the row's cells still follow the headings they stand under.
+    func testABorderMovedInOneRow() throws {
+        let table = Table(rows: [
+            ["Boat", Cell("Oars", width: 2), "Sails"], [Cell("Tern", width: 2), "4", "1"], [Cell("Both", width: 3), "2"],
+        ])
+        for kind in [TableDocument.word, .richText] {
+            XCTAssertEqual(try rows(table, in: kind), ["Boat, Oars, Sails", "Boat: Tern, Oars: 4, Sails: 1", "Both, Sails: 2"], "\(kind)")
+        }
+    }
+
     /// Pages and Keynote say how many rows are the header, and their reader
     /// doesn't say which cells are merged. So a header's row with words in only
     /// one cell is a title beside a fuller one, and a merged cell names its
@@ -160,6 +205,15 @@ final class DocumentTableNamesTests: XCTestCase {
             let read = try TableNamesReading(reading) { try DTBookToMarkdownConverter(data: Data(book.utf8), file: "boats.xml").convert().markdown }
             XCTAssertEqual(read.rows, expected)
         }
+    }
+
+    /// The number of a note in a DTBook's header cell is no part of the name.
+    func testTheNumberOfANoteInADTBookTable() throws {
+        let year = Cell("Year<noteref idref=\"#n1\">1</noteref>")
+        XCTAssertEqual(
+            try rows(Table(rows: [["Boat", year], ["Tern", "1910<noteref idref=\"#n2\">2</noteref>"]]), in: .dtbook),
+            ["Boat, Year1", "Boat: Tern, Year: 19102"]
+        )
     }
 
     /// A table in a cell has a header of its own, and the names of the table

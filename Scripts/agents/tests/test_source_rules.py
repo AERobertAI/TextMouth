@@ -298,6 +298,35 @@ struct Page: View { var body: some View { ScrollView { if let content = model.co
         finding, = self.run_lint(1)
         self.assertIn("PhoneFieldScrollView.swift:1: source rules: restore the missing Swift fixture", finding)
 
+    def test_a_name_that_only_debug_builds_have_needs_the_condition(self):
+        """A member and a type count, in a nested condition too. A name that Release builds have as well, or that the test
+        declares itself, doesn't, nor does one in a comment or a string."""
+        self.write("TextMouth/Fetch.swift", """struct Fetch {
+#if DEBUG
+var atStep = 0
+var place = 0
+#if os(iOS)
+struct Probe {}
+#endif
+#else
+var release = 0
+#endif
+func reach(place: Int) {}
+}""")
+        path, uses = f"{rules.TESTS}/Example.swift", """fetch.atStep = 1
+_ = Probe()
+fetch.place = fetch.release // fetch.atStep
+log("fetch.atStep")"""
+        self.write(path, uses)
+        findings = self.run_lint(1)
+        self.assertEqual([line.split(":")[1] for line in findings], ["1", "2"])
+        self.assertIn(f"{path}:1: ", findings[0])
+        self.assertIn("only Debug builds of the app have atStep", findings[0])
+        self.write(path, f"#if DEBUG\n{uses}\n#endif")
+        self.run_lint()
+        self.write(path, f"struct Probe {{}}\nvar atStep = 0\n{uses}")
+        self.run_lint()
+
     def test_concurrency_counts(self):
         """Check the declaration lines and kinds against Swift's sample, then break both pins."""
         text = sample(self.concurrency)

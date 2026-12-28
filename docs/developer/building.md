@@ -113,23 +113,24 @@ Run these from the repository root:
 - `make help`, or a plain `make` with no target, lists these targets and builds nothing; `make build` builds the app.
 
 ## The FFmpeg build
-<!-- id: ffmpeg-build; keys: FFmpeg, build.py, libtmffmpeg.a, Build FFmpeg, FFmpegLibrary, tmff-cc, configure, patches; src: Scripts/vendor/ffmpeg/build.py, Scripts/vendor/ffmpeg/test_build.py, Scripts/vendor/ffmpeg/patches/, project.yml, Scripts/check.sh, Scripts/ios/typecheck.py; status: incomplete; issues: FU01 -->
+<!-- id: ffmpeg-build; keys: FFmpeg, build.py, libtmffmpeg.a, Build FFmpeg, FFmpegLibrary, tmff-cc, configure, patches; src: Scripts/vendor/ffmpeg/build.py, Scripts/vendor/ffmpeg/test_build.py, project.yml, Scripts/check.sh, Scripts/ios/typecheck.py -->
 
 FFmpeg is not in the repository.
 The targets FFmpeg and FFmpeg_iOS (the template FFmpegLibrary of project.yml) each run a build phase, Build FFmpeg, which calls `Scripts/vendor/ffmpeg/build.py --xcode`.
 They then merge the result, `libtmffmpeg.a`, into the library they link, which the helper TextMouthFFmpeg and, for the iPhone, the app link.
 
-- **What it builds** is FFmpeg 9.0.2, pinned by its URL, SHA-256, and size, for arm64 alone, as static libraries (libavformat, libavcodec, libswresample, and libavutil).
+- **What it builds** is FFmpeg 9.0.3, pinned by its URL, SHA-256, and size, for arm64 alone, as static libraries (libavformat, libavcodec, libswresample, and libavutil).
   Only the demuxers, decoders, and parsers the import reads are built (research/FFMPEG-MINIMAL-RESEARCH-2026-11-16.md), under the LGPL 2.1 or later.
   The iPhone's and its simulator's libraries also hold those of the audio the Mac hands to afconvert (`IPHONE_DEMUXERS` and the two lists beside it); the Mac's do not.
   [The audio the Mac hands to afconvert](../architecture/state/imports-audio-ffmpeg.md#the-audio-the-mac-hands-to-afconvert) says why.
   `--enable-small` is on (`ENABLE_SMALL`): it saves about 0.5 MB on each platform, and decoding stays far faster than playback.
-- **It downloads from** ffmpeg.org first, then FFmpeg's GitHub archive of the tag n9.0.2, which has a SHA-256 of its own.
+- **It downloads from** ffmpeg.org first, then FFmpeg's GitHub archive of the tag n9.0.3, which has a SHA-256 of its own.
   The two trees differ only in files the tag's archive holds and the release lacks (git's own) and one file the release holds (VERSION); a comment in build.py names each.
   GitHub does not promise an archive's bytes: if they change, that source fails its pin and ffmpeg.org still serves.
   A file that matches no pin is never built.
-- **The patches** are five upstream commits, kept unchanged in `Scripts/vendor/ffmpeg/patches/` and pinned by SHA-256 in `PATCHES`, are applied in order, with no fuzz, to the unpacked release, and are part of every build's key.
-  Drop them when 9.0.3 holds them (FU01).
+- **Patches:** none now.
+  For a hole the release has and upstream has fixed, the commit goes unchanged into a folder named patches beside build.py, and its SHA-256 into `PATCHES`.
+  Patches are applied in order, with no fuzz, to the unpacked release, and are part of every build's key.
 - **The shared folder** holds the release's archive and its unpacked, patched source, once for every checkout and build folder of a Mac, in `build/ffmpeg/` of the main checkout (git's common directory names it, from any worktree):
   - `download/` holds the tarballs;
   - `source/<key>/ffmpeg-<version>/` holds the release unpacked and patched once, where the key is of the release's SHA-256 and the patches, so a changed list of patches unpacks afresh, beside the old one.

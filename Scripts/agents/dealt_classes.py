@@ -7,7 +7,8 @@ Usage: python3 -I -B Scripts/agents/dealt_classes.py TREE [--check-limits] < PAR
 TREE is a folder with the files of the version that the parts are done with: its Scripts, project.yml and test folders. That version's
 own scripts are asked, since it may have other classes and areas than this one, and deal them otherwise. PARTS.json holds
 {part's name: [kind, request, I, N]}, for the kinds "mac-tests" and "iphone-tests". Printed is {part's name: [classes]}, with a sentence
-in place of the classes if the scripts refuse the request. With --check-limits, an iphone-tests part whose tests are estimated past
+in place of the classes if the scripts refuse the request, or if it names a class that the iPhone's bundles don't have (TL119).
+With --check-limits, an iphone-tests part whose tests are estimated past
 run-ios-ui-tests.py's limits is answered as {"refused": sentence}, and an older version that lacks the limits or time estimates as
 {"classes": [classes] or None, "unchecked": why}. The sender asks before it sends a list (github_run.check_dealt).
 
@@ -179,6 +180,14 @@ def iphone_classes(runner, request, number, count):
     return tests.slice_for(tests.wanted(request), number, count)
 
 
+def unknown_on_iphone(tests, request):
+    """A sentence with the names in the "ios_ui_classes" of `request` that neither of the iPhone's bundles has, such as a Mac test class whose
+    file the iPhone doesn't share, or None. The run would leave them out, and only its log would say so."""
+    have = {name.split("/", 1)[0] for name in tests.wanted(request)}
+    missing = [name for name in request.get("ios_ui_classes", []) if name.split("/", 1)[0] not in have]
+    return f"the iPhone's test bundles don't have {', '.join(missing)}" if missing else None
+
+
 def iphone_checked(tests, limits, request, number, count):
     """The classes of an iphone-tests part, or a dict refusing it when its tests are estimated past `limits`
     (IosLimits or (DEFAULT_LIMIT_MINUTES, STEP_BUDGET_MINUTES)), or marking it unchecked when `tests` or `limits` lacks what is needed."""
@@ -213,6 +222,8 @@ def main(argv):
         try:
             if kind == "mac-tests":
                 answers[name] = mac_classes(runner, *asked)
+            elif why := unknown_on_iphone(runner.ios_ui_tests, asked[0]):
+                answers[name] = why
             elif check_limits:
                 answers[name] = iphone_checked(runner.ios_ui_tests, limits, *asked)
             else:

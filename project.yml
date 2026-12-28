@@ -230,7 +230,7 @@ targetTemplates:
         # have a config.h of their own, and cmark-gfm_config.h looks for one only when CMARK_USE_CMAKE_HEADERS is set).
         USE_HEADERMAP: NO
 
-  # FFmpeg 9.0.2 (FMT50), the decoders of the formats macOS and iOS cannot read, and TextMouth's
+  # FFmpeg 9.0.3 (FMT50), the decoders of the formats macOS and iOS cannot read, and TextMouth's
   # own session around it (TextMouthFFmpeg/Session/session.c, TextMouthFFmpegSession.h): one
   # static library for each platform, FFmpeg for the Mac and FFmpeg_iOS for the iPhone. FFmpeg's
   # code is not in the repository: the build phase runs Scripts/vendor/ffmpeg/build.py, which

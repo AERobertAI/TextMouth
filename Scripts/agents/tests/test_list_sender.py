@@ -563,7 +563,7 @@ class ListSenderTests(remote_case.RemoteTestCase):
             self.send({**self.LIST, "list_jobs": 9})
         with self.assertRaisesRegex(github_run.RemoteFailure, "has no list"):
             self.send({"classes": ["FooTests"]})
-        with self.assertRaisesRegex(ValueError, "no VoiceOver bench"), mock.patch.dict(sys.modules, {"runner_voiceover_focus": None}):
+        with self.assertRaisesRegex(github_run.RemoteFailure, "sheets: this commit has no VoiceOver bench"):
             self.send({"list": [{"name": "sheets", "kind": "voiceover", "request": {"a_place": {}}}]})
         self.assertEqual((self.asked, self.pushed_refs(), (self.folder / "results").exists()), ([], {}, False))
 

@@ -45,7 +45,9 @@ import TextMouthParsers
 ///      jumps back across a solid match, nor before its own; and it stays in
 ///      its line (a paragraph, a table's row) when that stands whole where
 ///      the diff lines it up, and those words now only end another line: a
-///      row put in below its own that ends as its own does.
+///      row put in below its own that ends as its own does. A copy put in of
+///      a line that reads differently now, as a list of the chapters has of
+///      each heading, does not hold it.
 ///    - **A like-for-like stretch** (as long in both texts, give or take,
 ///      between solid matches) is local editing: the place's own word if it
 ///      is lined up there, else just after the nearest lined-up word before
@@ -956,15 +958,31 @@ struct PlaceRelocator: Sendable {
     /// of another line at the other. A row put in below "Oak, 40 metres" that
     /// reads "Ash, 40 metres" ends in the same words, and what followed the
     /// place follows them now, but the place's row is where it was.
+    ///
+    /// A longer line at the other may hold the whole of the place's. It is
+    /// another line, as "Oak, 40 metres, planed" put in below is, when the
+    /// line after the place's follows it as it was. Else the lines themselves
+    /// read differently now, joined or numbered, and this one is the place's
+    /// own: "CHAPTER I. The Press", with a list of the chapters put in above
+    /// it that says "CHAPTER I." too.
     private func staysInItsLine(_ word: Int, ratherThanAt kept: Int) -> Bool {
-        partners[word] >= 0 && isLine(ofOldWord: word, wholeAt: partners[word]) && !isLine(ofOldWord: word, wholeAt: kept)
+        let line = old.line(ofWord: word), before = word - line.lowerBound
+        guard partners[word] >= 0, isLine(line, at: partners[word] - before) else { return false }
+        guard stands(line, at: kept - before) else { return true }
+        let other = new.line(ofWord: kept)
+        return other.count > line.count && isLine(old.line(ofWord: line.upperBound), at: other.upperBound)
     }
 
-    /// Whether the line old word `word` stands in is, word for word, the one
-    /// new word `other` stands in, with the two at the same place in it.
-    private func isLine(ofOldWord word: Int, wholeAt other: Int) -> Bool {
-        let line = old.line(ofWord: word), its = new.line(ofWord: other)
-        return word - line.lowerBound == other - its.lowerBound && old.keys[line] == new.keys[its]
+    /// Whether `line`, a line of the old text, is, word for word, the line of
+    /// the new text that begins at new word `start`.
+    private func isLine(_ line: Range<Int>, at start: Int) -> Bool {
+        stands(line, at: start) && new.line(ofWord: start) == start..<(start + line.count)
+    }
+
+    /// Whether the old words `words` stand in the new text, word for word,
+    /// from new word `start` on.
+    private func stands(_ words: Range<Int>, at start: Int) -> Bool {
+        start >= 0 && start + words.count <= new.count && old.keys[words] == new.keys[start..<(start + words.count)]
     }
 
     /// Whether new word `word` is text the diff found put in: no old word

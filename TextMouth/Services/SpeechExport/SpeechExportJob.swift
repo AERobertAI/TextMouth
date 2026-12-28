@@ -231,6 +231,10 @@ enum SpeechExportJob {
             )
             counts.kept = try min(plan.store.open(), sections.count)
             counts.done = counts.kept
+            plan.store.write(SpeechExportNote(
+                bookID: request.bookID, bookTitle: request.bookTitle, range: request.range, wordsPerMinute: request.voice.wordsPerMinute,
+                pitch: request.voice.pitch, format: request.format, chapterCount: sections.count
+            ))
             try plan.checkSpace(keeping: counts.kept, destination: destination, environment: context.environment)
 
             try context.environment.power.whileHeld(reason: powerAssertionReason) {
@@ -317,6 +321,41 @@ enum SpeechExportJob {
         return identifier
     }
 
+    // MARK: The Key of Its Chapters
+
+    /// The key `request`'s chapters are kept under, as the book's text cache,
+    /// `markdown` read from `source`, now is: chapters under it are those the
+    /// export would go on from (FR29).
+    /// - Throws: What the export refuses with before it opens its store, which
+    ///   leaves every chapter kept (`spokenSections`, `usableVoice`).
+    static func key(
+        of request: SpeechExportRequest,
+        markdown: Data,
+        source: URL,
+        lookingUp voiceInfo: (String) -> SpeechExportVoiceInfo?
+    ) throws -> String {
+        let sections = try spokenSections(of: request, markdown: markdown, source: source)
+        return try key(of: request, sections: sections, voiceIdentifier: usableVoice(of: request, lookingUp: voiceInfo))
+    }
+
+    /// The key of `sections` spoken as `request` asks, in the voice
+    /// `voiceIdentifier`: it covers the book, the voice, the speed, the pitch,
+    /// each section as its title then its texts, and the sound before pictures'
+    /// descriptions as one more section where there are any, so kept chapters
+    /// are used again only by an export that would speak them alike. The format
+    /// is not in it: an export asked again in another format goes on from the
+    /// chapters kept.
+    fileprivate static func key(of request: SpeechExportRequest, sections: [SpeechExportSection], voiceIdentifier: String) -> String {
+        var spoken = sections.map { [$0.title] + $0.texts }
+        if let note = request.preparation.pictureNote, sections.contains(where: { $0.texts.contains(where: PictureNoteMark.isIn) }) {
+            spoken.append([note.name, String(note.volume)])
+        }
+        return SpeechExportStore.key(
+            bookID: request.bookID, voiceIdentifier: voiceIdentifier, wordsPerMinute: request.voice.wordsPerMinute,
+            pitch: request.voice.pitch, sections: spoken
+        )
+    }
+
     // MARK: The Log
 
     /// Writes the export's one line in the debug log, however it ended: how
@@ -387,13 +426,6 @@ extension SpeechExportJob {
 
         /// The plan for speaking `sections` as `request` asks, in the voice
         /// `voiceIdentifier`, with what `environment` provides.
-        ///
-        /// The store's key covers the book, the voice, the speed, the pitch,
-        /// each section as its title then its texts, and the sound before
-        /// pictures' descriptions where there are any, so kept chapters are
-        /// used again only by an export that would speak them alike. The
-        /// format is not in it: an export asked again in another format goes
-        /// on from the chapters kept.
         init(
             request: SpeechExportRequest,
             sections: [SpeechExportSection],
@@ -406,26 +438,10 @@ extension SpeechExportJob {
             wordCounts = sections.map(\.wordCount)
             self.voiceIdentifier = voiceIdentifier
             store = SpeechExportStore(
-                root: environment.storeRoot,
-                key: SpeechExportStore.key(
-                    bookID: request.bookID,
-                    voiceIdentifier: voiceIdentifier,
-                    wordsPerMinute: request.voice.wordsPerMinute,
-                    pitch: request.voice.pitch,
-                    sections: sections.map { [$0.title] + $0.texts } + Self.pictureNoteKey(of: request, sections: sections)
-                )
+                root: environment.storeRoot, key: SpeechExportJob.key(of: request, sections: sections, voiceIdentifier: voiceIdentifier)
             )
             synthesizer = environment.synthesizer
             self.cancellation = cancellation
-        }
-
-        /// The sound before pictures' descriptions as one more section of
-        /// the store's key; none for a book in which no sound is heard,
-        /// whose key is what it was.
-        private static func pictureNoteKey(of request: SpeechExportRequest, sections: [SpeechExportSection]) -> [[String]] {
-            guard let note = request.preparation.pictureNote,
-                  sections.contains(where: { $0.texts.contains(where: PictureNoteMark.isIn) }) else { return [] }
-            return [[note.name, String(note.volume)]]
         }
 
         /// How the chapters share the export's speech, for its progress: each

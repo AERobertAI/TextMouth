@@ -238,6 +238,14 @@ final class PictureDescriptionRecordTests: XCTestCase {
             XCTAssertFalse(FileImportService.isPackageContentName(name), name)
             XCTAssertFalse(DAISYPackageInventory.isBookPath(name), name)
         }
+        // A stop just as a run puts its own descriptions in place leaves
+        // the others under a kept copy's name, which stays on this device.
+        let kept = "descriptions.json.edited-\(UUID().uuidString)"
+        XCTAssertTrue(PackageFileNames.isKeptCopy(kept))
+        XCTAssertTrue(StoreBackup.isDeviceCopy(kept))
+        XCTAssertFalse(FileImportService.isPackageContentName(kept))
+        XCTAssertFalse(DAISYPackageInventory.isBookPath(kept))
+        XCTAssertFalse(PackageFileNames.isKeptCopy(kept, source: kept), "unless the book itself has that name")
         XCTAssertFalse(TextMouthPaths.isPictureDescriptionsFile("descriptions.json notes.txt"))
         XCTAssertTrue(FileImportService.isPackageContentName("descriptions.json notes.txt"))
         XCTAssertTrue(FileImportService.isPackageContentName("descriptions.epub"))

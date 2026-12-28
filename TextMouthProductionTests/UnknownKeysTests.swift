@@ -591,6 +591,7 @@ final class UnknownKeysTests: XCTestCase {
             SkippedHeading(level: 2, label: "Bare", chapterIndex: 1, characterOffset: 3), PlainSkippedHeading.self
         )
         try assertWritesAsPlainStruct(try XCTUnwrap(book.editedText), PlainEditedText.self)
+        try assertWritesAsPlainStruct(EditedText(cacheDigest: "bare", takenAt: Self.date), PlainEditedText.self)
         try assertWritesAsPlainStruct(try XCTUnwrap(book.handEdits), PlainHandEdits.self)
         try assertWritesAsPlainStruct(try XCTUnwrap(book.feedLink), PlainFeedBookLink.self)
         // The types of the Parsers library, built without reflection metadata: their fields are their coding keys.
@@ -1477,6 +1478,8 @@ private struct PlainSkippedHeading: Codable {
 private struct PlainEditedText: Codable {
     var cacheDigest: String
     var takenAt: Date
+    var isFromAnotherDevice: Bool?
+    var writtenOver: [String]?
 }
 
 private struct PlainHandEdits: Codable {

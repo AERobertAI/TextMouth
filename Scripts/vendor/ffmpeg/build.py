@@ -26,8 +26,8 @@ Usage:
 What it builds. The pin below names one FFmpeg release, by its URL, its SHA-256, and its size,
 and the fingerprint of the key that signs FFmpeg's releases, then a second place to download
 the same release (FFmpeg's mirror on GitHub, its archive of the release's tag, with a pin of
-its own), tried when ffmpeg.org gives nothing usable, and five upstream patches (PATCHES), each
-pinned by its SHA-256 and applied to the unpacked release. The archive is downloaded once and
+its own), tried when ffmpeg.org gives nothing usable, and the upstream patches (PATCHES, none now),
+each pinned by its SHA-256 and applied to the unpacked release. The archive is downloaded once and
 must match a pin's SHA-256, or nothing is built. FFmpeg's own configure then builds only what
 TextMouth's import reads, the "parity" set of research/FFMPEG-MINIMAL-RESEARCH-2026-11-16.md:
 every container the installed ffmpeg converted at import, with each one's common codecs, all of
@@ -100,56 +100,48 @@ sys.dont_write_bytecode = True
 # The pin
 # ---------------------------------------------------------------------------
 
-# FFmpeg 9.0.2 (September 18, 2026), the newest release on November 16, 2026. To move to a new
+# FFmpeg 9.0.3 (November 28, 2026), the newest 9.0 release on December 28, 2026. To move to a new
 # point release: change these four lines and the GITHUB_ pin after them (compare the two trees
 # again, as the comment there says), drop the PATCHES the release includes, check its signature (--check-signature, with the key
 # below fetched from ffmpeg.org's download page and a keyserver), run this script, compare the
 # release's LICENSE.md and COPYING.LGPLv2.1 with Vendor/package-licenses/FFmpeg (the script
 # fails when they differ), write the README again (--readme), and run the tests.
-FFMPEG_VERSION = "9.0.2"
+FFMPEG_VERSION = "9.0.3"
 FFMPEG_URL = f"https://ffmpeg.org/releases/ffmpeg-{FFMPEG_VERSION}.tar.xz"
-FFMPEG_SHA256 = "8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e"
-FFMPEG_TARBALL_BYTES = 12_040_788
+FFMPEG_SHA256 = "ca9648b3add91f598ae8fecdddc18d8e58adc210efff22fd14a3ed39664aa7da"
+FFMPEG_TARBALL_BYTES = 12_088_292
 
 # A second place to download the same release from, tried when ffmpeg.org cannot be reached or
 # gives a file that is not the pin: FFmpeg's own mirror on GitHub, the archive it makes of the
-# release's tag (n9.0.2), with a pin of its own (GitHub makes the archive from the tag, not from
-# the release's tarball, so its bytes and its top folder, FFmpeg-n9.0.2, differ). Compared on
-# November 17, 2026, each unpacked into a new empty folder, the two trees differ only so:
-#   - VERSION (the text "9.0.2") is in ffmpeg.org's tarball alone; RELEASE (the same text) is in both;
+# release's tag (n9.0.3), with a pin of its own (GitHub makes the archive from the tag, not from
+# the release's tarball, so its bytes and its top folder, FFmpeg-n9.0.3, differ). Compared on
+# December 28, 2026, each unpacked into a new empty folder, the two trees differ only so:
+#   - VERSION (the text "9.0.3") is in ffmpeg.org's tarball alone; RELEASE (the same text) is in both;
 #   - GitHub's archive holds git's own files, which the tarball leaves out: .gitattributes and
 #     25 .gitignore files (the top folder's and those of doc/, doc/doxy/, doc/examples/, ffbuild/,
 #     fftools/resources/, libavcodec/, libavcodec/tests/, libavdevice/, libavdevice/tests/,
 #     libavfilter/, libavfilter/opencl/, libavfilter/tests/, libavfilter/vulkan/, libavformat/,
 #     libavformat/tests/, libavutil/, libavutil/tests/, libswresample/tests/, libswscale/aarch64/,
 #     libswscale/tests/, tests/, tests/api/, tests/checkasm/, and tools/);
-#   - no file the two share differs by a byte (10,398 files).
+#   - no file the two share differs by a byte (10,400 files).
 # The archive was downloaded twice and was the same both times. A GitHub archive is made on
 # demand, so its bytes are not promised for ever: if GitHub ever changes them, the pin below
 # stops this source with a plain refusal (never a build), and ffmpeg.org's still serves.
 GITHUB_URL = f"https://github.com/FFmpeg/FFmpeg/archive/refs/tags/n{FFMPEG_VERSION}.tar.gz"
-GITHUB_SHA256 = "6e374ed621e48faa40639307dff48ba6fe574a509977956d2cce9669b7cc27e9"
-GITHUB_TARBALL_BYTES = 17_319_950
+GITHUB_SHA256 = "c29fc47a22563cefcb860cdd38c9defbf839d6ea81604229dda95415caca996f"
+GITHUB_TARBALL_BYTES = 17_376_918
 GITHUB_TOP_FOLDER = f"FFmpeg-n{FFMPEG_VERSION}"
 
-# The fixes of FFmpeg's development branch applied to 9.0.2's source before it is built: the five
-# CVEs that NVD lists as open in 9.0.2, each fixed on the development branch by the commit NVD
-# cites. Each is that commit as GitHub gives it (https://github.com/FFmpeg/FFmpeg/commit/<hash>.patch),
-# kept unchanged in Scripts/vendor/ffmpeg/patches/<hash>.patch and pinned here by its SHA-256, and
-# applied in this order, with no fuzz, to the unpacked source: one that does not apply fails the
-# build. They are part of every build's key, so changing them rebuilds. The licence notices say
-# so (the README of Vendor/package-licenses/FFmpeg and the app's Credits).
-#
-# DROP THESE when FFmpeg 9.0.3 (or a later release) is the pin and includes the five commits:
-# empty PATCHES, delete the folder, and let the README say "unmodified" again (the follow-up
-# issue FU01 says the same).
+# Fixes of FFmpeg's development branch applied to the release before it is built, for holes the
+# release has and upstream has since fixed. None now: 9.0.3 holds the five that 9.0.2 was patched
+# with (FU01). A new one is the commit as GitHub gives it
+# (https://github.com/FFmpeg/FFmpeg/commit/<hash>.patch), kept unchanged in
+# Scripts/vendor/ffmpeg/patches/<hash>.patch, and pinned here by its SHA-256; they are applied in
+# this order, with no fuzz, to the unpacked source, and one that does not apply fails the build.
+# They are part of every build's key, so changing them rebuilds. The licence notices must say so
+# (--readme writes the README of Vendor/package-licenses/FFmpeg; the app's Credits are by hand).
 PATCHES = [
     # (commit, the CVE it fixes, SHA-256 of the patch file)
-    ("968e9e948ed8c9ba90dbc875e60b843c755cf4ba", "CVE-2026-125104", "6e3c7995b54e7e2de339943c742857fc86183780abff662001ab512dbfd57ff7"),
-    ("5d59b7c45d7142bddd13ddc8891e72c5c7dc991b", "CVE-2026-125171", "11dcff0ca39589a65dab61f843b2505a9667a98e4cc1e59ae7000dd63dee7ec0"),
-    ("7145d13201c9f9c5253f40295714faa4f4ada1a0", "CVE-2026-125182", "70e16648e035f26e6f940f088e313ea3d7027c22fd8801973ece85b8582f5d30"),
-    ("972fe1ccd326538fe9a6b5d5094b7880b5443429", "CVE-2026-125221", "c186bd41f88746877d429613fdbdafa37d18442953092b6af664db3e24b63031"),
-    ("90f5e61a1da2dcc0050169af8ca593530f26071b", "CVE-2026-125224", "aa28951df1335a46ed12f2324f0bd54a0bb530e1c07e7b62274b96e29079b0fe"),
 ]
 
 # The fingerprint of FFmpeg's release signing key ("FFmpeg release signing key
@@ -239,6 +231,9 @@ LIBRARIES = ["libavformat", "libavcodec", "libswresample", "libavutil"]
 # (WMA 2), 10% (AAC), 12% (5.1 AC-3), and 27% (Opus) slower, FLAC within noise. Either way decoding runs hundreds
 # of times faster than playback. The decoded samples are the same as the speed build's (Opus differs from the
 # installed ffmpeg by 9e-8 instead of 9e-6, Vorbis, WMA, FLAC, MP3, and AAC are bit-identical).
+# The bytes the libraries add, measured the same way on December 28, 2026 (Xcode 27, the harness linked but not
+# signed): FFmpeg 9.0.2 with its five patches, the Mac 1,777,456 and the iPhone (with IPHONE_DEMUXERS) 2,010,488;
+# 9.0.3, 1,777,440 and 2,010,496. By sections, 9.0.3 is 1.6 KB (Mac) and 3 KB (iPhone) larger.
 ENABLE_SMALL = True
 
 # The platforms, by Xcode's PLATFORM_NAME: each one's SDK, the target clang compiles for (arm64,

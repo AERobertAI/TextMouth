@@ -134,8 +134,13 @@ enum PageReaderVersions {
             // "1.0.4" for a numbered list's letters (FU127) and for lines that
             // end inside Chinese or Japanese (FU96, and B360 for DAISY 3).
             // "1.0.5" keeps a DAISY 2.02 block's words together across
-            // tags (B365). A stored space can be the printer's or the
-            // author's, so compare candidates before replacing any text.
+            // tags (B365), and the heading of a chapter named only by its
+            // page's number and the description of a picture that begins a
+            // page, and leaves out the number under an entry that says
+            // "Page 12" (FR113). It also puts the sentences of a paragraph or
+            // a heading together that the recording points at one by one
+            // (B373). A stored space can be the printer's or the author's,
+            // so compare candidates before replacing any text.
             return "1.0.5"
         case .docx:
             // The DOCX reader follows the policy every document reader of
@@ -566,11 +571,9 @@ enum PageReaderVersions {
         // The previous printer was already off for Chinese and Japanese.
         // A row read alone could therefore lack even its cell separators.
         guard markdown.containsUTF8Byte(32) || markdown.unicodeScalars.contains(where: WordScript.joinsAcrossLines) else { return false }
-        // A missing source cannot supply new words. If the source exists
-        // but cannot be opened, leave the error to the normal read.
-        guard let package = try? DAISYParser.makeFileProvider(from: file) else {
-            return FileManager.default.fileExists(atPath: file.path)
-        }
+        // A file that is gone, damaged or on a volume that is away can't
+        // say. The normal read says why, and whether to try again.
+        guard let package = try? DAISYParser.makeFileProvider(from: file) else { return true }
         return DAISYParser.nccPath(in: package.listFiles()) != nil
     }
 

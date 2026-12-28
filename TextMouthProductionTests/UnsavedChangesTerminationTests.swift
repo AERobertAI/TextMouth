@@ -11,7 +11,7 @@ import XCTest
 @MainActor
 final class UnsavedChangesTerminationTests: XCTestCase {
     /// This test's center.
-    private let center = PersistenceFailureCenter()
+    private lazy var center = makeFailureCenter()
 
     // MARK: - The Decision
 

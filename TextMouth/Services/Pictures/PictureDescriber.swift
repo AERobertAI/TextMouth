@@ -284,34 +284,77 @@ extension PictureDescriptionRecord {
 }
 
 extension PictureDescriptionRecord {
-    /// The record with the descriptions the user changed in `current`, the
-    /// record the package holds now, in place of its own of the same
-    /// pictures.
+    /// The record with what came into `current`, the record the package
+    /// holds now, since the run of Describe Pictures that made this one
+    /// read `existing`, or nothing.
     ///
-    /// A run of Describe Pictures reads the record as it starts and writes
-    /// its own minutes later. An edit of a description taken in between
-    /// (`takeEdits(in:at:)`) is in the package and not in the run's record,
-    /// which would write the computer's words back over the user's. A
-    /// picture the run's record no longer holds stays out of it.
-    func keepingEdits(of current: PictureDescriptionRecord) -> PictureDescriptionRecord {
-        let edits = current.descriptionsByDigest.filter { $0.value.isEdited }
-        guard !edits.isEmpty else { return self }
-        var kept = self
-        kept.pictures = pictures.map { edits[$0.digest] ?? $0 }
-        return kept
+    /// A run reads the record as it starts and writes its own minutes
+    /// later. In between the user can edit a description here
+    /// (`takeEdits(in:at:)`), and another device's descriptions can come by
+    /// sync. So a description that the run only found and kept is as
+    /// `current` has it, and one that the run wrote gives way to the
+    /// user's words. The description of a picture that this record hasn't
+    /// got is added, unless the run found it there: it left that one out,
+    /// since the book no longer holds the picture.
+    func takingChanges(in current: PictureDescriptionRecord, since existing: PictureDescriptionRecord?) -> PictureDescriptionRecord {
+        let found = existing?.descriptionsByDigest ?? [:], now = current.descriptionsByDigest, own = descriptionsByDigest
+        var merged = self
+        merged.pictures = pictures.map { description in
+            guard let current = now[description.digest] else { return description }
+            return current.isEdited || found[description.digest] == description ? current : description
+        }
+        merged.pictures += current.pictures.filter { own[$0.digest] == nil && found[$0.digest] == nil }
+        return merged
     }
 }
 
 extension PictureDescriptionStore {
-    /// Writes `record`, the record a run of Describe Pictures made, into
-    /// the package at `tmbDir`, keeping the edits of descriptions taken
-    /// into the package while the run went on
-    /// (`PictureDescriptionRecord.keepingEdits(of:)`) and the record it
-    /// replaces beside it. The caller runs it as storage work.
-    /// - Throws: what `write(_:into:keepingPrevious:)` throws.
-    static func writeDescribed(_ record: PictureDescriptionRecord, into tmbDir: URL) throws {
-        let current = read(from: tmbDir).record
-        try write(current.map(record.keepingEdits(of:)) ?? record, into: tmbDir, keepingPrevious: true)
+    /// Writes `record`, which a run of Describe Pictures made from
+    /// `existing`, into the package of `book`, with what came in there while
+    /// the run went on (`PictureDescriptionRecord.takingChanges(in:since:)`),
+    /// and keeps the record it replaces beside it. The caller runs it as
+    /// storage work.
+    ///
+    /// Another device's descriptions can come at any moment. So it writes
+    /// only over the file it has just read, and where another has taken
+    /// that one's place, it reads that and begins again. A volume that
+    /// can't exchange two files takes the new one unasked, as it takes
+    /// the sync's (`StoreFetch.install`).
+    /// - Parameter swap: Exchanges two files. A test has a file come in
+    ///   just before.
+    /// - Throws: `LibraryEditFailure` where the descriptions there can't be
+    ///   read now, or a later TextMouth wrote them, since those are never
+    ///   written over, and where others came each time; else what writing
+    ///   throws.
+    static func writeDescribed(
+        _ record: PictureDescriptionRecord, since existing: PictureDescriptionRecord?, for book: Book,
+        swap: (URL, URL) -> Int32? = SavedFile.swapItems
+    ) throws {
+        let package = book.tmbDirectory, url = TextMouthPaths.pictureDescriptionsPath(in: package)
+        // Another file came in each time round, which can't go on for ever.
+        for _ in 1...5 {
+            let before = PackageFileBeforeInstall(url)
+            guard before.isKept else { break }
+            // A free name takes the record as it is.
+            guard let earlier = before.keptFile else {
+                if try TranscriptStore.installText(encoded(record), replacing: nil, for: book, at: url) != nil { return }
+                continue
+            }
+            var merged = record
+            switch read(from: package, using: { _ in earlier.bytes }) {
+            case .found(let current): merged = record.takingChanges(in: current, since: existing)
+            case .unsupportedVersion: throw LibraryEditFailure(message: PictureWording.newerVersion)
+            // An unusable one is preserved beside itself by now.
+            case .missing, .inCloud, .unusable: break
+            }
+            guard SavedFile.canSwapItems(at: url) else {
+                try write(merged, into: package, keepingPrevious: true)
+                return
+            }
+            try SavedFile.write(earlier.bytes, to: TextMouthPaths.pictureDescriptionsBeforeDescribingPath(in: package))
+            if try TranscriptStore.installText(encoded(merged), replacing: earlier, for: book, at: url, swap: swap) != nil { return }
+        }
+        throw LibraryEditFailure(message: PictureWording.tryAgain)
     }
 
     /// Takes an edit of a book's text into its picture descriptions

@@ -10,7 +10,7 @@ import XCTest
 @MainActor
 final class PersistenceFailureCenterTests: XCTestCase {
     /// This test's center.
-    private let center = PersistenceFailureCenter()
+    private lazy var center = makeFailureCenter()
 
     /// A center whose waiting retries wait for the holds of a boundary of
     /// the test's own, and that boundary, so the app's storage work is never
@@ -522,7 +522,7 @@ final class PersistenceFailureCenterTests: XCTestCase {
             ),
         ]
         for (subject, expected) in expectations {
-            let center = PersistenceFailureCenter()
+            let center = makeFailureCenter()
             center.recordFailure(subject, path: "/data/file", error: WriteRefused())
 
             XCTAssertEqual(PersistenceBannerRow.rows(for: center.outstandingFailures()).map(\.text), [expected])

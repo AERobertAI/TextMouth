@@ -43,20 +43,29 @@ The iPhone:
 ## A request to go to another element
 <!-- id: voiceover-behavior-requests; keys: lab, layout change, screen changed, second request, same window, own landing, long text, second window; src: TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Services/VoiceOverArrival.swift -->
 
-Measured on the Mac in a small test app of its own (four runs, 770 tries, macOS 27.0.1), with the request TextMouth makes: SwiftUI's notice of a changed screen, which names the element.
+Measured on the Mac in a small test app of its own (eight runs, 1,600 tries, macOS 27.0.1), with the request TextMouth makes: SwiftUI's notice of a changed screen, which names the element.
 
 - In a window that has just opened, VoiceOver follows it: made as VoiceOver lands there by itself 30 of 30, and before that landing 30 of 30.
   It follows even 2 seconds after that landing, 30 of 30, so what counts is that VoiceOver chose the place itself, not the time.
   TextMouth's own requests before the landing were lost, 0 of 17, so it goes on waiting for the landing.
-- A later request to another control of the same window isn't followed: VoiceOver stayed on a button 219 of 219 times, on a short text 30 of 30, and on a text field with the keyboard 30 of 30.
+- A later request to another control of the same window isn't followed: VoiceOver stayed on a button 329 of 329 times, SwiftUI's or AppKit's, on a short text 30 of 30, and on a text field with the keyboard 30 of 30.
   It lands on its own element again 0.27 seconds after the request, without a word.
   It makes no difference whether a request (0 of 20), the keyboard (0 of 30) or the listener's own VO-Right (0 of 20) had brought it to its button.
+- It is followed when VoiceOver loses its own element in that moment: hidden from it, removed, or only renamed, 30 of 30 each, and a long text hidden from it 30 of 30.
+  With its button dimmed, or replaced by a new one of the same name, it stays, 0 of 30 each.
+  A target that is made in that moment, or 0.1 seconds before, changes nothing, 0 of 30 each.
 - How soon the request comes makes no difference: it was lost 0, 0.1, 0.3, 0.8 and 2 seconds after VoiceOver had come to the button.
-- Out of a text that is much higher than its scroll area VoiceOver goes each time: 30 of 30 with 200 words in an area of 120 points, and 30 of 30 with 2,000.
+  Neither does how it is made: SwiftUI's or AppKit's notice of a changed layout, a notice that the focus has changed, or two requests 0.3 or 1.2 seconds apart, 0 of 30 each.
+- Out of a text that is much higher than its scroll area VoiceOver goes each time: 30 of 30 with 200 words in an area of 120 points, 30 of 30 with 2,000, and 30 of 30 with 2,000 in AppKit's label.
   It stays on what the area shows whole: a text of 60 words, one word and a button there, 0 of 30 each, and a text of 120 words without a scroll area, 0 of 30.
-  TextMouth's Plain Text, an AppKit text view, kept it all the same, 35 of 35 ([Out of Plain Text](voiceover-landing.md#out-of-plain-text-to-play)).
-- The keyboard, moved to a button of the same window, takes VoiceOver along within 0.04 seconds, 30 of 30.
+  An AppKit text view keeps it all the same: 200 words in such an area 30 of 30, and TextMouth's Plain Text 35 of 35 ([Out of Plain Text](voiceover-landing.md#out-of-plain-text-to-play)).
+- The keyboard, moved to a button of the same window, takes VoiceOver along within 0.04 seconds, 60 of 60, and VoiceOver says the button once.
+  With a request in the same moment it stays where it was, 0 of 30.
+- SwiftUI's focus state (`AccessibilityFocusState`) takes it along too, 30 of 30, but then VoiceOver adds "1 updated item" each time.
 - A request into a second window that opened 0.1 seconds before is followed, 30 of 30.
+- So is one into a sheet, 0.1 seconds after it opened 120 of 120 and 0.8 seconds after it 30 of 30, whether the keyboard, a request or VO-Right had brought VoiceOver to its button.
+  It lands on the sheet's first control before that, and breaks the control's name off after about 0.35 seconds if the request comes at once.
+  In these sheets VoiceOver landed directly; in TextMouth's it came over the window beneath first, and then ignored 49 of 49 ([where the keyboard leads](voiceover-landing.md#where-the-keyboard-leads-voiceover-on-the-mac)).
 - As a sheet closed, VoiceOver went to the window's first text field and not to the button a request named, 30 of 30.
 - A little later it does follow: 0.7 seconds after the question over Kept Copies had closed, a request took VoiceOver to the next row's button in 20 of 20, 13 of them from the list's heading, within 0.35 seconds (measured in TextMouth, `vo-kept`).
   By itself it had come back to that heading in 20 of 24, since the row it came from was deleted, to nothing in 3, and to the next row in 1.
@@ -76,10 +85,8 @@ Measured on the Mac in a small test app of its own (four runs, 770 tries, macOS 
 - A press through accessibility reaches a page as a click of the first mouse button with a count of 1 from WebKit 322978@main on, and with a count of 0 and no pointer events before (read in public code: WebKit, SimulatedClick.cpp).
   TextMouth's page takes either as a press while VoiceOver runs (`FormattedTextFollowPolicy.clickActivates`).
 
-## Speech: announcements
-<!-- id: voiceover-behavior-announcements; keys: announcementRequested, priority, interrupt, queue, application element, inactive window, announcementDidFinish, dropped announcement; src: TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/ViewModels/FeedDownloadProgress.swift -->
-
-The Mac:
+## Speech: announcements on the Mac
+<!-- id: voiceover-behavior-announcements; keys: announcementRequested, priority, interrupt, queue, application element, inactive window; src: TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/ViewModels/FeedDownloadProgress.swift -->
 
 - An announcement "should be posted for the application element", and its priority is required: with it VoiceOver decides to speak "immediately or after the current speech is completed" (Apple says: NSAccessibilityConstants.h).
   WebKit and Firefox post on the application, and Chrome on a window.
@@ -104,17 +111,38 @@ The Mac:
 - The Mac sends no notice of an announcement's end.
 - `VoiceOverAnnouncer.audioIsBusy` is always false on the Mac, so what `announceProgress` holds back on the iPhone while a book plays is said on the Mac.
 
-The iPhone:
+## Speech: announcements on the iPhone
+<!-- id: voiceover-behavior-announcements-iphone; keys: announcementDidFinish, announcementWasSuccessful, dropped announcement, cut off, sheet opens, flick, empty announcement; src: TextMouth/Services/VoiceOverAnnouncer.swift -->
 
 - High priority interrupts and "cannot be interrupted once started"; default interrupts and can be interrupted by the next thing said; low waits until other speech has ended (Apple says: UIAccessibilityConstants.h).
-- VoiceOver's landing on a new screen cuts off what is being said and drops what waits, without a word to the app (measured, iOS 27.2, B232: `VoiceOverAnnouncer.onceLanded`).
-- What becomes of a sentence when the app moves VoiceOver to the button beside it, at once or up to 0.3 seconds after the post (measured, iOS 27.2, `vo-beside`, 135 sentences):
-  - Of low or default priority and already begun: broken off by the landing in 55 of 55, and the app was told so then, half a second later at the most.
-  - Of low priority and still behind a button's name: dropped, never said, 17 of 17.
-    The app hears "not said" only with something that VoiceOver says later, so a missing notice doesn't mean that a sentence was said (B372; reported too: 337128, on iOS 27 and not on iOS 26).
-  - Of high priority: it goes on through the landing, whole in 25 of 27, and the button's name follows whole.
-  - With nobody moving VoiceOver: whole in 35 of 36; behind a button's name it began 1.4 seconds after the post.
-- The app is told when an announcement ended, with its words and whether it was said to its end (Apple says); TextMouth says an interrupted result again, three times at most (`AnnouncementResults`).
+- What becomes of a sentence when the app moves VoiceOver to the button beside it, at once or up to 0.3 seconds after the post (measured, iOS 27.2, `vo-beside`, 266 sentences):
+  - Of low or default priority and already begun: broken off by the landing in 109 of 109, and the app was told "not said" then, half a second later at the most.
+  - Of low priority and still behind a button's name: dropped, never said, 33 of 33.
+    The app hears "not said" only with the next announcement, so a missing notice doesn't mean that a sentence was said (B372; reported too: 337128, on iOS 27 and not on iOS 26).
+  - Of high priority: it goes on through the landing, 53 of 53, and the button's name follows whole.
+  - With nobody moving VoiceOver: whole in 71 of 71; behind a button's name it began 1.3 seconds after the post.
+- As a sheet opens or closes, VoiceOver leaves the old screen about 0.1 seconds later, and lands in the new one 1.3 seconds after that (measured, iOS 27.2, `vo-screens`, 86 sentences).
+  - A sentence that has begun falls silent half a second after VoiceOver left, and the app is told then that it was said, 72 of 72.
+    In 42 of them half of it was missing.
+    VoiceOver is on nothing in that moment (`VoiceOverAnnouncer.place`), and it was on an element at the end of 14 of 14 that nothing disturbed.
+  - One that waits behind a name is dropped, 14 of 14, and "not said" comes as VoiceOver lands.
+  - `VoiceOverAnnouncer.onceLanded` holds back words that come between the two moments (B232).
+- As a page of a navigation stack comes in or goes, a sentence that has begun falls silent, and the app is told that it was said, 127 of 127 (measured, iOS 27.2).
+  In a stack of SwiftUI's, as all of the app's are, that happens as the page comes to rest, 0.5 to 0.65 seconds after it was chosen (`vo-stacks`, 80 sentences).
+  In one that UIKit alone made it happens after 0.1 seconds, with the page still on its way (`vo-pushes`, 47).
+  VoiceOver may still be on an element of the old page then, so its place tells nothing.
+  Another page is in front than as the sentence was posted, or none yet (`VoiceOverLanding.pageInFront`).
+- The listener's own flick cuts a sentence off at once, and the app is told "said" in 32 of 39 (measured, `vo-movers`, `vo-screens`).
+  One that waits behind a name is dropped, and "not said" comes at once in 31 of 34 (`vo-asks`).
+- A request that names the element VoiceOver is on already, or a change without an element, disturbs no sentence, and VoiceOver lands nowhere anew: 64 of 64 (measured, `vo-again`).
+- A second announcement of low priority waits for the first.
+  The app is told "not said" of the first in that moment, though it is said whole: 53 of 53 (measured with a blank one, `vo-asks`).
+- An empty announcement cuts off what VoiceOver is saying, a sentence in 11 of 11 and a button's name in 15 of 15 (measured, `vo-asks`), so `VoiceOverAnnouncer.announce` drops it.
+- So the app can't go by iOS's word alone (Apple says that it tells whether an announcement was said to its end).
+  `PhoneAnnouncementWait` weighs it with VoiceOver's landings, and TextMouth posts a lost result again, three times at most (`AnnouncementResults`).
+  A result that a new screen cut off is then heard whole in 16 of 16, against 0 of 16 by iOS's word alone, and one dropped as the app moved VoiceOver in 15 of 15, against 0 of 15 (measured, `vo-results`).
+  One that a page cut off came again on the new page in 46 of 46 (measured, `vo-results-pages`).
+  One that another announcement follows is said once in 15 of 15, where it was said twice in 16 of 16.
 - A control with the trait `startsMediaSession` starts sound "that should not be interrupted by output" of VoiceOver's (Apple says); the iPhone's Play has it.
 
 ## What VoiceOver says by itself
@@ -151,6 +179,11 @@ Nothing here is measured: no run of TextMouth's has had a braille display.
 - A page can give braille its own words with `aria-braillelabel` and `aria-brailleroledescription` (read in public code: WebKit WebAccessibilityObjectWrapperIOS.mm, Firefox mozAccessible.mm).
 - With `AXSpeechAttributeSSML` on a range, speech follows the fragment while "the visible and Braille-rendered text remain unchanged" (Apple says: AXAttributeConstants.h, from 27.0).
 - In iOS 18.0 announcements came in uncontracted braille though contractions were on; that is cured since 18.1 (reported: AppleVis).
+- Braille characters that stand in a text come out as blank cells with the table that VoiceOver has by itself for English (measured, macOS 27.0.1, `lab-cells`).
+  That was so in a SwiftUI label, a label of such characters alone, a text view, and a web page's `aria-braillelabel`.
+  The liblouis tables that macOS brings keep each as its own cell (read in their files: `braille-patterns.cti`, which 159 of them take in).
+  So whether such a text can be read depends on the table that the listener chose, and no public interface tells an app which one that is.
+- On a Mac without a braille display, VO-Command-F9 shows the line that a display would have: raised dots are yellow, the others gray (measured, `lab-cells`).
 
 ## Web pages
 <!-- id: voiceover-behavior-web; keys: WKWebView, AXLoadComplete, remote element, aria-hidden, mark element, role text, heading level, link pieces; src: TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift -->
@@ -169,6 +202,7 @@ The Mac:
 - At a page's load notice VoiceOver "moves focus to the web content", and may read the whole page, "sometimes even when the window is minimized" or another window is in front (read in public code: Chrome, browser_accessibility_manager_mac.mm).
   TextMouth's pages don't do that: as a playing book went into its next chapter and Formatted Text loaded the page, VoiceOver said nothing and stayed on its element in 108 of 108.
   A third of those were with the book in front, a third with another app and a third with TextMouth's Library (measured, `vo-chapters`, macOS 27.0.1); Plain Text, where nothing loads, was as quiet, 90 of 90.
+  The iPhone is as quiet: 70 of 70 in Formatted Text, though its view tells of a changed layout at each page, and 75 of 75 in Plain Text (measured, `vo-chapters-iphone`, iOS 27.2).
 - In a page a moved selection is posted on the page's top element and on the one that holds it (read in public code: WebKit, AXObjectCacheMac.mm).
 - Rotor lists and "next heading" are answered by one search call with a count of results, -1 for all (read in public code: Chrome, WebKit).
 - A group with nothing in it carries a subrole by which VoiceOver passes over it (read in public code: Chrome).
@@ -187,6 +221,8 @@ The iPhone:
 
 - After an increment or decrement VoiceOver at once sets the slider's value to 5% of its range, and Chrome refuses that call so its sliders don't stick there (read in public code: Chrome, ax_platform_node_cocoa.mm).
   `SteppedSlider` accepts the call and puts the value on its nearest step; what VoiceOver sends to an AppKit slider is not measured.
+- On the iPhone a labeled row (SwiftUI's `LabeledContent`) that is hidden from VoiceOver keeps its label as a stop: a slider under such a row had two stops with one name (measured, iOS 27.2, 4 of 4 walks; none of 4 with plain texts, or with the whole row as one element).
+  So make the row and its control one element, as `PhoneSliderRow` is.
 - VoiceOver asks about every row it is given before it lands and again as it speaks, and SwiftUI's cost grows with the square of the rows (measured: [the one list](voiceover-landing.md#the-one-list-of-headings-bookmarks-and-search-in-book)).
   WebKit met the same on the iPhone: walking a container by index must not build the whole list each time (read in public code: WebAccessibilityObjectWrapperIOS.mm).
 - What a hidden tab holds should not be given, or VoiceOver walks through it (read in public code: Firefox, mozActionElements.mm).

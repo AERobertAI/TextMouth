@@ -1,6 +1,7 @@
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// Describing a book's pictures end to end, with a scripted evidence
@@ -441,13 +442,14 @@ final class PictureDescriberTests: XCTestCase {
     /// and its own must not write the computer's words back over the
     /// user's. What the run described, and the record it replaced, stand.
     func testARunsRecordKeepsAnEditTakenWhileItRan() throws {
-        let package = try makeSandboxDirectory("descriptions-race")
+        let book = try makeBook(holding: makeEPUB().url), package = book.tmbDirectory
         let first = PictureFixtures.machine("a1", "A chart.")
         let second = PictureFixtures.machine("b2", "A table.")
         let gone = PictureFixtures.machine("c3", "No longer in the book.")
         // The package as the run found it, and the run's record: the first
         // picture as it was, and the second newly described.
-        try PictureDescriptionStore.write(PictureDescriptionRecord(pictures: [first, gone]), into: package)
+        let existing = PictureDescriptionRecord(pictures: [first, gone])
+        try PictureDescriptionStore.write(existing, into: package)
         let described = PictureDescriptionRecord(pictures: [first, second])
         // Meanwhile the user changed the first description, and one of a
         // picture the book no longer holds.
@@ -460,18 +462,81 @@ final class PictureDescriberTests: XCTestCase {
         editedGone.source = .edited
         try PictureDescriptionStore.write(PictureDescriptionRecord(pictures: [edited, editedGone]), into: package)
 
-        try PictureDescriptionStore.writeDescribed(described, into: package)
+        try PictureDescriptionStore.writeDescribed(described, since: existing, for: book)
 
         let written = try XCTUnwrap(PictureDescriptionStore.read(from: package).record)
         XCTAssertEqual(written.pictures, [edited, second], "the user's words, the new description, and no picture that is gone")
-        XCTAssertEqual(described.keepingEdits(of: PictureDescriptionRecord(pictures: [first])), described, "nothing edited, nothing changed")
+        XCTAssertEqual(
+            described.takingChanges(in: existing, since: existing), described, "nothing changed meanwhile, so nothing is taken"
+        )
         let before = try Data(contentsOf: TextMouthPaths.pictureDescriptionsBeforeDescribingPath(in: package))
         XCTAssertEqual(try PictureDescriptionStore.decoded(before).pictures, [edited, editedGone], "the record replaced is kept")
 
         // A package with no record yet takes the run's as it is.
-        let empty = try makeSandboxDirectory("descriptions-race-empty")
-        try PictureDescriptionStore.writeDescribed(described, into: empty)
-        XCTAssertEqual(PictureDescriptionStore.read(from: empty).record?.pictures, described.pictures)
+        let empty = try makeBook(holding: makeEPUB().url)
+        try PictureDescriptionStore.writeDescribed(described, since: nil, for: empty)
+        XCTAssertEqual(PictureDescriptionStore.read(from: empty.tmbDirectory).record?.pictures, described.pictures)
+        XCTAssertEqual(try keptCopies(in: empty), [])
+    }
+
+    /// Another device's descriptions come by sync while a run goes on, some
+    /// of them of pictures that this run didn't reach. The run's record
+    /// takes them in, a person's words before all, and new ones for what
+    /// the run only found there: without that they were in no Kept Copy,
+    /// and gone from every device with the next sync.
+    func testARunsRecordTakesInWhatAnotherDeviceSentMeanwhile() throws {
+        let book = try makeBook(holding: makeEPUB().url), package = book.tmbDirectory
+        let first = PictureFixtures.machine("a1", "A chart."), second = PictureFixtures.machine("b2", "A table.")
+        var corrected = PictureFixtures.machine("d4", "The quay at dusk.")
+        corrected.source = .edited
+        corrected.mark = ""
+        let theirFirst = PictureFixtures.machine("a1", "A chart of the tides.")
+        let theirSecond = PictureFixtures.machine("b2", "A grid."), theirs = PictureFixtures.machine("e5", "A map.")
+        let described = PictureDescriptionRecord(pictures: [first, second])
+        // Whether it came during the run, or at the last moment, once the
+        // run has read the file and is about to put its own in the place.
+        for comesLast in [false, true] {
+            try PictureDescriptionStore.write(PictureDescriptionRecord(pictures: [first]), into: package)
+            let sent = PictureDescriptionRecord(pictures: [theirFirst, theirSecond, corrected, theirs])
+            var hasCome = false
+            func come() {
+                guard !hasCome else { return }
+                hasCome = true
+                XCTAssertNoThrow(try PictureDescriptionStore.write(sent, into: package))
+            }
+            if !comesLast { come() }
+            try PictureDescriptionStore.writeDescribed(
+                described, since: PictureDescriptionRecord(pictures: [first]), for: book,
+                swap: { mine, place in
+                    come()
+                    return SavedFile.swapItems(mine, place)
+                }
+            )
+            let written = try XCTUnwrap(PictureDescriptionStore.read(from: package).record)
+            XCTAssertEqual(written.pictures, [theirFirst, second, corrected, theirs], "comes last: \(comesLast)")
+            let before = try Data(contentsOf: TextMouthPaths.pictureDescriptionsBeforeDescribingPath(in: package))
+            XCTAssertEqual(try PictureDescriptionStore.decoded(before), sent)
+            XCTAssertEqual(try keptCopies(in: book), [])
+        }
+    }
+
+    /// Descriptions that a later TextMouth on another device wrote, which
+    /// came while the run went on, stay as they are, and the run says that
+    /// its own weren't saved.
+    func testARunNeverWritesOverALaterTextMouthsDescriptions() throws {
+        let book = try makeBook(holding: makeEPUB().url)
+        let place = TextMouthPaths.pictureDescriptionsPath(in: book.tmbDirectory)
+        let later = Data("{\"version\":2,\"scenes\":[]}".utf8)
+        try later.write(to: place)
+        XCTAssertThrowsError(try PictureDescriptionStore.writeDescribed(
+            PictureDescriptionRecord(pictures: [PictureFixtures.machine("a1", "A chart.")]), since: nil, for: book
+        )) { XCTAssertEqual($0.localizedDescription, PictureWording.newerVersion) }
+        XCTAssertEqual(try Data(contentsOf: place), later)
+    }
+
+    /// The copies kept in the package of `book`, by name.
+    private func keptCopies(in book: Book) throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: book.tmbDirectory.path).filter { PackageFileNames.isKeptCopy($0) }
     }
 
     // MARK: - An EPUB, End to End

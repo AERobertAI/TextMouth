@@ -611,12 +611,15 @@ struct StoreManifest: Codable, Equatable, Sendable {
     /// it, and drop it from the versions they make.
     var madeWithout: [String]?
     /// A description or transcript this version carries over from a different line of versions (B366).
-    /// Only the file of this name and digest went on from those versions. The book itself needn't have.
+    /// Only the file of this name and digest went on from those versions. The book itself needn't have. Where words waited
+    /// here to go up with another device's book, the first version named is the one that had these very words (B369).
     struct CarriedFile: Codable, Equatable, Sendable {
         var sha256: String
         var versions: [String]
     }
-    /// By path, the earlier versions of just these files. Older apps pass over the key and drop it on writing.
+    /// By path, the earlier versions of just these files. TextMouth 0.6.17 and earlier pass over the key and drop it on
+    /// writing. Every version made since has it, empty where there is nothing to say, so one without it is an older
+    /// TextMouth's, which can have put words of its own over another device's (`StoreUpdatePlan.WordsGivingWay`, B369).
     var carriedFrom: [String: CarriedFile]?
     /// The file that opens the book on the device that made this version, by its name at the top of the package. Only where
     /// the version holds several that could (`rowNames(in:)`), so that the others open the same one (B237). TextMouth
@@ -659,7 +662,8 @@ struct StorePointer: Codable, Equatable, Sendable {
     /// Those of the version `manifest` names and the ones before it that the book's own file in use here was made without
     /// (`StoreManifest.madeWithout`), so that the next version says it.
     var madeWithout: [String]?
-    /// As in the manifest, including a correction that stays here while the version with the new book comes in.
+    /// As in the manifest, including a correction that stays here while the version with the new book comes in. Where the
+    /// package has other words than those named, somebody put them back, and the next version says so (`StoreBackup.back`).
     var carriedFrom: [String: StoreManifest.CarriedFile]?
     /// True where this device made that version itself, and nil where it took it from another. So it is the one to keep a
     /// copy of a file that only the sync folder has any more (B161).

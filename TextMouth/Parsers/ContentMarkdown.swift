@@ -130,10 +130,10 @@ struct DocumentTable {
     typealias Row = [Cell]
 
     var rows: [Row] = []
-    /// How many columns a cell covers, by its row and its place there, for
-    /// each one that covers more than its own. The cells that stand in the
-    /// others are in the row after it, empty, or are past the row's end.
-    var widths: [Int: [Int: Int]] = [:]
+    /// The columns of the header that a cell stands in, by its row and its
+    /// place there, for each one that stands in others than the one of its
+    /// place, as a cell over several does.
+    var columns: [Int: [Int: Range<Int>]] = [:]
     /// How many of its first rows the document declares as its header, which
     /// names the columns (FR25).
     var headerRows = 0
@@ -194,7 +194,7 @@ struct DocumentTable {
         guard let extraction = TableExtraction.current, extraction.namesColumns, headerRows > 0, headerRows < rows.count,
               Self.canPad(rows, to: width) else { return nil }
         /// The columns that the cell at `place` of the row `index` stands in.
-        func columns(_ index: Int, _ place: Int) -> Range<Int> { place..<place + (widths[index]?[place] ?? 1) }
+        func columns(_ index: Int, _ place: Int) -> Range<Int> { self.columns[index]?[place] ?? place..<place + 1 }
         let header = rows.prefix(headerRows).enumerated().map { index, row in
             row.enumerated().map { place, cell in TableColumnNames.HeaderCell(Self.words(of: cell), over: columns(index, place)) }
         }
@@ -215,52 +215,47 @@ struct DocumentTable {
     }
 
     /// `rows` with empty cells where a wide cell covers columns, so that the
-    /// cells after it stand under their own headings (B345), and how many
-    /// columns each wide one covers, as in `widths`. The columns are those of
-    /// the widest row: borders that differ from row to row make more of them
-    /// in the document's grid, which would be empty in most rows.
+    /// cells after it stand under their own headings (B345). The columns are
+    /// those of the widest row: borders that differ from row to row make more
+    /// of them in the document's grid, which would be empty in most rows.
+    ///
+    /// With a header, also the columns of it that the cells stand in, as in
+    /// `columns`. Those go by its own borders (`TableColumnNames.columns`).
     /// - Parameters:
     ///   - starts: Where the cells of a row begin in the document's grid, by
     ///     the row's index, for each row where a wide cell moves those after it.
     ///   - ends: Where a row ends there, for each one that covers more columns
-    ///     than it has cells.
+    ///     than it has cells; asked only with a header.
+    ///   - headerRows: How many of the first rows are the header.
     ///   - slack: How far apart two cells of one column may begin.
     static func aligned<Part>(
-        _ rows: [[[Part]]], starts: [Int: [Int]], ends: [Int: Int], slack: Int = 0
-    ) -> (rows: [[[Part]]], widths: [Int: [Int: Int]]) {
+        _ rows: [[[Part]]], starts: [Int: [Int]], ends: [Int: Int], headerRows: Int, slack: Int = 0
+    ) -> (rows: [[[Part]]], columns: [Int: [Int: Range<Int>]]) {
         let width = rows.lazy.map(\.count).max() ?? 0
         guard !(starts.isEmpty && ends.isEmpty), canPad(rows, to: width), let widest = rows.firstIndex(where: { $0.count == width })
         else { return (rows, [:]) }
-        let columns = starts[widest] ?? Array(rows[widest].indices)
-        var widths: [Int: [Int: Int]] = [:]
+        /// Where the cells of the row `index` begin.
+        func begins(_ index: Int) -> [Int] { starts[index] ?? Array(rows[index].indices) }
+        /// The same, and where the last of them ends.
+        func borders(_ index: Int) -> [Int] { begins(index) + [ends[index] ?? rows[index].count] }
+        let places = begins(widest)
+        let under = headerRows > 0 ? TableColumnNames.columns(of: rows.indices.map(borders), headerRows: headerRows, slack: slack) : nil
+        var columns: [Int: [Int: Range<Int>]] = [:]
         let aligned = rows.enumerated().map { index, row -> [[Part]] in
-            let begins = starts[index], end = ends[index]
-            guard begins != nil || end != nil else { return row }
+            let begins = starts[index], stands = under?[index]
+            guard begins != nil || stands != nil else { return row }
             var aligned: [[Part]] = []
-            // Where the cell written last stands
-            var place = 0
-            /// Notes that this cell reaches to the column `next`.
-            func reaches(_ next: Int) {
-                if next > place + 1 { widths[index, default: [:]][place] = next - place }
-            }
             for (number, cell) in row.enumerated() {
                 if let begins {
-                    // Each cell from this one on needs a column
-                    while aligned.count < width - (row.count - number), columns[aligned.count + 1] <= begins[number] + slack { aligned.append([]) }
+                    // Each cell from this one on needs a place
+                    while aligned.count < width - (row.count - number), places[aligned.count + 1] <= begins[number] + slack { aligned.append([]) }
                 }
-                if number > 0 { reaches(aligned.count) }
-                place = aligned.count
+                if let stands, stands[number] != aligned.count..<aligned.count + 1 { columns[index, default: [:]][aligned.count] = stands[number] }
                 aligned.append(cell)
-            }
-            // The last one reaches to the row's end
-            if let end, !row.isEmpty {
-                var next = aligned.count
-                while next < width, columns[next] < end - slack { next += 1 }
-                reaches(next)
             }
             return aligned
         }
-        return (aligned, widths)
+        return (aligned, columns)
     }
 
     /// Whether every row may have `width` cells. One very wide row may not

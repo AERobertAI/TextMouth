@@ -28,6 +28,7 @@ The user edits it in an editor of their own (Edit Text in Default Editor and Edi
   So a re-read that is refused begins it again and one that goes ahead leaves it ended, with BookTextEditWording.stoppedBookReadAgain in the announcement.
   It also ends when TextMouth quits.
   The record of an edit taken, for a text book, is Book.editedText (B12-OCT): an EditedText, the digest of the content.md the edit left and when it was taken.
+  It also says whether [a sync brought it](library-sync.md#a-books-data-and-its-shared-values) (`isFromAnotherDevice`), and names the edits it was written over (`writtenOver`, the last 50).
   The check that takes the edit sets it (LibraryPersistenceService.saveContentAnalysis(…editedText:)).
   The package record keeps it (BookInfo.state.editedText), so a library rebuilt from its records still keeps the user's text.
   It is an analysis-owned field, which Book.applyContentAnalysis drops once an analysis records a content.md digest other than the edit's, as when Redo Text Extraction wrote the source's text or another edit was taken.

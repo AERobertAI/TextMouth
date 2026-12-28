@@ -139,7 +139,7 @@ final class SteppedSlider: NSSlider {
         guard step > 0 else { return bounded }
         let onStep = minValue + ((bounded - minValue) / step).rounded() * step
         let clamped = min(max(onStep, minValue), maxValue)
-        return (clamped * 1e9).rounded() / 1e9
+        return SettingsPolicy.toNinePlaces(clamped)
     }
 
     /// VoiceOver's increment: one step up.

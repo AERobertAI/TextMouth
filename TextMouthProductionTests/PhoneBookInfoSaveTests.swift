@@ -58,12 +58,12 @@ final class PhoneBookInfoSaveTests: XCTestCase {
 
     /// The same package walk serves an episode and an ordinary book. Only
     /// the Markdown can pass through Edit Text, even with a transcript.
-    func testKeptCopiesIncludeAllFiveKindsAndOnlyEditableTextCanGoBack() throws {
+    func testKeptCopiesIncludeEveryKindAndOnlyEditableTextCanGoBack() throws {
         let folder = try makeSandboxDirectory("Kept Copies")
         XCTAssertTrue(try PhoneKeptCopy.list(in: folder).isEmpty)
         let download = "storeCopy.edited-" + String(repeating: "a", count: 64)
         let expected: [String: PhoneKeptCopy.Kind] = [
-            "content.md.edited-20261024T123012Z-2": .text, "transcript.json.edited-1": .transcript,
+            "content.md.edited-20261024T123012Z-2": .text, "transcript.json.edited-1": .transcript, "descriptions.json.edited-1": .descriptions,
             "bookInfo.json.edited-1": .details, "contentIndex.json.edited-1": .index, download: .download
         ]
         for name in Array(expected.keys) + ["content.md", "transcript.json.before-cleanup", download + "x"] {
@@ -75,7 +75,7 @@ final class PhoneBookInfoSaveTests: XCTestCase {
         let copies = try PhoneKeptCopy.list(in: folder)
         XCTAssertEqual(copies.count, expected.count)
         XCTAssertNil(KeptCopyWording.summary([]))
-        XCTAssertEqual(KeptCopyWording.summary(copies), "5, " + ImportProgressWording.size(25))
+        XCTAssertEqual(KeptCopyWording.summary(copies), "6, " + ImportProgressWording.size(30))
         XCTAssertEqual(copies.map(\.date), copies.map(\.date).sorted(by: >))
         for copy in copies {
             XCTAssertEqual(copy.kind, expected[copy.id.lastPathComponent])
@@ -147,6 +147,31 @@ final class PhoneBookInfoSaveTests: XCTestCase {
         let moved = try makeSandboxDirectory("Kept File Names Moved").appendingPathComponent(named.lastPathComponent)
         try FileManager.default.copyItem(at: named, to: moved)
         XCTAssertEqual(KeptCopyNote(on: moved), note)
+    }
+
+    /// Of TextMouth's own files, which two devices can change apart (B369), the sync keeps copies as it does of the
+    /// book's. Such a copy is called by what it holds, never by the file's name, and has a row of its own though the book's
+    /// files of that version are in one. It is handed out like any copy of its kind, and only the text can go back.
+    func testWordsTheSyncKeptAreCalledByWhatTheyHold() throws {
+        let folder = try makeSandboxDirectory("Kept Words")
+        for (digit, path) in zip("abcdef", ["1.mp3", "2.mp3", "transcript.json", "descriptions.json", "content.md", "bookInfo.json"]) {
+            _ = try keepFile(path, digit: digit, note: KeptCopyNote(path: path, version: "manifest-1"), in: folder)
+        }
+        /// What the rows are called, without the date and the size.
+        func names(_ rows: [PhoneKeptCopy]) -> [String] {
+            rows.map { String($0.label.prefix { $0 != "," }) }.sorted()
+        }
+        let rows = try PhoneKeptCopy.list(in: folder)
+        XCTAssertEqual(names(rows), ["2 earlier files", "Book details", "Picture descriptions", "Text", "Transcript"])
+        for row in rows where row.kind != .download {
+            let shared = try row.share(in: folder, named: "Harbour", shares: KeptCopyShares(temporary: folder))
+            XCTAssertEqual(shared.map(\.lastPathComponent), [row.kind == .text ? "Harbour.md" : "Harbour.json"], row.label)
+            XCTAssertEqual(row.canPutBack(in: episode, hasTranscript: true), row.kind == .text, row.label)
+        }
+
+        // A book whose own file is called so: that is what the listener knows it by.
+        let own = try PhoneKeptCopy.list(in: folder, excluding: folder.appendingPathComponent("content.md"))
+        XCTAssertEqual(names(own), ["3 earlier files", "Book details", "Picture descriptions", "Transcript"])
     }
 
     /// The tracks that one change took from an audiobook are one row, which says how many they are. They are handed out

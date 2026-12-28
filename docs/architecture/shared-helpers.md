@@ -272,7 +272,7 @@ Say or write a key through them rather than naming it again.
 Test hosts record announcements (`TextMouthRuntime.hostsTestBundle`).
 Only the iPhone app running VoiceOver registers a wait before posting (`whenDone(saying:_:)` returns true).
 Otherwise it returns false without a callback.
-`PhoneAnnouncementWait` matches the exact text and reports completion, counting timeouts as success.
+`PhoneAnnouncementWait` matches the exact text and reports whether it was said, counting timeouts as success.
 Imports wait 5 seconds plus 0.15 per character, up to 60 seconds.
 [Reader sheets](platforms-phone-reader.md#going-to-a-result-and-the-phones-words) set their own limit.
 `announceAfterSheetCloses` and `AnnouncementAfterSheet` wait 0.6 seconds (`afterSheetDelay`) for VoiceOver to land.

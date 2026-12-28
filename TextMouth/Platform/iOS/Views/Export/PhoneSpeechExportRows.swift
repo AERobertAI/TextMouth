@@ -1,8 +1,9 @@
 import SwiftUI
 
 /// The spoken audio rows of the iPhone's Export sheet (FR31, phase 2), shown after Text as spoken audio while it is on,
-/// as the Mac's options follow its checkbox (`SpeechExportOptionsView`), in the Mac's order and its words: the format,
-/// where the audio begins and ends, the speed and the pitch, the voice, and the licence line in the iPhone's words.
+/// as the Mac's options follow its checkbox (`SpeechExportOptionsView`), in the Mac's order and its words: the chapters an
+/// earlier export left and the button that deletes them, the format, where the audio begins and ends, the speed and the pitch,
+/// the voice, and the licence line in the iPhone's words.
 /// What each row says, its label, its value, and its hint, is decided by `PhoneExportOffer.speechRows`, which the Mac's
 /// test host reads; this draws what it decides.
 ///
@@ -19,6 +20,8 @@ struct PhoneSpeechExportRows: View {
     let focus: AccessibilityFocusState<PhoneExportSheet.Focus?>.Binding
     /// Asks the Export sheet to show a choice sheet.
     let open: (PhoneExportOffer.SpeechChoice) -> Void
+    /// Has the Export sheet delete the chapters an earlier export left.
+    let discard: @MainActor () -> Void
 
     var body: some View {
         switch making {
@@ -30,7 +33,7 @@ struct PhoneSpeechExportRows: View {
         case .unreadable:
             Text(SpeechExportWording.unreadableText)
         case .made(let state):
-            MadeRows(state: state, isExporting: isExporting, focus: focus, open: open)
+            MadeRows(state: state, isExporting: isExporting, focus: focus, open: open, discard: discard)
         }
     }
 
@@ -41,9 +44,10 @@ struct PhoneSpeechExportRows: View {
         let isExporting: Bool
         let focus: AccessibilityFocusState<PhoneExportSheet.Focus?>.Binding
         let open: (PhoneExportOffer.SpeechChoice) -> Void
+        let discard: @MainActor () -> Void
 
         var body: some View {
-            ForEach(PhoneExportOffer.speechRows(state), id: \.label) { row in
+            ForEach(PhoneExportOffer.speechRows(state), id: \.id) { row in
                 draw(row)
             }
         }
@@ -63,26 +67,25 @@ struct PhoneSpeechExportRows: View {
                 )
             case .pitch:
                 slider(row, value: $state.pitch, range: SettingsPolicy.pitchMultiplier.range, step: PhoneExportOffer.pitchStep)
-            case .note:
+            case .note, .keptChapters:
                 Text(row.label)
                     .fixedSize(horizontal: false, vertical: true)
+            case .discard:
+                PhoneActionButton(title: row.label, role: .destructive, action: discard)
+                    .disabled(isExporting)
+                    .accessibilityHint(row.hint)
             }
         }
 
-        /// A slider that says its label, its value in words, and its hint: the value is shown above it for the eye and
-        /// hidden from VoiceOver, which hears it once, as the slider's own. The label is the slider's own label view: a
-        /// second accessibility label would be added to it and read twice ("Speed, Speed").
+        /// A slider that says its label, its value in words, and its hint, as Settings' sliders do. The hint isn't shown,
+        /// as on the Mac.
         private func slider(_ row: PhoneExportOffer.SpeechRow, value: Binding<Double>, range: ClosedRange<Double>, step: Double) -> some View {
-            VStack(alignment: .leading, spacing: 4) {
-                PhoneValueRow(name: row.label, value: row.value ?? "")
-                    .accessibilityHidden(true)
-                Slider(value: value, in: range, step: step) {
-                    Text(row.label)
-                }
-                .accessibilityValue(row.value ?? "")
-                .accessibilityHint(row.hint)
-            }
-            .disabled(isExporting)
+            PhoneSliderRow(
+                adjustment: PhoneSettingsAdjustment(
+                    label: row.label, hint: row.hint, range: range, step: step, words: { [words = row.value ?? ""] _ in words }
+                ),
+                value: value, showsCaption: false, isEnabled: !isExporting
+            )
         }
     }
 }
