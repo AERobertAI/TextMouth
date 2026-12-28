@@ -37,9 +37,21 @@ How a Release build is made smaller, which settings it takes, how GitHub measure
   The six libraries and SwiftSoup hold no view and are built with `none` in project.yml, so each type they print writes its own text ([No reflection metadata](../architecture/libraries.md#no-reflection-metadata)).
 - **Turn one off.**
   - For one build, give the Makefile an empty list: `make build SIZE_SETTINGS=`.
+    That build also takes the optimizer's faulty step again (below), so it's for measuring only.
   - For good, delete its entry from `SETTINGS`, `FRONTEND_FLAGS`, or `LIGHT_FLAGS` in `Scripts/size_settings.py`, and both apps follow; `Scripts/agents/tests/test_size_settings.py` checks the list.
   - `python3 -I -B Scripts/size_settings.py --list --without NAME[,NAME]` leaves out settings by name or flags by flag.
     A name it does not know, or any other argument, is refused with exit status 2, so a typo cannot leave a setting in; `--help` prints the usage.
+
+### The optimizer's step that is left out
+<!-- id: left-out-optimizer-step; keys: LEFT_OUT_STEPS, compute-escape-effects, sil-disable-pass, copy on write, isKnownUniquelyReferenced, B374; src: Scripts/size_settings.py, Scripts/agents/tests/test_size_settings.py, TextMouthModuleTests/CopyInClosureWays.swift -->
+
+Every Release build, and every test of one, does without `compute-escape-effects`, a step of Swift's optimizer (`LEFT_OUT_STEPS` in the script).
+With that step, a change to a copy inside a closure could change the original too (B374).
+It reached arrays and values such as `Boxed` and `Book`, which copy their storage when they are written, and a Debug build shows nothing of it.
+
+- `test_size_settings.py` builds a small program with the settings and asks it; `CopyInClosureTests` asks a release candidate.
+- The first is skipped, with a note, once an Xcode is right by itself; then the step can come back.
+- To measure a build with the step, name it: `size_settings.py --list --without compute-escape-effects`.
 
 ### Comparing sizes
 <!-- id: comparing-build-sizes; keys: --compare-sizes, light, full, 30 MB, 40 MB, SIZE_PROFILE; src: Makefile, Scripts/check.sh, Scripts/check-selftest.sh, Scripts/ios/app-size.py -->
