@@ -327,7 +327,10 @@ final class DAISYChapterNamingTests: XCTestCase {
         XCTAssertEqual(said, [BookSettingsWording.noSpeechModel(languageName: TranscriptionWording.modelLanguageName(of: "en"))])
 
         library.chapterNames = ScriptedChapterNames(script: Self.script) { key in
-            if key == "a.wav@0" { Task { @MainActor in model.cancel() } }
+            // Waits for the press to land, so that the naming surely reads it
+            // before the next chapter. The main actor is free: the test is
+            // suspended on the naming.
+            if key == "a.wav@0" { DispatchQueue.main.sync { MainActor.assumeIsolated { model.cancel() } } }
         }
         await model.name()
 
