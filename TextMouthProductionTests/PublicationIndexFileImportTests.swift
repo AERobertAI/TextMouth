@@ -209,6 +209,10 @@ final class PublicationIndexFileImportTests: XCTestCase {
                     fileName: "[Content_Types].xml", refusal: .holdsOtherFiles(folder: "Downloads", example: "Tax Return.pdf")
                 )
             )
+            XCTAssertEqual(
+                error.localizedDescription,
+                "Could not import “[Content_Types].xml”. Checking its format failed: “[Content_Types].xml” stands for a book kept unpacked in its folder, but “Downloads” holds other files too, such as “Tax Return.pdf”. To add the book, put its files in a folder of their own, and choose that folder with Import Folder… instead."
+            )
         }
         XCTAssertEqual(try folderEntries(), [])
         XCTAssertEqual(try FileManager.default.subpathsOfDirectory(atPath: downloads.path).sorted(), before)
