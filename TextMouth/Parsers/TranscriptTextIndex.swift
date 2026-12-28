@@ -508,6 +508,14 @@ package final class TranscriptText: Sendable {
         return TranscriptPassagePlace(entry: entry, offset: 0)
     }
 
+    /// Whether the place `offset` in chapter `chapterIndex`'s text is in a
+    /// passage that no audio reads, or in the space before one.
+    package func isUnrecorded(atTextOffset offset: Int, inChapter chapterIndex: Int) -> Bool {
+        let sentences = index.chapter(chapterIndex)?.sentences ?? []
+        return entry(min(Self.entry(atTextOffset: offset, among: sentences), sentences.count - 1), inChapter: chapterIndex)?
+            .unrecorded != nil
+    }
+
     /// When the words that `place` names are read, in seconds into chapter
     /// `chapterIndex`: exactly, where a cursor counts only whole ticks.
     package func chapterTime(of place: TranscriptPassagePlace, inChapter chapterIndex: Int) -> TimeInterval? {
@@ -549,6 +557,16 @@ package final class TranscriptText: Sendable {
                 words: Self.digest(of: $0)
             )
         }
+    }
+
+    /// What a record of the cursor `audioOffset` in chapter `chapterIndex`
+    /// keeps of the words at `offset` in its text, which are heard then
+    /// (`passage(atTextOffset:heardAt:inChapter:)`).
+    package func mark(
+        atTextOffset offset: Int, heardAt audioOffset: Int, inChapter chapterIndex: Int
+    ) -> TranscriptPassageMark? {
+        passage(atTextOffset: offset, heardAt: audioOffset, inChapter: chapterIndex)
+            .flatMap { mark(of: $0, at: audioOffset, inChapter: chapterIndex) }
     }
 
     /// Where `mark`, which stands beside the place `audioOffset` in chapter

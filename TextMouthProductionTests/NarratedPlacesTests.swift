@@ -15,13 +15,14 @@ final class NarratedPlacesTests: XCTestCase {
 
     // MARK: Fixtures
 
-    /// The book's two chapters, with a note between them that nobody reads. Each sentence has its own second or two.
+    /// The book's two chapters, with a note between them that nobody recorded. Each sentence has its own second or two.
     private static let landing = "<h1 id=\"h\">The Landing</h1><p id=\"a\">The ferry waits at the slip.</p><p id=\"b\">A bell rings twice.</p>"
     private static let note = "<h1>A Note on Bells</h1><p>Every ferry on this coast carries a brass bell.</p>"
     private static let crossing = "<h1 id=\"h\">The Crossing</h1><p id=\"a\">Gulls follow the wake.</p><p id=\"b\">The far shore is grey.</p>"
 
-    /// The book as an EPUB; `isNarrated` says whether it holds its recording, nine seconds long.
-    private func epub(isNarrated: Bool) throws -> URL {
+    /// The book as an EPUB; `isNarrated` says whether it holds its recording, nine seconds long, and `hasNote` whether the
+    /// note is in this edition.
+    private func epub(isNarrated: Bool, hasNote: Bool = true) throws -> URL {
         func pars(_ document: String, _ times: [(String, Double, Double)]) -> [Par]? {
             isNarrated ? times.map { Par("\(document).xhtml#\($0.0)", $0.1, $0.2) } : nil
         }
@@ -29,18 +30,20 @@ final class NarratedPlacesTests: XCTestCase {
             Document("one", Self.landing, pars: pars("one", [("h", 0, 1), ("a", 1, 3), ("b", 3, 5)])),
             Document("note", Self.note),
             Document("two", Self.crossing, pars: pars("two", [("h", 5, 6), ("a", 6, 7.5), ("b", 7.5, 8.5)])),
-        ])
+        ].filter { hasNote || $0.name != "note" })
         book.contents = ["one": "The Landing", "note": "A Note on Bells", "two": "The Crossing"]
+            .filter { hasNote || $0.key != "note" }
             .sorted { $0.key < $1.key }
             .map { "<li><a href=\"\($0.key).xhtml\">\($0.value)</a></li>" }.joined()
         book.audio = [NarratedEPUBFixture.voice: ToneWriting.wave([.silence(9)], sampleRate: 8_000)]
         return try book.write(in: self, named: isNarrated ? "Narrated.epub" : "Text.epub")
     }
 
-    /// The library's copy of the book, read as text, and its new copy, played from the recording.
-    private func copies() throws -> (existing: Book, copy: Book) {
+    /// The library's copy of the book, read as text, and its new copy, played from the recording. `hasNote` says whether the
+    /// recording's edition has the note.
+    private func copies(hasNote: Bool = true) throws -> (existing: Book, copy: Book) {
         let existing = try importBook(epub(isNarrated: false), into: "Narrated Shelf")
-        let copy = try importBook(epub(isNarrated: true), into: "Narrated Imports")
+        let copy = try importBook(epub(isNarrated: true, hasNote: hasNote), into: "Narrated Imports")
         XCTAssertEqual([existing.format, copy.format], [.epub, .audio])
         return (existing, copy)
     }
@@ -105,20 +108,32 @@ final class NarratedPlacesTests: XCTestCase {
         return (try seconds(position.chapterIndex, position.characterOffset, in: book) * 10).rounded() / 10
     }
 
+    /// The words of `text`, what a recording's book reads, from where `record` stands to the end of their paragraph.
+    private func words(at record: some PlaceRecord, in text: TranscriptText) -> String? {
+        let place = record.textPlace(in: text)
+        let offset = text.textOffset(atAudioOffset: place.offset, passage: place.passage, inChapter: place.chapter)
+        let chapter = (text.chapterText(place.chapter) ?? "") as NSString
+        return chapter.substring(from: min(offset, chapter.length)).components(separatedBy: "\n\n").first
+    }
+
     // MARK: Places
 
-    /// The position and the bookmarks go to the sentences that hold their words, a bookmark in the note that nobody reads to
-    /// what is read after it, and each keeps what makes it the listener's own.
+    /// The position and the bookmarks go to the sentences that hold their words, and each keeps what makes it the listener's
+    /// own. One in the note that nobody recorded stays at its very word, as the recording ends before the note.
     func testPlacesGoToWhereTheRecordingReadsTheirWords() throws {
         let (book, copy) = try copies()
         let existing = try reading(book, at: "follow the wake", marks: ["A bell rings", "brass bell", "The far shore"])
+        let text = try XCTUnwrap(NarratedPlaces.narration(of: copy).words)
 
         let replaced = try DuplicateReplacement.prepare(replacing: existing, with: copy).book
 
         XCTAssertEqual(replaced.id, existing.id)
         XCTAssertEqual(replaced.format, .audio)
         XCTAssertEqual(try timeOfPosition(in: replaced), 6)
-        XCTAssertEqual(try times(ofBookmarksIn: replaced), [3, 5, 7.5])
+        XCTAssertEqual(try times(ofBookmarksIn: replaced), [3, 4.9, 7.5])
+        XCTAssertEqual(
+            replaced.bookmarks.map { words(at: $0, in: text) }, ["A bell rings twice.", "brass bell.", "The far shore is grey."]
+        )
         XCTAssertEqual(replaced.bookmarks.map(\.id), existing.bookmarks.map(\.id))
         XCTAssertEqual(replaced.bookmarks.map(\.number), [1, 2, 3])
         XCTAssertEqual(replaced.bookmarks.map(\.label), existing.bookmarks.map(\.label))
@@ -208,8 +223,9 @@ final class NarratedPlacesTests: XCTestCase {
         XCTAssertNil(app.entriesToRecord[key])
     }
 
-    /// A place whose words the recording doesn't read stands at others, here in the next chapter, and nothing there says so:
-    /// VoiceOver names each such place once the recording is in the library, and is silent about the rest.
+    /// A place whose words the recording's edition lacks stands at others, here in the next chapter, and nothing there says so:
+    /// VoiceOver names each such place once the recording is in the library, and is silent about the rest. Words that are
+    /// there and that nobody recorded are among the rest.
     func testTheListenerHearsWhichPlacesTheRecordingDoesNotRead() throws {
         let sandbox = try LibraryIndexSandbox.capture()
         addTeardownBlock { sandbox.restore() }
@@ -218,9 +234,9 @@ final class NarratedPlacesTests: XCTestCase {
         addTeardownBlock { await MainActor.run { VoiceOverAnnouncer.poster = poster } }
 
         /// What VoiceOver says of the places of the book, read as far as `position` with a bookmark at each of `marks`, when
-        /// the recording takes its place.
-        func said(readingAt position: String, marks: [String]) throws -> String {
-            var (book, copy) = try copies()
+        /// the recording takes its place, with or without the note.
+        func said(readingAt position: String, marks: [String], hasNote: Bool = true) throws -> String {
+            var (book, copy) = try copies(hasNote: hasNote)
             book = try reading(book, at: position, marks: marks)
             copy.sourceFilePath = "/Imports/Low Water.epub"
             book.sourceFilePath = copy.sourceFilePath
@@ -237,14 +253,18 @@ final class NarratedPlacesTests: XCTestCase {
             return heard.joined(separator: " ")
         }
 
-        let near = try said(readingAt: "Every ferry on", marks: ["A bell rings", "brass bell", "The far shore", "on this coast"])
+        let near = try said(
+            readingAt: "Every ferry on", marks: ["A bell rings", "brass bell", "The far shore", "on this coast"], hasNote: false
+        )
         XCTAssertTrue(near.contains(
             "Your reading position in the recording is approximate. "
                 + "2 bookmarks moved to estimated times in the recording. Bookmark 2 and Bookmark 4."
         ), near)
-        let exact = try said(readingAt: "follow the wake", marks: ["A bell rings"])
-        XCTAssertFalse(exact.contains("approximate"), exact)
-        XCTAssertFalse(exact.contains("estimated"), exact)
+        for (position, mark) in [("follow the wake", "A bell rings"), ("Every ferry on", "brass bell")] {
+            let exact = try said(readingAt: position, marks: [mark])
+            XCTAssertFalse(exact.contains("approximate"), exact)
+            XCTAssertFalse(exact.contains("estimated"), exact)
+        }
         XCTAssertEqual(
             NarratedPlaces.PutNear(bookmarkNumbers: [7]).sentence,
             "1 bookmark moved to an estimated time in the recording. Bookmark 7."
@@ -278,15 +298,16 @@ final class NarratedPlacesTests: XCTestCase {
     }
 
     /// Another device's places, saved in the text after the recording took its place here, go to the seconds at which their
-    /// words are read, and keep their notes (B250). While the recording's files are away, none is guessed.
+    /// words are read, or to their words where nobody recorded them, and keep their notes (B250). While the recording's files
+    /// are away, none is guessed.
     func testPlacesFromAnotherDeviceAreFoundInTheRecording() throws {
         let (book, copy) = try copies()
-        let elsewhere = try reading(book, at: "follow the wake", marks: ["A bell rings", "The far shore"])
+        let elsewhere = try reading(book, at: "follow the wake", marks: ["A bell rings", "The far shore", "brass bell"])
         let recording = copy.withID(book.id)
         var sent = Library()
         sent.books = [elsewhere]
         let places = SyncProjection.of(sent, contents: [:]).values.filter { SyncValueCoding.isPlaceInText($0.value, for: $0.key) }
-        XCTAssertEqual(places.count, 3)
+        XCTAssertEqual(places.count, 4)
 
         let found = NarratedPlaces.found(places, in: recording)
 
@@ -299,7 +320,9 @@ final class NarratedPlacesTests: XCTestCase {
             return try XCTUnwrap(SyncValueCoding.decode(SyncBookmarkValue.self, from: value)).bookmark(id: mark.id, number: mark.number)
         }
         XCTAssertEqual(try timeOfPosition(in: read), 6)
-        XCTAssertEqual(try times(ofBookmarksIn: read), [3, 7.5])
+        XCTAssertEqual(try times(ofBookmarksIn: read), [3, 7.5, 4.9])
+        let text = try XCTUnwrap(NarratedPlaces.narration(of: copy).words)
+        XCTAssertEqual(read.bookmarks.last.flatMap { words(at: $0, in: text) }, "brass bell.")
         XCTAssertEqual(read.bookmarks.map(\.label), elsewhere.bookmarks.map(\.label))
 
         var away = recording
@@ -537,6 +560,35 @@ final class NarratedPlacesTests: XCTestCase {
             XCTAssertTrue(anchor.stands(at: place, in: text.chapters.map(\.text)))
         }
         assertSyncMovesEveryPlace(from: existing, to: replaced)
+    }
+
+    /// The listener stopped in the note that nobody recorded, and marked a word of it. Both places are at the time where the
+    /// note is read, and go to their own words in the text.
+    func testPlacesInAnUnrecordedPassageGoToTheirWordsInTheText() throws {
+        let (copy, recording) = try copies()
+        let text = try openedContent(of: copy)
+        let read = try XCTUnwrap(NarratedPlaces.narration(of: recording).words)
+        var existing = try listening(recording, at: 4.9, marks: [4.9, 3.4])
+        let time = try XCTUnwrap(existing.readingPosition)
+        /// What a record at that time keeps of `words` of the note.
+        func passage(at words: String) throws -> TranscriptPassageMark {
+            let there = try place(of: words, in: DocumentContent(title: "", author: "", chapters: read.chapters)).place
+            XCTAssertEqual(there.chapter, time.chapterIndex)
+            return try XCTUnwrap(read.mark(atTextOffset: there.offset, heardAt: time.characterOffset, inChapter: there.chapter))
+        }
+        existing.readingPosition?.passage = try passage(at: "on this coast")
+        let first = try XCTUnwrap(existing.bookmarks.indices.first)
+        existing.bookmarks[first].passage = try passage(at: "brass bell")
+
+        let preparation = try DuplicateReplacement.prepare(replacing: existing, with: copy)
+
+        XCTAssertEqual(preparation.book.readingPosition?.textPlace(), try place(of: "on this coast", in: text).place)
+        XCTAssertEqual(
+            preparation.book.bookmarks.map { $0.textPlace() }, try ["brass bell", "A bell rings"].map { try place(of: $0, in: text).place }
+        )
+        XCTAssertNil(preparation.book.readingPosition?.passage)
+        XCTAssertTrue(preparation.book.bookmarks.allSatisfy { $0.passage == nil })
+        XCTAssertNil(preparation.putNear.sentence)
     }
 
     /// A text that returns on this device can restore an unspoken

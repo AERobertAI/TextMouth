@@ -300,11 +300,8 @@ extension ReaderViewModel {
         if let transcript = shown.transcript {
             let offset = transcript.audioOffset(atTextOffset: textOffset, inChapter: chapterIndex)
             let start = transcriptSentenceStart(in: shown, chapterIndex: chapterIndex, textOffset: textOffset) ?? textOffset
-            let mark = transcript.passage(atTextOffset: start, heardAt: offset, inChapter: chapterIndex)
-                .flatMap { transcript.mark(of: $0, at: offset, inChapter: chapterIndex) }
-            return TextPlace(chapter: chapterIndex, offset: offset, passage: mark.flatMap {
-                current.transcript?.place(of: $0, at: offset, inChapter: chapterIndex)
-            })
+            let mark = transcript.mark(atTextOffset: start, heardAt: offset, inChapter: chapterIndex)
+            return TextPlace(chapter: chapterIndex, offset: offset).naming(mark, in: current.transcript)
         }
         let place = TextPlace(chapter: chapterIndex, offset: textOffset)
         return showsSameText(shown, as: current) ? place : PlaceRelocator.relocate(place, from: shown, to: current)
