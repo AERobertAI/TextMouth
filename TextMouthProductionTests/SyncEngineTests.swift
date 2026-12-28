@@ -179,6 +179,53 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertEqual(result.recorded, 0)
     }
 
+    /// Both kinds of placeholder are already on disk. No package at all
+    /// waits for the normal sync, including its Recently Deleted checks.
+    @MainActor
+    func testOlderIndexFindsUndownloadedBooksAndLeavesMissingPackagesToSync() async throws {
+        let files = try joinedLibrary()
+        let store = try XCTUnwrap(SyncPreferences.storeID.read(from: TextMouthRuntime.current.preferences))
+        let engine = try SyncEngine(local: files, identity: identity())
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(Library()))
+        try await engine.record(library: Library())
+        let file = TextMouthPaths.libraryIndexFile
+        let backup = try Data(contentsOf: file)
+        var row = SyncTestFixtures.book(title: "On another device")
+        row.tmbDirectoryName = ""
+        let content = SyncTestFixtures.content(of: row, manifest: "0123abcd.manifest.json")
+        var away = try SyncPlaceholder.makePackage(for: SyncNewBook(book: row, content: content), storeID: store)
+        var page = SyncTestFixtures.book(title: "A scheduled page", format: .html)
+        page.tmbDirectoryName = ""
+        page.webSource = WebSource(address: try XCTUnwrap(URL(string: "https://example.com/issue")))
+        page.webSource?.reloadHours = 24
+        page.webSource?.awaitsFirstLoad = true
+        var web = try SyncPlaceholder.makeWebPackage(for: page)
+        let absent = SyncTestFixtures.book(title: "Package no longer here")
+        away.localWPM = 252
+        web.localWPM = 190
+        let list = ReadingList(bookIDs: [web.id, away.id, absent.id])
+        let library = Library(books: [away, web, absent], readingList: list)
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
+        try await engine.record(library: library)
+        try await engine.recordContent(content, for: away.id)
+        try await engine.recordContent(SyncTestFixtures.content(of: absent), for: absent.id)
+        try backup.write(to: file, options: .atomic)
+        let model = LibraryViewModel(initializeServices: false)
+        model.loadLibraryIndex()
+        XCTAssertEqual(Set(model.library.books.map(\.id)), [away.id, web.id])
+        XCTAssertEqual(model.library.books.first { $0.id == away.id }?.localWPM, 252)
+        XCTAssertEqual(model.library.books.first { $0.id == web.id }?.localWPM, 190)
+        XCTAssertEqual(model.library.readingList.bookIDs, [web.id, away.id])
+        XCTAssertTrue(SyncPlaceholder.isPlaceholder(package: away.tmbDirectory, contentFile: away.bookFileURL))
+        XCTAssertTrue(SyncPlaceholder.isPlaceholder(package: web.tmbDirectory, contentFile: web.bookFileURL))
+        let next = try SyncEngine(local: files, identity: identity())
+        let recorded = try await next.record(library: model.library, removalIDs: [])
+        XCTAssertEqual(recorded.recorded, 0)
+        let apply = await next.application(for: model.library, voices: nil)
+        XCTAssertEqual(apply.booksToAdd.map(\.book.id), [absent.id])
+        XCTAssertEqual(apply.library.readingList, list)
+    }
+
     /// A folder can leave an empty directory behind. It is not a new folder,
     /// even when dropping its old row left the whole library empty.
     @MainActor

@@ -5393,7 +5393,9 @@ enum FileImportService {
 
                 let orphan: (book: Book, recordedFolderPath: String)
                 do {
-                    guard let found = try orphanedBook(in: url, libraryDirectory: libraryDir, access: access) else {
+                    guard let found = try orphanedBook(
+                        in: url, libraryDirectory: libraryDir, access: access, recordedPresence: recordedPresence
+                    ) else {
                         continue
                     }
                     orphan = found
@@ -5576,7 +5578,8 @@ enum FileImportService {
     static func orphanedBook(
         in url: URL,
         libraryDirectory libraryDir: URL,
-        access: MaintenanceFileAccess
+        access: MaintenanceFileAccess,
+        recordedPresence: (UUID) -> Bool? = { _ in nil }
     ) throws -> (book: Book, recordedFolderPath: String)? {
         let record = TextMouthPaths.bookInfoPath(in: url)
         let marker = TextMouthPaths.removedFromLibraryMarkerPath(in: url)
@@ -5624,10 +5627,14 @@ enum FileImportService {
 
         // A package that holds a sync pointer and no book file is a book
         // another device has, not fetched yet (FR43): it is kept as a
-        // placeholder, its file named as its record names it.
+        // placeholder, its file named as its record names it. A scheduled
+        // page waits for the web instead. Restore that placeholder only
+        // when its address, marker and this device's record agree (B120).
         let isPlaceholder = bookFileName == nil
             && canBeSource
-            && StoreFetch.pointer(in: url) != nil
+            && (StoreFetch.pointer(in: url) != nil
+                || (info.metadata.webSource != nil && SyncPlaceholder.awaitsWebLoad(url)
+                    && recordedPresence(info.metadata.bookID) == true))
         guard let fileName = bookFileName ?? (isPlaceholder ? recordedName : nil) else { return nil }
         let bookFile = url.appendingPathComponent(fileName)
         switch access.presence(of: bookFile) {
