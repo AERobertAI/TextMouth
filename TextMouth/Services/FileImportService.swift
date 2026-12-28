@@ -3841,7 +3841,7 @@ enum FileImportService {
             try ArchiveBudget().admit(provider.inspection, extractingInto: audioDirectory)
             // DAISY 2.02 books are navigated by ncc.html, DAISY 3 by an OPF.
             let isDAISY202 = DAISYParser.nccPath(in: provider.listFiles()) != nil
-            var conversion = try DAISYAudioConverter.convert(
+            let conversion = try DAISYAudioConverter.convert(
                 from: provider,
                 version: isDAISY202 ? .daisy202 : .daisy3,
                 toDirectory: audioDirectory

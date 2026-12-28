@@ -649,6 +649,18 @@ extension LibraryViewModel: SyncLibraryHost {
         BookManifestEditSessions.shared.noteArrived(book, at: paths)
     }
 
+    /// Takes the chapter names that another device gave a talking book (FMT63): its manifest came with them, and the
+    /// book's headings are in this device's record. Without this they would show only when the book is next opened.
+    private func takeArrivedSectionNames(of bookID: UUID, at paths: [String]) {
+        guard paths.contains(where: { ($0 as NSString).lastPathComponent == AudioManifest.fileName }),
+              let book = bookByID(bookID), book.format.isAudio else { return }
+        BookManifestEditSessions.shared.scheduleLook(at: book, showingPauses: nil) { [weak self] found in
+            // Only a talking book's names: what else a look takes is left to the reader and the editor.
+            guard case .adopted(let edit) = found, edit.index.audioLayout == .segmented else { return }
+            Task { @MainActor [weak self] in self?.commitManifestEdit(edit) }
+        }
+    }
+
     /// Fetches the book `id`, which this device has yet to fetch from its web address (FR69), for
     /// Download Now and the reader's download view (`SyncCenter.fetchBook`): the listener's own reload.
     /// - Throws: `BookCloudError.webAddress` with why the book could not be fetched, in sentences.
@@ -674,7 +686,10 @@ extension LibraryViewModel: SyncLibraryHost {
             VoiceOverAnnouncer.announce(SyncWording.keptBothFiles(bookTitle: book.title, usesOwnFile: outcome.usesOwnFile))
         }
         // Once the row names the folder that came.
-        defer { noteArrivedManifest(of: bookID, at: outcome.changedPaths) }
+        defer {
+            noteArrivedManifest(of: bookID, at: outcome.changedPaths)
+            takeArrivedSectionNames(of: bookID, at: outcome.changedPaths)
+        }
         let readsTextAgain = outcome.readsTextAgain(ofAudiobook: content.format.isAudio)
         guard outcome.changedContent || readsTextAgain else { return }
         let path = outcome.contentPath.map { book.tmbDirectory.appendingPathComponent($0).path }
