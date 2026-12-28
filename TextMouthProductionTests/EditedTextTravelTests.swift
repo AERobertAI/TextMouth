@@ -46,6 +46,29 @@ final class EditedTextTravelTests: XCTestCase {
         XCTAssertEqual(Travel.decide(local: local("a", late), traveling: traveling(nil, early)), .publish, "an edit made after the drop")
     }
 
+    /// A text that a sync brought here needs no copy once the next edit was written over it. One written here needs a copy, and so does
+    /// one that the writer of the next hadn't received.
+    func testWhichTextNeedsNoCopy() {
+        let date = Date(timeIntervalSince1970: 1_000)
+        let written = EditedText(cacheDigest: "b", takenAt: date, writtenOver: ["a"])
+        var brought = written
+        brought.isFromAnotherDevice = true
+        func next(over earlier: [String]?) -> EditedTextEnvelope {
+            EditedTextEnvelope(takenAt: date, digest: "c", text: "text", writtenOver: earlier)
+        }
+        typealias Travel = EditedTextTravel
+        XCTAssertTrue(Travel.isContinued(brought, by: next(over: brought.namedByTheNext)))
+        XCTAssertFalse(Travel.isContinued(written, by: next(over: written.namedByTheNext)), "somebody wrote it here")
+        XCTAssertFalse(Travel.isContinued(brought, by: next(over: ["a"])), "written without it")
+        XCTAssertFalse(Travel.isContinued(brought, by: next(over: nil)), "TextMouth 0.6.17 doesn't say what it was written over")
+        XCTAssertFalse(Travel.isContinued(nil, by: next(over: ["b", "a"])), "a save that no edit took")
+
+        let last = (1...60).reduce(written) { edit, number in
+            EditedText(cacheDigest: "\(number)", takenAt: date, writtenOver: edit.namedByTheNext)
+        }
+        XCTAssertEqual(last.writtenOver, (10...59).reversed().map { "\($0)" }, "the last 50 before it")
+    }
+
     // MARK: - The file
 
     /// The file is read back as written, a drop is written only into a package that holds an edit,
@@ -150,6 +173,33 @@ final class EditedTextTravelTests: XCTestCase {
         guard case .published = await reconcile(committed) else { return XCTFail("the later edit was not written over the earlier") }
         XCTAssertEqual(EditedTextTravel.read(in: mine.tmbDirectory)?.text, Self.edited)
         XCTAssertEqual(try text(of: mine), Self.edited, "this device's text was touched")
+    }
+
+    /// One device edits a text again and again, and the other only takes each edit. It keeps no copy of the one before, since nobody
+    /// wrote there. An edit from a third device that hadn't received the last one leaves a copy of it.
+    @MainActor
+    func testADeviceThatOnlyTakesEditsKeepsNoCopyOfEach() async throws {
+        let world = try makeIntegrationWorld("Edited Text Only Taken")
+        var writer = try importMarkdown(Self.original, named: "Pilot Notes Fifteen.md", into: world)
+        var taker = try importMarkdown(Self.original + "\n\nA line only this copy has.", named: "Pilot Notes Sixteen.md", into: world)
+        let texts = [Self.edited, Self.edited + " They wave.", Self.edited + " They wave back."]
+        for (hour, edit) in texts.enumerated() {
+            writer = try await takeEditSavedWhileClosed(of: writer, to: edit)
+            // An hour after the one before, since the file keeps whole seconds.
+            writer.editedText?.takenAt = Date().addingTimeInterval(Double(hour) * 3_600)
+            guard case .published = await reconcile(writer) else { return XCTFail("the edit was not written to travel: \(hour)") }
+            try EditedTextTravel.write(try XCTUnwrap(EditedTextTravel.read(in: writer.tmbDirectory)), in: taker.tmbDirectory)
+
+            guard case .taken(let committed, _, let keptCopy) = await reconcile(taker) else { return XCTFail("the edit was not taken: \(hour)") }
+            XCTAssertNil(keptCopy, "a copy of a text that nobody wrote here: \(hour)")
+            taker = committed
+        }
+        XCTAssertEqual(try text(of: taker), texts.last)
+
+        let apart = EditedTextEnvelope(takenAt: Date().addingTimeInterval(36_000), digest: "an edit apart", text: Self.otherEdit)
+        try EditedTextTravel.write(apart, in: taker.tmbDirectory)
+        guard case .taken(_, _, let keptCopy) = await reconcile(taker) else { return XCTFail("the edit made apart was not taken") }
+        XCTAssertEqual(try String(contentsOf: try XCTUnwrap(keptCopy, "the replaced edit may be nowhere else"), encoding: .utf8), texts.last)
     }
 
     /// A traveling text that does not read as a book here is refused: the device's text is put
