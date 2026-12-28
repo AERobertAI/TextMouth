@@ -94,7 +94,7 @@ It drops the draft if the stored choice changes or a feed returns to the global 
 - With sync off every handler does nothing (R1).
 
 ## A file changed on two devices at once
-<!-- id: library-sync-both-files-kept; keys: B161, B366, carriedFrom, madeFrom, madeHere, StoreManifest.fork, withoutRivals, keptBothFiles, conflict, Kept Copies; src: TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Models/Sync/SyncInterfaces.swift, TextMouth/Models/Sync/SyncWording.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouthProductionTests/SyncBothFilesKeptTests.swift -->
+<!-- id: library-sync-both-files-kept; keys: B161, madeFrom, madeHere, StoreManifest.fork, withoutRivals, keptBothFiles, conflict, Kept Copies; src: TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Models/Sync/SyncInterfaces.swift, TextMouth/Models/Sync/SyncWording.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouthProductionTests/SyncBothFilesKeptTests.swift -->
 
 A content register says which version is newest, not what it was made from, so the versions say it themselves (B161).
 A manifest's `madeFrom` names the versions before it, the newest first, at most 100, and `beginning` after the book's first.
@@ -118,7 +118,7 @@ Uploaded or not, what only this device's version changed stays, too (FU20).
 A file the later version left as it was, and this one changed, added or deleted, counts as a change yet to go up, so the next version has both devices' work.
 A file both changed goes to the later version, and the other is kept as above.
 A file that is away says nothing of the others, unless it is a new one of the book's own: then the later version wins whole.
-Without the version both were made from, the later one wins unless the earlier wording can still be identified as below.
+Without the version both were made from, the later one wins unless the device can still identify [an earlier draft](#a-draft-that-returns-with-another-devices-book).
 Where both versions still share a track of an audiobook, each side's new tracks join as before.
 
 `StoreUpdateOutcome.keptBothFiles` has `syncDidUpdateContent` announce once where the other file is (`SyncWording.keptBothFiles`), with `StoreUpdateOutcome.usesOwnFile` saying which words are said.
@@ -128,6 +128,9 @@ The copy is a whole file on that device, so nothing in the sync folder has to st
 
 TextMouth 0.6.10 and earlier pass over both keys, and leave them out of what they write.
 So a version from them is taken as an ordinary one, and a file it displaces is kept only where the change here wasn't uploaded yet.
+
+### A draft that returns with another device's book
+<!-- id: library-sync-carried-text; keys: B366, carriedFrom, CarriedFile, countCorrectionsAsUnsent, picture descriptions, transcript; src: TextMouth/Models/Sync/SyncInterfaces.swift, TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreRemoval.swift, TextMouthProductionTests/SyncBothFilesKeptTests.swift, TextMouthProductionTests/OnDiskContractTests.swift -->
 
 A third device's book can bring back a draft of picture descriptions or a transcript (B366).
 If the file matches one this device has since corrected, by path and digest, the correction counts as unsent too.
