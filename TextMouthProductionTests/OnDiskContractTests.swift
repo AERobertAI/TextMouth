@@ -337,7 +337,8 @@ final class OnDiskContractTests: XCTestCase {
     func testALibraryRowHoldsExactlyTheseKeys() throws {
         var book = Self.bookWithEveryFieldSet()
         book.feedLink = nil
-        let file = try Self.object(from: LibraryPersistenceService.encodedIndex(Library(books: [book]), number: 7))
+        let index = try LibraryPersistenceService.encodedIndex(Library(books: [book]))
+        let file = try Self.object(from: Library.IndexNumber.added(7, to: index))
         XCTAssertEqual(file["indexNumber"] as? Int, 7)
         XCTAssertEqual(
             Set(file.keys),

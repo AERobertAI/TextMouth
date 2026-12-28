@@ -26,70 +26,21 @@ final class SyncEngineTests: XCTestCase {
         return (drive, SyncFolder(root: drive.root, access: drive))
     }
 
-    // MARK: - A readable index put back from a backup (B120)
+    // MARK: - An older library.json put back from a backup (B120)
 
-    /// Make this test's private library the one that joined the store. No drive, network or running sync is needed.
+    /// Makes this test's private library the one that joined the store. No drive, network or running sync is needed.
     @MainActor
     private func joinedLibrary() throws -> SyncLocalFiles {
-        let root = try makeCurrentDataDirectory("Restored Index")
+        let root = try makeCurrentDataDirectory("Older Index")
         let preferences = TextMouthRuntime.current.preferences
         preservePreferences(SyncPreferences.keys)
         let store = UUID()
         SyncPreferences.bookmark.write(Data([1]), to: preferences)
         SyncPreferences.storeID.write(store, to: preferences)
-        SyncPreferences.installID.write(identity().installID, to: preferences)
         return SyncLocalFiles(dataDirectory: root, storeID: store)
     }
 
-    /// Before B120 the first recording sent the old title, speed, folder and list as fresh edits.
-    /// They must be right before that recording, even when there is no connection to the other device.
-    @MainActor
-    func testPuttingBackOnlyAnOlderIndexTakesTheLastRecordOffline() async throws {
-        let files = try joinedLibrary()
-        let engine = try SyncEngine(local: files, identity: identity())
-        let shelf = BookFolder(name: "Before")
-        var first = SyncTestFixtures.book(title: "First")
-        first.manualSortOrder = 3
-        let second = SyncTestFixtures.book(title: "Second")
-        var library = Library(books: [first, second], folders: [shelf])
-        library.readingList = ReadingList(bookIDs: [first.id, second.id])
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
-        let index = TextMouthPaths.libraryIndexFile
-        let backup = try Data(contentsOf: index)
-        try await engine.record(library: library)
-
-        library.edit(first.id) {
-            $0.title = "Revised"
-            $0.markEditedByHand([.title])
-            $0.localWPM = 241
-            $0.manualSortOrder = 8
-        }
-        try library.renameFolderThrowing(id: shelf.id, to: "After")
-        library.readingList = ReadingList(bookIDs: [second.id, first.id], continuation: .stop, removesFinished: true)
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
-        try await engine.record(library: library)
-
-        try backup.write(to: index, options: .atomic)
-        let model = LibraryViewModel(initializeServices: false)
-        model.loadLibraryIndex()
-        let row = try XCTUnwrap(model.library.books.first { $0.id == first.id })
-        XCTAssertEqual(row.title, "Revised")
-        XCTAssertEqual(row.localWPM, 241)
-        XCTAssertEqual(row.manualSortOrder, 3, "Manual order belongs to the copy")
-        XCTAssertEqual(model.library.folders.first?.name, "After")
-        XCTAssertEqual(model.library.readingList, library.readingList)
-        XCTAssertEqual(files.savedIndexNumber, 3, "The repaired file is already on disk before any sync")
-        let again = LibraryViewModel(initializeServices: false)
-        again.loadLibraryIndex()
-        XCTAssertEqual(again.library.books.first?.title, "Revised")
-        XCTAssertEqual(files.savedIndexNumber, 3, "A second launch did not repair it twice")
-        let reopened = try SyncEngine(local: files, identity: identity())
-        let result = try await reopened.record(library: again.library, removalIDs: [])
-        XCTAssertEqual(result.recorded, 0, "Nothing from the backup may travel")
-    }
-
-    /// A surviving package for a book either absent from the copy or removed since.
-    /// The test's current data directory owns the files and its teardown.
+    /// A book with its package in the test's own library, as an import leaves it.
     private func packagedBook(
         _ name: String, feedID: UUID? = nil, checksum: String? = nil, packageName: String? = nil, id: UUID = UUID()
     ) throws -> Book {
@@ -105,243 +56,311 @@ final class SyncEngineTests: XCTestCase {
         return row
     }
 
-    /// The copy's row of a book removed since goes, even across another launch. A book in neither recording stays. A
-    /// newer package gets the titles and order from the recording, even if its bookInfo predates that change.
-    /// A removed book whose package was put back from the Trash is a book again, at any launch and on every device.
-    @MainActor
-    func testOlderIndexDropsRemovedBooksUntilTheirPackagesAreBack() async throws {
-        let files = try joinedLibrary()
-        let engine = try SyncEngine(local: files, identity: identity())
-        let gone = try packagedBook("Removed")
-        let trash = TextMouthPaths.root.appendingPathComponent("Trash.tmb", isDirectory: true)
-        let local = SyncTestFixtures.book(title: "Only here")
-        var original = Library(books: [gone, local])
-        original.readingList = ReadingList(bookIDs: [gone.id, local.id])
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(original))
-        let index = TextMouthPaths.libraryIndexFile
-        let backup = try Data(contentsOf: index)
-        try await engine.record(library: Library(books: [gone]))
-        try FileManager.default.moveItem(at: gone.tmbDirectory, to: trash)
-        var added = try packagedBook("Added")
-        added.title = "Corrected"
-        added.markEditedByHand([.title])
-        var latest = Library(books: [added])
-        latest.readingList = ReadingList(bookIDs: [added.id])
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(latest))
-        try await engine.record(library: latest)
-        XCTAssertEqual(files.loadRegisters().entries[.book(gone.id, .presence)]?.value, .null)
-        try backup.write(to: index, options: .atomic)
+    /// Changes the book `id` of `library` as TextMouth does: its row, and the record in its package.
+    private func edit(_ id: UUID, of library: inout Library, _ change: (inout Book) -> Void) throws {
+        library.edit(id, change)
+        try library.books.first { $0.id == id }?.saveBookInfoThrowing()
+    }
 
+    /// Saves `library` as this device's index and records it, as the sync does soon after, and returns the file.
+    @MainActor @discardableResult
+    private func keep(_ library: Library, in engine: SyncEngine, feeds: [Feed]? = nil) async throws -> Data {
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
+        try await engine.record(library: library, feeds: feeds)
+        return try Data(contentsOf: TextMouthPaths.libraryIndexFile)
+    }
+
+    /// The library as a launch has it that finds `index` as library.json, or the file there. What the launch saves is on
+    /// the disk then.
+    @MainActor
+    private func launched(with index: Data? = nil) throws -> Library {
+        try index?.write(to: TextMouthPaths.libraryIndexFile, options: .atomic)
         let model = LibraryViewModel(initializeServices: false)
         model.loadLibraryIndex()
-        XCTAssertEqual(Set(model.library.books.map(\.id)), [added.id, local.id])
-        XCTAssertEqual(model.library.books.first { $0.id == added.id }?.title, added.title)
-        XCTAssertEqual(model.library.readingList.bookIDs, [added.id, local.id])
-        let again = LibraryViewModel(initializeServices: false)
-        again.loadLibraryIndex()
-        XCTAssertEqual(Set(again.library.books.map(\.id)), [added.id, local.id])
-        let reopened = try SyncEngine(local: files, identity: identity())
-        try await reopened.record(library: again.library, removalIDs: [])
-        let stillGone = await reopened.entry(for: .book(gone.id, .presence))
-        XCTAssertEqual(stillGone?.value, .null)
+        LibraryPersistenceService.flushPendingSave()
+        return model.library
+    }
 
-        try FileManager.default.moveItem(at: trash, to: gone.tmbDirectory)
-        for olderIndex in [false, true] {
-            if olderIndex { try backup.write(to: index, options: .atomic) }
-            let back = LibraryViewModel(initializeServices: false)
-            back.loadLibraryIndex()
-            LibraryPersistenceService.flushPendingSave()
-            XCTAssertEqual(Set(back.library.books.map(\.id)), [added.id, local.id, gone.id], "older index: \(olderIndex)")
-            XCTAssertEqual(back.library.readingList.bookIDs, [added.id, local.id])
-            guard olderIndex else { continue }
-            try await reopened.record(library: back.library, removalIDs: [])
-            let presence = await reopened.entry(for: .book(gone.id, .presence))
-            XCTAssertEqual(presence?.value, .bool(true))
+    /// How much of `library` the sync's first recording after a launch sends.
+    @MainActor
+    private func sentAfterLaunch(_ library: Library, from files: SyncLocalFiles, feeds: [Feed]? = nil) async throws -> Int {
+        let engine = try SyncEngine(local: files, identity: identity())
+        return try await engine.record(library: library, feeds: feeds, removalIDs: files.removalIDs()).recorded
+    }
+
+    /// One book, saved and recorded twice, the second time with a speed of 214, and a copy of the first index.
+    @MainActor
+    private func twoRecordedIndexes() async throws -> (files: SyncLocalFiles, book: Book, copy: Data) {
+        let files = try joinedLibrary()
+        let engine = try SyncEngine(local: files, identity: identity())
+        let book = try packagedBook("Read here")
+        var library = Library(books: [book])
+        let copy = try await keep(library, in: engine)
+        try edit(book.id, of: &library) { $0.localWPM = 214 }
+        try await keep(library, in: engine)
+        return (files, book, copy)
+    }
+
+    /// An older library.json put back by hand undoes nothing that the sync knows. Before B120 the first recording sent its
+    /// title, speed, folder and list as the newest choices. All is right before that recording, so without a connection too.
+    @MainActor
+    func testAnOlderIndexGivesWayToThePackagesAndTheLastRecord() async throws {
+        let files = try joinedLibrary()
+        let engine = try SyncEngine(local: files, identity: identity())
+        let shelf = BookFolder(name: "Before")
+        let first = try packagedBook("First"), second = try packagedBook("Second")
+        var library = Library(books: [first, second], folders: [shelf])
+        library.readingList = ReadingList(bookIDs: [first.id, second.id])
+        library.folderSortSettings[shelf.name] = FolderSortSetting(sortField: .author, sortAscending: false)
+        let copy = try await keep(library, in: engine)
+
+        try edit(first.id, of: &library) {
+            $0.title = "Revised"
+            $0.markEditedByHand([.title])
+            $0.localWPM = 241
+            $0.manualSortOrder = 8
+        }
+        try library.renameFolderThrowing(id: shelf.id, to: "After")
+        library.readingList = ReadingList(bookIDs: [second.id, first.id], continuation: .stop, removesFinished: true)
+        try await keep(library, in: engine)
+
+        // The second launch finds what the first one saved, and makes nothing again.
+        for index in [copy, nil] {
+            let restored = try launched(with: index)
+            let row = try XCTUnwrap(restored.books.first { $0.id == first.id })
+            XCTAssertEqual(row.title, "Revised")
+            XCTAssertEqual(row.localWPM, 241)
+            XCTAssertEqual(row.manualSortOrder, 8)
+            XCTAssertEqual(row.fileLocation, first.fileLocation)
+            XCTAssertEqual(restored.folders.map(\.id), [shelf.id])
+            XCTAssertEqual(restored.folders.map(\.name), ["After"])
+            XCTAssertEqual(restored.folderSortSettings, library.folderSortSettings)
+            XCTAssertEqual(restored.readingList, library.readingList)
+            XCTAssertEqual(files.indexNumber, 3)
+            let sent = try await sentAfterLaunch(restored, from: files)
+            XCTAssertEqual(sent, 0, "Nothing of the copy may travel")
         }
     }
 
-    /// Keep Both gives identical files separate IDs. Only the extra ID that
-    /// was actually recorded can bypass the check for an interrupted import.
+    /// A book removed since the copy was made stays away, and one added since is there, though a second copy of a file.
+    /// The removed one's files put back from the Trash make it a book again, here and on every device.
     @MainActor
-    func testOlderIndexRestoresAKeptDuplicateByID() async throws {
+    func testAnOlderIndexFollowsWhatWasRemovedAddedAndPutBack() async throws {
         let files = try joinedLibrary()
         let engine = try SyncEngine(local: files, identity: identity())
-        let first = try packagedBook("Two copies")
-        let original = Library(books: [first])
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(original))
-        try await engine.record(library: original)
-        let file = TextMouthPaths.libraryIndexFile
-        let backup = try Data(contentsOf: file)
-        var kept = try packagedBook("Two copies", checksum: first.md5Hash)
-        kept.localWPM = 228
-        let latest = Library(books: [first, kept], readingList: ReadingList(bookIDs: [kept.id, first.id]))
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(latest))
-        try await engine.record(library: latest)
-        let interrupted = try packagedBook("Two copies", checksum: first.md5Hash)
-        try backup.write(to: file, options: .atomic)
-        let model = LibraryViewModel(initializeServices: false)
-        model.loadLibraryIndex()
-        XCTAssertEqual(model.library.books.map(\.id), [first.id, kept.id])
-        XCTAssertEqual(model.library.books.last?.localWPM, 228)
-        XCTAssertEqual(model.library.readingList, latest.readingList)
-        XCTAssertEqual(try Data(contentsOf: interrupted.bookFileURL), Data("Two copies".utf8))
-        let again = try SyncEngine(local: files, identity: identity())
-        let result = try await again.record(library: model.library, removalIDs: [])
-        XCTAssertEqual(result.recorded, 0)
+        let kept = try packagedBook("Kept"), gone = try packagedBook("Removed")
+        let copy = try await keep(Library(books: [kept, gone], readingList: ReadingList(bookIDs: [gone.id, kept.id])), in: engine)
+        let trash = TextMouthPaths.root.appendingPathComponent("Trash.tmb", isDirectory: true)
+        try FileManager.default.moveItem(at: gone.tmbDirectory, to: trash)
+        let added = try packagedBook("Added", checksum: kept.md5Hash)
+        try await keep(Library(books: [kept, added], readingList: ReadingList(bookIDs: [added.id, kept.id])), in: engine)
+        XCTAssertEqual(files.loadRegisters().entries[.book(gone.id, .presence)]?.value, .null)
+
+        for index in [copy, nil] {
+            let restored = try launched(with: index)
+            XCTAssertEqual(Set(restored.books.map(\.id)), [kept.id, added.id])
+            XCTAssertEqual(restored.readingList.bookIDs, [added.id, kept.id])
+            let sent = try await sentAfterLaunch(restored, from: files)
+            XCTAssertEqual(sent, 0)
+        }
+        try FileManager.default.moveItem(at: trash, to: gone.tmbDirectory)
+        let returned = try launched(with: copy)
+        XCTAssertEqual(Set(returned.books.map(\.id)), [kept.id, added.id, gone.id])
+        XCTAssertEqual(returned.readingList.bookIDs, [added.id, kept.id])
+        _ = try await sentAfterLaunch(returned, from: files)
+        XCTAssertEqual(files.loadRegisters().entries[.book(gone.id, .presence)]?.value, .bool(true))
     }
 
-    /// Both kinds of placeholder are already on disk. No package at all
-    /// waits for the normal sync, including its Recently Deleted checks.
+    /// A book is found by its ID: in the folder it was moved to, though an import has its old place now, and in the package
+    /// that Replace Existing made for it.
     @MainActor
-    func testOlderIndexFindsUndownloadedBooksAndLeavesMissingPackagesToSync() async throws {
+    func testAnOlderIndexFollowsBooksMovedAndReplacedSince() async throws {
+        let files = try joinedLibrary()
+        let engine = try SyncEngine(local: files, identity: identity())
+        var moved = try packagedBook("Moved"), replaced = try packagedBook("First edition")
+        let copy = try await keep(Library(books: [moved, replaced]), in: engine)
+
+        let oldPlace = moved.tmbDirectory
+        let folder = BookFolder(name: "Plays")
+        moved.folderPath = folder.fullPath
+        let newPlace = moved.tmbDirectory
+        try FileManager.default.createDirectory(at: newPlace.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: oldPlace, to: newPlace)
+        moved.nameFile(in: newPlace)
+        try moved.saveBookInfoThrowing()
+        let added = try packagedBook("Added", packageName: moved.tmbDirectoryName)
+        let aside = TextMouthPaths.root.appendingPathComponent("Aside.tmb", isDirectory: true)
+        try FileManager.default.moveItem(at: replaced.tmbDirectory, to: aside)
+        replaced = try packagedBook("Second edition", packageName: "Second.tmb", id: replaced.id)
+        let latest = Library(books: [moved, added, replaced], folders: [folder])
+        try await keep(latest, in: engine)
+
+        let restored = try launched(with: copy)
+        XCTAssertEqual(restored.books.count, latest.books.count)
+        for book in latest.books {
+            let row = try XCTUnwrap(restored.books.first { $0.id == book.id })
+            XCTAssertEqual(row.title, book.title)
+            XCTAssertEqual(row.fileLocation, book.fileLocation)
+        }
+        XCTAssertEqual(restored.folders.map(\.id), [folder.id])
+        let sent = try await sentAfterLaunch(restored, from: files)
+        XCTAssertEqual(sent, 0)
+    }
+
+    /// A removal that waits to be sent is sent, also when an import has the name of the book's package now. One that a stop
+    /// cut short, with the book's files still there, costs no book.
+    @MainActor
+    func testAnOlderIndexNeitherUndoesNorFinishesARemoval() async throws {
+        let files = try joinedLibrary()
+        let engine = try SyncEngine(local: files, identity: identity())
+        let gone = try packagedBook("Moved"), stillHere = try packagedBook("Stayed")
+        var library = Library(books: [gone, stillHere])
+        let copy = try await keep(library, in: engine)
+        library.readingList = ReadingList(bookIDs: [gone.id, stillHere.id])
+        try await keep(library, in: engine)
+        let aside = TextMouthPaths.root.appendingPathComponent("Aside.tmb", isDirectory: true)
+        try files.removing(gone.id, at: Date()) { try FileManager.default.moveItem(at: gone.tmbDirectory, to: aside) }
+        try files.removing(stillHere.id, at: Date()) {}
+        let imported = try packagedBook("Imported since", packageName: gone.tmbDirectoryName)
+
+        let restored = try launched(with: copy)
+        XCTAssertEqual(Set(restored.books.map(\.id)), [stillHere.id, imported.id])
+        XCTAssertEqual(restored.readingList.bookIDs, [stillHere.id])
+        _ = try await sentAfterLaunch(restored, from: files)
+        let entries = files.loadRegisters().entries
+        XCTAssertEqual(entries[.book(gone.id, .presence)]?.value, .null)
+        XCTAssertEqual(entries[.book(stillHere.id, .presence)]?.value, .bool(true))
+        XCTAssertEqual(entries[.book(imported.id, .presence)]?.value, .bool(true))
+        XCTAssertEqual(try Data(contentsOf: imported.bookFileURL), Data("Imported since".utf8))
+    }
+
+    /// A book whose files are still in the cloud has its package here, and is back at once. One without a package, and a web
+    /// page that was never loaded, are not sent as removed. The next sync brings them.
+    @MainActor
+    func testAnOlderIndexLeavesBooksThatAreNotHereToTheNextSync() async throws {
         let files = try joinedLibrary()
         let store = try XCTUnwrap(SyncPreferences.storeID.read(from: TextMouthRuntime.current.preferences))
         let engine = try SyncEngine(local: files, identity: identity())
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(Library()))
-        try await engine.record(library: Library())
-        let file = TextMouthPaths.libraryIndexFile
-        let backup = try Data(contentsOf: file)
+        let copy = try await keep(Library(), in: engine)
         var row = SyncTestFixtures.book(title: "On another device")
         row.tmbDirectoryName = ""
         let content = SyncTestFixtures.content(of: row, manifest: "0123abcd.manifest.json")
         var away = try SyncPlaceholder.makePackage(for: SyncNewBook(book: row, content: content), storeID: store)
+        away.localWPM = 252
+        try away.saveBookInfoThrowing()
         var page = SyncTestFixtures.book(title: "A scheduled page", format: .html)
         page.tmbDirectoryName = ""
         page.webSource = WebSource(address: try XCTUnwrap(URL(string: "https://example.com/issue")))
         page.webSource?.reloadHours = 24
         page.webSource?.awaitsFirstLoad = true
-        var web = try SyncPlaceholder.makeWebPackage(for: page)
-        let absent = SyncTestFixtures.book(title: "Package no longer here")
-        away.localWPM = 252
-        web.localWPM = 190
-        let list = ReadingList(bookIDs: [web.id, away.id, absent.id])
-        let library = Library(books: [away, web, absent], readingList: list)
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
-        try await engine.record(library: library)
+        let web = try SyncPlaceholder.makeWebPackage(for: page)
+        let absent = SyncTestFixtures.book(title: "Not here")
+        try await keep(Library(books: [away, web, absent], readingList: ReadingList(bookIDs: [absent.id, away.id])), in: engine)
         try await engine.recordContent(content, for: away.id)
         try await engine.recordContent(SyncTestFixtures.content(of: absent), for: absent.id)
-        try backup.write(to: file, options: .atomic)
-        let model = LibraryViewModel(initializeServices: false)
-        model.loadLibraryIndex()
-        XCTAssertEqual(Set(model.library.books.map(\.id)), [away.id, web.id])
-        XCTAssertEqual(model.library.books.first { $0.id == away.id }?.localWPM, 252)
-        XCTAssertEqual(model.library.books.first { $0.id == web.id }?.localWPM, 190)
-        XCTAssertEqual(model.library.readingList.bookIDs, [web.id, away.id])
+
+        let restored = try launched(with: copy)
+        XCTAssertEqual(restored.books.map(\.id), [away.id])
+        XCTAssertEqual(restored.books.first?.localWPM, 252)
         XCTAssertTrue(SyncPlaceholder.isPlaceholder(package: away.tmbDirectory, contentFile: away.bookFileURL))
-        XCTAssertTrue(SyncPlaceholder.isPlaceholder(package: web.tmbDirectory, contentFile: web.bookFileURL))
+        XCTAssertEqual(restored.readingList.bookIDs, [away.id])
         let next = try SyncEngine(local: files, identity: identity())
-        let recorded = try await next.record(library: model.library, removalIDs: [])
-        XCTAssertEqual(recorded.recorded, 0)
-        let apply = await next.application(for: model.library, voices: nil)
-        XCTAssertEqual(apply.booksToAdd.map(\.book.id), [absent.id])
-        XCTAssertEqual(apply.library.readingList, list)
-    }
-
-    /// A folder can leave an empty directory behind. It is not a new folder,
-    /// even when dropping its old row left the whole library empty.
-    @MainActor
-    func testRemovedEmptyFolderIsNotAdoptedAgainAfterAnIndexRestore() async throws {
-        let files = try joinedLibrary()
-        let engine = try SyncEngine(local: files, identity: identity())
-        let shelf = BookFolder(name: "Former folder")
-        let directory = TextMouthPaths.libraryDir.appendingPathComponent(shelf.name, isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let original = Library(folders: [shelf])
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(original))
-        try await engine.record(library: original)
-        let index = TextMouthPaths.libraryIndexFile
-        let copy = try Data(contentsOf: index)
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(Library()))
-        try await engine.record(library: Library())
-        XCTAssertEqual(files.loadRegisters().entries[.folder(shelf.id, .presence)]?.value, .null)
-        try copy.write(to: index, options: .atomic)
-        let model = LibraryViewModel(initializeServices: false)
-        model.loadLibraryIndex()
-        XCTAssertTrue(model.library.folders.isEmpty)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: directory.path))
-        let again = try SyncEngine(local: files, identity: identity())
-        let result = try await again.record(library: model.library, removalIDs: [])
+        let result = try await next.record(library: restored, removalIDs: [])
         XCTAssertEqual(result.recorded, 0)
+        let apply = await next.application(for: restored, voices: nil)
+        XCTAssertEqual(apply.booksToAdd.map(\.book.id), [absent.id])
+        XCTAssertEqual(apply.webBooksToAdd.map(\.id), [web.id])
+        XCTAssertEqual(apply.library.readingList.bookIDs, [absent.id, away.id])
     }
 
-    /// Neither Try Again nor a directory returning while the app runs can let the
-    /// older rows through. A listener's edit after the repair survives a restart
-    /// before sync has so much as looked at the repaired library.
+    /// A package whose record can't be read says nothing newer, so its book stays as the copy has it.
     @MainActor
-    func testTryAgainAndDirectoryReturnRestoreOnceAndKeepTheNextEdit() async throws {
-        let files = try joinedLibrary()
-        let engine = try SyncEngine(local: files, identity: identity())
-        let row = SyncTestFixtures.book()
-        var library = Library(books: [row])
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
-        try await engine.record(library: library)
+    func testAnOlderIndexKeepsTheRowOfABookWhoseRecordCannotBeRead() async throws {
+        let pair = try await twoRecordedIndexes()
+        try Data("{".utf8).write(to: TextMouthPaths.bookInfoPath(in: pair.book.tmbDirectory))
+        let restored = try launched(with: pair.copy)
+        XCTAssertEqual(restored.books.map(\.id), [pair.book.id])
+        XCTAssertEqual(restored.books.first?.fileLocation, pair.book.fileLocation)
+    }
+
+    /// Try Again and a data directory that comes back while TextMouth runs read an older index as a launch does. What was
+    /// read meanwhile stays.
+    @MainActor
+    func testTryAgainAndADirectoryThatReturnsReadAnOlderIndexAsALaunchDoes() async throws {
+        let pair = try await twoRecordedIndexes()
         let index = TextMouthPaths.libraryIndexFile
-        let backup = try Data(contentsOf: index)
-        library.edit(row.id) { $0.localWPM = 218 }
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
-        try await engine.record(library: library)
         try Data("{".utf8).write(to: index, options: .atomic)
         defer { LibraryPersistenceService.resumeIndexWrites() }
         let model = LibraryViewModel(initializeServices: false)
         model.loadLibraryIndex()
         XCTAssertNotNil(model.indexRecovery)
-        try backup.write(to: index, options: .atomic)
+        model.persistReadingPosition(bookID: pair.book.id, position: ReadingPosition(characterOffset: 9))
+        try pair.copy.write(to: index, options: .atomic)
         XCTAssertEqual(model.retryLibraryIndex(), .restored(bookCount: 1))
-        XCTAssertEqual(model.library.books.first?.localWPM, 218)
-        XCTAssertEqual(files.savedIndexNumber, 3)
+        LibraryPersistenceService.flushPendingSave()
+        XCTAssertEqual(pair.files.indexNumber, 3)
+        XCTAssertEqual(model.library.books.first?.localWPM, 214)
+        XCTAssertEqual(model.library.books.first?.readingPosition?.characterOffset, 9)
 
-        try backup.write(to: index, options: .atomic)
+        try pair.copy.write(to: index, options: .atomic)
         model.reloadLibraryAfterDataDirectoryReturned()
-        XCTAssertEqual(model.library.books.first?.localWPM, 218)
-        model.library.edit(row.id) { $0.localWPM = 246 }
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(model.library))
-        let again = LibraryViewModel(initializeServices: false)
-        again.loadLibraryIndex()
-        XCTAssertEqual(again.library.books.first?.localWPM, 246)
-        let reopened = try SyncEngine(local: files, identity: identity())
-        let sent = try await reopened.record(library: again.library, removalIDs: [])
-        XCTAssertEqual(sent.recorded, 1)
-        XCTAssertEqual(files.loadBaseline().values[.book(row.id, .rate)], SyncValueCoding.number(246))
+        LibraryPersistenceService.flushPendingSave()
+        XCTAssertEqual(pair.files.indexNumber, 4)
+        XCTAssertEqual(model.library.books.first?.localWPM, 214)
+        XCTAssertEqual(model.library.books.first?.readingPosition?.characterOffset, 9)
     }
 
-    /// A checkpoint in the journal has no newer library.json yet. Even a recording with
-    /// nothing to send dates that file once it is written. A detached engine dates none.
+    /// Without a connection each launch goes on from the one before. Only the first makes the library again, and what the
+    /// listener changes then is kept and recorded as ever.
     @MainActor
-    func testOnlyTheLocalRecordTakesTheCompletedIndexNumber() async throws {
+    func testTenLaunchesOfflineAfterAnOlderIndexKeepEachChange() async throws {
+        let pair = try await twoRecordedIndexes()
+        for launch in 0..<10 {
+            var library = try launched(with: launch == 0 ? pair.copy : nil)
+            XCTAssertEqual(pair.files.indexNumber, Int64(3 + launch))
+            XCTAssertEqual(library.books.first?.localWPM, Double(214 + launch))
+            XCTAssertEqual(library.folders.count, launch)
+            let sent = try await sentAfterLaunch(library, from: pair.files)
+            XCTAssertEqual(sent, 0)
+            try edit(pair.book.id, of: &library) { $0.localWPM = Double(215 + launch) }
+            library.folders.append(BookFolder(name: "Made at launch \(launch)"))
+            try await keep(library, in: SyncEngine(local: pair.files, identity: identity()))
+        }
+    }
+
+    /// What is recorded after a save that failed is newer than the file. In 0.6.17 the next launch sent the file's older
+    /// values over it.
+    @MainActor
+    func testARecordMadeAfterAFailedSaveIsNewerThanTheFile() async throws {
         let files = try joinedLibrary()
         let engine = try SyncEngine(local: files, identity: identity())
-        let row = SyncTestFixtures.book()
-        var library = Library(books: [row])
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
+        let book = try packagedBook("Read here"), shelf = BookFolder(name: "Before")
+        var library = Library(books: [book], folders: [shelf])
+        try await keep(library, in: engine)
+        try edit(book.id, of: &library) { $0.localWPM = 214 }
+        try library.renameFolderThrowing(id: shelf.id, to: "After")
+        let root = TextMouthPaths.root.path
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: root)
+        XCTAssertFalse(LibraryPersistenceService.saveAndWait(library))
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: root)
         try await engine.record(library: library)
-        XCTAssertEqual(files.loadBaseline().indexNumber, 1)
-        XCTAssertFalse(String(decoding: try SyncFormats.encode(files.loadRegisters()), as: UTF8.self).contains("indexNumber"))
-        library.edit(row.id) { $0.readingPosition = ReadingPosition(chapterIndex: 1, characterOffset: 25) }
-        LibraryPersistenceService.saveReadingCheckpoint(library, of: row.id)
-        try await engine.record(library: library)
-        XCTAssertEqual(files.loadBaseline().indexNumber, 1)
-        XCTAssertTrue(LibraryPersistenceService.booksWithCheckpointsAhead().contains(row.id))
-        LibraryPersistenceService.flushPendingSave()
-        let noEdit = try await engine.record(library: library)
-        XCTAssertEqual(noEdit.recorded, 0)
-        XCTAssertEqual(files.loadBaseline().indexNumber, 2)
 
-        let other = local(try makeSandboxDirectory("another-library"), "other")
-        let detached = try SyncEngine(local: other, identity: identity())
-        try await detached.record(library: library)
-        XCTAssertNil(other.loadBaseline().indexNumber)
+        let restored = try launched()
+        XCTAssertEqual(restored.books.first?.localWPM, 214)
+        XCTAssertEqual(restored.folders, library.folders)
+        let sent = try await sentAfterLaunch(restored, from: files)
+        XCTAssertEqual(sent, 0)
     }
 
-    /// A change coming from another device dates this device's file once it lands.
-    /// Between the two writes a restart has a newer index, never an older one.
+    /// The values another device sent are in the index before the record names them. A stop between the two finds a newer
+    /// index, never an older one.
     @MainActor
     func testAppliedValuesDateTheIndexThatLanded() async throws {
         let files = try joinedLibrary()
         let row = SyncTestFixtures.book()
         let library = Library(books: [row])
         let engine = try SyncEngine(local: files, identity: identity())
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
-        try await engine.record(library: library)
+        try await keep(library, in: engine)
         var registers = files.loadRegisters()
         let title = SyncTestFixtures.entry(.book(row.id, .title), .string("Elsewhere"), wall: 9_000_000_000_000, byHand: true)
         registers.merge([title])
@@ -351,393 +370,74 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertEqual(application.library.books.first?.title, "Elsewhere")
         XCTAssertTrue(LibraryPersistenceService.saveAndWait(application.library))
         XCTAssertEqual(files.loadBaseline().indexNumber, 1)
-        let restarted = LibraryViewModel(initializeServices: false)
-        restarted.loadLibraryIndex()
-        XCTAssertEqual(restarted.library.books.first?.title, "Elsewhere")
+        XCTAssertEqual(try launched().books.first?.title, "Elsewhere")
         try await receiving.didApply(application, keys: application.appliedKeys)
         XCTAssertEqual(files.loadBaseline().indexNumber, 2)
         XCTAssertEqual(files.loadBaseline().values[title.key], title.value)
     }
 
-    // MARK: - Which copies can be dated (B120)
-
-    /// A package supplying a temporary row can itself be older than the recorded
-    /// speed and marks. Moving in that book must not make the package win wholesale.
+    /// The number is this device's own: its record has it, and nothing that another device reads.
     @MainActor
-    func testTryAgainCarriesOnlyActualReadingChangesFromAnOlderPackage() async throws {
-        let files = try joinedLibrary()
-        let engine = try SyncEngine(local: files, identity: identity())
-        let book = try packagedBook("Reading while waiting")
-        var library = Library(books: [book])
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
-        try await engine.record(library: library)
-        let file = TextMouthPaths.libraryIndexFile
-        let copy = try Data(contentsOf: file)
-        let recorded = Bookmark(number: 1, chapterIndex: 0, characterOffset: 24)
-        library.edit(book.id) {
-            $0.localWPM = 253
-            $0.bookmarks = [recorded]
-        }
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
-        try await engine.record(library: library)
-
-        try Data("{".utf8).write(to: file, options: .atomic)
-        defer { LibraryPersistenceService.resumeIndexWrites() }
-        let model = LibraryViewModel(initializeServices: false)
-        model.loadLibraryIndex()
-        XCTAssertNotNil(model.indexRecovery)
-        let added = Bookmark(number: 1, chapterIndex: 0, characterOffset: 97)
-        model.library.edit(book.id) {
-            $0.readingPosition = ReadingPosition(characterOffset: 103)
-            $0.bookmarks = [added]
-        }
-        try copy.write(to: file, options: .atomic)
-        XCTAssertEqual(model.retryLibraryIndex(), .restored(bookCount: 1))
-        let merged = try XCTUnwrap(model.library.books.first)
-        XCTAssertEqual(merged.localWPM, 253)
-        XCTAssertEqual(merged.readingPosition?.characterOffset, 103)
-        XCTAssertEqual(Set(merged.bookmarks.map(\.id)), [recorded.id, added.id])
-    }
-
-    /// A dated place from another device can still be later than a move during recovery.
-    func testEarlierProvisionalMoveCannotReplaceALaterRecordedPlace() {
-        let original = SyncTestFixtures.book()
-        var session = original, restored = original
-        session.readingPosition = ReadingPosition(characterOffset: 50)
-        session.readingPosition?.lastUpdated = Date(timeIntervalSince1970: 10)
-        session.lastPlaybackStarted = Date(timeIntervalSince1970: 11)
-        restored.readingPosition = ReadingPosition(characterOffset: 20)
-        restored.readingPosition?.lastUpdated = Date(timeIntervalSince1970: 12)
-        let state = SyncProjection.readingEdits(from: original, to: session, over: restored)
-        XCTAssertEqual(state.readingPosition, restored.readingPosition)
-        XCTAssertEqual(state.lastPlaybackStarted, session.lastPlaybackStarted)
-    }
-
-    /// An actual local removal needs to reach the recorder. Another receipt
-    /// written just before an interrupted move must never cost a book.
-    @MainActor
-    func testOlderRowCannotCancelAPendingRemovalOrFinishAnInterruptedOne() async throws {
-        let files = try joinedLibrary()
-        let engine = try SyncEngine(local: files, identity: identity(), now: { Date(timeIntervalSince1970: 100) })
-        let gone = try packagedBook("Moved"), stillHere = try packagedBook("Stayed")
-        var library = Library(books: [gone, stillHere])
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
-        try await engine.record(library: library, removalIDs: [])
-        let index = TextMouthPaths.libraryIndexFile
-        let copy = try Data(contentsOf: index)
-        library.readingList = ReadingList(bookIDs: [gone.id, stillHere.id])
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
-        try await engine.record(library: library, removalIDs: [])
-        let moved = TextMouthPaths.root.appendingPathComponent("Aside.tmb", isDirectory: true)
-        let now = Date(timeIntervalSince1970: 200)
-        try files.removing(gone.id, at: now) {
-            try FileManager.default.moveItem(at: gone.tmbDirectory, to: moved)
-        }
-        try files.removing(stillHere.id, at: now) {}
-        try copy.write(to: index, options: .atomic)
-        let model = LibraryViewModel(initializeServices: false)
-        model.loadLibraryIndex()
-        XCTAssertEqual(model.library.books.map(\.id), [stillHere.id])
-        XCTAssertEqual(model.library.readingList.bookIDs, [stillHere.id])
-        let reopened = try SyncEngine(local: files, identity: identity(), now: { Date(timeIntervalSince1970: 300) })
-        try await reopened.record(library: model.library, removalIDs: files.removalIDs())
-        let entries = files.loadRegisters().entries
-        XCTAssertEqual(entries[.book(gone.id, .presence)]?.value, .null)
-        XCTAssertEqual(entries[.book(stillHere.id, .presence)]?.value, .bool(true))
-        XCTAssertEqual(try Data(contentsOf: moved.appendingPathComponent("book.txt")), Data("Moved".utf8))
-        XCTAssertEqual(try Data(contentsOf: stillHere.bookFileURL), Data("Stayed".utf8))
-    }
-
-    /// A later import reused the name while the removal waited in this device's
-    /// queue. An older row must never become the owner of that new package.
-    @MainActor
-    func testPendingRemovalCannotTakeOverAReusedPackageName() async throws {
-        let files = try joinedLibrary()
-        let engine = try SyncEngine(local: files, identity: identity(), now: { Date(timeIntervalSince1970: 100) })
-        let gone = try packagedBook("Earlier")
-        var original = Library(books: [gone])
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(original))
-        try await engine.record(library: original, removalIDs: [])
-        let file = TextMouthPaths.libraryIndexFile
-        let backup = try Data(contentsOf: file)
-        original.readingList = ReadingList(bookIDs: [gone.id])
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(original))
-        try await engine.record(library: original, removalIDs: [])
-        let aside = TextMouthPaths.root.appendingPathComponent("Aside.tmb", isDirectory: true)
-        try files.removing(gone.id, at: Date(timeIntervalSince1970: 200)) {
-            try FileManager.default.moveItem(at: gone.tmbDirectory, to: aside)
-        }
-        let replacement = try packagedBook("Imported here", packageName: gone.tmbDirectoryName)
-        let info = TextMouthPaths.bookInfoPath(in: replacement.tmbDirectory)
-        let before = try Data(contentsOf: info)
-        try backup.write(to: file, options: .atomic)
-        let model = LibraryViewModel(initializeServices: false)
-        model.loadLibraryIndex()
-        XCTAssertEqual(model.library.books.map(\.id), [replacement.id])
-        XCTAssertTrue(model.library.readingList.bookIDs.isEmpty)
-        let next = try SyncEngine(local: files, identity: identity(), now: { Date(timeIntervalSince1970: 300) })
-        try await next.record(library: model.library, removalIDs: files.removalIDs())
-        let recorded = files.loadRegisters().entries
-        XCTAssertEqual(recorded[.book(gone.id, .presence)]?.value, .null)
-        XCTAssertEqual(recorded[.book(replacement.id, .presence)]?.value, .bool(true))
-        XCTAssertEqual(try Data(contentsOf: replacement.bookFileURL), Data("Imported here".utf8))
-        XCTAssertEqual(try Data(contentsOf: info), before)
-        XCTAssertEqual(try Data(contentsOf: aside.appendingPathComponent("book.txt")), Data("Earlier".utf8))
-    }
-
-    /// A folder move freed the old name for another import. Both files exist,
-    /// so following the path from the backup would open the wrong book.
-    @MainActor
-    func testOlderIndexFollowsAMovedBookWhenItsOldNameIsInUse() async throws {
-        let files = try joinedLibrary()
-        let engine = try SyncEngine(local: files, identity: identity())
-        var moved = try packagedBook("First book")
-        let first = Library(books: [moved])
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(first))
-        try await engine.record(library: first)
-        let index = TextMouthPaths.libraryIndexFile
-        let backup = try Data(contentsOf: index)
-
-        let source = moved.tmbDirectory
-        let folder = BookFolder(name: "Plays")
-        moved.folderPath = folder.fullPath
-        let destination = moved.tmbDirectory
-        try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try FileManager.default.moveItem(at: source, to: destination)
-        moved.nameFile(in: destination)
-        try moved.saveBookInfoThrowing()
-        let added = try packagedBook("Second book", packageName: moved.tmbDirectoryName)
-        let latest = Library(books: [moved, added], folders: [folder])
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(latest))
-        try await engine.record(library: latest)
-        try backup.write(to: index, options: .atomic)
-
-        let model = LibraryViewModel(initializeServices: false)
-        model.loadLibraryIndex()
-        let original = try XCTUnwrap(model.library.books.first { $0.id == moved.id })
-        let second = try XCTUnwrap(model.library.books.first { $0.id == added.id })
-        XCTAssertEqual(original.fileLocation, moved.fileLocation)
-        XCTAssertEqual(second.fileLocation, added.fileLocation)
-        XCTAssertEqual(try Data(contentsOf: original.bookFileURL), Data("First book".utf8))
-        XCTAssertEqual(try Data(contentsOf: second.bookFileURL), Data("Second book".utf8))
-        let reopened = try SyncEngine(local: files, identity: identity())
-        let changes = try await reopened.record(library: model.library, removalIDs: [])
-        XCTAssertEqual(changes.recorded, 0)
-    }
-
-    /// Replace Existing kept the ID. Only the version in this store can take
-    /// the place of a package now gone, even with another copy alongside it.
-    @MainActor
-    func testOlderIndexFindsTheRecordedReplacementUnderItsNewName() async throws {
-        let files = try joinedLibrary()
-        let store = try XCTUnwrap(SyncPreferences.storeID.read(from: TextMouthRuntime.current.preferences))
-        let engine = try SyncEngine(local: files, identity: identity())
-        var first = try packagedBook("First edition")
-        first.manualSortOrder = 4
-        let start = Library(books: [first])
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(start))
-        try await engine.record(library: start)
-        let index = TextMouthPaths.libraryIndexFile
-        let backup = try Data(contentsOf: index)
-
-        let aside = TextMouthPaths.root.appendingPathComponent("Original.tmb", isDirectory: true)
-        try FileManager.default.moveItem(at: first.tmbDirectory, to: aside)
-        var next = try packagedBook("Second edition", checksum: "second", packageName: "New.tmb", id: first.id)
-        next.manualSortOrder = 9
-        next.localWPM = 237
-        let current = Library(books: [next])
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(current))
-        try await engine.record(library: current)
-        let version = SyncContent(manifest: "new.manifest.json", of: next)
-        try await engine.recordContent(version, for: next.id)
-        var pointer = StorePointer(
-            formatVersion: SyncFormats.currentVersion, storeID: store, bookID: next.id,
-            manifest: version.manifest, uploaded: version.manifest, files: []
-        )
-        try StoreFetch.write(pointer, in: next.tmbDirectory)
-        let other = try packagedBook("Another store", checksum: next.md5Hash, packageName: "Other.tmb", id: next.id)
-        pointer.storeID = UUID()
-        try StoreFetch.write(pointer, in: other.tmbDirectory)
-
-        try backup.write(to: index, options: .atomic)
-        let model = LibraryViewModel(initializeServices: false)
-        model.loadLibraryIndex()
-        XCTAssertEqual(model.library.books.count, 1)
-        let restored = try XCTUnwrap(model.library.books.first)
-        XCTAssertEqual(restored.id, first.id)
-        XCTAssertEqual(restored.fileLocation, next.fileLocation)
-        XCTAssertEqual(restored.md5Hash, next.md5Hash)
-        XCTAssertEqual(restored.localWPM, 237)
-        XCTAssertEqual(restored.manualSortOrder, 4)
-        XCTAssertEqual(try Data(contentsOf: restored.bookFileURL), Data("Second edition".utf8))
-        XCTAssertEqual(try Data(contentsOf: other.bookFileURL), Data("Another store".utf8))
-        XCTAssertEqual(try Data(contentsOf: aside.appendingPathComponent("book.txt")), Data("First edition".utf8))
-        let reopened = try SyncEngine(local: files, identity: identity())
-        let changes = try await reopened.record(library: model.library, removalIDs: [])
-        XCTAssertEqual(changes.recorded, 0)
-
-        // With two matching versions the walk cannot choose by name or order.
-        pointer.storeID = store
-        try StoreFetch.write(pointer, in: other.tmbDirectory)
-        try backup.write(to: index, options: .atomic)
-        let again = LibraryViewModel(initializeServices: false)
-        again.loadLibraryIndex()
-        XCTAssertEqual(again.library.books.first?.fileLocation, first.fileLocation)
-        XCTAssertEqual(try Data(contentsOf: next.bookFileURL), Data("Second edition".utf8))
-        XCTAssertEqual(try Data(contentsOf: other.bookFileURL), Data("Another store".utf8))
-    }
-
-    /// The directory vanished before the repair could write. Even an otherwise
-    /// empty recording after it comes back must not backdate the local record.
-    @MainActor
-    func testFailedRepairThenRecordingAndRestartCannotMakeAnOldCopyCurrent() async throws {
+    func testTheNumberStaysOnThisDevice() async throws {
         let pair = try await twoRecordedIndexes()
-        let root = TextMouthPaths.root
-        let file = TextMouthPaths.libraryIndexFile
-        try pair.copy.write(to: file, options: .atomic)
-        let copy = try XCTUnwrap(LibraryPersistenceService.load().library)
-        let record = try XCTUnwrap(SyncLocalFiles.indexRecord(
-            in: root, preferences: TextMouthRuntime.current.preferences, newerThan: 1
-        ))
-        LibraryPersistenceService.continueIndexNumbers(after: try XCTUnwrap(record.baseline.indexNumber))
-        let restored = record.restoring(copy)
-        DataDirectoryGate.close(root)
-        XCTAssertFalse(LibraryPersistenceService.saveAndWait(restored))
-        DataDirectoryGate.open(root)
-        XCTAssertEqual(try Data(contentsOf: file), pair.copy)
+        let preferences = TextMouthRuntime.current.preferences
+        XCTAssertEqual(SyncLocalFiles.recordedIndexNumber(in: TextMouthPaths.root, preferences: preferences), 2)
+        let (drive, folder) = makeDrive(try makeSandboxDirectory("Number Stays"))
         let engine = try SyncEngine(local: pair.files, identity: identity())
-        try await engine.record(library: restored, removalIDs: [])
-        XCTAssertEqual(pair.files.loadBaseline().indexNumber, 2)
-        let again = LibraryViewModel(initializeServices: false)
-        again.loadLibraryIndex()
-        XCTAssertEqual(again.library.books.first?.localWPM, 214)
-        XCTAssertEqual(pair.files.savedIndexNumber, 3)
+        _ = try await engine.exchange(in: folder)
+        let own = folder.deviceFolder(await engine.deviceID)
+        let sent = try drive.list(own).map { try Data(contentsOf: own.appendingPathComponent($0.name)) }
+        XCTAssertGreaterThan(sent.count, 1)
+        for file in try sent + [SyncFormats.encode(pair.files.loadRegisters())] {
+            XCTAssertFalse(String(decoding: file, as: UTF8.self).contains("indexNumber"))
+        }
+
+        // An engine beside a library that isn't open here has no index to name.
+        let other = local(try makeSandboxDirectory("another-library"), "other")
+        try await SyncEngine(local: other, identity: identity()).record(library: Library(books: [pair.book]))
+        XCTAssertNil(other.loadBaseline().indexNumber)
     }
 
-    /// A feed's library folder has shared keys. The feed's own library.json
-    /// holds only local item rows. Neither file can backdate the other.
+    /// A copy from before 0.6.19 has no number, and is older than any record that has one. A record from before then says
+    /// nothing, and the index counts as it did.
     @MainActor
-    func testTheFeedFolderReturnsButEpisodeProgressBelongsToItsOwnIndex() async throws {
-        let files = try joinedLibrary()
-        let engine = try SyncEngine(local: files, identity: identity())
-        let shelf = BookFolder(name: "First folder")
-        let address = try XCTUnwrap(URL(string: "https://example.com/show.xml"))
-        let show = Feed(feedURL: address, folderID: shelf.id, subscribedDate: Date(timeIntervalSince1970: 1_000))
-        let episode = try packagedBook("Episode", feedID: show.id)
-        let row = SyncTestFixtures.book()
-        var library = Library(books: [row, episode], folders: [shelf])
-        library.readingList = ReadingList(bookIDs: [row.id, episode.id])
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
-        try await engine.record(library: library, feeds: [show])
-        let index = TextMouthPaths.libraryIndexFile
-        let feedIndex = FeedPaths.indexFile(of: show.id, in: TextMouthPaths.root)
-        let oldIndex = try Data(contentsOf: index)
-        let oldItems = try Data(contentsOf: feedIndex)
-        XCTAssertNil(Library.IndexNumber.taken(from: oldItems).number)
+    func testACopyWithoutANumberIsOlderAndARecordWithoutOneSaysNothing() async throws {
+        let pair = try await twoRecordedIndexes()
+        XCTAssertEqual(try launched(with: Library.IndexNumber.removed(from: pair.copy)).books.first?.localWPM, 214)
+        XCTAssertEqual(pair.files.indexNumber, 3)
 
-        library.edit(episode.id) { $0.readingPosition = ReadingPosition(characterOffset: 57) }
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
-        XCTAssertEqual(try Data(contentsOf: index), oldIndex)
-        try library.renameFolderThrowing(id: shelf.id, to: "New folder")
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
-        try await engine.record(library: library, feeds: [show])
-        let latestItems = try Data(contentsOf: feedIndex)
-        XCTAssertNotEqual(latestItems, oldItems)
-        try oldIndex.write(to: index, options: .atomic)
-        let model = LibraryViewModel(initializeServices: false)
-        model.loadLibraryIndex()
-        XCTAssertEqual(model.library.folders.first?.id, show.folderID)
-        XCTAssertEqual(model.library.folders.first?.name, "New folder")
-        XCTAssertEqual(model.library.readingList.bookIDs, [row.id, episode.id])
-        XCTAssertEqual(model.library.books.first { $0.id == episode.id }?.readingPosition?.characterOffset, 57)
-        XCTAssertEqual(try Data(contentsOf: feedIndex), latestItems)
-
-        // Only the episode goes back. Its row has never been a change to send.
-        try oldItems.write(to: feedIndex, options: .atomic)
-        model.loadLibraryIndex()
-        let restored = try XCTUnwrap(model.library.books.first { $0.id == episode.id })
-        XCTAssertNil(restored.readingPosition)
-        let reopened = try SyncEngine(local: files, identity: identity())
-        let recorded = try await reopened.record(library: model.library, feeds: [show], removalIDs: [])
-        XCTAssertEqual(recorded.recorded, 0)
-        XCTAssertNil(files.loadBaseline().values[.book(episode.id, .position)])
+        var record = pair.files.loadBaseline()
+        record.indexNumber = nil
+        try pair.files.saveBaseline(record)
+        XCTAssertNil(try launched(with: pair.copy).books.first?.localWPM)
     }
 
-    /// Damage still takes B98's narrower path. A second failed read must not
-    /// reset the numbering. The change made while recovering remains a new choice.
+    /// Only the record of the store joined now, in the library open now, can call an index older. With sync off none of its
+    /// files is read (R1), and a data directory put back whole has a record of its own age.
     @MainActor
-    func testRebuildAfterRepeatedDamageKeepsTheRecoveredListAndTheNextEdit() async throws {
+    func testNoOtherRecordMakesAnIndexOlder() async throws {
         let files = try joinedLibrary()
         let engine = try SyncEngine(local: files, identity: identity())
-        let first = try packagedBook("One"), second = try packagedBook("Two")
-        var library = Library(books: [first, second])
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
-        try await engine.record(library: library)
-        library.readingList = ReadingList(bookIDs: [second.id, first.id])
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
-        try await engine.record(library: library)
-        try Data("{".utf8).write(to: TextMouthPaths.libraryIndexFile, options: .atomic)
-        defer { LibraryPersistenceService.resumeIndexWrites() }
-        let model = LibraryViewModel(initializeServices: false)
-        model.loadLibraryIndex()
-        XCTAssertEqual(model.library.readingList, library.readingList)
-        guard case .stillUnreadable = model.retryLibraryIndex() else { return XCTFail("Still damaged") }
-        model.library.readingList = ReadingList(bookIDs: [first.id])
-        guard case .rebuilt = model.rebuildLibraryIndex() else { return XCTFail("Rebuild failed") }
-        XCTAssertEqual(files.savedIndexNumber, 3)
-        let again = LibraryViewModel(initializeServices: false)
-        again.loadLibraryIndex()
-        XCTAssertEqual(again.library.readingList.bookIDs, [first.id])
-        let reopened = try SyncEngine(local: files, identity: identity())
-        try await reopened.record(library: again.library, removalIDs: [])
-        XCTAssertNil(files.loadBaseline().values[.readingList(book: second.id)])
-    }
+        let book = try packagedBook("Read here")
+        var library = Library(books: [book])
+        let copy = try await keep(library, in: engine)
+        let whole = try makeDataDirectoryMoveDestination("Whole Directory")
+        try FileManager.default.copyItem(at: TextMouthPaths.root, to: whole)
+        try edit(book.id, of: &library) { $0.localWPM = 214 }
+        try await keep(library, in: engine)
 
-    /// The automatic rebuild for a missing file must also pass the last recorded
-    /// number before a second launch. It still takes its rows from the packages.
-    @MainActor
-    func testMissingIndexUsesTheRebuildAndAdvancesPastItsRecord() async throws {
-        let files = try joinedLibrary()
-        let engine = try SyncEngine(local: files, identity: identity())
-        let row = try packagedBook("On disk")
-        var library = Library(books: [row])
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
-        library.readingList = ReadingList(bookIDs: [row.id])
-        library.edit(row.id) { $0.title = "Only in the index" }
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
-        try await engine.record(library: library)
-        let index = TextMouthPaths.libraryIndexFile
-        try FileManager.default.moveItem(at: index, to: index.appendingPathExtension("gone"))
-        // A fresh process has no in-memory number to rescue the rebuild.
-        let root = TextMouthPaths.root
-        _ = try makeCurrentDataDirectory("Between launches")
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(Library()))
-        StorageBoundary.shared.publish(root: root)
-        XCTAssertNil(files.savedIndexNumber)
-        let model = LibraryViewModel(initializeServices: false)
-        model.loadLibraryIndex()
-        LibraryPersistenceService.flushPendingSave()
-        XCTAssertEqual(model.library.readingList, library.readingList)
-        XCTAssertEqual(files.savedIndexNumber, 3, "The first write already includes the recovered arrangement")
-        let again = LibraryViewModel(initializeServices: false)
-        again.loadLibraryIndex()
-        XCTAssertEqual(again.library.books.first?.title, row.title)
-    }
-
-    /// The same library saved and recorded twice, with a copy of the first index.
-    @MainActor
-    private func twoRecordedIndexes() async throws -> (files: SyncLocalFiles, book: Book, copy: Data) {
-        let files = try joinedLibrary()
-        let engine = try SyncEngine(local: files, identity: identity())
-        let row = SyncTestFixtures.book()
-        var library = Library(books: [row])
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
-        try await engine.record(library: library)
-        let backup = try Data(contentsOf: TextMouthPaths.libraryIndexFile)
-        library.edit(row.id) { $0.localWPM = 214 }
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
-        try await engine.record(library: library)
-        return (files, row, backup)
+        let preferences = TextMouthRuntime.current.preferences
+        let store = SyncPreferences.storeID.read(from: preferences)
+        SyncPreferences.storeID.write(UUID(), to: preferences)
+        XCTAssertNil(try launched(with: copy).books.first?.localWPM, "another store")
+        SyncPreferences.storeID.write(store, to: preferences)
+        SyncPreferences.bookmark.write(nil, to: preferences)
+        XCTAssertNil(try launched(with: copy).books.first?.localWPM, "sync off")
+        SyncPreferences.bookmark.write(Data([1]), to: preferences)
+        XCTAssertEqual(try launched(with: copy).books.first?.localWPM, 214)
+        StorageBoundary.shared.publish(root: whole)
+        XCTAssertNil(try launched().books.first?.localWPM, "the whole directory")
+        XCTAssertNil(files.indexNumber)
     }
 
     /// The library reader in 0.6.17 knew four keys and kept everything else for the
@@ -752,185 +452,103 @@ final class SyncEngineTests: XCTestCase {
         }
     }
 
-    /// An older writer passes through the new number. The newer device must
-    /// still send the edit, with no number in anything the older device reads.
+    /// 0.6.17 passes the number through when it saves the library. What the listener changed there is no older copy, and
+    /// is still sent.
     @MainActor
-    func testEqualNumberFromAnOlderWriterStillSendsTheEdit() async throws {
+    func testAnEditMadeInAnOlderTextMouthIsStillSent() async throws {
         let pair = try await twoRecordedIndexes()
         let index = TextMouthPaths.libraryIndexFile
         var older = try StoredJSON.decoder(isoDates: true).decode(BeforeNumbering.self, from: Data(contentsOf: index))
         older.library.edit(pair.book.id) { $0.localWPM = 259 }
         let edited = try LibraryPersistenceService.encodedIndex(older.library)
-        XCTAssertEqual(Library.IndexNumber.taken(from: edited).number, 2)
-        try edited.write(to: index, options: .atomic)
-        let model = LibraryViewModel(initializeServices: false)
-        model.loadLibraryIndex()
-        XCTAssertEqual(model.library.books.first?.localWPM, 259)
-        let engine = try SyncEngine(local: pair.files, identity: identity())
-        let result = try await engine.record(library: model.library, removalIDs: [])
-        XCTAssertEqual(result.recorded, 1)
-        let rate = await engine.entry(for: .book(pair.book.id, .rate))
-        XCTAssertEqual(rate?.value, SyncValueCoding.number(259))
-        XCTAssertFalse(String(decoding: try SyncFormats.encode(pair.files.loadRegisters()), as: UTF8.self).contains("indexNumber"))
+        XCTAssertEqual(Library.IndexNumber.find(in: edited)?.number, 2)
+        let library = try launched(with: edited)
+        XCTAssertEqual(library.books.first?.localWPM, 259)
+        let sent = try await sentAfterLaunch(library, from: pair.files)
+        XCTAssertEqual(sent, 1)
+        XCTAssertEqual(pair.files.loadRegisters().entries[.book(pair.book.id, .rate)]?.value, SyncValueCoding.number(259))
     }
 
-    /// The 0.6.17 change and snapshot readers are still the readers here. Give
-    /// the older peer an unnumbered record. Both edits must cross the drive,
-    /// even though no shared file carries this device's number.
+    /// A feed's library folder has shared keys. The feed's own library.json
+    /// holds only local item rows. Neither file can backdate the other.
     @MainActor
-    func testNumberedAndUnnumberedPeersExchangeEditsBothWays() async throws {
-        let files = try joinedLibrary()
-        let scratch = try makeSandboxDirectory("Two versions")
-        let oldFiles = local(scratch, "Unnumbered")
-        let (drive, folder) = makeDrive(scratch)
-        let here = try SyncEngine(local: files, identity: SyncDeviceIdentity(
-            name: "Mac", platform: "macos", appVersion: "0.6.18", installID: identity().installID
-        ))
-        let there = try SyncEngine(local: oldFiles, identity: SyncDeviceIdentity(
-            name: "Phone", platform: "ios", appVersion: "0.6.17", installID: "another"
-        ))
-        let row = SyncTestFixtures.book()
-        var current = Library(books: [row])
-        let first = current
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(current))
-        let file = TextMouthPaths.libraryIndexFile
-        let copy = try Data(contentsOf: file)
-        try await here.record(library: current)
-        try await there.record(library: first)
-        current.edit(row.id) { $0.localWPM = 230 }
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(current))
-        try await here.record(library: current)
-        _ = try await here.exchange(in: folder)
-        _ = try await there.exchange(in: folder)
-        let received = await there.application(for: first, voices: nil)
-        XCTAssertEqual(received.library.books.first?.localWPM, 230)
-        try await there.didApply(received, keys: received.appliedKeys)
-        var answer = received.library
-        answer.edit(row.id) {
-            $0.title = "Changed on the phone"
-            $0.markEditedByHand([.title])
-        }
-        try await there.record(library: answer)
-        XCTAssertNil(oldFiles.loadBaseline().indexNumber)
-        _ = try await there.exchange(in: folder)
-        _ = try await here.exchange(in: folder)
-        let landed = await here.application(for: current, voices: nil)
-        XCTAssertEqual(landed.library.books.first?.title, "Changed on the phone")
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(landed.library))
-        try await here.didApply(landed, keys: landed.appliedKeys)
-        XCTAssertEqual(files.loadBaseline().indexNumber, 3)
-        let own = folder.deviceFolder(await here.deviceID)
-        let names = try drive.list(own).map(\.name)
-        XCTAssertTrue(names.contains { $0.hasSuffix(".snapshot.json") })
-        XCTAssertTrue(names.contains { $0.hasSuffix(".changes.json") })
-        for name in names {
-            let bytes = try Data(contentsOf: own.appendingPathComponent(name))
-            XCTAssertFalse(String(decoding: bytes, as: UTF8.self).contains("indexNumber"), name)
-        }
-
-        try copy.write(to: file, options: .atomic)
-        let model = LibraryViewModel(initializeServices: false)
-        model.loadLibraryIndex()
-        XCTAssertEqual(model.library.books.first?.title, "Changed on the phone")
-        XCTAssertEqual(model.library.books.first?.localWPM, 230)
-    }
-
-    /// An older local baseline has no number. Neither does an old enough index.
-    /// Both stay editable. The first numbered write must not date the latter as a backup.
-    @MainActor
-    func testEitherMissingNumberKeepsTheReadableIndex() async throws {
-        let pair = try await twoRecordedIndexes()
-        let index = TextMouthPaths.libraryIndexFile
-        let current = pair.files.loadBaseline()
-        var before = current
-        before.indexNumber = nil
-        try pair.files.saveBaseline(before)
-        try pair.copy.write(to: index, options: .atomic)
-        let model = LibraryViewModel(initializeServices: false)
-        model.loadLibraryIndex()
-        XCTAssertEqual(model.library.books, [pair.book])
-        XCTAssertEqual(pair.files.savedIndexNumber, 1)
-
-        try pair.files.saveBaseline(current)
-        let legacy = try LibraryPersistenceService.encodedIndex(Library(books: [pair.book]))
-        try legacy.write(to: index, options: .atomic)
-        model.loadLibraryIndex()
-        XCTAssertNil(pair.files.savedIndexNumber)
-        XCTAssertEqual(model.library.books, [pair.book])
-        model.library.edit(pair.book.id) { $0.localWPM = 302 }
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(model.library))
-        XCTAssertEqual(pair.files.savedIndexNumber, 3)
-        model.loadLibraryIndex()
-        XCTAssertEqual(model.library.books.first?.localWPM, 302)
-    }
-
-    /// A whole data directory put back together (Time Machine) contains a matching pair.
-    /// The files in the other copy of the library have no say in this one.
-    @MainActor
-    func testAWholeDataDirectoryRestoredTogetherIsNotAnOlderIndex() async throws {
+    func testTheFeedFolderReturnsButEpisodeProgressBelongsToItsOwnIndex() async throws {
         let files = try joinedLibrary()
         let engine = try SyncEngine(local: files, identity: identity())
-        let row = SyncTestFixtures.book()
-        var library = Library(books: [row])
+        let shelf = BookFolder(name: "First folder")
+        let address = try XCTUnwrap(URL(string: "https://example.com/show.xml"))
+        let show = Feed(feedURL: address, folderID: shelf.id, subscribedDate: Date(timeIntervalSince1970: 1_000))
+        let episode = try packagedBook("Episode", feedID: show.id), book = try packagedBook("Book")
+        var library = Library(books: [book, episode], folders: [shelf])
+        library.readingList = ReadingList(bookIDs: [book.id, episode.id])
+        let copy = try await keep(library, in: engine, feeds: [show])
+        let feedIndex = FeedPaths.indexFile(of: show.id, in: TextMouthPaths.root)
+        let oldItems = try Data(contentsOf: feedIndex)
+        XCTAssertNil(Library.IndexNumber.find(in: oldItems))
+
+        library.edit(episode.id) { $0.readingPosition = ReadingPosition(characterOffset: 57) }
         XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
-        try await engine.record(library: library)
-        let backup = try makeDataDirectoryMoveDestination("Whole Library")
-        try FileManager.default.copyItem(at: TextMouthPaths.root, to: backup)
-        library.edit(row.id) { $0.localWPM = 221 }
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
-        try await engine.record(library: library)
-        StorageBoundary.shared.publish(root: backup)
-        let model = LibraryViewModel(initializeServices: false)
-        model.loadLibraryIndex()
-        XCTAssertEqual(model.library.books, [row])
-        XCTAssertEqual(LibraryPersistenceService.savedIndexNumber(in: backup), 1)
-        XCTAssertNil(files.savedIndexNumber)
+        XCTAssertEqual(try Data(contentsOf: TextMouthPaths.libraryIndexFile), copy)
+        try library.renameFolderThrowing(id: shelf.id, to: "New folder")
+        try await keep(library, in: engine, feeds: [show])
+        let latestItems = try Data(contentsOf: feedIndex)
+        XCTAssertNotEqual(latestItems, oldItems)
+        let restored = try launched(with: copy)
+        XCTAssertEqual(restored.folders.map(\.id), [shelf.id])
+        XCTAssertEqual(restored.folders.map(\.name), ["New folder"])
+        XCTAssertEqual(restored.readingList.bookIDs, [book.id, episode.id])
+        XCTAssertEqual(restored.books.first { $0.id == episode.id }?.readingPosition?.characterOffset, 57)
+        XCTAssertEqual(try Data(contentsOf: feedIndex), latestItems)
+
+        // Only the episode goes back. Its row has never been a change to send.
+        try oldItems.write(to: feedIndex, options: .atomic)
+        let again = try launched()
+        XCTAssertNil(try XCTUnwrap(again.books.first { $0.id == episode.id }).readingPosition)
+        let sent = try await sentAfterLaunch(again, from: files, feeds: [show])
+        XCTAssertEqual(sent, 0)
+        XCTAssertNil(files.loadBaseline().values[.book(episode.id, .position)])
     }
 
-    /// The active bookmark, selected store, installation and library must all agree.
-    /// Rejoining the same store after an edit with sync off must not erase that edit.
+    /// Damage still takes B98's narrower path. A second failed read must not
+    /// reset the numbering. The change made while recovering remains a new choice.
     @MainActor
-    func testOffThenOnAnotherStoreAndAnotherInstallation() async throws {
-        let pair = try await twoRecordedIndexes()
-        let preferences = TextMouthRuntime.current.preferences
-        let original = try XCTUnwrap(SyncPreferences.storeID.read(from: preferences))
-        try pair.copy.write(to: TextMouthPaths.libraryIndexFile, options: .atomic)
+    func testRebuildAfterRepeatedDamageKeepsTheRecoveredListAndTheNextEdit() async throws {
+        let files = try joinedLibrary()
+        let engine = try SyncEngine(local: files, identity: identity())
+        let first = try packagedBook("One"), second = try packagedBook("Two")
+        var library = Library(books: [first, second])
+        try await keep(library, in: engine)
+        library.readingList = ReadingList(bookIDs: [second.id, first.id])
+        try await keep(library, in: engine)
+        try Data("{".utf8).write(to: TextMouthPaths.libraryIndexFile, options: .atomic)
+        defer { LibraryPersistenceService.resumeIndexWrites() }
         let model = LibraryViewModel(initializeServices: false)
-        SyncPreferences.storeID.write(UUID(), to: preferences)
         model.loadLibraryIndex()
-        XCTAssertEqual(model.library.books, [pair.book])
-        SyncPreferences.storeID.write(original, to: preferences)
-        SyncPreferences.installID.write("another-install", to: preferences)
-        model.loadLibraryIndex()
-        XCTAssertEqual(model.library.books, [pair.book])
-
-        SyncPreferences.installID.write(identity().installID, to: preferences)
-        SyncPreferences.bookmark.write(nil, to: preferences)
-        model.loadLibraryIndex()
-        XCTAssertEqual(model.library.books, [pair.book])
-        model.library.edit(pair.book.id) { $0.localWPM = 279 }
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(model.library))
-        XCTAssertEqual(pair.files.savedIndexNumber, 2)
-        SyncPreferences.bookmark.write(Data([1]), to: preferences)
-        model.loadLibraryIndex()
-        XCTAssertEqual(model.library.books.first?.localWPM, 279)
-        let engine = try SyncEngine(local: pair.files, identity: identity())
-        let recorded = try await engine.record(library: model.library, removalIDs: [])
-        XCTAssertEqual(recorded.recorded, 1)
+        XCTAssertEqual(model.library.readingList, library.readingList)
+        guard case .stillUnreadable = model.retryLibraryIndex() else { return XCTFail("Still damaged") }
+        model.library.readingList = ReadingList(bookIDs: [first.id])
+        guard case .rebuilt = model.rebuildLibraryIndex() else { return XCTFail("Rebuild failed") }
+        XCTAssertEqual(files.indexNumber, 3)
+        let again = try launched()
+        XCTAssertEqual(again.readingList.bookIDs, [first.id])
+        _ = try await sentAfterLaunch(again, from: files)
+        XCTAssertNil(files.loadBaseline().values[.readingList(book: second.id)])
     }
 
-    /// A second library using the same preferences lacks this store's record and
-    /// is independent even when both indexes name the same books.
+    /// A library made again because library.json is gone counts on from the record too, or the launch after that would take
+    /// its index for an older one.
     @MainActor
-    func testAnotherLibraryDoesNotTakeTheFirstLibrarysRecord() async throws {
+    func testTheIndexMadeForAMissingOneCountsOnFromTheRecord() async throws {
         let pair = try await twoRecordedIndexes()
-        let second = try makeCurrentDataDirectory("Independent Library")
-        try pair.copy.write(to: TextMouthPaths.libraryIndexFile, options: .atomic)
-        let model = LibraryViewModel(initializeServices: false)
-        model.loadLibraryIndex()
-        XCTAssertEqual(model.library.books, [pair.book])
-        XCTAssertEqual(LibraryPersistenceService.savedIndexNumber(in: second), 1)
-        XCTAssertNil(pair.files.savedIndexNumber)
+        // A new process remembers no number.
+        let root = TextMouthPaths.root
+        _ = try makeCurrentDataDirectory("Between Launches")
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(Library()))
+        StorageBoundary.shared.publish(root: root)
+        try FileManager.default.removeItem(at: TextMouthPaths.libraryIndexFile)
+        XCTAssertNil(pair.files.indexNumber)
+        XCTAssertEqual(try launched().books.first?.localWPM, 214)
+        XCTAssertEqual(pair.files.indexNumber, 3)
     }
 
     // MARK: - Backups and removals

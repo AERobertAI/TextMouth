@@ -39,14 +39,6 @@ extension SyncMerge {
         applier.rules.start = rules
         return applier.run()
     }
-
-    /// Restore only rows, folders and the reading list, before a sync can start (B120).
-    /// The launch repair finds books still on disk. A missing package waits for a
-    /// normal sync, with its tests for a pending removal and Recently Deleted.
-    static func restoreIndex(_ library: Library, from entries: [SyncKey: SyncEntry]) -> Library {
-        var applier = SyncApplier(entries: entries, source: library, feeds: nil, voices: nil, held: [:])
-        return applier.restoreIndex()
-    }
 }
 
 /// The work of `SyncMerge.apply`, kept in a value so each step is a small function.
@@ -85,8 +77,6 @@ private struct SyncApplier {
     var audioEdition: (Book) -> AudioEditPlaces.Edition? = { _ in nil }
     private var edition: AudioEditPlaces.Edition?
     private var lookedForEdition = false
-    /// Local choices already landed on this device. Restore them without a host or a file read.
-    private var restoringIndex = false
     /// This device's subscriptions as the merge leaves them, or nil when the host gave none.
     private var mergedFeeds: [Feed]?
 
@@ -215,18 +205,7 @@ private struct SyncApplier {
         return !(entriesOfBook[id] ?? [:]).values.contains { $0.bringsBack(from: mark) }
     }
 
-    /// The same merge, without handing any file operation over to the host. Normally the
-    /// host takes removals off the list after moving their packages. Here only rows go.
-    mutating func restoreIndex() -> Library {
-        restoringIndex = true
-        applyFolders()
-        applyBooks()
-        applyReadingList()
-        library.readingList.remove(Set(booksToRemove))
-        return library
-    }
-
-    /// Removes the books that were removed, changes the others, and in a live merge adds the books other devices made.
+    /// Removes the books that were removed, changes the others, and adds the books other devices made.
     private mutating func applyBooks() {
         let index = SyncFolderIndex(source.folders)
         var removed: [UUID] = []
@@ -238,22 +217,17 @@ private struct SyncApplier {
                 appliedKeys.insert(.book(book.id, .presence))
                 continue
             }
-            var updated = apply(to: book, folderID: index.id(atPath: book.folderPath))
-            if restoringIndex {
-                // This device has already read the book with these choices. Only the index went back.
-                setSharedValues(on: &updated)
-            } else {
-                noteContentUpdate(of: book.id)
-                noteSharedValueUpdates(of: book)
-            }
+            let updated = apply(to: book, folderID: index.id(atPath: book.folderPath))
             if updated != book { library.books[position] = updated }
+            noteContentUpdate(of: book.id)
+            noteSharedValueUpdates(of: book)
         }
         booksToRemove = removed.sorted { $0.uuidString < $1.uuidString }
         for id in booksToRemove {
             library.removeBook(id: id)
             movesPackages = true
         }
-        if !restoringIndex { addNewBooks() }
+        addNewBooks()
     }
 
     /// Lists the book `id`, which this device holds, when the winning content names another manifest than
@@ -291,9 +265,10 @@ private struct SyncApplier {
         }
     }
 
-    /// Give a new row, or one restored from this device's record, its reading choices (FU25).
+    /// Gives `book`, the row of a book new to this device, the choices the winners hold of how it is
+    /// read (FU25): nothing of the book has been read here, so its first reading uses them.
     private mutating func setSharedValues(on book: inout Book) {
-        for shared in BookSharedValues.choices where SyncBookValues.canSync(shared, in: book) {
+        for shared in BookSharedValues.choices {
             let key = SyncKey.bookValue(book.id, name: shared.name)
             guard let entry = entries[key], entry.value != .null, shared.isUsableHere(entry.value),
                   shared.set(entry.value, &book) else { continue }
@@ -381,10 +356,9 @@ private struct SyncApplier {
             return restored
         }
         let value = JSONValue.object(fields)
-        // A new placeholder has nothing to play yet. A time from our own
-        // record is already in this device's recording and track order.
-        // Keep its evidence for the check against the chapters at opening.
-        if restoringIndex || book.tmbDirectoryName.isEmpty { return value }
+        // A new placeholder has nothing to play yet. Its first opening
+        // checks the saved mark against the downloaded chapters.
+        if book.tmbDirectoryName.isEmpty { return value }
         // The same place, including a rename, needs no inspection of the
         // package. A fresh download checks it again on opening.
         if local?["audioPlace"] == raw, local?["chapterIndex"] == fields["chapterIndex"],

@@ -699,7 +699,7 @@ enum TextMouthPaths {
             // A provider may already have replaced the file by now.
             // Trust the staged bytes, never an identity sampled here.
             if let stagedIndex {
-                LibraryPersistenceService.rememberLibraryIndex(stagedIndex, identity: nil)
+                LibraryPersistenceService.rememberLibraryIndex(stagedIndex, readFrom: libraryIndexFile, identity: nil)
             }
         }
 

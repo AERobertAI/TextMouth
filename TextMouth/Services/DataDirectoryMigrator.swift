@@ -639,9 +639,10 @@ enum DataDirectoryMigrator {
         try stageFeedIndexes(of: migratedLibrary, at: destination, in: staging, fileManager: fileManager)
 
         let libraryURL = staging.appendingPathComponent("library.json")
-        // The copy takes the local sync record with it. Its index must follow the source's number (B120).
-        let number = LibraryPersistenceService.nextIndexNumber()
-        let bytes = try LibraryPersistenceService.encodedIndex(migratedLibrary, number: number)
+        // The copy has the sync record of this directory, so its index counts on from the number there (B120).
+        let bytes = Library.IndexNumber.added(
+            LibraryPersistenceService.nextIndexNumber(), to: try LibraryPersistenceService.encodedIndex(migratedLibrary)
+        )
         try SavedFile.write(bytes, to: libraryURL)
         stagedIndex(bytes)
         let decoder = StoredJSON.decoder(isoDates: true)

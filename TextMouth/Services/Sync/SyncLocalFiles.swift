@@ -43,13 +43,6 @@ struct SyncCursors: Codable, Equatable, Sendable {
 struct SyncLocalFiles: Sendable {
     /// `Sync/<store id>/`: this store's folder.
     let root: URL
-    /// A detached store has no authority to date a library, even if another is open.
-    private var dataDirectory: URL?
-
-    /// The number that reached disk for this store's library, including when a later checkpoint is still waiting.
-    var savedIndexNumber: Int64? {
-        dataDirectory.flatMap { LibraryPersistenceService.savedIndexNumber(in: $0, forSync: true) }
-    }
 
     /// The files of the store `storeID` under `syncFolder` (`TextMouthPaths.syncDir`).
     init(syncFolder: URL, storeID: UUID) {
@@ -59,7 +52,6 @@ struct SyncLocalFiles: Sendable {
     /// The files of the store `storeID` in the data directory `dataDirectory`.
     init(dataDirectory: URL, storeID: UUID) {
         self.init(syncFolder: dataDirectory.appendingPathComponent(TextMouthPaths.syncFolderName, isDirectory: true), storeID: storeID)
-        self.dataDirectory = dataDirectory
     }
 
     /// The files kept in `root`, for tests that make their own folder.
@@ -238,65 +230,31 @@ struct SyncLocalFiles: Sendable {
         items.isEmpty ? nil : "SYNC_RUN: \(file.lastPathComponent) holds keys of a later TextMouth, passed by and kept: \(SyncKey.kinds(of: items))" // l10n: no (debug log text)
     }
 
-    /// The selected store in this particular library. With sync off, read no sync files (R1).
-    private static func selected(in dataDirectory: URL, preferences: UserDefaults) -> (files: SyncLocalFiles, storeID: UUID)? {
+    /// The files in `dataDirectory` of the store this device joined. Nil while sync is off, when nothing is read (R1).
+    private static func ofJoinedStore(in dataDirectory: URL, preferences: UserDefaults) -> SyncLocalFiles? {
         guard SyncPreferences.bookmark.read(from: preferences) != nil,
               let storeID = SyncPreferences.storeID.read(from: preferences) else { return nil }
-        return (SyncLocalFiles(dataDirectory: dataDirectory, storeID: storeID), storeID)
+        return SyncLocalFiles(dataDirectory: dataDirectory, storeID: storeID)
     }
 
-    /// The arrangement used for a rebuild (B98), including stores predating the index number.
+    /// The library of `dataDirectory` as the sync last recorded it on this device: the baseline of the store this
+    /// device joined. Nil while sync is off, and before the first record.
     static func lastRecordedLibrary(in dataDirectory: URL, preferences: UserDefaults) -> SyncProjection? {
-        selected(in: dataDirectory, preferences: preferences)?.files.recordedArrangement()
+        ofJoinedStore(in: dataDirectory, preferences: preferences)?.recordedArrangement()
     }
 
-    /// Only this installation's own complete local record can supersede a readable index.
-    /// Its registers supply removal marks the baseline has forgotten, never unapplied values.
-    struct IndexRecord {
-        let storeID: UUID
-        let baseline: SyncProjection
-        let removals: [SyncKey: SyncEntry]
-        /// A receipt can predate the physical move. The repair also checks the
-        /// package before letting one stand for a locally removed row (B136).
-        let requested: Set<UUID>
-
-        /// Put this device's recorded values over the old rows, without touching their packages.
-        /// - Parameter found: Books whose packages are in the library's folder. A removal takes the package away, so
-        ///   one that is there was put back since, as from the Trash. It is a book again, as at any launch.
-        func restoring(_ library: Library, keeping found: Set<UUID> = []) -> Library {
-            baseline.restoringOlderIndex(library, removals: removals.filter { key, _ in !(key.bookID.map(found.contains) ?? false) })
-        }
-
-        /// Whether the book `id` was in the library this device last recorded.
-        func lists(_ id: UUID) -> Bool { baseline.values[.book(id, .presence)] == .bool(true) }
-    }
-
-    /// Read the local record only if it can settle the question about this index.
-    /// The ordinary launch reads just the number, never the entries or the shared folder.
-    /// Equal numbers also cover a library saved by 0.6.11–0.6.17, which passes the number through.
-    static func indexRecord(
-        in dataDirectory: URL, preferences: UserDefaults, newerThan indexNumber: Int64
-    ) -> IndexRecord? {
-        guard let (files, storeID) = selected(in: dataDirectory, preferences: preferences),
-              let installation = SyncPreferences.installID.read(from: preferences) else { return nil }
+    /// The number of the library.json beside which that record was saved (B120): every launch asks, so nothing else of the
+    /// baseline is read, which has megabytes for a large library. Nil also for a record from before 0.6.19.
+    static func recordedIndexNumber(in dataDirectory: URL, preferences: UserDefaults) -> Int64? {
+        guard let files = ofJoinedStore(in: dataDirectory, preferences: preferences) else { return nil }
         return DatalessFiles.withoutDownloading {
-            guard let data = try? Data(contentsOf: files.baselineURL, options: .mappedIfSafe),
-                  let number = Library.IndexNumber.taken(from: data).number, number > indexNumber,
-                  let device = files.loadDevice(), device.installID == installation,
-                  SyncCenterEnvironment.liveLocate(dataDirectory) == .local,
-                  let baseline = try? SyncValueCoding.makeDecoder().decode(SyncProjection.self, from: data),
-                  baseline.hasLibraryRecord else { return nil }
-            let registers = files.loadRegisters()
-            // A receipt from before a recovery cannot undo the return of the book.
-            let requested = (try? files.removalIDs())?.compactMap { id -> UUID? in
-                guard let request = files.removal(id, device: device),
-                      baseline.values[.book(request.book, .presence)] == .bool(true),
-                      let presence = registers.entries[.book(request.book, .presence)],
-                      presence.value == .bool(true), presence.stamp <= request.stamp else { return nil }
-                return request.book
-            }
-            return IndexRecord(storeID: storeID, baseline: baseline, removals: registers.indexRemovals, requested: Set(requested ?? []))
+            (try? Data(contentsOf: files.baselineURL, options: .mappedIfSafe)).flatMap { Library.IndexNumber.find(in: $0, [])?.number }
         }
+    }
+
+    /// The number of this library's index now, while this process has it open.
+    var indexNumber: Int64? {
+        LibraryPersistenceService.indexNumber(in: root.deletingLastPathComponent().deletingLastPathComponent())
     }
 
     /// The recovery source for an already selected store. A missing

@@ -383,11 +383,11 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
         case books, folders, folderSortSettings, readingList, indexNumber
     }
 
-    /// The count of library.json's completed writes (B120), a member beside its sections. It belongs to a write, not to
-    /// the library: a save changes nothing a reader edits. This device's sync record holds the number of the index it
-    /// was made beside.
+    /// The count of library.json's writes (B120), a member beside its sections. It belongs to a write, not to the
+    /// library: a save changes nothing a reader edits. This device's sync record holds the number of the index it was
+    /// made beside, so a copy put back from a backup is told by its smaller number, or by having none.
     enum IndexNumber {
-        /// The member's name in the file. Inside a string its quotes would be escaped.
+        /// The member's name in a file. Inside a string its quotes would be escaped.
         private static let name = Data("\"\(CodingKeys.indexNumber.rawValue)\"".utf8)
 
         /// Even a damaged file at the integer limit must never wrap back to an older number or trap.
@@ -400,14 +400,21 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
             index.dropLast() + Data(",".utf8) + name + Data(":\(number)}".utf8)
         }
 
-        /// The number in `file`, and the file without it, wherever the member stands: 0.6.11–0.6.17 pass it through in
-        /// its place by the alphabet. A missing, malformed or nonpositive number never proves that a copy is older.
-        static func taken(from file: Data) -> (number: Int64?, index: Data) {
-            guard let name = file.range(of: Self.name, options: .backwards) else { return (nil, file) }
+        /// The number in `file`, a library.json or a sync record, and where its member stands; nil where there is none, or
+        /// none that a write could have given.
+        /// - Parameter order: Where to look first. An index has its number near the end, also where 0.6.11–0.6.17, which
+        ///   pass it through, put it by the alphabet. A sync record has it near the start.
+        static func find(in file: Data, _ order: Data.SearchOptions = .backwards) -> (number: Int64, member: Range<Data.Index>)? {
+            guard let name = file.range(of: Self.name, options: order) else { return nil }
             let value = file[name.upperBound...].drop { ": ".utf8.contains($0) }.prefix { !",} \n".utf8.contains($0) }
-            guard let number = Int64(String(decoding: value, as: UTF8.self)), number > 0 else { return (nil, file) }
-            // The comma before it goes with it.
-            return (number, file[..<name.lowerBound].dropLast() + file[value.endIndex...])
+            guard let number = Int64(String(decoding: value, as: UTF8.self)), number > 0 else { return nil }
+            return (number, name.lowerBound..<value.endIndex)
+        }
+
+        /// `index` as the library was encoded for it, without the number and the comma before it.
+        static func removed(from index: Data) -> Data {
+            guard let member = find(in: index)?.member else { return index }
+            return index[..<member.lowerBound].dropLast() + index[member.upperBound...]
         }
     }
 

@@ -18,9 +18,6 @@ struct LibraryIndexRecovery {
     var arrangementNotKept: LibraryIndexArrangement = []
     /// A complete list distinguishes a real empty folder from a directory left by a deletion.
     var hasEveryFolder = false
-    /// When sync can date a copy brought back by Try Again, distinguish a change made
-    /// during recovery from a value an older package supplied at its start (B120).
-    var initialBooks: [Book]? = nil
 }
 
 /// The parts of a library's arrangement that only its index, library.json,
@@ -295,32 +292,23 @@ extension LibraryViewModel {
     /// rebuilt from disk and the recovery options are presented.
     func loadLibraryIndex() {
         let result = LibraryPersistenceService.load()
-        var record: SyncLocalFiles.IndexRecord?
-        var rebuilding = false
         switch result {
-        case .loaded(let loaded):
-            record = newerIndexRecord()
-            library = record?.restoring(loaded) ?? loaded
+        case .loaded(let loaded), .older(let loaded):
+            library = loaded
         case .missing:
             // No library.json, but each feed's index may be there (FR11).
             library = Library(feedShelf: LibraryPersistenceService.loadFeedShelf())
-            rebuilding = true
         case .unreadable(let failure):
             beginIndexRecovery(failure)
         }
-        migrateOldBooksIfNeeded(restoring: record, rebuildingMissingIndex: rebuilding)
-    }
-
-    /// A smaller positive number proves an older copy (B120). An unnumbered
-    /// library keeps its choices, but its next save must not look older either.
-    private func newerIndexRecord() -> SyncLocalFiles.IndexRecord? {
-        let root = TextMouthPaths.root
-        let number = LibraryPersistenceService.savedIndexNumber(in: root)
-        guard let record = SyncLocalFiles.indexRecord(
-            in: root, preferences: TextMouthRuntime.current.preferences, newerThan: number ?? 0
-        ), let recorded = record.baseline.indexNumber else { return nil }
-        LibraryPersistenceService.continueIndexNumbers(after: recorded)
-        return number == nil ? nil : record
+        migrateOldBooksIfNeeded()
+        // The repair just made a library without an index again from the
+        // books on disk, as the provisional one is made.
+        if case .missing = result, takeArrangementFromSync(readingList: true) {
+            save()
+        }
+        // The file still holds the older index this library replaces.
+        if case .older = result { save() }
     }
 
     /// Reads library.json again once the data directory is back after it was
@@ -338,10 +326,9 @@ extension LibraryViewModel {
             return
         }
         switch LibraryPersistenceService.load() {
-        case .loaded(let loaded):
-            let record = newerIndexRecord()
-            library = Self.carryingRecoverySessionState(from: library, into: record?.restoring(loaded) ?? loaded)
-            resumeStartupWork(restoring: record)
+        case .loaded(let loaded), .older(let loaded):
+            library = Self.carryingRecoverySessionState(from: library, into: loaded)
+            resumeStartupWork()
         case .missing:
             resumeStartupWork()
         case .unreadable(let failure):
@@ -489,17 +476,11 @@ extension LibraryViewModel {
     /// Without it, the next sync would send the loss to every other device:
     /// an emptied reading list, and every book in a folder moved into a new
     /// folder of the same name.
-    func takeArrangementFromSync(readingList: Bool) -> Bool {
+    private func takeArrangementFromSync(readingList: Bool) -> Bool {
         guard let recorded = SyncLocalFiles.lastRecordedLibrary(
             in: TextMouthPaths.root,
             preferences: TextMouthRuntime.current.preferences
         ) else { return false }
-        // A lost or unreadable file has no age to compare. Keep B98's narrower
-        // repair and make sure its first save won't be mistaken for a backup.
-        if let number = recorded.indexNumber {
-            LibraryPersistenceService.continueIndexNumbers(after: number)
-            if indexRecovery?.initialBooks == nil { indexRecovery?.initialBooks = library.books }
-        }
         library = recorded.restoringArrangement(of: library, readingList: readingList)
         let list = CountWording.phrase(library.readingList.bookIDs.count, singular: "book", plural: "books") // l10n: no (debug log text)
         DiagnosticLog.event(
@@ -528,12 +509,8 @@ extension LibraryViewModel {
             recovery.lastAttempt = outcome
             indexRecovery = recovery
             return outcome
-        case .loaded(let loaded):
-            let record = newerIndexRecord()
-            var merged = Self.carryingRecoverySessionState(
-                from: library, into: record?.restoring(loaded) ?? loaded,
-                since: record == nil ? nil : recovery.initialBooks
-            )
+        case .loaded(let loaded), .older(let loaded):
+            var merged = Self.carryingRecoverySessionState(from: library, into: loaded)
             // The provisional shelf can be incomplete even for a feed it
             // knew. Never save it over a newer or still unavailable index
             // that Try Again found, even if no new packages joined.
@@ -547,7 +524,7 @@ extension LibraryViewModel {
             }
             finishRecovery()
             library = merged
-            resumeStartupWork(restoring: record)
+            resumeStartupWork()
             return .restored(bookCount: library.libraryBookCount)
         case .missing:
             // The damaged file was moved or deleted outside TextMouth, so
@@ -627,9 +604,9 @@ extension LibraryViewModel {
     /// migration was deferred, and the sync, which waited too (FR43). The
     /// app's model also refreshes text caches and statistics; the inert model
     /// used by tests starts no background work.
-    private func resumeStartupWork(restoring record: SyncLocalFiles.IndexRecord? = nil) {
-        migrateOldBooksIfNeeded(restoring: record)
-        if record == nil { save() }
+    private func resumeStartupWork() {
+        migrateOldBooksIfNeeded()
+        save()
         syncAfterReadingAgain()
         if runsBackgroundWork {
             updateContentCachesAndStatistics()
@@ -651,10 +628,6 @@ extension LibraryViewModel {
     ///   changed since without moving, such as a bookmark; and
     /// - the last-opened date, when it is later.
     ///
-    /// With an older index, `initial` lets Try Again carry just the reading
-    /// edits made since the provisional library was shown. Other values from
-    /// the packages may be older than what the sync record just put back.
-    ///
     /// The feed items' rows are the session's (FR11), on the shelf for the
     /// startup repair to join again: no feed's index was written while the
     /// library index could not be, or while the data directory was away, so
@@ -663,10 +636,8 @@ extension LibraryViewModel {
     nonisolated static func carryingRecoverySessionState(
         from provisional: Library,
         into loaded: Library,
-        since initial: [Book]? = nil,
         fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
     ) -> Library {
-        let starting = Dictionary((initial ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let sessionBooks = Dictionary(
             provisional.libraryBooks.map { ($0.id, $0) },
             uniquingKeysWith: { first, _ in first }
@@ -682,11 +653,7 @@ extension LibraryViewModel {
                 book.tmbDirectoryName = session.tmbDirectoryName
             }
             let opened = [book.lastOpened, session.lastOpened].compactMap { $0 }.max()
-            if let before = starting[book.id] {
-                book.readingState = SyncProjection.readingEdits(from: before, to: session, over: book)
-            } else {
-                book.readingState = session.readingState(standingAgainst: book.readingState)
-            }
+            book.readingState = session.readingState(standingAgainst: book.readingState)
             book.lastOpened = opened
             merged.books[index] = book
         }

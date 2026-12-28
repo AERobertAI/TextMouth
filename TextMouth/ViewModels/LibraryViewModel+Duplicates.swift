@@ -1330,8 +1330,6 @@ extension LibraryViewModel {
     ///   - libraryDirectory: The folder walked: the library's, or a test's.
     ///   - access: How the repair reaches the packages' files (FR02).
     ///   - skips: The repair's tally of what it left in the cloud.
-    ///   - isRecorded: Whether the sync record that completes an older index lists a book (B120).
-    ///   - replacement: Recognizes a saved replacement when the copy's package is gone.
     ///   - trashItem: Moves a copy to the Trash; tests replace it, so
     ///     nothing they do reaches the real Trash.
     ///   - now: The time the age of a question is measured at.
@@ -1341,8 +1339,6 @@ extension LibraryViewModel {
         libraryDirectory: URL = TextMouthPaths.libraryDir,
         access: MaintenanceFileAccess = .live,
         skips: CloudSkips? = nil,
-        isRecorded: (UUID) -> Bool = { _ in false },
-        replacement: (Book, Book) -> Book? = { _, _ in nil },
         trashItem: (URL) throws -> Void = FileImportService.moveToTrash,
         now: Date = Date()
     ) -> Int {
@@ -1352,9 +1348,7 @@ extension LibraryViewModel {
             libraryDirectory: libraryDirectory,
             access: access,
             skips: skips,
-            unanswered: unanswered,
-            isRecorded: isRecorded,
-            replacement: replacement
+            unanswered: unanswered
         )
         guard !unanswered.packages.isEmpty else { return adopted }
         let store = recentlyDeleted?.store

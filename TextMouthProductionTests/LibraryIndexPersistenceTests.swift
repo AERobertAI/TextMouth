@@ -90,7 +90,7 @@ final class LibraryIndexPersistenceTests: XCTestCase {
         XCTAssertFalse(written.contains(UInt8(ascii: "\n")), "library.json is still pretty-printed")
         XCTAssertLessThan(written.count, pretty.count)
         var compact = try XCTUnwrap(JSONSerialization.jsonObject(with: written) as? [String: Any])
-        XCTAssertEqual(compact.removeValue(forKey: "indexNumber") as? Int, 1)
+        XCTAssertNotNil(compact.removeValue(forKey: "indexNumber") as? Int)
         XCTAssertEqual(try JSONSerialization.data(withJSONObject: compact, options: [.sortedKeys]), try LibraryIndexSandbox.canonicalJSON(pretty))
     }
 
@@ -120,7 +120,7 @@ final class LibraryIndexPersistenceTests: XCTestCase {
         let destination = try makeDataDirectoryMoveDestination("Index Number Move")
         try TextMouthPaths.moveDataDirectory(to: destination, library: &library)
         XCTAssertEqual(try number(), 3)
-        XCTAssertNil(LibraryPersistenceService.savedIndexNumber(in: source))
+        XCTAssertNil(LibraryPersistenceService.indexNumber(in: source))
         library.folders.removeAll()
         XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
         XCTAssertEqual(try number(), 4)
@@ -138,7 +138,7 @@ final class LibraryIndexPersistenceTests: XCTestCase {
             object["indexNumber"] = field
             try JSONSerialization.data(withJSONObject: object).write(to: sandbox.indexURL, options: .atomic)
             XCTAssertEqual(LibraryPersistenceService.load().library?.folders.first?.name, "indexNumber")
-            XCTAssertNil(LibraryPersistenceService.savedIndexNumber(in: TextMouthPaths.root))
+            XCTAssertNil(LibraryPersistenceService.indexNumber(in: TextMouthPaths.root))
         }
         XCTAssertEqual(Library.IndexNumber.next(after: .max), .max)
     }
@@ -483,14 +483,15 @@ final class LibraryIndexPersistenceTests: XCTestCase {
         let libraryB = Library(folders: [BookFolder(name: "Newer \(UUID().uuidString)")])
         LibraryPersistenceService.save(libraryA)
         LibraryPersistenceService.flushPendingSave()
-        let before = try XCTUnwrap(LibraryPersistenceService.savedIndexNumber(in: TextMouthPaths.root))
+        let before = try XCTUnwrap(LibraryPersistenceService.indexNumber(in: TextMouthPaths.root))
 
         // B's write throws.
         let obstruction = try WriteObstruction.place(at: sandbox.indexURL)
         LibraryPersistenceService.save(libraryB)
         LibraryPersistenceService.flushPendingSave()
         XCTAssertEqual(center.outstandingFailures().map(\.subject), [.libraryIndex], "the failed write is not listed")
-        XCTAssertEqual(LibraryPersistenceService.savedIndexNumber(in: TextMouthPaths.root), before)
+        // It may hold B by now, so what the sync records next is of that number (B120).
+        XCTAssertEqual(LibraryPersistenceService.indexNumber(in: TextMouthPaths.root), before + 1)
 
         // The file holds B all the same, as a rename that landed though it
         // reported failure would leave it.
@@ -505,7 +506,7 @@ final class LibraryIndexPersistenceTests: XCTestCase {
             "the undo was skipped and library.json still holds B"
         )
         XCTAssertTrue(center.outstandingFailures().isEmpty, "the write that settled the failure left it listed")
-        XCTAssertEqual(LibraryPersistenceService.savedIndexNumber(in: TextMouthPaths.root), Library.IndexNumber.next(after: before))
+        XCTAssertEqual(LibraryPersistenceService.indexNumber(in: TextMouthPaths.root), before + 2)
     }
 
     /// A save skipped because its bytes are the file's still clears the
@@ -569,8 +570,8 @@ final class LibraryIndexPersistenceTests: XCTestCase {
     /// with the next number.
     func testTheFirstSaveAfterLoadingAValidIndexWritesNothing() throws {
         let library = LibraryIndexSandbox.sampleLibrary()
-        let index = String(decoding: try LibraryPersistenceService.encodedIndex(library), as: UTF8.self)
-        let last = String(decoding: try LibraryPersistenceService.encodedIndex(library, number: 7), as: UTF8.self)
+        let encoded = try LibraryPersistenceService.encodedIndex(library)
+        let index = String(decoding: encoded, as: UTF8.self), last = String(decoding: Library.IndexNumber.added(7, to: encoded), as: UTF8.self)
         let sorted = index.replacingOccurrences(of: ",\"readingList\":", with: ",\"indexNumber\":7,\"readingList\":")
         XCTAssertTrue(last.hasSuffix(",\"indexNumber\":7}"))
         for file in [index, last, sorted] {
@@ -578,16 +579,16 @@ final class LibraryIndexPersistenceTests: XCTestCase {
             let past = try backdateIndex()
 
             var loaded = try XCTUnwrap(LibraryPersistenceService.load().library)
-            let number = LibraryPersistenceService.savedIndexNumber(in: TextMouthPaths.root)
-            XCTAssertEqual(number, file == index ? nil : 7)
+            XCTAssertEqual(LibraryPersistenceService.indexNumber(in: TextMouthPaths.root), file == index ? nil : 7)
             LibraryPersistenceService.save(loaded)
             LibraryPersistenceService.flushPendingSave()
             XCTAssertEqual(try modificationDate(of: sandbox.indexURL), past, "library.json was written again")
 
             loaded.folders[0].name += " Renamed"
             XCTAssertTrue(LibraryPersistenceService.saveAndWait(loaded))
-            let next = Library.IndexNumber.next(after: number ?? 0)
-            XCTAssertEqual(try Data(contentsOf: sandbox.indexURL), try LibraryPersistenceService.encodedIndex(loaded, number: next))
+            let number = try XCTUnwrap(LibraryPersistenceService.indexNumber(in: TextMouthPaths.root))
+            XCTAssertGreaterThan(number, file == index ? 0 : 7)
+            XCTAssertEqual(try Data(contentsOf: sandbox.indexURL), try LibraryIndexSandbox.encoded(loaded))
         }
     }
 

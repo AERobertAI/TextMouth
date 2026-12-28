@@ -31,13 +31,7 @@ extension LibraryViewModel {
     /// counts such books.
     /// - Parameter access: How the repair reaches the books' files: `live`
     ///   in the app; tests pass one that pretends files are in the cloud.
-    /// - Parameter record: A local sync record newer than the copy just loaded (B120).
-    /// - Parameter rebuildingMissingIndex: The walk is the only source of books at this launch (B98).
-    func migrateOldBooksIfNeeded(
-        access: MaintenanceFileAccess = .live,
-        restoring record: SyncLocalFiles.IndexRecord? = nil,
-        rebuildingMissingIndex: Bool = false
-    ) {
+    func migrateOldBooksIfNeeded(access: MaintenanceFileAccess = .live) {
         // Take interrupted phone moves into account before any adoption,
         // but don't save until repair has taken every newer checkpoint.
         // An earlier save would clear the journal for unrelated readers.
@@ -46,29 +40,19 @@ extension LibraryViewModel {
             do { finish = try bin.store.reconcile(&library) }
             catch { presentAlert(RecentlyDeletedWording.problem(error)) }
         }
-        let repaired = DatalessFiles.withoutDownloading {
-            repairLibrary(access: access, restoring: record)
+        DatalessFiles.withoutDownloading {
+            repairLibrary(access: access)
         }
-        // Recover the arrangement and its number before even queuing a save.
-        // Otherwise a slow read or an interrupted phone move can leave a
-        // rebuild on disk looking like an older library on the next launch.
-        let arranged = rebuildingMissingIndex && takeArrangementFromSync(readingList: true)
-        // Complete the repair, including journaled places, before advancing the number.
-        // Another launch before the next sync must accept any edits made from now on.
-        if finish != nil || record != nil {
-            if indexRecovery == nil, LibraryPersistenceService.saveAndWait(library) {
-                do { try finish?() }
-                catch { presentAlert(RecentlyDeletedWording.problem(error)) }
-            }
-        } else if repaired || arranged {
-            save()
+        if let finish, indexRecovery == nil, LibraryPersistenceService.saveAndWait(library) {
+            do { try finish() }
+            catch { presentAlert(RecentlyDeletedWording.problem(error)) }
         }
         recentlyDeleted?.refresh(sweep: indexRecovery == nil)
     }
 
     /// The work of `migrateOldBooksIfNeeded(access:)`, run with dataless
-    /// files left in the cloud. Returns whether the repair needs a save.
-    private func repairLibrary(access: MaintenanceFileAccess, restoring record: SyncLocalFiles.IndexRecord?) -> Bool {
+    /// files left in the cloud.
+    private func repairLibrary(access: MaintenanceFileAccess) {
         // Before any repair looks for a book: those of a folder that a
         // stopped rename left hidden would be missing (FU87).
         TextMouthPaths.undoStoppedRespellings(in: Set(library.folders.map(\.parentPath)).union([""]))
@@ -86,7 +70,7 @@ extension LibraryViewModel {
         guard indexRecovery == nil else {
             buildProvisionalLibrary()
             joinFeedItems(journaled: journaled, access: access, skips: nil)
-            return false
+            return
         }
 
         let skips = CloudSkips(.startupRepair)
@@ -97,9 +81,8 @@ extension LibraryViewModel {
         // library.json was missing or held an empty library: no book of its
         // own, no folder, and no row kept unshown (V03). Read before any
         // repair below changes the library: it decides which folders the
-        // folder rows' adoption counts. A sync record that completed an older
-        // index has every folder, and what else is on disk was removed (B120).
-        let beganEmpty = record == nil && library.libraryBookCount == 0 && library.folders.isEmpty && library.unreadableRows.isEmpty
+        // folder rows' adoption counts.
+        let beganEmpty = library.libraryBookCount == 0 && library.folders.isEmpty && library.unreadableRows.isEmpty
 
         // A feed item's row meets none of the repairs below, which reconcile
         // the library's own books with the Library folder: its package is in
@@ -107,16 +90,6 @@ extension LibraryViewModel {
         // until the repair is done, when those whose files are here join the
         // books again.
         library.shelveFeedItems()
-
-        // An old name may already belong to a new import. Let the walk see
-        // its own book ID before any repair treats it as the removed book.
-        if let record, !record.requested.isEmpty {
-            for book in library.books where record.requested.contains(book.id) {
-                if let owner = Self.packageOwner(of: book, access: access), owner != book.id {
-                    library.removeBook(id: book.id)
-                }
-            }
-        }
 
         // A book taken out with Remove from Library Only stays out, even when
         // this index was saved before the removal. It goes first, so no
@@ -132,7 +105,7 @@ extension LibraryViewModel {
         // repairs below reason about where each book's package lives.
         if repairEquivalentFolderDuplicates() { needsSave = true }
 
-        if repairStaleFilePaths(access: access, skips: skips, restoringIndex: record != nil) { needsSave = true }
+        if repairStaleFilePaths(access: access, skips: skips) { needsSave = true }
 
         // Move books that have no .tmb package yet into packages. Each copy
         // is verified before its original is removed; a book that cannot
@@ -153,24 +126,7 @@ extension LibraryViewModel {
         // Adopt any .tmb packages on disk that aren't tracked in library.json.
         // This recovers books left behind by interrupted imports or crashes,
         // and puts aside the duplicates whose questions went unanswered.
-        let beforeAdoption = library.books.count
-        let adopted = adoptOrphanedPackages(access: access, skips: skips, isRecorded: { record?.lists($0) == true }, replacement: { row, candidate in
-            guard let record else { return nil }
-            return Self.recordedReplacement(of: row, with: candidate, in: record, access: access)
-        })
-        if let record, library.books.count > beforeAdoption {
-            reconcileAdoptedBooks(startingAt: beforeAdoption, using: record)
-        }
-        // A local removal may still be waiting for the recorder (B136). Don't let a
-        // row from the backup cancel it. First give repair a chance to find a moved
-        // package. A receipt on its own, or an inaccessible file, proves nothing.
-        if let record, !record.requested.isEmpty {
-            for book in library.books where record.requested.contains(book.id) {
-                guard FileImportService.namesManagedPackage(book),
-                      access.isGone(book.tmbDirectory), access.isGone(book.bookFileURL) else { continue }
-                library.removeBook(id: book.id)
-            }
-        }
+        let adopted = adoptOrphanedPackages(access: access, skips: skips)
         if adopted > 0 || relocated > 0 {
             // A journaled package missing at the first pass can now be
             // read at its new path. The save below clears the journal.
@@ -186,55 +142,12 @@ extension LibraryViewModel {
         // can edit the reading list or open a reader (FR11).
         if joinFeedItems(journaled: journaled, access: access, skips: skips) { needsSave = true }
 
+        if needsSave {
+            save()
+        }
+
         // Once, after the whole repair, so one alert covers every book.
         showLegacyMigrationIssues(migration)
-        return needsSave
-    }
-
-    /// Only a readable record in the row's own managed package can prove a
-    /// reuse. The same containment check as for deletion refuses links and
-    /// paths that disagree. This check never changes anything in the package.
-    private static func packageOwner(of book: Book, access: MaintenanceFileAccess) -> UUID? {
-        guard let package = try? FileImportService.managedPackageURLForDeletion(book) else { return nil }
-        let file = TextMouthPaths.bookInfoPath(in: package)
-        guard !access.isInCloud(package), !access.isInCloud(file), !FileImportService.isSymbolicLink(file) else { return nil }
-        return try? access.read(file) { try StoredBookRecord.read(from: package).info.metadata.bookID }
-    }
-
-    /// Replace Existing keeps the ID but can change the package name. Follow
-    /// only the exact version already held by this device, in the recorded
-    /// folder. A switch between formats needs the ordinary sync's conversion.
-    /// Keep the row's recovered reading choices and this device's own settings.
-    private static func recordedReplacement(
-        of row: Book, with candidate: Book, in record: SyncLocalFiles.IndexRecord, access: MaintenanceFileAccess
-    ) -> Book? {
-        guard !record.requested.contains(row.id), FileImportService.namesManagedPackage(row),
-              row.folderPath == candidate.folderPath, row.format == candidate.format,
-              let value = record.baseline.values[.book(row.id, .content)],
-              let held = SyncContent.read(value, checksums: record.baseline.values[.audioChecksums(row.id)]),
-              held.format == candidate.format, !held.md5Hash.isEmpty, held.md5Hash == candidate.md5Hash,
-              packageOwner(of: candidate, access: access) == row.id else { return nil }
-        let package = candidate.tmbDirectory
-        let file = package.appendingPathComponent(StorePointer.fileName)
-        guard !access.isInCloud(file), !FileImportService.isSymbolicLink(file),
-              let pointer = StoreFetch.storedPointer(in: package), pointer.storeID == record.storeID,
-              pointer.bookID == row.id, pointer.manifest == held.manifest,
-              pointer.recording == nil, pointer.arriving == nil else { return nil }
-        var restored = row
-        restored.fileLocation = candidate.fileLocation
-        restored.takeFiles(of: held)
-        restored.contentAnalysisFields = candidate.contentAnalysisFields
-        return restored
-    }
-
-    /// Orphan adoption appends rows. A package added since the backup brings its own
-    /// local choices and takes the recorded ones too. Leave existing rows alone here:
-    /// they may already have taken newer places from the journal or a recovery session.
-    private func reconcileAdoptedBooks(startingAt start: Int, using record: SyncLocalFiles.IndexRecord) {
-        let added = Set(library.books.dropFirst(start).map(\.id))
-        let restored = record.restoring(library, keeping: added)
-        library.books = Array(library.books.prefix(start)) + restored.books.filter { added.contains($0.id) }
-        library.readingList = restored.readingList
     }
 
     /// Takes the books Remove from Library Only retired out of the library,
@@ -400,7 +313,7 @@ extension LibraryViewModel {
     /// names, such as an audiobook's tracks or a Kindle book's page file. They
     /// can be thousands, so those are looked at in the background
     /// (`unlockPackages(of:)`).
-    private func repairStaleFilePaths(access: MaintenanceFileAccess, skips: CloudSkips, restoringIndex: Bool) -> Bool {
+    private func repairStaleFilePaths(access: MaintenanceFileAccess, skips: CloudSkips) -> Bool {
         var books = library.books
         var changed = false
         var booksOfManyFiles: [Book] = []
@@ -421,14 +334,10 @@ extension LibraryViewModel {
                 Self.unlockFile(of: book)
                 if [.audio, .braille, .daisy, .mobi, .rtfd].contains(book.format) { booksOfManyFiles.append(book) }
             }
-            guard found == .absent || (restoringIndex && found == .present) else { continue }
+            guard found == .absent else { continue }
             var row = book
             row.nameFile(in: book.tmbDirectory)
             guard row.filePath != book.filePath else { continue }
-            // After a move the copy's old path can hold a later import (B120).
-            // Prefer the recorded folder over a file still there only when
-            // the package in that folder names this very book.
-            guard found == .absent || Self.packageOwner(of: row, access: access) == book.id else { continue }
             // A book another device has, not fetched yet, has no file to
             // find (FR43). Its row names the file where the fetch will put
             // it all the same: a book whose path leads out of its package

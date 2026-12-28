@@ -54,103 +54,6 @@ final class SyncMergePropertyTests: XCTestCase {
         return delivered
     }
 
-    /// Take a copy partway through a shuffled history. Deliver the changes in another
-    /// order with repeats, as the other sync properties do, and put the copy back.
-    /// No device, disk, user defaults, window or network is involved. Drain Foundation's
-    /// temporary objects at each seed so a longer run needs no more memory.
-    func testOlderIndexHistories() throws {
-        for seed in 0..<UInt64(Self.caseCount) {
-            try autoreleasepool { try checkOlderIndex(seed: seed) }
-        }
-    }
-
-    /// Each seed replays the edit order, the cut where the copy was made and the
-    /// deliveries. The next recording is the oracle for every synced value at once.
-    private func checkOlderIndex(seed: UInt64) throws {
-        enum Edit: String, CaseIterable {
-            case rename, move, title, speed, place, marks, sort, order, options, remove
-        }
-        var random = SyncSeededGenerator(seed: seed)
-        let edits = Edit.allCases.shuffled(using: &random)
-        let cut = edits.indices.randomElement(using: &random) ?? 0
-        let history = "Seed \(seed), copy before \(cut), \(edits.map(\.rawValue))"
-        let time = Date(timeIntervalSince1970: 1_000)
-        let folder = BookFolder(id: Fixtures.id(11), name: "Earlier", dateCreated: time)
-        let first = Fixtures.id(1), second = Fixtures.id(2), gone = Fixtures.id(3)
-        var library = Library(
-            books: [Fixtures.book(id: first, folderPath: folder.name), Fixtures.book(id: second), Fixtures.book(id: gone)],
-            folders: [folder], readingList: ReadingList(bookIDs: [first, second, gone])
-        )
-        library.edit(first) {
-            $0.bookmarks = [Bookmark(id: Fixtures.id(20), number: 1, chapterIndex: 0, characterOffset: 5, dateCreated: time)]
-            $0.manualSortOrder = 1
-        }
-        var baseline = SyncProjection()
-        var entries: [SyncEntry] = []
-        var number: Int64 = 0
-        var backup = Data()
-
-        /// Each completed save gets a number. A recording can cover more than one
-        /// save. Use real change detection, including list order keys and removals.
-        func save(record: Bool) {
-            number = Library.IndexNumber.next(after: number)
-            guard record else { return }
-            let now = SyncProjection.of(library, contents: [:])
-            let changed = SyncMerge.changes(from: baseline, to: now, atLaunch: false).map { key, value in
-                Fixtures.entry(key, value, wall: number, byHand: now.byHand.contains(key))
-            }
-            baseline.absorb(changed)
-            baseline.indexNumber = number
-            entries += changed
-        }
-
-        save(record: true)
-        for (step, edit) in edits.enumerated() {
-            if step == cut { backup = try LibraryPersistenceService.encodedIndex(library, number: number) }
-            switch edit {
-            case .rename:
-                library.folders = [BookFolder(id: folder.id, name: "Renamed", dateCreated: time)]
-                library.edit(first) { $0.folderPath = "Renamed" }
-                library.edit(second) { if $0.folderPath == folder.name { $0.folderPath = "Renamed" } }
-            case .move:
-                let path = library.folders.first?.name ?? ""
-                library.edit(second) { $0.folderPath = path }
-            case .title:
-                library.edit(first) {
-                    $0.title = "Revised"
-                    $0.markEditedByHand([.title])
-                }
-            case .speed: library.edit(second) { $0.localWPM = 208 }
-            case .place:
-                var place = ReadingPosition(chapterIndex: 4, characterOffset: 31)
-                place.lastUpdated = time
-                library.edit(second) { $0.readingPosition = place }
-            case .marks:
-                library.edit(first) {
-                    $0.bookmarks = [Bookmark(id: Fixtures.id(21), number: 1, chapterIndex: 4, characterOffset: 3, dateCreated: time)]
-                }
-            case .sort: library.edit(first) { $0.manualSortOrder = 8 }
-            case .order: _ = library.readingList.move(second, .up)
-            case .options: library.readingList.removesFinished.toggle()
-            case .remove: library.removeBook(id: gone)
-            }
-            save(record: step == edits.count - 1 || Bool.random(using: &random))
-        }
-
-        let copy = try StoredJSON.decoder(isoDates: true).decode(Library.IndexFile.self, from: backup)
-        let record = try SyncValueCoding.makeDecoder().decode(SyncProjection.self, from: SyncFormats.encode(baseline))
-        let old = try XCTUnwrap(copy.number, history)
-        let latest = try XCTUnwrap(record.indexNumber, history)
-        XCTAssertLessThan(old, latest, history)
-        let registers = Fixtures.registers(deliveries(of: entries, using: &random))
-        let restored = record.restoringOlderIndex(copy.library, removals: registers.indexRemovals)
-        XCTAssertEqual(restored.books.map(\.id), [first, second], history)
-        XCTAssertEqual(restored.books.first?.manualSortOrder, copy.library.books.first?.manualSortOrder, history)
-        XCTAssertEqual(restored.readingList, library.readingList, history)
-        let now = SyncProjection.of(restored, contents: [:])
-        XCTAssertEqual(SyncMerge.changes(from: record, to: now, atLaunch: false), [:], history)
-    }
-
     /// Any order of delivery, with repeats, gives the same registers, and each key holds its highest entry.
     func testOrderOfDeliveryDoesNotMatter() {
         for seed in 0..<UInt64(Self.caseCount) {
@@ -533,6 +436,84 @@ private struct SyncHistory {
         }
     }
 
+    /// One random change such as a listener makes, or none where the library refuses it. `step` gives a new folder its ID,
+    /// so that a seed replays.
+    static func change(_ library: inout Library, step: Int, using random: inout SyncSeededGenerator) {
+        let book = F.id(Int.random(in: 1...6, using: &random)), folder = library.folders.randomElement(using: &random)
+        let name = ["A", "B", "C", "a"].randomElement(using: &random) ?? "A", isOn = Bool.random(using: &random)
+        let path = isOn ? library.folders.randomElement(using: &random)?.fullPath ?? "" : ""
+        let scope = isOn ? PlaybackScope(audio: PlaybackChoices(speed: Double(Int.random(in: 4...12, using: &random)) / 4)) : nil
+        switch Int.random(in: 0..<13, using: &random) {
+        case 0, 1:
+            guard let made = library.createFolder(name: name, parentPath: path) else { return }
+            library.folders = library.folders.map { $0.id == made.id ? made.withID(F.id(100 + step)) : $0 }
+        case 2: if let folder { library.renameFolder(id: folder.id, to: name) }
+        case 3: if let folder { library.moveFolder(id: folder.id, toParentPath: path) }
+        case 4: if let folder { library.removeFolder(id: folder.id) }
+        case 5:
+            library.folders = library.folders.map { row in
+                var row = row
+                if row.id == folder?.id { row.playbackScope = scope }
+                return row
+            }
+        case 6, 7: library.edit(book) { $0.folderPath = path }
+        case 8: library.removeBook(id: book)
+        case 9: if library.books.contains(where: { $0.id == book }) { library.readingList.append([book]) }
+        case 10: library.readingList.remove([book])
+        case 11: library.readingList.move(book, isOn ? .up : .down)
+        default:
+            library.readingList.removesFinished = isOn
+            library.readingList.playbackScope = scope
+        }
+    }
+
+    /// Two devices change folders, books and the Reading List, take what the other has, sometimes only a part of it, and
+    /// start again, in a random order. At some starts one finds a library.json of any earlier moment (B120), whose books are
+    /// read from their packages. That must change nothing in the library as it was, and send nothing. In the end both
+    /// devices have one library. Returns what went wrong first.
+    static func puttingBack(seed: UInt64, root: URL) async throws -> String? {
+        var random = SyncSeededGenerator(seed: seed)
+        let rows = (1...6).map { F.book(id: F.id($0)) }
+        let start = Library(books: rows, folders: [BookFolder(id: F.id(11), name: "A")], readingList: ReadingList(bookIDs: rows.map(\.id)))
+        var devices = try [1, 2].map { try Device($0, root: root, library: start, time: 100) }
+        for device in devices { try await device.engine.record(library: device.library) }
+        for row in rows { try await devices[0].engine.recordContent(F.content(of: row), for: row.id, joining: true) }
+        var earlier = [[start], [start]]
+        /// What another library than `library` is told by, for a message.
+        func differences(_ library: Library, _ other: Library) -> [String] {
+            let one = SyncProjection.of(library, contents: [:]), two = SyncProjection.of(other, contents: [:])
+            return SyncMerge.changes(from: one, to: two, atLaunch: false).keys.map(\.text).sorted()
+        }
+
+        for step in 1...40 {
+            let at = Int.random(in: 0...1, using: &random), time = TimeInterval(100 + step)
+            switch Int.random(in: 0..<8, using: &random) {
+            case 0..<5:
+                change(&devices[at].library, step: step, using: &random)
+                try await devices[at].record()
+            case 5, 6:
+                let isWhole = Bool.random(using: &random)
+                let sent = devices[1 - at].entries.sorted { $0.key.text < $1.key.text }
+                try await devices[at].receive(sent.filter { _ in isWhole || Bool.random(using: &random) }, time: time)
+            default:
+                guard var copy = earlier[at].randomElement(using: &random), let record = devices[at].files.recordedArrangement() else { continue }
+                copy.books = devices[at].library.books
+                let restored = record.restoringArrangement(ofOlder: copy), changes = differences(devices[at].library, restored)
+                if !changes.isEmpty { return "step \(step) changed \(changes)" }
+                devices[at].library = restored
+                try devices[at].reopen(time)
+                let sent = try await devices[at].engine.record(library: restored).recorded
+                if sent > 0 { return "step \(step) sent \(sent)" }
+            }
+            earlier[at].append(devices[at].library)
+        }
+        for round in 1...3 {
+            for at in 0...1 { try await devices[at].receive(devices[1 - at].entries, time: TimeInterval(1_000 * round + at)) }
+        }
+        let apart = differences(devices[0].library, devices[1].library)
+        return apart.isEmpty ? nil : "the devices differ in \(apart)"
+    }
+
     /// Pick independent optional events. Include a complete schedule to
     /// cover the conjunction of every cut even in a short run.
     static func events(seed: UInt64) -> [Event] {
@@ -576,6 +557,14 @@ extension SyncMergePropertyTests {
                 let minimal = await shortest(events, showing: problem)
                 return XCTFail("Seed \(seed) \(problem), shortest \(minimal.map(\.rawValue)), original \(events.map(\.rawValue))")
             }
+        }
+    }
+
+    /// An older library.json put back at any moment of any history changes nothing that syncs (B120).
+    func testAnOlderIndexInAnyHistory() async throws {
+        for seed in UInt64(1)...40 {
+            let root = try makeSandboxDirectory("sync-older-index-\(seed)")
+            if let problem = try await SyncHistory.puttingBack(seed: seed, root: root) { return XCTFail("Seed \(seed): \(problem)") }
         }
     }
 

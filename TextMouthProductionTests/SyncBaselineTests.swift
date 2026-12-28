@@ -9,17 +9,10 @@ final class SyncBaselineTests: XCTestCase {
     /// A baseline made the way a caller makes one: the first record absorbed.
     private func recorded(_ library: Library) -> SyncProjection {
         var baseline = SyncProjection()
-        record(library, in: &baseline, wall: 1)
-        return baseline
-    }
-
-    /// Records in `baseline` what changed in `library`, and returns the entries, as the registers get them.
-    @discardableResult
-    private func record(_ library: Library, in baseline: inout SyncProjection, wall: Int64) -> [SyncEntry] {
         let now = SyncProjection.of(library, contents: [:])
-        let entries = SyncMerge.changes(from: baseline, to: now, atLaunch: false).map { Fixtures.entry($0.key, $0.value, wall: wall, byHand: now.byHand.contains($0.key)) }
+        let entries = SyncMerge.changes(from: baseline, to: now, atLaunch: false).map { Fixtures.entry($0.key, $0.value, wall: 1, byHand: now.byHand.contains($0.key)) }
         baseline.absorb(entries)
-        return entries
+        return baseline
     }
 
     // MARK: - Item 1: the baseline
@@ -89,137 +82,41 @@ final class SyncBaselineTests: XCTestCase {
         XCTAssertNil(baseline.values[.folder(folder.id, .name)])
     }
 
-    // MARK: - The local record over an older index (B120)
+    // MARK: - An older library.json (B120)
 
-    /// The last record also says which marks and list entries no longer exist.
-    /// The copy's sort follows a rename, and choices needing a reread have already landed here.
-    func testOlderIndexRestoresTheRecordedChoicesWithoutEchoingThem() throws {
-        var shelf = BookFolder(name: "Before")
-        shelf.playbackScope = PlaybackScope(audio: PlaybackChoices(speed: 1.5))
-        var page = Fixtures.book(format: .html, folderPath: shelf.name)
-        page.manualSortOrder = 4
-        page.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 5)]
-        let other = Fixtures.book()
-        var copy = Fixtures.library(books: [page, other], folders: [shelf])
-        copy.readingList = ReadingList(bookIDs: [page.id, other.id])
-        copy.folderSortSettings[shelf.name] = FolderSortSetting(sortField: .author, sortAscending: false)
+    /// The folders and the Reading List of an older library.json become the last record's: a new name, though another folder
+    /// has the old one now, a speed switched off, a removal, the order. What doesn't sync stays: a folder's Listening
+    /// Options, its sort setting under the new name, and an episode's place on the list. So do the books.
+    func testAnOlderArrangementGivesWayToTheRecordAndKeepsWhatDoesNotSync() throws {
+        var earlier = BookFolder(name: "Before")
+        earlier.listeningOptions = ListeningOptions(continuation: .stop)
+        earlier.playbackScope = PlaybackScope(audio: PlaybackChoices(speed: 1.5))
+        let first = Fixtures.book(folderPath: "After"), second = Fixtures.book(folderPath: "Before")
+        var episode = Fixtures.book()
+        episode.feedLink = FeedBookLink(feedID: UUID(), itemID: "1")
+        let sort = FolderSortSetting(sortField: .author, sortAscending: false)
+        var latest = Fixtures.library(
+            books: [first, second, episode], folders: [BookFolder(id: earlier.id, name: "After"), BookFolder(name: "Before")]
+        )
+        latest.readingList = ReadingList(bookIDs: [second.id, first.id], continuation: .stop)
+        let baseline = recorded(latest)
+        var copy = latest
+        copy.folders = [earlier, BookFolder(name: "Removed")]
+        copy.folderSortSettings = ["Before": sort]
+        copy.readingList = ReadingList(bookIDs: [first.id, episode.id])
 
-        var latest = copy
-        try latest.renameFolderThrowing(id: shelf.id, to: "After")
-        latest.folders = latest.folders.map { folder in
-            var current = folder
-            current.playbackScope = nil
-            return current
-        }
-        latest.edit(page.id) {
-            $0.manualSortOrder = 9
-            $0.bookmarks = [Bookmark(number: 1, chapterIndex: 3, characterOffset: 17)]
-            $0.htmlReading = .article
-            $0.readingPosition = ReadingPosition(chapterIndex: 3, characterOffset: 19)
-            $0.title = "Saved here"
-            $0.markEditedByHand([.title])
-        }
-        latest.readingList = ReadingList(bookIDs: [other.id], continuation: .stop)
-        var baseline = recorded(copy)
-        let entries = record(latest, in: &baseline, wall: 2)
-        let restored = baseline.restoringOlderIndex(copy, removals: Fixtures.registers(entries).indexRemovals)
-        let row = try XCTUnwrap(restored.books.first { $0.id == page.id })
-        XCTAssertEqual(row.folderPath, "After")
-        XCTAssertEqual(row.manualSortOrder, 4)
-        XCTAssertEqual(row.htmlReading, .article)
-        XCTAssertEqual(row.readingPosition?.characterOffset, 19)
-        XCTAssertEqual(row.bookmarks.map(\.characterOffset), [17])
-        XCTAssertTrue(row.handEdits?.contains(.title) == true)
-        XCTAssertEqual(restored.readingList, latest.readingList)
-        XCTAssertNil(restored.folders.first?.playbackScope)
-        XCTAssertEqual(restored.folderSortSettings["After"], copy.folderSortSettings[shelf.name])
-        let after = SyncProjection.of(restored, contents: [:])
-        XCTAssertEqual(SyncMerge.changes(from: baseline, to: after, atLaunch: false), [:])
-    }
-
-    /// A book's places aren't recorded while its new files wait to go up (B250). What neither the record nor a removal
-    /// names is in this copy alone, and stays: a bookmark, a place on the list, and a folder's own speed.
-    func testOlderIndexKeepsWhatWasNeverRecorded() throws {
-        var book = Fixtures.book()
-        let removed = Bookmark(number: 1, chapterIndex: 0, characterOffset: 5)
-        let unrecorded = Bookmark(number: 2, chapterIndex: 0, characterOffset: 9)
-        book.bookmarks = [removed]
-        var shelf = BookFolder(name: "Shelf")
-        var library = Fixtures.library(books: [book], folders: [shelf])
-        var baseline = recorded(library)
-        var copy = library
-        copy.edit(book.id) { $0.bookmarks.append(unrecorded) }
-        copy.readingList = ReadingList(bookIDs: [book.id])
-        shelf.playbackScope = PlaybackScope(audio: PlaybackChoices(speed: 1.5))
-        copy.folders = [shelf]
-        library.edit(book.id) {
-            $0.bookmarks = []
-            $0.localWPM = 231
-        }
-        let entries = record(library, in: &baseline, wall: 2)
-        let restored = baseline.restoringOlderIndex(copy, removals: Fixtures.registers(entries).indexRemovals)
-        let row = try XCTUnwrap(restored.books.first)
-        XCTAssertEqual(row.localWPM, 231)
-        XCTAssertEqual(row.bookmarks.map(\.id), [unrecorded.id])
-        XCTAssertEqual(restored.readingList.bookIDs, [book.id])
-        XCTAssertEqual(restored.folders.first?.playbackScope, shelf.playbackScope)
-    }
-
-    /// A track and a cut can give the same time a different meaning. The saved
-    /// position and the separately stored bookmark mark belong to this device's
-    /// own recording. Restoring the index needs neither a player nor its files.
-    func testOlderIndexTakesTheRecordedTrackAndTimeOffline() throws {
-        let book = Fixtures.book(format: .audio)
-        var latest = book
-        var place = ReadingPosition(chapterIndex: 1, characterOffset: 37)
-        let file = AudioEditPlaces.File(book: book.md5Hash, track: "two.wav", render: "edited")
-        let mark = AudioEditPlaces.Mark(file: file, at: place.place)
-        place.audioPlace = mark
-        latest.readingPosition = place
-        var note = Bookmark(number: 1, chapterIndex: 1, characterOffset: 37)
-        note.audioPlace = mark
-        latest.bookmarks = [note]
-        var baseline = recorded(Library(books: [latest]))
-        let key = SyncKey.bookmark(book: book.id, id: note.id)
-        let companion = try XCTUnwrap(key.audioPlaceKey)
-        baseline.absorb([Fixtures.entry(companion, SyncValueCoding.json(mark), wall: 1)])
-        // Round-trip the stored form, which separates the time from its track.
-        let data = try SyncFormats.encode(baseline)
-        let saved = try SyncValueCoding.makeDecoder().decode(SyncProjection.self, from: data)
-        XCTAssertNil(saved.values[key]?["audioPlace"])
-        XCTAssertEqual(saved.values[companion], SyncValueCoding.json(mark))
-        let restored = saved.restoringOlderIndex(Library(books: [book]), removals: [:])
-        let row = try XCTUnwrap(restored.books.first)
-        XCTAssertEqual(row.readingPosition?.audioPlace, mark)
-        XCTAssertEqual(row.bookmarks.first?.audioPlace, mark)
-        XCTAssertEqual(row.bookmarks.first?.id, note.id)
-        XCTAssertEqual(SyncMerge.changes(from: saved, to: .of(restored, contents: [:]), atLaunch: false), [:])
-    }
-
-    /// A missing row by itself is never an instruction to remove it. A later edit
-    /// brings a marked row back, and a remote change a device hasn't applied waits.
-    func testOlderIndexDropsOnlyRemovalsThatStand() {
-        let local = Fixtures.book(), gone = Fixtures.book(), back = Fixtures.book(), kept = Fixtures.book()
-        let removedFolder = BookFolder(name: "Removed"), returnedFolder = BookFolder(name: "Kept")
-        var copy = Fixtures.library(books: [local, gone, back, kept], folders: [removedFolder, returnedFolder])
-        copy.readingList = ReadingList(bookIDs: [gone.id, local.id])
-        let baseline = recorded(Fixtures.library(books: [kept]))
-        let registers = Fixtures.registers([
-            Fixtures.entry(.book(gone.id, .presence), .null, wall: 10),
-            Fixtures.entry(.book(gone.id, .title), .string("Old"), wall: 9),
-            Fixtures.entry(.book(back.id, .presence), .null, wall: 10),
-            Fixtures.entry(.book(back.id, .rate), .integer(212), wall: 11),
-            Fixtures.entry(.book(kept.id, .presence), .null, wall: 10),
-            Fixtures.entry(.book(kept.id, .title), .string("Waiting"), wall: 9),
-            Fixtures.entry(.folder(removedFolder.id, .presence), .null, wall: 10),
-            Fixtures.entry(.folder(returnedFolder.id, .presence), .null, wall: 10),
-            Fixtures.entry(.folder(returnedFolder.id, .parent), .null, wall: 11),
-        ])
-        let restored = baseline.restoringOlderIndex(copy, removals: registers.indexRemovals)
-        XCTAssertEqual(restored.books.map(\.id), [local.id, back.id, kept.id])
-        XCTAssertEqual(restored.books.last?.title, kept.title)
-        XCTAssertEqual(restored.folders.map(\.id), [returnedFolder.id])
-        XCTAssertEqual(restored.readingList.bookIDs, [local.id])
+        let restored = baseline.restoringArrangement(ofOlder: copy)
+        XCTAssertEqual(restored.books, copy.books)
+        XCTAssertEqual(Set(restored.folders.map(\.id)), Set(latest.folders.map(\.id)))
+        let folder = try XCTUnwrap(restored.folders.first { $0.id == earlier.id })
+        XCTAssertEqual(folder.name, "After")
+        XCTAssertNil(folder.playbackScope)
+        XCTAssertEqual(folder.listeningOptions, earlier.listeningOptions)
+        XCTAssertEqual(restored.folderSortSettings, ["After": sort])
+        XCTAssertEqual(Set(restored.readingList.bookIDs), [second.id, first.id, episode.id])
+        XCTAssertEqual(restored.readingList.bookIDs.filter { $0 != episode.id }, [second.id, first.id])
+        XCTAssertEqual(restored.readingList.continuation, .stop)
+        XCTAssertEqual(SyncMerge.changes(from: baseline, to: .of(restored, contents: [:]), atLaunch: false), [:])
     }
 
     // MARK: - Item 3: missing at launch
