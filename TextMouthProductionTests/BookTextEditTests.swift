@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import os
 import XCTest
 @testable import TextMouth
@@ -227,6 +228,72 @@ final class BookTextEditTests: XCTestCase {
         XCTAssertNil(try recordedBook(like: row).editedText)
         XCTAssertTrue(try BookContentAnalysisService.load(book: row).usedPersistedIndex)
         XCTAssertEqual(announcements.messages, [])
+    }
+
+    /// A reader may already have moved on from its saved place. Opening
+    /// the editor must not replace its text. The first real save does, once.
+    func testOnlyTheSaveAfterShorteningReplacesAnOpenReadersText() async throws {
+        let world = try makeIntegrationWorld("Edit Text With Reader")
+        let book = try world.importBook(from: writeSource(named: "Instructions.md", Self.escapedChapters))
+        let before = try landmarks(in: Self.twoChapters)
+        savePlaces(before, on: book, in: world)
+        let reader = world.openReader(for: try XCTUnwrap(world.library.bookByID(book.id)))
+        await waitForReaderToLoadYielding(reader)
+        let channel = try XCTUnwrap(before.content.chapters.dropFirst().first?.text as NSString?)
+        reader.currentCharacterOffset = channel.range(of: "The tide").location
+        let position = cursor(of: reader)
+        XCTAssertNotEqual(position, before.reading)
+        var replacements = 0
+        let subscription = world.library.bookUpdates.events(for: book.id).sink { event in
+            if case .textReplaced = event { replacements += 1 }
+        }
+        defer { subscription.cancel() }
+        let editor = makeEditor()
+        defer { editor.endAll() }
+        let announcements = AnnouncementCapture()
+        defer { announcements.stop() }
+
+        await editor.editor.edit(book, choosingApp: false, in: world.library, from: nil)
+        await waitForChecks(of: editor.sessions)
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        XCTAssertEqual(try Data(contentsOf: cache), Data(Self.twoChapters.utf8))
+        XCTAssertEqual(cursor(of: reader), position)
+        XCTAssertEqual(reader.book.textCacheFingerprint, world.library.bookByID(book.id)?.textCacheFingerprint)
+        XCTAssertEqual(replacements, 0)
+        XCTAssertTrue(announcements.messages.isEmpty)
+
+        // A person may keep the old spelling. Even the next Edit Text must
+        // leave these bytes alone, though they could still be shortened.
+        let edit = Self.paragraphAdded.replacingOccurrences(of: ".", with: #"\."#)
+        try await saveEdit(edit, of: book, through: editor, in: world)
+        let taken = try XCTUnwrap(try recordedBook(like: book).editedText)
+        XCTAssertEqual(taken.cacheDigest, try FileImportService.md5Hash(of: cache))
+        let after = try landmarks(in: Self.paragraphAdded)
+        let edited = try XCTUnwrap(after.content.chapters.dropFirst().first?.text as NSString?)
+        XCTAssertEqual(cursor(of: reader), TextPlace(chapter: 1, offset: edited.range(of: "The tide").location))
+        editor.editor.appBecameActive()
+        await waitForChecks(of: editor.sessions)
+        editor.endAll()
+        await editor.editor.edit(book, choosingApp: false, in: world.library, from: nil)
+        XCTAssertEqual(try Data(contentsOf: cache), Data(edit.utf8))
+        XCTAssertEqual(try recordedBook(like: book).editedText, taken)
+        XCTAssertEqual(replacements, 1)
+        XCTAssertEqual(announcements.messages, [BookTextEditWording.updated])
+    }
+
+    /// A newer source has to remain detectable. Its current digest belongs
+    /// to the editor's baseline, never to the old extraction's record.
+    func testShorteningDoesNotCertifyAChangedSource() async throws {
+        let world = try makeIntegrationWorld("Edit Text Source Changed")
+        let book = try world.importBook(from: writeSource(named: "Tolls.md", Self.escapedChapters))
+        let old = try XCTUnwrap(book.textCacheFingerprint?.source)
+        try Data(Self.paragraphAdded.utf8).write(to: book.bookFileURL, options: .atomic)
+        let baseline = try await world.library.textEditBaseline(of: book, access: .live).get()
+        XCTAssertNotEqual(baseline.source?.digest, old.digest)
+        XCTAssertEqual(baseline.cache.digest, FingerprintHasher.md5.digestOfData(Data(Self.twoChapters.utf8)))
+        XCTAssertEqual(try recordedBook(like: book).textCacheFingerprint?.source, old)
+        XCTAssertEqual(world.library.bookByID(book.id)?.textCacheFingerprint?.source, old)
+        XCTAssertEqual(try BookTextEditSessions.textCacheVerification(of: book, access: .live), .stale(.sourceChanged))
     }
 
     // MARK: - Taking an Edit
