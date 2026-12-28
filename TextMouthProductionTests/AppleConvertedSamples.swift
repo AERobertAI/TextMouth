@@ -123,7 +123,7 @@ enum AppleConvertedSamples {
     /// its own (`channelTone(_:)`), in whole numbers of `bits` bits, 32 at
     /// most: the top ones of `bytes` bytes, whose most significant comes first
     /// unless `isLittleEndian`.
-    private static func tones(channels: Int, bits: Int = 16, bytes: Int = 2, isLittleEndian: Bool = false) -> [UInt8] {
+    static func tones(channels: Int, bits: Int = 16, bytes: Int = 2, isLittleEndian: Bool = false) -> [UInt8] {
         let level = channelToneLevel * Double((Int64(1) << (bits - 1)) - 1)
         var samples: [UInt8] = []
         for frame in 0..<Int(cafSampleRate) {

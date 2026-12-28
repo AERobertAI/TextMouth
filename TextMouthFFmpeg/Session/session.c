@@ -177,7 +177,7 @@ struct tmff_session {
     AVPacket *packet;
     AVFrame *frame;
     int stream_index;
-    int *stated_channels;           /* the channels each stream's header states (note_stated_channels), */
+    int *stated_channels;           /* the channels each stream's header states (read_sound_headers), */
     unsigned int stated_streams;    /*   and for how many streams that is known */
 
     stage stage;
@@ -516,12 +516,44 @@ static int choose_stream(const AVFormatContext *format, const char *encrypted) {
     return usable ? -TMFF_EXIT_NO_DECODER : -TMFF_EXIT_NO_SOUND;
 }
 
+/* A_MS/ACM in Matroska or WebM can carry 24-bit samples in four bytes. FFmpeg chooses
+   three from the valid bits, giving noise a third too long (B362). It keeps the WAVE
+   extension in extradata, even when the file compresses or strips the header. Use the
+   stored width before the first probe packet gets its duration, without copying the film. */
+static void use_matroska_pcm_width(AVCodecParameters *sound) {
+    /* WAVEFORMATEXTENSIBLE's valid bits, channel mask, then KSDATAFORMAT_SUBTYPE_PCM. */
+    static const uint8_t pcm[] = {1, 0, 0, 0, 0, 0, 0x10, 0, 0x80, 0, 0, 0xAA, 0, 0x38, 0x9B, 0x71};
+    const int channels = sound->ch_layout.nb_channels;
+    if (sound->codec_tag != 1 || !sound->extradata || sound->extradata_size < 22
+        || memcmp(sound->extradata + 6, pcm, sizeof pcm) != 0
+        || channels <= 0 || sound->block_align <= 0 || sound->block_align % channels != 0) {
+        return;
+    }
+    const int valid = sound->extradata[0] | (sound->extradata[1] << 8);
+    const int width = sound->block_align / channels;
+    /* Leave packed PCM, a contradictory byte rate and any other codec as they came. */
+    if (valid <= 0 || valid != sound->bits_per_coded_sample || (valid + 7) / 8 >= width
+        || (sound->bit_rate > 0 && sound->bit_rate != (int64_t)sound->sample_rate * sound->block_align * 8)
+        || (sound->codec_id != AV_CODEC_ID_PCM_U8 && sound->codec_id != AV_CODEC_ID_PCM_S16LE
+            && sound->codec_id != AV_CODEC_ID_PCM_S24LE)) {
+        return;
+    }
+    switch (width) {
+        case 2: sound->codec_id = AV_CODEC_ID_PCM_S16LE; break;
+        case 3: sound->codec_id = AV_CODEC_ID_PCM_S24LE; break;
+        case 4: sound->codec_id = AV_CODEC_ID_PCM_S32LE; break;
+        default: return;
+    }
+    sound->bits_per_coded_sample = sound->bits_per_raw_sample = width * 8;
+}
+
 /* Keeps how many channels the header of each stream found so far states. It is asked between
    avformat_open_input, which reads the header, and avformat_find_stream_info, which may decode
    some of the sound and then puts the decoder's channels in the same field: FFmpeg's AAC decoder
    gives two for an HE-AAC stream of one, since the stream may hold parametric stereo (FU58).
-   Returns 0, or TMFF_EXIT_MEMORY. */
-static int note_stated_channels(tmff_session *session) {
+   At the same point Matroska still has the original byte rate, before FFmpeg estimates
+   one from the valid bits. Returns 0, or TMFF_EXIT_MEMORY. */
+static int read_sound_headers(tmff_session *session, int matroska) {
     const AVFormatContext *format = session->format;
     if (format->nb_streams == 0) {
         return 0;
@@ -532,7 +564,11 @@ static int note_stated_channels(tmff_session *session) {
     }
     session->stated_streams = format->nb_streams;
     for (unsigned int index = 0; index < format->nb_streams; index++) {
-        session->stated_channels[index] = format->streams[index]->codecpar->ch_layout.nb_channels;
+        AVCodecParameters *parameters = format->streams[index]->codecpar;
+        session->stated_channels[index] = parameters->ch_layout.nb_channels;
+        if (matroska && parameters->codec_type == AVMEDIA_TYPE_AUDIO) {
+            use_matroska_pcm_width(parameters);
+        }
     }
     return 0;
 }
@@ -699,7 +735,7 @@ tmff_session *tmff_session_open_checked(int descriptor, const char *demuxer_name
         failure = open_failure(session, error);
         goto failed;
     }
-    failure = note_stated_channels(session);
+    failure = read_sound_headers(session, strcmp(demuxer_name, "matroska") == 0);
     if (failure != 0) {
         goto failed;
     }

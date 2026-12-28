@@ -429,14 +429,41 @@ final class AppleConvertedImportTests: XCTestCase {
     }
 
     /// A_MS/ACM in Matroska has the same fault even when BitDepth already
-    /// gives the full 32 bits. Check the actual sound as for AVI (B362).
+    /// gives the full 32 bits. Check a plain track, a compressed header
+    /// with a padded CodecID and a track compressed throughout (B362).
     func testMatroskaWithWAVEAudioKeepsBothTones() async throws {
         typealias Samples = AppleConvertedSamples
         let track = MatroskaPCMTrack(
             rate: Int(Samples.cafSampleRate), channels: 2, codec: "A_MS/ACM", codecPrivate: Samples.filmFormat,
             bitDepth: 32, samples: Samples.filmSound)
-        let source = try matroskaOfPCM([track], named: "Clip.mka")
-        try await checkTones(source, bits: 32, channels: 2, using: converter(), label: "Matroska")
+        let tool = try converter()
+        var compressed = track
+        compressed.compressionScope = 2
+        compressed.codec = "A_MS/ACM\0"
+        // With no byte rate the decoder must use the frame size before
+        // FFmpeg estimates a rate from the packet's 24 useful bits.
+        compressed.codecPrivate = joinedBytes(
+            Array(Samples.filmFormat.prefix(8)), [0, 0, 0, 0], Array(Samples.filmFormat.dropFirst(12)))
+        var both = track
+        both.compressionScope = 3
+        both.bitDepth = 24
+        for (name, sound) in [("Plain", track), ("Header", compressed), ("Both", both)] {
+            let source = try matroskaOfPCM([sound], named: "\(name).mka")
+            try await checkTones(source, bits: 32, channels: 2, using: tool, label: name)
+        }
+    }
+
+    /// A wrong frame size alone cannot turn packed 24-bit samples into
+    /// four-byte words. The byte rate still gives three per sample.
+    func testMatroskaWithContradictoryFrameSizeKeepsPackedPCM() async throws {
+        typealias Samples = AppleConvertedSamples
+        let format = Samples.waveFormat(tag: 1, bits: 24, bytes: 3, channels: 2, isExtensible: true)
+        let track = MatroskaPCMTrack(
+            rate: Int(Samples.cafSampleRate), channels: 2, codec: "A_MS/ACM",
+            codecPrivate: joinedBytes(Array(format.prefix(12)), [8, 0], Array(format.dropFirst(14))),
+            bitDepth: 24, samples: Samples.tones(channels: 2, bits: 24, bytes: 3, isLittleEndian: true))
+        let source = try matroskaOfPCM([track], named: "Packed.mka")
+        try await checkTones(source, bits: 24, channels: 2, using: converter(), label: "Packed")
     }
 
     /// Convert a second of the test tones and check its depth, length,

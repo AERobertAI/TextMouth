@@ -785,16 +785,14 @@ enum FFmpegAudioConverter {
         let container = recipe.container(of: source)
         let kind = FFmpegImportWording.kindName(of: source, container: container)
         guard let container else { throw recipe.unrecognized(fileName: name, kind: kind) }
-        // A protected file is refused before anything runs. Keep Matroska's
-        // track list for the copy so we don't have to find and read it twice.
-        let matroska = container == .matroska ? MatroskaHeader.soundTracks(fileAt: source) : nil
-        if matroska?.isCopyProtected ?? isCopyProtected(source, container: container) { throw Failure.copyProtected }
+        // A protected file is refused before anything runs.
+        if isCopyProtected(source, container: container) { throw Failure.copyProtected }
         let located = tool.locate()
         guard located.converts else { throw Failure.helperMissing(kind: kind) }
         // A film can take time to copy on a disk without clones. Stop
         // before starting the copy, or remove it before starting the probe.
         try Task.checkCancellation()
-        let copy = try readableCopy(of: source, as: container, matroska: matroska)
+        let copy = try readableCopy(of: source, as: container)
         defer { copy?.remove() }
         try Task.checkCancellation()
         let report: FFmpegReport
@@ -910,7 +908,7 @@ enum FFmpegAudioConverter {
     /// - A CAF file of low-delay AAC (B363). The copy names ELD generic
     ///   AAC and, for either profile, puts the decoder descriptor at the
     ///   usual offset when its cookie has optional fields or short lengths.
-    /// - A CAF, Wave64, WAVE, AVI or Matroska file of whole numbers that don't fill the
+    /// - A CAF, Wave64, WAVE or AVI file of whole numbers that don't fill the
     ///   bytes each takes up, such as 24 bits in 4 bytes, which FFmpeg reads
     ///   as noise. The copy gives the depth of all those bytes
     ///   (`AudioSampleForm.depthForFFmpeg(bits:bytes:)`, FU58).
@@ -925,15 +923,13 @@ enum FFmpegAudioConverter {
     ///
     /// The copy is beside `source` (`ImportAudioConverter.readableCopyURL(beside:)`)
     /// and the caller removes it. The source is never changed.
-    /// Pass `matroska` when the protection check already read this file's tracks.
     /// Tests supply a destination to exercise a taken name.
     /// - Throws: `ImportAudioConverter.Failure.notEnoughSpace` when a film
     ///   would take the disk's reserve, or `unreadable` when the copy
     ///   fails, the reason logged. On the iPhone, the usual
     ///   `undecodedSound` refusal for unsupported low-delay AAC.
     static func readableCopy(
-        of source: URL, as container: FFmpegContainer, matroska: MatroskaHeader.SoundTracks? = nil,
-        at destination: URL? = nil
+        of source: URL, as container: FFmpegContainer, at destination: URL? = nil
     ) throws -> ReadableCopy? {
         let changes: [AudioHeaderChange]?, form: AudioSampleForm?
         var ilbc: AIFFMarkerReader.ILBCSound?
@@ -956,9 +952,6 @@ enum FFmpegAudioConverter {
             // A film can have several sound tracks. Use the depth FFmpeg
             // reports for the one it chooses, which may need no change.
             (changes, form) = (AVIHeader.headerChanges(fileAt: source), nil)
-        case .matroska:
-            let tracks = matroska ?? MatroskaHeader.soundTracks(fileAt: source)
-            (changes, form) = (tracks.headerChanges, nil)
         case .aiff:
             guard let file = AIFFMarkerReader.read(at: source), let sound = file.ilbcSound else { return nil }
             ilbc = sound
@@ -983,7 +976,7 @@ enum FFmpegAudioConverter {
                 && fclonefileat(reader.fileDescriptor, AT_FDCWD, file.path, UInt32(CLONE_NOOWNERCOPY)) == 0
             // Even on a volume that offers clones, this particular copy
             // may need all the bytes. Leave the usual import reserve.
-            if !cloned, container == .avi || container == .matroska, let free = limits.freeSpace(folder) {
+            if !cloned, container == .avi, let free = limits.freeSpace(folder) {
                 let needed = original.st_size.clampedPlus(limits.freeSpaceReserve)
                 guard free >= needed else {
                     throw ImportAudioConverter.Failure.notEnoughSpace(fileName: source.lastPathComponent, bytesNeeded: needed)

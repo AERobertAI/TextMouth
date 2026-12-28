@@ -499,44 +499,24 @@ final class AppleConvertedContainerTests: XCTestCase {
         try unchanged(Samples.waveFile([("fmt ", format)], isWave64: false), "a WAVE file")
     }
 
-    /// The WAVE header may occur in several tracks. Only plain A_MS/ACM
-    /// sound with a complete CodecPrivate is changed (B362).
-    func testMatroskaChangesOnlyThePlainACMFormats() throws {
+    /// The session handles WAVE formats in memory. The protection
+    /// check keeps every track's place, including compressed tracks (B362).
+    func testMatroskaKeepsItsProtectionMarksAndNeedsNoCopy() throws {
         typealias Samples = AppleConvertedSamples
         let track = MatroskaPCMTrack(
             channels: 2, frames: 1, codec: "A_MS/ACM", codecPrivate: Samples.filmFormat, bitDepth: 24)
-        var full = track
-        full.codecPrivate = Samples.waveFormat(tag: 1, bits: 32, bytes: 4, channels: 2, isExtensible: true)
         var encrypted = track
         encrypted.isEncrypted = true
-        var native = track
-        native.codec = "A_PCM/INT/LIT"
-        var short = track
-        short.codecPrivate = Array(Samples.filmFormat.dropLast())
         var privateHeader = track
         privateHeader.compressionScope = 2
         var blocksOnly = track
         blocksOnly.compressionScope = 1
-        let unchanged = [encrypted, native, short, full, privateHeader]
-        let source = try matroskaOfPCM([track] + unchanged + [blocksOnly], named: "Clip.mkv")
-        let before = try Data(contentsOf: source)
-        blocksOnly.codecPrivate = full.codecPrivate
-        let expected = try matroskaOfPCM([full] + unchanged + [blocksOnly], named: "Expected.mkv")
-        let tracks = MatroskaHeader.soundTracks(fileAt: source)
-        XCTAssertFalse(tracks.isCopyProtected)
-        XCTAssertEqual(tracks.headerChanges.count, 2)
-        XCTAssertEqual(FFmpegContainer.encryptedSound(fileAt: source), "0100000")
-        let copy = try XCTUnwrap(try FFmpegAudioConverter.readableCopy(of: source, as: .matroska, matroska: tracks))
-        defer { try? FileManager.default.removeItem(at: copy.file) }
-        XCTAssertEqual(copy.container, .matroska)
-        XCTAssertNil(copy.bits)
-        XCTAssertEqual(try Data(contentsOf: copy.file), try Data(contentsOf: expected))
-        XCTAssertEqual(try Data(contentsOf: source), before)
-        XCTAssertNil(try FFmpegAudioConverter.readableCopy(of: expected, as: .matroska))
+        let source = try matroskaOfPCM([track, encrypted, privateHeader, blocksOnly, encrypted], named: "Clip.mkv")
+        XCTAssertFalse(MatroskaHeader.isCopyProtected(fileAt: source))
+        XCTAssertEqual(FFmpegContainer.encryptedSound(fileAt: source), "01001")
+        XCTAssertNil(try FFmpegAudioConverter.readableCopy(of: source, as: .matroska))
         let protected = try matroskaOfPCM([encrypted], named: "Locked.mkv")
-        let locked = MatroskaHeader.soundTracks(fileAt: protected)
-        XCTAssertTrue(locked.isCopyProtected)
-        XCTAssertEqual(locked.headerChanges, [])
+        XCTAssertTrue(MatroskaHeader.isCopyProtected(fileAt: protected))
     }
 
     /// `file` with `changes` made in it.
