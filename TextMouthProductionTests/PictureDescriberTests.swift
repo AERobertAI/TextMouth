@@ -527,6 +527,24 @@ final class PictureDescriberTests: XCTestCase {
         )
     }
 
+    /// Old findings can still yield a caption after recognition stops.
+    /// The saved lines say nothing about whether OCR is working again.
+    func testReusedTextDoesNotClearRecognitionStopAdvice() async throws {
+        let unread = try picture(gray: 0.3)
+        let old = try picture(gray: 0.8)
+        let initial = PictureDescriptionRecord(pictures: [
+            PictureDescription(digest: old.digest, text: "A chart.", createdAt: PictureFixtures.date, evidence: PictureFixtures.chart),
+        ])
+        let reader = ScriptedEvidenceReader { _, _ in throw PDFTextRecognitionError.stopped("interrupted") }
+        let writer = ScriptedSentenceWriter(outcome: .refused, captionOutcome: .sentence("The bars rise."))
+        let describer = PictureFixtures.describer(reader: reader, writer: writer)
+        let result = try await value { try await describer.describing([unread, old], beside: initial) }
+        XCTAssertEqual(reader.askedCount, 1)
+        XCTAssertEqual(result.record.description(forDigest: old.digest)?.tier, .caption)
+        XCTAssertEqual(result.leftCount, 1)
+        XCTAssertEqual(result.recognitionStop?.worksAgain, false)
+    }
+
     /// A slow caption gets one budget for the whole picture. A writer
     /// that offers an answer after cancellation cannot take a second turn.
     func testASlowCaptionLeavesTheFactsAndNoSecondRequest() async throws {

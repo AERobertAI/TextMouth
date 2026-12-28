@@ -155,8 +155,9 @@ struct PictureDescriber: Sendable {
             progress(reached, batch.count)
             do {
                 let index = positions[place.digest]
+                let old = index.map { record.pictures[$0] }
                 if let picture = load(place), picture.digest == place.digest,
-                   let description = try await description(of: picture, improving: index.map({ record.pictures[$0] })) {
+                   let description = try await description(of: picture, improving: old) {
                     if let index {
                         record.pictures[index] = description
                         replaced = true
@@ -164,7 +165,8 @@ struct PictureDescriber: Sendable {
                         record.pictures.append(description)
                     }
                     described += 1
-                    if description.evidence?.textLines.isEmpty == false { stops.wordsWereRead() }
+                    // Only newly recognized text can tell us OCR recovered.
+                    if old?.evidence == nil, description.evidence?.textLines.isEmpty == false { stops.wordsWereRead() }
                 } else if Task.isCancelled {
                     break
                 }
