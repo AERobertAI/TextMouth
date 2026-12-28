@@ -46,7 +46,8 @@ Export imports Base, Parsers, and ZIPFoundation.
 Feeds, Search, and Export are peers: none names another's declarations.
 
 - `Scripts/layers/layers.conf` lists the layers, and `make lint-layers` fails when a file of a layer names a declaration that only a layer above it, a peer, or the app declares.
-  The check reads names, not types, and misses a member that an app file adds to a library's type in an extension; the compiler catches that one.
+  The check reads names, not types.
+  A member that an extension above adds to a type the layer can hold is found by its name and first argument label; the compiler catches what shares both with a system member.
   `LAYERS_ARGS=--list` prints every violation, and the baseline, `Scripts/layers/baseline.json`, holds none.
   The merge chain (`Scripts/agents/merge-chain.sh`) runs the check on every merged tree before it commits and stops a merge that breaks the layering; `make lint-layers` runs it on a branch before the merge.
 - The compiler enforces the same order: a library's `dependencies` in project.yml name only the libraries below it, so a name from above does not compile.

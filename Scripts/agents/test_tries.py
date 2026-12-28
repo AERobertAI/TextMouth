@@ -29,6 +29,8 @@ RESULT = re.compile(CASE + r"(passed|failed|skipped) \(")
 # which xcodebuild gives in whole minutes; the line goes on with ". The test may have hung; ...". It may be empty, in a
 # last line the log's end cut short, which still names the test.
 TIMED_OUT = re.compile(CASE + r"exceeded execution time allowance of ([^.\n]*)")
+# A skip: "<path>:<line>: -[Module.Class test] : Test skipped - <why>", with the class, the test and why.
+SKIP_LINE = re.compile(r"^(?:\S.*?):\d+: -\[(?:[A-Za-z0-9_]+\.)?([A-Za-z0-9_]+) ([A-Za-z0-9_]+)\] : Test skipped - (.*)$", re.M)
 # The line that starts a try, with the try's number and the most tries a retrying run allows.
 STARTED = re.compile(CASE + r"started \(Iteration (\d+) of (\d+)\)")
 # A failed assertion, printed while its try runs, before the try's result: "<path>:<line>: error: -[Module.Class test] :

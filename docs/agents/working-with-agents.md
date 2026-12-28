@@ -154,6 +154,7 @@ The app ships to an iPhone with a size limit (30 MB, 40 strict), and every new r
 <!-- id: ask-once-everything; keys: classes, policy tests, golden classes; src: TextMouthModuleTests/UncheckedConcurrencyPolicyTests.swift, TextMouthProductionTests/LogContentPolicyTests.swift, TextMouthProductionTests/KeyboardReachabilityTests.swift, TextMouthProductionTests/ContentAnalysisMergeTests.swift, TextMouthProductionTests/BookBoxTests.swift -->
 
 Consider every class the change could break, including those in files you did not edit.
+A class can look green on this Mac though its new test never ran: [`run-area.py --github-only`](../developer/testing-tools.md#run-only-some-tests) names the classes that only GitHub's Mac runs, and `--changed` lists what it skipped.
 A fix to a shared writer needs the golden and heading-annotation classes in its request: one marker change passed 388 tests and failed three at the merge.
 Name the policy tests your change calls for.
 For localized text, include the Mac and iPhone classes `python3 -I -B Scripts/l10n/l10n.py reach` prints.

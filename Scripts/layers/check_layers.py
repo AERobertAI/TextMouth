@@ -34,12 +34,22 @@ How a name is found (lexically, as the FR76 research's dependency map finds it):
   * a file names every identifier of its code that does not follow a dot
     (Outer.Inner and .member name members, not top-level declarations);
   * `extension X` names X, since a module cannot extend a type it cannot see;
-  * a name the file declares itself, at any depth, is its own.
+  * a name the file declares itself, at any depth, is its own;
+  * a member that an extension adds (func, var, or let, not private) is found
+    where a layer's file names it after a dot (`value.x`), when the extension
+    is in a higher layer, a peer layer, or the app, the extended type is one
+    the layer sees (a system type, or one of its own or a lower layer), and no
+    file the layer sees declares that name at any depth (TL43). The name is
+    printed with its dot.
+    A use must also be shaped as the member is: a property without a call, or
+    a call whose first argument label is the function's, so that the system's
+    `sorted(by:)` is not taken for an app's `sorted(byKey:)`;
 Its blind spots:
-  * members added by extensions in other files are not seen: a layer's file
-    that calls a method which an app file adds to a lower layer's type
-    (`extension BookFormat { func x() }` in the app) names nothing the check
-    can find, and so passes; the compiler finds it once the layer is a module;
+  * members are matched by name and first label: a member that shares both with
+    a member of a system type, or with a declaration the layer sees, passes; so
+    do a call with a trailing closure alone, a function named without a call,
+    and a use without a dot inside the layer's own extension of the type
+    (implicit self);
   * names are matched, not resolved to types: a name declared both below and
     above counts as the lower one, and a local name that shares a top-level
     name counts as that declaration;
@@ -373,21 +383,83 @@ _DECLARATION = re.compile(
 _OWN_NAME = re.compile(r"\b(?:class|struct|enum|protocol|actor|typealias|func|let|var)\s+([A-Za-z_]\w*)")
 
 
+# A name after a dot: a member, and what follows it (a call's parenthesis and first label, or a
+# trailing closure's brace).
+_DOTTED = re.compile(r"\.([A-Za-z_]\w*)(?:\s*(\()\s*(?:(\))|([A-Za-z_]\w*)\s*:)?|\s*(\{))?")
+# A function's first parameter, after its name and any generics: none, or its external label.
+_FIRST_PARAMETER = re.compile(r"\s*(?:<[^()]*>)?\s*\(\s*(?:(\))|([A-Za-z_]\w*))")
+# The type an extension extends, the dots of a nested type kept.
+_EXTENDED = re.compile(r"^\s*" + _ATTRIBUTES + r"(?P<mods>" + _MODIFIERS + r")extension\s+(?P<type>[A-Za-z_][\w.]*)")
+# Modifiers that keep a declaration inside its file.
+_HIDDEN = frozenset({"private", "fileprivate"})
+# The kinds of declaration that give a type its name.
+_TYPE_KINDS = frozenset({"class", "struct", "enum", "protocol", "actor", "typealias"})
+
+
 @dataclass
 class BuildView:
-    """What one build sees of one file: the names it declares for other files, its own names, and the
-    names it uses with the line of each one's first use."""
+    """What one build sees of one file: the names it declares for other files, its own names, the
+    names it uses with the line of each one's first use, and the same for members."""
     exports: Set[str] = field(default_factory=set)
     own: Set[str] = field(default_factory=set)
     uses: Dict[str, int] = field(default_factory=dict)
+    # The types declared at the top level, for any access.
+    types: Set[str] = field(default_factory=set)
+    # (member, shape, extended type) of each member an extension adds for other files (_shape).
+    members: Set[Tuple[str, str, str]] = field(default_factory=set)
+    # Each (name, shape) used after a dot, with the line of its first use.
+    dotted: Dict[Tuple[str, str], int] = field(default_factory=dict)
+
+
+def _member_in(text: str, extended: str, view: BuildView) -> None:
+    """Records in `view` the member that `text` (a declaration's line and the next, inside
+    `extension <extended>`) declares, if it is one another file may name, with its shape: "" for a
+    property, "()" for a function without parameters, "_" for one whose first is unlabeled, else
+    the first label."""
+    declared = _DECLARATION.match(text)
+    if not declared or declared.group("kind") not in ("func", "var", "let") \
+            or _HIDDEN.intersection(declared.group("mods").split()):
+        return
+    shape = ""
+    if declared.group("kind") == "func":
+        first = _FIRST_PARAMETER.match(text, declared.end())
+        if not first:
+            return
+        shape = "()" if first.group(1) else first.group(2)
+    view.members.add((declared.group("name"), shape, extended))
+
+
+def _use_shape(found: re.Match) -> str:
+    """The shape a use (a match of _DOTTED) asks of its member, as _member_in names one; "{" for a
+    trailing closure alone, which no member has."""
+    _name, call, empty, label, closure = found.groups()
+    if closure:
+        return "{"
+    if not call:
+        return ""
+    return "()" if empty else label or "_"
 
 
 def read_view(code: str) -> BuildView:
     """Reads one build's compiled text of a file: its top-level declarations (at brace depth 0) that are not
-    private, every name it declares at any depth, and each identifier not after a dot with its first line."""
+    private, every name it declares at any depth, each identifier with its first line (after a dot apart),
+    and the members its extensions add."""
     view = BuildView()
+    lines = code.split("\n")
     depth = 0
-    for number, line in enumerate(code.split("\n"), 1):
+    # The extended type while its braces are open (None elsewhere, and for a private extension).
+    extension, opened = None, False
+    for number, line in enumerate(lines, 1):
+        following = lines[number] if number < len(lines) else ""
+        if depth == 0:
+            found = _EXTENDED.match(line)
+            if found:
+                hidden = _HIDDEN.intersection(found.group("mods").split())
+                extension, opened = None if hidden else found.group("type"), False
+                if extension and "{" in line:
+                    _member_in(line.split("{", 1)[1] + "\n" + following, extension, view)
+        elif depth == 1 and extension:
+            _member_in(line + "\n" + following, extension, view)
         if depth == 0:
             declared = _DECLARATION.match(line)
             # An extension's name is the extended type's, so it is a use (an extension of the app's type borrows
@@ -396,7 +468,9 @@ def read_view(code: str) -> BuildView:
                 modifiers = declared.group("mods").split()
                 name = declared.group("name")
                 view.own.add(name)
-                if "private" not in modifiers and "fileprivate" not in modifiers:
+                if declared.group("kind") in _TYPE_KINDS:
+                    view.types.add(name)
+                if not _HIDDEN.intersection(modifiers):
                     view.exports.add(name)
         for own in _OWN_NAME.findall(line):
             view.own.add(own)
@@ -406,6 +480,15 @@ def read_view(code: str) -> BuildView:
                 continue  # a member (.member) or a nested type (Outer.Inner)
             view.uses.setdefault(found.group(0), number)
         depth = max(0, depth + line.count("{") - line.count("}"))
+        opened = opened or depth > 0
+        if opened and depth == 0:
+            extension = None
+    # The uses after a dot, read over the whole text, since a call's first label may be on the next line.
+    number, counted = 1, 0
+    for found in _DOTTED.finditer(code):
+        number += code.count("\n", counted, found.start())
+        counted = found.start()
+        view.dotted.setdefault((found.group(1), _use_shape(found)), number)
     return view
 
 
@@ -556,13 +639,40 @@ def find_violations(sources: Sequence[SourceFile]) -> List[Violation]:
     """Every name a layer's file uses that only a higher layer, a peer layer, or the app declares, in either
     build, sorted by file and name."""
     found: Dict[Tuple[str, str], Violation] = {}
+
+    def visible(other: SourceFile, mine: Layer) -> bool:
+        """Whether a file of the layer `mine` sees what `other` declares: its own folder's, or a lower layer's."""
+        return other.layer is not None and (other.layer.level < mine.level or other.layer == mine)
+
+    def add(source: SourceFile, name: str, line: int, build: str, declaring) -> None:
+        """Records that `source` borrows `name` from `declaring` in `build`."""
+        key = (source.path, name)
+        paths = sorted(other.path for other in declaring)
+        if key in found:
+            found[key].builds.add(build)
+            found[key].line = min(found[key].line, line)
+            found[key].owners = sorted(set(found[key].owners) | set(paths))
+        else:
+            found[key] = Violation(source.path, name, line, {build}, paths)
+
     for build in BUILDS:
         # The files that declare each top-level name in this build.
         owners: Dict[str, List[SourceFile]] = defaultdict(list)
+        # ... that declare each name at any depth, each type, and each member an extension adds.
+        declarers: Dict[str, List[SourceFile]] = defaultdict(list)
+        types: Dict[str, List[SourceFile]] = defaultdict(list)
+        members: Dict[Tuple[str, str], List[Tuple[SourceFile, str]]] = defaultdict(list)
         for source in sources:
             if build in source.views:
-                for name in source.views[build].exports:
+                view = source.views[build]
+                for name in view.exports:
                     owners[name].append(source)
+                for name in view.own:
+                    declarers[name].append(source)
+                for name in view.types:
+                    types[name].append(source)
+                for name, shape, extended in view.members:
+                    members[(name, shape)].append((source, extended))
         for source in sources:
             mine = source.layer
             if mine is None or build not in source.views:
@@ -572,17 +682,19 @@ def find_violations(sources: Sequence[SourceFile]) -> List[Violation]:
                 declaring = owners.get(name)
                 if not declaring or name in view.own:
                     continue  # the system's, a member, or the file's own
-                if any(other.layer is not None and (other.layer.level < mine.level or other.layer == mine)
-                       for other in declaring):
+                if any(visible(other, mine) for other in declaring):
                     continue  # declared in its own folder or a layer below: visible
-                key = (source.path, name)
-                if key in found:
-                    found[key].builds.add(build)
-                    found[key].line = min(found[key].line, line)
-                    found[key].owners = sorted(set(found[key].owners) | {other.path for other in declaring})
-                else:
-                    found[key] = Violation(source.path, name, line, {build},
-                                           sorted(other.path for other in declaring))
+                add(source, name, line, build, declaring)
+            for (name, shape), line in view.dotted.items():
+                if (name, shape) not in members or name in view.own \
+                        or any(visible(other, mine) for other in declarers[name]):
+                    continue
+                # The extensions that add it to a type this file can hold a value of.
+                adding = {other.path: other for other, extended in members[(name, shape)]
+                          if not types.get(extended.split(".")[0])
+                          or any(visible(owner, mine) for owner in types[extended.split(".")[0]])}
+                if adding:
+                    add(source, "." + name, line, build, adding.values())
     return [found[key] for key in sorted(found)]
 
 
@@ -755,6 +867,33 @@ SELFTEST_FILES = {
         "}\n"
         "private struct Settings {}       // its own private type, though the app has a Settings\n"
         "let settings = Settings()\n"),
+    "TextMouth/Export/Writer.swift": (
+        "struct Writer {\n"
+        "    let top = count.clampedPlus(1)     // the app's extension of Int: a violation\n"
+        "    let below = log.lowerOnly          // a lower layer's extension: fine\n"
+        "    let app = thing.appOnly            // added to the app's type, which Export cannot hold: fine\n"
+        "    let shown = text.isHollow          // added to the system's String: a violation\n"
+        "    let both = text.sharedName         // the layer below declares that name too: fine\n"
+        "    let secret = count.hiddenPlus(1)   // the extension is private: fine\n"
+        "    let own = names.sorted(by: <)      // the app adds sorted(byKey:) only: fine\n"
+        "    let keyed = names.sorted(\n"
+        "        byKey: key)                    // that one, over two lines: a violation\n"
+        "    let shape = count.sizeOnly()       // the app's is a property: fine\n"
+        "}\n"),
+    "TextMouth/Base/Lower.swift": "extension Int { var lowerOnly: Int { 0 } }\nstruct Holder { let sharedName = 1 }\n",
+    "TextMouth/ViewModels/AppExtensions.swift": (
+        "extension Int {\n"
+        "    func clampedPlus(_ other: Int) -> Int { self + other }\n"
+        "    private func hiddenPlus(_ other: Int) -> Int { other }\n"
+        "}\n"
+        "private extension Int { func hiddenPlus2() {} }\n"
+        "extension String { var isHollow: Bool { isEmpty } }\n"
+        "extension String { var sharedName: Int { 0 } }\n"
+        "extension Sequence {\n"
+        "    func sorted(byKey key: Int) -> [Element] { [] }\n"
+        "}\n"
+        "extension Int { var sizeOnly: Int { 0 } }\n"
+        "extension Book { var appOnly: Int { 0 } }\n"),
     "TextMouth/Parsers/Shared.swift": "struct Shared {}\nstruct Outer { struct Inner {} }\nenum Kind { case member }\n",
     "TextMouth/Parsers/UsesHidden.swift": "let hidden = Hidden()   // the app's Hidden is private: no declaration\n",
     "TextMouth/Parsers/Extends.swift": (
@@ -817,6 +956,9 @@ SELFTEST_CONF = (
 # What the check must find in the fixture: (file, name) -> the builds.
 SELFTEST_EXPECTED = {
     ("TextMouth/Base/BaseLog.swift", "ParserThing"): {"mac", "ios"},
+    ("TextMouth/Export/Writer.swift", ".clampedPlus"): {"mac", "ios"},
+    ("TextMouth/Export/Writer.swift", ".isHollow"): {"mac", "ios"},
+    ("TextMouth/Export/Writer.swift", ".sorted"): {"mac", "ios"},
     ("TextMouth/Feeds/FeedThing.swift", "SearchThing"): {"mac", "ios"},
     ("TextMouth/Parsers/Extends.swift", "Book"): {"mac", "ios"},
     ("TextMouth/Parsers/ParserThing.swift", "Book"): {"mac", "ios"},
