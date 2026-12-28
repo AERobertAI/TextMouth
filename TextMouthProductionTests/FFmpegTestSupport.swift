@@ -401,8 +401,8 @@ extension XCTestCase {
     }
 }
 
-/// One sound track of a Matroska file `matroskaOfPCM(_:named:)` makes, whose
-/// sound is silence.
+/// One sound track of a Matroska file `matroskaOfPCM(_:named:)` makes,
+/// silent unless the test supplies samples.
 struct MatroskaPCMTrack {
     var rate = 48_000
     var channels = 1
@@ -416,6 +416,13 @@ struct MatroskaPCMTrack {
     var isEncrypted = false
     /// Its codec's name; nil when it names none.
     var codec: String? = "A_PCM/INT/LIT"
+    /// A WAVE header for A_MS/ACM, or other codec-specific bytes.
+    var codecPrivate: [UInt8]?
+    /// The depth Matroska itself states and the bytes of its one block.
+    var bitDepth = 16
+    var samples: [UInt8]?
+    /// A compression entry for header-only tests. Scope 2 includes CodecPrivate.
+    var compressionScope: Int?
 }
 
 extension XCTestCase {
@@ -429,8 +436,8 @@ extension XCTestCase {
         try matroskaOfPCM([MatroskaPCMTrack(channels: channels, frames: framesPerChannel)], named: name)
     }
 
-    /// A Matroska file of `tracks`, each of 16-bit little-endian PCM in one
-    /// block, all silence, written as `name` to a sandbox folder of the
+    /// A Matroska file of `tracks`, each of one PCM block (16-bit silence
+    /// by default), written as `name` to a sandbox folder of the
     /// test's own. The layout is Matroska's EBML: the EBML header, then a
     /// segment of its info, its tracks, and one cluster of a SimpleBlock for
     /// each, each element's size in eight bytes.
@@ -460,15 +467,19 @@ extension XCTestCase {
         var entries: [UInt8] = []
         var blocks: [UInt8] = []
         for (index, track) in tracks.enumerated() {
+            let compression = track.compressionScope.map { scope in
+                element([0x6D, 0x80], element([0x62, 0x40],
+                    unsigned([0x50, 0x32], scope) + element([0x50, 0x34], unsigned([0x42, 0x54], 0))))
+            }
             let audio = element([0xE1], element([0xB5], bigEndian(Double(track.rate).bitPattern, bytes: 8))
-                + unsigned([0x9F], track.channels) + unsigned([0x62, 0x64], 16))
+                + unsigned([0x9F], track.channels) + unsigned([0x62, 0x64], track.bitDepth))
             entries += element([0xAE], joinedBytes(
                 unsigned([0xD7], index + 1), unsigned([0x73, 0xC5], index + 1), unsigned([0x83], 2),
                 track.isDefault.map { unsigned([0x88], $0 ? 1 : 0) } ?? [], track.codec.map { string([0x86], $0) } ?? [],
-                audio, track.isEncrypted ? encryption : []
+                track.codecPrivate.map { element([0x63, 0xA2], $0) } ?? [], audio, track.isEncrypted ? encryption : (compression ?? [])
             ))
             // The track's number, time 0 of the cluster, a key frame; then the samples.
-            let samples = [UInt8](repeating: 0, count: (track.frames ?? track.rate) * track.channels * 2)
+            let samples = track.samples ?? [UInt8](repeating: 0, count: (track.frames ?? track.rate) * track.channels * 2)
             blocks += element([0xA3], [0x80 | UInt8(index + 1), 0x00, 0x00, 0x80] + samples)
         }
         let segment = joinedBytes(

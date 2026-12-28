@@ -66,8 +66,9 @@ final class AppleConvertedImportTests: XCTestCase {
     /// packets; CAF with PCM, Apple Lossless, Opus, IMA ADPCM, and iLBC (FFmpeg
     /// reads iLBC in AIFF-C and the last two, which have afconvert's packet
     /// table, through a copy); HE-AAC in 3GPP and in CAF, which FFmpeg
-    /// decodes to two channels; and Wave64. Each is mono but the CAF of
-    /// HE-AAC's version 2, whose one stored channel holds stereo. The lengths
+    /// decodes to two channels, low-delay AAC in CAF, and Wave64. Each is
+    /// mono except the ELD sweeps and the CAF of HE-AAC's version 2,
+    /// whose one stored channel holds stereo. The lengths
     /// are afinfo's, read in December 2026 (macOS 27.2).
     private var expectations: [Expected] {
         [
@@ -96,7 +97,9 @@ final class AppleConvertedImportTests: XCTestCase {
             Expected(sample: "format-samples/caf/tones-he-aac.caf", codec: "aac", sampleRate: 44_100, seconds: 3),
             Expected(sample: "format-samples/caf/tones-he-aac-v2.caf", codec: "aac", sampleRate: 44_100, seconds: 3, channels: 2),
             Expected(sample: "format-samples/w64/tones.w64", codec: "alac", sampleRate: 22_050, seconds: 3.000091, bits: 16),
-        ]
+        ] + AppleConvertedSamples.lowDelaySweeps.map {
+            Expected(sample: $0.sample, codec: "aac", sampleRate: $0.rate, seconds: 0.437, channels: $0.channels)
+        }
     }
 
     /// A copy of the TestData file `sample` under its own name, in a new
@@ -409,26 +412,56 @@ final class AppleConvertedImportTests: XCTestCase {
                 let label = "\(kind): \(bits) bits in \(bytes) bytes"
                 let folder = try makeSandboxDirectory("apple-converted-unfilled")
                 let source = try Samples.pcmFile(kind, bits: bits, bytes: bytes, channels: channels, in: folder)
-                let before = try Data(contentsOf: source)
-                let conversion = try await ImportAudioConverter.convert(source, using: tool)
+                XCTAssertEqual(source.lastPathComponent, kind.name, label)
                 // afinfo names a CAF file's bits, and those of all the bytes in the other two.
                 let isCAF = kind == .caf || kind == .littleEndianCAF
-                XCTAssertEqual(
-                    try M4ASampleEntry.read(conversion.converted)?.bits,
-                    ImportAudioConverter.appleLosslessBitDepth(forBitsPerSample: isCAF ? bits : bytes * 8), label)
-                for (channel, samples) in try await sound(of: conversion.converted, channels: channels).enumerated() {
-                    XCTAssertEqual(Double(samples.count), Samples.cafSampleRate, accuracy: 10, label)
-                    for tone in 0..<2 {
-                        let heard = ToneMeasurement.amplitude(of: Samples.channelTone(tone), in: samples, sampleRate: Samples.cafSampleRate)
-                        XCTAssertEqual(
-                            heard, tone == channel ? Samples.channelToneLevel : 0, accuracy: 0.002,
-                            "\(label): tone \(tone) in channel \(channel)")
-                    }
-                }
-                XCTAssertEqual(try Data(contentsOf: source), before, label)
-                XCTAssertEqual(namesOfFiles(in: folder), [conversion.converted.lastPathComponent, kind.name].sorted(), label)
+                try await checkTones(source, bits: isCAF ? bits : bytes * 8, channels: channels, using: tool, label: label)
             }
         }
+    }
+
+    /// The Mac helper and the session in the iPhone app must read a film's
+    /// 24-bit stereo as four bytes per sample. Before B362 this second of
+    /// sound became about a second and a third of noise in both apps.
+    func testAVIWith24BitsInFourBytesKeepsBothTones() async throws {
+        let source = try AppleConvertedSamples.avi(in: makeSandboxDirectory("avi-tones"))
+        try await checkTones(source, bits: 32, channels: 2, using: converter(), label: "AVI")
+    }
+
+    /// A_MS/ACM in Matroska has the same fault even when BitDepth already
+    /// gives the full 32 bits. Check the actual sound as for AVI (B362).
+    func testMatroskaWithWAVEAudioKeepsBothTones() async throws {
+        typealias Samples = AppleConvertedSamples
+        let track = MatroskaPCMTrack(
+            rate: Int(Samples.cafSampleRate), channels: 2, codec: "A_MS/ACM", codecPrivate: Samples.filmFormat,
+            bitDepth: 32, samples: Samples.filmSound)
+        let source = try matroskaOfPCM([track], named: "Clip.mka")
+        try await checkTones(source, bits: 32, channels: 2, using: converter(), label: "Matroska")
+    }
+
+    /// Convert a second of the test tones and check its depth, length,
+    /// channel separation and level, the original, and the folder's contents.
+    private func checkTones(
+        _ source: URL, bits: Int, channels: Int, using tool: ImportAudioConverter.Tool, label: String
+    ) async throws {
+        typealias Samples = AppleConvertedSamples
+        let before = try Data(contentsOf: source)
+        let conversion = try await ImportAudioConverter.convert(source, using: tool)
+        XCTAssertEqual(
+            try M4ASampleEntry.read(conversion.converted)?.bits,
+            ImportAudioConverter.appleLosslessBitDepth(forBitsPerSample: bits), label)
+        for (channel, samples) in try await sound(of: conversion.converted, channels: channels).enumerated() {
+            XCTAssertEqual(Double(samples.count), Samples.cafSampleRate, accuracy: 10, label)
+            for tone in 0..<2 {
+                let heard = ToneMeasurement.amplitude(of: Samples.channelTone(tone), in: samples, sampleRate: Samples.cafSampleRate)
+                XCTAssertEqual(
+                    heard, tone == channel ? Samples.channelToneLevel : 0, accuracy: 0.002,
+                    "\(label): tone \(tone) in channel \(channel)")
+            }
+        }
+        XCTAssertEqual(try Data(contentsOf: source), before, label)
+        let expected = [conversion.converted.lastPathComponent, source.lastPathComponent].sorted()
+        XCTAssertEqual(namesOfFiles(in: source.deletingLastPathComponent()), expected, label)
     }
 
     // MARK: - Importing

@@ -785,13 +785,18 @@ enum FFmpegAudioConverter {
         let container = recipe.container(of: source)
         let kind = FFmpegImportWording.kindName(of: source, container: container)
         guard let container else { throw recipe.unrecognized(fileName: name, kind: kind) }
-        // A protected file is refused before anything runs: no converter
-        // could help.
-        if isCopyProtected(source, container: container) { throw Failure.copyProtected }
+        // A protected file is refused before anything runs. Keep Matroska's
+        // track list for the copy so we don't have to find and read it twice.
+        let matroska = container == .matroska ? MatroskaHeader.soundTracks(fileAt: source) : nil
+        if matroska?.isCopyProtected ?? isCopyProtected(source, container: container) { throw Failure.copyProtected }
         let located = tool.locate()
         guard located.converts else { throw Failure.helperMissing(kind: kind) }
-        let copy = try readableCopy(of: source, as: container)
+        // A film can take time to copy on a disk without clones. Stop
+        // before starting the copy, or remove it before starting the probe.
+        try Task.checkCancellation()
+        let copy = try readableCopy(of: source, as: container, matroska: matroska)
         defer { if let copy { try? FileManager.default.removeItem(at: copy.file) } }
+        try Task.checkCancellation()
         let report: FFmpegReport
         do {
             report = try await probe(source, readingCopy: copy, as: container, kind: kind, using: tool)
@@ -883,7 +888,7 @@ enum FFmpegAudioConverter {
     typealias ReadableCopy = (file: URL, container: FFmpegContainer, bits: Int?)
 
     /// The copy of `source`, read as `container`, that the session reads in
-    /// its place, or nil when it reads `source` itself. Three kinds of file
+    /// its place, or nil when it reads `source` itself. These files
     /// hold sound that FFmpeg 9.0.2 decodes, but not from the file as it is:
     /// - A CAF file of packets of one size, IMA4 or iLBC, as afconvert writes
     ///   it. Its `pakt` chunk states no packets and counts the frames the last
@@ -891,7 +896,10 @@ enum FFmpegAudioConverter {
     ///   the packets its `data` chunk holds, as afinfo counts them. Measured
     ///   on December 12, 2026, with the iPhone's FFmpeg built for the Mac:
     ///   each copy read as 3.000000 seconds, afinfo's length to the frame.
-    /// - A CAF, Wave64, or WAVE file of whole numbers that don't fill the
+    /// - A CAF file of AAC-LD or AAC-ELD whose cookie describes a profile
+    ///   the decoder reads. Only the copy's four-letter codec name changes
+    ///   to generic AAC (B363).
+    /// - A CAF, Wave64, WAVE, AVI or Matroska file of whole numbers that don't fill the
     ///   bytes each takes up, such as 24 bits in 4 bytes, which FFmpeg reads
     ///   as noise. The copy gives the depth of all those bytes
     ///   (`AudioSampleForm.depthForFFmpeg(bits:bytes:)`, FU58).
@@ -900,31 +908,66 @@ enum FFmpegAudioConverter {
     ///   December 27, 2026, the same way: packets of 20 and of 30
     ///   milliseconds read as 3.020 and 3.030 seconds, again afinfo's length.
     ///
-    /// The first two differ from the source in a few bytes of its header
+    /// All but the AIFF-C differ from the source in a few bytes of its header
     /// (`AudioHeaderChange`), so on APFS each is a clone that takes up next to
     /// no room.
     ///
     /// The copy is beside `source` (`ImportAudioConverter.readableCopyURL(beside:)`)
     /// and the caller removes it. The source is never changed.
-    /// - Throws: `ImportAudioConverter.Failure.unreadable` when the copy
-    ///   cannot be made, the reason logged.
-    static func readableCopy(of source: URL, as container: FFmpegContainer) throws -> ReadableCopy? {
+    /// Pass `matroska` when the protection check already read this file's tracks.
+    /// - Throws: `ImportAudioConverter.Failure.notEnoughSpace` when a film
+    ///   would take the disk's reserve, or `unreadable` when the copy
+    ///   fails, the reason logged. On the iPhone, the usual
+    ///   `undecodedSound` refusal for unsupported low-delay AAC.
+    static func readableCopy(
+        of source: URL, as container: FFmpegContainer, matroska: MatroskaHeader.SoundTracks? = nil
+    ) throws -> ReadableCopy? {
         let changes: [AudioHeaderChange]?, form: AudioSampleForm?
         switch container {
         case .caf:
             let file = CAFMarkerReader.read(at: source)
+            #if os(iOS)
+            // Some AAC-LD packets decode without an error but give noise.
+            // Keep the same advice even if the demuxer accepts the name.
+            if file?.requiresAppleAAC == true {
+                let failure = Failure.soundNotDecoded(fileName: source.lastPathComponent)
+                throw onlyAMacDecodes(failure, of: container, source: source)
+            }
+            #endif
             (changes, form) = (file?.headerChanges, file?.sampleForm)
         case .wave, .wave64:
             let file = WaveHeader.read(at: source)
             (changes, form) = (file?.headerChanges, file?.sampleForm)
+        case .avi:
+            // A film can have several sound tracks. Use the depth FFmpeg
+            // reports for the one it chooses, which may need no change.
+            (changes, form) = (AVIHeader.headerChanges(fileAt: source), nil)
+        case .matroska:
+            let tracks = matroska ?? MatroskaHeader.soundTracks(fileAt: source)
+            (changes, form) = (tracks.headerChanges, nil)
         default:
             (changes, form) = (nil, nil)
         }
         let make: (_ copy: URL) throws -> Void
         if let changes, !changes.isEmpty {
+            // A link would be copied as a link, and the writes below would
+            // follow it into the file it names.
+            let original = source.resolvingSymlinksInPath()
+            if container == .avi || container == .matroska {
+                // Allow for the entire film on a disk that cannot clone it.
+                // As for importing a folder, keep the reserve and let the
+                // copy try when the system cannot tell the free space.
+                let limits = ArchiveLimits.current
+                let folder = source.deletingLastPathComponent()
+                if !limits.copyIsClone(original, folder), let free = limits.freeSpace(folder) {
+                    let needed = ImportAudioConverter.fileSize(of: original).clampedPlus(limits.freeSpaceReserve)
+                    guard free >= needed else {
+                        throw ImportAudioConverter.Failure.notEnoughSpace(fileName: source.lastPathComponent, bytesNeeded: needed)
+                    }
+                }
+            }
             make = { copy in
-                // A link would be copied as a link, and the writes below would follow it into the file it names.
-                try FileManager.default.copyItem(at: source.resolvingSymlinksInPath(), to: copy)
+                try FileManager.default.copyItem(at: original, to: copy)
                 SavedFile.unlock(copy)
                 let handle = try FileHandle(forWritingTo: copy)
                 defer { try? handle.close() }

@@ -28,7 +28,7 @@ final class AppleConvertedContainerTests: XCTestCase {
         ("format-samples/aifc/tones-ilbc.aifc", .aiff), ("format-samples/aifc/tones-ilbc-30ms.aifc", .aiff),
         ("format-samples/caf/tones-ilbc.caf", .caf), ("format-samples/caf/tones-he-aac.caf", .caf),
         ("format-samples/caf/tones-he-aac-v2.caf", .caf), ("format-samples/w64/tones.w64", .wave64),
-    ]
+    ] + AppleConvertedSamples.lowDelaySweeps.map { ($0.sample, FFmpegContainer.caf) }
 
     /// The containers of this group, in the order the type declares them.
     private let appleConverted: [FFmpegContainer] = [
@@ -346,14 +346,149 @@ final class AppleConvertedContainerTests: XCTestCase {
 
     // MARK: - The Copy FFmpeg Reads
 
+    /// AVI can have a picture stream, more than one sound stream, and
+    /// unrelated chunks with the same bytes as a sound header. Only a
+    /// matching strf in each audio stream changes (B362).
+    func testAVIChangesOnlyTheSoundFormatsInTheHeaderList() throws {
+        typealias Samples = AppleConvertedSamples
+        let folder = try makeSandboxDirectory("avi-formats")
+        let audio = Samples.aviStream("auds")
+        let video = Samples.aviStream("vids")
+        let packed = Samples.aviStream("auds", format: Samples.waveFormat(
+            tag: 1, bits: 24, bytes: 3, channels: 2, isExtensible: true))
+        let full = Samples.aviStream("auds", format: Samples.waveFormat(
+            tag: 1, bits: 32, bytes: 4, channels: 2, isExtensible: true))
+        /// The first and last sound formats need the same correction.
+        func film(_ stream: [UInt8]) -> Data {
+            let lists = joinedBytes(Array("hdrl".utf8), video, stream, packed, stream)
+            let movie = Samples.riff("LIST", Array("movi".utf8) + audio)
+            return Data(Samples.riff("RIFF", joinedBytes(Array("AVI ".utf8), Samples.riff("LIST", lists), movie)))
+        }
+        let source = folder.appendingPathComponent("Clip.avi")
+        let original = film(audio)
+        try original.write(to: source)
+        XCTAssertEqual(chmod(source.path, 0o444), 0)
+        let link = folder.appendingPathComponent("Link.avi")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: source)
+        let copy = try XCTUnwrap(try FFmpegAudioConverter.readableCopy(of: link, as: .avi))
+        XCTAssertEqual(copy.container, .avi)
+        XCTAssertNil(copy.bits, "the selected track may be the packed one")
+        XCTAssertTrue(ImportAudioConverter.isTemporaryName(copy.file.lastPathComponent))
+        XCTAssertEqual(try Data(contentsOf: copy.file), film(full))
+        XCTAssertEqual(AVIHeader.headerChanges(fileAt: copy.file), [])
+        XCTAssertEqual(try Data(contentsOf: source), original)
+        ImportAudioConverter.removeLeftovers(in: folder)
+        XCTAssertEqual(namesOfFiles(in: folder), ["Clip.avi", "Link.avi"])
+    }
+
+    /// A damaged size must never lead outside its list. A video, a partial
+    /// GUID, a different codec or a format inconsistent with its frame size
+    /// is never a reason to patch a film.
+    func testAVIPassesOverOtherAndDamagedFormats() throws {
+        typealias Samples = AppleConvertedSamples
+        let folder = try makeSandboxDirectory("avi-bounds")
+        let format = Samples.filmFormat
+        /// Wrap a stream list in just the two enclosing RIFF headers.
+        func file(_ list: [UInt8]) -> [UInt8] {
+            Samples.riff("RIFF", Array("AVI ".utf8) + Samples.riff("LIST", Array("hdrl".utf8) + list))
+        }
+        /// Write each variant to the same test file.
+        func unchanged(_ bytes: [UInt8], _ label: String) throws {
+            let source = try Samples.write(bytes, named: "Clip.avi", in: folder)
+            XCTAssertNil(try FFmpegAudioConverter.readableCopy(of: source, as: .avi), label)
+        }
+        let wrongFrame = joinedBytes(Array(format.prefix(12)), [6, 0], Array(format.dropFirst(14)))
+        let shortExtension = joinedBytes(Array(format.prefix(16)), [0, 0], Array(format.dropFirst(18)))
+        let formats = [
+            Array(format.dropLast()), Array(format.dropLast()) + [0], wrongFrame, shortExtension,
+            Samples.waveFormat(tag: 3, bits: 24, bytes: 4, channels: 2, isExtensible: true),
+            Samples.waveFormat(tag: 1, bits: 32, bytes: 3, channels: 2, isExtensible: true),
+            Samples.waveFormat(tag: 1, bits: 24, bytes: 3, channels: 2, isExtensible: true),
+        ]
+        for bad in formats {
+            try unchanged(file(Samples.aviStream("auds", format: bad)), "\(bad)")
+        }
+        let audio = Samples.aviStream("auds")
+        try unchanged(file(Samples.aviStream("vids")), "picture format")
+        try unchanged(file(Samples.riff("strf", format)), "outside a stream")
+        try unchanged(file(Samples.riff("LIST", Array("strl".utf8) + Samples.riff("strf", format))), "no strh")
+        try unchanged(file(Array(audio.dropLast())), "stream larger than its parent")
+        try unchanged(Array(file(audio).dropLast()), "short RIFF")
+        try unchanged(file(Array("JUNK".utf8) + [255, 255, 255, 255] + audio), "size beyond the file")
+        try unchanged(Samples.waveFile([("fmt ", format)], isWave64: false), "a WAVE file")
+    }
+
+    /// The WAVE header may occur in several tracks. Only plain A_MS/ACM
+    /// sound with a complete CodecPrivate is changed (B362).
+    func testMatroskaChangesOnlyThePlainACMFormats() throws {
+        typealias Samples = AppleConvertedSamples
+        let track = MatroskaPCMTrack(
+            channels: 2, frames: 1, codec: "A_MS/ACM", codecPrivate: Samples.filmFormat, bitDepth: 24)
+        var full = track
+        full.codecPrivate = Samples.waveFormat(tag: 1, bits: 32, bytes: 4, channels: 2, isExtensible: true)
+        var encrypted = track
+        encrypted.isEncrypted = true
+        var native = track
+        native.codec = "A_PCM/INT/LIT"
+        var short = track
+        short.codecPrivate = Array(Samples.filmFormat.dropLast())
+        var privateHeader = track
+        privateHeader.compressionScope = 2
+        var blocksOnly = track
+        blocksOnly.compressionScope = 1
+        let unchanged = [encrypted, native, short, full, privateHeader]
+        let source = try matroskaOfPCM([track] + unchanged + [blocksOnly], named: "Clip.mkv")
+        let before = try Data(contentsOf: source)
+        blocksOnly.codecPrivate = full.codecPrivate
+        let expected = try matroskaOfPCM([full] + unchanged + [blocksOnly], named: "Expected.mkv")
+        let tracks = MatroskaHeader.soundTracks(fileAt: source)
+        XCTAssertFalse(tracks.isCopyProtected)
+        XCTAssertEqual(tracks.headerChanges.count, 2)
+        XCTAssertEqual(FFmpegContainer.encryptedSound(fileAt: source), "0100000")
+        let copy = try XCTUnwrap(try FFmpegAudioConverter.readableCopy(of: source, as: .matroska, matroska: tracks))
+        defer { try? FileManager.default.removeItem(at: copy.file) }
+        XCTAssertEqual(copy.container, .matroska)
+        XCTAssertNil(copy.bits)
+        XCTAssertEqual(try Data(contentsOf: copy.file), try Data(contentsOf: expected))
+        XCTAssertEqual(try Data(contentsOf: source), before)
+        XCTAssertNil(try FFmpegAudioConverter.readableCopy(of: expected, as: .matroska))
+        let protected = try matroskaOfPCM([encrypted], named: "Locked.mkv")
+        let locked = MatroskaHeader.soundTracks(fileAt: protected)
+        XCTAssertTrue(locked.isCopyProtected)
+        XCTAssertEqual(locked.headerChanges, [])
+    }
+
     /// `file` with `changes` made in it.
     private func changed(_ file: Data, by changes: [AudioHeaderChange]) -> Data {
         var file = file
         for change in changes {
-            let start = Int(change.offset)
+            // A bad offset from a reader should fail the test, not trap in Data.
+            guard let start = Int(exactly: change.offset), start <= file.count, change.bytes.count <= file.count - start else {
+                XCTFail("Header change at \(change.offset) of \(change.bytes.count) bytes outside \(file.count) bytes")
+                return file
+            }
             file.replaceSubrange(start..<start + change.bytes.count, with: change.bytes)
         }
         return file
+    }
+
+    /// Check the actual cookies on both platforms. A change to any byte
+    /// besides the format name can alter the delay, padding or sound (B363).
+    func testLowDelayCAFChangesOnlyTheFormatName() throws {
+        let name = AudioHeaderChange(offset: 28, bytes: Array("aac ".utf8))
+        for sweep in AppleConvertedSamples.lowDelaySweeps {
+            let folder = try makeSandboxDirectory("caf-low-delay")
+            let source = folder.appendingPathComponent((sweep.sample as NSString).lastPathComponent)
+            let before = try Data(contentsOf: requireFile(sweep.sample))
+            try before.write(to: source)
+            let copy = try XCTUnwrap(try FFmpegAudioConverter.readableCopy(of: source, as: .caf), sweep.sample)
+            defer { try? FileManager.default.removeItem(at: copy.file) }
+            XCTAssertEqual(copy.container, .caf, sweep.sample)
+            XCTAssertNil(copy.bits, sweep.sample)
+            XCTAssertEqual(try Data(contentsOf: copy.file), changed(before, by: [name]), sweep.sample)
+            XCTAssertEqual(try Data(contentsOf: source), before, sweep.sample)
+            XCTAssertNil(try FFmpegAudioConverter.readableCopy(of: copy.file, as: .caf), sweep.sample)
+        }
     }
 
     /// An afconvert CAF of IMA4 or of iLBC, whose packet table states no

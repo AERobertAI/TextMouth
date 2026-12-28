@@ -465,16 +465,35 @@ final class FFmpegHelperProtocolTests: XCTestCase {
     @MainActor
     func testStopKillsTheHelperAndLeavesNothingBehind() async throws {
         let wma = try copyOfFormatSample("wma/tones-wma1.wma", named: "tones.wma")
+        try await checkStop(of: wma, demuxer: "asf", hasCopy: false)
+    }
+
+    /// Stop during a film's decode must also remove its readable copy (B362).
+    @MainActor
+    func testStopRemovesTheReadableFilmCopy() async throws {
+        let film = try AppleConvertedSamples.avi(in: makeSandboxDirectory("FFmpegFilmStop"))
+        try await checkStop(of: film, demuxer: "avi", hasCopy: true)
+    }
+
+    /// Wait until the decoder has the file open, then check what Stop
+    /// leaves, both for a file read directly and for one read from a copy.
+    @MainActor
+    private func checkStop(of file: URL, demuxer: String, hasCopy: Bool) async throws {
+        let folder = file.deletingLastPathComponent()
+        let before = try Data(contentsOf: file)
         let (helper, log) = try ffmpegHelperStandIn(decode: .hang(seconds: 60))
         let tool = ffmpegTool(helper: helper, seconds: 120)
         let started = Date()
-        let conversion = Task { try await FFmpegAudioConverter.convert(wma, using: tool) }
+        let conversion = Task { try await FFmpegAudioConverter.convert(file, using: tool) }
+        defer { conversion.cancel() }
         // Stopped once the decode has started.
         let deadline = Date().addingTimeInterval(TestMachine.allowed(20))
         while try standInCalls(log).count < 2, Date() < deadline {
             try await Task.sleep(nanoseconds: 50_000_000)
         }
-        XCTAssertEqual(try standInCalls(log), ["probe asf", "decode asf"])
+        XCTAssertEqual(try standInCalls(log), ["probe \(demuxer)", "decode \(demuxer)"])
+        let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        XCTAssertEqual(names.filter { $0.hasSuffix(ImportAudioConverter.readableCopySuffix) }.count, hasCopy ? 1 : 0)
         conversion.cancel()
         do {
             _ = try await conversion.value
@@ -484,6 +503,7 @@ final class FFmpegHelperProtocolTests: XCTestCase {
         }
         XCTAssertLessThan(Date().timeIntervalSince(started), TestMachine.allowed(30))
         XCTAssertEqual(WatchedProcess.runningChildCount, 0)
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: wma.deletingLastPathComponent().path), ["tones.wma"])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [file.lastPathComponent])
+        XCTAssertEqual(try Data(contentsOf: file), before)
     }
 }

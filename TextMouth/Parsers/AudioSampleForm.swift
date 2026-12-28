@@ -193,9 +193,28 @@ package enum WaveHeader {
     /// writer puts among the first.
     private static let maxChunks = 1_000
     /// The bytes of the `fmt ` chunk read: all that `WAVEFORMATEXTENSIBLE` has.
-    private static let formatLength: UInt64 = 40
+    static let formatLength: UInt64 = 40
     /// Where an extensible `fmt ` chunk says how many bits of a sample are valid.
     private static let validBitsOffset = 18
+
+    /// The complete KSDATAFORMAT_SUBTYPE_PCM GUID, in WAVE byte order.
+    private static let pcmGUID: [UInt8] = [1, 0, 0, 0, 0, 0, 0x10, 0, 0x80, 0, 0, 0xAA, 0, 0x38, 0x9B, 0x71]
+
+    /// A WAVEFORMATEXTENSIBLE inside a film. Require a complete integer
+    /// PCM header and agreement between the frame size and the stored
+    /// depth before rewriting it. Other codecs use the same word for the
+    /// number of samples in a block, or reserve it (B362).
+    static func embeddedDepthChange(_ format: [UInt8], at offset: Int) -> AudioHeaderChange? {
+        guard format.count >= Int(formatLength), format.littleEndian(UInt16.self, at: 0) == 0xFFFE,
+              let extra = format.littleEndian(UInt16.self, at: 16), extra >= 22,
+              format.dropFirst(24).starts(with: pcmGUID),
+              let channels = format.littleEndian(UInt16.self, at: 2), channels > 0,
+              let frame = format.littleEndian(UInt16.self, at: 12),
+              let valid = format.littleEndian(UInt16.self, at: validBitsOffset),
+              let form = contents(ofFormat: format, at: UInt64(offset)), form.sampleForm.isDecodable,
+              Int(valid) < form.sampleForm.bits, Int(frame) * 8 == Int(channels) * form.sampleForm.bits else { return nil }
+        return form.headerChanges.first
+    }
 
     /// What the file at `url` says; nil when it is neither a WAVE nor a
     /// Wave64 file, has no `fmt ` chunk before its bytes end, or holds coded

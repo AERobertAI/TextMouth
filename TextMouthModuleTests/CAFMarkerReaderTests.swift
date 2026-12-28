@@ -77,6 +77,18 @@ final class CAFMarkerReaderTests: XCTestCase {
             chunk("pakt", joinedBytes(big(count), big(validFrames), big(Int32(0)), big(Int32(0))))
         }
 
+        /// An MPEG-4 elementary stream descriptor as afconvert writes it in
+        /// a CAF cookie. Each length may take one byte or all four.
+        static func cookie(_ config: [UInt8], padded: Bool = false) -> [UInt8] {
+            /// Put a short payload inside its descriptor.
+            func descriptor(_ tag: UInt8, _ payload: [UInt8]) -> [UInt8] {
+                joinedBytes([tag], padded ? [0x80, 0x80, 0x80] : [], [UInt8(clamping: payload.count)], payload)
+            }
+            // Object 0x40, an audio stream, buffer size and two bit rates.
+            let decoder = joinedBytes([0x40, 0x14], Array(repeating: 0, count: 11), descriptor(5, config))
+            return descriptor(3, joinedBytes([0, 0, 0], descriptor(4, decoder), descriptor(6, [2])))
+        }
+
         /// A whole file: the header, then `chunks`.
         static func file(_ chunks: [UInt8]...) -> [UInt8] {
             header() + Array(chunks.joined())
@@ -93,6 +105,56 @@ final class CAFMarkerReaderTests: XCTestCase {
 
     /// Two seconds of 16-bit mono audio at 8,000 frames a second.
     private let twoSeconds = 32_000
+
+    // MARK: - Low-delay AAC (B363)
+
+    /// Only the four letters at byte 28 change. The packet length and the
+    /// count of valid frames come from the original description and table.
+    func testLowDelayAACNeedsItsCookieAndAMatchingPacketSize() throws {
+        /// A description followed by the given cookies and two fixed packets.
+        func read(_ codec: String, _ frames: UInt32, _ cookies: [UInt8]?...) throws -> CAFMarkerReader.Contents {
+            let description = CAF.description(
+                rate: 48_000, bytesPerPacket: 100, framesPerPacket: frames, codec: codec, flags: 0, bits: 0)
+            let bytes = CAF.file(
+                description, cookies.compactMap { $0 }.flatMap { CAF.chunk("kuki", $0) },
+                CAF.packets(validFrames: 400, count: 2), CAF.data(bytes: 200))
+            return try XCTUnwrap(CAFMarkerReader.read(at: write(bytes)))
+        }
+        // AudioSpecificConfig bytes from the 48 kHz mono sweeps.
+        let ld = CAF.cookie([0xB9, 0x89, 0], padded: true)
+        let eld = CAF.cookie([0xF8, 0xE6, 0x20, 0])
+        let shortELD = CAF.cookie([0xF8, 0xE6, 0x30, 0], padded: true)
+        let change = AudioHeaderChange(offset: 28, bytes: Array("aac ".utf8))
+        for (codec, frames, cookie) in [("aacl", UInt32(512), ld), ("aace", 512, eld), ("aace", 480, shortELD)] {
+            let file = try read(codec, frames, cookie)
+            XCTAssertEqual(file.headerChanges, [change], codec)
+            XCTAssertFalse(file.requiresAppleAAC, codec)
+            XCTAssertEqual(file.frames, 400)
+            XCTAssertNil(file.sampleForm)
+        }
+        // A short AAC-LD packet decodes to noise. Both SBR encoders can
+        // say "aace" in desc, even with the plain ELD packet length.
+        let sbr = CAF.cookie([0xF8, 0xE6, 0x21, 0x32, 0xE0, 0])
+        let unsupported: [(String, UInt32, [UInt8]?)] = [
+            ("aacl", 480, CAF.cookie([0xB9, 0x8D, 0])), ("aacl", 512, CAF.cookie([0xB9, 0x8D, 0])),
+            ("aace", 512, sbr), ("aacf", 512, eld), ("aacg", 512, eld),
+            ("aacl", 512, eld), ("aace", 512, ld), ("aace", 480, eld), ("aace", 512, shortELD),
+            ("aace", 512, CAF.cookie([0xF8, 0xF0, 0x20, 0])), ("aacl", 512, CAF.cookie([0xBC, 9, 0])),
+            ("aace", 512, nil), ("aacl", 512, []), ("aacl", 512, Array(ld.dropLast(4))),
+            ("aacl", 512, ld + Array(repeating: 0, count: 4_096)),
+            ("aacl", 512, [3, 0x80, 0x80, 0x80, 0x80] + ld), ("aace", 512, CAF.cookie([0xF8, 0xE6, 0x20])),
+        ]
+        for (codec, frames, cookie) in unsupported {
+            let file = try read(codec, frames, cookie)
+            XCTAssertEqual(file.headerChanges, [], codec)
+            XCTAssertTrue(file.requiresAppleAAC, codec)
+        }
+        XCTAssertTrue(try read("aace", 512, eld, sbr).requiresAppleAAC)
+        XCTAssertTrue(try read("aace", 512, sbr, eld).requiresAppleAAC)
+        let ordinary = try read("aac ", 1_024, CAF.cookie([0x11, 0x88]))
+        XCTAssertEqual(ordinary.headerChanges, [])
+        XCTAssertFalse(ordinary.requiresAppleAAC)
+    }
 
     // MARK: - The Form of the Samples
 

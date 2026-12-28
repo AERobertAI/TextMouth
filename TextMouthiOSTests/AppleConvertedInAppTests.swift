@@ -557,6 +557,81 @@ final class AppleConvertedInAppTests: XCTestCase {
         XCTAssertEqual(namesOfFiles(in: stated.deletingLastPathComponent()), ["tones-ulaw.aifc"])
     }
 
+    // MARK: - Low-delay AAC (B363)
+
+    /// Check the session before the second lossy encode. The packet table
+    /// must remove exactly the encoder delay and padding. Compare every
+    /// decoded sample at its original position, including both stereo sides.
+    func testLowDelaySweepsKeepTheirStartAndLength() async throws {
+        let helper = try bundledFFmpegHelper()
+        let seconds = TestMachine.allowed(20)
+        let limits = WatchedProcess.Limits(maximumSeconds: seconds, maximumResidentBytes: 536_870_912, maximumStalledSeconds: seconds)
+        for sweep in AppleConvertedSamples.lowDelaySweeps {
+            let source = try copy(of: sweep.sample)
+            let readable = try XCTUnwrap(try FFmpegAudioConverter.readableCopy(of: source, as: .caf))
+            defer { try? FileManager.default.removeItem(at: readable.file) }
+            let run = try await runFFmpegHelper(helper, ["decode", "caf", readable.file.path], limits: limits)
+            var stream = FFmpegHelperStream(data: Data(run.bytes))
+            let report = try await stream.readReport()
+            XCTAssertEqual(report.channels, sweep.channels, sweep.sample)
+            XCTAssertEqual(report.sampleRate, sweep.rate, sweep.sample)
+            XCTAssertEqual(report.sampleFormat, .f32, sweep.sample)
+            let frames = Int(sweep.rate) * 437 / 1_000
+            var count = 0
+            var squaredError = 0.0
+            while let block = try await stream.nextBlock() {
+                for bits in block {
+                    // The input was signed 16-bit PCM. Its left sweep rose
+                    // while the right fell, with a 5 ms ramp at either end.
+                    let frame = count / sweep.channels
+                    let t = Double(frame) / sweep.rate
+                    let (start, end) = count % sweep.channels == 0 ? (197.0, 11_200.0) : (8_231.0, 303.0)
+                    let phase = t * (start + (end - start) * Double(frame) / (2 * Double(frames)))
+                    let ramp = min(1, Double(min(frame, frames - 1 - frame)) / (sweep.rate * 0.005))
+                    let expected = 15_500 / 32_768.0 * ramp * sin(2 * .pi * phase)
+                    let difference = Double(Float(bitPattern: UInt32(bitPattern: bits))) - expected
+                    squaredError += difference * difference
+                    count += 1
+                }
+            }
+            XCTAssertEqual(count, frames * sweep.channels, sweep.sample)
+            // Compare with Apple's measured loss for this rate. A shift
+            // of one frame either way gave at least 0.237 RMS on every file.
+            let rms = sqrt(squaredError / Double(max(1, count)))
+            XCTAssertEqual(rms, sweep.appleRMS, accuracy: 0.005, sweep.sample)
+        }
+    }
+
+    /// Give the files the headers of 480-frame LD (frameLengthFlag) and
+    /// ELD with SBR (ldSbrPresentFlag). Even a decoder willing to read the
+    /// packets must never be started for these variants.
+    func testShortLDAndLowDelaySBRKeepTheMacAdvice() async throws {
+        let cases: [(name: String, config: [UInt8], unsupported: [UInt8], frames: UInt32)] = [
+            ("sweep-aac-ld.caf", [0xB9, 0x89, 0], [0xB9, 0x8D, 0], 480),
+            ("sweep-aac-eld.caf", [0xF8, 0xE6, 0x40, 0], [0xF8, 0xE6, 0x41, 0], 512),
+        ]
+        for file in cases {
+            let source = try copy(of: "format-samples/caf/" + file.name)
+            var bytes = try Data(contentsOf: source)
+            let config = try XCTUnwrap(bytes.range(of: Data(file.config)), file.name)
+            bytes.replaceSubrange(config, with: file.unsupported)
+            // The four bytes at 40 in desc are the number of frames in a packet.
+            guard bytes.count >= 44 else { return XCTFail("Missing CAF description in \(file.name)") }
+            bytes.replaceSubrange(40..<44, with: AppleConvertedSamples.big(file.frames))
+            try bytes.write(to: source)
+            let (helper, log) = try ffmpegHelperStandIn()
+            do {
+                _ = try await ImportAudioConverter.convert(source, using: converter(ffmpegTool(helper: helper)))
+                XCTFail("Converted unsupported sound in \(file.name)")
+            } catch {
+                XCTAssertEqual(error as? PhoneImportRefusal, .undecodedSound(fileName: file.name))
+            }
+            XCTAssertEqual(try standInCalls(log), [], file.name)
+            XCTAssertEqual(try Data(contentsOf: source), bytes, file.name)
+            XCTAssertEqual(namesOfFiles(in: source.deletingLastPathComponent()), [file.name])
+        }
+    }
+
     // MARK: - Sound Only a Mac Decodes
 
     /// A CAF whose sound is in a codec TextMouth's FFmpeg does not decode

@@ -170,7 +170,9 @@ package struct MPEG4SoundTracks: Equatable, Sendable {
         let original = after("frma").map { String(decoding: $0.prefix(4), as: UTF8.self) }
         let name = (original ?? code).lowercased()
         if name == "mp4a", let descriptors = after("esds") {
-            guard let object = objectType(descriptors) else { return nil }
+            // After the version and flags, the first byte of the decoder
+            // configuration names the object, even in a partial description.
+            guard let object = decoderConfiguration(in: descriptors.dropFirst(4), complete: false)?.first else { return nil }
             if let known = namesOfObjectTypes[object] { return Codec(formatID: known, bitsPerSample: nil) }
         }
         // Apple Lossless's own box, the last of that name (QuickTime's `frma`
@@ -182,20 +184,24 @@ package struct MPEG4SoundTracks: Equatable, Sendable {
         return Codec(formatID: namesOfCodes[name] ?? name, bitsPerSample: bits)
     }
 
-    /// The MPEG-4 object type in the content of an `esds` box: after the
-    /// version and the flags, an elementary stream descriptor (tag 3) holds
-    /// the decoder's configuration (tag 4), whose first byte it is. QuickTime
-    /// may leave the outer descriptor out. Nil when it isn't where they say.
-    private static func objectType(_ content: ArraySlice<UInt8>) -> UInt8? {
-        var rest = content.dropFirst(4)
-        /// Steps into the descriptor `tag`, over its length, whose bytes go
-        /// on while their top bit is set; false when it isn't next.
-        func enter(_ tag: UInt8) -> Bool {
-            guard rest.first == tag else { return false }
-            rest = rest.dropFirst().drop { $0 & 0x80 != 0 }.dropFirst()
-            return true
-        }
-        if enter(3) {
+    /// The AudioSpecificConfig of a CAF magic cookie (B363). The decoder
+    /// descriptor for MPEG-4 audio starts with the object type, stream type,
+    /// buffer size and two bit rates, then the codec's own data (tag 5).
+    /// Some cookies include the version and flags of an esds box.
+    static func audioSpecificConfig(in cookie: [UInt8]) -> [UInt8]? {
+        let descriptors = cookie.dropFirst(cookie.starts(with: [0, 0, 0, 0]) ? 4 : 0)
+        guard let decoder = decoderConfiguration(in: descriptors, complete: true), decoder.first == 0x40,
+              let config = descriptor(5, in: decoder.dropFirst(13), complete: true) else { return nil }
+        return Array(config)
+    }
+
+    /// The elementary stream descriptor (tag 3) holds the decoder's
+    /// configuration (tag 4). QuickTime may leave the outer descriptor out.
+    private static func decoderConfiguration(in bytes: ArraySlice<UInt8>, complete: Bool) -> ArraySlice<UInt8>? {
+        var rest = bytes
+        if rest.first == 3 {
+            guard let stream = descriptor(3, in: rest, complete: complete) else { return nil }
+            rest = stream
             // The stream's number (two bytes), then flags for what follows:
             // the stream it depends on, a web address, and a clock's number.
             guard let flags = rest.dropFirst(2).first else { return nil }
@@ -203,7 +209,26 @@ package struct MPEG4SoundTracks: Equatable, Sendable {
             if flags & 0x40 != 0, let length = rest.first { rest = rest.dropFirst(1 + Int(length)) }
             if flags & 0x20 != 0 { rest = rest.dropFirst(2) }
         }
-        return enter(4) ? rest.first : nil
+        return descriptor(4, in: rest, complete: complete)
+    }
+
+    /// A descriptor has up to four groups of seven bits of length, high
+    /// group first. A movie's sniff needs just the prefix it has always
+    /// read. A CAF rewrite needs the complete body within its parent.
+    private static func descriptor(_ tag: UInt8, in bytes: ArraySlice<UInt8>, complete: Bool) -> ArraySlice<UInt8>? {
+        guard bytes.first == tag else { return nil }
+        var rest = bytes.dropFirst()
+        // Keep the movie reader's tolerance of long or inaccurate lengths.
+        guard complete else { return rest.drop { $0 & 0x80 != 0 }.dropFirst() }
+        var length = 0
+        for _ in 0..<4 {
+            guard let byte = rest.popFirst() else { return nil }
+            length = length << 7 | Int(byte & 0x7F)
+            if byte & 0x80 == 0 {
+                return length <= rest.count ? rest.prefix(length) : nil
+            }
+        }
+        return nil
     }
 }
 

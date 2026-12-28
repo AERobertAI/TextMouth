@@ -38,7 +38,11 @@ package enum CAFMarkerReader {
         ///   chunk or no whole packet of audio.
         /// - The depth of whole numbers that don't fill the bytes each takes
         ///   up (`AudioSampleForm.depthForFFmpeg(bits:bytes:)`).
+        /// - The generic AAC name for a low-delay stream the decoder reads.
         package let headerChanges: [AudioHeaderChange]
+        /// A low-delay AAC variant for which the iPhone must still suggest
+        /// adding the book on a Mac, even if a decoder accepts the packets.
+        package let requiresAppleAAC: Bool
         /// Text from the file's information chunk, for the converted file's tags.
         package var tags = OwnAudioTags()
         /// How the samples are stored, from the `desc` chunk; nil for coded
@@ -97,11 +101,19 @@ package enum CAFMarkerReader {
         static let strings = fourCharacterCode("strg")
         static let information = fourCharacterCode("info")
         static let packetTable = fourCharacterCode("pakt")
+        static let cookie = fourCharacterCode("kuki")
         static let file = fourCharacterCode("caff")
     }
 
     /// The codec of the `desc` chunk that is none: linear PCM.
     private static let linearPCM = fourCharacterCode("lpcm")
+    /// Apple's low-delay AAC names. The last two use spectral band
+    /// replication (SBR) and can also be stored under the plain ELD name.
+    private static let aacLD = fourCharacterCode("aacl")
+    private static let aacELD = fourCharacterCode("aace")
+    private static let lowDelayFormats: Set<UInt32> = [aacLD, aacELD, fourCharacterCode("aacf"), fourCharacterCode("aacg")]
+    /// The cookies afconvert wrote for these profiles took 40 to 49 bytes.
+    private static let maxCookieLength: UInt64 = 4_096
 
     // MARK: - Reading a file
 
@@ -126,6 +138,8 @@ package enum CAFMarkerReader {
         var headerChanges: [AudioHeaderChange] = []
         var bytesPerPacket: UInt32 = 0
         var framesPerPacket: UInt32 = 0
+        var lowDelay: (codec: UInt32, offset: UInt64)?
+        var cookie: [UInt8]?
         var validFrames: Int64?
         // Where the packet table's count of packets is, and the count it states.
         var statedPackets: (offset: UInt64, count: Int64)?
@@ -164,6 +178,16 @@ package enum CAFMarkerReader {
                 headerChanges = depthChanges(inDescription: chunk, at: body, form: sampleForm)
                 bytesPerPacket = BigEndianBytes.uint32(chunk, at: 16)
                 framesPerPacket = BigEndianBytes.uint32(chunk, at: 20)
+                let codec = BigEndianBytes.uint32(chunk, at: 8)
+                lowDelay = lowDelayFormats.contains(codec) ? (codec, body + 8) : nil
+            case ChunkType.cookie where lowDelay != nil:
+                // Use only a single complete cookie. A second one can
+                // contradict the first about what the decoder will read.
+                if cookie == nil, length <= maxCookieLength {
+                    cookie = handle.exactBytes(at: body, count: Int(length)) ?? []
+                } else {
+                    cookie = []
+                }
             case ChunkType.packetTable:
                 if length >= UInt64(packetTableHeaderLength),
                    let chunk = handle.exactBytes(at: body, count: packetTableHeaderLength) {
@@ -211,11 +235,41 @@ package enum CAFMarkerReader {
             let packets = Int64(clamping: audioBytes / UInt64(bytesPerPacket))
             headerChanges.append(AudioHeaderChange(offset: statedPackets.offset, bytes: withUnsafeBytes(of: packets.bigEndian, Array.init)))
         }
+        var requiresAppleAAC = false
+        if let lowDelay {
+            if let cookie, canDecodeAAC(lowDelay.codec, frames: framesPerPacket, cookie: cookie) {
+                // FFmpeg's CAF reader takes the profile from kuki and the
+                // priming and remainder from pakt. Keep both intact.
+                headerChanges.append(AudioHeaderChange(offset: lowDelay.offset, bytes: Array("aac ".utf8)))
+            } else {
+                requiresAppleAAC = true
+            }
+        }
         return Contents(sampleRate: sampleRate, frames: frames, markers: markers, headerChanges: headerChanges,
-                        tags: tags ?? OwnAudioTags(), sampleForm: sampleForm)
+                        requiresAppleAAC: requiresAppleAAC, tags: tags ?? OwnAudioTags(), sampleForm: sampleForm)
     }
 
     // MARK: - Reading the chunks
+
+    /// Check the actual MPEG-4 AudioSpecificConfig before naming the sound
+    /// AAC (B363). Indices 3 through 7 are the low-delay decoder's rates,
+    /// 48 to 22.05 kHz. The next four bits give the channel configuration,
+    /// then frameLengthFlag selects 480 frames instead of 512.
+    private static func canDecodeAAC(_ codec: UInt32, frames: UInt32, cookie: [UInt8]) -> Bool {
+        guard let config = MPEG4SoundTracks.audioSpecificConfig(in: cookie), config.count >= 3 else { return false }
+        let start = BigEndianBytes.uint16(config, at: 0)
+        if codec == aacLD {
+            // Object 23 uses five bits. The 480-frame variant gave noise
+            // on both mono and stereo sweeps, even with the right delay.
+            return start >> 11 == 23 && (3...7).contains((start >> 7) & 15)
+                && start & 4 == 0 && frames == 512
+        }
+        // Object 39 uses the escape (31) and six more bits (39 - 32).
+        // The three resilience flags and ldSbrPresentFlag must all be off.
+        guard codec == aacELD, config.count >= 4, start >> 5 == (31 << 6 | 7),
+              (3...7).contains((start >> 1) & 15), config[2] & 15 == 0 else { return false }
+        return frames == (config[2] & 0x10 == 0 ? 512 : 480)
+    }
 
     /// The form of the samples `chunk`, a `desc` chunk's `descriptionLength`
     /// bytes, describes, or nil when they are coded or it names no form. The
