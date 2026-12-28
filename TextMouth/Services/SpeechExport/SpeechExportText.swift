@@ -99,13 +99,19 @@ struct SpeechExportRange: Codable, Equatable, Sendable {
     /// The `Heading.id` of the last heading read, whose section takes its
     /// subheadings with it; nil for the book's end.
     var throughHeadingID: String?
+    /// Only this flag goes in the note. The selected words belong to the
+    /// open reader and never to a saved range. Old notes have no flag.
+    var isSelection: Bool? = nil
 
     /// The whole book, from its beginning to its end.
     static let wholeBook = SpeechExportRange(fromHeadingID: nil, throughHeadingID: nil)
 
-    /// Whether this is the whole book: neither end names a heading.
+    /// The text selected when the reader opened Export.
+    static let selectedText = SpeechExportRange(fromHeadingID: nil, throughHeadingID: nil, isSelection: true)
+
+    /// Whether this is the whole book.
     var isWholeBook: Bool {
-        fromHeadingID == nil && throughHeadingID == nil
+        self == .wholeBook
     }
 }
 
@@ -219,9 +225,12 @@ enum SpeechExportText {
     /// change speed and format without keeping or rereading any book text.
     struct Measure: Sendable {
         private let totals: [(words: Int, chapters: Int)]
+        /// The selected passage's prepared word count when it can be spoken.
+        let selectedWords: Int?
 
         /// Count only nonempty sections as audio chapters.
-        init(wordCounts: [Int]) {
+        init(wordCounts: [Int], selectedWords: Int? = nil) {
+            self.selectedWords = selectedWords
             var sums = [(words: 0, chapters: 0)]
             var words = 0
             var chapters = 0
@@ -246,12 +255,28 @@ enum SpeechExportText {
     /// Measure with the reader's substitutions and skipped headings.
     /// Release each prepared section after counting it.
     static func measure(
-        _ content: DocumentContent, skipping skipped: Set<String>, settings: SpeechPreparationSettings, bookTitle: String
+        _ content: DocumentContent, skipping skipped: Set<String>, settings: SpeechPreparationSettings, bookTitle: String,
+        selectedText: String? = nil
     ) throws -> Measure {
         let counts = try mapSections(
             of: content, range: .wholeBook, skippedHeadingIDs: skipped, settings: settings, bookTitle: bookTitle
         ) { $0.speakable?.wordCount ?? 0 }
-        return Measure(wordCounts: counts)
+        let selection = selectedText.flatMap { selectedSection($0, bookTitle: bookTitle, settings: settings) }
+        return Measure(wordCounts: counts, selectedWords: selection?.wordCount)
+    }
+
+    /// Read exactly what was selected as one chapter. These are displayed
+    /// words, already free of markup. The reader's speech settings apply,
+    /// but a heading outside the passage cannot hide any of its words.
+    static func selectedSection(
+        _ text: String, bookTitle: String, settings: SpeechPreparationSettings
+    ) -> SpeechExportSection? {
+        guard !text.isEmpty else { return nil }
+        let passage = DocumentContent(title: bookTitle, author: "", chapters: [Chapter(text: text)])
+        let speech = settings.inputs(forChapterAt: 0, of: passage, headings: [], skippedHeadingIDs: []).prepare()
+        return SpeechExportSection(
+            title: title(of: nil, bookTitle: bookTitle), headingID: nil, pieces: [.init(chapterIndex: 0, text: speech.text)]
+        ).speakable
     }
 
     /// Visit each section in reading order, keeping only the result that
@@ -321,6 +346,7 @@ enum SpeechExportText {
     /// options count the chapters a range makes by them.
     /// - Throws: `Failure.headingNotFound` for a heading `headings` lacks.
     static func headingPlaces(of range: SpeechExportRange, in headings: [Heading]) throws -> Range<Int>? {
+        guard range.isSelection != true else { return nil }
         var first = 0
         if let id = range.fromHeadingID {
             guard let index = headings.firstIndex(where: { $0.id == id }) else { throw Failure.headingNotFound(id) }

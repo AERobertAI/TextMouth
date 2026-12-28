@@ -60,6 +60,10 @@ struct PhoneSpeechExportRows: View {
                 PhoneValueRow(name: row.label, value: row.value ?? "")
                     .choiceButton(hint: row.hint, isDisabled: isExporting) { open(which) }
                     .accessibilityFocused(focus, equals: .speech(which))
+            case .selectedText:
+                Toggle(row.label, isOn: $state.usesSelection)
+                    .disabled(isExporting)
+                    .accessibilityHint(row.hint)
             case .speed:
                 slider(
                     row, value: $state.wordsPerMinute,
@@ -67,7 +71,7 @@ struct PhoneSpeechExportRows: View {
                 )
             case .pitch:
                 slider(row, value: $state.pitch, range: SettingsPolicy.pitchMultiplier.range, step: PhoneExportOffer.pitchStep)
-            case .note, .keptChapters:
+            case .note, .estimate, .keptChapters:
                 Text(row.label)
                     .fixedSize(horizontal: false, vertical: true)
             case .discard:

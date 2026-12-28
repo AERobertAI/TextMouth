@@ -91,6 +91,11 @@ final class SpeechExportOptionsState: ObservableObject {
 
     /// The format of the audio file: at first the first offered, M4B.
     @Published var format: SpeechExportFormat
+    /// The heading choices remain as they were if the listener switches
+    /// back after choosing the selected text.
+    @Published var usesSelection = false {
+        didSet { if usesSelection != oldValue { rangeChosen() } }
+    }
     /// The ID of the heading the spoken audio begins at, or nil for the
     /// book's beginning. Set with `setFrom(_:)`, which keeps the range in
     /// reading order.
@@ -184,7 +189,8 @@ final class SpeechExportOptionsState: ObservableObject {
     /// range the book no longer has.
     func start(as note: SpeechExportNote) {
         if formats.contains(note.format) { format = note.format }
-        if has(note.range) {
+        usesSelection = note.range.isSelection == true && hasSelection
+        if !usesSelection && has(note.range) {
             setFrom(note.range.fromHeadingID ?? "")
             setThrough(note.range.throughHeadingID ?? "")
         }
@@ -199,6 +205,11 @@ final class SpeechExportOptionsState: ObservableObject {
     /// line saying so.
     var hasHeadings: Bool {
         !headings.isEmpty
+    }
+
+    /// Only a reader with a speakable selection offers the switch.
+    var hasSelection: Bool {
+        measure?.selectedWords != nil
     }
 
     /// The From pop-up's selection: the From heading's ID, or "" for the
@@ -217,7 +228,7 @@ final class SpeechExportOptionsState: ObservableObject {
     var choices: Choices {
         Choices(
             format: format,
-            range: SpeechExportRange(fromHeadingID: fromHeadingID, throughHeadingID: throughHeadingID),
+            range: usesSelection ? .selectedText : SpeechExportRange(fromHeadingID: fromHeadingID, throughHeadingID: throughHeadingID),
             wordsPerMinute: wordsPerMinute,
             pitch: pitch
         )
@@ -233,13 +244,18 @@ final class SpeechExportOptionsState: ObservableObject {
         return headings[places].filter { !skippedHeadingIDs.contains($0.id) }.count
     }
 
+    /// The chapters that actually have speech, including any introduction.
+    private var amount: (words: Int, chapters: Int)? {
+        if usesSelection { return measure?.selectedWords.map { ($0, 1) } }
+        guard let measure,
+              let range = try? SpeechExportText.headingPlaces(of: choices.range, in: headings) else { return nil }
+        return measure.count(range, includingOpening: fromHeadingID == nil)
+    }
+
     /// Duration and file size for this range, updated as each choice is
     /// made. A format limit matters more than an estimate that cannot fit.
     var estimate: String? {
-        guard let measure,
-              let range = try? SpeechExportText.headingPlaces(of: choices.range, in: headings),
-              let amount = measure.count(range, includingOpening: fromHeadingID == nil),
-              amount.chapters > 0 else { return nil }
+        guard let amount, amount.chapters > 0 else { return nil }
         let seconds = SpeechExportSpace.seconds(wordCount: amount.words, wordsPerMinute: wordsPerMinute, chapters: amount.chapters)
         let bytes = SpeechExportSpace.bytes(forSeconds: seconds, at: SpeechExportSpace.fileBytesPerSecond(format))
         do {
@@ -261,8 +277,10 @@ final class SpeechExportOptionsState: ObservableObject {
 
     /// Say before export if the format limits the number of chapter marks.
     var chapterLimitNote: String? {
-        guard let limit = format.mostChapters, headingCount > limit else { return nil }
-        if format == .mp3 { return SpeechExportWording.mp3ChapterLimit(headings: headingCount) }
+        guard let limit = format.mostChapters else { return nil }
+        let chapters = amount?.chapters ?? headingCount
+        guard chapters > limit else { return nil }
+        if format == .mp3 { return SpeechExportWording.mp3ChapterLimit(headings: chapters) }
         return AudioExportWording.hint(for: format)
     }
 
@@ -376,6 +394,8 @@ final class SpeechExportOptionsState: ObservableObject {
         let stem = BookExportService.fileNameStem(for: bookTitle)
         let part: String
         switch (fromHeadingID, throughHeadingID) {
+        case _ where usesSelection:
+            part = SpeechExportWording.selectedText
         case (nil, nil):
             part = SpeechExportWording.wholeBookName
         case let (from?, through?) where from == through:

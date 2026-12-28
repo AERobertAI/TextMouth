@@ -59,7 +59,11 @@ struct SpeechExportOptionsView: View {
                 Text(note)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if state.hasHeadings {
+            if state.hasSelection {
+                Toggle(SpeechExportWording.selectedText, isOn: $state.usesSelection)
+                    .accessibilityHint(SpeechExportWording.selectedTextHint)
+            }
+            if !state.usesSelection && state.hasHeadings {
                 RangePicker(
                     options: state,
                     label: SpeechExportWording.fromLabel,
@@ -78,7 +82,7 @@ struct SpeechExportOptionsView: View {
                     choose: state.setThrough
                 )
                 .equatable()
-            } else {
+            } else if !state.usesSelection {
                 Text(SpeechExportWording.noHeadings)
                     .fixedSize(horizontal: false, vertical: true)
             }

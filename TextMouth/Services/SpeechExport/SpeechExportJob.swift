@@ -30,8 +30,10 @@ struct SpeechExportRequest: Equatable, Sendable {
     var author: String?
     /// The format the file is written in.
     var format: SpeechExportFormat
-    /// The part of the book spoken: all of it, or a range of its headings.
+    /// The part of the book spoken, including a possible reader selection.
     var range: SpeechExportRange
+    /// A snapshot taken when Export opened, only for the selection choice.
+    var selectedText: String? = nil
     /// The voice that speaks, at the speed and pitch of the dialog's
     /// sliders.
     var voice: SpeechExportVoiceSettings
@@ -289,6 +291,14 @@ enum SpeechExportJob {
         markdown: Data,
         source: URL
     ) throws -> [SpeechExportSection] {
+        if request.range.isSelection == true {
+            // A missing selection must never expand to the whole book.
+            guard let text = request.selectedText,
+                  let section = SpeechExportText.selectedSection(
+                    text, bookTitle: request.bookTitle, settings: request.preparation
+                  ) else { throw SpeechExportError.nothingToSpeak }
+            return [section]
+        }
         let content = try BookExportService.readingContent(
             fromMarkdown: markdown, at: source, title: request.bookTitle, tables: request.tableReading
         )

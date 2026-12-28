@@ -258,12 +258,16 @@ enum PhoneExportOffer {
         enum Control: Equatable, Sendable {
             /// A button that opens a choice sheet.
             case choice(SpeechChoice)
+            /// Limit speech to the reader's selection.
+            case selectedText
             /// The speed, a slider.
             case speed
             /// The pitch, a slider.
             case pitch
             /// A line of words: the MP3 note, the missing headings, the voice, the licence. Its label is the words.
             case note
+            /// The playing time and file size, which follow the choices.
+            case estimate
             /// The line about the chapters an earlier export left (FR29). Its label is the words, which change with the options.
             case keptChapters
             /// The button that deletes those chapters.
@@ -280,7 +284,13 @@ enum PhoneExportOffer {
         let hint: String
         /// What tells the row from the others while the rows change: a line whose words change stays the same row, on which
         /// VoiceOver stays.
-        var id: String { control == .keptChapters ? "keptChapters" : label }
+        var id: String {
+            switch control {
+            case .keptChapters: return "keptChapters"
+            case .estimate: return "speechEstimate"
+            default: return label
+            }
+        }
     }
 
     /// How far the Pitch slider moves in one step, as the reader's and Settings' pitch sliders move.
@@ -307,7 +317,12 @@ enum PhoneExportOffer {
             control: .choice(.format), label: SpeechExportWording.formatLabel, value: state.format.title, hint: state.formatHint
         ))
         if let limitNote = state.chapterLimitNote { rows.append(note(limitNote)) }
-        if state.hasHeadings {
+        if state.hasSelection {
+            rows.append(SpeechRow(
+                control: .selectedText, label: SpeechExportWording.selectedText, value: nil, hint: SpeechExportWording.selectedTextHint
+            ))
+        }
+        if !state.usesSelection && state.hasHeadings {
             rows.append(SpeechRow(
                 control: .choice(.from), label: SpeechExportWording.fromLabel,
                 value: title(of: state.fromItems, tag: state.fromTag), hint: SpeechExportWording.fromHint
@@ -316,7 +331,7 @@ enum PhoneExportOffer {
                 control: .choice(.through), label: SpeechExportWording.throughLabel,
                 value: title(of: state.throughItems, tag: state.throughTag), hint: SpeechExportWording.throughHint
             ))
-        } else {
+        } else if !state.usesSelection {
             rows.append(note(SpeechExportWording.noHeadings))
         }
         rows.append(SpeechRow(
@@ -327,7 +342,9 @@ enum PhoneExportOffer {
             control: .pitch, label: SpeechExportWording.pitchLabel,
             value: SpeechExportWording.pitchValue(state.pitch), hint: SpeechExportWording.pitchHint
         ))
-        if let estimate = state.estimate { rows.append(note(estimate)) }
+        if let estimate = state.estimate {
+            rows.append(SpeechRow(control: .estimate, label: estimate, value: nil, hint: ""))
+        }
         rows.append(note(SpeechExportWording.voiceLine(state.voice)))
         rows.append(note(SpeechExportWording.licence))
         return rows

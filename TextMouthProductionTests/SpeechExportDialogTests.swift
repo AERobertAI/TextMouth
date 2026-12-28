@@ -57,13 +57,56 @@ final class SpeechExportDialogTests: XCTestCase {
         XCTAssertEqual(options.format, .m4b)
         XCTAssertEqual(options.choices.range, .wholeBook)
         let estimate = try XCTUnwrap(options.estimate)
-        XCTAssertTrue(PhoneExportOffer.speechRows(options).contains { $0.label == estimate && $0.control == .note })
+        XCTAssertTrue(PhoneExportOffer.speechRows(options).contains { $0.label == estimate && $0.control == .estimate })
 
         XCTAssertNil(model.optionsView(for: .spokenAudio), "the options showed before the kind was checked")
         model.setChecked(true, for: .spokenAudio)
         XCTAssertNotNil(model.optionsView(for: .spokenAudio))
         model.setChecked(false, for: .spokenAudio)
         XCTAssertNil(model.optionsView(for: .spokenAudio))
+    }
+
+    /// The selection and range are alternatives. Switching back restores
+    /// the range. Selecting again speaks just the snapshot, with the
+    /// reader's substitution and no heading taken from elsewhere.
+    func testSelectedTextIsOneChapterInBothDialogs() async throws {
+        let service = TextSubstitutionService(rules: [SubstitutionRule(pattern: "Four", replacement: "Quattro")])
+        let dialog = try await makeDialog("Speech Selection", selectedText: "Four five", substitutions: service)
+        let options = try XCTUnwrap(dialog.model.speechOptions)
+        checkOnlySpokenAudio(dialog.model)
+        XCTAssertTrue(options.hasSelection)
+        XCTAssertEqual(options.choices.range, .wholeBook)
+        let first = try XCTUnwrap(options.headings.first)
+        options.setThrough(first.id)
+        let range = options.choices.range
+        options.usesSelection = true
+        let rows = PhoneExportOffer.speechRows(options)
+        let selection = try XCTUnwrap(rows.first { $0.control == .selectedText })
+        XCTAssertEqual(selection.label, SpeechExportWording.selectedText)
+        XCTAssertEqual(selection.hint, SpeechExportWording.selectedTextHint)
+        XCTAssertFalse(rows.contains { $0.control == .choice(.from) || $0.control == .choice(.through) })
+        XCTAssertEqual(options.choices.range, .selectedText)
+        XCTAssertEqual(options.estimate, SpeechExportWording.estimate(seconds: 0.4, bytes: 8_000))
+        options.usesSelection = false
+        XCTAssertEqual(options.choices.range, range)
+        options.usesSelection = true
+        options.format = .flac
+        let outcome = try await end(of: ExportRun(of: dialog.model))
+        let file = try XCTUnwrap(outcome.exported.first)
+        XCTAssertEqual(file.lastPathComponent, "\(BookExportService.fileNameStem(for: dialog.book.title)) - Selected text.flac")
+        XCTAssertEqual(dialog.synthesizer.written.map(\.text).joined(), "Quattro five")
+        let chapters = await AudioPlaybackService.extractChapters(from: file)
+        XCTAssertEqual(chapters.map(\.title), [dialog.book.title])
+    }
+
+    /// A caret or a selection of white space alone leaves all the familiar
+    /// choices in their usual places.
+    func testNoSelectionChoiceForWhiteSpace() async throws {
+        let dialog = try await makeDialog("Speech Blank Selection", selectedText: " \n\t ")
+        let options = try XCTUnwrap(dialog.model.speechOptions)
+        XCTAssertFalse(options.hasSelection)
+        XCTAssertFalse(PhoneExportOffer.speechRows(options).contains { $0.control == .selectedText })
+        XCTAssertEqual(options.choices.range, .wholeBook)
     }
 
     /// Two books have no such checkbox and no options: the range and sliders
@@ -1645,6 +1688,7 @@ final class SpeechExportDialogTests: XCTestCase {
     private func makeDialog(
         _ label: String,
         markdown: String = SpeechExportDialogTests.threeHeadings,
+        selectedText: String? = nil,
         synthesizer: FakeSpeechBufferSynthesizer = FakeSpeechBufferSynthesizer(framesPerUnit: 1_000),
         bookVoice: String? = SpeechExportDialogTests.ordinaryVoice,
         bookSpeed: Double? = SpeechExportDialogTests.bookSpeed,
@@ -1660,6 +1704,7 @@ final class SpeechExportDialogTests: XCTestCase {
         let dialog = try makeUnlistedDialog(
             label,
             markdown: markdown,
+            selectedText: selectedText,
             synthesizer: synthesizer,
             bookVoice: bookVoice,
             bookSpeed: bookSpeed,
@@ -1688,6 +1733,7 @@ final class SpeechExportDialogTests: XCTestCase {
     private func makeUnlistedDialog(
         _ label: String,
         markdown: String = SpeechExportDialogTests.threeHeadings,
+        selectedText: String? = nil,
         synthesizer: FakeSpeechBufferSynthesizer = FakeSpeechBufferSynthesizer(framesPerUnit: 1_000),
         bookVoice: String? = SpeechExportDialogTests.ordinaryVoice,
         bookSpeed: Double? = SpeechExportDialogTests.bookSpeed,
@@ -1708,6 +1754,7 @@ final class SpeechExportDialogTests: XCTestCase {
             books: [chosen],
             library: world.library,
             fromReadingList: fromReadingList,
+            selectedText: selectedText,
             destination: folder,
             speechEnvironment: environment,
             speechDefaults: defaults ?? makeSandboxedPreferences(label),

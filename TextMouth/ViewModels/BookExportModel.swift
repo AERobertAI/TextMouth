@@ -308,6 +308,9 @@ final class BookExportModel: ObservableObject, Identifiable {
     /// What a speech export reaches: the synthesizer, the voices, the power
     /// assertion, the disks, and the folder its chapters are kept in.
     private let speechEnvironment: SpeechExportEnvironment
+    /// The reader's selection at the time the dialog opened. Library and
+    /// multiple-book exports never have one.
+    private let selectedText: String?
     /// The kinds the dialog offers: every kind on the Mac, and the iPhone's
     /// (`PhoneExportOffer.kinds`) on the iPhone.
     private let offeredKinds: Set<BookExportKind>
@@ -444,6 +447,7 @@ final class BookExportModel: ObservableObject, Identifiable {
         books: [Book],
         library: LibraryViewModel? = nil,
         fromReadingList: Bool = false,
+        selectedText: String? = nil,
         destination: URL? = nil,
         access: MaintenanceFileAccess = .live,
         writers: [any TextExportWriter] = TextExportWriters.all,
@@ -486,6 +490,7 @@ final class BookExportModel: ObservableObject, Identifiable {
             deepChapterPrompt = prompt
         }
         self.books = books
+        self.selectedText = books.count == 1 ? selectedText : nil
         self.checkSelection = checkSelection
         self.offeredKinds = offeredKinds ?? Set(BookExportKind.allCases)
         self.sharing = sharing
@@ -545,7 +550,7 @@ final class BookExportModel: ObservableObject, Identifiable {
     /// Count the words while the book is open for its headings. Nothing
     /// in the options needs to hold on to the book's text.
     private nonisolated static func speechContents(
-        at markdown: URL, for book: Book, access: MaintenanceFileAccess, preparation: SpeechPreparationSettings
+        at markdown: URL, for book: Book, access: MaintenanceFileAccess, preparation: SpeechPreparationSettings, selectedText: String?
     ) -> ([Heading], SpeechExportText.Measure)? {
         try? access.read(markdown) {
             let bytes = try Data(contentsOf: markdown)
@@ -553,7 +558,8 @@ final class BookExportModel: ObservableObject, Identifiable {
                 fromMarkdown: bytes, at: markdown, title: book.title, tables: book.tableReading
             )
             let measure = try SpeechExportText.measure(
-                content, skipping: Set(book.skippedHeadingIDs ?? []), settings: preparation, bookTitle: book.title
+                content, skipping: Set(book.skippedHeadingIDs ?? []), settings: preparation, bookTitle: book.title,
+                selectedText: selectedText
             )
             return (content.allHeadings, measure)
         }
@@ -601,12 +607,12 @@ final class BookExportModel: ObservableObject, Identifiable {
         let preparation = SpeechPreparationSettings.current(substitutions: substitutionService, defaults: speechDefaults)
         let request = UUID()
         speechOptionsMaking = .making(request)
-        Task { [weak self, access] in
+        Task { [weak self, access, selectedText] in
             // Wait for the real answer, even for US English. A timeout
             // could put the wrong voice in an entire exported book.
             let answer = await OffMainWork.run { () -> ([Heading], SpeechExportText.Measure, SpeechExportVoiceSettings, SpeechExportVoiceInfo?)? in
                 guard let (headings, measure) = Self.speechContents(
-                    at: markdown, for: book, access: access, preparation: preparation
+                    at: markdown, for: book, access: access, preparation: preparation, selectedText: selectedText
                 ) else { return nil }
                 var chosen: SpeechExportVoiceInfo?
                 let settings = SpeechExportVoiceSettings.of(book, around: layers, global: global, isInstalled: { identifier in
@@ -1131,6 +1137,7 @@ final class BookExportModel: ObservableObject, Identifiable {
             author: ExportBookDetails(book).author,
             format: choices.format,
             range: choices.range,
+            selectedText: options.usesSelection ? selectedText : nil,
             voice: SpeechExportVoiceSettings(
                 voiceIdentifier: options.voice?.identifier,
                 wordsPerMinute: choices.wordsPerMinute,

@@ -136,6 +136,41 @@ final class SpeechExportJobTests: XCTestCase {
         }
     }
 
+    /// The kept chapter is usable after a delivery failure, but only
+    /// with the original speech. Never put its words in the saved note.
+    func testASelectionResumesWithoutSavingItsTextInTheNote() async throws {
+        let sandbox = try makeSandbox()
+        var request = Self.request(format: .caf, range: .selectedText)
+        request.selectedText = "Three ferry tickets"
+        let destination = sandbox.destination(.caf)
+        let failed = await failure(
+            exporting: request, in: sandbox, to: destination, context: context(sandbox, synthesizer: Self.makeFake()),
+            deliver: { throw CocoaError(.fileWriteFileExists) }
+        )
+        XCTAssertEqual((failed as? CocoaError)?.code, .fileWriteFileExists)
+        let kept = try XCTUnwrap(SpeechExportStore.kept(in: sandbox.storeRoot))
+        XCTAssertEqual(kept.note.range, .selectedText)
+        XCTAssertEqual(kept.spoken, 1)
+        let folder = try XCTUnwrap(storeFolders(in: sandbox).first)
+        let note = try Data(contentsOf: folder.appendingPathComponent("Export.json"))
+        XCTAssertFalse(String(decoding: note, as: UTF8.self).contains("ferry tickets"))
+        var changed = request
+        changed.selectedText = "Two ferry tickets"
+        let key = try SpeechExportJob.key(
+            of: changed, markdown: Data(Self.markdown.utf8), source: sandbox.source, lookingUp: { TestVoices.info($0) }
+        )
+        XCTAssertNotEqual(key, kept.key)
+        changed.selectedText = nil
+        let refused = await failure(
+            exporting: changed, in: sandbox, to: destination, context: context(sandbox, synthesizer: Self.makeFake())
+        )
+        XCTAssertEqual(refused as? SpeechExportError, .nothingToSpeak)
+        let voice = Self.makeFake()
+        try await export(request, in: sandbox, to: destination, context: context(sandbox, synthesizer: voice))
+        XCTAssertEqual(voice.written, [])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: destination.path))
+    }
+
     /// A range from a heading to the book's end speaks only its headings'
     /// sections, leaving out a skipped heading's section as the reader does:
     /// the file's chapters are the headings left, with no chapter under the
