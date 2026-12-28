@@ -704,7 +704,7 @@ final class GoToPageTests: XCTestCase {
             reader.currentCharacterOffset = offset
             var jumped = false
             var cancelled = false
-            let panel = JumpToPagePanel(viewModel: reader, onJump: { jumped = true }, onCancel: { cancelled = true })
+            let panel = JumpToPagePanel(viewModel: reader, onJump: { _ in jumped = true }, onCancel: { cancelled = true })
 
             try withHostedField(panel, holding: label) { field, _ in
                 let hostingView = field.hostingView
@@ -782,7 +782,7 @@ final class GoToPageTests: XCTestCase {
         defer { reader.close() }
         reader.currentChapterIndex = 0
         reader.currentCharacterOffset = 60
-        let panel = JumpToPagePanel(viewModel: reader, onJump: {}, onCancel: {})
+        let panel = JumpToPagePanel(viewModel: reader, onJump: { _ in }, onCancel: {})
 
         try withHostedField(panel, holding: "12") { field, controls in
             XCTAssertEqual(field.role, .textField)
@@ -799,7 +799,9 @@ final class GoToPageTests: XCTestCase {
     /// Go to Page… asked for from inside formatted text takes VoiceOver back
     /// into it, after the jump (FR95) and after Cancel (B291), also when it was
     /// asked for again from the open field; asked for from anywhere else, it
-    /// doesn't.
+    /// doesn't. Where the jump has led is said right before the focus comes
+    /// into the text, once its page is there, or VoiceOver breaks the words off
+    /// on its way (B343).
     func testThePagePanelAskedForFromTheTextGoesBackIntoIt() throws {
         for (button, place) in [(JumpInputValidator.jumpTitle, "0:100"), (CommonWording.cancel, "0:120")] {
             for isInText in [true, false] {
@@ -810,6 +812,11 @@ final class GoToPageTests: XCTestCase {
                 defer { text.takeDown() }
                 reader.formattedText = text.coordinator
                 text.focusIsInView = isInText
+                // Each sentence, and how often the text had been given the focus by then.
+                var said: [(message: String, focusRequests: Int)] = []
+                let savedPoster = VoiceOverAnnouncer.poster
+                VoiceOverAnnouncer.poster = { announcement, _ in said.append((announcement.message, text.focusRequests)) }
+                defer { VoiceOverAnnouncer.poster = savedPoster }
                 /// The panel's button, once it shows.
                 func shown(in view: NSView) -> AccessibleControl? {
                     accessibleControls(in: view).first { $0.role == .button && $0.label == button }
@@ -830,7 +837,12 @@ final class GoToPageTests: XCTestCase {
                 XCTAssertEqual(pagedPlace(of: reader), place, button)
                 // Asked for, or given already where the page was that quick.
                 let landed = text.coordinator.owesFocus || text.focusRequests > 0
-                XCTAssertEqual(landed, isInText, "\(button), asked for from inside the text: \(isInText)")
+                let what = "\(button), asked for from inside the text: \(isInText)"
+                XCTAssertEqual(landed, isInText, what)
+                if text.coordinator.owesFocus { XCTAssertTrue(said.isEmpty, "said while the page loads: \(what)") }
+                if isInText { XCTAssertTrue(waitUntil(timeout: 10) { text.focusRequests > 0 }, "the page never came: \(what)") }
+                XCTAssertEqual(said.map(\.message), button == CommonWording.cancel ? [] : ["Jumped to page 100."], what)
+                XCTAssertTrue(said.allSatisfy { $0.focusRequests == 0 }, "said after the focus: \(what)")
             }
         }
     }
@@ -840,9 +852,14 @@ final class GoToPageTests: XCTestCase {
     /// after Cancel (B291). Asked for from a button in the window, it is asked
     /// back to that button. The panel closes before VoiceOver has followed the
     /// keyboard into its field.
+    ///
+    /// Where a jump has led is part of the area's name until VoiceOver has said
+    /// that, and isn't announced (B343).
     func testThePagePanelAskedForFromPlainTextGoesBackIntoIt() throws {
-        let saved = (VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront, VoiceOverLanding.mover)
-        defer { (VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront, VoiceOverLanding.mover) = saved }
+        let saved = (VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront, VoiceOverLanding.mover, VoiceOverAnnouncer.poster)
+        defer { (VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront, VoiceOverLanding.mover, VoiceOverAnnouncer.poster) = saved }
+        var said: [VoiceOverAnnouncement] = []
+        VoiceOverAnnouncer.poster = { announcement, _ in said.append(announcement) }
         VoiceOverLanding.voiceOverRuns = { true }
         VoiceOverLanding.isFront = { _ in true }
         let size = NSSize(width: 640, height: 400)
@@ -856,10 +873,18 @@ final class GoToPageTests: XCTestCase {
                 defer { reader.close() }
                 reader.currentCharacterOffset = 120
                 reader.refreshPlaybackUI(chapterIndex: 0, offset: 120)
-                /// The words in the plain text's area, once SwiftUI has made their element.
+                /// The plain text's area, as VoiceOver has it.
+                func area(in view: NSView) -> NSObject? {
+                    view.layoutSubtreeIfNeeded()
+                    return appElement(under: view) { $0.accessibilityIdentifier?() == ReaderTextArea.accessibilityID }
+                }
+                /// The words in it, once SwiftUI has made their element.
                 func words(in view: NSView) -> NSObject? {
-                    let area = appElement(under: view) { $0.accessibilityIdentifier?() == ReaderTextArea.accessibilityID }
-                    return area.flatMap { appElement(under: $0) { $0.accessibilityRole?() == .staticText } }
+                    area(in: view).flatMap { appElement(under: $0) { $0.accessibilityRole?() == .staticText } }
+                }
+                /// The area's name.
+                func name(in view: NSView) -> String? {
+                    area(in: view).flatMap { ($0 as AnyObject).accessibilityLabel?() } ?? nil
                 }
                 /// Whether the panel shows.
                 func isOpen(in view: NSView) -> Bool {
@@ -880,15 +905,26 @@ final class GoToPageTests: XCTestCase {
                         isOpen(in: view) && VoiceOverLanding.keyboardIsInside(JumpFieldPanel.accessibilityID, in: window)
                     }
                     XCTAssertTrue(isTypedIn, "no panel with the keyboard in it: \(what)")
+                    said = []
                     // Bringing VoiceOver back asks for its element in the middle of the press.
                     try pressButton(named: button, in: view, saysYes: false)
                     // A turn later VoiceOver has lost the button it was on, and goes to the window's title.
                     XCTAssertFalse(asked.isEmpty, "asked too late: \(what)")
+                    XCTAssertEqual(said, [], "said before VoiceOver has landed: \(what)")
+                    let hasJumped = button == JumpInputValidator.jumpTitle, plainName = ReaderTextArea.accessibilityLabel
+                    XCTAssertEqual(name(in: view), hasJumped && isInText ? "Jumped to page 100. " + plainName : plainName, what)
                     XCTAssertTrue(waitUntil(timeout: 5) { !isOpen(in: view) }, "the panel is still open: \(what)")
                     // On a slow Mac it is asked twice before it can follow here.
                     let names = asked.map { $0 === percent ? "the button" : $0.accessibilityIdentifier?() ?? "no identifier" }
                     XCTAssertEqual(Set(names), [isInText ? ReaderTextArea.accessibilityID : "the button"], what)
-                    VoiceOverLanding.shared.voiceOverLanded(on: try XCTUnwrap(words(in: view), "the text has gone"))
+                    let hasFollowed = asked.count == 1
+                    VoiceOverLanding.shared.voiceOverLanded(on: isInText ? try XCTUnwrap(words(in: view), "the text has gone") : percent)
+                    // The button's name comes first, and what waits for it follows.
+                    if hasJumped, !isInText { XCTAssertTrue(waitUntil(timeout: 5) { !said.isEmpty }, "never said: \(what)") }
+                    XCTAssertTrue(waitUntil(timeout: 5) { name(in: view) == plainName }, "the sentence stayed in the area's name: \(what)")
+                    if hasFollowed || !isInText {
+                        XCTAssertEqual(said, hasJumped && !isInText ? [VoiceOverAnnouncement(message: "Jumped to page 100.", priority: .medium)] : [], what)
+                    }
                 }
             }
         }
@@ -897,10 +933,13 @@ final class GoToPageTests: XCTestCase {
     /// Each panel below the status row gives VoiceOver back to what it was on
     /// as the panel was asked for: the panel's own button, or the control on
     /// which Go to Page's key was pressed. A listener who left the panel open
-    /// and went on elsewhere stays there (B291).
+    /// and went on elsewhere stays there (B291). Where the jump has led is said
+    /// after VoiceOver's landing, and follows the control's name (B343).
     func testAPanelThatClosesGivesVoiceOverBackToWhereItWasAskedFor() throws {
-        let saved = (VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront, VoiceOverLanding.mover)
-        defer { (VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront, VoiceOverLanding.mover) = saved }
+        let saved = (VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront, VoiceOverLanding.mover, VoiceOverAnnouncer.poster)
+        defer { (VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront, VoiceOverLanding.mover, VoiceOverAnnouncer.poster) = saved }
+        var said: [VoiceOverAnnouncement] = []
+        VoiceOverAnnouncer.poster = { announcement, _ in said.append(announcement) }
         VoiceOverLanding.voiceOverRuns = { true }
         VoiceOverLanding.isFront = { _ in true }
         var asked: [AnyObject] = []
@@ -943,13 +982,20 @@ final class GoToPageTests: XCTestCase {
                     view.window?.makeFirstResponder(nil)
                     VoiceOverLanding.shared.voiceOverLanded(on: next)
                 }
+                said = []
                 try pressButton(named: closing, in: view, saysYes: false)
                 // In the middle of the press: a turn later VoiceOver has lost the button it was on (`comeBack`).
                 XCTAssertTrue(next != nil || !asked.isEmpty, "asked too late, or not at all: \(closing), \(hint)")
+                XCTAssertEqual(said, [], "said before VoiceOver has landed: \(closing), \(hint)")
                 XCTAssertTrue(waitUntil(timeout: 5) { field() == nil }, "\(closing) left the panel open")
                 // On a slow Mac it is asked twice before it can follow here.
                 let isBroughtBack = asked.isEmpty ? nil : asked.allSatisfy { $0 === start }
                 VoiceOverLanding.shared.voiceOverLanded(on: next ?? start)
+                // Only Go to Page takes the value its field started at for an answer.
+                if closing == JumpInputValidator.jumpTitle, byKey || hint == page {
+                    XCTAssertTrue(waitUntil(timeout: 5) { !said.isEmpty }, "never said: \(hint)")
+                    XCTAssertEqual(said, [VoiceOverAnnouncement(message: "Jumped to page 100.", priority: .medium)], hint)
+                }
                 return isBroughtBack
             }
             let (jump, cancel) = (JumpInputValidator.jumpTitle, CommonWording.cancel)

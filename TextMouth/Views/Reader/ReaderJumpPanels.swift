@@ -218,7 +218,7 @@ enum JumpFieldOutcome: Equatable {
 /// at the reading position's percent, which jumps to the percent typed.
 struct JumpToPercentPanel: View {
     @ObservedObject var viewModel: ReaderViewModel
-    let onJump: () -> Void
+    let onJump: (_ sentence: String?) -> Void
     let onCancel: () -> Void
 
     var body: some View {
@@ -250,7 +250,7 @@ struct JumpToPercentPanel: View {
 /// and limit at its speed while jumping on its recording.
 struct JumpToTimePanel: View {
     @ObservedObject var viewModel: ReaderViewModel
-    let onJump: () -> Void
+    let onJump: (_ sentence: String?) -> Void
     let onCancel: () -> Void
 
     var body: some View {
@@ -281,7 +281,7 @@ struct JumpToPagePanel: View {
     /// How many times Go to Page… was asked for
     /// (`ReaderViewModel.goToPageRequests`); a change focuses the field.
     var focusRequests = 0
-    let onJump: () -> Void
+    let onJump: (_ sentence: String?) -> Void
     let onCancel: () -> Void
 
     var body: some View {
@@ -342,8 +342,9 @@ struct JumpFieldPanel: View {
     /// Announces a refusal to VoiceOver, which hears it even while its
     /// cursor stays in the field.
     let announce: @MainActor (String) -> Void
-    /// Closes the panel after a jump.
-    let onJump: () -> Void
+    /// Closes the panel after a jump, and has what the jump says said; nil
+    /// where there was nothing to jump in, as before the book has loaded.
+    let onJump: (_ sentence: String?) -> Void
     /// Closes the panel with nothing done.
     let onCancel: () -> Void
     /// A count that, when it changes, puts the keyboard back in the field:
@@ -442,19 +443,22 @@ struct JumpFieldPanel: View {
     /// said, unless `submitsUnchanged` makes it an answer; anything else goes
     /// to `submit`, which closes the panel once it jumps, or shows and
     /// announces why not, keeping the panel open.
+    ///
+    /// What the jump says, "Jumped to page 12.", goes to `onJump`: VoiceOver
+    /// leaves the panel as it closes, and its landing would cut words off that
+    /// were said already (B343).
     private func take() {
-        switch JumpFieldOutcome.taking(
-            text,
-            startedAt: openingText,
-            submitsUnchanged: submitsUnchanged,
-            submit: submit
-        ) {
+        var outcome = JumpFieldOutcome.unchanged
+        let said = VoiceOverAnnouncer.collectingAnnouncements {
+            outcome = .taking(text, startedAt: openingText, submitsUnchanged: submitsUnchanged, submit: submit)
+        }
+        switch outcome {
         case .unchanged:
             errorMessage = ""
             onCancel()
         case .jumped:
             errorMessage = ""
-            onJump()
+            onJump(said.isEmpty ? nil : said.map(\.message).joined(separator: " "))
         case .refused(let problem):
             errorMessage = problem
             announce(problem)
