@@ -179,6 +179,11 @@ Nothing here is measured: no run of TextMouth's has had a braille display.
 - A page can give braille its own words with `aria-braillelabel` and `aria-brailleroledescription` (read in public code: WebKit WebAccessibilityObjectWrapperIOS.mm, Firefox mozAccessible.mm).
 - With `AXSpeechAttributeSSML` on a range, speech follows the fragment while "the visible and Braille-rendered text remain unchanged" (Apple says: AXAttributeConstants.h, from 27.0).
 - In iOS 18.0 announcements came in uncontracted braille though contractions were on; that is cured since 18.1 (reported: AppleVis).
+- Braille characters that stand in a text come out as blank cells with the table that VoiceOver has by itself for English (measured, macOS 27.0.1, `lab-cells`).
+  That was so in a SwiftUI label, a label of such characters alone, a text view, and a web page's `aria-braillelabel`.
+  The liblouis tables that macOS brings keep each as its own cell (read in their files: `braille-patterns.cti`, which 159 of them take in).
+  So whether such a text can be read depends on the table that the listener chose, and no public interface tells an app which one that is.
+- On a Mac without a braille display, VO-Command-F9 shows the line that a display would have: raised dots are yellow, the others gray (measured, `lab-cells`).
 
 ## Web pages
 <!-- id: voiceover-behavior-web; keys: WKWebView, AXLoadComplete, remote element, aria-hidden, mark element, role text, heading level, link pieces; src: TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift -->
