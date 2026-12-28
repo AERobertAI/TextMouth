@@ -205,7 +205,7 @@ A book read again keeps no copy of its old text, unless that text is from before
 
 The first launch of version 0.4.7 reads every DAISY book again, once, in the way just described: only a DAISY 3 book of several DTBook files, with a page that holds no words, ends with another text (see [What TextMouth reads](reads-pages-and-limits.md)).
 The first launch of version 0.6.11 reads them all once more, for [a DAISY 3 book's words, list numbers, producer's notes, pictures, links, and captions](reads-daisy-and-braille.md#daisy-books), a DAISY 2.02 book's line breaks and sentence numbers, and a picture alone in a table cell.
-The first launch of version 0.6.18 compares a DAISY 2.02 book's text with its file, for [words, table rows](reads-daisy-and-braille.md#daisy-books), and [headings](reads-pages-and-limits.md#pages-in-daisy-books) that read differently now.
+The first launch of version 0.6.18 compares a DAISY 2.02 book's text with its file, for [words, paragraphs, table rows](reads-daisy-and-braille.md#daisy-books), and [headings](reads-pages-and-limits.md#pages-in-daisy-books) that read differently now.
 It compares a DAISY 3 book only where its text has a space between Chinese or Japanese characters.
 A text that comes out the same is left as it is.
 

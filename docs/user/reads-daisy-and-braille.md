@@ -26,6 +26,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - A DAISY 3 book's words are read as its file has them, so a number or a sign at the start of a paragraph is there.
   A numbered list reads each item's number, letter, or Roman numeral.
 - In a DAISY 2.02 book a word stays whole where its type changes inside it, and the cells of a table's row stay apart.
+  Where the recording goes from sentence to sentence, the text still has the book's paragraphs and headings.
 - Where a line of the file ends inside a Chinese or Japanese sentence, no space is read, also beside a quotation mark, a dash, or a page's number.
   A space that the book itself puts there stays.
 - What a DAISY 3 book's producer added, such as a picture's description, is read where it stands, after the picture and its caption.
