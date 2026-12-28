@@ -66,7 +66,7 @@ enum ReaderControlsFocus {
     /// A plain text never has the keyboard, and VoiceOver leaves it only
     /// while the text is hidden from it (B249): `hidesText` does that, and
     /// shows it again. Formatted text needs none.
-    static func place(in window: NSWindow, hidesText: VoiceOverLanding.TextHider? = nil) {
+    static func place(in window: NSWindow, hidesText: VoiceOverLanding.PlaceHider? = nil) {
         if let page = FormattedTextView.webView(holding: window.firstResponder) {
             window.makeFirstResponder(nil)
             // Until Play has the keyboard VoiceOver stays in the page. It landed there once more in 1 of 65 ways out.
