@@ -545,6 +545,11 @@ extension StoreFetch {
         )
     }
 
+    /// Files a listener can correct whose drafts can return with a third device's book (B366).
+    private static let correctableFiles: Set<String> = [
+        TextMouthPaths.pictureDescriptionsFileName, TextMouthPaths.transcriptFileName,
+    ]
+
     /// Another device can send a draft again with a third device's book, even though this device has already
     /// corrected it (B366). Look for those exact bytes under that name in this device's versions after the fork.
     /// A match counts the correction as unsent, as in FU20, without saying that either book was made from the other.
@@ -558,7 +563,7 @@ extension StoreFetch {
         }
         guard !earlier.isEmpty else { return [] }
         var disputed: [String: StoreManifest.File] = [:]
-        for path in [TextMouthPaths.pictureDescriptionsFileName, TextMouthPaths.transcriptFileName] {
+        for path in Self.correctableFiles {
             guard let here = pointer.files.first(where: { $0.path == path }), here.onThisDevice,
                   let other = manifest.files.first(where: { $0.path == path }), other.sha256 != here.sha256 else { continue }
             disputed[path] = other
@@ -1143,6 +1148,8 @@ extension StoreFetch {
             // Written first, so that a stop anywhere below leaves changes to send, as before they went up.
             var unsent = fork.base.map { pointer.countingAsUnsent(since: $0, wonBy: manifest) } ?? pointer
             uncertain = try await countCorrectionsAsUnsent(in: &unsent, since: fork.name, wonBy: manifest)
+            // A shared version that disappeared can hide even the change from a draft to a correction.
+            if fork.base == nil { uncertain = Self.correctableFiles }
             if unsent != pointer {
                 // A download or a replacement may have taken the pointer while the earlier versions came.
                 try Self.requirePackage(package, holding: pointer)
@@ -1184,9 +1191,9 @@ extension StoreFetch {
             plan.keepIncoming += incoming.conflicts
             plan.remove.removeAll(where: isLeft)
             // A missing draft must not cost the correction. A local change still in use needs no second copy.
-            for file in plan.fetch where uncertain.contains(file.path) {
-                if case .holding(let digest) = looked[file.path] {
-                    plan.keepLocal[file.path] = digest
+            for path in uncertain where plan.remove.contains(path) || plan.fetch.contains(where: { $0.path == path }) {
+                if case .holding(let digest) = looked[path] {
+                    plan.keepLocal[path] = digest
                     plan.keepsBothFiles = true
                 }
             }
