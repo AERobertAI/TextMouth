@@ -38,36 +38,47 @@ private extension View {
 }
 
 /// A slider, with its value above it and its caption, if it has one, below it
-/// for the eye. VoiceOver hears each of those once, from the slider itself.
+/// for the eye. The whole row is one element for VoiceOver, which hears each of
+/// those once. The words above the slider can't be hidden on their own instead:
+/// the name in `PhoneValueRow` stayed a stop of its own all the same, so it was
+/// heard twice (B131, measured with VoiceOver on iOS 27.2).
 struct PhoneSliderRow<Mark: ViewModifier>: View {
     /// The setting's words, range, and steps.
     let adjustment: PhoneSettingsAdjustment
     /// The setting's value.
     let value: Binding<Double>
-    /// What the slider itself carries, as the mark of the control that
-    /// VoiceOver lands on. The row around it is no element.
+    /// Whether the eye is shown the caption, which VoiceOver hears either way.
+    let showsCaption: Bool
+    /// False while the setting does nothing, when the row is dimmed.
+    let isEnabled: Bool
+    /// What the row carries, as the mark of the control that VoiceOver lands on.
     let mark: Mark
 
-    /// The row of `adjustment`, whose slider carries `mark`.
-    init(adjustment: PhoneSettingsAdjustment, value: Binding<Double>, mark: Mark = EmptyModifier()) {
+    /// The row of `adjustment`, which carries `mark`.
+    init(
+        adjustment: PhoneSettingsAdjustment, value: Binding<Double>, showsCaption: Bool = true, isEnabled: Bool = true,
+        mark: Mark = EmptyModifier()
+    ) {
         self.adjustment = adjustment
         self.value = value
+        self.showsCaption = showsCaption
+        self.isEnabled = isEnabled
         self.mark = mark
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             PhoneValueRow(name: adjustment.label, value: adjustment.words(value.wrappedValue))
-                .accessibilityHidden(true)
             Slider(value: value, in: adjustment.range, step: adjustment.step) {
                 Text(adjustment.label)
             }
-            .adjustableSetting(adjustment, value: value)
-            .modifier(mark)
-            if !adjustment.hint.isEmpty {
-                PhoneReadableCaption(adjustment.hint).accessibilityHidden(true)
+            if showsCaption, !adjustment.hint.isEmpty {
+                PhoneReadableCaption(adjustment.hint)
             }
         }
+        .adjustableSetting(adjustment, value: value, isEnabled: isEnabled)
+        .modifier(mark)
+        .disabled(!isEnabled)
     }
 }
 

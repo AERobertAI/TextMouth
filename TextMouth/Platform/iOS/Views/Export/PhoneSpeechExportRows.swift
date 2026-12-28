@@ -69,20 +69,15 @@ struct PhoneSpeechExportRows: View {
             }
         }
 
-        /// A slider that says its label, its value in words, and its hint: the value is shown above it for the eye and
-        /// hidden from VoiceOver, which hears it once, as the slider's own. The label is the slider's own label view: a
-        /// second accessibility label would be added to it and read twice ("Speed, Speed").
+        /// A slider that says its label, its value in words, and its hint, as Settings' sliders do. The hint isn't shown,
+        /// as on the Mac.
         private func slider(_ row: PhoneExportOffer.SpeechRow, value: Binding<Double>, range: ClosedRange<Double>, step: Double) -> some View {
-            VStack(alignment: .leading, spacing: 4) {
-                PhoneValueRow(name: row.label, value: row.value ?? "")
-                    .accessibilityHidden(true)
-                Slider(value: value, in: range, step: step) {
-                    Text(row.label)
-                }
-                .accessibilityValue(row.value ?? "")
-                .accessibilityHint(row.hint)
-            }
-            .disabled(isExporting)
+            PhoneSliderRow(
+                adjustment: PhoneSettingsAdjustment(
+                    label: row.label, hint: row.hint, range: range, step: step, words: { [words = row.value ?? ""] _ in words }
+                ),
+                value: value, showsCaption: false, isEnabled: !isExporting
+            )
         }
     }
 }

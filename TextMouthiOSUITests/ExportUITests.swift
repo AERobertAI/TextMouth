@@ -101,7 +101,10 @@ final class ExportUITests: TextMouthUITestCase {
         turnOn("Text as spoken audio", in: app)
         let format = app.buttons["Format"]
         XCTAssertTrue(format.appears(within: Self.patience), "No Format row once spoken audio is on:\n\(app.debugDescription)")
-        XCTAssertTrue(app.sliders["Speed"].appears(within: Self.patience), "No Speed slider:\n\(app.debugDescription)")
+        // A slider's whole row is one element (`PhoneSliderRow`), which XCUITest counts among the others.
+        let speed = app.otherElements["Speed"]
+        let pitch = app.otherElements["Pitch"]
+        XCTAssertTrue(speed.appears(within: Self.patience), "No Speed slider:\n\(app.debugDescription)")
 
         let rows = try elementsInOrder(of: app)
         assertOrder(["Text as spoken audio…", "Format", "Speed", "Pitch"], in: rows)
@@ -113,8 +116,8 @@ final class ExportUITests: TextMouthUITestCase {
         }
         XCTAssertTrue(rows.contains { $0.label == "Speech from the iPhone's voices is for personal, non-commercial use, under Apple's licence." }, "No licence line")
         XCTAssertTrue((format.value as? String ?? "").hasPrefix("M4B"), "Format says \(String(describing: format.value))")
-        XCTAssertTrue((app.sliders["Speed"].value as? String ?? "").hasSuffix("words per minute"), "Speed says \(String(describing: app.sliders["Speed"].value))")
-        XCTAssertTrue((app.sliders["Pitch"].value as? String ?? "").contains("x)"), "Pitch says \(String(describing: app.sliders["Pitch"].value))")
+        XCTAssertTrue((speed.value as? String ?? "").hasSuffix("words per minute"), "Speed says \(String(describing: speed.value))")
+        XCTAssertTrue((pitch.value as? String ?? "").contains("x)"), "Pitch says \(String(describing: pitch.value))")
         XCTAssertTrue(app.buttons["Share…"].exists)
 
         // With Share no folder row follows the licence line, so the screen's bottom edge cuts it (845.67 to 940 of the

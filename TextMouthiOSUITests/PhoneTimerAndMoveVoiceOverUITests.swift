@@ -138,8 +138,9 @@ final class PhoneTimerAndMoveVoiceOverUITests: TextMouthUITestCase {
     }
 
     /// VoiceOver says the name of the gesture's time window once each time it comes to the slider: by a touch, by a flick
-    /// from either side, and after a step of its value (B131, where the name was heard twice). Every slider of Settings is
-    /// the same row, `PhoneSliderRow`. The words are written to the log, so a run shows what is said twice, if anything is.
+    /// from either side, and after a step of its value; and the row is one stop, so a flick away from the slider leaves the
+    /// name behind (B131, where the name was a stop of its own above it). Every slider of Settings is the same row,
+    /// `PhoneSliderRow`. The words are written to the log, so a run shows what is said twice, if anything is.
     func testAnAdjustableRowSaysItsNameOnce() throws {
         guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
         try skipUnlessVoiceOverMayStart()
@@ -164,19 +165,20 @@ final class PhoneTimerAndMoveVoiceOverUITests: TextMouthUITestCase {
 
         let record = try turnOnVoiceOver(at: "settings-slider")
         let service = XCUIDevice.shared.voiceOverService
-        XCTAssertEqual(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", name)).count, 1)
-        // Touch the shared frame and check the words VoiceOver actually reads.
+        // Only VoiceOver's own words count here: XCTest also lists the words drawn in the row, where VoiceOver never stops.
         record.action("tap \(name)") { slider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
         var heard = [("a touch", listen(service, record: record, after: "a touch", for: 6))]
         for time in 1...2 {
             for (back, way) in [(true, "a flick back and one forward"), (false, "a flick forward and one back")] {
-                record.speech("away, \(way), \(time)") { try back ? service.moveBackward() : service.moveForward() }
+                let neighbor = record.speech("away, \(way), \(time)") { try back ? service.moveBackward() : service.moveForward() }
+                XCTAssertEqual(neighbor?.contains(name), false, "A second stop beside the slider: \(neighbor ?? "nothing said")")
                 let words = record.speech("to the slider, \(way), \(time)") { try back ? service.moveForward() : service.moveBackward() }
                 heard.append((way, [words ?? ""] + listen(service, record: record, after: way, for: 5)))
             }
         }
-        // A finger's slide up is VoiceOver's own step up, given to the slider it is on.
-        record.action("swipe up on \(name)") { slider.swipeUp() }
+        // A finger's slide up anywhere on the screen is VoiceOver's own step up of the slider it is on. Made across the
+        // screen, since XCTest's slide across a low element was too short for VoiceOver.
+        record.action("swipe up") { app.swipeUp() }
         heard.append(("a step", listen(service, record: record, after: "a step", for: 5)))
 
         for (way, words) in heard {
@@ -189,8 +191,8 @@ final class PhoneTimerAndMoveVoiceOverUITests: TextMouthUITestCase {
         }
         XCTAssertEqual(slider.value as? String, "2.5 seconds", "The swipe did not adjust the time window by one step")
 
-        // A swipe down on the same adjustable element must undo exactly one step.
-        record.action("swipe down on \(name)") { slider.swipeDown() }
+        // A slide down must undo exactly one step.
+        record.action("swipe down") { app.swipeDown() }
         try waitForValue("2 seconds", of: slider, in: app)
     }
 
