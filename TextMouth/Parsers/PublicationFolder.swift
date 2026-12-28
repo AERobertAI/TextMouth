@@ -50,6 +50,12 @@ package struct PublicationFolder: Equatable, Sendable {
     /// What the folder is.
     let kind: Kind
 
+    /// The paths, inside the folder, of the only files that are the book's,
+    /// for a book that lies loose among other files (FR79,
+    /// `PublicationIndexFile.looseBook(_:at:)`); nil when the folder is the
+    /// book, whose every file is the book's.
+    package var members: Set<String>?
+
     /// The book format the packed file imports as; nil for a kind that is
     /// recognized but not read, should one be added, which imports as nothing.
     package var bookFormat: BookFormat? {
@@ -185,9 +191,9 @@ package struct PublicationFolder: Equatable, Sendable {
     /// next file (`ImportCancellation`): a folder may hold gigabytes.
     /// - Throws: `PackageGuardRefusal` past a limit, `ImportCancelled` once
     ///   the import is cancelled, or the error reading a file.
-    package static func contentHash(of folder: URL) throws -> String {
+    package static func contentHash(of folder: URL, only members: Set<String>? = nil) throws -> String {
         try ContentChecksum.folderHash(
-            of: inventory(of: folder).paths, in: folder, beforeEachFile: ImportCancellation.throwIfCancelled
+            of: inventory(of: folder, only: members).paths, in: folder, beforeEachFile: ImportCancellation.throwIfCancelled
         )
     }
 
@@ -241,12 +247,23 @@ package struct PublicationFolder: Equatable, Sendable {
     /// copies), no symbolic link followed. Stop the listing at either ZIP
     /// limit before hashing or packing. Check afresh for the packer since
     /// files can change while the checksum is being read (FU48).
-    private static func inventory(of folder: URL) throws -> (paths: [String], byteCount: Int64) {
+    ///
+    /// A loose book's files (`members`) are read one by one, so the other
+    /// files of its folder count for nothing, however many they are.
+    private static func inventory(of folder: URL, only members: Set<String>? = nil) throws -> (paths: [String], byteCount: Int64) {
         var totals = ArchiveInspection()
-        let paths = try FolderContents.allRegularFilePaths(in: folder, keepsHidden: keepsHidden) { attributes in
+        let admit = { (attributes: [FileAttributeKey: Any]) in
             try ImportCancellation.throwIfCancelled()
             guard let size = attributes[.size] as? NSNumber else { throw CocoaError(.fileReadUnknown) }
             try PackageGuard.admitEntry(ofSize: size.uint64Value, counting: &totals)
+        }
+        guard let members else {
+            let paths = try FolderContents.allRegularFilePaths(in: folder, keepsHidden: keepsHidden, checkingFile: admit)
+            return (paths, totals.declaredSize)
+        }
+        let paths = members.sortedStably()
+        for path in paths {
+            try admit(FileManager.default.attributesOfItem(atPath: folder.appendingPathComponent(path).path))
         }
         return (paths, totals.declaredSize)
     }
@@ -280,7 +297,7 @@ package struct PublicationFolder: Equatable, Sendable {
     /// - Throws: `PackageGuardRefusal`, `ImportCancelled`, or an error
     ///   checking the disk, reading a file or writing the archive.
     package func pack(_ folder: URL, into file: URL, beforeWriting: (Int64) throws -> Void = { _ in }) throws {
-        let (paths, bytes) = try Self.inventory(of: folder)
+        let (paths, bytes) = try Self.inventory(of: folder, only: members)
         try beforeWriting(bytes)
         let archive = try Archive(url: file, accessMode: .create)
         let ordered = paths.filter { $0 == Self.mimetypeName } + paths.filter { $0 != Self.mimetypeName }.sortedStably()
