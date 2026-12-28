@@ -286,7 +286,7 @@ final class DAISYChapterNamingTests: XCTestCase {
     /// Its bookmarks and saved place stay where they were.
     @MainActor
     func testABookInTheLibraryIsNamedAndGivenItsOwnNamesBack() async throws {
-        let (library, book) = try importToLibrary(audio: "a.wav")
+        let (library, book) = try await importToLibrary(audio: "a.wav")
         let sections = { try XCTUnwrap(AudioManifest.read(inAudioFolder: book.bookFileURL)?.manifest.segments) }
         XCTAssertEqual(try sections().map(\.title), Self.titles)
         let places = try XCTUnwrap(library.bookByID(book.id)).relocatablePlaces
@@ -319,7 +319,7 @@ final class DAISYChapterNamingTests: XCTestCase {
     /// what to do. Cancel leaves every name as it was.
     @MainActor
     func testNamingAfterwardsNeedsTheModelAndCanBeCancelled() async throws {
-        let (library, book) = try importToLibrary(audio: "a.wav")
+        let (library, book) = try await importToLibrary(audio: "a.wav")
         library.chapterNames = ScriptedChapterNames(script: Self.script, installedLanguages: [])
         var said: [String] = []
         let model = ChapterNamesModel(book: book, library: library, announce: { said.append($0) })
@@ -341,8 +341,8 @@ final class DAISYChapterNamingTests: XCTestCase {
     /// Names that another device, or a person in manifest.json, gave a book's
     /// sections are taken by the look at its manifest, the row's title kept.
     @MainActor
-    func testALookTakesRenamedSections() throws {
-        let (library, book) = try importToLibrary(audio: "a.wav")
+    func testALookTakesRenamedSections() async throws {
+        let (library, book) = try await importToLibrary(audio: "a.wav")
         library.updateBook(id: book.id) { $0.title = "A title typed here" }
         let location = try XCTUnwrap(AudioManifestLocation.find(in: book.bookFileURL))
         try BookManifestFile.change(manifestAt: location, of: book.id) { object in
@@ -471,19 +471,18 @@ final class DAISYChapterNamingTests: XCTestCase {
     // MARK: - Fixtures
 
     /// The talking book added to a library of its own with none of its
-    /// chapters named, as a book added before naming was.
+    /// chapters named, as a book added before naming was. It waits without
+    /// holding the main actor, on which the import ends.
     @MainActor
-    private func importToLibrary(audio: String) throws -> (LibraryViewModel, Book) {
+    private func importToLibrary(audio: String) async throws -> (LibraryViewModel, Book) {
         useAfterImportingBehavior(.keepOriginal)
         let library = LibraryViewModel(initializeServices: false)
         library.library = Library()
         library.chapterNames = ScriptedChapterNames(script: [:], installedLanguages: [])
         let archive = try makeTalkingBook(titles: Self.titles, language: "en", audio: audio)
         library.importFiles(urls: [archive], toFolder: folderPath)
-        XCTAssertTrue(
-            eventually(within: 60) { !library.library.books.isEmpty || library.showError },
-            "the import never finished"
-        )
+        let hasEnded = await eventually(timeout: 60) { !library.library.books.isEmpty || library.showError }
+        XCTAssertTrue(hasEnded, "the import never finished")
         return (library, try XCTUnwrap(library.library.books.first))
     }
 
