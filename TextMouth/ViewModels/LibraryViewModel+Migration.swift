@@ -134,6 +134,17 @@ extension LibraryViewModel {
         if library.books.count > beforeAdoption {
             reconcileAdoptedBooks(startingAt: beforeAdoption, restoring: record)
         }
+        // A local removal may still be waiting for the recorder (B136). Don't let a
+        // row from the backup cancel it. First give repair a chance to find a moved
+        // package. A receipt on its own, or an inaccessible file, proves nothing.
+        if let record, !record.requested.isEmpty {
+            for book in library.books where record.requested.contains(book.id) {
+                guard record.baseline.values[.book(book.id, .presence)] == .bool(true),
+                      FileImportService.isManagedPackageName(book.tmbDirectoryName),
+                      access.isGone(book.tmbDirectory), access.isGone(book.bookFileURL) else { continue }
+                library.removeBook(id: book.id)
+            }
+        }
         if adopted > 0 || relocated > 0 {
             // A journaled package missing at the first pass can now be
             // read at its new path. The save below clears the journal.

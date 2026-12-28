@@ -244,6 +244,41 @@ final class SyncEngineTests: XCTestCase {
 
     // MARK: - Which copies can be dated (B120)
 
+    /// An actual local removal needs to reach the recorder. Another receipt
+    /// written just before an interrupted move must never cost a book.
+    @MainActor
+    func testOlderRowCannotCancelAPendingRemovalOrFinishAnInterruptedOne() async throws {
+        let files = try joinedLibrary()
+        let engine = try SyncEngine(local: files, identity: identity(), now: { Date(timeIntervalSince1970: 100) })
+        let gone = try packagedBook("Moved"), stillHere = try packagedBook("Stayed")
+        var library = Library(books: [gone, stillHere])
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
+        try await engine.record(library: library, removalIDs: [])
+        let index = TextMouthPaths.libraryIndexFile
+        let copy = try Data(contentsOf: index)
+        library.readingList = ReadingList(bookIDs: [gone.id, stillHere.id])
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
+        try await engine.record(library: library, removalIDs: [])
+        let moved = TextMouthPaths.root.appendingPathComponent("Aside.tmb", isDirectory: true)
+        let now = Date(timeIntervalSince1970: 200)
+        try files.removing(gone.id, at: now) {
+            try FileManager.default.moveItem(at: gone.tmbDirectory, to: moved)
+        }
+        try files.removing(stillHere.id, at: now) {}
+        try copy.write(to: index, options: .atomic)
+        let model = LibraryViewModel(initializeServices: false)
+        model.loadLibraryIndex()
+        XCTAssertEqual(model.library.books.map(\.id), [stillHere.id])
+        XCTAssertEqual(model.library.readingList.bookIDs, [stillHere.id])
+        let reopened = try SyncEngine(local: files, identity: identity(), now: { Date(timeIntervalSince1970: 300) })
+        try await reopened.record(library: model.library, removalIDs: files.removalIDs())
+        let entries = files.loadRegisters().entries
+        XCTAssertEqual(entries[.book(gone.id, .presence)]?.value, .null)
+        XCTAssertEqual(entries[.book(stillHere.id, .presence)]?.value, .bool(true))
+        XCTAssertEqual(try Data(contentsOf: moved.appendingPathComponent("book.txt")), Data("Moved".utf8))
+        XCTAssertEqual(try Data(contentsOf: stillHere.bookFileURL), Data("Stayed".utf8))
+    }
+
     /// The directory vanished before the repair could write. Even an otherwise
     /// empty recording after it comes back must not backdate the local record.
     @MainActor

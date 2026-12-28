@@ -255,6 +255,9 @@ struct SyncLocalFiles: Sendable {
     struct IndexRecord {
         let baseline: SyncProjection
         let removals: [SyncKey: SyncEntry]
+        /// A receipt can predate the physical move. The repair also checks the
+        /// package before letting one stand for a locally removed row (B136).
+        let requested: Set<UUID>
 
         /// Put this device's recorded values over the old rows, without touching their packages.
         func restoring(_ library: Library) -> Library {
@@ -279,11 +282,19 @@ struct SyncLocalFiles: Sendable {
         return DatalessFiles.withoutDownloading {
             guard let data = try? Data(contentsOf: files.baselineURL, options: .mappedIfSafe),
                   let number = Library.IndexNumber.read(from: data), number > indexNumber,
-                  files.loadDevice()?.installID == installation,
+                  let device = files.loadDevice(), device.installID == installation,
                   SyncCenterEnvironment.liveLocate(dataDirectory) == .local,
                   let baseline = try? SyncValueCoding.makeDecoder().decode(SyncProjection.self, from: data),
                   baseline.hasLibraryRecord else { return nil }
-            return IndexRecord(baseline: baseline, removals: files.loadRegisters().indexRemovals)
+            let registers = files.loadRegisters()
+            // A receipt from before a recovery cannot undo the return of the book.
+            let requested = (try? files.removalIDs())?.compactMap { id -> UUID? in
+                guard let request = files.removal(id, device: device),
+                      let presence = registers.entries[.book(request.book, .presence)],
+                      presence.value == .bool(true), presence.stamp <= request.stamp else { return nil }
+                return request.book
+            }
+            return IndexRecord(baseline: baseline, removals: registers.indexRemovals, requested: Set(requested ?? []))
         }
     }
 
