@@ -161,6 +161,7 @@ final class BookSettingsLayoutTests: XCTestCase {
         XCTAssertEqual(rows(.kind, in: Layout(of: book(.braille, "book.brf"), info: .simple)), [.reread(.brailleCode), .reread(.brailleFileCharacters)])
         XCTAssertEqual(rows(.kind, in: Layout(of: book(.epub), info: .simple)), [])
         XCTAssertEqual(rows(.kind, in: Layout(of: book(.audio), info: .simple, offersNarration: true)), [.narration])
+        XCTAssertEqual(rows(.kind, in: Layout(of: book(.audio), info: .simple, offersChapterNames: true)), [.chapterNames])
     }
 
     /// A braille book of a feed names its code, which only its feed's download

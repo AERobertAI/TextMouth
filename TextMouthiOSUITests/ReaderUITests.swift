@@ -141,8 +141,6 @@ final class ReaderUITests: TextMouthUITestCase {
     }
 
     /// Make the book from a silent WAV, its navigation and two phrases.
-    /// Foundation gives the accessor a temporary ZIP of the folder for
-    /// .forUploading. Keep its bytes before the accessor returns.
     private func printedPagesBook() throws -> String {
         let track = try writeSilentWAV(named: "reading.wav", seconds: 8)
         let folder = URL(fileURLWithPath: track).deletingLastPathComponent()
@@ -162,14 +160,7 @@ final class ReaderUITests: TextMouthUITestCase {
         """
         try Data(ncc.utf8).write(to: folder.appendingPathComponent("ncc.html"))
         try Data(smil.utf8).write(to: folder.appendingPathComponent("reading.smil"))
-        var archive: Result<Data, Error>?
-        var problem: NSError?
-        let coordinator = NSFileCoordinator(filePresenter: nil)
-        coordinator.coordinate(readingItemAt: folder, options: .forUploading, error: &problem) { zip in
-            archive = Result { try Data(contentsOf: zip) }
-        }
-        if let problem { throw problem }
-        return try writeFileToSend(named: "Bookbinding.zip", data: XCTUnwrap(archive).get())
+        return try writeZipToSend(ofFolder: folder, named: "Bookbinding.zip")
     }
 
     // MARK: - Show Text By (FR95)

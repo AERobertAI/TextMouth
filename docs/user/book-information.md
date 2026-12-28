@@ -25,7 +25,7 @@ There are up to four headings, in this order, and one with nothing under it isn'
   - [Braille Code](#braille-code) and [Braille File Characters](#braille-file-characters),
   - [Text Encoding](#text-encoding),
   - [a web page's address, Reading, and Reload](#web-address-and-reading),
-  - or an audiobook's [Narrator or Text](reads-transcripts-and-feeds.md#narrator-or-text).
+  - or an audiobook's [Narrator or Text](reads-transcripts-and-feeds.md#narrator-or-text), or a talking book's [chapter names](#a-talking-books-chapter-names).
 - File: its format, when you added and last opened it, its word count, its [pictures](#pictures), Kept on all devices while [sync](syncing-your-library.md) is on, and [Kept Copies](kept-copies.md) if it has any.
   On the iPhone, [Remove Password…](import-progress-and-errors.md#documents-protected-by-a-password) comes last, for an open book you unlocked.
 
@@ -66,6 +66,23 @@ What differs:
   To read it again here, choose another braille code."
   A code chosen there reads the book again with one of the iPhone's tables.
 - A choice made in these rows goes to your other devices when sync is on, and each reads the book again with it; a braille code a device has no table for is left there, and the book keeps its own (see [Syncing your library](syncing-your-library.md)).
+
+## A talking book's chapter names
+<!-- id: book-information-chapter-names; keys: Name Chapters from the Speech, Use the Book's Own Chapter Names, DAISY, talking book, Cancel, FMT63, D3; src: TextMouth/Services/ChapterRenaming.swift, TextMouth/ViewModels/ChapterNamesModel.swift, TextMouth/Views/Library/BookSettingsRows.swift -->
+
+A DAISY audiobook with chapters named only with numbers, or with names TextMouth heard, has two buttons, on the Mac and the iPhone.
+One with nothing to do is dimmed.
+
+- Name Chapters from the Speech names them as [an import does](reads-audiobooks.md#a-daisy-audio-book-in-a-zip), playing and downloading nothing.
+  A chapter whose place for its name isn't known is heard at its start.
+  - While it works the button reads Cancel, and the sheet stays open.
+    Cancel keeps every name as it was.
+    On the iPhone, leaving TextMouth cancels too.
+  - It hears the book's language; for a book added before TextMouth kept that, the languages Transcribe Audio… would use.
+    Without the speech model it says to download it with [Transcribe Audio…](transcribing.md).
+- Use the Book's Own Chapter Names puts back the names the book gave.
+  A name you typed in the manifest stays.
+- Your place, bookmarks, and page list stay, and the names go to your other devices with [sync](syncing-your-library.md).
 
 ## Pictures
 <!-- id: book-information-pictures; keys: Pictures row, without a description, image count, Mac, iPhone; src: TextMouth/Views/Library/BookPictureCountRow.swift, TextMouth/Services/Pictures/BookPictureCount.swift, TextMouth/Models/PictureWording.swift -->

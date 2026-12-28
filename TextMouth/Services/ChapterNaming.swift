@@ -139,6 +139,8 @@ enum ChapterNaming {
     ///   - language: the book's `dc:language`.
     ///   - stop: read before each chapter, and cutting short the wait for the
     ///     chapter being heard.
+    ///   - fromSectionStarts: hears a section without a name clip at its
+    ///     own start, as a book imported before name clips were kept needs.
     ///   - progress: told before each chapter is heard how many have been
     ///     heard, and of how many, and once more when all are: it begins the
     ///     import's step for them, and may throw, which stops the naming.
@@ -151,19 +153,11 @@ enum ChapterNaming {
         audioDirectory: URL,
         by transcriber: any ChapterNameTranscriber,
         stoppedBy stop: ChapterNamingStop,
+        fromSectionStarts: Bool = false,
         progress: (_ done: Int, _ total: Int) throws -> Void
     ) throws -> ChapterNamingReport? {
         guard var segments = manifest.segments else { return nil }
-        // The sections to hear: a generic name, judged among the book's
-        // names, and a clip that speaks it, in a file the app may decode.
-        // The import converts the others (MP2, Ogg, AC-3) only after the
-        // naming, and asking the recognizer to hear one would set it up
-        // only to fail.
-        let generic = ChapterNameRules.genericNames(in: segments.map(\.title), language: language)
-        let candidates = segments.indices.filter { index in
-            guard generic[index], let clip = segments[index].nameClip else { return false }
-            return !ImportAudioConverter.isNeverDecodedInApp(audioDirectory.appendingPathComponent(clip.file))
-        }
+        let candidates = candidates(in: segments, language: language, audioDirectory: audioDirectory, fromSectionStarts: fromSectionStarts)
         guard !candidates.isEmpty else { return nil }
         guard let locale = installedLocale(forLanguage: language, by: transcriber) else { return nil }
 
@@ -171,7 +165,7 @@ enum ChapterNaming {
         hearing: for (done, index) in candidates.enumerated() {
             try progress(done, candidates.count)
             if let reason = stop.reason { return stopped(reason, heard: candidates.count) }
-            guard let clip = segments[index].nameClip else { continue }
+            guard let clip = heardClip(of: segments[index], fromSectionStarts: fromSectionStarts) else { continue }
             let window = ChapterNameRules.window(for: clip)
             let sentences: [TranscriptSentence]
             do {
@@ -208,9 +202,34 @@ enum ChapterNaming {
         for (index, name) in heardNames {
             segments[index].bookTitle = segments[index].title
             segments[index].title = name
+            segments[index].heardTitle = name
         }
         manifest.segments = segments
         return ChapterNamingReport(named: heardNames.count, heard: candidates.count, stopped: nil)
+    }
+
+    /// The sections to hear, by their places in `segments`: a generic name,
+    /// judged among the book's names, that no naming has replaced, and a
+    /// clip that speaks it, in a file the app may decode. The import converts
+    /// the others (MP2, Ogg, AC-3) before it names, so only a file the
+    /// conversion left out stays unheard: asking the recognizer to hear one
+    /// would set it up only to fail.
+    static func candidates(
+        in segments: [AudioSegment], language: String, audioDirectory: URL, fromSectionStarts: Bool
+    ) -> [Int] {
+        let generic = ChapterNameRules.genericNames(in: segments.map(\.title), language: language)
+        return segments.indices.filter { index in
+            guard generic[index], segments[index].bookTitle == nil,
+                  let clip = heardClip(of: segments[index], fromSectionStarts: fromSectionStarts) else { return false }
+            return !ImportAudioConverter.isNeverDecodedInApp(audioDirectory.appendingPathComponent(clip.file))
+        }
+    }
+
+    /// The clip heard for `segment`'s name: the one that speaks it, or, with
+    /// `fromSectionStarts`, else the section's own first, whose start the
+    /// narrator reads the heading at.
+    private static func heardClip(of segment: AudioSegment, fromSectionStarts: Bool) -> AudioClip? {
+        segment.nameClip ?? (fromSectionStarts ? segment.clips.first : nil)
     }
 
     /// The report of a naming stopped for `reason`: the book keeps its names.
