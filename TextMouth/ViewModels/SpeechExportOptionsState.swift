@@ -244,20 +244,34 @@ final class SpeechExportOptionsState: ObservableObject {
         return headings[places].filter { !skippedHeadingIDs.contains($0.id) }.count
     }
 
-    /// The chapters that actually have speech, including any introduction.
-    private var amount: (words: Int, chapters: Int)? {
-        if usesSelection { return measure?.selectedWords.map { ($0, 1) } }
+    /// Count the speech still to make, including any introduction.
+    private func amount(after recorded: Int = 0) -> (words: Int, chapters: Int)? {
+        if usesSelection {
+            guard let words = measure?.selectedWords else { return nil }
+            return recorded == 0 ? (words, 1) : (0, 0)
+        }
         guard let measure,
               let range = try? SpeechExportText.headingPlaces(of: choices.range, in: headings) else { return nil }
-        return measure.count(range, includingOpening: fromHeadingID == nil)
+        return measure.count(range, includingOpening: fromHeadingID == nil, after: recorded)
+    }
+
+    /// Only chapters that would be used again have a known duration.
+    /// The format can change while the recorded speech stays the same.
+    private var matchingRecording: SpeechExportRecording? {
+        guard let saved = keptChapters, !saved.areAnotherBooks, saved.range == choices.range, saved.fit == true,
+              wordsPerMinute == saved.kept.note.wordsPerMinute, pitch == saved.kept.note.pitch else { return nil }
+        return saved.kept.recording
     }
 
     /// Duration and file size for this range, updated as each choice is
     /// made. A format limit matters more than an estimate that cannot fit.
     var estimate: String? {
-        guard let amount, amount.chapters > 0 else { return nil }
-        let seconds = SpeechExportSpace.seconds(wordCount: amount.words, wordsPerMinute: wordsPerMinute, chapters: amount.chapters)
-        let bytes = SpeechExportSpace.bytes(forSeconds: seconds, at: SpeechExportSpace.fileBytesPerSecond(format))
+        let kept = matchingRecording ?? SpeechExportRecording()
+        guard let remaining = amount(after: kept.chapters), remaining.chapters > 0 || kept.chapters > 0 else { return nil }
+        let seconds = kept.seconds + SpeechExportSpace.seconds(
+            wordCount: remaining.words, wordsPerMinute: wordsPerMinute, chapters: remaining.chapters
+        )
+        let bytes = SpeechExportSpace.bytes(forSeconds: seconds, at: SpeechExportSpace.fileBytesPerSecond(format, recording: kept))
         do {
             try AudioExportJob.checkSize(bytes, of: format)
         } catch {
@@ -277,7 +291,7 @@ final class SpeechExportOptionsState: ObservableObject {
 
     /// Say before export if the format limits the number of chapter marks.
     var chapterLimitNote: String? {
-        SpeechExportWording.chapterLimit(format: format, chapters: amount?.chapters ?? headingCount)
+        SpeechExportWording.chapterLimit(format: format, chapters: amount()?.chapters ?? headingCount)
     }
 
     /// The line the options begin with while chapters are kept (FR29): how many
@@ -309,7 +323,7 @@ final class SpeechExportOptionsState: ObservableObject {
             // Where not even their own range gives them again, no option does.
             return range == note.range || !has(note.range) ? SpeechExportWording.startsOverAsChanged : SpeechExportWording.startsOver
         }
-        guard wordsPerMinute == note.wordsPerMinute, pitch == note.pitch else { return SpeechExportWording.startsOver }
+        guard matchingRecording != nil else { return SpeechExportWording.startsOver }
         return chapters.kept.spoken < note.chapterCount
             ? SpeechExportWording.goesOn(fromChapter: chapters.kept.spoken + 1) : SpeechExportWording.onlyFileLeft
     }

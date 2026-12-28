@@ -223,7 +223,8 @@ final class PhoneExportSpeechTests: XCTestCase {
             bookID: UUID(), bookTitle: "Routes", range: .wholeBook, wordsPerMinute: 200, pitch: 1, format: .m4b, chapterCount: 12
         )
         state.keptChapters = SpeechExportOptionsState.KeptChapters(
-            kept: SpeechExportKept(key: "kept", note: note, spoken: 5, byteCount: 310_000_000), areAnotherBooks: false, range: .wholeBook, fit: true
+            kept: SpeechExportKept(key: "kept", note: note, recording: .init(chapters: 5), byteCount: 310_000_000),
+            areAnotherBooks: false, range: .wholeBook, fit: true
         )
 
         let rows = PhoneExportOffer.speechRows(state)

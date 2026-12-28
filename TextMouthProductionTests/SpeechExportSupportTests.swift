@@ -732,9 +732,10 @@ final class SpeechExportSupportTests: XCTestCase {
         try writeChapter(at: store.partURL(2))
         let size = try [0, 1].reduce(0) { try $0 + Data(contentsOf: store.chapterURL($1)).count }
 
-        XCTAssertEqual(
-            SpeechExportStore.kept(in: store.root), SpeechExportKept(key: store.key, note: note, spoken: 2, byteCount: Int64(size))
-        )
+        let recording = SpeechExportRecording(chapters: 2, frames: 1_600, sampleRate: 8_000)
+        XCTAssertEqual(SpeechExportStore.kept(in: store.root), SpeechExportKept(
+            key: store.key, note: note, recording: recording, byteCount: Int64(size)
+        ))
         XCTAssertEqual(try names(in: store.folder), ["0001.caf", "0002.caf", "0003.partial.caf", "Export.json"])
     }
 
@@ -931,9 +932,9 @@ final class SpeechExportSupportTests: XCTestCase {
     /// A second of kept speech takes 44,100 bytes (16-bit mono at
     /// 22,050 Hz), and a second of the file 8,000 (64 kbit/s).
     func testWhatASecondTakes() {
-        XCTAssertEqual(SpeechExportSpace.speechBytesPerSecond, 44_100)
+        XCTAssertEqual(SpeechExportSpace.fileBytesPerSecond(.caf), 44_100)
         XCTAssertEqual(SpeechExportSpace.fileBytesPerSecond(.m4b), 8_000)
-        XCTAssertEqual(SpeechExportSpace.bytes(forSeconds: 10, at: SpeechExportSpace.speechBytesPerSecond), Self.speechNeed)
+        XCTAssertEqual(SpeechExportSpace.bytes(forSeconds: 10, at: SpeechExportSpace.fileBytesPerSecond(.caf)), Self.speechNeed)
         XCTAssertEqual(SpeechExportSpace.bytes(forSeconds: 10, at: SpeechExportSpace.fileBytesPerSecond(.mp3)), Self.fileNeed)
     }
 
@@ -987,6 +988,19 @@ final class SpeechExportSupportTests: XCTestCase {
             if format == .caf { XCTAssertNil(problem) }
             else { XCTAssertEqual(problem as? AudioExportError, .tooLarge(format: format, needed: 4_410_000_000)) }
         }
+    }
+
+    /// The 22,050 Hz estimate would fit this recording into a WAV. The
+    /// actual 48 kHz speech needs 7.2 GB. No large file is made.
+    func testTheKeptSampleRateCanPutWAVOverItsLimit() {
+        let kept = SpeechExportRecording(chapters: 1, frames: 3_600_000_000, sampleRate: 48_000)
+        let problem = refusal {
+            try SpeechExportSpace.check(
+                speechSeconds: 0, fileSeconds: kept.seconds, speechFolder: Self.speechFolder, fileFolder: Self.fileFolder,
+                format: .wav, recording: kept, freeSpace: { _ in .max }, sameVolume: { _, _ in true }
+            )
+        }
+        XCTAssertEqual(problem as? AudioExportError, .tooLarge(format: .wav, needed: 7_200_000_000))
     }
 
     /// On one volume the speech's need and the file's add up: free space

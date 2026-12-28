@@ -25,6 +25,19 @@ struct SpeechExportNote: Codable, Equatable, Sendable {
     var chapterCount: Int
 }
 
+/// The length and format of the whole chapters in the cache. The writer
+/// joins files of one rate and channel count, with the gaps already in
+/// their frame counts. Until the first chapter, use the voice estimate.
+struct SpeechExportRecording: Equatable, Sendable {
+    var chapters = 0
+    var frames: Int64 = 0
+    var sampleRate = SpeechExportSpace.estimatedFramesPerSecond
+    var channels = 1
+
+    /// Divide once, so fractional chapters never round up separately.
+    var seconds: TimeInterval { Double(frames) / sampleRate }
+}
+
 /// The chapters that an export left in the store, and the note of what they
 /// are of (`SpeechExportStore.kept(in:)`).
 struct SpeechExportKept: Equatable, Sendable {
@@ -32,8 +45,10 @@ struct SpeechExportKept: Equatable, Sendable {
     let key: String
     /// What the export was asked for.
     let note: SpeechExportNote
-    /// How many chapters are spoken, from the first; at least one.
-    let spoken: Int
+    /// What the chapters themselves tell us, without relying on the note.
+    let recording: SpeechExportRecording
+    /// How many chapters are spoken, from the first. At least one.
+    var spoken: Int { recording.chapters }
     /// The size of their files together.
     let byteCount: Int64
 }
@@ -190,12 +205,16 @@ struct SpeechExportStore: Sendable {
     /// - Returns: How many chapters are kept, from the first.
     /// - Throws: A refusal or Stop before discarding anything, or the file
     ///   system's error when a folder can't be made or read.
-    func open(cancellation: BookExportCancellation? = nil, checkingSpace: (Int) throws -> Void = { _ in }) throws -> Int {
+    func open(
+        upTo limit: Int = .max, cancellation: BookExportCancellation? = nil,
+        checkingSpace: (SpeechExportRecording) throws -> Void = { _ in }
+    ) throws -> Int {
         // An export that cannot fit must leave the previous export available.
         try checkFolders()
-        let count = wholeChapterCount(cancellation: cancellation)
+        let recording = wholeChapters(upTo: limit, cancellation: cancellation)
+        let count = recording.chapters
         try cancellation?.checkCancelled()
-        try checkingSpace(count)
+        try checkingSpace(recording)
         try cancellation?.checkCancelled()
         // A volume or file provider may have taken time to answer.
         try checkFolders()
@@ -226,17 +245,22 @@ struct SpeechExportStore: Sendable {
         return count
     }
 
-    /// How many whole chapters the folder holds, from the first up to one that
-    /// is missing or not whole.
-    private func wholeChapterCount(cancellation: BookExportCancellation? = nil) -> Int {
-        var count = 0
+    /// Count and measure the consecutive whole chapters in one pass.
+    /// Nothing beyond the requested export belongs in its estimate.
+    private func wholeChapters(upTo limit: Int, cancellation: BookExportCancellation? = nil) -> SpeechExportRecording {
+        var recording = SpeechExportRecording()
         // The encoder and the store must agree on what they can read.
         // Otherwise a damaged file is kept and fails every retry.
-        while cancellation?.isCancelled != true,
-              let file = try? SpeechExportEncoder.ChapterAudio(reading: chapterURL(count)), file.frames > 0 {
-            count += 1
+        while recording.chapters < limit, cancellation?.isCancelled != true,
+              let file = try? SpeechExportEncoder.ChapterAudio(reading: chapterURL(recording.chapters)), file.frames > 0 {
+            if recording.chapters == 0 {
+                recording.sampleRate = file.sampleRate
+                recording.channels = Int(file.channelCount)
+            }
+            recording.frames = recording.frames.clampedPlus(file.frames)
+            recording.chapters += 1
         }
-        return count
+        return recording
     }
 
     /// Gives chapter `index`, spoken whole into its part file, its own name,
@@ -302,10 +326,10 @@ struct SpeechExportStore: Sendable {
               BookExportService.ItemIdentity(ofItemAt: noteURL)?.kind == S_IFREG,
               let bytes = try? Data(contentsOf: noteURL),
               let note = try? JSONDecoder().decode(SpeechExportNote.self, from: bytes) else { return nil }
-        let spoken = min(wholeChapterCount(), note.chapterCount)
-        guard spoken > 0 else { return nil }
-        let byteCount = (0..<spoken).reduce(Int64(0)) { $0.clampedPlus(BookExportService.byteCount(of: chapterURL($1))) }
-        return SpeechExportKept(key: key, note: note, spoken: spoken, byteCount: byteCount)
+        let recording = wholeChapters(upTo: note.chapterCount)
+        guard recording.chapters > 0 else { return nil }
+        let byteCount = (0..<recording.chapters).reduce(Int64(0)) { $0.clampedPlus(BookExportService.byteCount(of: chapterURL($1))) }
+        return SpeechExportKept(key: key, note: note, recording: recording, byteCount: byteCount)
     }
 
     // MARK: - One Export at a Time

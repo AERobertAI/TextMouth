@@ -1092,7 +1092,7 @@ final class SpeechExportDialogTests: XCTestCase {
             pitch: Self.bookPitch, format: .m4b, chapterCount: 120
         )
         // With no line about chapters kept, and with its longest.
-        for kept in [nil, SpeechExportKept(key: "kept", note: note, spoken: 119, byteCount: 1_310_000_000)] {
+        for kept in [nil, SpeechExportKept(key: "kept", note: note, recording: .init(chapters: 119), byteCount: 1_310_000_000)] {
             options.keptChapters = kept.map {
                 SpeechExportOptionsState.KeptChapters(kept: $0, areAnotherBooks: false, range: note.range, fit: false)
             }

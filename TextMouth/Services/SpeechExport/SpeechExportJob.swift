@@ -237,11 +237,11 @@ enum SpeechExportJob {
                 environment: context.environment,
                 cancellation: cancellation
             )
-            _ = try plan.store.open(cancellation: cancellation) { kept in
-                counts.kept = min(kept, sections.count)
+            _ = try plan.store.open(upTo: sections.count, cancellation: cancellation) { kept in
+                counts.kept = kept.chapters
                 counts.done = counts.kept
                 try plan.checkSpace(
-                    keeping: counts.kept, destination: destination, delivery: delivery, environment: context.environment
+                    keeping: kept, destination: destination, delivery: delivery, environment: context.environment
                 )
                 try BookExportService.requireUnusedName(at: destination)
             }
@@ -475,26 +475,25 @@ extension SpeechExportJob {
             )
         }
 
-        /// Checks that the disks have room for the chapters still to speak,
-        /// those after the first `kept`, on the store's volume, and for the
-        /// file of every chapter, on the volume of `destination`'s folder,
-        /// each as long as its words take to speak at the request's speed.
+        /// Allow room for the new speech in the store and every chapter
+        /// in the finished file. Kept chapters include their trailing gaps,
+        /// so estimate only the words and gaps still to come.
         /// - Throws: A size refusal for the format or the disk.
         func checkSpace(
-            keeping kept: Int, destination: URL, delivery: (folder: URL, copies: Bool)?, environment: SpeechExportEnvironment
+            keeping kept: SpeechExportRecording, destination: URL,
+            delivery: (folder: URL, copies: Bool)?, environment: SpeechExportEnvironment
         ) throws {
-            /// Kept chapters already include the gap that follows them.
-            func duration(_ words: ArraySlice<Int>) -> TimeInterval {
-                SpeechExportSpace.seconds(
-                    wordCount: words.reduce(0, +), wordsPerMinute: request.voice.wordsPerMinute, chapters: words.count
-                )
-            }
+            let words = wordCounts.dropFirst(kept.chapters)
+            let remaining = SpeechExportSpace.seconds(
+                wordCount: words.reduce(0, +), wordsPerMinute: request.voice.wordsPerMinute, chapters: words.count
+            )
             try SpeechExportSpace.check(
-                speechSeconds: duration(wordCounts[kept...]),
-                fileSeconds: duration(wordCounts[...]),
+                speechSeconds: remaining,
+                fileSeconds: kept.seconds + remaining,
                 speechFolder: store.root,
                 fileFolder: destination.deletingLastPathComponent(),
                 format: request.format,
+                recording: kept,
                 targetFolder: delivery?.folder,
                 copies: delivery?.copies ?? false,
                 freeSpace: environment.freeSpace,

@@ -240,6 +240,56 @@ final class SpeechExportOptionsTests: XCTestCase {
         XCTAssertEqual(state.estimate, SpeechExportWording.estimate(seconds: 30.5, bytes: 31 * 30_870))
     }
 
+    /// The opening and one heading are already recorded at 48 kHz.
+    /// A silent heading consumes no chapter. The two remaining headings
+    /// add one gap, and changing pitch starts the estimate over.
+    func testTheEstimateUsesOnlyMatchingRecordingsAndCountsEachGapOnce() {
+        let state = SpeechExportOptionsState(
+            headings: manyHeadings(5), skippedHeadingIDs: [], voice: moira,
+            settings: SpeechExportVoiceSettings(voiceIdentifier: moira.identifier, wordsPerMinute: 200, pitch: 1),
+            measure: SpeechExportText.Measure(wordCounts: [100, 0, 300, 100, 0, 100])
+        )
+        state.format = .wav
+        let note = SpeechExportNote(
+            bookID: UUID(), bookTitle: "Departures", range: .wholeBook, wordsPerMinute: 200, pitch: 1, format: .mp3, chapterCount: 4
+        )
+        let kept = SpeechExportKept(
+            key: "kept", note: note, recording: .init(chapters: 2, frames: 65 * 48_000, sampleRate: 48_000), byteCount: 6_240_000
+        )
+        state.keptChapters = .init(kept: kept, areAnotherBooks: false, range: .wholeBook, fit: true)
+        XCTAssertEqual(state.estimate, SpeechExportWording.estimate(seconds: 125.5, bytes: 126 * 96_000))
+        state.pitch = 1.1
+        XCTAssertEqual(state.estimate, SpeechExportWording.estimate(seconds: 181.5, bytes: 182 * 44_100))
+        state.pitch = 1
+        state.keptChapters = .init(kept: kept, areAnotherBooks: false, range: .wholeBook, fit: false)
+        XCTAssertEqual(state.estimate, SpeechExportWording.estimate(seconds: 181.5, bytes: 182 * 44_100))
+    }
+
+    /// A fully recorded passage needs just its measured time. A new
+    /// selection of the same length must still wait for a matching key.
+    func testARecordedSelectionUsesNoFurtherSpeechTime() {
+        let state = SpeechExportOptionsState(
+            headings: [], skippedHeadingIDs: [], voice: moira,
+            settings: SpeechExportVoiceSettings(voiceIdentifier: moira.identifier, wordsPerMinute: 200, pitch: 1),
+            measure: SpeechExportText.Measure(wordCounts: [1_000], selectedWords: 200)
+        )
+        state.usesSelection = true
+        state.format = .caf
+        let note = SpeechExportNote(
+            bookID: UUID(), bookTitle: "Departures", range: .selectedText, wordsPerMinute: 200, pitch: 1, format: .mp3, chapterCount: 1
+        )
+        let kept = SpeechExportKept(
+            key: "kept", note: note, recording: .init(chapters: 1, frames: 960_000, sampleRate: 24_000, channels: 2), byteCount: 3_840_000
+        )
+        state.keptChapters = .init(kept: kept, areAnotherBooks: false, range: .selectedText, fit: true)
+        XCTAssertEqual(state.estimate, SpeechExportWording.estimate(seconds: 40, bytes: 3_840_000))
+        state.wordsPerMinute = 400
+        XCTAssertEqual(state.estimate, SpeechExportWording.estimate(seconds: 30, bytes: 30 * 44_100))
+        state.wordsPerMinute = 200
+        state.keptChapters = .init(kept: kept, areAnotherBooks: false, range: .selectedText, fit: nil)
+        XCTAssertEqual(state.estimate, SpeechExportWording.estimate(seconds: 60, bytes: 60 * 44_100))
+    }
+
     /// A long book gets the existing format refusal before Export is
     /// pressed. Choosing CAF restores the estimate.
     func testAnOversizedWAVIsExplainedInTheOptions() {
@@ -432,7 +482,8 @@ final class SpeechExportOptionsTests: XCTestCase {
             bookID: UUID(), bookTitle: "The Quayside Almanac", range: range, wordsPerMinute: 225, pitch: 1.2, format: .m4a, chapterCount: 12
         )
         state.keptChapters = SpeechExportOptionsState.KeptChapters(
-            kept: SpeechExportKept(key: "kept", note: note, spoken: spoken, byteCount: 310_000_000), areAnotherBooks: areAnotherBooks,
+            kept: SpeechExportKept(key: "kept", note: note, recording: .init(chapters: spoken), byteCount: 310_000_000),
+            areAnotherBooks: areAnotherBooks,
             range: compared ?? state.choices.range, fit: fit
         )
     }

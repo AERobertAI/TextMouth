@@ -606,7 +606,7 @@ final class SpeechExportJobTests: XCTestCase {
         let words = sections.reduce(0) { $0 + $1.wordCount }
         let seconds = SpeechExportSpace.seconds(wordCount: words, wordsPerMinute: Self.wordsPerMinute, chapters: sections.count)
         let copies: Int64 = AudioEditRenderer.needsChapterCopy(.aacM4B) ? 2 : 1
-        let need = SpeechExportSpace.bytes(forSeconds: seconds, at: SpeechExportSpace.speechBytesPerSecond)
+        let need = SpeechExportSpace.bytes(forSeconds: seconds, at: SpeechExportSpace.fileBytesPerSecond(.caf))
             + copies * SpeechExportSpace.bytes(forSeconds: seconds, at: SpeechExportSpace.fileBytesPerSecond(.m4b))
         let enough = need + ArchiveLimits.standard.freeSpaceReserve
         let tooLittleRoom = Self.makeFake()
@@ -636,6 +636,28 @@ final class SpeechExportJobTests: XCTestCase {
 
         XCTAssertTrue(stop is CancellationError, "\(String(describing: stop))")
         XCTAssertEqual(roomEnough.written.count, 1, "the export with room enough did not begin to speak")
+    }
+
+    /// The short stand-in speaks these nine words in under a second.
+    /// On a retry the job knows the duration. With room for just one
+    /// second, it can finish the CAF without speaking a word again.
+    func testAFullRetryChecksTheRecordedTimeInsteadOfTheWordEstimate() async throws {
+        let sandbox = try makeSandbox()
+        var request = Self.request(format: .caf, range: .selectedText)
+        request.selectedText = "The next boat leaves the harbour at nine tonight."
+        let destination = sandbox.destination(.caf)
+        let stopped = await failure(
+            exporting: request, in: sandbox, to: destination, context: context(sandbox, synthesizer: Self.makeFake()),
+            deliver: { throw CancellationError() }
+        )
+        XCTAssertTrue(stopped is CancellationError)
+        let idle = Self.makeFake()
+        let available = ArchiveLimits.standard.freeSpaceReserve + 44_100
+        try await export(
+            request, in: sandbox, to: destination, context: context(sandbox, synthesizer: idle, freeSpace: available)
+        )
+        XCTAssertEqual(idle.written, [])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: destination.path))
     }
 
     /// Refusing another export at the disk check leaves both the earlier

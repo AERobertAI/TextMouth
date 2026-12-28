@@ -128,7 +128,15 @@ final class SpeechExportTextTests: XCTestCase {
             let spoken = try sections(of: content, range: choice, skipping: ["Hinges"], spokenOnly: true)
             XCTAssertEqual(estimate.words, spoken.reduce(0) { $0 + $1.wordCount })
             XCTAssertEqual(estimate.chapters, spoken.count)
+            // A partial retry counts only sections after the kept audio.
+            for done in 0...spoken.count {
+                let left = try XCTUnwrap(measure.count(headings, includingOpening: choice.fromHeadingID == nil, after: done))
+                XCTAssertEqual(left.words, spoken.dropFirst(done).reduce(0) { $0 + $1.wordCount })
+                XCTAssertEqual(left.chapters, spoken.count - done)
+            }
+            XCTAssertNil(measure.count(headings, includingOpening: choice.fromHeadingID == nil, after: .max))
         }
+        XCTAssertNil(measure.count(0..<Int.max, includingOpening: true))
     }
 
     /// The whole book is the text before its first heading, under the

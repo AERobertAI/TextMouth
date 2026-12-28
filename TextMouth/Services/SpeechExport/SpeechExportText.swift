@@ -244,10 +244,23 @@ enum SpeechExportText {
 
         /// Count a range of headings. Only From the beginning includes
         /// the opening, which occupies the first place in the sums.
-        func count(_ headings: Range<Int>, includingOpening: Bool) -> (words: Int, chapters: Int)? {
-            let first = includingOpening ? 0 : headings.lowerBound + 1
+        func count(_ headings: Range<Int>, includingOpening: Bool, after recorded: Int = 0) -> (words: Int, chapters: Int)? {
+            guard headings.lowerBound >= 0, headings.upperBound < totals.count - 1 else { return nil }
+            var first = includingOpening ? 0 : headings.lowerBound + 1
             let end = headings.upperBound + 1
-            guard totals.indices.contains(first), totals.indices.contains(end) else { return nil }
+            guard recorded >= 0, recorded <= totals[end].chapters - totals[first].chapters else { return nil }
+            if recorded > 0 {
+                // Empty or skipped headings take no chapter. Find where
+                // the recorded prefix ends without walking the range on
+                // every slider step.
+                let wanted = totals[first].chapters + recorded
+                var high = end
+                while first < high {
+                    let middle = first + (high - first) / 2
+                    if totals[middle].chapters < wanted { first = middle + 1 }
+                    else { high = middle }
+                }
+            }
             return (totals[end].words - totals[first].words, totals[end].chapters - totals[first].chapters)
         }
     }
