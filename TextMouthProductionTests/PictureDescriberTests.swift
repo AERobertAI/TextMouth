@@ -704,8 +704,10 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertEqual(PictureWording.unsupportedFormat, "TextMouth describes pictures in EPUB and FictionBook files.")
     }
 
-    /// The pictures are in the book's file: while it is away, the command
-    /// says so and describes nothing (FR115). A file deleted without sync is
+    #if os(macOS)
+    /// Only the Mac test bundle includes the Remove Download fixture in
+    /// CloudMaintenanceTestSupport. While the book's file is away, the
+    /// command says so and describes nothing (FR115). A file deleted without sync is
     /// just not here.
     @MainActor
     func testTheCommandSaysThatTheBooksFileIsAway() async throws {
@@ -725,4 +727,5 @@ final class PictureDescriberTests: XCTestCase {
         let deleted = await model.describePictures(of: book, describer: describer)
         XCTAssertEqual(deleted, PictureWording.failed(SavedTextWording.fileIsNotHere()))
     }
+    #endif
 }

@@ -6,8 +6,7 @@ import XCTest
 /// prompt it is given (`PicturePrompt`), the check that holds what it
 /// writes to the facts (`PictureEvidenceCheck`), what is made of its errors
 /// and refusals, and TextMouth's own words for a description
-/// (`PictureDescriptionText`). No test runs a model, but for one marked to
-/// skip where the device has none.
+/// (`PictureDescriptionText`). Every request goes to a stand-in.
 final class PictureSentenceTests: XCTestCase {
 
     // MARK: - The Instructions
@@ -248,23 +247,22 @@ final class PictureSentenceTests: XCTestCase {
         XCTAssertEqual(outcome(""), .failed("unknown"))
     }
 
-    /// The system's writer says why it cannot write rather than failing,
-    /// and never writes when it says so; where the device has a model it
-    /// gives some outcome within a time limit. Skipped where Apple
-    /// Intelligence is off or absent, so no test depends on a model.
-    func testTheSystemWriterIsQuietWhereThereIsNoModel() async throws {
-        let writer = SystemPictureSentenceWriter()
-        let request = PictureSentenceRequest(evidence: PictureFixtures.chart, language: "en", userInstructions: "")
+    /// The model can become unavailable after the first check. Neither
+    /// request is repeated, and the picture still has all its findings.
+    func testTheModelCanBecomeUnavailableDuringARequest() async throws {
+        let writer = ScriptedSentenceWriter(
+            outcome: .unavailable(.modelNotReady), captionOutcome: .unavailable(.modelNotReady)
+        )
+        let describer = PictureFixtures.describer(reader: ScriptedEvidenceReader.finding(PictureFixtures.chart), writer: writer)
+        let bytes = try DrawnPictures.plainPNG(width: 80, height: 60)
+        let picture = BookPicture(digest: BookPicture.digest(of: bytes), bytes: bytes, chapter: 0, order: 0)
 
-        if let unavailability = writer.unavailability {
-            let outcome = await writer.sentence(for: request)
-            XCTAssertEqual(outcome, .unavailable(unavailability))
-            throw XCTSkip("no language model on this device: \(unavailability.rawValue)")
-        }
-        let outcome = try await value(within: 120) { await writer.sentence(for: request) }
-        if case .unavailable = outcome {
-            XCTFail("an available model answered that it is unavailable")
-        }
+        let result = try await value { try await describer.description(of: picture) }
+        let made = try XCTUnwrap(result)
+        XCTAssertEqual(made.tier, .facts)
+        XCTAssertEqual(made.text, PictureDescriptionText.description(of: PictureFixtures.chart))
+        XCTAssertEqual(writer.captionCount, 1)
+        XCTAssertEqual(writer.requests.count, 1)
     }
 
     // MARK: - Privacy
