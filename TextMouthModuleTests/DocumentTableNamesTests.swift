@@ -148,6 +148,20 @@ final class DocumentTableNamesTests: XCTestCase {
         }
     }
 
+    /// A DTBook groups its rows as HTML does: a `thead` names the columns,
+    /// whatever its cells are, and a `tfoot` before the other rows is no header.
+    func testTheHeadAndTheFootOfADTBookTable() throws {
+        let rows = "<thead><tr><td>Boat</td><td>Oars</td></tr></thead><tfoot><tr><th>All</th><th>10</th></tr></tfoot>"
+            + "<tbody><tr><td>Tern</td><td>4</td></tr></tbody>"
+        let book = "<dtbook><book><bodymatter><level1><table>\(rows)</table></level1></bodymatter></book></dtbook>"
+        for (reading, expected) in [
+            (TableReading.columnNames, ["Boat, Oars", "Boat: All, Oars: 10", "Boat: Tern, Oars: 4"]), (.commas, ["Boat, Oars", "All, 10", "Tern, 4"]),
+        ] {
+            let read = try TableNamesReading(reading) { try DTBookToMarkdownConverter(data: Data(book.utf8), file: "boats.xml").convert().markdown }
+            XCTAssertEqual(read.rows, expected)
+        }
+    }
+
     /// A table in a cell has a header of its own, and the names of the table
     /// around it go on after it.
     func testATableInACellHasItsOwnNames() throws {
