@@ -9,8 +9,15 @@ import TextMouthSearch
 /// at the same path isn't the file we offered.
 struct PhoneKeptCopy: Identifiable, Sendable {
     enum Kind: Sendable {
-        case text, transcript, details, index, download
+        case text, transcript, descriptions, details, index, download
     }
+
+    /// What each of TextMouth's own files in a package holds. Any other file is one of the book's.
+    private static let ownFiles: [String: Kind] = [
+        PackageFileNames.contentMarkdownFileName: .text, PackageFileNames.transcriptFileName: .transcript,
+        PackageFileNames.pictureDescriptionsFileName: .descriptions, PackageFileNames.bookInfoFileName: .details,
+        PackageFileNames.contentIndexFileName: .index
+    ]
 
     /// One file as the list found it.
     private struct File: Sendable {
@@ -77,16 +84,16 @@ struct PhoneKeptCopy: Identifiable, Sendable {
             guard PackageFileNames.isKeptCopy(name, source: original) else { return nil }
             let url = package.appendingPathComponent(name, isDirectory: false)
             guard let identity = regularFile(url) else { return nil }
-            let kind: Kind
-            if PackageFileNames.isKeptTextCopy(name) { kind = .text }
-            else if PackageFileNames.isKeptDownload(name) { kind = .download }
-            else if name.hasPrefix(PackageFileNames.bookInfoFileName) { kind = .details }
-            else if name.hasPrefix(PackageFileNames.contentIndexFileName) { kind = .index }
-            else { kind = .transcript }
-            let stamp = name.components(separatedBy: PackageFileNames.keptTextCopyMarker).dropFirst().first
-            let parsed = kind == .download ? nil : stamp.flatMap { formatter.date(from: String($0.prefix(16))) }
+            // What the file was called stands before the marker. The sync has a digest behind it, and the name in a note.
+            let parts = name.components(separatedBy: PackageFileNames.keptTextCopyMarker)
+            let isDownload = PackageFileNames.isKeptDownload(name), note = isDownload ? KeptCopyNote(on: url) : nil
+            var kind = ownFiles[note?.path ?? parts[0]] ?? .download
+            // The book's own file can be called so too.
+            if let note, PackageFileNames.isSource(note.path, of: original) { kind = .download }
+            let parsed = isDownload ? nil : parts.dropFirst().first.flatMap { formatter.date(from: String($0.prefix(16))) }
             let date = parsed ?? Date(timeIntervalSince1970: Double(identity.modificationTimeNanoseconds) / 1e9)
-            return File(url: url, kind: kind, date: date, identity: identity, note: kind == .download ? KeptCopyNote(on: url) : nil)
+            // TextMouth's own file is called by what it holds, and is a row of its own whatever else went with it.
+            return File(url: url, kind: kind, date: date, identity: identity, note: kind == .download ? note : nil)
         }
         // Files of one version went together, and are one row. Without a note, nothing tells that of two files.
         var rows = Dictionary(grouping: files) { $0.note?.version ?? $0.url.path }.values.compactMap(Self.init).sorted {
@@ -229,7 +236,7 @@ struct PhoneKeptCopy: Identifiable, Sendable {
     private static func fileExtension(of file: File) throws -> String {
         switch file.kind {
         case .text: return "md"
-        case .transcript, .details, .index: return "json"
+        case .transcript, .descriptions, .details, .index: return "json"
         case .download:
             let file = try FileHandle(forReadingFrom: file.url)
             defer { try? file.close() }
@@ -335,6 +342,9 @@ enum KeptCopyWording {
         switch kind {
         case .text: return PhoneFileEditorWording.textLabel
         case .transcript: return TranscriptionWording.bookInfoLabel
+        case .descriptions:
+            // Translators: Row in Kept Copies: an earlier version of the descriptions of the book's pictures, the ones Describe Pictures wrote or the listener corrected.
+            return InterfaceText.line("keptCopy.descriptions", "Picture descriptions")
         case .details:
             // Translators: A saved record of the book's details.
             return InterfaceText.line("keptCopy.details", "Book details")
