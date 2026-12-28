@@ -5306,13 +5306,16 @@ enum FileImportService {
     /// recorded in `unanswered`, while its folder or the marker is in the
     /// cloud, where another Mac sharing the library may still be asking its
     /// question. `access` is how the repair reaches the packages' files.
+    /// When repairing a backup, `recordedPresence` can confirm a second copy
+    /// by ID, or rule out a removed book. Nil keeps the ordinary checks.
     @discardableResult
     static func adoptOrphanedTMBPackages(
         library: inout Library,
         libraryDirectory: URL = TextMouthPaths.libraryDir,
         access: MaintenanceFileAccess = .live,
         skips: CloudSkips? = nil,
-        unanswered: UnansweredDuplicates? = nil
+        unanswered: UnansweredDuplicates? = nil,
+        recordedPresence: (UUID) -> Bool? = { _ in nil }
     ) -> Int {
         let fm = FileManager.default
         let libraryDir = libraryDirectory
@@ -5444,6 +5447,11 @@ enum FileImportService {
                     continue
                 }
 
+                // An older index can lack a copy a person already chose to keep.
+                // A removal, too, is about that precise ID, never a checksum (B120).
+                let recorded = recordedPresence(orphan.book.id)
+                guard recorded != false else { continue }
+
                 // A copy of a book that the library listed before the walk
                 // stays out, as an import a crash cut short leaves one: its
                 // index knows of no second copy. Two copies that this walk
@@ -5451,7 +5459,7 @@ enum FileImportService {
                 // both listed. Nothing says there which was a book, and one
                 // kept with Keep Both would be lost to the listener with its
                 // place and bookmarks, though its package is still here.
-                guard !library.books.contains(where: {
+                guard recorded == true || !library.books.contains(where: {
                     !$0.isFeedItem && $0.md5Hash == orphan.book.md5Hash && adoptedHere[$0.id] == nil
                 }) else {
                     DiagnosticLog.event(

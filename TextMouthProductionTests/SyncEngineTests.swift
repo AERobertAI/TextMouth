@@ -90,8 +90,8 @@ final class SyncEngineTests: XCTestCase {
 
     /// A surviving package for a book either absent from the copy or removed since.
     /// The test's current data directory owns the files and its teardown.
-    private func packagedBook(_ name: String, feedID: UUID? = nil) throws -> Book {
-        var row = SyncTestFixtures.book(title: name, format: .txt)
+    private func packagedBook(_ name: String, feedID: UUID? = nil, checksum: String? = nil) throws -> Book {
+        var row = SyncTestFixtures.book(title: name, format: .txt, md5: checksum)
         row.tmbDirectoryName = row.id.uuidString + ".tmb"
         if let feedID { row.feedLink = FeedBookLink(feedID: feedID, itemID: row.id.uuidString) }
         let package = row.tmbDirectory
@@ -145,6 +145,36 @@ final class SyncEngineTests: XCTestCase {
         try await reopened.record(library: again.library, removalIDs: [])
         let stillGone = await reopened.entry(for: .book(gone.id, .presence))
         XCTAssertEqual(stillGone?.value, .null)
+    }
+
+    /// Keep Both gives identical files separate IDs. Only the extra ID that
+    /// was actually recorded can bypass the check for an interrupted import.
+    @MainActor
+    func testOlderIndexRestoresAKeptDuplicateByID() async throws {
+        let files = try joinedLibrary()
+        let engine = try SyncEngine(local: files, identity: identity())
+        let first = try packagedBook("Two copies")
+        let original = Library(books: [first])
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(original))
+        try await engine.record(library: original)
+        let file = TextMouthPaths.libraryIndexFile
+        let backup = try Data(contentsOf: file)
+        var kept = try packagedBook("Two copies", checksum: first.md5Hash)
+        kept.localWPM = 228
+        let latest = Library(books: [first, kept], readingList: ReadingList(bookIDs: [kept.id, first.id]))
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(latest))
+        try await engine.record(library: latest)
+        let interrupted = try packagedBook("Two copies", checksum: first.md5Hash)
+        try backup.write(to: file, options: .atomic)
+        let model = LibraryViewModel(initializeServices: false)
+        model.loadLibraryIndex()
+        XCTAssertEqual(model.library.books.map(\.id), [first.id, kept.id])
+        XCTAssertEqual(model.library.books.last?.localWPM, 228)
+        XCTAssertEqual(model.library.readingList, latest.readingList)
+        XCTAssertEqual(try Data(contentsOf: interrupted.bookFileURL), Data("Two copies".utf8))
+        let again = try SyncEngine(local: files, identity: identity())
+        let result = try await again.record(library: model.library, removalIDs: [])
+        XCTAssertEqual(result.recorded, 0)
     }
 
     /// A folder can leave an empty directory behind. It is not a new folder,
