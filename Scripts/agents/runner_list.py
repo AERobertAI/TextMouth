@@ -104,6 +104,8 @@ RAN_NOTHING = "FAILED: ran no test"
 # The words run-ios-ui-tests.py writes to ios-ui-summary.txt when its simulator could not be made ready (SIMULATOR_NOT_READY,
 # pinned by a test so the two files cannot drift apart, TL103).
 NO_SIMULATOR_WORDS = "the simulator could not be made ready"
+# The script that readies an iPhone part's platform, and the status with which it ends when the simulator doesn't answer (TL118).
+PLATFORM_SCRIPT, NO_ANSWER_STATUS = "download-ios-platform.sh", 3
 # What the VoiceOver bench writes to its log when its tests stop early, since window after window told nothing (runner_voiceover_focus.py, measure).
 GAVE_UP = re.compile(r"FAILED: the tests (gave up after \d+ windows)")
 # Where the VoiceOver bench works: its builds are folders there, and everything else is one measurement's.
@@ -198,8 +200,9 @@ def commands_of(part, root, folder, request_file):
     if part.kind == "practice":
         return [*tools, ["sleep", str(part.request.get("seconds", 1))]]
     if part.kind == "iphone-tests":
-        # A failed download doesn't stop the tests: the image has the platform (download-ios-platform.sh).
-        platform = ["bash", "-c", 'bash "$0" || true', str(agents / "download-ios-platform.sh")]
+        # A failed download doesn't stop the tests, since the image has the platform: the script then ends well. It fails only
+        # when the simulator doesn't answer.
+        platform = ["bash", str(agents / PLATFORM_SCRIPT)]
         # The candidate builds the units in Release, apart from the Debug interface runs. Leave an hour
         # of the part for platform setup and the test step with its existing time limit (TL22).
         units = part.request == {"candidate": "unit"}
@@ -439,6 +442,8 @@ class Job:
         if status is None:
             return "STOPPED"
         if status != 0:
+            if status == NO_ANSWER_STATUS and command[-1].endswith(PLATFORM_SCRIPT):
+                return shared_list.NO_SIMULATOR
             return failure_of(folder, part.kind)
         if part.kind in SUMMARIES and not ran_a_test(part, folder):
             return RAN_NOTHING
@@ -504,8 +509,10 @@ class Job:
             # Asked only after a part that had one: asking starts the simulators' service. Ending CoreSimulatorService here
             # did not stop late-job boot failures on December 25, 2026 (TL103), but still leaves no simulator service running.
             if kinds & {"iphone-tests", "sound-restarts"}:
-                order("xcrun", "simctl", "shutdown", "all")
-                order("xcrun", "simctl", "erase", "all")
+                # A simulator that didn't answer isn't asked: each call could stand until its limit, before every later part.
+                if not any(part["verdict"] == shared_list.NO_SIMULATOR for part in self.state["parts"]):
+                    order("xcrun", "simctl", "shutdown", "all")
+                    order("xcrun", "simctl", "erase", "all")
                 order("sudo", "killall", "-9", SIMULATOR_SERVICE)
         # Before a job's first part, restart coreaudiod as the other jobs do (tests.yml, "Restart the audio service").
         # Before later parts, restart it only if the sound service gives no output device (TL103).
