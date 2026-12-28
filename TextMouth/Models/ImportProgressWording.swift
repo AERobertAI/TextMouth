@@ -466,7 +466,7 @@ enum ImportProgressWording {
     static func nothingImported(from subject: String, result: ZipImportResult) -> String {
         guard result.skippedDuplicates > 0 else { return noBooksFound(in: subject, holding: result.nonBookFiles) }
         let alreadyThere = noNewBooks(in: subject, alreadyInLibrary: result.skippedDuplicates)
-        return result.skippedUnproven
+        return result.skippedUnproven && !result.isFolder
             ? SentenceWording.joined([alreadyThere, ZipImportResult.originalKeptUnprovenSentence]) : alreadyThere
     }
 

@@ -363,9 +363,10 @@ struct ImportDecisionChoiceWording: Equatable {
 
 extension ImportDecision.ZipBatch {
     /// The name the sheet suggests for the archive's new folder: the
-    /// archive's own name without its extension.
+    /// archive's own name without its extension, or a folder's whole name,
+    /// whose "Vol. 1" is no extension.
     var suggestedFolderName: String {
-        archiveURL.deletingPathExtension().lastPathComponent
+        isFolder ? archiveURL.lastPathComponent : archiveURL.deletingPathExtension().lastPathComponent
     }
 }
 

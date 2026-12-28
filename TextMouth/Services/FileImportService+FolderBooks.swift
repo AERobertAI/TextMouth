@@ -7,62 +7,91 @@ import TextMouthParsers
 
 extension FileImportService {
 
-    /// The books a chosen folder holds, to be imported one by one, when the
-    /// folder is not itself one book: unpacked books in folders of their own,
-    /// or one lying loose among other files.
+    /// What a chosen folder holds, when it is not itself one book.
     struct FolderBooks {
-        /// The books, the files passed over, and the books refused, in the
-        /// shape a batch import takes.
-        var candidates = ImportCandidates()
-        /// The loose books among them, by their folder, each limited to its
-        /// own files.
+        /// The books kept as folders: unpacked books, DAISY and BARD books,
+        /// a loose book's folder, and folders of tracks.
+        var unpacked: [URL] = []
+        /// The single files TextMouth reads, among them what the Finder
+        /// shows as one file (RTFD, iWork, a TextMouth package, a mailbox).
+        var singles: [URL] = []
+        /// The archives, each imported by itself after the others.
+        var archives: [URL] = []
+        /// The loose books among `unpacked`, by their folder, each limited
+        /// to its own files.
         var loose: [URL: PublicationFolder] = [:]
-        /// The loose files that are no book, a companion possibly among them.
+        /// The books that can't be imported, and why.
+        var failures: [ZipImportFailure] = []
+        /// The files that are no book, a companion possibly among them.
+        var nonBookFiles = NonBookFiles()
         var extras: [URL] = []
+
+        /// How many single files and archives there are to ask about. A
+        /// caption beside its audio, and a later volume, are not counted.
+        var singleFileCount: Int {
+            let later = RARVolumeNames.laterVolumes(amongFiles: archives).values.reduce(0) { $0 + $1.count }
+            return TranscriptPairing.bookSources(singles).books.count + archives.count - later
+        }
+
+        /// The batch to import: the unpacked books, and with
+        /// `includingSingles` the single files too.
+        func batch(includingSingles: Bool) -> ImportCandidates {
+            var batch = ImportCandidates()
+            batch.books = unpacked + (includingSingles ? singles : [])
+            batch.failures = failures
+            batch.nonBookFiles = nonBookFiles
+            FileImportService.settle(&batch, extras: extras)
+            return batch
+        }
     }
 
     /// What Import Folder looks through `folder` for; nil when the folder is
-    /// imported as it always was (one book, a folder of tracks, mailboxes, or
-    /// refused as holding no book). Every subfolder is treated as if it had
-    /// been chosen alone; loose files import as the files they are. A
-    /// symbolic link is never followed, a hidden item or a Finder package
-    /// (an app, a photo library) is never entered, and nothing is written.
-    /// - Parameter unpacking: how archives found among the files are read.
+    /// imported as it always was (one book, a folder of tracks or refused as
+    /// holding no book). Every subfolder is treated as if it had been chosen
+    /// alone. A symbolic link is never followed, a hidden item or a Finder
+    /// package (an app, a photo library) is never entered, and no file is
+    /// read but the marker files that tell what a folder is.
+    /// - Parameter looking: told when the folder is about to be looked through.
     /// - Throws: `ImportCancelled`, or the error listing a folder.
-    static func folderBooks(in chosen: URL, unpacking: NestedArchiveUnpacking) throws -> FolderBooks? {
+    static func folderBooks(in chosen: URL, looking: () -> Void = {}) throws -> FolderBooks? {
         let folder = resolvingLinkedFolder(chosen)
-        // A package of TextMouth's, a document that is a folder, and a
-        // mailbox are each one book of their own.
+        // A document that is a folder, and a mailbox, are one book each.
         guard FolderContents.isFolder(folder), !isOneDocument(folder), EmailMailbox.exportedFile(in: folder) == nil,
               !BardBraillePackage.isPackage(at: folder) else { return nil }
         var found = FolderBooks()
         if let publication = PublicationFolder.detect(at: folder) {
             guard let loose = PublicationIndexFile.looseBook(publication, at: folder) else { return nil }
-            try add(loose, at: folder, to: &found, unpacking: unpacking)
-        } else {
-            let entries = DAISYParser.packageEntryPoints(in: folder)
-            // Several package files at the top keep their own route.
-            guard entries.count <= 1 else { return nil }
-            if entries.count == 1 {
-                try addDAISYBook(at: folder, to: &found, unpacking: unpacking)
-                // A folder that holds nothing else is the one book.
-                guard found.candidates.books != [folder] || !found.candidates.failures.isEmpty else { return nil }
-            } else {
-                let holdsBooks = holdsBookBeneath(folder, where: isBookFolder)
-                // A cancelled look is no answer.
-                try ImportCancellation.throwIfCancelled()
-                guard holdsBooks else { return nil }
-                try gather(folder, into: &found, unpacking: unpacking)
-            }
+            looking()
+            try add(loose, at: folder, prefix: "", taken: [], to: &found)
+            return found
         }
-        settle(&found.candidates, extras: found.extras)
+        let entries = DAISYParser.bookEntryPoints(in: folder)
+        // Several package files at the top keep their own route.
+        guard entries.count <= 1 else { return nil }
+        if entries.count == 1 {
+            // A DAISY book is that one book, unless it can't be copied alone.
+            guard try wouldCopyOtherBooks(folder) else { return nil }
+            refuseLooseBook(in: folder, &found)
+            return found
+        }
+        looking()
+        let holdsBooks = holdsBookBeneath(folder, where: isBookFolder)
+        // A cancelled look is no answer.
+        try ImportCancellation.throwIfCancelled()
+        guard holdsBooks else { return nil }
+        if isFolderOfTracks(folder) {
+            try addTracks(folder, prefix: "", taken: [], to: &found)
+        } else {
+            try gather(folder, prefix: "", taken: [], into: &found)
+        }
         return found
     }
 
-    /// Imports the books `found` in a folder, each as it would import alone,
-    /// with the batch's duplicates, counts, progress, and Cancel.
+    /// Imports `books`, a batch of what `found` holds, each as it would import
+    /// alone, with the batch's duplicates, counts, progress, and Cancel.
     static func importFolderBooks(
-        _ found: FolderBooks,
+        _ books: ImportCandidates,
+        of found: FolderBooks,
         toFolder folderPath: String,
         existingHashes: Set<String> = [],
         existingBookIDs: Set<UUID> = [],
@@ -72,8 +101,8 @@ extension FileImportService {
         chapterNames: (any ChapterNameTranscriber)? = nil
     ) -> ZipImportResult {
         let imported = importSupportedFiles(
-            found.candidates.books,
-            companionFiles: found.candidates.books.isEmpty ? [] : found.candidates.companions,
+            books.books,
+            companionFiles: books.books.isEmpty ? [] : books.companions,
             toFolder: folderPath,
             existingHashes: existingHashes,
             existingBookIDs: existingBookIDs,
@@ -93,7 +122,7 @@ extension FileImportService {
                 )
             }
         )
-        let result = batchResult(imported, of: found.candidates)
+        let result = batchResult(imported, of: books)
         DiagnosticLog.event(.import, result.logLine(archiveName: "folder"))
         return result
     }
@@ -144,38 +173,34 @@ extension FileImportService {
         PublicationFolder.detect(at: url) != nil || DAISYParser.isDAISYDirectory(url: url)
     }
 
-    /// Lists what `folder` holds into `found`, passing over the names, in
-    /// lowercase, of `ownNames`, which belong to a book already counted.
-    private static func gather(
-        _ folder: URL, skipping ownNames: Set<String> = [], into found: inout FolderBooks, unpacking: NestedArchiveUnpacking
-    ) throws {
+    /// Lists what `folder` holds into `found`. `prefix` is its path from the
+    /// chosen folder, ending in a slash unless empty; `taken` are the paths
+    /// from there, in lowercase, that belong to a book already counted.
+    private static func gather(_ folder: URL, prefix: String, taken: Set<String>, into found: inout FolderBooks) throws {
         let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
         let lowercased = Set(names.map { $0.lowercased() })
         for name in names.sorted(by: { $0.localizedStandardCompare($1) == .orderedAscending })
-        where !name.hasPrefix(".") && name != "__MACOSX" && !ownNames.contains(name.lowercased()) {
+        where !name.hasPrefix(".") && name != "__MACOSX" && !taken.contains((prefix + name).lowercased()) {
             try ImportCancellation.throwIfCancelled()
             let url = folder.appendingPathComponent(name)
-            let values = try url.resourceValues(forKeys: [.isSymbolicLinkKey, .isDirectoryKey, .isPackageKey])
-            if values.isSymbolicLink == true { continue }
+            let values = try url.resourceValues(forKeys: [.isSymbolicLinkKey, .isDirectoryKey, .isPackageKey, .isHiddenKey])
+            // A folder such as ~/Library is hidden by its flag alone.
+            if values.isSymbolicLink == true || values.isHidden == true { continue }
             if values.isDirectory == true {
                 // A saved web page's pictures and frames, beside its page.
                 if name.lowercased().hasSuffix("_files") {
                     let page = name.dropLast("_files".count).lowercased()
                     if lowercased.contains("\(page).html") || lowercased.contains("\(page).htm") { continue }
                 }
-                try addFolder(url, isPackage: values.isPackage == true, to: &found, unpacking: unpacking)
-            } else if EmailMailbox.isPartOfExportedMailbox(url) {
+                try addFolder(url, prefix: prefix + name + "/", taken: taken, isPackage: values.isPackage == true, to: &found)
+            } else if EmailMailbox.isPartOfExportedMailbox(url) || PublicationFolder.isDetailsRecord(url) {
                 continue
-            } else if ArchiveInspection.isArchiveOrCompressedFile(named: name) {
-                if DAISYParser.isDAISYZip(url: url) {
-                    found.candidates.books.append(url)
-                } else {
-                    found.candidates += try unpacking.candidates(inArchive: url, inside: folder)
-                }
+            } else if ArchiveInspection.isArchiveOrCompressedFile(named: name) || RARVolumeNames.isLaterVolume(name) {
+                found.archives.append(url)
             } else if BookFormat.detectBookAmongOtherFiles(from: url) != nil {
-                found.candidates.books.append(url)
+                found.singles.append(url)
             } else {
-                found.candidates.nonBookFiles.add(url)
+                found.nonBookFiles.add(url)
                 found.extras.append(url)
             }
         }
@@ -184,85 +209,82 @@ extension FileImportService {
     /// Adds what the subfolder `url` is to `found`, as if it had been chosen
     /// alone.
     private static func addFolder(
-        _ url: URL, isPackage: Bool, to found: inout FolderBooks, unpacking: NestedArchiveUnpacking
+        _ url: URL, prefix: String, taken: Set<String>, isPackage: Bool, to found: inout FolderBooks
     ) throws {
         if isOneDocument(url) {
-            found.candidates.books.append(url)
+            found.singles.append(url)
         } else if let publication = PublicationFolder.detect(at: url) {
             if let loose = PublicationIndexFile.looseBook(publication, at: url) {
-                try add(loose, at: url, to: &found, unpacking: unpacking)
+                try add(loose, at: url, prefix: prefix, taken: taken, to: &found)
             } else {
-                found.candidates.books.append(url)
+                found.unpacked.append(url)
             }
         } else if isPackage {
             return
         } else if BardBraillePackage.isPackage(at: url) {
-            found.candidates.books.append(url)
+            found.unpacked.append(url)
         } else if EmailMailbox.exportedFile(in: url) != nil {
-            found.candidates.books.append(url)
-            try gather(url, into: &found, unpacking: unpacking)
+            found.singles.append(url)
+            try gather(url, prefix: prefix, taken: taken, into: &found)
         } else {
-            let entries = DAISYParser.packageEntryPoints(in: url)
+            let entries = DAISYParser.bookEntryPoints(in: url)
             if entries.count == 1 {
-                try addDAISYBook(at: url, to: &found, unpacking: unpacking)
+                if try wouldCopyOtherBooks(url) {
+                    refuseLooseBook(in: url, &found)
+                } else {
+                    found.unpacked.append(url)
+                }
             } else if !entries.isEmpty {
-                found.candidates.books += entries
-                found.candidates.failures += try leftBeside(entries, in: url, named: url.lastPathComponent)
-            } else if isFolderOfTracks(url), !holdsBookBeneath(url, where: isBookFolder) {
-                found.candidates.books.append(url)
+                found.unpacked += entries
+            } else if isFolderOfTracks(url), !taken.contains(where: { $0.hasPrefix(prefix.lowercased()) }) {
+                // Not a disc of an audiobook already counted.
+                try addTracks(url, prefix: prefix, taken: taken, to: &found)
             } else {
-                try gather(url, into: &found, unpacking: unpacking)
+                try gather(url, prefix: prefix, taken: taken, into: &found)
             }
         }
+    }
+
+    /// Adds the audiobook the folder of tracks `folder` makes, and the books
+    /// kept in folders beneath it, passing over what the audiobook takes.
+    private static func addTracks(_ folder: URL, prefix: String, taken: Set<String>, to found: inout FolderBooks) throws {
+        found.unpacked.append(folder)
+        guard holdsBookBeneath(folder, where: isBookFolder) else { return }
+        let own = try audioFolderPaths(in: folder).map { (prefix + $0).lowercased() }
+        try gather(folder, prefix: prefix, taken: taken.union(own), into: &found)
     }
 
     /// Adds the loose book of `folder`, or why it can't be imported, then the
     /// folder's other files.
     private static func add(
-        _ loose: PublicationIndexFile.LooseBook, at folder: URL, to found: inout FolderBooks, unpacking: NestedArchiveUnpacking
+        _ loose: PublicationIndexFile.LooseBook, at folder: URL, prefix: String, taken: Set<String>,
+        to found: inout FolderBooks
     ) throws {
         if let book = loose.book {
-            found.candidates.books.append(folder)
+            found.unpacked.append(folder)
             found.loose[folder] = book
         } else {
             refuseLooseBook(in: folder, &found)
         }
-        try gather(folder, skipping: loose.ownNames, into: &found, unpacking: unpacking)
+        let own = loose.ownNames.map { (prefix + $0).lowercased() }
+        try gather(folder, prefix: prefix, taken: taken.union(own), into: &found)
     }
 
-    /// Adds the DAISY book of `folder`, then the files that are not its own.
-    /// When its files can't be listed, a folder that also holds other books
-    /// is refused rather than packed whole.
-    private static func addDAISYBook(
-        at folder: URL, to found: inout FolderBooks, unpacking: NestedArchiveUnpacking
-    ) throws {
+    /// Whether importing the DAISY book of `folder` would copy the whole
+    /// folder, its files not being listable, with other books in it.
+    private static func wouldCopyOtherBooks(_ folder: URL) throws -> Bool {
         // A book whose files can't be read fails on its own, and says why.
         let inventory = try ImportCancellation.attempt { try DAISYPackageInventory.make(for: folder) }
-        guard let inventory else {
-            found.candidates.books.append(folder)
-            return
+        guard let inventory, inventory.wholeFolderReason != nil else { return false }
+        return try FileManager.default.contentsOfDirectory(atPath: folder.path).contains { name in
+            !name.hasPrefix(".") && name != inventory.entryPath && !isDAISYBooksKind(of: name)
+                && BookFormat.detectBookAmongOtherFiles(from: folder.appendingPathComponent(name)) != nil
         }
-        guard inventory.wholeFolderReason == nil else {
-            let holdsOtherBooks = try FileManager.default.contentsOfDirectory(atPath: folder.path).contains { name in
-                !name.hasPrefix(".") && !isDAISYBooksKind(of: name)
-                    && BookFormat.detectBookAmongOtherFiles(from: folder.appendingPathComponent(name)) != nil
-                    && name != inventory.entryPath
-            }
-            if holdsOtherBooks {
-                refuseLooseBook(in: folder, &found)
-            } else {
-                found.candidates.books.append(folder)
-            }
-            return
-        }
-        found.candidates.books.append(folder)
-        let own = Set(inventory.paths.compactMap { $0.split(separator: "/").first.map { $0.lowercased() } })
-        try gather(folder, skipping: own, into: &found, unpacking: unpacking)
     }
 
     /// Lists the loose book of `folder` among the failures, saying what to do.
     private static func refuseLooseBook(in folder: URL, _ found: inout FolderBooks) {
-        found.candidates.failures.append(
+        found.failures.append(
             ZipImportFailure(fileName: folder.lastPathComponent, message: ImportProgressWording.looseBookUnsure)
         )
     }

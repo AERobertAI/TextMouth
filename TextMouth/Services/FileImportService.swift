@@ -861,6 +861,9 @@ struct ZipImportResult {
     /// taken back into the library has no such list and must always stay.
     typealias Publication = (directory: FileIdentity, files: [String: BookExportService.ItemIdentity]?)
     var publications: [UUID: Publication] = [:]
+    /// Whether the batch came from a folder, which is never deleted, so
+    /// nothing says that its original was kept.
+    var isFolder = false
 
     /// The library may refuse a book long after its package was published.
     /// Keep anything that changed in the meantime, including a new file.
@@ -960,7 +963,9 @@ struct ZipImportResult {
             }
         }
         // The original's notice is a paragraph of its own.
-        if !names.isEmpty || !incompleteBooks.isEmpty || lacksSound || cancellation != nil {
+        if isFolder {
+            // A folder is never deleted: there is nothing to say of it.
+        } else if !names.isEmpty || !incompleteBooks.isEmpty || lacksSound || cancellation != nil {
             lines.append(Self.originalKeptSentence)
         } else if skippedUnproven {
             lines.append(Self.originalKeptUnprovenSentence)
@@ -1873,7 +1878,7 @@ enum FileImportService {
         defer { extraction?.remove() }
         let (packed, checksum): (URL, String) = try ImportRun.perform(importing: folder.lastPathComponent, observer: observer) { run in
             try run.begin(.readingSource)
-            let checksum = try PublicationFolder.contentHash(of: folder)
+            let checksum = try PublicationFolder.contentHash(of: folder, only: publication.members)
             // Packing writes the book's file, which a failure names as copying
             // it into the library.
             try run.begin(.copying)
@@ -2009,6 +2014,7 @@ enum FileImportService {
         // has, so the two are found duplicates of each other (FMT56).
         try package?.contentHash() ?? BardBraillePackage.contentHash(ofZipAt: source)
             ?? unpackedBookChecksum(of: source)
+            ?? audioFolderChecksum(of: source)
             ?? contentChecksum(of: source, format: BookFormat.detect(from: source))
     }
 
@@ -2018,6 +2024,27 @@ enum FileImportService {
     private static func unpackedBookChecksum(of source: URL) throws -> String? {
         guard let publication = PublicationFolder.detect(at: source), publication.bookFormat != nil else { return nil }
         return try PublicationFolder.contentHash(of: source)
+    }
+
+    /// The checksum of the audiobook the folder of tracks `source` makes,
+    /// as `importAudioFolderWithReport` records it; nil for anything else.
+    private static func audioFolderChecksum(of source: URL) throws -> String? {
+        guard FolderContents.isFolder(source), isFolderOfTracks(source) else { return nil }
+        return try folderHash(of: audioFolderPaths(in: source), in: source)
+    }
+
+    /// What the audiobook of the folder of tracks `folder` takes from it, by
+    /// relative path: its tracks and its manifest, or without one the cue
+    /// sheets and Audacity label files that arrange them (FMT24, FMT06,
+    /// `arrangeByCueSheets`).
+    static func audioFolderPaths(in folder: URL) throws -> [String] {
+        var paths = try AudioBookParser.trackPaths(in: folder, scan: .importing)
+        if let location = AudioManifestLocation.find(in: folder) {
+            paths.append(location.prefix + AudioManifest.fileName)
+        } else {
+            paths += CueSheetArrangement.chapterLists(in: folder).map { AudioBookParser.relativeName(of: $0, in: folder) }
+        }
+        return paths
     }
 
     // A book's checksums are `ContentChecksum`'s, below the app in
@@ -2346,16 +2373,7 @@ enum FileImportService {
     ) throws -> ImportedBook {
         try ImportRun.perform(importing: folder.lastPathComponent, observer: observer) { run in
             try run.begin(.readingSource)
-            var paths = try AudioBookParser.trackPaths(in: folder, scan: .importing)
-            if let location = AudioManifestLocation.find(in: folder) {
-                paths.append(location.prefix + AudioManifest.fileName)
-            } else {
-                // Without a manifest, the folder's cue sheets and Audacity
-                // label files travel with its tracks, to arrange them (FMT24,
-                // FMT06, `arrangeByCueSheets`), and count in its checksum as
-                // a manifest does.
-                paths += CueSheetArrangement.chapterLists(in: folder).map { AudioBookParser.relativeName(of: $0, in: folder) }
-            }
+            let paths = try audioFolderPaths(in: folder)
             let hash = try folderHash(of: paths, in: folder)
             let (staging, bookID, dateAdded) = try beginStaging(
                 &run, title: folder.lastPathComponent, author: Book.unknownAuthor, folderPath: folderPath
@@ -4113,7 +4131,7 @@ enum FileImportService {
     /// when there is nothing (B261). It keeps the archive, as any failure does.
     /// The batch's alert calls the place `name`.
     /// - Throws: `ImportCancelled` when the reader cancels.
-    static func leftBeside(_ books: [URL], in folder: URL, named name: String) throws -> [ZipImportFailure] {
+    private static func leftBeside(_ books: [URL], in folder: URL, named name: String) throws -> [ZipImportFailure] {
         // A book whose files can't be found fails to import, which keeps the archive and is said then.
         guard let inventories = try ImportCancellation.attempt({ try books.map(DAISYPackageInventory.make(for:)) }),
               let entry = inventories.first?.entryPath else { return [] }
