@@ -4,6 +4,85 @@ Part of [TextMouth's documentation](../../README.md).
 
 Every version of TextMouth, newest first, and what changed for you in each.
 
+## 0.6.18 (December 28, 2026)
+
+Update TextMouth on every device together.
+After the update, TextMouth reads your DAISY 2.02 text books once more.
+Your place, bookmarks and notes stay at their words.
+
+### Tables
+
+- TextMouth can say the name of its column before each cell in the tables of books, documents and slides too, not only in spreadsheets.
+  A row then reads "Name: Ada, Year: 1851" in place of "Ada, 1851".
+  Turn on "Say column names before cells" under Tables and Spreadsheets in Settings (on the Mac, in the Playback tab).
+  Only tables whose book marks a header row have names. All others read as before.
+  When you change the switch, TextMouth reads the books with such tables again, and your place, bookmarks and notes stay in their cells.
+- When a table gets a new row, your place stays in its own row, also when the new row says nearly the same.
+
+### VoiceOver on the Mac
+
+- When you delete a copy in Kept Copies, VoiceOver goes to the next copy, or to Done once none is left, and then tells you that the copy was deleted.
+  The iPhone does this already.
+- With VoiceOver in Formatted Text, Next Heading and Previous Heading take it to the heading at once, and you hear the heading once.
+  Before, TextMouth began to say it too, and was cut off half a second later.
+- When you type a page, percent or time that the book doesn't have, VoiceOver says the reason to its end.
+  The boxes of the audio editor and the minutes field of the sleep timer do the same.
+
+### VoiceOver on the iPhone
+
+- A message about what you've just done, or about an import or a sync that has ended, is said again if a sheet or a page opens or closes over it, or if VoiceOver moves on before the message has begun.
+  And it is no longer said twice when another message follows.
+- When you cancel the question before a web link opens, VoiceOver is back on that link.
+- A slider in Settings, in Book Settings and in the export of spoken audio is one stop for VoiceOver.
+  Before, its name was a stop of its own above the slider, so you heard it twice.
+- In the export of spoken audio, a flick up or down moves the speed and the pitch by the same steps as in Settings.
+
+### Books
+
+- In a DAISY 2.02 book whose text is marked sentence by sentence or phrase by phrase, each paragraph and heading is whole now.
+  Before, every marked part was a paragraph of its own, and such a heading was no heading.
+- In a DAISY 2.02 book, a change of type inside a word no longer breaks the word in two.
+  A chapter named only by the number of its page keeps its heading, and a picture that begins a page keeps its description.
+- When you add a DAISY 2.02 audiobook and set Reading to Text, a page number no longer stands in the middle of a sentence.
+  In Narrator you still hear the recorded page numbers.
+- When you add a DAISY 3 audiobook and set Reading to Text, the lines of a poem and the columns of a list are apart, as they are in a text book.
+  Import an older one again to have this.
+- In Chinese and Japanese DAISY books, a page number or a line ending beside a quotation mark or dash no longer puts an extra space in the sentence.
+- An article that a feed only summarizes, and that is read from its web page, no longer has a space inside a word whose letters are marked up apart.
+
+### Audio
+
+- The converter for Windows Media, Matroska, WebM, AVI, RealMedia and other recordings is updated to FFmpeg 9.0.3, a release with security fixes.
+- Films with 24-bit sound stored in four bytes per sample import with clear sound at the right length.
+- On the iPhone, CAF recordings made with low-delay AAC, including AAC-ELD, can be added.
+
+### Library and sync
+
+- When you correct a book's picture descriptions or its transcript on two devices before they sync, the correction that isn't in use is in Book Settings, under Kept Copies.
+  Until now it was lost.
+  A device with 0.6.17 or earlier still passes over such words, so update all of them together.
+  What only the computer wrote isn't kept: the later result is used.
+- Your corrections also stay when a third device sends a changed book, when a device was away for a very long time, when a sync was put off or cut short, and after a power cut.
+- With three or more devices, an older file of a book no longer comes back into use when a device that still has it sends something else, such as a transcript.
+  An older file that you put back on purpose stays in use.
+- When TextMouth was stopped in the middle of a sync and you then edited or converted a recording, the old recording could come back in its place. It no longer does.
+- Picture descriptions that arrive from another device while Describe Pictures is running are no longer written over.
+- When you edit a book's text, a device whose clock is wrong no longer brings the older text back.
+  And a device that only receives your edits no longer keeps a copy of each.
+- When you undo the cleanup of a transcript, it stays undone on all your devices.
+
+### Exporting
+
+- If Stop, a quit or a crash cuts an export of spoken audio short, you can go on with it for a week.
+  Check "Text as spoken audio" for the same book: the first line says how many chapters are already spoken, and what Export does with them.
+  "Discard Spoken Chapters" deletes them.
+- When you export a Word document, a web page, or a KFX or older Kindle book as an EPUB or PDF, TextMouth says at the end that its pictures stayed out.
+
+### How TextMouth is built
+
+- A step of Apple's Swift compiler that could change a list together with its copy is left out now.
+  No place in TextMouth is known to have been hit by it.
+
 ## 0.6.17 (December 28, 2026)
 
 Update TextMouth on every device together.
