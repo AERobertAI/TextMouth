@@ -261,40 +261,42 @@ package enum MarkdownLiteral {
     /// A line that begins with spaces is the caller's concern, as for
     /// `escaped`.
     package static func guardingLineStart(_ line: String) -> String {
-        let scalars = Array(line.unicodeScalars)
-        guard let first = scalars.first else { return line }
+        var scalars = Array(line.unicodeScalars)
+        guard let position = lineGuard(in: scalars) else { return line }
+        scalars.insert("\\", at: position)
+        return String(String.UnicodeScalarView(scalars))
+    }
+
+    /// The backslash to add when writing a line, or to keep when Edit
+    /// Text shortens one already written.
+    private static func lineGuard(in scalars: [Unicode.Scalar]) -> Int? {
+        guard let first = scalars.first else { return nil }
         /// Whether the scalar at `position` is a space or a tab, or none is left.
         func isBlankOrEnd(_ position: Int) -> Bool {
             position >= scalars.count || scalars[position] == " " || scalars[position] == "\t"
         }
-        /// `line` with a backslash inserted before the scalar at `position`.
-        func guarded(at position: Int) -> String {
-            var copy = scalars
-            copy.insert("\\", at: position)
-            return String(String.UnicodeScalarView(copy))
-        }
         // A delimiter row, whatever its start (a hyphen, a colon, or a blank
         // the table scanner counts), before the starts below are looked at.
-        if let start = delimiterRowStart(of: scalars) { return guarded(at: start) }
+        if let start = delimiterRowStart(of: scalars) { return start }
         switch first {
         case "#":
             let run = scalars.prefix { $0 == "#" }.count
-            return run <= 6 && isBlankOrEnd(run) ? guarded(at: 0) : line
+            return run <= 6 && isBlankOrEnd(run) ? 0 : nil
         case "-", "+", "=":
             // A bullet is `-` or `+` and a blank; an underline or thematic
             // break is a line of `-` or of `=` and blanks.
             let isBullet = first != "=" && isBlankOrEnd(1)
             let isUnderline = first != "+" && scalars.allSatisfy { $0 == first || $0 == " " || $0 == "\t" }
-            return isBullet || isUnderline ? guarded(at: 0) : line
+            return isBullet || isUnderline ? 0 : nil
         case ">":
-            return guarded(at: 0)
+            return 0
         case "0"..."9":
             let digits = scalars.prefix { ("0"..."9").contains($0) }.count
             let delimiter = digits < scalars.count ? scalars[digits] : nil
             let isNumberedItem = digits <= 9 && (delimiter == "." || delimiter == ")") && isBlankOrEnd(digits + 1)
-            return isNumberedItem ? guarded(at: digits) : line
+            return isNumberedItem ? digits : nil
         default:
-            return line
+            return nil
         }
     }
 
@@ -357,5 +359,244 @@ package enum MarkdownLiteral {
         default:
             return false
         }
+    }
+}
+
+// MARK: - Existing Markdown in Edit Text (V06)
+
+extension MarkdownLiteral {
+    /// Edit Text starts with Markdown, possibly already edited by hand.
+    /// Only take backslashes away. Escaping the whole text again would
+    /// turn its real headings, links, tables and hard breaks into prose.
+    /// A change anywhere that affects the reading rules out the whole copy.
+    package static func forEditing(
+        _ markdown: String, tables: TableReading? = nil, onDifference: (String) -> Void
+    ) -> String {
+        guard let shorter = removingExtraEscapes(in: markdown) else { return markdown }
+        if let reason = difference(markdown, shorter, tables: tables) {
+            onDifference(reason)
+            return markdown
+        }
+        return shorter
+    }
+
+    /// A line's literal characters and the positions of just the escapes
+    /// that were there. Reuse the buffers from one line to the next.
+    private struct Piece {
+        var scalars: [Unicode.Scalar] = []
+        var escapes: [(position: Int, byte: Int)] = []
+
+        /// Decide with the same neighbors as `minimallyEscaped`, so that
+        /// `\&amp\;` keeps its first escape, and consecutive escaped dots
+        /// still count as a run. Leave literal backslashes as written.
+        mutating func shorten(_ bytes: ArraySlice<UInt8>, removing: (Int) -> Void) {
+            guard bytes.contains(UInt8(ascii: "\\")) else { return }
+            scalars.removeAll(keepingCapacity: true)
+            escapes.removeAll(keepingCapacity: true)
+            var byte = bytes.startIndex
+            var slash = false
+            for scalar in String(decoding: bytes, as: UTF8.self).unicodeScalars {
+                if slash {
+                    if MarkdownLiteral.isASCIIPunctuation(scalar) {
+                        if scalar != "\\" { escapes.append((scalars.count, byte - 1)) }
+                    } else {
+                        scalars.append("\\")
+                    }
+                    slash = false
+                } else if scalar == "\\" {
+                    slash = true
+                    byte += 1
+                    continue
+                }
+                scalars.append(scalar)
+                byte += scalar.utf8.count
+            }
+            if slash { scalars.append("\\") }
+            let guardAt = MarkdownLiteral.lineGuard(in: scalars)
+            for (position, byte) in escapes where position != guardAt {
+                // Next to real brackets a literal !, ^, ( or : could
+                // introduce a picture, an attribute, a note or a link.
+                let scalar = scalars[position]
+                if (scalar == "!" || scalar == "^"), byte + 2 < bytes.endIndex,
+                   bytes[byte + 2] == UInt8(ascii: "[") { continue }
+                if byte > bytes.startIndex {
+                    let previous = bytes[byte - 1]
+                    if (scalar == "(" || scalar == ":"), previous == UInt8(ascii: "]") { continue }
+                    if scalar == "^", previous == UInt8(ascii: "[") { continue }
+                }
+                if !MarkdownLiteral.needsEscape(at: position, in: scalars, smartPunctuation: true) {
+                    removing(byte)
+                }
+            }
+        }
+    }
+
+    /// Skip a footnote name after `[^` or a destination or attribute
+    /// after `](`. Backticks and angle brackets within a name must not
+    /// split it into prose. A missing end holds at most one line.
+    private static func endOfReference(at start: Int, in bytes: [UInt8]) -> Int {
+        let note = bytes[start] == UInt8(ascii: "[")
+        var index = start + 2
+        var depth = 1
+        var closingQuote: UInt8?
+        while index < bytes.count {
+            let byte = bytes[index]
+            index += 1
+            switch byte {
+            case UInt8(ascii: "\\"):
+                if index < bytes.count, isASCIIPunctuation(Unicode.Scalar(bytes[index])) { index += 1 }
+            case UInt8(ascii: "\n"), UInt8(ascii: "\r"):
+                return index
+            case _ where closingQuote != nil:
+                if byte == closingQuote { closingQuote = nil }
+            case Ascii.singleQuote, Ascii.doubleQuote, Ascii.lessThan:
+                // A quoted title, attribute or angle-bracketed address
+                // can contain a closing parenthesis. A quote in the
+                // middle of an unquoted address is part of the address.
+                let previous = bytes[index - 2]
+                if !note, index == start + 3 || Ascii.isSpaceOrTab(previous) || previous == UInt8(ascii: ":") {
+                    closingQuote = byte == Ascii.lessThan ? Ascii.greaterThan : byte
+                }
+            case UInt8(ascii: "]") where note:
+                // Let the caller see a possible destination at this ].
+                return index - 1
+            case UInt8(ascii: "(") where !note:
+                depth += 1
+            case UInt8(ascii: ")") where !note:
+                depth -= 1
+                if depth == 0 { return index }
+            default: break
+            }
+        }
+        return index
+    }
+
+    /// Copy untouched ranges straight from the original UTF-8. Code has
+    /// literal backslashes. Comments hold chapter names, pages, times and
+    /// other marks. Don't try to shorten either as prose.
+    static func removingExtraEscapes(in markdown: String) -> String? {
+        let slash = UInt8(ascii: "\\")
+        let lineFeed = UInt8(ascii: "\n")
+        let carriageReturn = UInt8(ascii: "\r")
+        let openBracket = UInt8(ascii: "[")
+        let closeBracket = UInt8(ascii: "]")
+        guard markdown.utf8.contains(slash) else { return nil }
+        let bytes = Array(markdown.utf8)
+        var markup = MarkupScanner(bytes: bytes)
+        var result: [UInt8] = []
+        var copied = 0
+        var piece = Piece()
+        // The parser can still drop an initial U+FEFF at the start of
+        // the document. Guard a list number just after it as a line start.
+        let beginning = bytes.starts(with: byteOrderMark) ? byteOrderMark.count : 0
+        var index = beginning
+        while index < bytes.count {
+            if index == beginning || bytes[index - 1] == lineFeed {
+                if let end = PictureMarkdown.endOfFencedBlock(startingAtLine: index, in: bytes) {
+                    index = end
+                    continue
+                }
+                // Four spaces or a tab can begin an indented code block.
+                let indent = bytes[index...].prefix(4).prefix(while: Ascii.isSpaceOrTab)
+                if indent.count == 4 || indent.contains(UInt8(ascii: "\t")) {
+                    index = PictureMarkdown.endOfLine(from: index, in: bytes)
+                    continue
+                }
+                index += indent.count
+            }
+            let start = index
+            while index < bytes.count {
+                let byte = bytes[index]
+                if byte == slash, index + 1 < bytes.count, isASCIIPunctuation(Unicode.Scalar(bytes[index + 1])) {
+                    index += 2
+                } else if byte == lineFeed || byte == carriageReturn || byte == Ascii.backtick || byte == Ascii.lessThan {
+                    break
+                } else if byte == closeBracket, index + 1 < bytes.count, bytes[index + 1] == UInt8(ascii: "(") {
+                    break
+                } else if byte == openBracket, index + 1 < bytes.count, bytes[index + 1] == UInt8(ascii: "^") {
+                    break
+                } else {
+                    index += 1
+                }
+            }
+            // A footnote starts a new piece. Let a preceding \! or \^
+            // still see its bracket so it can't introduce other markup.
+            let end = index < bytes.count && bytes[index] == openBracket ? index + 1 : index
+            piece.shorten(bytes[start..<end]) { offset in
+                if result.isEmpty { result.reserveCapacity(bytes.count) }
+                result.append(contentsOf: bytes[copied..<offset])
+                copied = offset + 1
+            }
+            guard index < bytes.count else { break }
+            switch bytes[index] {
+            case openBracket, closeBracket:
+                index = endOfReference(at: index, in: bytes)
+            case Ascii.backtick:
+                index = PictureMarkdown.endOfCodeSpan(openingAt: index, in: bytes)
+            case Ascii.lessThan:
+                index = markup.pastMarkdownMarkup(at: index)
+            default:
+                index += 1
+            }
+        }
+        guard copied != 0 else { return nil }
+        result.append(contentsOf: bytes[copied...])
+        return String(decoding: result, as: UTF8.self)
+    }
+
+    /// Compare one chapter at a time with the reader's own walk. The text
+    /// is byte-exact, including spaces, combining marks and line ends, so
+    /// every UTF-16 place, note and timed word still addresses the same text.
+    /// The structure also checks the destinations and spans a plain reading
+    /// would miss. No word counts, indexes or place moves are needed.
+    static func difference(_ original: String, _ shorter: String, tables: TableReading?) -> String? {
+        let original = ContentMarkdown.restoringTableMarker(in: original, tables: tables)
+        let shorter = ContentMarkdown.restoringTableMarker(in: shorter, tables: tables)
+        let reading = ContentMarkdown.TableLines(of: original)
+        guard reading == ContentMarkdown.TableLines(of: shorter) else { return "tables" }
+        let left = ContentMarkdown.splitChapters(original)
+        let right = ContentMarkdown.splitChapters(shorter)
+        guard left.count == right.count else { return "chapters" }
+        /// A book without chapter markers has one chapter.
+        func compare(_ before: String, _ after: String) -> String? {
+            guard !before.utf8.elementsEqual(after.utf8) else { return nil }
+            do {
+                let a = try MarkdownDocParser.parseChapterWithStructure(
+                    markdown: before, includeNavigationHeadings: true, tables: reading
+                )
+                let b = try MarkdownDocParser.parseChapterWithStructure(
+                    markdown: after, includeNavigationHeadings: true, tables: reading
+                )
+                if a.chapter.headings != b.chapter.headings { return "headings" }
+                if a.chapter.pages != b.chapter.pages { return "pages" }
+                if a.chapter.pictures != b.chapter.pictures { return "pictures" }
+                if a.chapter.columnNames != b.chapter.columnNames { return "tables" }
+                if !a.chapter.text.utf8.elementsEqual(b.chapter.text.utf8) { return "reading text" } // l10n: no (debug log category)
+                if a.structure != b.structure {
+                    // The same words can point elsewhere, or be in a
+                    // different cell. Name the kind of change in the log.
+                    for (left, right) in zip(a.structure.events, b.structure.events) where left != right {
+                        for event in [left, right] {
+                            switch event {
+                            case .open(.link): return "links"
+                            case .open(.image): return "pictures"
+                            case .open(.table), .open(.tableRow), .open(.tableCell): return "tables"
+                            default: break
+                            }
+                        }
+                    }
+                    return "formatting"
+                }
+                return nil
+            } catch {
+                return "unreadable chapter" // l10n: no (debug log category)
+            }
+        }
+        if left.isEmpty { return compare(original, shorter) }
+        for (a, b) in zip(left, right) {
+            guard a.title.utf8.elementsEqual(b.title.utf8) else { return "chapter titles" } // l10n: no (debug log category)
+            if let reason = compare(a.content, b.content) { return reason }
+        }
+        return nil
     }
 }

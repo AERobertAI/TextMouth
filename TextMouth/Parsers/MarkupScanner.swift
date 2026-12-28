@@ -838,6 +838,20 @@ package struct MarkupScanner {
     package mutating func skipToEnd() {
         position = bytes.count
     }
+
+    /// Step past a tag from a less-than sign in Markdown. TextMouth's
+    /// comments end at --> even if SwiftSoup would accept --!> too.
+    mutating func pastMarkdownMarkup(at open: Int) -> Int {
+        if bytes[open...].starts(with: "<!--".utf8) {
+            return min(bytes.count, indexOf("-->", from: open + 4) + 3)
+        }
+        // An unfinished tag such as a<b is prose. Remember how far
+        // the scan got so a<b<c<d cannot scan the rest of a book twice.
+        guard open >= position, case .some = markup(at: open) else { return open + 1 }
+        position = open
+        if case .finished = readMarkup() { return open + 1 }
+        return position
+    }
 }
 
 // MARK: - ASCII

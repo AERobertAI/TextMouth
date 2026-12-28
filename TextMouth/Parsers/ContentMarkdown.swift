@@ -739,6 +739,12 @@ package enum ContentMarkdown {
         guard let text = String(data: bytes, encoding: .utf8) else {
             throw CocoaError(.fileReadCorruptFile, userInfo: [NSURLErrorKey: url])
         }
+        return restoringTableMarker(in: text, tables: tables)
+    }
+
+    /// Supply a missing marker only for reading, including when Edit
+    /// Text compares two spellings of the words before it opens a file.
+    static func restoringTableMarker(in text: String, tables: TableReading?) -> String {
         guard let tables, TableLines(of: text) == nil else { return text }
         return TableLines(lostBy: text, reading: tables).text + text
     }
