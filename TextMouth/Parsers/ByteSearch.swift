@@ -11,6 +11,14 @@ import Foundation
 /// bridged from Foundation, say) is searched by the walk, so the answer never
 /// depends on how the text is stored.
 package enum ByteSearch {
+    /// The first match at or after `start`, as an offset in the whole buffer.
+    /// A search resumed just after its last byte has no match.
+    static func firstIndex(of byte: UInt8, in buffer: UnsafeBufferPointer<UInt8>, from start: Int) -> Int? {
+        guard start >= 0, start < buffer.count, let base = buffer.baseAddress,
+              let found = memchr(base + start, Int32(byte), buffer.count - start) else { return nil }
+        return base.distance(to: found.assumingMemoryBound(to: UInt8.self))
+    }
+
     /// Whether `byte` is one of the `count` bytes at `start`. A buffer with no
     /// bytes holds none.
     package static func contains(_ byte: UInt8, in start: UnsafeRawPointer?, count: Int) -> Bool {
@@ -28,6 +36,20 @@ extension String {
             ByteSearch.contains(byte, in: $0.baseAddress, count: $0.count)
         }
         return found ?? utf8.contains(byte)
+    }
+
+    /// Whether two adjacent bytes occur in this order, even inside a
+    /// Character. Resume at the second byte so "!![" still contains "![".
+    func containsUTF8Byte(_ byte: UInt8, followedBy next: UInt8) -> Bool {
+        var text = self
+        return text.withUTF8 { bytes in
+            var start = 0
+            while let index = ByteSearch.firstIndex(of: byte, in: bytes, from: start) {
+                start = index + 1
+                if start < bytes.count, bytes[start] == next { return true }
+            }
+            return false
+        }
     }
 
     /// The lines of this string, split at each line feed Character and keeping

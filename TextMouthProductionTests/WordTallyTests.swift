@@ -115,6 +115,19 @@ final class WordTallyTests: XCTestCase {
         XCTAssertEqual(Chapter.wordCount(of: "。"), 1, "a mark alone between spaces counts as it did")
     }
 
+    /// At both ends of the ASCII letter and digit ranges, punctuation
+    /// contributes no word. One mixed name still contributes just one.
+    func testASCIIBoundariesInsideAnUnspacedRun() {
+        let plain = Chapter.wordCount(of: "甲乙丙")
+        for word in ["0", "9", "A", "Z", "a", "z", "e\u{301}", "Aé-3.14"] {
+            XCTAssertEqual(Chapter.wordCount(of: "甲\(word)乙丙"), plain + 1, word)
+        }
+        for mark in ["/", ":", "@", "[", "`", "{"] {
+            XCTAssertEqual(Chapter.wordCount(of: "甲\(mark)乙丙"), plain, mark)
+        }
+        XCTAssertEqual(Chapter.wordCount(of: "9大韓民國은"), 1)
+    }
+
     /// Any text's count is the sum of its parts' between white space, at least one for each run and at most one for
     /// each Character: what an index is checked against (`BookContentIndex.validationFailure(for:audioBaseURL:)`).
     func testCountsAddUpAndStayWithinTheirBounds() {

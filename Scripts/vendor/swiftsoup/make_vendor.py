@@ -170,6 +170,65 @@ FIXES = [
         "            // TextMouth (FU23): no room is reserved ahead; the list grows as attributes come.\n"
         "            pendingAttributes = [pending]\n",
     ),
+    # FU129: looking up a missing id in a chapter materializes all the
+    # element's deferred attributes. The array's didSet walks the ancestors
+    # for class, id, attribute and value queries, marks the source dirty and
+    # invalidates both key indexes. This ran on reserveCapacity and on every
+    # append or replacement, then the loop did most of it again. On 512
+    # paragraphs with a class and style the lookups took 12 ms, now 3.6.
+    #
+    # Fill a local array by the very same loop, including duplicate keys.
+    # Publish it once, before installing the index built alongside it. All
+    # the observer's invalidations still run, including for an empty list.
+    (
+        "Attributes.swift",
+        "        var touchedClass = false\n"
+        "        var touchedId = false\n"
+        "        attributes.reserveCapacity(attributes.count + pending.count)\n",
+        "        // TextMouth (FU129): collect the attributes locally so didSet runs once.\n"
+        "        var attributes = self.attributes\n"
+        "        attributes.reserveCapacity(attributes.count + pending.count)\n",
+    ),
+    (
+        "Attributes.swift",
+        "            let normalizedKey = Attributes.containsAsciiUppercase(keyForIndex) ? keyForIndex.lowercased() : keyForIndex\n"
+        "            if equalsSlice(normalizedKey, UTF8Arrays.class_) {\n"
+        "                touchedClass = true\n"
+        "            }\n"
+        "            if equalsSlice(normalizedKey, SwiftSoup.Element.idString) {\n"
+        "                touchedId = true\n"
+        "            }\n",
+        "            // TextMouth (FU129): didSet invalidates class and id queries for every key.\n",
+    ),
+    (
+        "Attributes.swift",
+        "        if let localIndex {\n"
+        "            keyIndex = localIndex\n"
+        "            keyIndexDirty = false\n"
+        "        } else {\n"
+        "            keyIndexDirty = true\n"
+        "        }\n"
+        "        lowercasedKeyIndexDirty = true\n"
+        "        lowercasedKeyIndex = nil\n"
+        "        lowercasedKeysCache = nil\n"
+        "        if touchedClass {\n"
+        "            ownerElement?.markClassQueryIndexDirty()\n"
+        "        }\n"
+        "        if touchedId {\n"
+        "            ownerElement?.markIdQueryIndexDirty()\n"
+        "        }\n"
+        "        ownerElement?.markAttributeQueryIndexDirty()\n"
+        "        ownerElement?.markAttributeValueQueryIndexDirty()\n"
+        "        ownerElement?.markSourceDirty()\n",
+        "        // TextMouth (FU129): didSet clears the old indexes. Install the new one afterwards.\n"
+        "        self.attributes = attributes\n"
+        "        if let localIndex {\n"
+        "            keyIndex = localIndex\n"
+        "            keyIndexDirty = false\n"
+        "        } else {\n"
+        "            keyIndexDirty = true\n"
+        "        }\n",
+    ),
 ]
 
 # Everything that may stand before a declaration's keyword.

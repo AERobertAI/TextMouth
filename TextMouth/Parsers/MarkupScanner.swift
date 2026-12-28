@@ -759,12 +759,8 @@ package struct MarkupScanner {
 
     /// The index of the next `byte` at or after `start`, or the end of the markup.
     private func index(of byte: UInt8, from start: Int) -> Int {
-        guard start < bytes.count else { return bytes.count }
-        return bytes.withUnsafeBufferPointer { buffer -> Int in
-            // The search stays inside the buffer: `start` is checked above.
-            guard let base = buffer.baseAddress,
-                  let found = memchr(base + start, Int32(byte), buffer.count - start) else { return buffer.count }
-            return base.distance(to: found.assumingMemoryBound(to: UInt8.self))
+        bytes.withUnsafeBufferPointer { buffer in
+            ByteSearch.firstIndex(of: byte, in: buffer, from: start) ?? buffer.count
         }
     }
 

@@ -163,9 +163,35 @@ package enum PublicationSemantics {
             mayHoldPageBreaks = PublicationSemantics.mayCarryPageBreak(source)
             let hasEntities = source.containsUTF8Byte(38)
             let hasBreak = source.containsUTF8Byte(10) || source.containsUTF8Byte(13) || (hasEntities && source.contains("&NewLine;"))
-            mayJoinLines = (hasBreak && source.unicodeScalars.contains(where: WordScript.joinsAcrossLines))
+            mayJoinLines = (hasBreak && Self.containsJoiningScalar(source))
                 || (hasEntities && source.contains("&#"))
             typeNames = PublicationSemantics.typeAttributeNames(in: source)
+        }
+
+        /// Most chapters have line breaks. Only scalars at or above
+        /// WordScript.lowestValue can join across one, so skip one- and
+        /// two-byte scalars together with all continuation bytes. Ask the
+        /// usual rule about every remaining scalar, even inside a grapheme.
+        private static func containsJoiningScalar(_ source: String) -> Bool {
+            guard WordScript.lowestValue >= 0x800 else {
+                return source.unicodeScalars.contains(where: WordScript.joinsAcrossLines)
+            }
+            var storage = source
+            storage.makeContiguousUTF8()
+            let utf8 = storage.utf8
+            let scalars = storage.unicodeScalars
+            return storage.withUTF8 { bytes in
+                var offset = 0
+                while offset < bytes.count {
+                    // A byte of 0xE0 or more always starts a three- or four-byte scalar.
+                    if bytes[offset] >= 0xE0 {
+                        let index = utf8.index(utf8.startIndex, offsetBy: offset)
+                        if WordScript.joinsAcrossLines(scalars[index]) { return true }
+                    }
+                    offset += 1
+                }
+                return false
+            }
         }
 
         /// The rules for elements whose markup is not known, which check
@@ -229,9 +255,8 @@ package enum PublicationSemantics {
         contiguous.makeContiguousUTF8()
         let plain: Bool? = contiguous.utf8.withContiguousStorageIfAvailable { bytes in
             var from = 0
-            while from < bytes.count {
-                // The next colon from here, and the "type" that must follow.
-                guard let colon = bytes[from...].firstIndex(of: UInt8(ascii: ":")) else { break }
+            // Skip the runs between colons without walking a new slice for each one.
+            while let colon = ByteSearch.firstIndex(of: UInt8(ascii: ":"), in: bytes, from: from) {
                 from = colon + 1
                 let end = colon + 5
                 guard end <= bytes.count,
@@ -293,7 +318,7 @@ package enum PublicationSemantics {
     /// only ASCII capitals to lower case, and SwiftSoup compares names the
     /// same way, so markup without those letters holds no hidden element.
     package static func mayCarryHiddenAttribute(_ source: String) -> Bool {
-        mayContain(source, word: Array("hidden".utf8))
+        mayContain(source, word: "hidden")
     }
 
     /// Whether markup written as `source` can hold a page-break element
@@ -301,29 +326,34 @@ package enum PublicationSemantics {
     /// capitals. Both `epub:type="pagebreak"` and `role="doc-pagebreak"`
     /// spell the word out in a token compared without regard to case.
     package static func mayCarryPageBreak(_ source: String) -> Bool {
-        mayContain(source, word: Array("pagebreak".utf8))
+        mayContain(source, word: "pagebreak")
     }
 
     /// Whether `source` holds the lowercase ASCII letters `word`, in any mix
-    /// of capitals. A failed match restarts at the byte that broke it, which
-    /// is right only for a word whose first letter occurs nowhere else in it
-    /// ("hidden" and "pagebreak" both qualify).
-    private static func mayContain(_ source: String, word: [UInt8]) -> Bool {
-        var matched = 0
-        for byte in source.utf8 {
-            // An ASCII capital differs from its small letter in bit 5 alone,
-            // and no other byte becomes one of these small letters with it set.
-            let folded = byte | 0x20
-            if folded == word[matched] {
-                matched += 1
-                if matched == word.count { return true }
-            } else {
-                // No part of `word` after its first letter begins it again,
-                // so a failed match can only restart at this byte.
-                matched = folded == word[0] ? 1 : 0
+    /// of capitals. Most documents lack both words, so walk the bytes in
+    /// place and check the rest of the word only where its first letter fits.
+    private static func mayContain(_ source: String, word: StaticString) -> Bool {
+        var text = source
+        return text.withUTF8 { bytes in
+            word.withUTF8Buffer { letters in
+                guard let first = letters.first else { return true }
+                let lastStart = bytes.count - letters.count
+                var start = 0
+                while start <= lastStart {
+                    // Only an ASCII letter or its capital can become that
+                    // lowercase letter by setting bit 5.
+                    if bytes[start] | 0x20 == first {
+                        var offset = 1
+                        while offset < letters.count, bytes[start + offset] | 0x20 == letters[offset] {
+                            offset += 1
+                        }
+                        if offset == letters.count { return true }
+                    }
+                    start += 1
+                }
+                return false
             }
         }
-        return false
     }
 
     /// Match one whitespace-separated token without regard to case. Every
