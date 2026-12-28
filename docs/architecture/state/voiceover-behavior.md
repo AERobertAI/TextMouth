@@ -43,21 +43,21 @@ The iPhone:
 ## A request to go to another element
 <!-- id: voiceover-behavior-requests; keys: lab, layout change, screen changed, second request, same window, own landing, long text, second window; src: TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Services/VoiceOverArrival.swift -->
 
-Measured on the Mac in a small test app of its own (five runs, 1,030 tries, macOS 27.0.1), with the request TextMouth makes: SwiftUI's notice of a changed screen, which names the element.
+Measured on the Mac in a small test app of its own (six runs, 1,140 tries, macOS 27.0.1), with the request TextMouth makes: SwiftUI's notice of a changed screen, which names the element.
 
 - In a window that has just opened, VoiceOver follows it: made as VoiceOver lands there by itself 30 of 30, and before that landing 30 of 30.
   It follows even 2 seconds after that landing, 30 of 30, so what counts is that VoiceOver chose the place itself, not the time.
   TextMouth's own requests before the landing were lost, 0 of 17, so it goes on waiting for the landing.
-- A later request to another control of the same window isn't followed: VoiceOver stayed on a button 239 of 239 times, on a short text 30 of 30, and on a text field with the keyboard 30 of 30.
+- A later request to another control of the same window isn't followed: VoiceOver stayed on a button 289 of 289 times, SwiftUI's or AppKit's, on a short text 30 of 30, and on a text field with the keyboard 30 of 30.
   It lands on its own element again 0.27 seconds after the request, without a word.
   It makes no difference whether a request (0 of 20), the keyboard (0 of 30) or the listener's own VO-Right (0 of 20) had brought it to its button.
 - It is followed when VoiceOver loses its own element in that moment: hidden from it, removed, or only renamed, 30 of 30 each, and a long text hidden from it 30 of 30.
   With its button dimmed, or replaced by a new one of the same name, it stays, 0 of 30 each.
   A target that is made in that moment, or 0.1 seconds before, changes nothing, 0 of 30 each.
 - How soon the request comes makes no difference: it was lost 0, 0.1, 0.3, 0.8 and 2 seconds after VoiceOver had come to the button.
-- Out of a text that is much higher than its scroll area VoiceOver goes each time: 30 of 30 with 200 words in an area of 120 points, and 30 of 30 with 2,000.
+- Out of a text that is much higher than its scroll area VoiceOver goes each time: 30 of 30 with 200 words in an area of 120 points, 30 of 30 with 2,000, and 30 of 30 with 2,000 in AppKit's label.
   It stays on what the area shows whole: a text of 60 words, one word and a button there, 0 of 30 each, and a text of 120 words without a scroll area, 0 of 30.
-  TextMouth's Plain Text, an AppKit text view, kept it all the same, 35 of 35 ([Out of Plain Text](voiceover-landing.md#out-of-plain-text-to-play)).
+  An AppKit text view keeps it all the same: 200 words in such an area 30 of 30, and TextMouth's Plain Text 35 of 35 ([Out of Plain Text](voiceover-landing.md#out-of-plain-text-to-play)).
 - The keyboard, moved to a button of the same window, takes VoiceOver along within 0.04 seconds, 30 of 30.
 - A request into a second window that opened 0.1 seconds before is followed, 30 of 30.
 - As a sheet closed, VoiceOver went to the window's first text field and not to the button a request named, 30 of 30.
