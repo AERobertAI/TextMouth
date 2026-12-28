@@ -455,10 +455,19 @@ struct StoreBackup: Sendable {
             formatVersion: SyncFormats.currentVersion, bookID: bookID, files: entries,
             madeFrom: versions, madeWithout: pointer?.madeWithout(among: versions)
         )
-        // Only the actual correction goes on from those drafts, even if it changed while the book came (B366).
-        if let carried = pointer?.carriedFrom?.filter({ path, file in
-            entries.contains { $0.path == path && $0.sha256 == file.sha256 }
-        }), !carried.isEmpty { manifest.carriedFrom = carried }
+        // A carried correction may have been corrected again. Keep its history while the file stays,
+        // and drop it if the copy in the package went back to the book's own version instead (B366).
+        if let pointer, let earlier = pointer.carriedFrom {
+            var carried: [String: StoreManifest.CarriedFile] = [:]
+            for entry in entries {
+                guard let old = earlier[entry.path] else { continue }
+                let known = pointer.files.first { $0.path == entry.path }
+                if old.sha256 == entry.sha256 || known?.sha256 != entry.sha256 {
+                    carried[entry.path] = pointer.textChanged(at: entry.path, to: entry.sha256)
+                }
+            }
+            if !carried.isEmpty { manifest.carriedFrom = carried }
+        }
         // Of several files that could open the book, the others are told which one does here (B237).
         let names = manifest.rowNames(in: package)
         if names.count > 1 { manifest.opens = names.first { $0 == source } }

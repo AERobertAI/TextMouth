@@ -1150,6 +1150,12 @@ final class SyncBothFilesKeptTests: XCTestCase {
         pointer.madeWithout = old
         let next = StoreManifest(formatVersion: 1, bookID: bookID, files: [], madeFrom: ["last"])
         XCTAssertEqual(pointer.versionsSetAside(taking: next, named: "next"), ["next"] + old.dropLast())
+        // Only a further edit adds an ancestor to a carried transcript, up to the same limit (B366).
+        let words = TextMouthPaths.transcriptFileName
+        pointer.files = [.init(path: words, sha256: "a", size: 1, modified: 1, onThisDevice: true)]
+        pointer.carriedFrom = [words: .init(sha256: "a", versions: old)]
+        XCTAssertEqual(pointer.textChanged(at: words, to: "a").versions, old)
+        XCTAssertEqual(pointer.textChanged(at: words, to: "b").versions, ["last"] + old.dropLast())
     }
 
     /// A placeholder, which holds none of the book's files, goes on to a later version with that version's list, so a change
