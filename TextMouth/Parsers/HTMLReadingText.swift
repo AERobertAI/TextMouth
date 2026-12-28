@@ -197,12 +197,13 @@ package struct HTMLReadingText {
             guard let element = node as? Element else { continue }
             let tag = element.tagName().lowercased()
             guard tag != "script", tag != "style", !flow.excludes(element) else { continue }
-            // DTBook's own rules also apply to the recording. An
-            // absent xml:space leaves the element's default in force.
-            let preservesSpace = daisy == .daisy3 && DTBookToMarkdownConverter.preservesSpace(
+            // DTBook's own rules, not HTML's, which keep the spaces of
+            // a title, apply to its recording. An absent xml:space
+            // leaves the element's default in force.
+            let preservesSpace = daisy == .daisy3 ? DTBookToMarkdownConverter.preservesSpace(
                 tag, xmlSpace: element.hasAttr("xml:space") ? try? element.attr("xml:space") : nil
-            )
-            if tag == "img" || element.tag().preserveWhitespace() || preservesSpace {
+            ) : element.tag().preserveWhitespace()
+            if tag == "img" || preservesSpace {
                 run.finish(write)
                 continue
             }

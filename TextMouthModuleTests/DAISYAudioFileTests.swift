@@ -270,23 +270,25 @@ final class DAISYAudioFileTests: XCTestCase {
         }
     }
 
-    /// HTML knows none of these elements of DTBook. The lines of a poem, the
-    /// columns of a list's item, a picture's note, and an author under a title
-    /// are as far apart in the timed words as in the book's text. A title that
-    /// a citation names is part of its sentence in both.
+    /// HTML knows none of these elements of DTBook, or means another by the
+    /// name. The lines of a poem, the columns of a list's item, a picture's
+    /// note, and an author under a title are as far apart in the timed words
+    /// as in the book's text, and a Japanese title of two source lines is one
+    /// in both. A title that a citation names is part of its sentence.
     func testDTBooksOwnElementsDivideTheTimedWordsAsTheText() throws {
         let book = try timedBook(.daisy3, """
             </p><poem id="a"><title>Terns</title><author>Anna</author><linegroup>
             <line><linenum>1</linenum>The gull is out</line><line>the tern is home</line>
-            </linegroup></poem><linegroup id="b">
+            </linegroup></poem><poem id="b"><title>枕の
+            草子</title><linegroup>
             <line>春は曙</line>
             <line>夏は夜</line>
-            </linegroup><list id="c"><li><lic>Boats</lic><lic>12</lic></li></list>
+            </linegroup></poem><list id="c"><li><lic>Boats</lic><lic>12</lic></li></list>
             <p id="d">See <cite><title>Terns</title> by <author>Anna</author></cite>.</p>
             <p id="e">One<prodnote>a map</prodnote>two</p><sidebar id="f"><hd>Nets</hd><p>Old men</p></sidebar><p>
             """, reading: ["a", "b", "c", "d", "e", "f"])
         XCTAssertEqual(book.text, [
-            "枕草子", "Terns", "Anna", "1 The gull is out", "the tern is home", "春は曙", "夏は夜", "Boats 12",
+            "枕草子", "Terns", "Anna", "1 The gull is out", "the tern is home", "枕の草子", "春は曙", "夏は夜", "Boats 12",
             "See Terns by Anna.", "One", "a map", "two", "Nets", "Old men",
         ].joined(separator: "\n\n"))
         XCTAssertEqual(book.phrases.joined(separator: "\n\n"), book.text)
