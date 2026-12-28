@@ -523,6 +523,60 @@ final class SpeechExportSupportTests: XCTestCase {
         XCTAssertEqual(try names(in: store.root), [store.key])
     }
 
+    /// A link in place of the store or this export's folder must never
+    /// send cleanup into somebody else's folder, even after a space check.
+    func testOpeningRefusesLinkedFoldersBeforeItClearsAnything() throws {
+        let files = FileManager.default
+        for replaceRoot in [true, false] {
+            let store = try makeStore()
+            let outside = try makeSandboxDirectory("Unrelated files")
+            let earlier = SpeechExportStore(root: store.root, key: "earlier")
+            if !replaceRoot { try writeChapter(at: earlier.chapterURL(0)) }
+            let other = outside.appendingPathComponent("0001.partial.caf")
+            let bytes = Data("Another recording".utf8)
+            try bytes.write(to: other)
+            try files.createSymbolicLink(at: replaceRoot ? store.root : store.folder, withDestinationURL: outside)
+
+            XCTAssertThrowsError(try store.open())
+            XCTAssertEqual(try names(in: outside), [other.lastPathComponent])
+            XCTAssertEqual(try Data(contentsOf: other), bytes)
+            if !replaceRoot { XCTAssertTrue(exists(earlier.chapterURL(0))) }
+        }
+    }
+
+    /// The check can take time. Even a folder replaced while it runs
+    /// must leave both the earlier export and the replacement untouched.
+    func testALinkArrivingDuringTheSpaceCheckCannotRedirectCleanup() throws {
+        let store = try makeStore()
+        let earlier = SpeechExportStore(root: store.root, key: "earlier")
+        try writeChapter(at: earlier.chapterURL(0))
+        let outside = try makeSandboxDirectory("Other recording")
+        let other = outside.appendingPathComponent("0001.partial.caf")
+        try Data("Other".utf8).write(to: other)
+        XCTAssertThrowsError(try store.open { _ in
+            try FileManager.default.createSymbolicLink(at: store.folder, withDestinationURL: outside)
+        }) { error in
+            XCTAssertEqual((error as? CocoaError)?.code, .fileWriteFileExists)
+        }
+        XCTAssertTrue(exists(earlier.chapterURL(0)))
+        XCTAssertTrue(exists(other))
+    }
+
+    /// A readable link is not a finished chapter. Treat it like a missing
+    /// one, without touching the recording at the other end of the link.
+    func testALinkCannotSupplyKeptSpeech() throws {
+        let store = try makeStore()
+        let outside = store.root.deletingLastPathComponent().appendingPathComponent("Other.caf")
+        try writeChapter(at: outside)
+        XCTAssertEqual(try store.open(), 0)
+        store.write(Self.makeNote())
+        try FileManager.default.createSymbolicLink(at: store.chapterURL(0), withDestinationURL: outside)
+        XCTAssertNil(SpeechExportStore.kept(in: store.root))
+        XCTAssertEqual(try store.open(), 0)
+        XCTAssertTrue(exists(outside))
+        XCTAssertFalse(exists(store.chapterURL(0)))
+    }
+
     /// Stop while the disk is checked leaves the earlier export untouched.
     func testStopDuringTheSpaceCheckKeepsTheOtherExport() throws {
         let store = try makeStore()

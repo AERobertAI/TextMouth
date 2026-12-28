@@ -1,4 +1,3 @@
-import AVFoundation
 import CryptoKit
 import Foundation
 import os
@@ -163,6 +162,16 @@ struct SpeechExportStore: Sendable {
 
     // MARK: - Opening and Finishing
 
+    /// A missing folder can be made. A link at either level would make
+    /// counting, writing or removing chapters reach outside this cache.
+    func checkFolders() throws {
+        for url in [root, folder] {
+            if let item = BookExportService.ItemIdentity(ofItemAt: url), item.kind != S_IFDIR {
+                throw CocoaError(.fileWriteFileExists, userInfo: [NSURLErrorKey: url])
+            }
+        }
+    }
+
     /// Makes this export's folder ready, and counts the chapters kept in it,
     /// which the export goes on after.
     ///
@@ -183,10 +192,13 @@ struct SpeechExportStore: Sendable {
     ///   system's error when a folder can't be made or read.
     func open(cancellation: BookExportCancellation? = nil, checkingSpace: (Int) throws -> Void = { _ in }) throws -> Int {
         // An export that cannot fit must leave the previous export available.
+        try checkFolders()
         let count = wholeChapterCount(cancellation: cancellation)
         try cancellation?.checkCancelled()
         try checkingSpace(count)
         try cancellation?.checkCancelled()
+        // A volume or file provider may have taken time to answer.
+        try checkFolders()
         let files = FileManager.default
         try files.createDirectory(at: folder, withIntermediateDirectories: true)
 
@@ -218,22 +230,13 @@ struct SpeechExportStore: Sendable {
     /// is missing or not whole.
     private func wholeChapterCount(cancellation: BookExportCancellation? = nil) -> Int {
         var count = 0
-        while cancellation?.isCancelled != true, Self.isWholeChapter(at: chapterURL(count)) {
+        // The encoder and the store must agree on what they can read.
+        // Otherwise a damaged file is kept and fails every retry.
+        while cancellation?.isCancelled != true,
+              let file = try? SpeechExportEncoder.ChapterAudio(reading: chapterURL(count)), file.frames > 0 {
             count += 1
         }
         return count
-    }
-
-    /// Whether the file at `url` is a whole chapter: one that exists and
-    /// opens as audio holding at least one frame. Audio the import converts,
-    /// Ogg above all, is never opened in the app (B06), so a file whose
-    /// bytes are such audio is not a chapter, whatever its name.
-    private static func isWholeChapter(at url: URL) -> Bool {
-        guard FileManager.default.fileExists(atPath: url.path),
-              !ImportAudioConverter.isNeverDecodedInApp(url),
-              let file = try? AVAudioFile(forReading: url) // lint-ok: isNeverDecodedInApp refuses every format the import converts, Ogg by its bytes, first
-        else { return false }
-        return file.length > 0
     }
 
     /// Gives chapter `index`, spoken whole into its part file, its own name,
@@ -241,6 +244,10 @@ struct SpeechExportStore: Sendable {
     /// - Throws: The file system's error when the part can't be moved, or a
     ///   file in its way can't be removed.
     func finishChapter(_ index: Int) throws {
+        try checkFolders()
+        guard BookExportService.ItemIdentity(ofItemAt: partURL(index))?.kind == S_IFREG else {
+            throw AudioEditError.unreadableAudio
+        }
         let files = FileManager.default
         let chapter = chapterURL(index)
         if files.fileExists(atPath: chapter.path) {
@@ -284,17 +291,20 @@ struct SpeechExportStore: Sendable {
     /// when none is whole, or their note is missing or can't be read. It changes
     /// nothing and claims nothing, so an export may begin meanwhile.
     static func kept(in root: URL) -> SpeechExportKept? {
+        guard BookExportService.ItemIdentity(ofItemAt: root)?.kind == S_IFDIR else { return nil }
         let keys = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
-        return keys.compactMap { SpeechExportStore(root: root, key: $0).kept }.first
+        return keys.lazy.compactMap { SpeechExportStore(root: root, key: $0).kept }.first
     }
 
     /// This export's chapters with their note, as `kept(in:)` says.
     private var kept: SpeechExportKept? {
-        guard let bytes = try? Data(contentsOf: noteURL),
+        guard BookExportService.ItemIdentity(ofItemAt: folder)?.kind == S_IFDIR,
+              BookExportService.ItemIdentity(ofItemAt: noteURL)?.kind == S_IFREG,
+              let bytes = try? Data(contentsOf: noteURL),
               let note = try? JSONDecoder().decode(SpeechExportNote.self, from: bytes) else { return nil }
         let spoken = min(wholeChapterCount(), note.chapterCount)
         guard spoken > 0 else { return nil }
-        let byteCount = (0..<spoken).reduce(0) { $0 + BookExportService.byteCount(of: chapterURL($1)) }
+        let byteCount = (0..<spoken).reduce(Int64(0)) { $0.clampedPlus(BookExportService.byteCount(of: chapterURL($1))) }
         return SpeechExportKept(key: key, note: note, spoken: spoken, byteCount: byteCount)
     }
 
@@ -333,6 +343,7 @@ struct SpeechExportStore: Sendable {
     static func sweep(root: URL = liveRoot, now: Date = Date()) {
         guard claim() else { return }
         defer { release() }
+        guard BookExportService.ItemIdentity(ofItemAt: root)?.kind == S_IFDIR else { return }
         let files = FileManager.default
         let entries = (try? files.contentsOfDirectory(at: root, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
         for entry in entries {

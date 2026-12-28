@@ -372,7 +372,7 @@ final class SpeechExportEncoderTests: XCTestCase {
         try writeChapterFile("0001.caf", seconds: 1, in: nested)
         try writeChapterFile("Outside.caf", seconds: 1, in: folder.deletingLastPathComponent())
 
-        for name in ["../Outside.caf", "Nested/0001.caf", "..", ".", ""] {
+        for name in ["../Outside.caf", "Nested/0001.caf", "..", ".", "", "0000.caf\0extra"] {
             let export = PreparedExport(
                 files: [
                     SpeechExportChapterFile(name: "0000.caf", title: "Harbour"),
@@ -384,6 +384,20 @@ final class SpeechExportEncoderTests: XCTestCase {
 
             await assertRefused(export, with: .fileOutsidePackage, "“\(name)”")
         }
+    }
+
+    /// A link installed after the store counted the chapters still has
+    /// a plain name. It cannot stand for the closed file the writer needs.
+    func testTheEncoderRefusesALinkToAnOutsideRecording() async throws {
+        let (folder, destination) = try makeFolders(for: .m4b)
+        let parent = folder.deletingLastPathComponent()
+        try writeChapterFile("Other.caf", seconds: 1, in: parent)
+        let outside = parent.appendingPathComponent("Other.caf")
+        let chapter = SpeechExportChapterFile(name: "0001.caf", title: "Ticket office")
+        try FileManager.default.createSymbolicLink(at: folder.appendingPathComponent(chapter.name), withDestinationURL: outside)
+        let export = PreparedExport(files: [chapter], folder: folder, destination: destination)
+        await assertRefused(export, with: .unreadableAudio)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: outside.path))
     }
 
     /// No chapters make no file: the encode is refused.

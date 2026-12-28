@@ -512,6 +512,7 @@ extension SpeechExportJob {
         ///   `SpeechRenderFailure`, `CancellationError` at Stop, or the file
         ///   system's error; or the file system's error keeping the chapter.
         func speakChapter(_ index: Int, stop: BookExportCancellation, framesWritten: @escaping (Int64) -> Void) throws {
+            try store.checkFolders()
             let section = sections[index]
             _ = try SpeechChapterRenderer.render(
                 title: section.title,

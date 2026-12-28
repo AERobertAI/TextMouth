@@ -63,7 +63,7 @@ struct SpeechExportEncoder: Sendable {
         guard !chapters.isEmpty else {
             throw AudioEditError.renderFailed("no chapters") // l10n: no (debug log)
         }
-        guard chapters.allSatisfy({ BookOrigin.isPlainFileName($0.name) }) else {
+        guard chapters.allSatisfy({ BookOrigin.isPlainFileName($0.name) && !$0.name.utf8.contains(0) }) else {
             throw AudioEditError.fileOutsidePackage
         }
         // The caller supplies an unused scratch name. Never remove an
@@ -226,7 +226,7 @@ struct SpeechExportEncoder: Sendable {
     }
 
     /// What the encoder reads of one chapter's file before joining it.
-    private struct ChapterAudio {
+    struct ChapterAudio {
         /// How many frames the file holds.
         let frames: Int64
         /// Its frames a second.
@@ -247,7 +247,10 @@ struct SpeechExportEncoder: Sendable {
         /// - Throws: `AudioEditError.unreadableAudio` for a file that is not
         ///   there, is not audio, or is of a format never decoded in the app.
         init(reading url: URL) throws {
-            guard !ImportAudioConverter.isNeverDecodedInApp(url),
+            // A plain chapter name can still be a link to another file.
+            guard BookExportService.ItemIdentity(ofItemAt: url.deletingLastPathComponent())?.kind == S_IFDIR,
+                  BookExportService.ItemIdentity(ofItemAt: url)?.kind == S_IFREG,
+                  !ImportAudioConverter.isNeverDecodedInApp(url),
                   let file = try? AVAudioFile(forReading: url) else { // lint-ok: isNeverDecodedInApp refuses every format the import converts first
                 throw AudioEditError.unreadableAudio
             }
