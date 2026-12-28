@@ -171,6 +171,7 @@ A key or file the table does not name fails `BookDataTravelTests`, so no one add
 - Edit Text's edit travels as the file `.editedText.json` (`EditedTextEnvelope`: the whole text, its digest, when it was taken, and the edits it was written over; a drop when Redo Text Extraction or a re-read in another encoding replaced it).
   `EditedTextTravel.reconcile` writes the file from an edit made here or takes another device's through the check that moves the book's places by their words; text written here and unsaved to the file is kept beside content.md as a copy first, so sync never replaces it unseen.
   A text that a sync brought here needs no copy where the next edit was written over it (`isContinued`), so a device that only takes edits keeps none.
+  The later edit wins, and one made here is always dated after what traveled here before it, so a wrong clock never brings the older text back (`time(in:now:)`).
   An audiobook's edit is in its transcript, which travels already.
 - `AudioEditHistory.policyAtLastEdit` travels with the edit history.
   `AudioOriginalPolicy.effective` takes the book's own choice first, then the saved policy.

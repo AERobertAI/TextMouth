@@ -75,9 +75,10 @@ enum EditedTextTravel {
     /// book's own file, so the listener's other devices follow. Only a package that already holds a
     /// traveling edit is written to: a library that never synced gets no file (R1). Nothing is
     /// thrown: a note that can't be written leaves the edit to travel as it was.
-    static func noteDropped(in package: URL, at now: Date = Date()) {
-        guard let traveling = read(in: package), !traveling.isDrop else { return }
-        try? writeDrop(in: package, at: now)
+    /// - Parameter date: when it was replaced; nil for now (`time(in:now:)`).
+    static func noteDropped(in package: URL, at date: Date? = nil) {
+        guard holdsTravelingText(in: package) else { return }
+        try? writeDrop(in: package, at: date ?? time(in: package))
     }
 
     /// Writes a drop dated `date` as the traveling edit of the package at `package`: the edit was replaced
@@ -91,6 +92,13 @@ enum EditedTextTravel {
     /// devices may hold too.
     static func holdsTravelingText(in package: URL) -> Bool {
         read(in: package).map { !$0.isDrop } ?? false
+    }
+
+    /// The time of an edit or a drop made at `now` in the package at `package`: after the one that has traveled there by
+    /// then, whatever the clocks say. With this device's clock behind, or the other's ahead, the text that was written over
+    /// would come back at every look, since the later of two edits wins.
+    static func time(in package: URL, now: Date = Date()) -> Date {
+        read(in: package).map { max(now, $0.takenAt.addingTimeInterval(1)) } ?? now
     }
 
     // MARK: Deciding
@@ -110,13 +118,15 @@ enum EditedTextTravel {
 
     /// The decision for a device whose content.md holds the edit `local` (nil when it holds none)
     /// and whose package holds `traveling` (nil when it holds none). Of two edits that differ, the
-    /// one taken later wins, on every device alike. Pure.
+    /// one taken later wins, on every device alike. The file has whole seconds, and the row in memory
+    /// has more: of two edits taken in one second, each device would send its own again and again. Pure.
     static func decide(local: EditedText?, traveling: EditedTextEnvelope?) -> Decision {
         guard let traveling else { return local == nil ? .nothing : .publish }
         guard let local else { return traveling.isDrop ? .nothing : .take }
-        if traveling.isDrop { return local.takenAt > traveling.takenAt ? .publish : .dropped }
+        let isLater = local.takenAt.timeIntervalSince(traveling.takenAt) >= 1
+        if traveling.isDrop { return isLater ? .publish : .dropped }
         if traveling.digest == local.cacheDigest { return .nothing }
-        return local.takenAt > traveling.takenAt ? .publish : .take
+        return isLater ? .publish : .take
     }
 
     // MARK: Reconciling

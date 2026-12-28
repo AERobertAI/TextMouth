@@ -44,6 +44,24 @@ final class EditedTextTravelTests: XCTestCase {
         XCTAssertEqual(Travel.decide(local: nil, traveling: traveling(nil, late)), .nothing, "a drop with nothing to drop")
         XCTAssertEqual(Travel.decide(local: local("a", early), traveling: traveling(nil, late)), .dropped)
         XCTAssertEqual(Travel.decide(local: local("a", late), traveling: traveling(nil, early)), .publish, "an edit made after the drop")
+        let sameSecond = early.addingTimeInterval(0.7)
+        XCTAssertEqual(Travel.decide(local: local("a", sameSecond), traveling: traveling("b", early)), .take, "or each device sends its own for ever")
+        XCTAssertEqual(Travel.decide(local: local("a", sameSecond), traveling: traveling(nil, early)), .dropped)
+    }
+
+    /// An edit or a drop is later than what traveled in its package before it, even where the clock here is behind.
+    func testWhatIsWrittenOverATextIsLater() throws {
+        let package = try makeSandboxDirectory("edited-text-clock"), now = Date(), ahead = now.addingTimeInterval(3_600)
+        XCTAssertEqual(EditedTextTravel.time(in: package, now: now), now)
+        try EditedTextTravel.write(EditedTextEnvelope(takenAt: ahead, digest: "a", text: "text"), in: package)
+        XCTAssertEqual(EditedTextTravel.time(in: package, now: ahead.addingTimeInterval(60)), ahead.addingTimeInterval(60))
+        let edit = EditedText(cacheDigest: "b", takenAt: EditedTextTravel.time(in: package, now: now))
+        XCTAssertEqual(EditedTextTravel.decide(local: edit, traveling: EditedTextTravel.read(in: package)), .publish)
+
+        EditedTextTravel.noteDropped(in: package)
+        let drop = try XCTUnwrap(EditedTextTravel.read(in: package))
+        XCTAssertTrue(drop.isDrop)
+        XCTAssertEqual(EditedTextTravel.decide(local: EditedText(cacheDigest: "a", takenAt: ahead), traveling: drop), .dropped)
     }
 
     /// A text that a sync brought here needs no copy once the next edit was written over it. One written here needs a copy, and so does
@@ -183,15 +201,13 @@ final class EditedTextTravelTests: XCTestCase {
         var writer = try importMarkdown(Self.original, named: "Pilot Notes Fifteen.md", into: world)
         var taker = try importMarkdown(Self.original + "\n\nA line only this copy has.", named: "Pilot Notes Sixteen.md", into: world)
         let texts = [Self.edited, Self.edited + " They wave.", Self.edited + " They wave back."]
-        for (hour, edit) in texts.enumerated() {
+        for (number, edit) in texts.enumerated() {
             writer = try await takeEditSavedWhileClosed(of: writer, to: edit)
-            // An hour after the one before, since the file keeps whole seconds.
-            writer.editedText?.takenAt = Date().addingTimeInterval(Double(hour) * 3_600)
-            guard case .published = await reconcile(writer) else { return XCTFail("the edit was not written to travel: \(hour)") }
+            guard case .published = await reconcile(writer) else { return XCTFail("the edit was not written to travel: \(number)") }
             try EditedTextTravel.write(try XCTUnwrap(EditedTextTravel.read(in: writer.tmbDirectory)), in: taker.tmbDirectory)
 
-            guard case .taken(let committed, _, let keptCopy) = await reconcile(taker) else { return XCTFail("the edit was not taken: \(hour)") }
-            XCTAssertNil(keptCopy, "a copy of a text that nobody wrote here: \(hour)")
+            guard case .taken(let committed, _, let keptCopy) = await reconcile(taker) else { return XCTFail("the edit was not taken: \(number)") }
+            XCTAssertNil(keptCopy, "a copy of a text that nobody wrote here: \(number)")
             taker = committed
         }
         XCTAssertEqual(try text(of: taker), texts.last)
@@ -200,6 +216,24 @@ final class EditedTextTravelTests: XCTestCase {
         try EditedTextTravel.write(apart, in: taker.tmbDirectory)
         guard case .taken(_, _, let keptCopy) = await reconcile(taker) else { return XCTFail("the edit made apart was not taken") }
         XCTAssertEqual(try String(contentsOf: try XCTUnwrap(keptCopy, "the replaced edit may be nowhere else"), encoding: .utf8), texts.last)
+    }
+
+    /// The clock of the device that made an edit is an hour ahead. The listener goes on with that text here, and the new edit
+    /// travels. It used to give way to the older one at every save, until the clock here had caught up.
+    @MainActor
+    func testAnEditOfATextFromADeviceWhoseClockIsAheadTravels() async throws {
+        let world = try makeIntegrationWorld("Edited Text Clock Ahead")
+        let book = try importMarkdown(Self.original, named: "Pilot Notes Seventeen.md", into: world)
+        let digest = MaintenanceFileAccess.live.hasher.digestOfData(Data(Self.edited.utf8))
+        let ahead = EditedTextEnvelope(takenAt: Date().addingTimeInterval(3_600), digest: digest, text: Self.edited)
+        try EditedTextTravel.write(ahead, in: book.tmbDirectory)
+        guard case .taken(let taken, _, _) = await reconcile(book) else { return XCTFail("the edit was not taken") }
+
+        let newer = Self.edited + " They wave."
+        let mine = try await takeEditSavedWhileClosed(of: taken, to: newer)
+        guard case .published = await reconcile(mine) else { return XCTFail("the newer edit gave way to the one before it") }
+        XCTAssertEqual(EditedTextTravel.read(in: book.tmbDirectory)?.text, newer)
+        XCTAssertEqual(try text(of: mine), newer)
     }
 
     /// A traveling text that does not read as a book here is refused: the device's text is put

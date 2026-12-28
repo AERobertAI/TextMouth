@@ -750,7 +750,7 @@ final class BookTextEditSessions: Sendable {
             // newer one, and only while it is these bytes. content.md is
             // unchanged, so the reading text kept for it stays good.
             let edit = recordingEdit
-                ? EditedText(cacheDigest: cache.digest, takenAt: Date())
+                ? Self.record(ofEditWith: cache.digest, in: current, from: nil, access: access)
                 : Self.recordedEdit(of: current, access: access).flatMap { $0.cacheDigest == cache.digest ? $0 : nil }
             return try? LibraryPersistenceService.saveContentAnalysis(
                 for: current,
@@ -827,13 +827,15 @@ final class BookTextEditSessions: Sendable {
     /// `digest`. One from another device (`traveling`, FU26) keeps the time
     /// it was made there, so a newer edit is told from it, and the names of
     /// the edits it was written over; one made here names the edit that it
-    /// replaces (`EditedText.namedByTheNext`).
+    /// replaces (`EditedText.namedByTheNext`), and is later than the one that
+    /// traveled here before it (`EditedTextTravel.time(in:now:)`).
     private static func record(
         ofEditWith digest: String, in book: Book, from traveling: EditedTextEnvelope?, access: MaintenanceFileAccess
     ) -> EditedText {
         guard let traveling else {
             return EditedText(
-                cacheDigest: digest, takenAt: Date(), writtenOver: recordedEdit(of: book, access: access)?.namedByTheNext
+                cacheDigest: digest, takenAt: EditedTextTravel.time(in: book.tmbDirectory),
+                writtenOver: recordedEdit(of: book, access: access)?.namedByTheNext
             )
         }
         return EditedText(
