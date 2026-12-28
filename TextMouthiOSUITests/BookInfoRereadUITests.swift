@@ -3,7 +3,8 @@ import XCTest
 /// Book Settings' rows that read a book again (FR89's Text Encoding,
 /// FR33's Braille Code and Braille File Characters), each opening a list of
 /// choices, driven from outside as `ScreenOrderUITests` drives the other
-/// sheets: silent taps only, nothing plays and nothing is typed.
+/// sheets: silent taps only, nothing plays and nothing is typed. So is the
+/// switch of Settings that has the library's books read again (FR25).
 ///
 /// They have a class of their own because each takes about two minutes in
 /// the simulator (it opens the reader, the sheet, and each list), which in
@@ -111,6 +112,45 @@ final class BookInfoRereadUITests: TextMouthUITestCase {
         XCTAssertTrue(app.buttons["Unicode braille patterns"].exists, "The list lacks Unicode braille patterns")
         charactersList.buttons["Cancel"].tap()
         XCTAssertTrue(charactersList.disappears(within: Self.patience), "Cancel left the list open")
+    }
+
+    /// "Say column names before cells", under Tables and Spreadsheets in
+    /// Settings, starts off (FR25). Once it is on, TextMouth by itself reads a
+    /// book again whose table has a header, and a row of it reads with its
+    /// columns' names; turned off again, as it did before.
+    func testTheSwitchForColumnNamesReadsABookAgain() throws {
+        let page = "<html><head><title>Harbour Boats</title></head><body><h1>Boats</h1>"
+            + "<table><tr><th>Boat</th><th>Oars</th></tr><tr><td>Tern</td><td>4</td></tr></table></body></html>"
+        let app = try launchIntoTheReader(
+            sendingBookAt: writeFileToSend(named: "Harbour Boats.html", data: Data(page.utf8)), settingsAt: .documents
+        )
+        try waitForText("Tern, 4", in: app)
+
+        let library = app.navigationBars["Library"]
+        let settings = app.navigationBars["Settings"]
+        let names = app.switches["Say column names before cells"]
+        for (isOn, row) in [(true, "Boat: Tern, Oars: 4"), (false, "Tern, 4")] {
+            tap(app.navigationBars.buttons.element(boundBy: 0), until: library, in: app, what: "Back from the reader")
+            tap(app.buttons["Settings"], until: settings, in: app, what: "Settings")
+            try scrollToTheRun(from: names, through: names, in: app)
+            XCTAssertEqual(names.value as? String, isOn ? "0" : "1", "The switch before it was pressed")
+            press(switch: names, expecting: isOn, in: app)
+            tap(settings.buttons.firstMatch, until: library, in: app, what: "Back from Settings")
+            tap(button(beginning: "Harbour Boats", in: app), until: app.buttons["Play"], in: app, what: "the book's row")
+            waitForTheReader(in: app)
+            try waitForText(row, in: app)
+        }
+    }
+
+    /// Waits until the reader's text has `words`: the book may still be on its
+    /// way to being read again as it opens.
+    private func waitForText(_ words: String, in app: XCUIApplication) throws {
+        var text = try bookContent(in: app)
+        try Self.repeatUntil(text.contains(words), atMost: 40) {
+            Thread.sleep(forTimeInterval: 0.5)
+            text = try bookContent(in: app)
+        }
+        XCTAssertTrue(text.contains(words), "The book never read \"\(words)\", but: \(text)")
     }
 }
 

@@ -95,7 +95,7 @@ Tests that act as a person does find what tests of the parts miss.
   - `LibraryUITests` covers order, audits, the card of a book being converted, and recovery from an unreadable index.
   - `ScreenOrderUITests` checks order and audits in Add to Library, Transcribe Audio, Settings, Feeds, Bookmarks, Headings, Go To, Sleep Timer and the navigation unit picker.
   - `BookSettingsUITests` checks Book Settings: its order from the top, from the reader and the Library, what Edit Details… saves and drops, and the largest text.
-    `BookInfoRereadUITests` checks the rows that read a book again.
+    `BookInfoRereadUITests` checks the rows that read a book again, and the switch for column names.
   - `KeptCopiesUITests` (1 test, typed) puts a kept text back and deletes the copies, from a list that must stay open until Done.
   - `ScreenOpeningUITests` opens and leaves the screens no other test opens: Shortcuts with a command's own screen, Original audio, the menu of a view, "Search in", Export for checked books, and the list of shortcuts a hardware keyboard's Command-slash shows.
     Its other tests press Escape, which closes the front sheet alone and asks before it discards typed text, and the keys that the empty Bookmarks list and Add to Library name (B200).
