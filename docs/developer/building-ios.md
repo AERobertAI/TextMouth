@@ -97,7 +97,7 @@ It names the runner's own architecture (`ARCHS=arm64`), since both would compile
   It writes `ios-ui-summary.txt` (the unit tests and the interface tests counted apart) and `ios-ui.log`.
   A failed or missing iPhone test fails the iPhone job and never the Mac tests' verdict (see [Tests on GitHub Actions](testing-github.md)).
 ### The Mac's push, the caches, and what to keep
-<!-- id: github-mac-push-caches-keep; keys: github_run.py, TestBuild push, refspec, actions/cache, restore_mtimes.py, shards; src: Scripts/agents/github_run.py, Scripts/agents/run_suite.py, Scripts/agents/restore_mtimes.py, Scripts/agents/shard.py, Scripts/agents/plan_shards.py, Scripts/agents/merge_shards.py, .github/workflows/tests.yml, .github/workflows/test-build.yml; status: incomplete; issues: TL09 -->
+<!-- id: github-mac-push-caches-keep; keys: github_run.py, TestBuild push, refspec, actions/cache, restore_mtimes.py, shards; src: Scripts/agents/github_run.py, Scripts/agents/run_suite.py, Scripts/agents/restore_mtimes.py, Scripts/agents/shard.py, Scripts/agents/plan_shards.py, Scripts/agents/merge_shards.py, .github/workflows/tests.yml, .github/workflows/test-build.yml -->
 
 - **What the Mac does.**
   The [shared list](testing-github-list.md) and standalone runs use [one push queue](testing-github.md#what-runs-where).
@@ -118,7 +118,8 @@ It names the runner's own architecture (`ARCHS=arm64`), since both would compile
   A fresh checkout would otherwise make Xcode compile everything again.
   The manifest saved beside the products now only names the files that differ, for the run's page.
   A warm build took about 2 minutes against 8 cold (the cache is about 640 MB, and the first shard of each run saves it).
-  The repository's cache is at GitHub's 10 GB limit, with one iPhone build cache of about 600 MB for each commit, so GitHub evicts the older ones and a build may come up cold (TL09).
+  Only a run outside the shared lists saves such a cache, about 600 MB for the iPhone at each commit, and GitHub evicts the oldest past 10 GB, so its build may come up cold.
+  A shared list reuses its products on the same Mac and saves none.
   To see where a job's minutes go, a request sent by hand may carry `diagnose`, `audio_probe`, `ax_probe`, or `parallel_workers` (see [Tests on GitHub Actions](testing-github.md)).
   A long request runs as up to four jobs side by side, each with its share of the test classes (`Scripts/agents/shard.py` deals them out by their times on the runner in `class-times.json`; `plan_shards.py` starts the jobs; `merge_shards.py` joins their results into the one artifact the Mac reads).
   And a test that waits for something the runner lacks fails after 2 minutes (xcodebuild rounds to the minute), or is left out (`Scripts/agents/runner-skips.conf`).
