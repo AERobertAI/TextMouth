@@ -281,6 +281,84 @@ final class SyncBothFilesKeptTests: XCTestCase {
         }
     }
 
+    /// Two devices went on from the draft before the other book arrived. Even after mending a pointer, the newest
+    /// correction must survive without passing the change of book off as one made with the first writer's book seen.
+    func testAnEarlierDraftDoesNotMakeTheBooksOwnFileAnAncestor() async throws {
+        let words = TextMouthPaths.transcriptFileName
+        let devices = try await makeDevices(4)
+        let a = try XCTUnwrap(devices.first), b = try XCTUnwrap(devices.dropFirst().first)
+        let c = try XCTUnwrap(devices.dropFirst(2).first), d = try XCTUnwrap(devices.last)
+        try write("First edition.", as: minutes, on: a)
+        try write("Draft.", as: words, on: a)
+        try await take(try send(from: a), on: b)
+        try write("First correction.", as: words, on: b)
+        try await take(try send(from: b), on: d)
+        try write("Second correction.", as: words, on: d)
+        try send(from: d)
+
+        // C and A have each changed the book. A sends C's book with A's draft while B and D are away.
+        try write("The other edition.", as: minutes, on: c)
+        try await take(try send(from: c), on: a)
+        let combined = try send(from: a)
+        try write("{", as: StorePointer.fileName, on: d)
+        try await d.fetch.mendPointer(in: d.package, of: bookID, newest: combined)
+        let change = try await take(combined, on: d)
+        XCTAssertTrue(change.keptBothFiles)
+        XCTAssertEqual(try keptFiles(in: d.package), ["First edition."])
+        let latest = try send(from: d)
+        for device in devices {
+            try await take(latest, on: device)
+            XCTAssertEqual(try String(contentsOf: device.package.appendingPathComponent(words), encoding: .utf8), "Second correction.")
+            XCTAssertEqual(try files(on: device), [minutes: "The other edition."])
+            XCTAssertFalse(hasChange(device, since: latest))
+        }
+    }
+
+    /// The shared version is still there, but the version of the draft is gone or damaged. The update can finish
+    /// without guessing that the correction may be discarded.
+    func testACorrectionIsKeptWhenItsDraftCannotBeRead() async throws {
+        let path = TextMouthPaths.pictureDescriptionsFileName
+        for damaged in [false, true] {
+            let devices = try await makeDevices(3)
+            let a = try XCTUnwrap(devices.first), b = try XCTUnwrap(devices.dropFirst().first), c = try XCTUnwrap(devices.last)
+            try write("Two doors.", as: path, on: a)
+            let draft = try send(from: a)
+            try await take(draft, on: b)
+            try write("Three doors.", as: path, on: b)
+            try send(from: b)
+            try write("The minutes with an appendix.", as: minutes, on: c)
+            try await take(try send(from: c), on: a)
+            let combined = try send(from: a)
+            let file = a.backup.folder.bookFolder(bookID).appendingPathComponent(draft)
+            if damaged { try Data("{".utf8).write(to: file) } else { try FileManager.default.removeItem(at: file) }
+
+            let change = try await take(combined, on: b)
+            XCTAssertTrue(change.keptBothFiles)
+            XCTAssertEqual(try keptFiles(in: b.package), ["Three doors."])
+            XCTAssertEqual(try keptNames(on: b), [path])
+            XCTAssertEqual(try files(on: b), [minutes: "The minutes with an appendix."])
+            let again = try await take(combined, on: b)
+            XCTAssertFalse(again.keptBothFiles)
+            XCTAssertFalse(hasChange(b, since: combined))
+        }
+    }
+
+    /// The restored words were in both devices' history before the fork. Only a draft on the correcting device's
+    /// own branch counts, or the restoration on the other device could never reach it.
+    func testAWordingFromBeforeTheForkCanBeRestored() async throws {
+        let words = TextMouthPaths.transcriptFileName
+        let devices = try await makeDevices(texts: [minutes: "The first minutes.", words: "At four."])
+        let a = try XCTUnwrap(devices.first), b = try XCTUnwrap(devices.last)
+        try write("At five.", as: words, on: a)
+        try await take(try send(from: a), on: b)
+        try write("More details.", as: TextMouthPaths.pictureDescriptionsFileName, on: b)
+        try send(from: b)
+        try write("At four.", as: words, on: a)
+        try await take(try send(from: a), on: b)
+        XCTAssertEqual(try String(contentsOf: b.package.appendingPathComponent(words), encoding: .utf8), "At four.")
+        XCTAssertEqual(try keptFiles(in: b.package), [])
+    }
+
     /// A change stays even on a device that has the book's own file away: it was freed, or lost, or the update that
     /// set it aside was stopped and its pointer then damaged (FU80). The transcript corrected here gave way to the older one on
     /// every device, and nobody was told.
