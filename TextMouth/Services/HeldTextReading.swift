@@ -58,7 +58,7 @@ struct HeldTextReading: Codable, Equatable, Sendable {
 /// place of the one before it.
 enum HeldTextReadings {
     /// Where the reading of the book `bookID` is kept.
-    fileprivate static func file(of bookID: UUID) -> URL {
+    static func file(of bookID: UUID) -> URL {
         MachineLocalPaths.heldTextReadings.appendingPathComponent("\(bookID.uuidString).json", isDirectory: false)
     }
 

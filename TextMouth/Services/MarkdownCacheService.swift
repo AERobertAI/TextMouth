@@ -239,7 +239,7 @@ enum MarkdownCacheService {
         guard BookTextEditSessions.canEditText(of: book, isTranscribed: false), book.editedText == nil,
               !sessions.isEditing(book.id), access.fileInCloud(of: book, reading: [.record, .textCache]) == nil,
               // A scan waiting for a decision is tied to the present digest.
-              !HeldTextReading.formats.contains(book.format) || HeldTextReadings.reading(of: book.id) == nil else { return nil }
+              !MaintenanceFileAccess.hasItem(at: HeldTextReadings.file(of: book.id)) else { return nil }
         do {
             let record = try access.read(TextMouthPaths.bookInfoPath(in: book.tmbDirectory)) {
                 try StoredBookRecord.read(from: book.tmbDirectory).info
