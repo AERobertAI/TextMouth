@@ -116,14 +116,26 @@ The symbols of Word documents are pinned by `DOCXSymbolTests` and `WordMLSymbolT
   - `testStylesBasedOnEachOtherInALoopEnd`.
 
 ## Speech export tests
-<!-- id: speech-export-tests; keys: FMT43, audiobook export, test area, fake synthesizer; src: Scripts/test/areas.conf, Scripts/test/run-area.py, TextMouthProductionTests/SpeechBufferSynthesizerTests.swift, TextMouthProductionTests/SpeechChapterRendererTests.swift, TextMouthProductionTests/SpeechExportDialogTests.swift, TextMouthProductionTests/SpeechExportEncoderTests.swift, TextMouthProductionTests/SpeechExportJobTests.swift, TextMouthProductionTests/SpeechExportOptionsTests.swift, TextMouthProductionTests/SpeechExportServiceTests.swift, TextMouthProductionTests/SpeechExportSupportTests.swift, TextMouthProductionTests/SpeechExportTextTests.swift, TextMouthProductionTests/ConfigTestSupport.swift, TextMouth/Services/SpeechExport/SpeechBufferSynthesizer.swift -->
+<!-- id: speech-export-tests; keys: FMT43, FMT44, DR26, spoken audio, selection, kept chapters, test area, fake synthesizer; src: Scripts/test/areas.conf, Scripts/test/run-area.py, TextMouthProductionTests/SpeechBufferSynthesizerTests.swift, TextMouthProductionTests/SpeechChapterRendererTests.swift, TextMouthProductionTests/SpeechExportDialogTests.swift, TextMouthProductionTests/SpeechExportEncoderTests.swift, TextMouthProductionTests/SpeechExportJobTests.swift, TextMouthProductionTests/SpeechExportOptionsTests.swift, TextMouthProductionTests/SpeechExportServiceTests.swift, TextMouthProductionTests/SpeechExportSupportTests.swift, TextMouthProductionTests/SpeechExportTextTests.swift, TextMouthProductionTests/AudioExportTests.swift, TextMouthProductionTests/MP3EncoderTests.swift, TextMouthProductionTests/FLACEncoderTests.swift, TextMouthProductionTests/ReaderTextAreaTests.swift, TextMouthProductionTests/FormattedTextFollowingTests.swift, TextMouthProductionTests/PhoneExportSpeechTests.swift, TextMouthiOSTests/PhoneBookTextViewTests.swift, TextMouthProductionTests/ConfigTestSupport.swift, TextMouth/Services/SpeechExport/SpeechBufferSynthesizer.swift -->
 
 The speech export has its own area, `[speech-export]` in Scripts/test/areas.conf, with nine classes, which that file lists.
 Run it with `python3 Scripts/test/run-area.py speech-export`.
 
 - `SpeechChapterRendererTests` has an opt-in test that writes a real voice into a file.
   It runs only with `TEXTMOUTH_REAL_SPEECH_EXPORT=1`, which the test runner receives as `TEST_RUNNER_TEXTMOUTH_REAL_SPEECH_EXPORT=1`, so it is skipped in an ordinary run.
-- The synthesizer sits behind `SpeechBufferWriting`, so `SpeechBufferSynthesizerTests` scripts it: a refusal, the stall limits, Stop, and the Personal Voice check, with no voice speaking.
+- `SpeechBufferSynthesizerTests` scripts a refusal, stalls, Stop and the Personal Voice check through `SpeechBufferWriting`.
+- `SpeechExportJobTests` holds the stand-in voice on the second chapter until the writer has begun the first.
+  It stops, retries from a recording and checks that the note for a selection leaves the words out.
+  `SpeechExportServiceTests` takes the file's name before delivery and checks that the other file and the chapters survive.
+- `SpeechExportEncoderTests` compares the MP3 across fractional frame boundaries with one continuous render.
+  It compares samples and chapters for Apple Lossless, FLAC, WAV, AIFF and CAF.
+- `SpeechExportOptionsTests` counts the introduction towards the chapter limit and checks the estimate with chapters already spoken.
+  `SpeechExportDialogTests` also covers the iPhone session.
+- Run the shared writers' tests alongside the area.
+  `MP3EncoderTests` checks where the 255th marker ends, `FLACEncoderTests` fills in times without moving packets and `AudioExportTests` forces the older Mac's packet copy.
+- For selections, `ReaderTextAreaAccessibilityTests` and `PhoneBookTextViewTests` use the view's own UTF-16 offsets.
+  `FormattedTextFollowingTests` selects a whole page with navigation buttons.
+  `PhoneExportSpeechTests` checks the iPhone rows on both hosts.
 - The tests of the sheet that host it (`testTheSheetDrawsTheOptionsWhileCheckedAndDisablesThemWhileExporting`, `testTheSheetWithTheOptionsFits`) were never run against a deliberate break; only a hosted run shows they pass.
   No test reads the MP3 line, "Reading the book's headings…", or the unreadable-text line from the drawn sheet.
 - The shared helper `debugLogLines(writtenWhile:)` (ConfigTestSupport.swift) reads the bytes the debug log gained while an export ran, since a log line's time is to the second only and an older line could look the same.
