@@ -971,6 +971,22 @@ final class BookManifestEditTests: XCTestCase {
         XCTAssertEqual(clips.compactMap { $0["file"] as? String }, ["b.m4a"])
     }
 
+    /// A section's name clip, and those of the headings before it, follow
+    /// their track too, or a later naming would look for the old file (FMT63).
+    func testARenameFollowsTheNameClips() throws {
+        let clip: [String: Any] = ["file": "b.ogg", "startTime": 0, "endTime": 1]
+        var object: [String: Any] = [
+            "segments": [["title": "One", "file": "b.ogg", "nameClip": clip, "headingsBefore": [["title": "Part", "nameClip": clip]]]]
+        ]
+
+        BookManifestFile.renameTrack("b.ogg", to: "b.m4a", in: &object)
+
+        let section = try XCTUnwrap((object["segments"] as? [[String: Any]])?.first)
+        XCTAssertEqual((section["nameClip"] as? [String: Any])?["file"] as? String, "b.m4a")
+        let heading = try XCTUnwrap((section["headingsBefore"] as? [[String: Any]])?.first)
+        XCTAssertEqual((heading["nameClip"] as? [String: Any])?["file"] as? String, "b.m4a")
+    }
+
     /// A radio book: silent tracks a.wav, b.m4a, and c.wav in the one
     /// folder Radio of its audio folder, with a manifest there naming the
     /// middle track `middle`, under a group heading, with a title and a

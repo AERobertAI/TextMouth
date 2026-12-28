@@ -322,11 +322,25 @@ package enum ChapterNameRules {
     package static func languageCode(of tag: String?) -> String? {
         guard let primary = tag?.trimmingCharacters(in: .whitespacesAndNewlines)
             .split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map({ $0.lowercased() }),
-              (2...3).contains(primary.count), primary.allSatisfy(\.isLetter) else { return nil }
+              (2...3).contains(primary.count), primary.allSatisfy(\.isLetter) else { return languageCode(namedBy: tag) }
         guard primary.count == 3 else { return primary }
         // ISO 639-2 has two codes for some languages, the bibliographic
         // ("fre") and the terminologic ("fra"); `Locale` knows the second.
         return threeLetterCodes[primary] ?? Locale.LanguageCode(primary).identifier(.alpha2)
+    }
+
+    /// The code of the language `name` names in words, in English
+    /// ("German") or in the language itself ("Deutsch"), as some books write
+    /// their `dc:language`; nil for anything else. A word of two or three
+    /// letters is taken for a code, not a name.
+    private static func languageCode(namedBy name: String?) -> String? {
+        guard let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), name.count > 3 else { return nil }
+        let english = Locale(identifier: "en_US")
+        return Locale.LanguageCode.isoLanguageCodes.lazy.map(\.identifier).first { code in
+            code.count == 2 && [english, Locale(identifier: code)].contains { locale in
+                locale.localizedString(forLanguageCode: code)?.caseInsensitiveCompare(name) == .orderedSame
+            }
+        }
     }
 
     /// The bibliographic three-letter codes whose two-letter language `Locale`

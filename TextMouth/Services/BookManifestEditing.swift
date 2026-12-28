@@ -255,7 +255,8 @@ enum BookManifestFile {
     /// Renames the track `old` to `new`, both as the manifest spells them,
     /// everywhere `object`, a manifest's JSON object, names it: an entry of
     /// tracks (a name alone, or an object's file), order, a key of chapters,
-    /// and the file of a section or of one of its clips.
+    /// and the file of a section, of one of its clips, of its name clip, or
+    /// of the name clip of a heading before it.
     static func renameTrack(_ old: String, to new: String, in object: inout [String: Any]) {
         /// `value` renamed when it names the track.
         func renamed(_ value: Any) -> Any {
@@ -269,6 +270,14 @@ enum BookManifestFile {
             }
             if let clips = entry["clips"] as? [Any] {
                 entry["clips"] = clips.map(renamedFile)
+            }
+            // A section's name clip, and those of the headings before it,
+            // are heard again by a later naming (FMT63).
+            if let nameClip = entry["nameClip"] {
+                entry["nameClip"] = renamedFile(nameClip)
+            }
+            if let headings = entry["headingsBefore"] as? [Any] {
+                entry["headingsBefore"] = headings.map(renamedFile)
             }
             return entry
         }
