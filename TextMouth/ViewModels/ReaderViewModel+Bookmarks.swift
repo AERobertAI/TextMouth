@@ -33,16 +33,29 @@ extension ReaderViewModel {
         )
     }
 
-    /// The bookmarks whose distance from the cursor their chapter and offset
-    /// tell. The passages that a narrator left out share one time (FR113),
-    /// so there a bookmark is near only in the same words, as in a text book.
+    /// In a passage the whole paragraph has one time. Resolve that tie
+    /// here, before the ordinary comparison by time, so a short paragraph
+    /// never borrows the next one's bookmark (or removes its note).
     private var bookmarksToldByTime: [Bookmark] {
-        guard content?.transcript != nil else { return bookmarks }
-        let cursor = cursorPlace, words = placeInBook(cursor).words
-        return bookmarks.filter {
-            let mark = place(of: $0)
-            return cursor.passage == nil && mark.passage == nil || abs(placeInBook(mark).words - words) <= 10
+        guard let transcript = content?.transcript, transcript.index.transcript.source?.passages != nil else { return bookmarks }
+
+        /// A chapter's opening passage can also be reached by time alone.
+        func passage(at place: TextPlace) -> TranscriptPassagePlace? {
+            if let named = place.passage { return named }
+            guard let words = transcript.sentence(atAudioOffset: place.offset, inChapter: place.chapter),
+                  words.unrecorded != nil else { return nil }
+            return transcript.passage(atTextOffset: words.characterOffset, heardAt: place.offset, inChapter: place.chapter)
         }
+        let here = bookmarks.filter { $0.chapterIndex == currentChapterIndex }
+        guard let cursor = passage(at: cursorPlace) else {
+            return here.filter { passage(at: place(of: $0)) == nil }
+        }
+        let nearest = here.compactMap { bookmark -> (mark: Bookmark, distance: Int)? in
+            guard let mark = passage(at: place(of: bookmark)), mark.entry == cursor.entry else { return nil }
+            let distance = abs(mark.offset - cursor.offset)
+            return distance <= 10 ? (bookmark, distance) : nil
+        }.min { $0.distance < $1.distance }
+        return nearest.map { [$0.mark] } ?? []
     }
 
     /// Where `bookmark` is in the book as shown, with the words it names.

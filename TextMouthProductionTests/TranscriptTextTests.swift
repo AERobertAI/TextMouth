@@ -2104,6 +2104,40 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertEqual(reader.bookmarks.map(\.label), ["", "Ask Pim."])
     }
 
+    /// The ten letters on either side can span a whole paragraph. A
+    /// toggle at the next one must never erase the first one's note.
+    func testTogglingAShortPassageOnlyTouchesTheClosestBookmarkInIt() throws {
+        let world = try makeIntegrationWorld("Short notes")
+        let (book, transcript) = try makeNarratedBookWithPassages(in: world, passages: [
+            TranscriptFixtures.passage("No.", at: 2_400),
+            TranscriptFixtures.passage("Try again.", at: 2_400),
+        ])
+        try TranscriptStore.install(transcript, for: book)
+        let reader = world.openReader(for: book)
+        waitForReaderToLoad(reader)
+        defer { reader.stop() }
+
+        /// All three words and the recording that follows are at one tick.
+        func go(_ entry: Int, _ offset: Int) {
+            reader.navigateTo(chapterIndex: 0, characterOffset: 24, passage: .init(entry: entry, offset: offset))
+        }
+        go(1, 0)
+        reader.addBookmarkAtCurrentPosition(label: "Keep this.")
+        go(2, 0)
+        XCTAssertNil(reader.bookmarkAtCursor)
+        reader.addBookmarkAtCurrentPosition(label: "Try")
+        go(2, 4)
+        reader.addBookmarkAtCurrentPosition(label: "Again")
+        go(2, 5)
+        XCTAssertEqual(reader.bookmarkAtCursor?.label, "Again")
+        reader.toggleBookmarkAtCurrentPosition()
+        XCTAssertEqual(reader.bookmarks.map(\.label), ["Keep this.", "Try"])
+        reader.navigateTo(chapterIndex: 0, characterOffset: 24)
+        XCTAssertNil(reader.bookmarkAtCursor)
+        reader.toggleBookmarkAtCurrentPosition()
+        XCTAssertEqual(reader.bookmarks.map(\.label), ["Keep this.", "Try", ""])
+    }
+
     // MARK: - Skips by Time through Passages (FR113)
 
     /// A skip by seconds counts what the voice reads as it counts the
