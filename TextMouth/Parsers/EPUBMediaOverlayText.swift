@@ -1,5 +1,6 @@
 import Foundation
 import SwiftSoup
+import TextMouthBase
 import ZIPFoundation
 
 // MARK: - A Narrated Document
@@ -95,19 +96,35 @@ struct EPUBNarratedDocument {
         }
     }
 
+    /// Which book supplies the words. Only DAISY 2.02 has NCC labels
+    /// by fragment ID, empty when only a span can identify a page.
+    enum Source {
+        case epub, dtbook, daisy202(DAISY202NCCParser.PageLabels)
+    }
+
     /// Reads the document written as `html`, as
     /// `init(at:in:encryptedMembers:narrated:alsoPlacing:firstParagraph:)`
-    /// says. Only DAISY 2.02 supplies `pageLabels`, the NCC labels
-    /// by fragment ID, empty when only a span can identify a page.
+    /// says. DAISY pages with clips of their own keep their place.
     /// - Throws: the parser's error, when the markup can't be read.
     init(
         html: String, narrated: Set<String>, alsoPlacing: Set<String> = [], firstParagraph: Int = 0,
-        pageLabels: DAISY202NCCParser.PageLabels? = nil
+        source: Source = .epub
     ) throws {
         nextParagraph = firstParagraph
         let readingFlow = PublicationSemantics.ReadingFlow(source: html)
         let document = try MarkupGuard.parse(html)
-        HTMLReadingText.joinLines(in: document.body() ?? document, flow: readingFlow)
+        let daisy: Bool
+        if case .epub = source { daisy = false } else { daisy = true }
+        // A page may divide a sentence even on a single line of the
+        // file. As with a line ending, only some scripts can join there.
+        let checkPages = daisy && (readingFlow.mayJoinLines || html.unicodeScalars.contains(where: WordScript.joinsAcrossLines))
+        /// Both walks skip a page's children, including any styled number.
+        func pageNumber(_ element: Element, _ tag: String) -> Bool {
+            tag == "pagenum" || Self.isPageNumber(element, tag: tag, source: source)
+        }
+        let joinedPages = HTMLReadingText.joinLines(
+            in: document.body() ?? document, flow: readingFlow, daisy: daisy, pageNumber: checkPages ? pageNumber : nil
+        )
         let placed = narrated.union(alsoPlacing)
         var elementCount = 0
 
@@ -139,8 +156,8 @@ struct EPUBNarratedDocument {
                 // The recording still plays a DAISY page number. Its
                 // label adds no timed words, even inside another clip's
                 // sentence. An EPUB can use those classes for ordinary text.
-                if tag == "pagenum" || Self.isPageNumber(element, tag: tag, labels: pageLabels) {
-                    separate(at: .word)
+                if pageNumber(element, tag) {
+                    if !joinedPages.contains(ObjectIdentifier(element)) { separate(at: .word) }
                     continue
                 }
                 if readingFlow.mayHoldPageBreaks, readingFlow.isPageBreak(element),
@@ -173,8 +190,8 @@ struct EPUBNarratedDocument {
     /// A faulty NCC link to a heading or caption cannot take its words
     /// away. Compare the element with the page's label as the text reader
     /// does. Without that link a page span identifies itself.
-    private static func isPageNumber(_ element: Element, tag: String, labels: DAISY202NCCParser.PageLabels?) -> Bool {
-        guard let labels else { return false }
+    private static func isPageNumber(_ element: Element, tag: String, source: Source) -> Bool {
+        guard case .daisy202(let labels) = source else { return false }
         guard let names = labels[element.id()] else {
             return tag == "span" && DAISY202NCCParser.isPageEntry(element)
         }

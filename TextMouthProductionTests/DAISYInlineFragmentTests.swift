@@ -221,6 +221,21 @@ final class DAISYInlineFragmentTests: XCTestCase {
         XCTAssertEqual(try spokenText(of: extract(["s", ""], from: html)), "春は曙。\n\n枕草子\n\n雲細く たなびき")
     }
 
+    /// In a sentence, a block and the file itself a mark can stand
+    /// between a tag and either end of a line of the source.
+    func testNeutralMarksAtLineEndsStayWithTheirWords() throws {
+        for (words, expected) in [
+            ("海<span>—</span>\n岸", "海—岸"), ("海\n<span>“</span>岸", "海“岸"),
+            ("<b>海</b>”\n岸", "海”岸"), ("海\n“<i>岸</i>", "海“岸"),
+            ("海\n<span>“</span>Bay", "海 “Bay"), ("海<span>—</span> 岸", "海— 岸"),
+        ] {
+            let html = "<div id=\"d\"><span id=\"s\">\(words)</span></div>"
+            for id in ["d", "s", ""] {
+                XCTAssertEqual(try spokenText(of: extract([id], from: html)), expected, "\(id) in \(html)")
+            }
+        }
+    }
+
     // MARK: - Overlapping References
 
     /// A sentence, then a word inside it: the word is already read.

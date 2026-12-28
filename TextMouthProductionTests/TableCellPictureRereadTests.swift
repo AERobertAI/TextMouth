@@ -472,6 +472,30 @@ final class TableCellPictureRereadTests: XCTestCase {
         }
     }
 
+    /// The same old space before a page can be the writer's own. Only
+    /// the other book gets new text. Its bookmark moves with the words.
+    @MainActor
+    func testOnlyASpaceSuppliedByThePageNeedsNewText() async throws {
+        for space in ["", " "] {
+            let body = """
+            <dtbook><book><bodymatter><level1><h1>Arrival</h1>
+            <p>停\(space)<pagenum>12</pagenum>车场。</p>
+            <p>One ticket at the desk before boarding.</p></level1></bodymatter></book></dtbook>
+            """
+            let empty = try makeEmptyBook(format: .daisy, file: "trip.xml", tables: nil)
+            try Data(body.utf8).write(to: empty.bookFileURL)
+            let current = try XCTUnwrap(MarkdownCacheService.extractedMarkdown(for: empty, includesPages: true))
+            XCTAssertTrue(current.contains("停\(space)<!-- page: 12 -->车场。"), current)
+            let old = current.replacingOccurrences(of: "停<!--", with: "停 <!--")
+            let saved = try reading(empty, as: old, byReader: "1.0.4", position: "ticket", bookmark: "desk", skipping: "Arrival")
+            XCTAssertEqual(try LibraryViewModel.pageUpgradeCheck(of: saved, access: .live), space.isEmpty ? .readAgain : .writtenWithPages)
+            let row = try await launched(saved)
+            XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: row)), Data(current.utf8))
+            try assertPlaces(of: row, position: "ticket", bookmark: "desk", skipped: "Arrival")
+            XCTAssertFalse(PageReaderVersions.isDueForPages(row))
+        }
+    }
+
     /// The first article finder always read this page whole. Its 1,200
     /// paragraphs alone cost more than the old million sibling steps.
     /// Nothing in the words stored for it tells where the article ends.

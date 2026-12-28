@@ -888,7 +888,7 @@ package enum DAISYAudioConverter {
                 try EPUBNarratedDocument(
                     html: TextFileDecoder.markupText(provider.readFile(at: path)),
                     narrated: Set(targets.map { $0.id }), firstParagraph: paragraph,
-                    pageLabels: pageLabels.map { $0[path] ?? [:] }
+                    source: pageLabels.map { .daisy202($0[path] ?? [:]) } ?? .dtbook
                 )
             }) else { continue }
             paragraph = text.nextParagraph

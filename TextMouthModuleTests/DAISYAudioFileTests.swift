@@ -262,11 +262,24 @@ final class DAISYAudioFileTests: XCTestCase {
             <sent id="s2">雲の
             細く</sent>
             """
-        for (paragraph, phrases) in [(ferry, ["The ferry was late.", " Nobody minded."]), (dawn, ["春は 曙。", " 雲の細く"])] {
+        for (paragraph, phrases) in [(ferry, ["The ferry was late.", " Nobody minded."]), (dawn, ["春は曙。", "雲の細く"])] {
             let book = try timedBook(.daisy3, paragraph, reading: ["s1", "n1", "n2", "s2"])
             XCTAssertEqual(book.phrases, ["枕草子"] + phrases)
             XCTAssertEqual(book.text, "枕草子\n\n" + phrases.joined())
             XCTAssertEqual(book.seconds, 10)
+        }
+    }
+
+    /// Page clips have duration but add no space inside a Japanese
+    /// sentence. The first words after each keep their beginning time.
+    func testTheTimedWordsAcrossAPageStillJoinThroughPunctuation() throws {
+        for version in Self.versions {
+            let number = version == .daisy3 ? "<pagenum id=\"n\">2</pagenum>" : "<span class=\"page-normal\" id=\"n\">2</span>"
+            let passage = "<sent id=\"s1\">春<span>—</span>\nは</sent>\(number)<sent id=\"s2\"><span>“</span>曙。”</sent>"
+            let book = try timedBook(version, passage, reading: ["s1", "n", "s2"])
+            XCTAssertEqual(book.phrases, ["枕草子", "春—は", "“曙。”"], "\(version)")
+            XCTAssertEqual(book.seconds, 8, "\(version)")
+            XCTAssertEqual(book.starts, [0, 2, 6], "\(version)")
         }
     }
 

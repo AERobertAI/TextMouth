@@ -1076,7 +1076,7 @@ package enum DAISYParser {
                     doc.outputSettings().prettyPrint(pretty: false)
                     // Join real source lines before taking plain sentences
                     // apart. The reading flow decides if a walk is needed.
-                    HTMLReadingText.joinLines(in: body, flow: PublicationSemantics.ReadingFlow(source: html))
+                    HTMLReadingText.joinLines(in: body, flow: PublicationSemantics.ReadingFlow(source: html), daisy: true)
                 }
                 documents[split.path] = doc
                 htmlByPath[split.path] = html
@@ -1113,6 +1113,7 @@ package enum DAISYParser {
             if split.fragment.isEmpty {
                 fragmentMarkdown = convertDAISY202WholeFile(
                     html,
+                    document: doc,
                     body: target,
                     ledger: ledger,
                     includesPages: includesPages
@@ -1175,17 +1176,20 @@ package enum DAISYParser {
         return try element.getChildNodes().map(fragmentHTML).joined(separator: " ")
     }
 
-    /// Markdown for a whole content file. Until some fragment of it has been
-    /// read, the file's source converts exactly as it always has; after that,
-    /// only the part of its body not yet read.
+    /// Use the same joined lines for a whole file and for its fragments.
+    /// After some fragment has been read, take just the part of the body
+    /// still unread. For pre-page comparisons the document is untouched.
     private static func convertDAISY202WholeFile(
         _ html: String,
+        document: SwiftSoup.Document,
         body: SwiftSoup.Element,
         ledger: DAISY202ReadingLedger,
         includesPages: Bool
     ) -> String {
         guard ledger.containsRead(body) else {
-            return (try? HTMLToMarkdownConverter.convert(html, includesPages: includesPages)) ?? ""
+            return (try? HTMLToMarkdownConverter.convert(
+                document: document, readingFlow: PublicationSemantics.ReadingFlow(source: html), includesPages: includesPages
+            )) ?? ""
         }
         return (try? HTMLToMarkdownConverter.convert(
             ledger.unreadCopy(of: body).outerHtml(),

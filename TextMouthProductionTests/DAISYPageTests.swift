@@ -433,6 +433,28 @@ final class DAISYPageTests: XCTestCase {
         XCTAssertEqual(spaced, "before <!-- page: 12 -->after")
     }
 
+    /// A page in a word adds no space where a line ending would add
+    /// none. Every label still points at the first words on that page.
+    func testAPageInChineseOrJapaneseBeginsAtTheNextCharacter() throws {
+        let page = "<pagenum>12</pagenum>"
+        for (words, expected, opening) in [
+            ("春は\(page)曙。", "春は曙。", "曙。"),
+            ("海\n \(page)\n岸", "海岸", "岸"),
+            ("<em>海</em>\(page)<strong>岸</strong>", "海岸", "岸"),
+            ("海\(page)<span>“</span>岸", "海“岸", "“岸"),
+            ("海<span>—</span>\(page)岸", "海—岸", "岸"),
+            ("海 \(page) 岸", "海 岸", "岸"), ("海\(page)Bay", "海 Bay", "Bay"),
+            ("Bay\(page)岸", "Bay 岸", "岸"), ("도서관\(page)앞", "도서관 앞", "앞"),
+        ] {
+            let content = parsed(try convertDTBook("<p>\(words)</p>"))
+            XCTAssertEqual(spokenText(of: content), expected, words)
+            XCTAssertEqual(pageLines(of: content), ["12: \(opening)"], words)
+        }
+        let two = parsed(try convertDTBook("<p>海\(page)<pagenum>13</pagenum>岸</p>"))
+        XCTAssertEqual(spokenText(of: two), "海岸")
+        XCTAssertEqual(pageLines(of: two), ["12: 岸", "13: 岸"])
+    }
+
     /// A page number between blocks, or opening one, is a block of its own.
     func testPageNumberAtABlockBoundaryIsABlock() throws {
         let markdown = try convertDTBook("<p>one</p><pagenum>7</pagenum><p><pagenum>8</pagenum>two</p>")

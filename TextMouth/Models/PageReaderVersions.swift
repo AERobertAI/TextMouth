@@ -623,8 +623,11 @@ enum PageReaderVersions {
             return { markdown in
                 // An update may skip one or both of the earlier changes.
                 if previous == reader.before, textChanges(markdown) { return true }
-                if wasDecimal, mayJoinLines(markdown)
-                    || (MarkdownMarkerWriter.hasNumberedList(in: markdown, anyStart: true) && mayLetterLists(in: file)) { return true }
+                // A page or a mark beside a tag can leave a space in
+                // Chinese or Japanese in either kind of DAISY book.
+                if mayJoinLines(markdown) { return true }
+                if wasDecimal, MarkdownMarkerWriter.hasNumberedList(in: markdown, anyStart: true),
+                   mayLetterLists(in: file) { return true }
                 return isDAISY && mayHaveSplitWords(markdown, in: file)
             }
         }

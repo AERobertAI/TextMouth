@@ -237,7 +237,7 @@ package enum WordScript: CaseIterable, Sendable {
     /// letter or a mark of theirs (or of Yi). Quotation marks, dashes, and
     /// ellipses stand in any script, and an accent or a variation selector
     /// belongs to the letter before it, so none of those tells.
-    fileprivate static func isUnspaced(goingIn scalars: some Sequence<Unicode.Scalar>) -> Bool {
+    package static func isUnspaced(goingIn scalars: some Sequence<Unicode.Scalar>) -> Bool {
         guard let nearest = scalars.prefix(wrappedLineLength).first(where: { !standsInAnyScript($0) }) else { return false }
         return joinsAcrossLines(nearest)
     }
@@ -254,7 +254,7 @@ package enum WordScript: CaseIterable, Sendable {
 
     /// Whether `scalar` is a mark of any script's (· — ― ‘ ’ “ ” ‥ …) or a
     /// part of the letter before it.
-    private static func standsInAnyScript(_ scalar: Unicode.Scalar) -> Bool {
+    package static func standsInAnyScript(_ scalar: Unicode.Scalar) -> Bool {
         switch scalar.value {
         case ..<0xB7: false
         case 0xB7, 0x2014, 0x2015, 0x2018, 0x2019, 0x201C, 0x201D, 0x2025, 0x2026: true

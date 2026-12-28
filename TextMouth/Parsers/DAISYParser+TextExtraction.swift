@@ -249,9 +249,13 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
 
     /// The text since the last tag, which the parser hands over in pieces.
     private var textRead = ""
-    /// The white space after the words written last, while the next text is of
-    /// the same sentence as far as the tags tell.
-    private var whiteSpace = WhiteSpaceRun()
+    /// A mark can be the only thing inside emphasis or a link. Keep
+    /// those tags with their words until the next letter decides the
+    /// space, before writing any Markdown or measuring a span's start.
+    private enum Inline {
+        case words, emphasis(String), link(String), endSpan, page(String)
+    }
+    private var whiteSpace = WhiteSpaceRun<Inline>(throughMarks: true)
     /// How deep inside an element that keeps its white space the reading is.
     private var preservedDepth = 0
 
@@ -259,7 +263,7 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
     /// end at those of any other element.
     private static let phraseElements: Set<String> = [
         "em", "strong", "dfn", "kbd", "cite", "abbr", "acronym", "a", "q", "sub", "sup", "span", "bdo",
-        "sent", "w", "noteref", "annoref",
+        "sent", "w", "noteref", "annoref", "pagenum",
     ]
 
     // MARK: Pages (PG08)
@@ -332,6 +336,7 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
             try parseDocument()
         } catch let damage as DAISYParserError {
             writeText()
+            whiteSpace.finish(writeInline)
             guard producedText else { throw damage }
             closeOpenElements()
             diagnostic = damage
@@ -384,8 +389,8 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
             ensureBlankLine()
 
         // Emphasis and strong
-        case "em": beginEmphasis("*")
-        case "strong": beginEmphasis("**")
+        case "em": readInline(.emphasis("*"))
+        case "strong": readInline(.emphasis("**"))
 
         // Lists
         case "list":
@@ -407,7 +412,7 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
 
         // Links
         case "a":
-            beginLink(to: attributes["href"] ?? "")
+            readInline(.link(attributes["href"] ?? ""))
 
         // Images
         case "img":
@@ -506,8 +511,35 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
     /// doesn't tell what stands on both sides of a line's end.
     private func writeText() {
         guard !textRead.isEmpty else { return }
-        let string = includesPages ? joiningLines(textRead) : textRead
+        readInline(.words, text: textRead)
         textRead = ""
+    }
+
+    /// A run cannot pass through a block or a piece of preformatted
+    /// text. The format from before pages never joined lines.
+    private func readInline(_ part: Inline, text: String = "", page: Bool = false) {
+        if includesPages && preservedDepth == 0 {
+            whiteSpace.read(part, text: text, page: page, write: writeInline)
+        } else {
+            writeInline(part, text, false)
+        }
+    }
+
+    /// Write the tags and the text in their original order. Only a
+    /// page marker supplies a space that was absent from the file.
+    private func writeInline(_ part: Inline, _ string: String, _ joined: Bool) {
+        switch part {
+        case .emphasis(let delimiter): beginEmphasis(delimiter)
+        case .link(let address): beginLink(to: address)
+        case .endSpan: endSpan()
+        case .page(let marker): writePageMarker(marker, keepingWordsApart: !joined)
+        case .words: writeWords(string)
+        }
+    }
+
+    /// Append the words, taking account of indentation and the
+    /// beginning of a list item or table cell.
+    private func writeWords(_ string: String) {
         let text = includesPages || tableDepth > 0 ? literalText(string) : string
         if !text.isEmpty { noteStartOfItem(string) }
         markdown += text
@@ -552,6 +584,8 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
             return
         }
 
+        // A block's words must be written before its closing marks.
+        if !Self.phraseElements.contains(localName) { whiteSpace.finish(writeInline) }
         switch localName {
         case "docauthor":
             endSpan()
@@ -572,7 +606,7 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
             endParagraph()
 
         case "em", "strong", "a":
-            endSpan()
+            readInline(.endSpan)
 
         case "list":
             _ = openLists.popLast()
@@ -587,7 +621,7 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
 
         case "pagenum":
             if includesPages {
-                writePageMarker()
+                readPageMarker()
             } else {
                 markdown += "]\n"
             }
@@ -649,26 +683,30 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
 
     // MARK: - Pages (PG08)
 
-    /// Write the page marker for the `pagenum` that just ended, labelled by
+    /// Read the page marker for the `pagenum` that just ended, labelled by
     /// the words it held (or its ordinal when it held none), and leave the
     /// page number itself unwritten.
-    ///
-    /// The shared writer places it (`MarkdownMarkerWriter.write`): between
-    /// blocks, and at the beginning of a list item, a quotation, or a cell,
-    /// which are written on their own, as a block of its own, which names the
-    /// same place as the block after it; in running text and in a heading
-    /// where it stands, with a space first when none is there, so
-    /// "before<pagenum>12</pagenum>after" reads "before after"; after a line
-    /// break or a list item, at the end of the line before, so that neither
-    /// the paragraph nor the list is broken in two.
-    private func writePageMarker() {
+    private func readPageMarker() {
         pagesRead += 1
         let marker = MarkdownPageMarker(label: pageLabel, ordinal: pagesRead).markdown
         pageLabel = ""
         pageLabelDepth = 0
+        readInline(.page(marker), page: true)
+    }
 
+    /// The shared writer places it (`MarkdownMarkerWriter.write`): between
+    /// blocks, and at the beginning of a list item, a quotation, or a cell,
+    /// which are written on their own, as a block of its own, which names the
+    /// same place as the block after it; in running text and in a heading
+    /// where it stands, with a space first when the words need it, so
+    /// "before<pagenum>12</pagenum>after" reads "before after"; after a line
+    /// break or a list item, at the end of the line before, so that neither
+    /// the paragraph nor the list is broken in two.
+    private func writePageMarker(_ marker: String, keepingWordsApart: Bool) {
         let lengthBefore = markdown.utf8.count
-        MarkdownMarkerWriter.write(marker, inline: true, keepingWordsApart: true, remembering: &markerRun, into: &markdown)
+        MarkdownMarkerWriter.write(
+            marker, inline: true, keepingWordsApart: keepingWordsApart, remembering: &markerRun, into: &markdown
+        )
         lengthAfterMarker = markdown.utf8.count
         // Emphasis or a link that has no words yet begins after the marker.
         moveOpenSpans(from: lengthBefore)
@@ -979,7 +1017,7 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
     /// it always did.
     private func separateAtEdge(of name: String) {
         guard includesPages else { return }
-        if !Self.phraseElements.contains(name) { whiteSpace = WhiteSpaceRun() }
+        if preservedDepth > 0 || !Self.phraseElements.contains(name) { whiteSpace.finish(writeInline) }
         switch name {
         case "lic", "linenum", "prodnote":
             // A list item's columns, as in a table of contents, the number of
@@ -1070,26 +1108,6 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
     /// it says so (`xml:space`), or DTBook's standard says it of its kind.
     private static func preservesSpace(_ name: String, _ attributes: [String: String]) -> Bool {
         attributes["xml:space"].map { $0 == "preserve" } ?? (name == "code" || name == "samp")
-    }
-
-    /// `text`, all that stands between two tags, without the ends of the
-    /// file's lines between two characters that take no space
-    /// (`HTMLReadingText.joiningLines`). Where one stands at a tag, the
-    /// characters on both sides are known only now, and the space written for
-    /// it before the tag is taken back.
-    private func joiningLines(_ text: String) -> String {
-        guard preservedDepth == 0 else {
-            whiteSpace = WhiteSpaceRun()
-            return text
-        }
-        // White space alone is decided by the next words.
-        guard let read = whiteSpace.read(text) else { return text }
-        if read.joins, markdown.utf8.last == UInt8(ascii: " ") {
-            let length = markdown.utf8.count
-            markdown.unicodeScalars.removeLast()
-            moveOpenSpans(from: length)
-        }
-        return read.text
     }
 
     /// `text` as a paragraph holds it. Each run of whitespace is one space,
