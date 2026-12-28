@@ -212,6 +212,28 @@ final class AudioClipChainTests: XCTestCase {
         XCTAssertFalse(playback.isPlaying)
     }
 
+    /// A seek while paused can land on the cut without a play-to-end
+    /// notification. Resuming must hand over once, after resume returns.
+    func testResumingOnTheCutFinishesEvenWithoutPlayingAcrossIt() throws {
+        let folder = try writeThreeFiles()
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        let events = ChainEvents(observing: playback)
+        let chain = try threeFileChain(in: folder).cut(at: 0.76)
+        XCTAssertTrue(playback.playClips(chain, fromChapterTime: 0.5))
+        playback.pause()
+        playback.seek(to: 0.76)
+        let item = try XCTUnwrap(playback._playerItemForTesting)
+        XCTAssertTrue(eventually { abs(item.currentTime().seconds - 0.26) < 0.001 })
+        XCTAssertTrue(playback.isPaused)
+        XCTAssertEqual(events.finishedCount, 0)
+
+        XCTAssertTrue(playback.resume())
+        XCTAssertEqual(events.finishedCount, 0)
+        XCTAssertTrue(eventually { events.finishedCount == 1 })
+        XCTAssertFalse(playback.isPlaying)
+    }
+
     /// Seeking into the stretch of the chapter the second clip plays loads
     /// the second file, at the matching time in it, and plays on from there
     /// through the third clip to one finish.

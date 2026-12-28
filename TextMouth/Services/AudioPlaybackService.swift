@@ -1060,7 +1060,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         let generation = playGeneration.current
         // A seek still on its way decides where playback stands; AVFoundation
         // reports the end itself when it lands there and plays on.
-        let pausedAtTheEnd = !seekGate.isSeeking && Self.isAtEndOfFile(item)
+        let pausedAtTheEnd = !seekGate.isSeeking && (Self.isAtEndOfFile(item) || isAtPassage(item))
         if endHeldUntilResume == generation || pausedAtTheEnd {
             endHeldUntilResume = nil
             DispatchQueue.main.async { [weak self] in
@@ -2480,12 +2480,21 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     ///
     /// Paused or finished playback is not checked: a pause cancels the
     /// check, and a resume, seek, or play starts it again. Neither is a play
-    /// at the end of its file, whose end is on its way.
+    /// at the end of its file, whose end is normally on its way.
     private func checkProgress(of item: AVPlayerItem, judgingStart: Bool) {
         guard item === playerItem, let player, let url = loadedURL else { return }
         // Only the newest check runs; scheduling another cancelled this one.
         progressCheck = nil
         let reachedEndOfFile = Self.isAtEndOfFile(item)
+        // If neither a tick nor the end notice came, a cut chain would
+        // otherwise wait forever at a file's end or report the deliberate
+        // stop before a passage as a stall. A seek may still move away.
+        if isPlaying, !isPaused, !seekGate.isSeeking, player.currentItem === item,
+           passageEnd != nil || chained?.chain.isCut == true,
+           reachedEndOfFile || isAtPassage(item) {
+            reachedEnd()
+            return
+        }
         if judgingStart, AudioStallPolicy.isStalled(
             isPlaying: isPlaying,
             isPaused: isPaused,
@@ -2526,6 +2535,14 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// far as its length is known.
     private static func isAtEndOfFile(_ item: AVPlayerItem) -> Bool {
         item.duration.isNumeric && CMTimeCompare(item.currentTime(), item.duration) >= 0
+    }
+
+    /// A seek or pause at the voice's turn can leave the player here
+    /// without a notification. Only trust a valid clock on this play's item.
+    private func isAtPassage(_ item: AVPlayerItem) -> Bool {
+        guard let passageEnd, item === playerItem else { return false }
+        let now = item.currentTime()
+        return now.isNumeric && CMTimeCompare(now, passageEnd) >= 0
     }
 
     /// Remove every observer of the player and of the loaded file's item.
