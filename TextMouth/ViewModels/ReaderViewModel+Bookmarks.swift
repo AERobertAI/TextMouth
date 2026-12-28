@@ -21,16 +21,43 @@ extension ReaderViewModel {
         isAudioBook ? 5 : 10
     }
 
-    /// Find the closest bookmark within the proximity threshold of the given position.
+    /// The closest bookmark within the proximity threshold of the cursor.
     /// Only matches bookmarks in the same chapter. When multiple bookmarks fall
     /// within range, returns the one with the smallest distance.
-    func nearbyBookmark(chapterIndex: Int, characterOffset: Int) -> Bookmark? {
+    var bookmarkAtCursor: Bookmark? {
         Self.nearbyBookmark(
-            in: bookmarks,
-            chapterIndex: chapterIndex,
-            characterOffset: characterOffset,
+            in: bookmarksToldByTime,
+            chapterIndex: currentChapterIndex,
+            characterOffset: currentCharacterOffset,
             threshold: bookmarkProximityThreshold
         )
+    }
+
+    /// The bookmarks whose distance from the cursor their chapter and offset
+    /// tell. The passages that a narrator left out share one time (FR113),
+    /// so there a bookmark is near only in the same words, as in a text book.
+    private var bookmarksToldByTime: [Bookmark] {
+        guard content?.transcript != nil else { return bookmarks }
+        let cursor = cursorPlace, words = placeInBook(cursor).words
+        return bookmarks.filter {
+            let mark = place(of: $0)
+            return cursor.passage == nil && mark.passage == nil || abs(placeInBook(mark).words - words) <= 10
+        }
+    }
+
+    /// Where `bookmark` is in the book as shown, with the words it names.
+    private func place(of bookmark: Bookmark) -> TextPlace {
+        bookmark.textPlace(in: content?.transcript)
+    }
+
+    /// Where `place` comes in the book, to be compared with another as a
+    /// whole: its chapter, its offset, and how far into the chapter's text
+    /// it is, which tells apart the passages that share one time.
+    private func placeInBook(_ place: TextPlace) -> (chapter: Int, offset: Int, words: Int) {
+        let words = content?.transcript?.textOffset(
+            atAudioOffset: place.offset, passage: place.passage, inChapter: place.chapter
+        )
+        return (place.chapter, place.offset, words ?? 0)
     }
 
     /// Pure proximity matcher shared by the reader and regression tests.
@@ -49,7 +76,7 @@ extension ReaderViewModel {
 
     /// Whether a bookmark exists near the current reading position
     var hasNearbyBookmark: Bool {
-        nearbyBookmark(chapterIndex: currentChapterIndex, characterOffset: currentCharacterOffset) != nil
+        bookmarkAtCursor != nil
     }
 
     /// Text of the heading containing `bookmark`: the location its row and
@@ -70,7 +97,7 @@ extension ReaderViewModel {
     /// each other's proximity zones. A bookmark added keeps the words around
     /// the offset it is saved at, the adjusted one (T06, `anchorToSave(at:)`).
     func toggleBookmarkAtCurrentPosition() {
-        if let existing = nearbyBookmark(chapterIndex: currentChapterIndex, characterOffset: currentCharacterOffset) {
+        if let existing = bookmarkAtCursor {
             // A book the library no longer holds has no bookmark to remove:
             // say so, as the add paths do, not that one was removed.
             guard libraryViewModel.bookByID(book.id) != nil else {
@@ -87,7 +114,7 @@ extension ReaderViewModel {
                 ? content?.chapters[currentChapterIndex].text.utf16Length
                 : nil
             let adjustedOffset = Self.adjustedBookmarkOffset(
-                bookmarks: bookmarks,
+                bookmarks: bookmarksToldByTime,
                 chapterIndex: currentChapterIndex,
                 characterOffset: currentCharacterOffset,
                 threshold: bookmarkProximityThreshold,
@@ -171,7 +198,8 @@ extension ReaderViewModel {
             characterOffset: offset,
             label: label,
             anchor: anchorToSave(at: TextPlace(chapter: currentChapterIndex, offset: offset)),
-            audioPlace: audioEdition?.mark(at: .init(chapter: currentChapterIndex, offset: offset))
+            audioPlace: audioEdition?.mark(at: .init(chapter: currentChapterIndex, offset: offset)),
+            passage: offset == currentCharacterOffset ? cursorPlace.passageMark(in: content?.transcript) : nil
         )
         bookmarks = libraryViewModel.bookmarksForBook(book.id)
         let added = bookmarks.first { !existingIDs.contains($0.id) }
@@ -242,16 +270,18 @@ extension ReaderViewModel {
         bookmarks = libraryViewModel.bookmarksForBook(book.id)
     }
 
-    /// This book's bookmarks in the order they lie in the book: by chapter,
-    /// then by place within the chapter, two at one place by their numbers.
-    /// Next and Previous Bookmark go by this order. The numbers alone follow
-    /// the order the bookmarks were made, so going by them passed over a
-    /// bookmark made later at an earlier place.
+    /// This book's bookmarks in the order they lie in the book
+    /// (`inBookOrder(words:)`). Next and Previous Bookmark go by this order.
+    /// The numbers alone follow the order the bookmarks were made, so going
+    /// by them passed over a bookmark made later at an earlier place.
     private var bookmarksInBookOrder: [Bookmark] {
-        bookmarks.sortedStably { first, second in
-            (first.chapterIndex, first.characterOffset, first.number)
-                < (second.chapterIndex, second.characterOffset, second.number)
-        }
+        bookmarks.inBookOrder(words: textOffset(of:))
+    }
+
+    /// How far into its chapter's text `bookmark` is in an audiobook with a
+    /// transcript, whose own offsets count time; 0 in any other book.
+    func textOffset(of bookmark: Bookmark) -> Int {
+        placeInBook(place(of: bookmark)).words
     }
 
     /// Navigate to the nearest bookmark after the current position in the
@@ -263,18 +293,26 @@ extension ReaderViewModel {
     /// the reader and be named at every press (B199).
     func goToNextBookmark() {
         guard let content else { return }
-        let cursor = (currentChapterIndex, currentCharacterOffset)
+        let cursor = placeInBook(cursorPlace)
         let next = bookmarksInBookOrder.first {
             let landing = Self.clampedNavigationPosition(
                 in: content,
                 chapterIndex: $0.chapterIndex,
                 characterOffset: $0.characterOffset
             )
-            return (landing.chapterIndex, landing.characterOffset) > cursor
+            return placeInBook(TextPlace(
+                chapter: landing.chapterIndex, offset: landing.characterOffset, passage: place(of: $0).passage
+            )) > cursor
         }
         guard let next else { return }
-        navigatePreservingReturnPosition(chapterIndex: next.chapterIndex, characterOffset: next.characterOffset)
+        jump(to: next)
         announceToVoiceOver(next.name)
+    }
+
+    /// Goes to the place of `bookmark`, keeping the one left for Return.
+    private func jump(to bookmark: Bookmark) {
+        let target = place(of: bookmark)
+        navigatePreservingReturnPosition(chapterIndex: target.chapter, characterOffset: target.offset, passage: target.passage)
     }
 
     /// Navigate to the nearest bookmark before the current position in the
@@ -282,11 +320,11 @@ extension ReaderViewModel {
     /// landed on (`targetOfMoveBack(within:before:)`), saying its number.
     func goToPreviousBookmark() {
         let inOrder = bookmarksInBookOrder
-        let previous = targetOfMoveBack(within: Self.headingMoveBackWindow) { place, _ in
-            inOrder.last { ($0.chapterIndex, $0.characterOffset) < (place.chapter, place.offset) }
+        let previous = targetOfMoveBack(within: Self.headingMoveBackWindow) { cursor, _ in
+            inOrder.last { placeInBook(place(of: $0)) < placeInBook(cursor) }
         }
         guard let previous else { return }
-        navigatePreservingReturnPosition(chapterIndex: previous.chapterIndex, characterOffset: previous.characterOffset)
+        jump(to: previous)
         announceToVoiceOver(previous.name)
     }
 
@@ -298,10 +336,7 @@ extension ReaderViewModel {
 
     /// Navigate to a bookmark (from the bookmarks list), saving current position for return
     func navigateToBookmark(_ bookmark: Bookmark) {
-        navigatePreservingReturnPosition(
-            chapterIndex: bookmark.chapterIndex,
-            characterOffset: bookmark.characterOffset
-        )
+        jump(to: bookmark)
         autoPlayIfEnabled()
     }
 

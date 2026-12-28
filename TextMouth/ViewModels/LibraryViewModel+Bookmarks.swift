@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthParsers
 
 /// The bookmarks of one library book, saved in its row and its record.
 extension LibraryViewModel {
@@ -12,14 +13,15 @@ extension LibraryViewModel {
         characterOffset: Int,
         label: String = "",
         anchor: TextAnchor? = nil,
-        audioPlace: AudioEditPlaces.Mark? = nil
+        audioPlace: AudioEditPlaces.Mark? = nil,
+        passage: TranscriptPassageMark? = nil
     ) {
         library.addBookmark(
             bookID: bookID,
             chapterIndex: chapterIndex,
             characterOffset: characterOffset,
             label: label,
-            anchor: anchor, audioPlace: audioPlace
+            anchor: anchor, audioPlace: audioPlace, passage: passage
         )
         persistBook(id: bookID)
     }

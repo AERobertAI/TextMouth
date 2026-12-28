@@ -1970,7 +1970,9 @@ final class ReaderViewModel: ObservableObject {
         }
         chapterPauses = loaded.chapterPauses
         // Assigning content also publishes its headings.
+        let earlierTranscript = content?.transcript
         content = parsed
+        carryPassages(from: earlierTranscript)
         transcriptWithheld = loaded.transcriptWithheld
         showEPUBMetadata()
         audioMetadata = loaded.audioTags.map { book.mergingEditableAudioMetadata($0) }
@@ -2009,6 +2011,12 @@ final class ReaderViewModel: ObservableObject {
         // keeps the place and date of this reader's last save.
         let opening = !hasOpened
         if opening {
+            // The passage that the place names can be found only now that
+            // the text is here (FR113).
+            if let saved = book.readingPosition?.textPlace(in: parsed.transcript), saved.passage != nil,
+               (saved.chapter, saved.offset) == (currentChapterIndex, currentCharacterOffset) {
+                cursorPlace = saved
+            }
             noteOpenedPlace()
             hasOpened = true
         }
@@ -2637,13 +2645,15 @@ final class ReaderViewModel: ObservableObject {
     private func durablePosition() -> ReadingPosition {
         var position = makeCurrentReadingPosition()
         position.audioPlace = audioEdition?.mark(at: position.place)
+        position.passage = cursorPlace.passageMark(in: content?.transcript)
         if restsAtSavedPlace, let savedDate = lastSavedPlaceDate {
             position.lastUpdated = savedDate
             // Opening a narration and closing it again is still the same
             // reading. Once the listener plays or moves, the old words go.
-            if let saved = book.readingPosition, saved.lastUpdated == savedDate,
-               let mark = saved.audioPlace, mark.at == position.place, mark.text != nil {
-                position.audioPlace = mark
+            if let saved = book.readingPosition, saved.lastUpdated == savedDate, saved.place == position.place {
+                if let mark = saved.audioPlace, mark.at == position.place, mark.text != nil { position.audioPlace = mark }
+                // Nor does a passage go that the text doesn't have this time.
+                if position.passage == nil { position.passage = saved.passage }
             }
         } else {
             // A moved place is dated by the clock, but never earlier than a

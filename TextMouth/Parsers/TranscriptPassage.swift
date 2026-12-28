@@ -55,18 +55,34 @@ package struct TranscriptPassagePlace: Hashable, Sendable {
     }
 }
 
-/// A `TranscriptPassagePlace` as a book's record keeps it, for a text that
-/// may have changed since: it counts only where the same words still stand
-/// at the same moment (`TranscriptText.place(of:at:inChapter:)`).
+/// A `TranscriptPassagePlace` as the record of a place keeps it. It counts
+/// only beside the place it was saved with, and only where the same words
+/// still stand at that moment (`TranscriptText.place(of:at:inChapter:)`). An
+/// earlier TextMouth goes by the place alone, and may move it and keep this.
 package struct TranscriptPassageMark: Codable, Hashable, Sendable {
-    /// The digest of the words, which are never copied out of the book.
-    package var words: String
-    /// How far into them, in UTF-16 units.
+    /// The chapter of the place it was saved with.
+    package var chapter: Int
+    /// A reader's audio cursor in that chapter: the place's own offset.
+    package var cursor: Int
+    /// Which of the chapter's sentences and passages it names, as
+    /// `TranscriptPassagePlace.entry` counts them.
+    package var entry: Int
+    /// How far into its words, in UTF-16 units.
     package var offset: Int
+    /// The digest of its words, which are never copied out of the book.
+    package var words: String
 
-    package init(words: String, offset: Int) {
-        self.words = words
+    package init(chapter: Int, cursor: Int, entry: Int, offset: Int, words: String) {
+        self.chapter = chapter
+        self.cursor = cursor
+        self.entry = entry
         self.offset = offset
+        self.words = words
+    }
+
+    /// Whether it was saved with the place `cursor` in chapter `chapter`.
+    package func belongs(toChapter chapter: Int, cursor: Int) -> Bool {
+        (self.chapter, self.cursor) == (chapter, cursor)
     }
 }
 

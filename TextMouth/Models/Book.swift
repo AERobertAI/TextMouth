@@ -2625,6 +2625,8 @@ struct ReadingPosition: Codable, Hashable, KeepsUnknownKeys {
     var anchor: TextAnchor?
     /// The recording in which the numbers were saved. Older readers keep it as an unknown key.
     var audioPlace: AudioEditPlaces.Mark?
+    /// The passage that the place is in, where a narrator left one out (FR113). Older readers keep it, as they do `audioPlace`.
+    var passage: TranscriptPassageMark?
     /// The keys of the stored position that this TextMouth does not know
     /// (V04), written back as they were. A position made here, as for a new
     /// place, has none: what a later TextMouth noted about the place it
@@ -2634,7 +2636,7 @@ struct ReadingPosition: Codable, Hashable, KeepsUnknownKeys {
     var hasUnreadableLocation: Bool { !unknownKeys.unreadable.isEmpty }
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
-        case chapterIndex, headingIndex, characterOffset, globalCharacterOffset, lastUpdated, anchor, audioPlace
+        case chapterIndex, headingIndex, characterOffset, globalCharacterOffset, lastUpdated, anchor, audioPlace, passage
     }
 
     /// The names of a position's keys that this version knows.
@@ -2674,6 +2676,7 @@ struct ReadingPosition: Codable, Hashable, KeepsUnknownKeys {
         lastUpdated = try container.decode(Date.self, forKey: .lastUpdated)
         anchor = fields.optionalValue(.anchor) { $0 }
         audioPlace = fields.optionalValue(.audioPlace) { $0 }
+        passage = fields.optionalValue(.passage) { $0 }
         unknownKeys = UnknownKeys(from: decoder, besides: Self.knownKeyNames)
         unknownKeys.unreadable = kept
     }
@@ -2691,6 +2694,7 @@ struct ReadingPosition: Codable, Hashable, KeepsUnknownKeys {
         try container.encode(lastUpdated, forKey: .lastUpdated)
         try unknownKeys.writeKeepingUnreadable(anchor, .anchor, to: &container)
         try unknownKeys.writeKeepingUnreadable(audioPlace, .audioPlace, to: &container)
+        try unknownKeys.writeKeepingUnreadable(passage, .passage, to: &container)
     }
 }
 
@@ -2733,6 +2737,8 @@ struct Bookmark: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     var anchor: TextAnchor?
     /// Like a reading position's, kept separately from the bookmark on the sync wire (B213).
     var audioPlace: AudioEditPlaces.Mark?
+    /// The passage it is in, as a reading position has one (FR113). It is sent beside the bookmark too.
+    var passage: TranscriptPassageMark?
     /// The keys of the stored bookmark that this TextMouth does not know
     /// (V04), written back as they were; none in a bookmark made here. A
     /// bookmark renamed or given its words in place keeps them.
@@ -2741,7 +2747,7 @@ struct Bookmark: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     var hasUnreadableLocation: Bool { !unknownKeys.unreadable.isEmpty }
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
-        case id, number, chapterIndex, characterOffset, label, dateCreated, anchor, audioPlace
+        case id, number, chapterIndex, characterOffset, label, dateCreated, anchor, audioPlace, passage
     }
 
     /// The names of a bookmark's keys that this version knows.
@@ -2789,6 +2795,7 @@ struct Bookmark: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         dateCreated = try container.decode(Date.self, forKey: .dateCreated)
         anchor = fields.optionalValue(.anchor) { $0 }
         audioPlace = fields.optionalValue(.audioPlace) { $0 }
+        passage = fields.optionalValue(.passage) { $0 }
         unknownKeys = UnknownKeys(from: decoder, besides: Self.knownKeyNames)
         unknownKeys.unreadable = kept
     }
@@ -2807,6 +2814,7 @@ struct Bookmark: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         try container.encode(dateCreated, forKey: .dateCreated)
         try unknownKeys.writeKeepingUnreadable(anchor, .anchor, to: &container)
         try unknownKeys.writeKeepingUnreadable(audioPlace, .audioPlace, to: &container)
+        try unknownKeys.writeKeepingUnreadable(passage, .passage, to: &container)
     }
 
     /// The bookmark's name, by its number, as its row shows it and VoiceOver
@@ -2857,6 +2865,16 @@ extension [Bookmark] {
     mutating func numberByDate() {
         sort { ($0.dateCreated, $0.id.uuidString) < ($1.dateCreated, $1.id.uuidString) }
         for index in indices { self[index].number = index + 1 }
+    }
+
+    /// The bookmarks in the order they lie in the book: by chapter, then by
+    /// place within it, two at one place by their numbers. The passages that
+    /// a narrator left out share one time (FR113), and there `words` tells
+    /// how far into the chapter's text a bookmark is.
+    func inBookOrder(words: (Bookmark) -> Int = { _ in 0 }) -> [Bookmark] {
+        map { ($0, (chapter: $0.chapterIndex, offset: $0.characterOffset, words: words($0), number: $0.number)) }
+            .sortedStably { $0.1 < $1.1 }
+            .map(\.0)
     }
 }
 

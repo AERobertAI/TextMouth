@@ -47,18 +47,9 @@ extension ReaderViewModel {
         // its map, then start the new sentence (or recording) at the same time.
         let resume = transcriptPlay != nil && isPlaybackUnderWay
         if transcriptPlay != nil { stopTranscriptPlay() }
-        // A cursor in words that no audio reads stays in them where the new
-        // text has them too, and so does the place kept for Return.
         let earlier = content?.transcript
-        func carried(_ place: TextPlace) -> TextPlace {
-            var place = place
-            place.passage = place.passage.flatMap { earlier?.mark(of: $0, inChapter: place.chapter) }
-                .flatMap { text?.place(of: $0, at: place.offset, inChapter: place.chapter) }
-            return place
-        }
         content?.transcript = text
-        savedPassage = carried(TextPlace(chapter: savedChapterIndex, offset: savedCharacterOffset, passage: savedPassage)).passage
-        if passageCursor != nil { moveCursorWithItsText(to: carried(cursorPlace)) }
+        carryPassages(from: earlier)
         if resume {
             playAudioChapter()
         } else if usesAudioPlayer, nextPassageTurn?.time != recordingGivesWayAt {
@@ -70,6 +61,18 @@ extension ReaderViewModel {
         // the load, no longer applies.
         transcriptWithheld = nil
         refreshPlaybackUI(forceVisibleTextRefresh: true)
+    }
+
+    /// Brings the cursor and the place kept for Return, where they are in
+    /// words that no audio reads (FR113), from `earlier`, the text shown
+    /// before, into the one shown now. Where it lacks those words, only the
+    /// time is left.
+    func carryPassages(from earlier: TranscriptText?) {
+        func carried(_ place: TextPlace) -> TextPlace {
+            place.naming(place.passageMark(in: earlier), in: content?.transcript)
+        }
+        savedPassage = carried(TextPlace(chapter: savedChapterIndex, offset: savedCharacterOffset, passage: savedPassage)).passage
+        if passageCursor != nil { moveCursorWithItsText(to: carried(cursorPlace)) }
     }
 
     /// Shows the transcript text that changed while this reader loaded, if
@@ -298,7 +301,7 @@ extension ReaderViewModel {
             let offset = transcript.audioOffset(atTextOffset: textOffset, inChapter: chapterIndex)
             let start = transcriptSentenceStart(in: shown, chapterIndex: chapterIndex, textOffset: textOffset) ?? textOffset
             let mark = transcript.passage(atTextOffset: start, heardAt: offset, inChapter: chapterIndex)
-                .flatMap { transcript.mark(of: $0, inChapter: chapterIndex) }
+                .flatMap { transcript.mark(of: $0, at: offset, inChapter: chapterIndex) }
             return TextPlace(chapter: chapterIndex, offset: offset, passage: mark.flatMap {
                 current.transcript?.place(of: $0, at: offset, inChapter: chapterIndex)
             })

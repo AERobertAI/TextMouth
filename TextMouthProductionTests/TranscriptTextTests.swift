@@ -522,22 +522,43 @@ final class TranscriptTextTests: XCTestCase {
     }
 
     /// A record keeps a place in a passage by its words and their moment,
-    /// not by a number that another passage would change. Once the words or
-    /// the moment are others, the place is nowhere, and never guessed.
+    /// beside the place it was saved with. Once any of these is another, the
+    /// place is nowhere, and never guessed. The passage's number, which an
+    /// edit before it changes, only tells the same words apart.
     func testAPlaceInAPassageIsKeptByItsWordsAndTheirMoment() throws {
-        let text = try narratedTextWithPassages()
+        let world = try makeIntegrationWorld("Marked passages")
+        let (book, transcript) = try makeNarratedBookWithPassages(in: world)
+        let text = try TranscriptStore.install(transcript, for: book).text
         let chart = TranscriptPassagePlace(entry: 3, offset: 4)
-        let mark = try XCTUnwrap(text.mark(of: chart, inChapter: 0))
-
+        let mark = try XCTUnwrap(text.mark(of: chart, at: 24, inChapter: 0))
         XCTAssertEqual(text.place(of: mark, at: 24, inChapter: 0), chart)
-        XCTAssertEqual(text.place(of: mark, at: 23, inChapter: 0), chart, "a chapter's end is a tick early")
-        XCTAssertNil(text.place(of: mark, at: 30, inChapter: 0), "a place that has moved")
+        XCTAssertNil(text.place(of: mark, at: 23, inChapter: 0), "a place that an earlier TextMouth has moved")
         XCTAssertNil(text.place(of: mark, at: 24, inChapter: 1), "another chapter")
-        XCTAssertNil(text.place(of: TranscriptPassageMark(words: "0", offset: 4), at: 24, inChapter: 0), "other words")
-        XCTAssertEqual([-1, 99].map { text.place(of: TranscriptPassageMark(words: mark.words, offset: $0), at: 24, inChapter: 0) }, [
-            TranscriptPassagePlace(entry: 3, offset: 0), TranscriptPassagePlace(entry: 3, offset: 14),
-        ])
-        XCTAssertNil(text.mark(of: TranscriptPassagePlace(entry: 40, offset: 0), inChapter: 0))
+        XCTAssertNil(text.mark(of: TranscriptPassagePlace(entry: 40, offset: 0), at: 24, inChapter: 0))
+
+        /// Where `mark` leads after `change`.
+        func place(after change: (inout TranscriptPassageMark) -> Void) -> TranscriptPassagePlace? {
+            var changed = mark
+            change(&changed)
+            return text.place(of: changed, at: changed.cursor, inChapter: changed.chapter)
+        }
+        XCTAssertEqual(place { $0.cursor = 23 }, chart, "a chapter's end is a tick early")
+        XCTAssertNil(place { $0.cursor = 30 }, "another moment")
+        XCTAssertNil(place { $0.chapter = 7 }, "a chapter that isn't there")
+        XCTAssertNil(place { $0.words = "0" }, "other words")
+        XCTAssertEqual(place { $0.entry = 5 }, chart, "a number from before an edit")
+        XCTAssertEqual(place { $0.entry = -1 }, chart)
+        XCTAssertEqual(place { $0.offset = -1 }?.offset, 0)
+        XCTAssertEqual(place { $0.offset = 99 }?.offset, 14)
+
+        var refrain = transcript
+        refrain.passages = [TranscriptFixtures.passage("Row.", at: 2_400), TranscriptFixtures.passage("Row.", at: 2_400)]
+        let sung = try TranscriptStore.install(refrain, for: book).text
+        let second = TranscriptPassagePlace(entry: 2, offset: 1)
+        var row = try XCTUnwrap(sung.mark(of: second, at: 24, inChapter: 0))
+        XCTAssertEqual(sung.place(of: row, at: 24, inChapter: 0), second)
+        row.entry = 0
+        XCTAssertNil(sung.place(of: row, at: 24, inChapter: 0), "either of two")
     }
 
     /// A passage is five numbers in the index, and a sentence four, as
@@ -1901,6 +1922,103 @@ final class TranscriptTextTests: XCTestCase {
         transcript.passages = nil
         reader.showTranscript(try TranscriptStore.install(transcript, for: book).text)
         XCTAssertEqual(reader.cursorPlace, TextPlace(chapter: 0, offset: 24))
+    }
+
+    // MARK: - Saved Places in Passages (FR113)
+
+    /// A book left in a passage that nobody recorded opens at the same word,
+    /// with the date it was left. Once an earlier TextMouth has moved the
+    /// place and kept what it didn't know, or the words are gone, only the
+    /// time counts; the words may come back, so the record keeps them.
+    func testABookOpensInThePassageItWasLeftIn() throws {
+        let world = try makeIntegrationWorld("Passages kept")
+        var (book, transcript) = try makeNarratedBookWithPassages(in: world)
+        let text = try TranscriptStore.install(transcript, for: book).text
+        let left = world.openReader(for: book)
+        waitForReaderToLoad(left)
+        let chart = TextPlace(chapter: 0, offset: 24, passage: TranscriptPassagePlace(entry: 3, offset: 8))
+        left.navigateTo(chapterIndex: 0, characterOffset: 24, passage: chart.passage)
+        left.close()
+        let saved = try XCTUnwrap(world.library.bookByID(book.id)?.readingPosition)
+        XCTAssertEqual(saved.passage, chart.passageMark(in: text))
+        XCTAssertNotNil(saved.passage)
+
+        /// Where the book opens once `position`, `seconds` later than
+        /// `saved`, is read from its record, and the position saved then.
+        func opening(at position: ReadingPosition, _ seconds: TimeInterval) throws -> (place: TextPlace, saved: ReadingPosition?) {
+            var row = try XCTUnwrap(world.library.bookByID(book.id))
+            var later = position
+            later.lastUpdated += seconds
+            row.readingPosition = try JSONDecoder().decode(ReadingPosition.self, from: JSONEncoder().encode(later))
+            world.replaceRow(with: row)
+            let reader = world.openReader(for: row)
+            waitForReaderToLoad(reader)
+            reader.close()
+            return (reader.cursorPlace, world.library.bookByID(book.id)?.readingPosition)
+        }
+        let again = try opening(at: saved, 0)
+        XCTAssertEqual(again.place, chart)
+        XCTAssertEqual(again.saved, saved)
+
+        var moved = saved
+        moved.characterOffset = 10
+        XCTAssertEqual(try opening(at: moved, 5).place, TextPlace(chapter: 0, offset: 10))
+
+        transcript.passages = Self.passages.filter { $0.text != "See the chart." }
+        try TranscriptStore.install(transcript, for: book)
+        let without = try opening(at: saved, 10)
+        XCTAssertEqual(without.place, TextPlace(chapter: 0, offset: 24))
+        XCTAssertEqual(without.saved?.passage, saved.passage)
+    }
+
+    /// Passages in a row share one time, and a bookmark in one is as far
+    /// from the others as its words are: Next and Previous Bookmark reach
+    /// each in its turn, the iPhone lists them so, and only the one at the
+    /// words being read is removed. The iPhone's stands where its Add
+    /// Bookmark opened, though the voice has read on.
+    func testBookmarksInPassagesKeepTheirWords() throws {
+        let world = try makeIntegrationWorld("Passages noted")
+        let (book, transcript) = try makeNarratedBookWithPassages(in: world)
+        let text = try TranscriptStore.install(transcript, for: book).text
+        let reader = world.openReader(for: book)
+        waitForReaderToLoad(reader)
+        defer { reader.stop() }
+        let wort = TextPlace(chapter: 0, offset: 24, passage: TranscriptPassagePlace(entry: 2, offset: 0))
+        let chart = TextPlace(chapter: 0, offset: 24, passage: TranscriptPassagePlace(entry: 3, offset: 0))
+        let tide = TextPlace(chapter: 0, offset: 24)
+        /// Takes the reader to `place`.
+        func go(to place: TextPlace) {
+            reader.navigateTo(chapterIndex: place.chapter, characterOffset: place.offset, passage: place.passage)
+        }
+
+        for place in [chart, tide] {
+            go(to: place)
+            XCTAssertFalse(reader.hasNearbyBookmark)
+            reader.toggleBookmarkAtCurrentPosition()
+            XCTAssertTrue(reader.hasNearbyBookmark)
+        }
+        go(to: wort)
+        let opened = PhoneBookmarkPlace(readingIn: reader)
+        go(to: TextPlace(chapter: 0, offset: 30))
+        reader.addBookmark(at: opened, note: "Ask Pim.")
+        XCTAssertEqual(reader.bookmarks.map { $0.textPlace(in: text) }, [chart, tide, wort])
+        XCTAssertEqual(PhoneBookmarksModel(reader: reader).rows.map(\.bookmark.number), [3, 1, 2])
+
+        go(to: TextPlace(chapter: 0, offset: 0))
+        for place in [wort, chart, tide, tide] {
+            reader.goToNextBookmark()
+            XCTAssertEqual(reader.cursorPlace, place)
+        }
+        for place in [chart, wort, wort] {
+            reader.goToPreviousBookmark()
+            XCTAssertEqual(reader.cursorPlace, place)
+        }
+
+        reader.navigateToBookmark(try XCTUnwrap(reader.bookmarks.first))
+        XCTAssertEqual(reader.cursorPlace, chart)
+        reader.toggleBookmarkAtCurrentPosition()
+        XCTAssertEqual(reader.bookmarks.map { $0.textPlace(in: text) }, [tide, wort])
+        XCTAssertEqual(reader.bookmarks.map(\.label), ["", "Ask Pim."])
     }
 
     // MARK: - Narrator and the Voice in Turn (FR113)

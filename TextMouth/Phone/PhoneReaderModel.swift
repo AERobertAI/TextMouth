@@ -722,11 +722,7 @@ final class PhoneReaderModel {
     /// The bookmark at the place that has a note, which Add bookmark asks
     /// about before removing; nil when there's none, or it has no note.
     var bookmarkToConfirmRemoving: PhoneBookmarkRemoval? {
-        guard let reader,
-              let bookmark = reader.nearbyBookmark(
-                  chapterIndex: reader.currentChapterIndex,
-                  characterOffset: reader.currentCharacterOffset
-              ),
+        guard let reader, let bookmark = reader.bookmarkAtCursor,
               PhoneBookmarksModel.asksBeforeRemoving(bookmark) else { return nil }
         return PhoneBookmarkRemoval(bookID: reader.book.id, bookmark: bookmark)
     }

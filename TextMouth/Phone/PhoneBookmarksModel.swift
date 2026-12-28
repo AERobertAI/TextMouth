@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthBase
+import TextMouthParsers
 
 // MARK: - The Mac's words
 
@@ -113,6 +114,8 @@ struct PhoneBookmarkPlace: Equatable, Sendable {
     let chapterIndex: Int
     /// The place's offset in that unit, in UTF-16 code units.
     let characterOffset: Int
+    /// The passage it is in, where a narrator left one out (FR113).
+    var passage: TranscriptPassageMark?
 }
 
 /// The book and the exact bookmark named by Remove. Playback can move
@@ -154,9 +157,12 @@ struct PhoneBookmarksModel {
     let rows: [PhoneBookmarksRow]
 
     /// A model for `bookmarks`, each row naming the heading
-    /// `headingText(bookmark)` gives.
-    init(bookmarks: [Bookmark], headingText: (Bookmark) -> String?) {
-        rows = Self.bookOrder(of: bookmarks).map { bookmark in
+    /// `headingText(bookmark)` gives; `words` is the reader's
+    /// (`bookOrder(of:words:)`).
+    init(
+        bookmarks: [Bookmark], words: (Bookmark) -> Int = { _ in 0 }, headingText: (Bookmark) -> String?
+    ) {
+        rows = Self.bookOrder(of: bookmarks, words: words).map { bookmark in
             let heading = headingText(bookmark)
             return PhoneBookmarksRow(
                 bookmark: bookmark,
@@ -166,14 +172,10 @@ struct PhoneBookmarksModel {
         }
     }
 
-    /// `bookmarks` in the order they lie in the book: by content unit, then
-    /// by place within it, two at one place by their numbers, as the reader
-    /// orders Next and Previous Bookmark.
-    static func bookOrder(of bookmarks: [Bookmark]) -> [Bookmark] {
-        bookmarks.sortedStably { first, second in
-            (first.chapterIndex, first.characterOffset, first.number)
-                < (second.chapterIndex, second.characterOffset, second.number)
-        }
+    /// `bookmarks` in the order they lie in the book, as the reader orders
+    /// Next and Previous Bookmark (`inBookOrder(words:)`).
+    static func bookOrder(of bookmarks: [Bookmark], words: (Bookmark) -> Int = { _ in 0 }) -> [Bookmark] {
+        bookmarks.inBookOrder(words: words)
     }
 
     /// The bookmarks as listed.
@@ -220,7 +222,7 @@ extension PhoneBookmarksModel {
     /// the Mac's row does.
     @MainActor
     init(reader: ReaderViewModel) {
-        self.init(bookmarks: reader.bookmarks) { reader.headingText(forBookmark: $0) }
+        self.init(bookmarks: reader.bookmarks, words: reader.textOffset(of:)) { reader.headingText(forBookmark: $0) }
     }
 }
 
@@ -228,7 +230,10 @@ extension PhoneBookmarkPlace {
     /// The place `reader` is reading now.
     @MainActor
     init(readingIn reader: ReaderViewModel) {
-        self.init(chapterIndex: reader.currentChapterIndex, characterOffset: reader.currentCharacterOffset)
+        self.init(
+            chapterIndex: reader.currentChapterIndex, characterOffset: reader.currentCharacterOffset,
+            passage: reader.cursorPlace.passageMark(in: reader.content?.transcript)
+        )
     }
 }
 
@@ -252,7 +257,8 @@ extension ReaderViewModel {
             characterOffset: place.characterOffset,
             label: note,
             anchor: anchorToSave(at: TextPlace(chapter: place.chapterIndex, offset: place.characterOffset)),
-            audioPlace: audioEdition?.mark(at: .init(chapter: place.chapterIndex, offset: place.characterOffset))
+            audioPlace: audioEdition?.mark(at: .init(chapter: place.chapterIndex, offset: place.characterOffset)),
+            passage: place.passage
         )
         bookmarks = libraryViewModel.bookmarksForBook(book.id)
         let added = bookmarks.first { !existingIDs.contains($0.id) }

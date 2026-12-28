@@ -538,29 +538,44 @@ package final class TranscriptText: Sendable {
         )
     }
 
-    /// `place`, in chapter `chapterIndex`, as a record keeps it.
-    package func mark(of place: TranscriptPassagePlace, inChapter chapterIndex: Int) -> TranscriptPassageMark? {
-        entry(place.entry, inChapter: chapterIndex).flatMap { text(of: $0, inChapter: chapterIndex) }
-            .map { TranscriptPassageMark(words: Self.digest(of: $0), offset: place.offset) }
+    /// `place`, which a reader's audio cursor at `audioOffset` in chapter
+    /// `chapterIndex` names, as the record of that cursor's place keeps it.
+    package func mark(
+        of place: TranscriptPassagePlace, at audioOffset: Int, inChapter chapterIndex: Int
+    ) -> TranscriptPassageMark? {
+        entry(place.entry, inChapter: chapterIndex).flatMap { text(of: $0, inChapter: chapterIndex) }.map {
+            TranscriptPassageMark(
+                chapter: chapterIndex, cursor: audioOffset, entry: place.entry, offset: place.offset,
+                words: Self.digest(of: $0)
+            )
+        }
     }
 
-    /// Where `mark`, saved with `audioOffset`, a reader's audio cursor in
-    /// chapter `chapterIndex`, is in this text. Nil when its words don't
-    /// stand at that moment: the text has changed, or the place has moved,
-    /// and only the time says where it is.
+    /// Where `mark`, which stands beside the place `audioOffset` in chapter
+    /// `chapterIndex`, is in this text. Nil when the place has moved since,
+    /// or the words don't stand at its moment any more: then only the time
+    /// says where it is.
     package func place(
         of mark: TranscriptPassageMark, at audioOffset: Int, inChapter chapterIndex: Int
     ) -> TranscriptPassagePlace? {
+        guard mark.belongs(toChapter: chapterIndex, cursor: audioOffset) else { return nil }
         let entries = index.chapter(chapterIndex)?.sentences ?? []
         // The cursor counts whole ticks, and stays a tick short of the end
         // of its chapter, so it can be up to two away from the words' moment.
         let time = Transcript.milliseconds(AudioBookParser.time(forCharacterOffset: audioOffset))
         let reach = Transcript.milliseconds(AudioBookParser.time(forCharacterOffset: 2))
-        let found = entries.indices.first { number in
+        func holdsWords(_ number: Int) -> Bool {
             abs(entries[number].startMilliseconds - time) < reach
                 && text(of: entries[number], inChapter: chapterIndex).map(Self.digest(of:)) == mark.words
         }
-        return found.map { TranscriptPassagePlace(entry: $0, offset: min(max(0, mark.offset), entries[$0].characterCount)) }
+        // An edit elsewhere in the chapter changes the numbers and not these
+        // words. Of several with the same words none is picked.
+        let found = entries.indices.contains(mark.entry) && holdsWords(mark.entry)
+            ? [mark.entry] : entries.indices.filter(holdsWords)
+        guard found.count == 1 else { return nil }
+        return found.first.map {
+            TranscriptPassagePlace(entry: $0, offset: min(max(0, mark.offset), entries[$0].characterCount))
+        }
     }
 
     /// What tells `words` from any others in a record.

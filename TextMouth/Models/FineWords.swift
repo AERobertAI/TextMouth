@@ -322,6 +322,44 @@ extension TextPlace {
     }
 }
 
+// MARK: - Places in Passages Without a Recording (FR113)
+
+extension TextPlace {
+    /// This place with the words that `mark`, kept beside it, means in
+    /// `text`, where they still stand at its moment.
+    func naming(_ mark: TranscriptPassageMark?, in text: TranscriptText?) -> TextPlace {
+        var place = self
+        place.passage = mark.flatMap { text?.place(of: $0, at: offset, inChapter: chapter) }
+        return place
+    }
+
+    /// What a record of this place, in `text`, keeps of the words it names.
+    func passageMark(in text: TranscriptText?) -> TranscriptPassageMark? {
+        passage.flatMap { text?.mark(of: $0, at: offset, inChapter: chapter) }
+    }
+}
+
+/// A record of a place in a book: its reading position, or a bookmark.
+protocol PlaceRecord {
+    /// The chapter's index.
+    var chapterIndex: Int { get }
+    /// The offset into the chapter, in UTF-16 units.
+    var characterOffset: Int { get }
+    /// In a narrated audiobook, the passage that the place is in.
+    var passage: TranscriptPassageMark? { get }
+}
+
+extension PlaceRecord {
+    /// The place, in a narrated audiobook with the words it names in `text`.
+    func textPlace(in text: TranscriptText? = nil) -> TextPlace {
+        TextPlace(chapter: chapterIndex, offset: characterOffset).naming(passage, in: text)
+    }
+}
+
+extension ReadingPosition: PlaceRecord {}
+
+extension Bookmark: PlaceRecord {}
+
 /// A book's reading text as fine words, in reading order through every
 /// chapter, with where each word stands (T06). The saved-words search
 /// (`TextAnchorFinder`) reads a book through it, and so does the diff of a
