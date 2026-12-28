@@ -2633,9 +2633,10 @@ extension Book {
 }
 
 struct ReadingPosition: Codable, Hashable, KeepsUnknownKeys {
-    var chapterIndex: Int
+    // Moving the time retires its words, even if a later edit moves back.
+    var chapterIndex: Int { didSet { if chapterIndex != oldValue { passage = nil } } }
     var headingIndex: Int?
-    var characterOffset: Int
+    var characterOffset: Int { didSet { if characterOffset != oldValue { passage = nil } } }
     /// Global character offset across all chapters (for library time estimation)
     var globalCharacterOffset: Int?
     var lastUpdated: Date
@@ -2746,8 +2747,9 @@ extension ReadingPosition {
 struct Bookmark: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     let id: UUID
     var number: Int
-    var chapterIndex: Int
-    var characterOffset: Int
+    // A change of time, unlike a rename, leaves the passage behind.
+    var chapterIndex: Int { didSet { if chapterIndex != oldValue { passage = nil } } }
+    var characterOffset: Int { didSet { if characterOffset != oldValue { passage = nil } } }
     var label: String
     var dateCreated: Date
     /// The text around the bookmark's place when it was made (T06), by

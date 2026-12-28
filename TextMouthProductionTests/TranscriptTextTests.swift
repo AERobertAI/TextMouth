@@ -561,6 +561,34 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertNil(sung.place(of: row, at: 24, inChapter: 0), "either of two")
     }
 
+    /// Track edits and replacements can move records in place. Moving a
+    /// second time to the original numbers must not revive the old words.
+    /// Renaming a note at its own time leaves the mark intact.
+    func testMovingAwayAndBackForgetsWhichPassageWasThere() {
+        let mark = TranscriptPassageMark(chapter: 1, cursor: 24, entry: 2, offset: 5, words: "digest")
+        var note = Bookmark(number: 1, chapterIndex: 1, characterOffset: 24)
+        var position = ReadingPosition(chapterIndex: 1, characterOffset: 24)
+        note.passage = mark
+        position.passage = mark
+        note.label = "Fare"
+        note.characterOffset = 24
+        position.chapterIndex = 1
+        XCTAssertEqual(note.passage, mark)
+        XCTAssertEqual(position.passage, mark)
+        note.chapterIndex = 2
+        note.chapterIndex = 1
+        position.characterOffset = 25
+        position.characterOffset = 24
+        XCTAssertNil(note.passage)
+        XCTAssertNil(position.passage)
+        note.passage = mark
+        position.passage = mark
+        note.characterOffset = 25
+        position.chapterIndex = 2
+        XCTAssertNil(note.passage)
+        XCTAssertNil(position.passage)
+    }
+
     /// A repeated line within the same tenth of a second is not evidence
     /// that the passage survived an edit or a change of recording.
     func testAPlaceRejectsTheSameWordsAtANewBoundaryOrOnAnotherRecording() throws {
