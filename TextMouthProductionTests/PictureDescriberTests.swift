@@ -486,6 +486,71 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertTrue(writer.requests.isEmpty)
     }
 
+    /// The menu cancels only its own book. The next run stays unavailable
+    /// until the completed pictures have been saved.
+    @MainActor
+    func testTheMenuCanStopRecognitionButCannotInterruptTheSave() async {
+        let jobs = PictureDescriptionJobs()
+        let book = UUID()
+        let result = await jobs.run(book) {
+            let task = jobs.cancellable[book]
+            XCTAssertNotNil(task)
+            XCTAssertNil(jobs.cancellable[UUID()])
+            task?.cancel()
+            XCTAssertTrue(Task.isCancelled)
+            jobs.finishedReading(book)
+            XCTAssertNil(jobs.cancellable[book])
+            let duplicate = await jobs.run(book) { "Duplicate" }
+            XCTAssertNil(duplicate)
+            return "Saved"
+        }
+        XCTAssertEqual(result, "Saved")
+        XCTAssertTrue(jobs.cancellable.isEmpty)
+        let again = await jobs.run(book) { Task.isCancelled ? "Cancelled" : "Ready" }
+        XCTAssertEqual(again, "Ready")
+    }
+
+    /// A simulated phone leaves the screen during a picture. The save
+    /// has a hold, and the listener hears its outcome once on return.
+    @MainActor
+    func testBackgroundStopsTheWriterAndSavesBeforeGivingUpTheHold() async throws {
+        let jobs = PictureDescriptionJobs()
+        let life = PhoneLifeCycle()
+        var holds = 0
+        life.beginHold = { _ in
+            holds += 1
+            return { holds -= 1 }
+        }
+        jobs.follow(life)
+        let writer = ScriptedSentenceWriter(outcome: .sentence("A chart."), captionOutcome: .sentence("A chart.")) {
+            await life.sceneDidEnterBackground()
+        }
+        let describer = PictureFixtures.describer(reader: ScriptedEvidenceReader.finding(PictureFixtures.chart), writer: writer)
+        let chart = try picture(gray: 0.6)
+        let result = await jobs.run(UUID()) {
+            let outcome = try? await describer.describing([chart], beside: nil)
+            XCTAssertEqual(holds, 1)
+            XCTAssertEqual(outcome?.wasCancelled, true)
+            XCTAssertEqual(outcome?.leftCount, 1)
+            XCTAssertTrue(outcome?.record.pictures.isEmpty == true)
+            return "Stopped"
+        }
+        XCTAssertEqual(result, "Stopped")
+        XCTAssertEqual(holds, 0)
+        XCTAssertEqual(writer.captionCount, 1)
+        XCTAssertTrue(writer.requests.isEmpty)
+        let refused = await jobs.run(UUID()) { "Started while in the background" }
+        XCTAssertNil(refused)
+        var reports: [String] = []
+        jobs.whenActive { reports.append(result ?? "") }
+        XCTAssertTrue(reports.isEmpty)
+        life.sceneDidBecomeActive()
+        life.sceneDidBecomeActive()
+        XCTAssertEqual(reports, ["Stopped"])
+        let next = await jobs.run(UUID()) { "Ready" }
+        XCTAssertEqual(next, "Ready")
+    }
+
     /// A long run says how far it is once a minute, counted from its
     /// start, however fast its pictures pass, and in these words.
     func testALongRunSaysHowFarItIsOnceAMinute() {
