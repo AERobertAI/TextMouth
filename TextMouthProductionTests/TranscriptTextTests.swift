@@ -2676,6 +2676,43 @@ final class TranscriptTextTests: XCTestCase {
         second()
         XCTAssertEqual(turn(of: reader), "nothing")
         XCTAssertNil(reader.recordingGivesWayAt)
+
+        // The last stretch has no further stop planned, but its callback
+        // is also obsolete once we jump back to the chapter's first note.
+        reader.navigateTo(chapterIndex: 0, characterOffset: 75)
+        reader.play()
+        let last = try XCTUnwrap(reader.audioPlaybackService.onPlaybackFinished)
+        XCTAssertEqual(turn(of: reader), "7.5 to the end")
+        reader.pause(playingPauseSound: false)
+        reader.navigateTo(chapterIndex: 0, characterOffset: 0)
+        last()
+        XCTAssertEqual(turn(of: reader), "nothing")
+        XCTAssertEqual(reader.cursorPlace, TextPlace(chapter: 0, offset: 0))
+    }
+
+    /// The player failed before a passage. Until Retry, even a queued
+    /// notice of the end of that clip must leave the book at the failure.
+    func testARecordingFailureCancelsItsPassage() throws {
+        let world = try makeIntegrationWorld("Failure before printed words")
+        let (book, transcript) = try makeNarratedBookWithPassages(in: world)
+        try TranscriptStore.install(transcript, for: book)
+        let reader = world.openReader(for: book)
+        waitForReaderToLoad(reader)
+        defer { reader.stop() }
+        reader.navigateTo(chapterIndex: 0, characterOffset: 10)
+        reader.play()
+        let service = reader.audioPlaybackService
+        let end = try XCTUnwrap(service.onPlaybackFinished)
+        let failed = try XCTUnwrap(service.onPlaybackFailed)
+        let url = try XCTUnwrap(service.loadedURL)
+        service.stop()
+        recordingAnnouncements { failed(AudioPlaybackFailure(reason: .stalled, url: url)) }
+        XCTAssertNil(reader.recordingGivesWayAt)
+        end()
+        XCTAssertEqual(turn(of: reader), "nothing")
+        XCTAssertEqual(reader.cursorPlace, TextPlace(chapter: 0, offset: 10))
+        reader.retryAudioPlayback()
+        XCTAssertEqual(turn(of: reader), "1.0 to 2.4")
     }
 
     /// Finishes from either side of the handover belong to that play

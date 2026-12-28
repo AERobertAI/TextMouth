@@ -2790,6 +2790,7 @@ extension ReaderViewModel {
         // failure only ever comes from a file the reader loaded to play,
         // so playback was active and its stop is recorded; the sleep
         // timer's countdown halts with it, as with every stop.
+        stopTranscriptPlay()
         finishStopping(wasActive: true, wasSleepTimerFading: sleepTimerIsFadingOutHere)
         // A Where Am I announcement ends with the book, as `stop()` ends it:
         // it has nothing left to resume.
