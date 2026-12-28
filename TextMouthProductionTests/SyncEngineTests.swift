@@ -243,6 +243,61 @@ final class SyncEngineTests: XCTestCase {
 
     // MARK: - Which copies can be dated (B120)
 
+    /// Damage still takes B98's narrower path. A second failed read must not
+    /// reset the numbering. The change made while recovering remains a new choice.
+    @MainActor
+    func testRebuildAfterRepeatedDamageKeepsTheRecoveredListAndTheNextEdit() async throws {
+        let files = try joinedLibrary()
+        let engine = try SyncEngine(local: files, identity: identity())
+        let first = try packagedBook("One"), second = try packagedBook("Two")
+        var library = Library(books: [first, second])
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
+        try await engine.record(library: library)
+        library.readingList = ReadingList(bookIDs: [second.id, first.id])
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
+        try await engine.record(library: library)
+        try Data("{".utf8).write(to: TextMouthPaths.libraryIndexFile, options: .atomic)
+        defer { LibraryPersistenceService.resumeIndexWrites() }
+        let model = LibraryViewModel(initializeServices: false)
+        model.loadLibraryIndex()
+        XCTAssertEqual(model.library.readingList, library.readingList)
+        guard case .stillUnreadable = model.retryLibraryIndex() else { return XCTFail("Still damaged") }
+        model.library.readingList = ReadingList(bookIDs: [first.id])
+        guard case .rebuilt = model.rebuildLibraryIndex() else { return XCTFail("Rebuild failed") }
+        XCTAssertEqual(files.savedIndexNumber, 3)
+        let again = LibraryViewModel(initializeServices: false)
+        again.loadLibraryIndex()
+        XCTAssertEqual(again.library.readingList.bookIDs, [first.id])
+        let reopened = try SyncEngine(local: files, identity: identity())
+        try await reopened.record(library: again.library, removalIDs: [])
+        XCTAssertNil(files.loadBaseline().values[.readingList(book: second.id)])
+    }
+
+    /// The automatic rebuild for a missing file must also pass the last recorded
+    /// number before a second launch. It still takes its rows from the packages.
+    @MainActor
+    func testMissingIndexUsesTheRebuildAndAdvancesPastItsRecord() async throws {
+        let files = try joinedLibrary()
+        let engine = try SyncEngine(local: files, identity: identity())
+        let row = try packagedBook("On disk")
+        var library = Library(books: [row])
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
+        library.readingList = ReadingList(bookIDs: [row.id])
+        library.edit(row.id) { $0.title = "Only in the index" }
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(library))
+        try await engine.record(library: library)
+        let index = TextMouthPaths.libraryIndexFile
+        try FileManager.default.moveItem(at: index, to: index.appendingPathExtension("gone"))
+        let model = LibraryViewModel(initializeServices: false)
+        model.loadLibraryIndex()
+        LibraryPersistenceService.flushPendingSave()
+        XCTAssertEqual(model.library.readingList, library.readingList)
+        XCTAssertGreaterThan(try XCTUnwrap(files.savedIndexNumber), 2)
+        let again = LibraryViewModel(initializeServices: false)
+        again.loadLibraryIndex()
+        XCTAssertEqual(again.library.books.first?.title, row.title)
+    }
+
     /// The same library saved and recorded twice, with a copy of the first index.
     @MainActor
     private func twoRecordedIndexes() async throws -> (files: SyncLocalFiles, book: Book, copy: Data) {

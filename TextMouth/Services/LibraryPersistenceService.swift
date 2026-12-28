@@ -123,6 +123,16 @@ enum LibraryPersistenceService {
             self = IndexMemory()
             bytes.startOver(unlessIn: root)
         }
+
+        /// A missing or unreadable index has no usable bytes. Remember only how
+        /// high its replacement must count, even across repeated failed retries.
+        mutating func forgetFile(in root: URL) {
+            startOver(unlessIn: root)
+            recordedNumber = max(number ?? 0, recordedNumber)
+            number = nil
+            identity = nil
+            bytes = SavedFile.OnDiskMemory(rootPath: root.path)
+        }
     }
 
     /// What library.json holds on disk as this process last read or wrote it,
@@ -1672,12 +1682,21 @@ enum LibraryPersistenceService {
             return readIndex(at: libraryFileURL)
         }
 
+        saveQueue.sync { libraryIndexOnDisk.forgetFile(in: TextMouthPaths.root) }
+
         // Try legacy location and migrate. An unreadable legacy index gets the
         // same protection and, above all, is not deleted.
         if let legacyURL = legacyLibraryFileURL,
            !isMissing(legacyURL) {
             let result = readIndex(at: legacyURL)
             guard case .loaded(var library) = result else { return result }
+            // The legacy file was unnumbered. Its migration must not manufacture
+            // a low number that would make it look like an older copy (B120).
+            if let record = SyncLocalFiles.indexRecord(
+                in: TextMouthPaths.root, preferences: TextMouthRuntime.current.preferences, newerThan: 0
+            ), let number = record.baseline.indexNumber {
+                continueIndexNumbers(after: number)
+            }
             do {
                 // A legacy book that cannot move into a package does not
                 // throw: it keeps its record and original, the migration logs
@@ -1719,7 +1738,7 @@ enum LibraryPersistenceService {
             } catch {
                 // What the file holds is not a library this process knows,
                 // so whatever it remembered of it must not stand in for it.
-                if url == libraryFileURL { libraryIndexOnDisk = IndexMemory() }
+                if url == libraryFileURL { libraryIndexOnDisk.forgetFile(in: TextMouthPaths.root) }
                 let failure = LibraryIndexReadFailure(
                     indexURL: url,
                     quarantineURL: LibraryIndexQuarantine.preserve(url, bytes: bytes),
