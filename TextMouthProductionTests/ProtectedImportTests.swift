@@ -497,10 +497,13 @@ final class ProtectedImportTests: XCTestCase {
             library.askAboutLockedArrivals()
             return library
         }
-        XCTAssertEqual(libraries.compactMap(\.importPasswordRequest?.heading), ["Unlock “Sluice Notes”", "Unlock “Weir Log”"])
-        XCTAssertEqual(heard.calls, [], "said as the sheet comes up")
-        XCTAssertTrue(eventually(within: 10) { !heard.calls.isEmpty })
-        XCTAssertEqual(heard.calls, ["Unlock “Weir Log”"])
+        // An optimized build lets go of an object after its last use, and the announcement is the libraries' own.
+        withExtendedLifetime(libraries) {
+            XCTAssertEqual(libraries.compactMap(\.importPasswordRequest?.heading), ["Unlock “Sluice Notes”", "Unlock “Weir Log”"])
+            XCTAssertEqual(heard.calls, [], "said as the sheet comes up")
+            XCTAssertTrue(eventually(within: 10) { !heard.calls.isEmpty })
+            XCTAssertEqual(heard.calls, ["Unlock “Weir Log”"])
+        }
     }
 
     /// The question counts the books its passwords opened: one deleted while it is up was told of as unlocked too (FU10).

@@ -163,7 +163,10 @@ final class PhoneReaderCloudPhaseTests: XCTestCase {
             let progress = BookDownloadProgress(completedFiles: 1, totalFiles: 2, completedBytes: 40, totalBytes: 100)
             states.record(.downloading(progress), for: book.id)
             await reader.lookForRestoredFile()
-            XCTAssertEqual(reader.missingFiles, note, "A download can leave a partial file here")
+            XCTAssertEqual(
+                reader.missingFiles, note,
+                "A download can leave a partial file here. Its state: \(String(describing: states.state(of: book.id)))"
+            )
             states.record(.downloadFailed("Offline"), for: book.id)
         }
         let changed = expectation(description: "The file was found")
