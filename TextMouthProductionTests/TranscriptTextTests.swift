@@ -1898,6 +1898,59 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertEqual(reader.cursorPlace, TextPlace(chapter: 1, offset: 20))
     }
 
+    /// A book opens at its title page, which nobody recorded (FR113), and
+    /// Next Heading goes from there to the first heading, as every other way
+    /// to that heading does. In the words under a heading that nobody
+    /// recorded either, Previous Heading goes back to that heading first.
+    func testHeadingsKeepTheirPlacesAmongPassages() throws {
+        let world = try makeIntegrationWorld("Front matter")
+        let (book, transcript) = try makeNarratedBookWithPassages(in: world, passages: [
+            TranscriptFixtures.passage("Crossings, by a ferryman.", at: 0, kind: .front),
+            TranscriptFixtures.passage("For the ferrymen.", at: 0),
+            TranscriptFixtures.passage("Tolls fall due at noon.", chapter: 1, at: 0),
+        ])
+        try TranscriptStore.install(transcript, for: book)
+        let reader = world.openReader(for: book)
+        waitForReaderToLoad(reader)
+        defer { reader.stop() }
+        let first = TextPlace(chapter: 0, offset: 0, passage: TranscriptPassagePlace(entry: 1, offset: 0))
+        let second = TextPlace(chapter: 1, offset: 0)
+        XCTAssertEqual(reader.cursorPlace, TextPlace(chapter: 0, offset: 0))
+        XCTAssertEqual(reader.heardTranscriptSentence, "Crossings, by a ferryman.")
+
+        reader.nextHeading()
+        XCTAssertEqual(reader.cursorPlace, first)
+        XCTAssertEqual(reader.heardTranscriptSentence, "For the ferrymen.")
+        reader.nextHeading()
+        XCTAssertEqual(reader.cursorPlace, second)
+        reader.previousHeading()
+        XCTAssertEqual(reader.cursorPlace, first)
+
+        reader.navigateTo(chapterIndex: 1, characterOffset: 0, passage: TranscriptPassagePlace(entry: 0, offset: 14))
+        reader.previousHeading()
+        XCTAssertEqual(reader.cursorPlace, second)
+        reader.navigateToHeading(try XCTUnwrap(reader.headings.first))
+        XCTAssertEqual(reader.cursorPlace, first)
+        reader.jumpToPercent(0)
+        XCTAssertEqual(reader.cursorPlace, TextPlace(chapter: 0, offset: 0))
+    }
+
+    /// Where the first words after a title page are timed later than the
+    /// chapter's start, what plays before them has no words of its own, and
+    /// the heading is where it plays from.
+    func testAHeadingComesRightAfterTheFrontMatter() throws {
+        var sentences = Self.sentences
+        sentences["01.wav"] = Array(sentences["01.wav", default: []].dropFirst())
+        let (book, transcript) = try makeNarratedBookWithPassages(
+            in: try makeIntegrationWorld("Front matter and an untimed phrase"), sentences: sentences,
+            passages: [TranscriptFixtures.passage("Crossings.", at: 0, kind: .front)]
+        )
+        let text = try TranscriptStore.install(transcript, for: book).text
+        XCTAssertEqual(text.headingPlace(inChapter: 0), TranscriptPassagePlace(entry: 0, offset: 10))
+        XCTAssertNil(text.headingPlace(inChapter: 1))
+        XCTAssertNil(try narratedTextWithPassages().headingPlace(inChapter: 0), "words under the heading")
+    }
+
     /// A transcript that takes the place of another, as after an edit, keeps
     /// the cursor and the place for Return in a passage (FR113) that it has
     /// too. In one that it hasn't, only the time is left.
@@ -2384,7 +2437,7 @@ final class TranscriptTextTests: XCTestCase {
         TranscriptFixtures.passage("For the ferrymen.", at: 0),
         TranscriptFixtures.passage("Quillwort is no wort.", at: 2_400),
         TranscriptFixtures.passage("See the chart.", at: 2_400),
-        TranscriptFixtures.passage("Notices", at: 5_100, headsRecording: true),
+        TranscriptFixtures.passage("Notices", at: 5_100, kind: .heading),
         TranscriptFixtures.passage("Set in Harwich.", at: 6_960),
         TranscriptFixtures.passage("Printed in May.", chapter: 1, at: 3_900),
     ]

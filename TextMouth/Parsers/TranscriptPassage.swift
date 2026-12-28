@@ -21,21 +21,27 @@ package struct TranscriptPassage: Codable, Hashable, Sendable {
     package var clip: Int
     /// When it is read, in milliseconds from the start of the clip's file.
     package var atMilliseconds: Int
-    /// Whether it is a heading, and the recording reads on right under it.
-    /// A narrator often says such a heading in other words than the page
-    /// has, so it is read with the book's text and not between two clips.
-    package var headsRecording: Bool
+    /// What it is.
+    package var kind: Kind
 
-    /// What a passage is, as the text's index says it by a number
-    /// (`BookContentSentenceIndex.unrecorded`).
-    package enum Kind: Int, Sendable {
+    /// What a passage is, which a file says by its number.
+    package enum Kind: Int, Codable, Sendable {
         /// Words that are read aloud wherever the recording leaves them out.
         case text = 1
-        /// A heading over recorded words (`headsRecording`).
+        /// A heading, and the recording reads on right under it. A narrator
+        /// often says such a heading in other words than the page has, so it
+        /// is read with the book's text and not between two clips.
         case heading = 2
-    }
+        /// Words before the book's first heading, such as those of a title
+        /// page. They are read aloud too, and a jump to that heading, which
+        /// begins the audiobook with them, goes past them.
+        case front = 3
 
-    package var kind: Kind { headsRecording ? .heading : .text }
+        /// Reads a kind that only a later TextMouth knows as words to read.
+        package init(from decoder: Decoder) throws {
+            self = try Self(rawValue: decoder.singleValueContainer().decode(Int.self)) ?? .text
+        }
+    }
 }
 
 /// Which words a place means, where its time isn't enough: all the passages
@@ -137,7 +143,8 @@ extension TranscriptPassage {
     /// comes before the first words that are read when none are before it.
     /// Between two chapters it ends the earlier one, unless it stands under
     /// the heading that opens the later one, whose place `openings` gives by
-    /// the later chapter's number.
+    /// the later chapter's number. What stands before the first chapter's
+    /// is front matter.
     static func passages(
         of unread: [Unread], among heard: [Heard], openings: [Int: EPUBNarration.Place] = [:]
     ) -> [TranscriptPassage] {
@@ -164,17 +171,17 @@ extension TranscriptPassage {
             let boundary = next == 0 ? firstReading.phrases.lowerBound : readings[next - 1].phrases.upperBound
             let later = boundary < heard.count ? heard[boundary] : nil
             let earlier = boundary > 0 ? heard[boundary - 1] : nil
-            let opensChapter = later.map { later in
-                later.chapter != earlier?.chapter && openings[later.chapter].map { $0 <= place } ?? false
-            } ?? false
+            /// The heading that opens the later phrase's chapter, if it does.
+            let opening = later.flatMap { $0.chapter == earlier?.chapter ? nil : openings[$0.chapter] }
             /// The passage, read at `time` in the clip that plays `phrase`.
             func passage(in phrase: Heard, at time: Int) -> TranscriptPassage {
-                TranscriptPassage(
+                let isFront = earlier == nil && opening.map { place < $0 } ?? false
+                return TranscriptPassage(
                     text: paragraph.text.whitespaceCollapsed, chapter: phrase.chapter, clip: phrase.clip,
-                    atMilliseconds: time, headsRecording: heads[index]
+                    atMilliseconds: time, kind: heads[index] ? .heading : isFront ? .front : .text
                 )
             }
-            if let earlier, !opensChapter {
+            if let earlier, opening.map({ place < $0 }) ?? true {
                 placed.append((boundary, passage(in: earlier, at: earlier.end(before: later))))
             } else if let later {
                 placed.append((boundary, passage(in: later, at: Transcript.milliseconds(later.stretch.startTime))))

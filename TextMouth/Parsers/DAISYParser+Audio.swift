@@ -928,7 +928,7 @@ package enum DAISYAudioConverter {
                 (place: EPUBNarration.Place(document: number, element: $0.element), paragraph: $0)
             }
         }
-        let unrecorded = TranscriptPassage.passages(of: unread, among: heard.map { document, reading, place in
+        let recording = heard.map { document, reading, place in
             let text = texts[document]
             return TranscriptPassage.Heard(
                 place: text?.positions[reading.id].map {
@@ -937,8 +937,10 @@ package enum DAISYAudioConverter {
                 readsWords: text?.passages[reading.id] != nil, stretch: reading.clip,
                 chapter: place.chapter, clip: place.clip
             )
-        })
-        return (phrases, unrecorded)
+        }
+        // The first phrase reads the heading that opens the first section.
+        let openings = recording.first?.place.map { [0: $0] } ?? [:]
+        return (phrases, TranscriptPassage.passages(of: unread, among: recording, openings: openings))
     }
 
     /// How far apart, in seconds, the end of one clip and the start of the

@@ -267,6 +267,10 @@ package struct BookContentSentenceIndex: Hashable, Sendable {
     package var endMilliseconds: Int
     /// What a passage that no audio reads is; nil for a sentence.
     package var unrecorded: TranscriptPassage.Kind?
+    /// Whether it is a passage at which the recording gives way to the
+    /// voice. A heading right over recorded words is not: the narrator says
+    /// what begins there in other words.
+    package var stopsRecording: Bool { unrecorded != nil && unrecorded != .heading }
 
     /// Makes one from each stored property, as the initializer Swift writes does; written
     /// out so that code outside this module can call it (FR76).
@@ -289,15 +293,14 @@ package struct BookContentSentenceIndex: Hashable, Sendable {
 
 extension BookContentSentenceIndex: Codable {
     /// Reads a sentence as the index writes it: four whole numbers, and a
-    /// fifth for a passage that no audio reads. A kind of passage that only
-    /// a later TextMouth knows is read aloud as any other.
+    /// fifth for a passage that no audio reads.
     package init(from decoder: Decoder) throws {
         var container = try decoder.unkeyedContainer()
         characterOffset = try container.decode(Int.self)
         characterCount = try container.decode(Int.self)
         startMilliseconds = try container.decode(Int.self)
         endMilliseconds = try container.decode(Int.self)
-        unrecorded = try container.isAtEnd ? nil : TranscriptPassage.Kind(rawValue: container.decode(Int.self)) ?? .text
+        unrecorded = try container.isAtEnd ? nil : container.decode(TranscriptPassage.Kind.self)
     }
 
     /// Writes a sentence as four whole numbers, and a passage as five.
@@ -307,7 +310,7 @@ extension BookContentSentenceIndex: Codable {
         try container.encode(characterCount)
         try container.encode(startMilliseconds)
         try container.encode(endMilliseconds)
-        if let unrecorded { try container.encode(unrecorded.rawValue) }
+        if let unrecorded { try container.encode(unrecorded) }
     }
 }
 
@@ -464,6 +467,19 @@ package final class TranscriptText: Sendable {
             .flatMap { text(of: $0, inChapter: chapterIndex) }
     }
 
+    /// The words that a cursor at the start of chapter `chapterIndex` has to
+    /// name, so that it means the heading there and not the front matter
+    /// before it (`TranscriptPassage.Kind.front`). Nil without any.
+    package func headingPlace(inChapter chapterIndex: Int) -> TranscriptPassagePlace? {
+        let opening = index.chapter(chapterIndex)?.sentences.prefix { $0.startMilliseconds == 0 } ?? []
+        guard let last = opening.lastIndex(where: { $0.unrecorded == .front }) else { return nil }
+        // Words that begin only later follow audio without any, which is
+        // heard first: from the end of the front matter on.
+        return last + 1 < opening.endIndex
+            ? TranscriptPassagePlace(entry: last + 1, offset: 0)
+            : TranscriptPassagePlace(entry: last, offset: opening[last].characterCount)
+    }
+
     /// The words of `entry`, a sentence or a passage of chapter
     /// `chapterIndex`; nil when they reach past the end of the text.
     package func text(of entry: BookContentSentenceIndex, inChapter chapterIndex: Int) -> String? {
@@ -522,10 +538,9 @@ package final class TranscriptText: Sendable {
         entry(place.entry, inChapter: chapterIndex).map { Transcript.seconds($0.startMilliseconds) }
     }
 
-    /// The passages that a narrator's recording comes to next, from a
-    /// reader's cursor in chapter `chapterIndex` on; nil when only recorded
-    /// words are left. A heading right over recorded words is left out: the
-    /// narrator says what begins there in other words.
+    /// The passages that a narrator's recording comes to next, and gives way
+    /// to (`BookContentSentenceIndex.stopsRecording`), from a reader's cursor
+    /// in chapter `chapterIndex` on; nil when there are none.
     package func passageTurn(
         atAudioOffset audioOffset: Int, passage: TranscriptPassagePlace?, inChapter chapterIndex: Int
     ) -> TranscriptPassageTurn? {
@@ -537,10 +552,10 @@ package final class TranscriptText: Sendable {
         let from = named.map { $0.offset < entries[$0.entry].characterCount ? $0.entry : $0.entry + 1 }
             ?? Self.entry(atMilliseconds: time, among: entries) ?? 0
         guard let first = entries.indices[from...].first(where: {
-            entries[$0].unrecorded == .text && entries[$0].startMilliseconds >= time
+            entries[$0].stopsRecording && entries[$0].startMilliseconds >= time
         }) else { return nil }
         let start = entries[first].startMilliseconds
-        let count = entries[first...].prefix { $0.unrecorded == .text && $0.startMilliseconds == start }.count
+        let count = entries[first...].prefix { $0.stopsRecording && $0.startMilliseconds == start }.count
         return TranscriptPassageTurn(
             entries: first...(first + count - 1), time: Transcript.seconds(start), isNow: start == time
         )

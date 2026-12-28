@@ -55,9 +55,7 @@ final class TranscriptModelTests: XCTestCase {
     func testPassagesWithoutARecordingAreAPartOfTheirOwn() throws {
         var transcript = TranscriptFixtures.twoFiles
         transcript.source = .narration
-        transcript.passages = [
-            TranscriptPassage(text: "For the ferrymen.", chapter: 0, clip: 2, atMilliseconds: 40, headsRecording: true),
-        ]
+        transcript.passages = [TranscriptFixtures.passage("For the ferrymen.", clip: 2, at: 40, kind: .heading)]
         let bytes = try TranscriptStore.encoded(transcript)
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
 
@@ -65,7 +63,7 @@ final class TranscriptModelTests: XCTestCase {
         XCTAssertEqual(object["version"] as? Int, 1)
         XCTAssertEqual(
             Set(try XCTUnwrap((object["passages"] as? [[String: Any]])?.first).keys),
-            ["text", "chapter", "clip", "atMilliseconds", "headsRecording"]
+            ["text", "chapter", "clip", "atMilliseconds", "kind"]
         )
         XCTAssertEqual((object["source"] as? [String: Any])?["passages"] as? Int, 1)
         XCTAssertEqual(transcript.note.source?.passages, 1)

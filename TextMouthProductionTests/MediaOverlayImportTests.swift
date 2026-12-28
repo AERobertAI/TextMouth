@@ -201,8 +201,7 @@ final class MediaOverlayImportTests: XCTestCase {
         guard case .found(let transcript) = TranscriptStore.read(from: book.tmbDirectory) else { return XCTFail("no transcript") }
         XCTAssertEqual(sentences(of: book), sentences(of: whole))
         XCTAssertEqual(transcript.passages, [
-            TranscriptPassage(text: "Not read.", chapter: 0, clip: 0, atMilliseconds: 1000, headsRecording: false),
-            TranscriptPassage(text: "After it all.", chapter: 0, clip: 0, atMilliseconds: 4000, headsRecording: false),
+            TranscriptFixtures.passage("Not read.", at: 1000), TranscriptFixtures.passage("After it all.", at: 4000),
         ])
         XCTAssertEqual(transcript.source?.passages, 2)
     }

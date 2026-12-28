@@ -135,7 +135,7 @@ extension ReaderViewModel {
     /// Whether the voice and the recording take turns in the cursor's
     /// chapter, so that the recording can't be played on across its passages.
     var takesPassageTurns: Bool {
-        narratedEntries.contains { $0.unrecorded == .text }
+        narratedEntries.contains { $0.stopsRecording }
     }
 
     /// What the voice speaks from the cursor on, or nil when the recording
@@ -171,7 +171,7 @@ extension ReaderViewModel {
         guard let time = recordingGivesWayAt.map(Transcript.milliseconds) else { return false }
         // Without them, after a change of the text, the recording goes on
         // from the cursor, so that nothing of it is passed over.
-        if let passage = narratedEntries.first(where: { $0.unrecorded == .text && $0.startMilliseconds == time }) {
+        if let passage = narratedEntries.first(where: { $0.stopsRecording && $0.startMilliseconds == time }) {
             moveCursor(toNarrationAt: passage.characterOffset)
         }
         playAudioChapter()

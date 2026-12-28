@@ -364,7 +364,8 @@ final class DAISYAudioFileTests: XCTestCase {
     }
 
     /// Words that no clip reads keep their place among the clips, in both
-    /// versions of DAISY (FR113). A page's number is no such passage.
+    /// versions of DAISY (FR113), and those before the first heading are
+    /// marked as front matter. A page's number is no such passage.
     func testParagraphsWithoutAClipKeepTheirPlaces() throws {
         for (version, page) in [
             (DAISYVersion.daisy3, "<pagenum id=\"n\">11</pagenum>"), (.daisy202, "<span class=\"page-normal\" id=\"n\">11</span>"),
@@ -373,22 +374,25 @@ final class DAISYAudioFileTests: XCTestCase {
             <sent id="s1">The ferry left.</sent></p><p>\(page)</p><p>Nobody waved.</p>
             <p><sent id="s2">It rained.</sent></p><p>A note.
             """
-            let book = try timedBook(version, paragraph, reading: ["s1", "s2"])
+            let book = try timedBook(version, paragraph, reading: ["s1", "s2"], before: "<p>Set in Harwich.</p>")
             XCTAssertEqual(book.phrases, ["枕草子", "The ferry left.", "It rained."], "\(version)")
-            XCTAssertEqual(book.unrecorded, ["0.0@4000: Nobody waved.", "0.0@6000: A note."], "\(version)")
+            XCTAssertEqual(
+                book.unrecorded, ["0.0@0: Set in Harwich. (front)", "0.0@4000: Nobody waved.", "0.0@6000: A note."], "\(version)"
+            )
             XCTAssertEqual(try timedBook(version, "<sent id=\"s\">All read.</sent>", reading: ["s"]).unrecorded, [])
         }
     }
 
     /// Converts a book of one heading and one `paragraph` (its sentences are
     /// DTBook's `sent`), whose recording gives the heading and then each element
-    /// of `ids` two seconds of its track.
+    /// of `ids` two seconds of its track. The markup `before` precedes them.
     /// - Returns: the words timed to each clip that has any, the book's text,
     ///   how many seconds of the track it plays, the original start
     ///   time of each clip with words, and each passage that no clip reads as
-    ///   "chapter.clip@milliseconds: words".
+    ///   "chapter.clip@milliseconds: words", marked when it is front matter.
     private func timedBook(
-        _ version: DAISYVersion, _ paragraph: String, reading ids: [String], pageEntries: String = "", silentBefore: String? = nil
+        _ version: DAISYVersion, _ paragraph: String, reading ids: [String], before: String = "", pageEntries: String = "",
+        silentBefore: String? = nil
     ) throws -> (phrases: [String], text: String, seconds: Double, starts: [Double], unrecorded: [String]) {
         let page = version == .daisy3 ? "livre.xml" : "livre.html"
         let clips = (["h"] + ids).enumerated().map { index, id in
@@ -400,7 +404,7 @@ final class DAISYAudioFileTests: XCTestCase {
             <audio src="Son/\u{C9}tape 1.mp3" clipBegin="\(2 * index)s" clipEnd="\(2 * index + 2)s"/></par>
             """
         }
-        let words = "<h1 id=\"h\">枕草\n子</h1><p>\n\(paragraph)\n</p>"
+        let words = "\(before)<h1 id=\"h\">枕草\n子</h1><p>\n\(paragraph)\n</p>"
         let files = Self.navigation(version, pageEntries: pageEntries).merging([
             "Son/\u{C9}tape 1.mp3": "first",
             "livre.smil": "<smil><body><seq>\(clips.joined())</seq></body></smil>",
@@ -418,7 +422,9 @@ final class DAISYAudioFileTests: XCTestCase {
         return (
             recording.phrases.map { $0.passages.map(\.text).joined() }, text,
             clipsPlayed.reduce(0) { $0 + $1.endTime - $1.startTime }, recording.phrases.map(\.clip.startTime),
-            recording.unrecorded.map { "\($0.chapter).\($0.clip)@\($0.atMilliseconds): \($0.text)" }
+            recording.unrecorded.map {
+                "\($0.chapter).\($0.clip)@\($0.atMilliseconds): \($0.text)" + ($0.kind == .front ? " (front)" : "")
+            }
         )
     }
 

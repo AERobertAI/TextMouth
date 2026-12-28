@@ -323,11 +323,7 @@ extension ReaderViewModel {
     /// (`jump(to:)`).
     func nextSubheading() {
         guard content != nil else { return }
-        jump(to: Self.nextHeading(
-            in: headings.filter { $0.level >= 2 },
-            chapterIndex: currentChapterIndex,
-            characterOffset: currentCharacterOffset
-        ))
+        jump(to: headingToMoveOnTo(in: headings.filter { $0.level >= 2 }))
     }
 
     /// Jump to the previous subheading (level >= 2) before the current
@@ -345,11 +341,20 @@ extension ReaderViewModel {
         guard let heading else { return }
         let placeBefore = placeInText
         defer { takeVoiceOverAlong(from: placeBefore) }
+        goToPlace(of: heading)
+        announceToVoiceOver(Self.headingAnnouncement(arrivingAt: heading, in: headings))
+    }
+
+    /// Goes to where `heading` begins, and keeps the place it leaves for Go
+    /// Back. A narrated book's first heading begins after the words that the
+    /// book has before it and nobody recorded, such as a title page's
+    /// (FR113), though the audiobook begins with them.
+    private func goToPlace(of heading: Heading) {
         navigatePreservingReturnPosition(
             chapterIndex: heading.chapterIndex,
-            characterOffset: heading.characterOffset
+            characterOffset: heading.characterOffset,
+            passage: content?.transcript?.headingPlace(inChapter: heading.chapterIndex)
         )
-        announceToVoiceOver(Self.headingAnnouncement(arrivingAt: heading, in: headings))
     }
 
     /// What VoiceOver hears on arriving at `heading`, one of `headings`, by a
@@ -494,10 +499,29 @@ extension ReaderViewModel {
             Self.previousHeading(
                 in: headings,
                 chapterIndex: place.chapter,
-                characterOffset: place.offset,
+                characterOffset: offsetAmongHeadings(place),
                 graceZone: graceZone
             )
         }
+    }
+
+    /// The one of `headings` that a move forward goes to from the cursor.
+    private func headingToMoveOnTo(in headings: [Heading]) -> Heading? {
+        Self.nextHeading(
+            in: headings, chapterIndex: currentChapterIndex, characterOffset: offsetAmongHeadings(cursorPlace)
+        )
+    }
+
+    /// How far `place` is into its chapter, as headings count it. A narrated
+    /// book's passages without a recording (FR113) can share the time of the
+    /// heading that the chapter begins with: there the letters between them
+    /// count, back from the heading in front matter, and on from it in the
+    /// words under it.
+    private func offsetAmongHeadings(_ place: TextPlace) -> Int {
+        guard place.offset == 0, let transcript = content?.transcript else { return place.offset }
+        let heading = transcript.headingPlace(inChapter: place.chapter)
+        return transcript.textOffset(atAudioOffset: 0, passage: place.passage, inChapter: place.chapter)
+            - transcript.textOffset(atAudioOffset: 0, passage: heading, inChapter: place.chapter)
     }
 
     /// Jump backward by sentence or paragraph, whose start `startOf` finds,
@@ -805,7 +829,7 @@ extension ReaderViewModel {
     /// goes on to the next place.
     func nextHeading() {
         guard content != nil else { return }
-        jump(to: headingAfterCursor)
+        jump(to: headingToMoveOnTo(in: headings))
     }
 
     /// Jump to the previous heading before the current position, of any
@@ -817,10 +841,7 @@ extension ReaderViewModel {
 
     /// Navigate to a specific heading (from table of contents), saving current position for return.
     func navigateToHeading(_ heading: Heading) {
-        navigatePreservingReturnPosition(
-            chapterIndex: heading.chapterIndex,
-            characterOffset: heading.characterOffset
-        )
+        goToPlace(of: heading)
         autoPlayIfEnabled()
     }
 

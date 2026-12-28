@@ -39,11 +39,11 @@ final class EPUBMediaOverlayTests: XCTestCase {
         }
     }
 
-    /// Each passage nobody reads as "chapter.clip@milliseconds: words", with
-    /// a mark after a heading that the recording reads on under.
+    /// Each passage nobody reads as "chapter.clip@milliseconds: words", and
+    /// what it is when it is a heading over the recording or front matter.
     private func passages(of narration: EPUBNarration) -> [String] {
         narration.unrecorded.map {
-            "\($0.chapter).\($0.clip)@\($0.atMilliseconds): \($0.text)" + ($0.headsRecording ? " (heading)" : "")
+            "\($0.chapter).\($0.clip)@\($0.atMilliseconds): \($0.text)" + ($0.kind == .text ? "" : " (\($0.kind))")
         }
     }
 
@@ -344,6 +344,22 @@ final class EPUBMediaOverlayTests: XCTestCase {
         XCTAssertEqual(passages(of: narration), [
             "0.0@1000: Colophon.", "0.0@1000: Rights", "0.0@1000: All of them.",
             "1.0@1000: Part", "1.0@1000: Motto.", "1.0@1000: Two (heading)",
+        ])
+    }
+
+    /// What stands before the book's first heading is front matter, as is a
+    /// title page with a heading of its own, which leads to no recording.
+    /// What stands under that heading is not.
+    func testWordsBeforeTheFirstHeadingAreFrontMatter() throws {
+        var fixture = NarratedEPUBFixture(documents: [
+            Document("title", "<h1>Crossings</h1><p>For the ferrymen.</p>"),
+            Document("one", "<h1>One</h1><p>Motto.</p><p id=\"a\">Read.</p><p>Aside.</p>", pars: [Par("one.xhtml#a", 0, 1)]),
+        ])
+        fixture.contents = "<li><a href=\"title.xhtml\">Crossings</a></li><li><a href=\"one.xhtml\">One</a></li>"
+        let narration = try narration(of: fixture)
+        XCTAssertEqual(outline(of: narration), ["1 One, OEBPS/audio/voice.wav 0.0-1.0"])
+        XCTAssertEqual(passages(of: narration), [
+            "0.0@0: Crossings (front)", "0.0@0: For the ferrymen. (front)", "0.0@0: One", "0.0@0: Motto.", "0.0@1000: Aside.",
         ])
     }
 
