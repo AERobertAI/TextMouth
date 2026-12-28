@@ -108,8 +108,8 @@ final class CAFMarkerReaderTests: XCTestCase {
 
     // MARK: - Low-delay AAC (B363)
 
-    /// Only the four letters at byte 28 change. The packet length and the
-    /// count of valid frames come from the original description and table.
+    /// FFmpeg knows the LD name. Only ELD needs the four letters at byte
+    /// 28 changed. The packet length and valid frames stay as written.
     func testLowDelayAACNeedsItsCookieAndAMatchingPacketSize() throws {
         /// A description followed by the given cookies and two fixed packets.
         func read(_ codec: String, _ frames: UInt32, _ cookies: [UInt8]?...) throws -> CAFMarkerReader.Contents {
@@ -125,9 +125,10 @@ final class CAFMarkerReaderTests: XCTestCase {
         let eld = CAF.cookie([0xF8, 0xE6, 0x20, 0])
         let shortELD = CAF.cookie([0xF8, 0xE6, 0x30, 0], padded: true)
         let change = AudioHeaderChange(offset: 28, bytes: Array("aac ".utf8))
-        for (codec, frames, cookie) in [("aacl", UInt32(512), ld), ("aace", 512, eld), ("aace", 480, shortELD)] {
+        for (codec, frames, cookie) in [("aacl", UInt32(512), ld), ("aace", 512, eld), ("aace", 480, shortELD),
+                                       ("aacl", 512, ld + Array(repeating: 0, count: 4_096))] {
             let file = try read(codec, frames, cookie)
-            XCTAssertEqual(file.headerChanges, [change], codec)
+            XCTAssertEqual(file.headerChanges, codec == "aacl" ? [] : [change], codec)
             XCTAssertFalse(file.requiresAppleAAC, codec)
             XCTAssertEqual(file.frames, 400)
             XCTAssertNil(file.sampleForm)
@@ -141,7 +142,7 @@ final class CAFMarkerReaderTests: XCTestCase {
             ("aacl", 512, eld), ("aace", 512, ld), ("aace", 480, eld), ("aace", 512, shortELD),
             ("aace", 512, CAF.cookie([0xF8, 0xF0, 0x20, 0])), ("aacl", 512, CAF.cookie([0xBC, 9, 0])),
             ("aace", 512, nil), ("aacl", 512, []), ("aacl", 512, Array(ld.dropLast(4))),
-            ("aacl", 512, ld + Array(repeating: 0, count: 4_096)),
+            ("aacl", 512, Array(repeating: 0, count: 4_096) + ld),
             ("aacl", 512, [3, 0x80, 0x80, 0x80, 0x80] + ld), ("aace", 512, CAF.cookie([0xF8, 0xE6, 0x20])),
         ]
         for (codec, frames, cookie) in unsupported {
@@ -154,6 +155,22 @@ final class CAFMarkerReaderTests: XCTestCase {
         let ordinary = try read("aac ", 1_024, CAF.cookie([0x11, 0x88]))
         XCTAssertEqual(ordinary.headerChanges, [])
         XCTAssertFalse(ordinary.requiresAppleAAC)
+    }
+
+    /// Zero in desc leaves the frame counts to pakt. Here both packets
+    /// give 512 as two groups of seven bits. LD 480 still needs the Mac.
+    func testLowDelayPacketTableCanGiveTheFrameCounts() throws {
+        let description = CAF.description(rate: 48_000, bytesPerPacket: 100, framesPerPacket: 0, codec: "aacl", flags: 0, bits: 0)
+        let table = CAF.chunk("pakt", joinedBytes(
+            CAF.big(Int64(2)), CAF.big(Int64(1_024)), Array(repeating: 0, count: 8), [0x84, 0, 0x84, 0]))
+        for (lengthFlag, needsMac) in [(UInt8(0x89), false), (0x8D, true)] {
+            let cookie = CAF.chunk("kuki", CAF.cookie([0xB9, lengthFlag, 0], padded: true))
+            let bytes = CAF.file(description, cookie, table, CAF.data(bytes: 200))
+            let file = try XCTUnwrap(CAFMarkerReader.read(at: write(bytes)))
+            XCTAssertEqual(file.requiresAppleAAC, needsMac)
+            XCTAssertEqual(file.frames, 1_024)
+            XCTAssertEqual(file.headerChanges, [])
+        }
     }
 
     // MARK: - The Form of the Samples

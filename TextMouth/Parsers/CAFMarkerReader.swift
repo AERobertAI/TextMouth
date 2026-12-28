@@ -38,7 +38,7 @@ package enum CAFMarkerReader {
         ///   chunk or no whole packet of audio.
         /// - The depth of whole numbers that don't fill the bytes each takes
         ///   up (`AudioSampleForm.depthForFFmpeg(bits:bytes:)`).
-        /// - The generic AAC name for a low-delay stream the decoder reads.
+        /// - The generic AAC name for AAC-ELD, which FFmpeg doesn't name itself.
         package let headerChanges: [AudioHeaderChange]
         /// A low-delay AAC variant for which the iPhone must still suggest
         /// adding the book on a Mac, even if a decoder accepts the packets.
@@ -181,10 +181,10 @@ package enum CAFMarkerReader {
                 let codec = BigEndianBytes.uint32(chunk, at: 8)
                 lowDelay = lowDelayFormats.contains(codec) ? (codec, body + 8) : nil
             case ChunkType.cookie where lowDelay != nil:
-                // Use only a single complete cookie. A second one can
-                // contradict the first about what the decoder will read.
-                if cookie == nil, length <= maxCookieLength {
-                    cookie = handle.exactBytes(at: body, count: Int(length)) ?? []
+                // The descriptors must fit in the prefix. Room left after
+                // them is harmless. Two cookies can contradict one another.
+                if cookie == nil {
+                    cookie = handle.exactBytes(at: body, count: Int(min(length, maxCookieLength))) ?? []
                 } else {
                     cookie = []
                 }
@@ -238,9 +238,11 @@ package enum CAFMarkerReader {
         var requiresAppleAAC = false
         if let lowDelay {
             if let cookie, canDecodeAAC(lowDelay.codec, frames: framesPerPacket, cookie: cookie) {
-                // FFmpeg's CAF reader takes the profile from kuki and the
-                // priming and remainder from pakt. Keep both intact.
-                headerChanges.append(AudioHeaderChange(offset: lowDelay.offset, bytes: Array("aac ".utf8)))
+                // FFmpeg 9.0.2 already names aacl in its CAF codec table.
+                // Leave it alone, even on disks where a copy would be cheap.
+                if lowDelay.codec == aacELD {
+                    headerChanges.append(AudioHeaderChange(offset: lowDelay.offset, bytes: Array("aac ".utf8)))
+                }
             } else {
                 requiresAppleAAC = true
             }
@@ -254,7 +256,8 @@ package enum CAFMarkerReader {
     /// Check the actual MPEG-4 AudioSpecificConfig before naming the sound
     /// AAC (B363). Indices 3 through 7 are the low-delay decoder's rates,
     /// 48 to 22.05 kHz. The next four bits give the channel configuration,
-    /// then frameLengthFlag selects 480 frames instead of 512.
+    /// then frameLengthFlag selects 480 frames instead of 512. A zero
+    /// frame count in desc means pakt gives each packet's frame count.
     private static func canDecodeAAC(_ codec: UInt32, frames: UInt32, cookie: [UInt8]) -> Bool {
         guard let config = MPEG4SoundTracks.audioSpecificConfig(in: cookie), config.count >= 3 else { return false }
         let start = BigEndianBytes.uint16(config, at: 0)
@@ -262,13 +265,13 @@ package enum CAFMarkerReader {
             // Object 23 uses five bits. The 480-frame variant gave noise
             // on both mono and stereo sweeps, even with the right delay.
             return start >> 11 == 23 && (3...7).contains((start >> 7) & 15)
-                && start & 4 == 0 && frames == 512
+                && start & 4 == 0 && (frames == 0 || frames == 512)
         }
         // Object 39 uses the escape (31) and six more bits (39 - 32).
         // The three resilience flags and ldSbrPresentFlag must all be off.
         guard codec == aacELD, config.count >= 4, start >> 5 == (31 << 6 | 7),
               (3...7).contains((start >> 1) & 15), config[2] & 15 == 0 else { return false }
-        return frames == (config[2] & 0x10 == 0 ? 512 : 480)
+        return frames == 0 || frames == (config[2] & 0x10 == 0 ? 512 : 480)
     }
 
     /// The form of the samples `chunk`, a `desc` chunk's `descriptionLength`

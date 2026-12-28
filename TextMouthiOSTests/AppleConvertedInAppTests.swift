@@ -568,9 +568,9 @@ final class AppleConvertedInAppTests: XCTestCase {
         let limits = WatchedProcess.Limits(maximumSeconds: seconds, maximumResidentBytes: 536_870_912, maximumStalledSeconds: seconds)
         for sweep in AppleConvertedSamples.lowDelaySweeps {
             let source = try copy(of: sweep.sample)
-            let readable = try XCTUnwrap(try FFmpegAudioConverter.readableCopy(of: source, as: .caf))
-            defer { try? FileManager.default.removeItem(at: readable.file) }
-            let run = try await runFFmpegHelper(helper, ["decode", "caf", readable.file.path], limits: limits)
+            let readable = try FFmpegAudioConverter.readableCopy(of: source, as: .caf)
+            defer { readable?.remove() }
+            let run = try await runFFmpegHelper(helper, ["decode", "caf", (readable?.file ?? source).path], limits: limits)
             var stream = FFmpegHelperStream(data: Data(run.bytes))
             let report = try await stream.readReport()
             XCTAssertEqual(report.channels, sweep.channels, sweep.sample)

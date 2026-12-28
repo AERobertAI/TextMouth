@@ -907,9 +907,8 @@ enum FFmpegAudioConverter {
     ///   the packets its `data` chunk holds, as afinfo counts them. Measured
     ///   on December 12, 2026, with the iPhone's FFmpeg built for the Mac:
     ///   each copy read as 3.000000 seconds, afinfo's length to the frame.
-    /// - A CAF file of AAC-LD or AAC-ELD whose cookie describes a profile
-    ///   the decoder reads. Only the copy's four-letter codec name changes
-    ///   to generic AAC (B363).
+    /// - A CAF file of AAC-ELD whose cookie describes a profile the decoder
+    ///   reads. The copy names it generic AAC. FFmpeg reads AAC-LD itself (B363).
     /// - A CAF, Wave64, WAVE, AVI or Matroska file of whole numbers that don't fill the
     ///   bytes each takes up, such as 24 bits in 4 bytes, which FFmpeg reads
     ///   as noise. The copy gives the depth of all those bytes

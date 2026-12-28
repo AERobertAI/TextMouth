@@ -526,15 +526,20 @@ final class AppleConvertedContainerTests: XCTestCase {
 
     /// Check the actual cookies on both platforms. A change to any byte
     /// besides the format name can alter the delay, padding or sound (B363).
-    func testLowDelayCAFChangesOnlyTheFormatName() throws {
+    func testLowDelayCAFOnlyRenamesELD() throws {
         let name = AudioHeaderChange(offset: 28, bytes: Array("aac ".utf8))
         for sweep in AppleConvertedSamples.lowDelaySweeps {
             let folder = try makeSandboxDirectory("caf-low-delay")
             let source = folder.appendingPathComponent((sweep.sample as NSString).lastPathComponent)
             let before = try Data(contentsOf: requireFile(sweep.sample))
             try before.write(to: source)
+            if before.dropFirst(28).starts(with: "aacl".utf8) {
+                XCTAssertNil(try FFmpegAudioConverter.readableCopy(of: source, as: .caf), sweep.sample)
+                XCTAssertEqual(try Data(contentsOf: source), before, sweep.sample)
+                continue
+            }
             let copy = try XCTUnwrap(try FFmpegAudioConverter.readableCopy(of: source, as: .caf), sweep.sample)
-            defer { try? FileManager.default.removeItem(at: copy.file) }
+            defer { copy.remove() }
             XCTAssertEqual(copy.container, .caf, sweep.sample)
             XCTAssertNil(copy.bits, sweep.sample)
             XCTAssertEqual(try Data(contentsOf: copy.file), changed(before, by: [name]), sweep.sample)
