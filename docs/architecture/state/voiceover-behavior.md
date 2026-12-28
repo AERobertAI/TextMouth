@@ -187,6 +187,8 @@ The iPhone:
 
 - After an increment or decrement VoiceOver at once sets the slider's value to 5% of its range, and Chrome refuses that call so its sliders don't stick there (read in public code: Chrome, ax_platform_node_cocoa.mm).
   `SteppedSlider` accepts the call and puts the value on its nearest step; what VoiceOver sends to an AppKit slider is not measured.
+- On the iPhone a labeled row (SwiftUI's `LabeledContent`) that is hidden from VoiceOver keeps its label as a stop: a slider under such a row had two stops with one name (measured, iOS 27.2, 4 of 4 walks; none of 4 with plain texts, or with the whole row as one element).
+  So make the row and its control one element, as `PhoneSliderRow` is.
 - VoiceOver asks about every row it is given before it lands and again as it speaks, and SwiftUI's cost grows with the square of the rows (measured: [the one list](voiceover-landing.md#the-one-list-of-headings-bookmarks-and-search-in-book)).
   WebKit met the same on the iPhone: walking a container by index must not build the whole list each time (read in public code: WebAccessibilityObjectWrapperIOS.mm).
 - What a hidden tab holds should not be given, or VoiceOver walks through it (read in public code: Firefox, mozActionElements.mm).

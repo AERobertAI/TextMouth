@@ -159,6 +159,7 @@ Never swipe a fixed number of times to a row: the rows above it, the text size, 
 
 XCUITest counts a row of `PhoneSliderRow` or `PhoneStepperRow` among the other elements, so ask for `app.otherElements[name]`.
 `app.sliders[name]` finds nothing, shown or not, since the slider inside has no name; a `HintedSlider` is a slider to it.
+It also lists the words drawn inside such a row, where VoiceOver never stops, so only a VoiceOver test can count a row's stops.
 
 Every other search that swipes or taps until an element shows uses `repeatUntil(_:atMost:step:)` of `TextMouthUITestCase`, or `repeatUntilOrStopped` when its step can give up, as when the sheet it swipes is gone.
 Each asks its condition before each step and once after the last, never again once it holds, and returns whether it held.
