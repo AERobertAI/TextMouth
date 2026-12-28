@@ -60,6 +60,11 @@ enum ChapterTrackWriter {
         }
         let hint = try await track.load(.formatDescriptions).first
         let tags = (try? await asset.load(.metadata)) ?? []
+        // Loading the tracks can take time. Refuse an occupied name
+        // outside the partial copy's cleanup, even for a dangling link.
+        guard BookExportService.ItemIdentity(ofItemAt: destination) == nil else {
+            throw CocoaError(.fileWriteFileExists)
+        }
         do {
             try await copy(track, of: asset, hint: hint, tags: tags, chapters: chapters, to: destination)
         } catch {

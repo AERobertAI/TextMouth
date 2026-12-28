@@ -265,6 +265,38 @@ final class AudioExportTests: XCTestCase {
         XCTAssertEqual(try AudioTestFixtures.floatSamples(of: output), try AudioTestFixtures.floatSamples(of: reference))
     }
 
+    /// A file can arrive while the first chapter is being encoded. Neither
+    /// a PCM marker write nor the older MPEG-4 packet copy may touch it.
+    func testGrowingAudioLeavesANameTakenDuringSpeechAlone() async throws {
+        let other = Data("Other recording".utf8)
+        for format in [AudioRenderFormat.pcmCAF, .alacM4A] {
+            let (sources, folder) = try await makeSources(seconds: 1)
+            let output = folder.appendingPathComponent("Departures.\(format.fileExtension)")
+            let settings = AudioRenderSettings.make(format, for: sources.base)
+            let timeline = sources.base.timeline
+            let pieces = try await AudioEditRenderer.RenderInput(timeline, sources: sources, to: output, bookLimit: nil)
+            let before = try Set(FileManager.default.contentsOfDirectory(atPath: folder.path))
+            do {
+                _ = try await AudioEditRenderer.writeGrowingAudio(
+                    to: output, settings: settings, base: sources.base.url,
+                    metadata: AudioRenderMetadata(title: "Departures", author: "Depot"), titleLocation: nil
+                ) { consume in
+                    try await AudioEditRenderer.readStretches(
+                        pieces, timelineRate: timeline.sampleRate, settings: settings, progress: nil, consume: consume
+                    )
+                    try other.write(to: output, options: .withoutOverwriting)
+                    return [AudioRenderChapter(start: 0, duration: 1, title: "Platform 1")]
+                }
+                XCTFail("Delivered a different file")
+            } catch {
+                XCTAssertEqual((error as? CocoaError)?.code, .fileWriteFileExists)
+            }
+            XCTAssertEqual(try Data(contentsOf: output), other)
+            let after = try Set(FileManager.default.contentsOfDirectory(atPath: folder.path))
+            XCTAssertEqual(after, before.union([output.lastPathComponent]))
+        }
+    }
+
     // MARK: - MP3 Through ffmpeg, Without LAME
 
     /// Were LAME unavailable, MP3 would be rendered to PCM, then encoded by

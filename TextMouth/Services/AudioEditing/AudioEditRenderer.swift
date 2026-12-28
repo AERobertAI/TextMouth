@@ -841,22 +841,32 @@ enum AudioEditRenderer {
         let lateTitles = mpeg ? titleLocation : nil
         let tags = mpeg ? try await metadataItems(from: base, overriding: metadata) : []
         let needsCopy = mpeg && lateTitles == nil
-        let audio = needsCopy
-            ? destination.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).m4a")
-            : destination
-        defer { if needsCopy { try? FileManager.default.removeItem(at: audio) } }
+        // The native writer, its cancellation and the marker pass all
+        // operate by name. Give them private names for the whole write,
+        // including the older systems' packet copy. Claim the requested
+        // name only once, with the finished file.
+        let folder = destination.deletingLastPathComponent()
+        let complete = folder.appendingPathComponent(".\(UUID().uuidString).\(settings.format.fileExtension)")
+        let audio = needsCopy ? folder.appendingPathComponent(".\(UUID().uuidString).m4a") : complete
+        var moved = false
+        defer {
+            if needsCopy { try? FileManager.default.removeItem(at: audio) }
+            if !moved { try? FileManager.default.removeItem(at: complete) }
+        }
 
         let measured = try await write(
             .decoded, to: audio, settings: settings, chapters: [], tags: tags, lateTitles: lateTitles, feed: feed
         )
         guard let measured, !measured.isEmpty else { throw AudioEditError.unreadableAudio }
+        try Task.checkCancellation()
         if needsCopy {
-            try Task.checkCancellation()
-            try await ChapterTrackWriter.copy(audio, with: measured, to: destination)
+            try await ChapterTrackWriter.copy(audio, with: measured, to: complete)
         }
-        // Once the destination is complete the caller takes ownership,
-        // even if Stop arrived while the writer was closing the file.
-        return !settings.format.isPCM || writeMarkers(measured, to: destination)
+        let marked = !settings.format.isPCM || writeMarkers(measured, to: complete)
+        try Task.checkCancellation()
+        try BookExportService.moveExclusively(complete, to: destination)
+        moved = true
+        return marked
     }
 
     /// The pass itself, as the type describes: a writer of `settings` at
