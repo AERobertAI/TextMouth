@@ -768,6 +768,41 @@ extension SyncProjection {
         return restored
     }
 
+    /// A readable but older library.json (B120). Unlike a rebuild, the copy also holds
+    /// the *old* choices. Use what this device recorded or applied, never an incoming
+    /// value it may have refused, or one still waiting for the right files.
+    func restoringOlderIndex(_ library: Library, removals: [SyncKey: SyncEntry]) -> Library {
+        var recorded = entries { key in
+            if case .readingListOption = key { return true }
+            return key.rowPresence.map { values[$0] == .bool(true) } == true && key.feedID == nil
+        }
+        // A baseline forgets a removed row. Only a removal that still stands can tell
+        // it from a row unique to this copy. A row still in the baseline has priority.
+        for (key, removal) in removals where recorded[key] == nil { recorded[key] = removal }
+
+        // For a book we *do* know, the complete list and the bookmarks stand as
+        // recorded. A mark unique to the backup must not reappear as a new one.
+        for book in library.books where !book.isFeedItem && values[.book(book.id, .presence)] == .bool(true) {
+            for mark in book.bookmarks { clearIfAbsent(.bookmark(book: book.id, id: mark.id)) }
+            clearIfAbsent(.readingList(book: book.id))
+        }
+        // A place that has always used the defaults has no keys of its own.
+        for kind in PlaybackKind.allCases {
+            clearIfAbsent(SyncPlaybackValues.key(of: .readingList, for: kind))
+            for folder in library.folders where values[.folder(folder.id, .presence)] == .bool(true) {
+                clearIfAbsent(SyncPlaybackValues.key(of: .folder(folder.id), for: kind))
+            }
+        }
+        return SyncMerge.restoreIndex(library, from: recorded)
+
+        /// Use the ordinary merge's checks for unreadable marks and playback choices even for a clearing.
+        func clearIfAbsent(_ key: SyncKey) {
+            if recorded[key] == nil {
+                recorded[key] = SyncEntry(key: key, value: .null, stamp: SyncStamp(wall: 0, counter: 0, device: ""), byHand: false)
+            }
+        }
+    }
+
     /// The values whose keys `isIncluded` picks, in the form the merge reads: entries older than any other.
     private func entries(where isIncluded: (SyncKey) -> Bool) -> [SyncKey: SyncEntry] {
         var picked: [SyncKey: SyncEntry] = [:]
@@ -777,6 +812,31 @@ extension SyncProjection {
             )
         }
         return picked
+    }
+}
+
+extension SyncRegisters {
+    /// Book and folder removals still in force, for a copy older than this device's
+    /// baseline. A later edit can bring a row back. Look once through the entries,
+    /// even if thousands of removed books are still named here.
+    var indexRemovals: [SyncKey: SyncEntry] {
+        var removals = entries.filter { key, entry in
+            switch key {
+            case .book(_, .presence), .folder(_, .presence): key.marksRemoval(entry.value)
+            default: false
+            }
+        }
+        for (key, entry) in entries {
+            guard let presence = key.rowPresence, let removal = removals[presence] else { continue }
+            switch key {
+            case .folder(_, .parent), .folder(_, .name):
+                // Only the name and parent can bring back a folder (SyncFolderPlan).
+                if entry.stamp > removal.stamp { removals[presence] = nil }
+            default:
+                if key.bookID != nil, entry.bringsBack(from: removal) { removals[presence] = nil }
+            }
+        }
+        return removals
     }
 }
 

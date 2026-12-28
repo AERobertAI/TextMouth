@@ -39,6 +39,14 @@ extension SyncMerge {
         applier.rules.start = rules
         return applier.run()
     }
+
+    /// Restore only rows, folders and the reading list, before a sync can start (B120).
+    /// The launch repair finds books still on disk. A missing package waits for a
+    /// normal sync, with its tests for a pending removal and Recently Deleted.
+    static func restoreIndex(_ library: Library, from entries: [SyncKey: SyncEntry]) -> Library {
+        var applier = SyncApplier(entries: entries, source: library, feeds: nil, voices: nil, held: [:])
+        return applier.restoreIndex()
+    }
 }
 
 /// The work of `SyncMerge.apply`, kept in a value so each step is a small function.
@@ -205,8 +213,18 @@ private struct SyncApplier {
         return !(entriesOfBook[id] ?? [:]).values.contains { $0.bringsBack(from: mark) }
     }
 
-    /// Removes the books that were removed, changes the others, and adds the books other devices made.
-    private mutating func applyBooks() {
+    /// The same merge, without handing any file operation over to the host. Normally the
+    /// host takes removals off the list after moving their packages. Here only rows go.
+    mutating func restoreIndex() -> Library {
+        applyFolders()
+        applyBooks(restoringIndex: true)
+        applyReadingList()
+        library.readingList.remove(Set(booksToRemove))
+        return library
+    }
+
+    /// Removes the books that were removed, changes the others, and in a live merge adds the books other devices made.
+    private mutating func applyBooks(restoringIndex: Bool = false) {
         let index = SyncFolderIndex(source.folders)
         var removed: [UUID] = []
         for position in library.books.indices {
@@ -217,17 +235,22 @@ private struct SyncApplier {
                 appliedKeys.insert(.book(book.id, .presence))
                 continue
             }
-            let updated = apply(to: book, folderID: index.id(atPath: book.folderPath))
+            var updated = apply(to: book, folderID: index.id(atPath: book.folderPath))
+            if restoringIndex {
+                // This device has already read the book with these choices. Only the index went back.
+                setSharedValues(on: &updated)
+            } else {
+                noteContentUpdate(of: book.id)
+                noteSharedValueUpdates(of: book)
+            }
             if updated != book { library.books[position] = updated }
-            noteContentUpdate(of: book.id)
-            noteSharedValueUpdates(of: book)
         }
         booksToRemove = removed.sorted { $0.uuidString < $1.uuidString }
         for id in booksToRemove {
             library.removeBook(id: id)
             movesPackages = true
         }
-        addNewBooks()
+        if !restoringIndex { addNewBooks() }
     }
 
     /// Lists the book `id`, which this device holds, when the winning content names another manifest than
@@ -265,10 +288,9 @@ private struct SyncApplier {
         }
     }
 
-    /// Gives `book`, the row of a book new to this device, the choices the winners hold of how it is
-    /// read (FU25): nothing of the book has been read here, so its first reading uses them.
+    /// Give a new row, or one restored from this device's record, its reading choices (FU25).
     private mutating func setSharedValues(on book: inout Book) {
-        for shared in BookSharedValues.choices {
+        for shared in BookSharedValues.choices where SyncBookValues.canSync(shared, in: book) {
             let key = SyncKey.bookValue(book.id, name: shared.name)
             guard let entry = entries[key], entry.value != .null, shared.isUsableHere(entry.value),
                   shared.set(entry.value, &book) else { continue }

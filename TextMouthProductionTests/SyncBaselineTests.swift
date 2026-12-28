@@ -82,6 +82,79 @@ final class SyncBaselineTests: XCTestCase {
         XCTAssertNil(baseline.values[.folder(folder.id, .name)])
     }
 
+    // MARK: - The local record over an older index (B120)
+
+    /// The last record also says which marks and list entries no longer exist.
+    /// The copy's sort follows a rename, and choices needing a reread have already landed here.
+    func testOlderIndexRestoresTheRecordedChoicesWithoutEchoingThem() throws {
+        var shelf = BookFolder(name: "Before")
+        shelf.playbackScope = PlaybackScope(audio: PlaybackChoices(speed: 1.5))
+        var page = Fixtures.book(format: .html, folderPath: shelf.name)
+        page.manualSortOrder = 4
+        page.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 5)]
+        let other = Fixtures.book()
+        var copy = Fixtures.library(books: [page, other], folders: [shelf])
+        copy.readingList = ReadingList(bookIDs: [page.id, other.id])
+        copy.folderSortSettings[shelf.name] = FolderSortSetting(sortField: .author, sortAscending: false)
+
+        var latest = copy
+        try latest.renameFolderThrowing(id: shelf.id, to: "After")
+        latest.folders = latest.folders.map { folder in
+            var current = folder
+            current.playbackScope = nil
+            return current
+        }
+        latest.edit(page.id) {
+            $0.manualSortOrder = 9
+            $0.bookmarks = [Bookmark(number: 1, chapterIndex: 3, characterOffset: 17)]
+            $0.htmlReading = .article
+            $0.readingPosition = ReadingPosition(chapterIndex: 3, characterOffset: 19)
+            $0.title = "Saved here"
+            $0.markEditedByHand([.title])
+        }
+        latest.readingList = ReadingList(bookIDs: [other.id], continuation: .stop)
+        let baseline = recorded(latest)
+        let restored = baseline.restoringOlderIndex(copy, removals: [:])
+        let row = try XCTUnwrap(restored.books.first { $0.id == page.id })
+        XCTAssertEqual(row.folderPath, "After")
+        XCTAssertEqual(row.manualSortOrder, 4)
+        XCTAssertEqual(row.htmlReading, .article)
+        XCTAssertEqual(row.readingPosition?.characterOffset, 19)
+        XCTAssertEqual(row.bookmarks.map(\.characterOffset), [17])
+        XCTAssertTrue(row.handEdits?.contains(.title) == true)
+        XCTAssertEqual(restored.readingList, latest.readingList)
+        XCTAssertNil(restored.folders.first?.playbackScope)
+        XCTAssertEqual(restored.folderSortSettings["After"], copy.folderSortSettings[shelf.name])
+        let after = SyncProjection.of(restored, contents: [:])
+        XCTAssertEqual(SyncMerge.changes(from: baseline, to: after, atLaunch: false), [:])
+    }
+
+    /// A missing row by itself is never an instruction to remove it. A later edit
+    /// brings a marked row back, and a remote change a device hasn't applied waits.
+    func testOlderIndexDropsOnlyRemovalsThatStand() {
+        let local = Fixtures.book(), gone = Fixtures.book(), back = Fixtures.book(), kept = Fixtures.book()
+        let removedFolder = BookFolder(name: "Removed"), returnedFolder = BookFolder(name: "Kept")
+        var copy = Fixtures.library(books: [local, gone, back, kept], folders: [removedFolder, returnedFolder])
+        copy.readingList = ReadingList(bookIDs: [gone.id, local.id])
+        let baseline = recorded(Fixtures.library(books: [kept]))
+        let registers = Fixtures.registers([
+            Fixtures.entry(.book(gone.id, .presence), .null, wall: 10),
+            Fixtures.entry(.book(gone.id, .title), .string("Old"), wall: 9),
+            Fixtures.entry(.book(back.id, .presence), .null, wall: 10),
+            Fixtures.entry(.book(back.id, .rate), .integer(212), wall: 11),
+            Fixtures.entry(.book(kept.id, .presence), .null, wall: 10),
+            Fixtures.entry(.book(kept.id, .title), .string("Waiting"), wall: 9),
+            Fixtures.entry(.folder(removedFolder.id, .presence), .null, wall: 10),
+            Fixtures.entry(.folder(returnedFolder.id, .presence), .null, wall: 10),
+            Fixtures.entry(.folder(returnedFolder.id, .parent), .null, wall: 11),
+        ])
+        let restored = baseline.restoringOlderIndex(copy, removals: registers.indexRemovals)
+        XCTAssertEqual(restored.books.map(\.id), [local.id, back.id, kept.id])
+        XCTAssertEqual(restored.books.last?.title, kept.title)
+        XCTAssertEqual(restored.folders.map(\.id), [returnedFolder.id])
+        XCTAssertEqual(restored.readingList.bookIDs, [local.id])
+    }
+
     // MARK: - Item 3: missing at launch
 
     /// A book missing at launch is held back at every record until the first apply, and put back by it.
