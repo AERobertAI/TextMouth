@@ -109,6 +109,11 @@ final class SyncBothFilesKeptTests: XCTestCase {
         return found
     }
 
+    /// What the file at `path` of the package on `device` says, or nil where there is none.
+    private func text(of path: String, on device: Device) -> String? {
+        try? String(contentsOf: device.package.appendingPathComponent(path), encoding: .utf8)
+    }
+
     /// Whether `device`, which holds `version`, has anything to send.
     private func hasChange(_ device: Device, since version: String) -> Bool {
         StoreBackup.look(at: device.package, bookID: bookID, storeID: device.backup.storeID, recorded: version, held: version) == .changed
@@ -336,7 +341,7 @@ final class SyncBothFilesKeptTests: XCTestCase {
         let draft = try send(from: a)
         try await take(draft, on: b)
         try write("At a quarter to four.", as: words, on: b)
-        try send(from: b)
+        let correction = try send(from: b)
         try write("The minutes with an appendix.", as: minutes, on: c)
         let book = try send(from: c)
         try await take(book, on: b)
@@ -347,7 +352,7 @@ final class SyncBothFilesKeptTests: XCTestCase {
         try write("Two open doors.", as: TextMouthPaths.pictureDescriptionsFileName, on: c)
         let relayed = try asOlderTextMouthWrites(try send(from: c), on: c, knowsBookHistory: true)
         try await take(relayed, on: d)
-        XCTAssertEqual(StoreFetch.pointer(in: d.package)?.carriedFrom?[words]?.versions, [draft])
+        XCTAssertEqual(StoreFetch.pointer(in: d.package)?.carriedFrom?[words]?.versions, [correction, draft])
         try write("At a quarter to four on Tuesday.", as: words, on: d)
         try send(from: d)
 
@@ -372,7 +377,9 @@ final class SyncBothFilesKeptTests: XCTestCase {
         let a = try XCTUnwrap(devices.first), b = try XCTUnwrap(devices.dropFirst().first), c = try XCTUnwrap(devices.last)
         try write("Two open doors.", as: pictures, on: a)
         try write("Two doors and a ramp.", as: pictures, on: b)
-        try await take(try send(from: a), on: b)
+        let first = try await take(try send(from: a), on: b)
+        XCTAssertTrue(first.usesOwnFile)
+        XCTAssertEqual(try keptFiles(in: b.package), ["Two open doors."])
         try send(from: b)
         try write("The minutes with an appendix.", as: minutes, on: c)
         try await take(try send(from: c), on: a)
@@ -380,7 +387,7 @@ final class SyncBothFilesKeptTests: XCTestCase {
         let change = try await take(combined, on: b)
         XCTAssertTrue(change.keptBothFiles)
         XCTAssertEqual(try String(contentsOf: b.package.appendingPathComponent(pictures), encoding: .utf8), "Two open doors.")
-        XCTAssertEqual(try keptFiles(in: b.package), ["Two doors and a ramp."])
+        XCTAssertEqual(try keptFiles(in: b.package), ["Two doors and a ramp.", "Two open doors."])
         XCTAssertFalse(hasChange(b, since: combined))
     }
 
@@ -569,6 +576,266 @@ final class SyncBothFilesKeptTests: XCTestCase {
             XCTAssertEqual(try files(on: mac), [minutes: "The minutes, from the iPhone."])
             XCTAssertEqual(try keptFiles(in: mac.package), ["At a quarter to four.", "The minutes, from the Mac.", "Three doors."])
             XCTAssertEqual(try keptNames(on: mac), [pictures, minutes, words].sorted())
+        }
+    }
+
+    // MARK: - Descriptions and transcripts written on two devices (B369)
+
+    /// The two files beside the book whose words a listener can correct.
+    private let corrected = [TextMouthPaths.pictureDescriptionsFileName, TextMouthPaths.transcriptFileName]
+
+    /// Both devices sent their words before either had the other's. The later ones are in use everywhere. Every device that
+    /// had the others keeps those and says so once, whether or not the book had such a file before.
+    func testWordsSentFromTwoDevicesAreBothKept() async throws {
+        for path in corrected {
+            for before in ["Two doors.", nil] {
+                let devices = try await makeDevices(3, texts: [minutes: "The first minutes.", path: before].compactMapValues(\.self))
+                let a = try XCTUnwrap(devices.first), b = try XCTUnwrap(devices.dropFirst().first), c = try XCTUnwrap(devices.last)
+                try write("Two open doors.", as: path, on: a)
+                try await take(try send(from: a), on: c)
+                try write("Two doors and a ramp.", as: path, on: b)
+                let later = try send(from: b)
+                for device in [a, c] {
+                    let outcome = try await take(later, on: device)
+                    XCTAssertTrue(outcome.keptBothFiles, path)
+                    XCTAssertFalse(outcome.usesOwnFile)
+                    XCTAssertFalse(outcome.changedContent)
+                    XCTAssertEqual(outcome.changedPaths, [path])
+                    XCTAssertEqual(text(of: path, on: device), "Two doors and a ramp.")
+                    XCTAssertEqual(try keptFiles(in: device.package), ["Two open doors."])
+                    XCTAssertEqual(try keptNames(on: device), [path])
+                    XCTAssertFalse(hasChange(device, since: later))
+                    let again = try await take(later, on: device)
+                    XCTAssertFalse(again.keptBothFiles)
+                }
+                XCTAssertEqual(try keptFiles(in: b.package), [])
+            }
+        }
+    }
+
+    /// Another device's words come before this one has sent its own, with or without an earlier version of its own on the
+    /// way: those here stay in use, and the others are kept beside them and told of once. The first device then takes these
+    /// as an ordinary change, since its own are kept already. The book itself was made with everything seen.
+    func testWordsNotSentYetStayAndTheOthersAreKept() async throws {
+        for path in corrected {
+            for isSentBefore in [false, true] {
+                let devices = try await makeDevices(texts: [minutes: "The first minutes.", path: "Two doors."])
+                let a = try XCTUnwrap(devices.first), b = try XCTUnwrap(devices.last)
+                if isSentBefore {
+                    try write("Two doors and steps.", as: path, on: b)
+                    try send(from: b)
+                }
+                try write("Two open doors.", as: path, on: a)
+                let first = try send(from: a)
+                try write("Two doors and a ramp.", as: path, on: b)
+
+                let outcome = try await take(first, on: b)
+                XCTAssertTrue(outcome.keptBothFiles, path)
+                XCTAssertTrue(outcome.usesOwnFile)
+                XCTAssertTrue(outcome.keptLocalChanges)
+                XCTAssertFalse(outcome.changedContent)
+                XCTAssertEqual(outcome.changedPaths, [])
+                XCTAssertEqual(text(of: path, on: b), "Two doors and a ramp.")
+                XCTAssertEqual(try keptFiles(in: b.package), ["Two open doors."])
+                XCTAssertEqual(try keptNames(on: b), [path])
+
+                // The same words with a new book say nothing more.
+                try write("The minutes, approved.", as: minutes, on: a)
+                let silent = try await take(try send(from: a), on: b)
+                XCTAssertFalse(silent.keptBothFiles)
+                let next = try send(from: b)
+                XCTAssertNil(try stored(next, b).madeWithout)
+                let update = try await take(next, on: a)
+                XCTAssertFalse(update.keptBothFiles)
+                for device in devices {
+                    XCTAssertEqual(text(of: path, on: device), "Two doors and a ramp.")
+                    XCTAssertEqual(try files(on: device), [minutes: "The minutes, approved."])
+                    XCTAssertFalse(hasChange(device, since: next))
+                }
+                XCTAssertEqual(try keptFiles(in: a.package), [])
+                XCTAssertEqual(try keptFiles(in: b.package), ["Two open doors."])
+            }
+        }
+    }
+
+    /// The other device deleted the file at the same time. Words sent before that are kept as they go. Words not sent yet
+    /// stay, and bring the file back everywhere.
+    func testWordsOutliveADeletionElsewhere() async throws {
+        for path in corrected {
+            for isSent in [true, false] {
+                let devices = try await makeDevices(texts: [minutes: "The first minutes.", path: "Two doors."])
+                let a = try XCTUnwrap(devices.first), b = try XCTUnwrap(devices.last)
+                try write("Two open doors.", as: path, on: a)
+                if isSent { try send(from: a) }
+                try deleteInTextMouth([path], in: b.package)
+                let later = try send(from: b)
+
+                let outcome = try await take(later, on: a)
+                XCTAssertEqual(outcome.keptBothFiles, isSent, path)
+                XCTAssertFalse(outcome.usesOwnFile)
+                XCTAssertEqual(text(of: path, on: a), isSent ? nil : "Two open doors.")
+                XCTAssertEqual(try keptFiles(in: a.package), isSent ? ["Two open doors."] : [])
+                XCTAssertEqual(hasChange(a, since: later), !isSent)
+            }
+        }
+    }
+
+    /// A third device has the words that this one sent. They are corrected once more here, and then another device's version
+    /// comes that deleted the file. The correction stays and says what it went on from, so the third keeps no copy of that.
+    func testWordsThatStayOverADeletionTellWhatTheyWentOnFrom() async throws {
+        for path in corrected {
+            let devices = try await makeDevices(3, texts: [minutes: "The first minutes.", path: "Two doors."])
+            let a = try XCTUnwrap(devices.first), b = try XCTUnwrap(devices.dropFirst().first), c = try XCTUnwrap(devices.last)
+            try write("Two open doors.", as: path, on: a)
+            try await take(try send(from: a), on: c)
+            try write("Three open doors.", as: path, on: a)
+            try deleteInTextMouth([path], in: b.package)
+            try write("The minutes with an appendix.", as: minutes, on: b)
+            try await take(try send(from: b), on: a)
+            try await expectOnly("Three open doors.", at: path, sentFrom: a, on: devices)
+        }
+    }
+
+    /// The words sent from here are lost outside TextMouth, and only the sync folder has them. This device brings a copy
+    /// back, as it does of the book's own file (B161). One that only took them doesn't.
+    func testLostWordsComeBackAsACopyWhereTheyWereMade() async throws {
+        for path in corrected {
+            let devices = try await makeDevices(3, texts: [minutes: "The first minutes.", path: "Two doors."])
+            let a = try XCTUnwrap(devices.first), b = try XCTUnwrap(devices.dropFirst().first), c = try XCTUnwrap(devices.last)
+            try write("Two open doors.", as: path, on: a)
+            try await take(try send(from: a), on: c)
+            for device in [a, c] { try FileManager.default.removeItem(at: device.package.appendingPathComponent(path)) }
+            try write("Two doors and a ramp.", as: path, on: b)
+            let later = try send(from: b)
+
+            let made = try await take(later, on: a), taken = try await take(later, on: c)
+            XCTAssertTrue(made.keptBothFiles)
+            XCTAssertFalse(made.usesOwnFile)
+            XCTAssertEqual(try keptFiles(in: a.package), ["Two open doors."])
+            XCTAssertFalse(taken.keptBothFiles)
+            XCTAssertEqual(try keptFiles(in: c.package), [])
+        }
+    }
+
+    /// A's words reach D only with C's book, and D goes on from them. A, which never saw that book, takes D's as the
+    /// ordinary change they are. Once A has gone on with words of its own, both were written apart.
+    func testWordsThatTheOthersWentOnFromAreNoKeptCopy() async throws {
+        for path in corrected {
+            for goesOn in [false, true] {
+                let devices = try await makeDevices(4, texts: [minutes: "The first minutes.", path: "Two doors."])
+                let a = try XCTUnwrap(devices.first), b = try XCTUnwrap(devices.dropFirst().first)
+                let c = try XCTUnwrap(devices.dropFirst(2).first), d = try XCTUnwrap(devices.last)
+                try write("Two open doors.", as: path, on: a)
+                try await take(try send(from: a), on: b)
+                try write("The minutes with an appendix.", as: minutes, on: c)
+                try await take(try send(from: c), on: b)
+                try await take(try send(from: b), on: d)
+                try write("Two open doors and a ramp.", as: path, on: d)
+                let later = try send(from: d)
+                try write(goesOn ? "Two locked doors." : "Two more voices.", as: goesOn ? path : TextMouthPaths.podcastChaptersFileName, on: a)
+                try send(from: a)
+
+                let outcome = try await take(later, on: a)
+                XCTAssertEqual(outcome.keptBothFiles, goesOn, path)
+                XCTAssertEqual(text(of: path, on: a), "Two open doors and a ramp.")
+                XCTAssertEqual(try keptFiles(in: a.package), goesOn ? ["Two locked doors."] : [])
+            }
+        }
+    }
+
+    /// A correction and its draft meet while one of them still waits here to go up with another device's book. The
+    /// correction is in use in the end, whichever of the two waited, and neither device keeps a copy or says a word.
+    func testAWaitingDraftAndItsCorrectionAreNoTwoTexts() async throws {
+        for path in corrected {
+            for draftWaits in [false, true] {
+                let devices = try await makeDevices(3, texts: [minutes: "The first minutes.", path: "Two doors."])
+                let a = try XCTUnwrap(devices.first), b = try XCTUnwrap(devices.dropFirst().first), c = try XCTUnwrap(devices.last)
+                try write("Two open doors.", as: path, on: a)
+                try await take(try send(from: a), on: b)
+                try write("Three open doors.", as: path, on: b)
+                try send(from: b)
+                try write("The minutes with an appendix.", as: minutes, on: c)
+                let book = try send(from: c)
+                for device in [a, b] { try await take(book, on: device) }
+
+                let (sender, waiting) = draftWaits ? (b, a) : (a, b)
+                let sent = try send(from: sender)
+                let outcome = try await take(sent, on: waiting)
+                XCTAssertFalse(outcome.keptBothFiles, "\(path), the draft waits: \(draftWaits)")
+                XCTAssertEqual(hasChange(waiting, since: sent), !draftWaits)
+                try await expectOnly("Three open doors.", at: path, sentFrom: waiting, on: devices)
+            }
+        }
+    }
+
+    /// Two devices have the same words waiting to go up with another device's book. One sends them, and the listener has
+    /// corrected them once more on the other before they come. The newest wording stays and goes to all, without a copy.
+    func testWaitingWordsCorrectedOnceMoreAreNoTwoTexts() async throws {
+        for path in corrected {
+            let devices = try await makeDevices(3, texts: [minutes: "The first minutes.", path: "Two doors."])
+            let a = try XCTUnwrap(devices.first), b = try XCTUnwrap(devices.dropFirst().first), c = try XCTUnwrap(devices.last)
+            try write("Two open doors.", as: path, on: a)
+            try await take(try send(from: a), on: b)
+            try write("The minutes with an appendix.", as: minutes, on: c)
+            let book = try send(from: c)
+            for device in [a, b] { try await take(book, on: device) }
+
+            let sent = try send(from: b)
+            try write("Three open doors.", as: path, on: a)
+            let outcome = try await take(sent, on: a)
+            XCTAssertFalse(outcome.keptBothFiles, path)
+            XCTAssertTrue(hasChange(a, since: sent))
+            try await expectOnly("Three open doors.", at: path, sentFrom: a, on: devices)
+        }
+    }
+
+    /// Two devices have the same correction waiting to go up with another device's book, and the listener puts its draft
+    /// back on one of them. That is the newest wording, and is in use everywhere: the correction was seen and given up.
+    func testADraftPutBackOnPurposeStays() async throws {
+        for path in corrected {
+            let devices = try await makeDevices(3, texts: [minutes: "The first minutes.", path: "Two doors."])
+            let a = try XCTUnwrap(devices.first), b = try XCTUnwrap(devices.dropFirst().first), c = try XCTUnwrap(devices.last)
+            for words in ["Two open doors.", "Three open doors."] {
+                try write(words, as: path, on: a)
+                try await take(try send(from: a), on: b)
+            }
+            try write("The minutes with an appendix.", as: minutes, on: c)
+            let book = try send(from: c)
+            for device in [a, b] { try await take(book, on: device) }
+
+            try write("Two open doors.", as: path, on: b)
+            try await expectOnly("Two open doors.", at: path, sentFrom: b, on: devices)
+        }
+    }
+
+    /// Sends what `sender` has, and has all of `devices` take it. They then have `words` in use at `path` beside the book
+    /// with its appendix. Nobody has kept a copy or says a word, and nothing is left to send.
+    private func expectOnly(_ words: String, at path: String, sentFrom sender: Device, on devices: [Device]) async throws {
+        let latest = try send(from: sender)
+        for device in devices {
+            let last = try await take(latest, on: device)
+            XCTAssertFalse(last.keptBothFiles)
+            XCTAssertEqual(text(of: path, on: device), words)
+            XCTAssertEqual(try files(on: device), [minutes: "The minutes with an appendix."])
+            XCTAssertEqual(try keptFiles(in: device.package), [])
+            XCTAssertFalse(hasChange(device, since: latest))
+        }
+    }
+
+    /// Words that go back to an earlier wording on purpose are a change like any other: they too are kept where they give
+    /// way, though the words that stay were made from a version that had them.
+    func testARestoredWordingIsKeptToo() async throws {
+        for path in corrected {
+            let devices = try await makeDevices(texts: [minutes: "The first minutes.", path: "Two doors."])
+            let a = try XCTUnwrap(devices.first), b = try XCTUnwrap(devices.last)
+            try write("Two open doors.", as: path, on: a)
+            try await take(try send(from: a), on: b)
+            try write("Two open doors and a ramp.", as: path, on: b)
+            try write("Two doors.", as: path, on: a)
+            let outcome = try await take(try send(from: a), on: b)
+            XCTAssertTrue(outcome.usesOwnFile)
+            XCTAssertEqual(text(of: path, on: b), "Two open doors and a ramp.")
+            XCTAssertEqual(try keptFiles(in: b.package), ["Two doors."])
         }
     }
 

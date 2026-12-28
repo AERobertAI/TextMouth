@@ -762,19 +762,21 @@ final class StoreUpdateTests: XCTestCase {
         XCTAssertFalse(hasChange(world.second, world, recorded: merged.manifestName, held: merged.manifestName))
     }
 
-    /// Both devices changed the same file: the one not uploaded yet is never written over. It is kept,
-    /// goes up as the next version, and the other device's copy stays in the store.
+    /// Both devices changed the same file: the one not uploaded yet is never written over. It stays in use and goes up as
+    /// the next version, and the other device's is kept beside it (B369).
     func testBothChangedTheSameFile() async throws {
         let world = try await makeWorld()
         try write("{\"pictures\":9,\"described\":\"by the second device\"}", as: Name.descriptions, in: world.second)
         let next = try nextVersion(world) { try self.write("{\"pictures\":2,\"described\":\"a harbour at dusk\"}", as: Name.descriptions, in: $0) }
         let theirs = try XCTUnwrap(next.manifest.files.first { $0.path == Name.descriptions })
-        let reads = world.drive.readLimits.count
+        let reads = world.drive.readNames.count
         let outcome = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
         XCTAssertTrue(outcome.keptLocalChanges)
         XCTAssertEqual(outcome.changedPaths, [])
-        XCTAssertEqual(world.drive.readLimits.count - reads, 1, "only the manifest was read")
+        XCTAssertEqual(Array(world.drive.readNames.dropFirst(reads)), [next.manifestName, theirs.blob], "the manifest, and what is kept")
         XCTAssertEqual(text(of: Name.descriptions, in: world.second), "{\"pictures\":9,\"described\":\"by the second device\"}")
+        XCTAssertTrue(outcome.usesOwnFile)
+        XCTAssertEqual(try keptFiles(in: world.second), ["{\"pictures\":2,\"described\":\"a harbour at dusk\"}"])
         XCTAssertTrue(hasChange(world.second, world, recorded: next.manifestName, held: next.manifestName))
         let merged = try world.secondBackup.back(up: world.second, bookID: bookID)
         XCTAssertNotEqual(merged.manifest.files.first { $0.path == Name.descriptions }?.sha256, theirs.sha256)
