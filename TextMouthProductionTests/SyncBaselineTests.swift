@@ -149,6 +149,8 @@ final class SyncBaselineTests: XCTestCase {
         // Round-trip the stored form, which separates the time from its track.
         let data = try SyncFormats.encode(baseline)
         let saved = try SyncValueCoding.makeDecoder().decode(SyncProjection.self, from: data)
+        XCTAssertNil(saved.values[key]?["audioPlace"])
+        XCTAssertEqual(saved.values[try XCTUnwrap(key.audioPlaceKey)], SyncValueCoding.json(mark))
         let restored = saved.restoringOlderIndex(Library(books: [book]), removals: [:])
         let row = try XCTUnwrap(restored.books.first)
         XCTAssertEqual(row.readingPosition?.audioPlace, mark)

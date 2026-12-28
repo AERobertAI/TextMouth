@@ -776,6 +776,11 @@ extension SyncProjection {
             if case .readingListOption = key { return true }
             return key.rowPresence.map { values[$0] == .bool(true) } == true && key.feedID == nil
         }
+        // For compatibility a recording's mark lives under the *bookmark* ID
+        // (B213). No book has that presence. Bring it along with its time.
+        for key in recorded.keys.compactMap(\.audioPlaceKey) {
+            if let value = values[key] { recorded[key] = entry(key, value) }
+        }
         // A baseline forgets a removed row. Only a removal that still stands can tell
         // it from a row unique to this copy. A row still in the baseline has priority.
         for (key, removal) in removals where recorded[key] == nil { recorded[key] = removal }
@@ -797,9 +802,7 @@ extension SyncProjection {
 
         /// Use the ordinary merge's checks for unreadable marks and playback choices even for a clearing.
         func clearIfAbsent(_ key: SyncKey) {
-            if recorded[key] == nil {
-                recorded[key] = SyncEntry(key: key, value: .null, stamp: SyncStamp(wall: 0, counter: 0, device: ""), byHand: false)
-            }
+            if recorded[key] == nil { recorded[key] = entry(key, .null) }
         }
     }
 
@@ -828,13 +831,16 @@ extension SyncProjection {
         return state
     }
 
+    /// The local record has no stamps. It never outranks an incoming edit.
+    private func entry(_ key: SyncKey, _ value: JSONValue) -> SyncEntry {
+        SyncEntry(key: key, value: value, stamp: SyncStamp(wall: 0, counter: 0, device: ""), byHand: byHand.contains(key))
+    }
+
     /// The values whose keys `isIncluded` picks, in the form the merge reads: entries older than any other.
     private func entries(where isIncluded: (SyncKey) -> Bool) -> [SyncKey: SyncEntry] {
         var picked: [SyncKey: SyncEntry] = [:]
         for (key, value) in values where isIncluded(key) {
-            picked[key] = SyncEntry(
-                key: key, value: value, stamp: SyncStamp(wall: 0, counter: 0, device: ""), byHand: byHand.contains(key)
-            )
+            picked[key] = entry(key, value)
         }
         return picked
     }
