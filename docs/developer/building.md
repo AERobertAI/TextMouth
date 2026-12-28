@@ -113,7 +113,7 @@ Run these from the repository root:
 - `make help`, or a plain `make` with no target, lists these targets and builds nothing; `make build` builds the app.
 
 ## The FFmpeg build
-<!-- id: ffmpeg-build; keys: FFmpeg, build.py, libtmffmpeg.a, Build FFmpeg, FFmpegLibrary, tmff-cc, configure, patches; src: Scripts/vendor/ffmpeg/build.py, Scripts/vendor/ffmpeg/test_build.py, project.yml, Scripts/check.sh, Scripts/ios/typecheck.py; status: incomplete; issues: FU01 -->
+<!-- id: ffmpeg-build; keys: FFmpeg, build.py, libtmffmpeg.a, Build FFmpeg, FFmpegLibrary, tmff-cc, configure, patches; src: Scripts/vendor/ffmpeg/build.py, Scripts/vendor/ffmpeg/test_build.py, project.yml, Scripts/check.sh, Scripts/ios/typecheck.py -->
 
 FFmpeg is not in the repository.
 The targets FFmpeg and FFmpeg_iOS (the template FFmpegLibrary of project.yml) each run a build phase, Build FFmpeg, which calls `Scripts/vendor/ffmpeg/build.py --xcode`.

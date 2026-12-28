@@ -160,7 +160,7 @@ The build is in [Building TextMouth](building.md), and the helper in [Imports: a
   A patch added there also goes into the README (`build.py --readme`), Credits.rtf, and both BundledLicense tests, which say the release is unchanged.
 - Both apps carry FFmpeg's own LICENSE.md and COPYING.LGPLv2.1 and the README, in Licenses/FFmpeg (`make check-ios-licenses` fails an iPhone app that links a library with no licence), and a credit in the About window (Credits.rtf), with the sentence FFmpeg's legal checklist asks for word for word.
   BundledLicenseTests checks both.
-- LGPL 2.1 section 6 asks that the source travel with a binary carrying FFmpeg, which holds while only source is published; before a binary leaves the project (a release download, TestFlight), host the source tarball beside it or give a written offer (FU-FFMPEG2).
+- LGPL 2.1 section 6 asks that the source travel with a binary carrying FFmpeg, which holds while only source is published; before a binary leaves the project (a release download, TestFlight), host the source tarball beside it or give a written offer (QN01).
 
 ## The Swift package
 <!-- id: swift-packages; keys: ZIPFoundation, Package.resolved, exact version, Swift package, update-packages; src: project.yml, Vendor/package-licenses/ZIPFoundation/LICENSE, TextMouth.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved -->
