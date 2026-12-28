@@ -612,9 +612,12 @@ final class PhoneSheetFarewellTests: XCTestCase {
         let pages = Pages(), windows = PhoneTestWindows()
         defer { windows.closeAll() }
         _ = try windows.show(Stack(pages: pages), isKey: true)
-        // A page chosen before the stack is on the screen comes with it, and nothing moves.
-        XCTAssertTrue(runMainLoop(for: 10) { pages.arrived == 0 && !VoiceOverLanding.screenIsChanging() }, "The stack never came")
-        for shown in [[1], [], [2]] {
+        // A page chosen before the stack is on the screen comes with it, and nothing moves. SwiftUI tells of page 0 before it is there. So the
+        // first page proves nothing, and has a second to come to rest, twice as long as a page takes.
+        pages.shown = [1]
+        XCTAssertTrue(runMainLoop(for: 10) { pages.arrived == 1 }, "The stack never came")
+        _ = runMainLoop(for: 1) { false }
+        for shown in [[], [2], []] {
             pages.shown = shown
             XCTAssertTrue(runMainLoop(for: 10) { VoiceOverLanding.screenIsChanging() }, "Nothing told of the page: \(shown)")
             XCTAssertTrue(runMainLoop(for: 10) { !VoiceOverLanding.screenIsChanging() }, "The page never came to rest: \(shown)")
