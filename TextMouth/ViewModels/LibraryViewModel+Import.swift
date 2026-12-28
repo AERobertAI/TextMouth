@@ -998,7 +998,7 @@ extension LibraryViewModel {
         let cancellation = request.batch
         do {
             try TextMouthPaths.ensureDirectoryStructure()
-            var scratch = try ArchiveExtractionDirectory.make()
+            let scratch = try ArchiveExtractionDirectory.make()
             defer { scratch.remove() }
             let unpacking = NestedArchiveUnpacking(
                 directory: scratch.nestedDirectory, budget: ArchiveBudget(), depth: 1,

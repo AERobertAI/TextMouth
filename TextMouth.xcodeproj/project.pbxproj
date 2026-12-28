@@ -1149,6 +1149,7 @@
 		39BE0255DBADFE7E33549D7F /* ShortcutMigrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59FF708095E0BC233169C4D6 /* ShortcutMigrationTests.swift */; };
 		39C525C57E9BA96575947068 /* KeptCopiesSheetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A993BB7FC2A9E325C6E93AE3 /* KeptCopiesSheetTests.swift */; };
 		39EE10C54A76517BA7D96E42 /* NewFromTextUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E86DB02568295967ACEF36D /* NewFromTextUITests.swift */; };
+		39EFC86E1C8A27A902FDFFC1 /* FolderBooksImportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9550ACE712BCE15C3106138B /* FolderBooksImportTests.swift */; };
 		39F5BA07BD74EA8DC8BF62BA /* libbz2.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = E012C23B7C521A05D189E9F0 /* libbz2.tbd */; };
 		3A02D7974F48B780CB530B07 /* BookTextEditTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D34FE01A7C665D44A08BDF55 /* BookTextEditTests.swift */; };
 		3A0D68E816A8A2CAE5A91D91 /* LibrarySearchJumpTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 068304EF0D251F86803D6113 /* LibrarySearchJumpTests.swift */; };
@@ -7751,6 +7752,7 @@
 		953B2DC873AA0E7A90307FFE /* libTextMouthFeeds_iOS.a */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = archive.ar; path = libTextMouthFeeds_iOS.a; sourceTree = BUILT_PRODUCTS_DIR; };
 		9540443F7175CF0FCA60839D /* PhoneExportFolderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneExportFolderTests.swift; sourceTree = "<group>"; };
 		9543221D806BC96F5661D7EB /* LibraryViewEditorModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryViewEditorModel.swift; sourceTree = "<group>"; };
+		9550ACE712BCE15C3106138B /* FolderBooksImportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderBooksImportTests.swift; sourceTree = "<group>"; };
 		955A6C250FF762F3B62D23D0 /* PhoneLibraryStorageUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneLibraryStorageUITests.swift; sourceTree = "<group>"; };
 		95B4849005FDCA266FC12995 /* DiagnosticLogTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticLogTests.swift; sourceTree = "<group>"; };
 		95C74C907B55A606F7F1E0D0 /* WhereAmIAnnouncementEndTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhereAmIAnnouncementEndTests.swift; sourceTree = "<group>"; };
@@ -11913,6 +11915,7 @@
 				CDA44D3592473DA59FCCEBDC /* FLACCueSheetReaderTests.swift */,
 				5866B59F5D17E31C97ABF0DC /* FLACEncoderTests.swift */,
 				6FE42D81234521C27822196B /* FlatODTImportTests.swift */,
+				9550ACE712BCE15C3106138B /* FolderBooksImportTests.swift */,
 				9C118831C3D440EAC1B87EBB /* FolderDuplicateRepairTests.swift */,
 				268BE106AC892ECC3F51073E /* FolderOperationOutcomeTests.swift */,
 				C16A37851E37A41AF2CC5667 /* FolderPanelSettingsTests.swift */,
@@ -15441,6 +15444,7 @@
 				7FF6BD9FFB2C65F3303608E4 /* FinishedBookWordingTests.swift in Sources */,
 				5B1D9561B299B7BDB1AEB9AF /* FinishedBooksAtEndMoveTests.swift in Sources */,
 				CDB088C366B2ACEEA0C11792 /* FlatODTImportTests.swift in Sources */,
+				39EFC86E1C8A27A902FDFFC1 /* FolderBooksImportTests.swift in Sources */,
 				E67E4AD99000E5831DE139CB /* FolderDuplicateRepairTests.swift in Sources */,
 				EC18486D7FDB8A0D3B96114C /* FolderNavigationHistoryTests.swift in Sources */,
 				5DDD9B987397EDBB1EA08AA2 /* FolderOperationOutcomeTests.swift in Sources */,
