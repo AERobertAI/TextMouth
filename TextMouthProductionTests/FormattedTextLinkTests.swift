@@ -277,6 +277,36 @@ final class FormattedTextLinkTests: XCTestCase {
         XCTAssertEqual(host.opened, [url], "the question's end opened a link")
     }
 
+    /// Cancel under VoiceOver goes back to the link that asked (FU46), not to
+    /// the words before it. Without VoiceOver nothing takes the focus.
+    func testCancelGoesBackToTheLinkForVoiceOver() async {
+        let read = FormattedNotes.read(FormattedNotes.Source(
+            markdown: "See [the pier](https://example.com/pier) or [the harbour](https://example.com/harbour) today.",
+            plainText: "", name: "Links"
+        ))
+        let host = FormattedTextHost(chapters: [])
+        defer { host.takeDown() }
+        guard await host.showText(read.chapter(named: "Links"), structure: read.structure, name: "Links") else { return }
+        /// Presses the page's second link, and answers Cancel.
+        func cancelTheSecondLink() async {
+            await host.script("document.querySelectorAll('a')[1].click()")
+            let asked = await host.wait(10) { host.coordinator.linkQuestion != nil }
+            XCTAssertTrue(asked, "the link's press did not reach the question")
+            host.coordinator.cancelLinkQuestion()
+            XCTAssertNil(host.coordinator.linkQuestion)
+        }
+
+        await cancelTheSecondLink()
+        XCTAssertEqual(host.focusRequests, 0, "the focus moved without VoiceOver")
+
+        host.coordinator.voiceOverRuns = { true }
+        await cancelTheSecondLink()
+        XCTAssertEqual(host.focusRequests, 1)
+        let focused = await host.script("return document.activeElement.textContent") as? String
+        XCTAssertEqual(focused, "the harbour")
+        XCTAssertEqual(host.opened, [], "Cancel opened a link")
+    }
+
     /// A press soon after Cancel asks again: only a link opened at once, with
     /// the question off, makes a second press within a second the second
     /// click of a double click. Until December 9 every press counted, so a

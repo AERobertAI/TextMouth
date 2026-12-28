@@ -103,7 +103,7 @@ private struct FormattedTextLinkQuestion: ViewModifier {
                 PhoneLaunchRequest.note("web link Cancel", in: folder) // l10n: no (test diagnostic)
             }
             #endif
-            coordinator.endLinkQuestion()
+            coordinator.cancelLinkQuestion()
         }
         alert.addAction(cancel)
         alert.addAction(UIAlertAction(title: BookContentWording.openLinkTitle, style: .default) { [weak coordinator] _ in
