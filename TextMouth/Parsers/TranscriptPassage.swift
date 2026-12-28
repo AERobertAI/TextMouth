@@ -1,0 +1,131 @@
+import Foundation
+import TextMouthBase
+
+// MARK: - What a Recording Leaves Out
+
+/// A passage of a narrated book that its recording leaves out (FR113): a
+/// dedication, a footnote, a row of a table, or a paragraph of a document
+/// that nobody read. The transcript keeps it apart from its sentences
+/// (`Transcript.passages`), since no audio reads it.
+///
+/// Its place is a moment between two phrases of the recording. A stretch of
+/// a file can play twice in a book, so the place names the chapter and the
+/// clip, as a printed page's does (`AudioSegment.Page`), and the time there.
+package struct TranscriptPassage: Codable, Hashable, Sendable {
+    /// The passage's words, on one line.
+    package var text: String
+    /// The audiobook's chapter in which it is read, counted from 0.
+    package var chapter: Int
+    /// The chapter's clip that has played up to it, counted from 0; the clip
+    /// after it, not begun yet, for a passage before all that is recorded.
+    package var clip: Int
+    /// When it is read, in milliseconds from the start of the clip's file.
+    package var atMilliseconds: Int
+    /// Whether it is a heading, and the recording reads on right under it.
+    /// A narrator often says such a heading in other words than the page
+    /// has, so it is read with the book's text and not between two clips.
+    package var headsRecording: Bool
+}
+
+// MARK: - Placing the Passages
+
+extension TranscriptPassage {
+    /// A paragraph that nobody reads, and where it stands in the text.
+    typealias Unread = (place: EPUBNarration.Place, paragraph: EPUBNarratedDocument.UnreadParagraph)
+
+    /// One phrase of the recording, and where the audiobook plays it.
+    struct Heard {
+        /// Where the element it reads stands in the text; nil when the book
+        /// holds no such element.
+        var place: EPUBNarration.Place?
+        /// Whether that element holds words.
+        var readsWords: Bool
+        /// The stretch of its file, as the book times it.
+        var stretch: DAISYPlaybackSequence.Clip
+        /// The chapter that plays it, and which of the chapter's clips.
+        var chapter: Int
+        var clip: Int
+
+        /// When it has been read, in milliseconds from the start of its
+        /// file, if `next` plays after it. Two phrases of one clip may share
+        /// a moment, and there the earlier one ends as the later begins.
+        func end(before next: Heard?) -> Int {
+            // An end of 0 is the file's, later than any time inside it.
+            let end = stretch.endTime == 0 ? Transcript.maximumMilliseconds : Transcript.milliseconds(stretch.endTime)
+            guard let next, (next.chapter, next.clip) == (chapter, clip),
+                  next.stretch.startTime > stretch.startTime else { return end }
+            return min(end, Transcript.milliseconds(next.stretch.startTime))
+        }
+    }
+
+    /// The passages that `unread`, the paragraphs of a book that nobody
+    /// reads in the order of the text, make in the audiobook that plays
+    /// `heard`, in the order a listener comes to them.
+    ///
+    /// Each follows the first reading of the words before it in the text, or
+    /// comes before the first words that are read when none are before it.
+    /// Between two chapters it ends the earlier one, unless it stands under
+    /// the heading that opens the later one, whose place `openings` gives by
+    /// the later chapter's number.
+    static func passages(
+        of unread: [Unread], among heard: [Heard], openings: [Int: EPUBNarration.Place] = [:]
+    ) -> [TranscriptPassage] {
+        // The first reading of each element, with all of its clips in a row,
+        // in the order of the text.
+        var readings: [(place: EPUBNarration.Place, phrases: Range<Int>)] = []
+        var placesRead: Set<EPUBNarration.Place> = []
+        var start = 0
+        while start < heard.count {
+            let end = heard[start...].firstIndex { $0.place != heard[start].place } ?? heard.count
+            if let place = heard[start].place, placesRead.insert(place).inserted { readings.append((place, start..<end)) }
+            start = end
+        }
+        readings = readings.sortedStably { $0.place < $1.place }
+        guard let firstReading = readings.first else { return [] }
+
+        let recordedWords = readings.filter { heard[$0.phrases.lowerBound].readsWords }.map(\.place)
+        let heads = headingsOverRecording(unread, recordedWords: recordedWords)
+        var placed: [(boundary: Int, passage: TranscriptPassage)] = []
+        var next = 0
+        for (index, (place, paragraph)) in unread.enumerated() {
+            while next < readings.count, readings[next].place <= place { next += 1 }
+            // The phrase it comes before, or the number of them all.
+            let boundary = next == 0 ? firstReading.phrases.lowerBound : readings[next - 1].phrases.upperBound
+            let later = boundary < heard.count ? heard[boundary] : nil
+            let earlier = boundary > 0 ? heard[boundary - 1] : nil
+            let opensChapter = later.map { later in
+                later.chapter != earlier?.chapter && openings[later.chapter].map { $0 <= place } ?? false
+            } ?? false
+            /// The passage, read at `time` in the clip that plays `phrase`.
+            func passage(in phrase: Heard, at time: Int) -> TranscriptPassage {
+                TranscriptPassage(
+                    text: paragraph.text, chapter: phrase.chapter, clip: phrase.clip, atMilliseconds: time,
+                    headsRecording: heads[index]
+                )
+            }
+            if let earlier, !opensChapter {
+                placed.append((boundary, passage(in: earlier, at: earlier.end(before: later))))
+            } else if let later {
+                placed.append((boundary, passage(in: later, at: Transcript.milliseconds(later.stretch.startTime))))
+            }
+        }
+        return placed.sortedStably { $0.boundary < $1.boundary }.map(\.passage)
+    }
+
+    /// Which of `unread` are headings that the recording reads on under:
+    /// `recordedWords`, the places of the elements it reads, both in the
+    /// order of the text, go on right after them, or after more such
+    /// headings.
+    private static func headingsOverRecording(_ unread: [Unread], recordedWords: [EPUBNarration.Place]) -> [Bool] {
+        var heads = Array(repeating: false, count: unread.count)
+        // The first words recorded after the paragraph being looked at.
+        var after = recordedWords.count
+        for index in unread.indices.reversed() {
+            while after > 0, recordedWords[after - 1] > unread[index].place { after -= 1 }
+            guard unread[index].paragraph.isHeading, after < recordedWords.count else { continue }
+            let next = index + 1
+            heads[index] = next == unread.count || recordedWords[after] <= unread[next].place || heads[next]
+        }
+        return heads
+    }
+}

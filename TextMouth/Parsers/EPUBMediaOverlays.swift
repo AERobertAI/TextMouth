@@ -27,7 +27,7 @@ package struct EPUBNarration {
 
     /// A place in the book's text: an element of one of its documents, both
     /// counted from 0 in reading order.
-    package struct Place: Comparable {
+    package struct Place: Comparable, Hashable {
         var document: Int
         var element: Int
 
@@ -63,9 +63,12 @@ package struct EPUBNarration {
     package private(set) var sections: [AudioSegment] = []
     /// How many letters and digits of the text the narration reads.
     package private(set) var narratedLetters = 0
-    /// How many it leaves out, which an audiobook made from it lacks. The
-    /// book's contents, which its headings give, don't count.
+    /// How many it leaves out, which the recording lacks. The book's
+    /// contents, which its headings give, don't count.
     package private(set) var unnarratedLetters = 0
+    /// The paragraphs it leaves out, each where the audiobook made of
+    /// `sections` comes to it (FR113).
+    package private(set) var unrecorded: [TranscriptPassage] = []
 
     /// The most letters that the pages a narration usually leaves out, such
     /// as the title and copyright pages, are taken to hold. It is a guess.
@@ -129,6 +132,7 @@ package struct EPUBNarration {
         let elements = Dictionary(grouping: readings, by: \.document).mapValues { Set($0.map(\.element)) }
         let fragments = Dictionary(grouping: targets) { $0.path }.mapValues { Set($0.map { $0.target.fragment }) }
         var documents: [String: (number: Int, text: EPUBNarratedDocument)] = [:]
+        var unread: [TranscriptPassage.Unread] = []
         var paragraphs = 0
         for (number, path) in paths.enumerated() {
             guard let text = try EPUBNarratedDocument(
@@ -139,6 +143,7 @@ package struct EPUBNarration {
             paragraphs = text.nextParagraph
             narratedLetters += text.narratedLetters
             unnarratedLetters += text.unnarratedLetters
+            unread += text.unreadParagraphs.map { (place: Place(document: number, element: $0.element), paragraph: $0) }
         }
 
         /// Where the element `id` of the document at `path` stands, and how
@@ -150,15 +155,16 @@ package struct EPUBNarration {
         }
 
         var last: Reading?
+        var readsWords: [Bool] = []
         for reading in readings {
             var phrase = Phrase(clip: reading.clip, place: position(of: reading.element, in: reading.document)?.place)
-            if let path = reading.document, path != last?.document || reading.element != last?.element {
-                phrase.passages = documents[path]?.text.passages[reading.element] ?? []
-            }
+            let words = reading.document.flatMap { documents[$0]?.text.passages[reading.element] } ?? []
+            if reading.document != last?.document || reading.element != last?.element { phrase.passages = words }
             phrases.append(phrase)
+            readsWords.append(!words.isEmpty)
             last = reading
         }
-        sections = Self.sections(
+        let layout = Self.sections(
             of: phrases,
             headings: targets.compactMap { path, target in
                 // A heading whose element is missing leads to the start of
@@ -169,6 +175,13 @@ package struct EPUBNarration {
             },
             bookTitle: title
         )
+        sections = layout.sections
+        let heard = zip(zip(phrases, readsWords), layout.places).map { phrase, place in
+            TranscriptPassage.Heard(
+                place: phrase.0.place, readsWords: phrase.1, stretch: phrase.0.clip, chapter: place.chapter, clip: place.clip
+            )
+        }
+        unrecorded = TranscriptPassage.passages(of: unread, among: heard, openings: layout.openings)
     }
 
     /// The clips of every overlay, in the order they play: the overlays in
@@ -287,7 +300,12 @@ package struct EPUBNarration {
     /// The overlays may play a file's end before its beginning, so a section
     /// that starts earlier in its file than the one before it there is marked
     /// (`AudioSegment.goesBack`).
-    private static func sections(of phrases: [Phrase], headings: [Heading], bookTitle: String) -> [AudioSegment] {
+    /// - Returns: The sections; for each phrase the section that plays it and
+    ///   which of that section's clips; and by a section's number the place
+    ///   in the text of the first heading that begins there.
+    private static func sections(
+        of phrases: [Phrase], headings: [Heading], bookTitle: String
+    ) -> (sections: [AudioSegment], places: [(chapter: Int, clip: Int)], openings: [Int: Place]) {
         // The phrases in the order of the text, and the headings beside
         // them: each heading takes the first phrase not before it.
         let inTextOrder = phrases.enumerated()
@@ -307,7 +325,10 @@ package struct EPUBNarration {
         let starts = Set(headingsAt.keys).union(phrases.isEmpty ? [] : [0]).sortedStably()
         let clips = clipsHearingPauses(of: phrases)
         var lastStartInFile: [String: TimeInterval] = [:]
-        return zip(starts, starts.dropFirst() + [phrases.count]).compactMap { start, end in
+        var places: [(chapter: Int, clip: Int)] = []
+        var openings: [Int: Place] = [:]
+        let sections = zip(starts, starts.dropFirst() + [phrases.count]).enumerated().compactMap { number, span -> AudioSegment? in
+            let (start, end) = span
             let headings = headingsAt[start] ?? []
             // The headings the section's own lies under, found from the
             // last one back: each is at a higher level than the one after it.
@@ -315,11 +336,14 @@ package struct EPUBNarration {
             for heading in headings.reversed() where heading.level < opening.first?.level ?? .max {
                 opening.insert(heading, at: 0)
             }
+            openings[number] = opening.first?.place
             let own = opening.popLast()
             var section = AudioSegment(
                 title: own?.title ?? bookTitle,
                 clips: DAISYAudioConverter
-                    .joiningContinuousClips(Array(clips[start..<end]), overlappingUpTo: longestOverlap)
+                    .joiningContinuousClips(Array(clips[start..<end]), overlappingUpTo: longestOverlap, placing: { _, clip in
+                        places.append((number, clip))
+                    })
                     .map { AudioClip(file: $0.audioPath, startTime: $0.startTime, endTime: $0.endTime) },
                 level: own?.level ?? AudioSegment.headingLevels.lowerBound,
                 headingsBefore: opening.map { AudioSectionHeading(title: $0.title, level: $0.level) }
@@ -329,6 +353,7 @@ package struct EPUBNarration {
             lastStartInFile[first.audioPath] = first.startTime
             return section
         }
+        return (sections, places, openings)
     }
 
     // MARK: Audio

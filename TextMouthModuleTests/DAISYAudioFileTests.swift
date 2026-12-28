@@ -363,15 +363,33 @@ final class DAISYAudioFileTests: XCTestCase {
         XCTAssertEqual(epub.passages["n"]?.map(\.text), ["11"])
     }
 
+    /// Words that no clip reads keep their place among the clips, in both
+    /// versions of DAISY (FR113). A page's number is no such passage.
+    func testParagraphsWithoutAClipKeepTheirPlaces() throws {
+        for (version, page) in [
+            (DAISYVersion.daisy3, "<pagenum id=\"n\">11</pagenum>"), (.daisy202, "<span class=\"page-normal\" id=\"n\">11</span>"),
+        ] {
+            let paragraph = """
+            <sent id="s1">The ferry left.</sent></p><p>\(page)</p><p>Nobody waved.</p>
+            <p><sent id="s2">It rained.</sent></p><p>A note.
+            """
+            let book = try timedBook(version, paragraph, reading: ["s1", "s2"])
+            XCTAssertEqual(book.phrases, ["枕草子", "The ferry left.", "It rained."], "\(version)")
+            XCTAssertEqual(book.unrecorded, ["0.0@4000: Nobody waved.", "0.0@6000: A note."], "\(version)")
+            XCTAssertEqual(try timedBook(version, "<sent id=\"s\">All read.</sent>", reading: ["s"]).unrecorded, [])
+        }
+    }
+
     /// Converts a book of one heading and one `paragraph` (its sentences are
     /// DTBook's `sent`), whose recording gives the heading and then each element
     /// of `ids` two seconds of its track.
     /// - Returns: the words timed to each clip that has any, the book's text,
-    ///   how many seconds of the track it plays and the original start
-    ///   time of each clip with words.
+    ///   how many seconds of the track it plays, the original start
+    ///   time of each clip with words, and each passage that no clip reads as
+    ///   "chapter.clip@milliseconds: words".
     private func timedBook(
         _ version: DAISYVersion, _ paragraph: String, reading ids: [String], pageEntries: String = "", silentBefore: String? = nil
-    ) throws -> (phrases: [String], text: String, seconds: Double, starts: [Double]) {
+    ) throws -> (phrases: [String], text: String, seconds: Double, starts: [Double], unrecorded: [String]) {
         let page = version == .daisy3 ? "livre.xml" : "livre.html"
         let clips = (["h"] + ids).enumerated().map { index, id in
             // A silent par can point playback at the next clip without
@@ -399,7 +417,8 @@ final class DAISYAudioFileTests: XCTestCase {
         let clipsPlayed = recording.manifest.segments?.flatMap(\.clips) ?? []
         return (
             recording.phrases.map { $0.passages.map(\.text).joined() }, text,
-            clipsPlayed.reduce(0) { $0 + $1.endTime - $1.startTime }, recording.phrases.map(\.clip.startTime)
+            clipsPlayed.reduce(0) { $0 + $1.endTime - $1.startTime }, recording.phrases.map(\.clip.startTime),
+            recording.unrecorded.map { "\($0.chapter).\($0.clip)@\($0.atMilliseconds): \($0.text)" }
         )
     }
 

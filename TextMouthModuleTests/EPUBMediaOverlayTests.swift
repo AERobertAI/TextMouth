@@ -39,6 +39,14 @@ final class EPUBMediaOverlayTests: XCTestCase {
         }
     }
 
+    /// Each passage nobody reads as "chapter.clip@milliseconds: words", with
+    /// a mark after a heading that the recording reads on under.
+    private func passages(of narration: EPUBNarration) -> [String] {
+        narration.unrecorded.map {
+            "\($0.chapter).\($0.clip)@\($0.atMilliseconds): \($0.text)" + ($0.headsRecording ? " (heading)" : "")
+        }
+    }
+
     // MARK: The Sample
 
     /// The sample book reads its three paragraphs in three stretches of one
@@ -55,6 +63,7 @@ final class EPUBMediaOverlayTests: XCTestCase {
         XCTAssertEqual(narration.phrases.compactMap { $0.passages.first?.paragraph }, [1, 2, 3], "the heading is paragraph 0")
         XCTAssertEqual(outline(of: narration), ["1 Chapter One, OEBPS/audio/tones.m4a 0.0-3.0"])
         XCTAssertEqual(narration.unnarratedLetters, "ChapterOne".count)
+        XCTAssertEqual(passages(of: narration), ["0.0@0: Chapter One (heading)"])
         XCTAssertTrue(narration.readsTheBook)
     }
 
@@ -159,6 +168,7 @@ final class EPUBMediaOverlayTests: XCTestCase {
         XCTAssertEqual(lines(of: narration), ["0.0-1.0: Before after a cat.", "1.0-2.0: "])
         XCTAssertEqual(narration.unnarratedLetters, "AnunreadpictureNinemore".count)
         XCTAssertEqual(narration.narratedLetters, "Beforeafteracat".count)
+        XCTAssertEqual(passages(of: narration), ["0.0@0: Nine more."])
     }
 
     /// A narration reads the book when it reads half of its letters, or all
@@ -259,6 +269,113 @@ final class EPUBMediaOverlayTests: XCTestCase {
         XCTAssertEqual(outline(of: try narration(of: fixture)), [
             "1 The Narrated Book, OEBPS/audio/voice.wav 0.0-1.0", "1 Two, OEBPS/audio/voice.wav 1.0-3.0",
         ])
+    }
+
+    // MARK: What Nobody Reads
+
+    /// A paragraph, a table's row, and a whole document that nobody reads
+    /// keep their places: before the first phrase, between two, several in a
+    /// row, and after the last. A row of stars says nothing.
+    func testPassagesWithoutARecordingKeepTheirPlaces() throws {
+        let narration = try narration(of: NarratedEPUBFixture(documents: [
+            Document("title", "<p>For the ferrymen.</p>"),
+            Document("one", """
+                <p id="a">One.</p><p>* * *</p><p>Not <b>read</b>.</p><table><tr><td>Nor</td><td>this.</td></tr></table>
+                <p id="b">Two.</p>
+                """, pars: [Par("one.xhtml#a", 0, 1), Par("one.xhtml#b", 1, 2)]),
+            Document("notes", "<h1>Notes</h1><p>A note.</p>"),
+        ]))
+        XCTAssertEqual(passages(of: narration), [
+            "0.0@0: For the ferrymen.", "0.0@1000: Not read.", "0.0@1000: Nor this.", "0.0@2000: Notes", "0.0@2000: A note.",
+        ])
+    }
+
+    /// A book that is read whole has no passages, whatever the narration
+    /// reads of it: words, or a document as one.
+    func testANarrationOfEverythingLeavesNoPassages() throws {
+        XCTAssertEqual(try narration("<h1>One</h1><p>Two</p>", [Par("one.xhtml", 0, 2)]).unrecorded, [])
+        XCTAssertEqual(try narration("<p>Two <b id=\"a\">bold</b> words.</p>", [Par("one.xhtml#a", 0, 2)]).unrecorded, [])
+    }
+
+    /// A stretch of the recording may play twice: a passage follows the
+    /// playing it stands after in the text, and words that are read again
+    /// later have it after their first reading.
+    func testAPassageKnowsWhichPlayingItFollows() throws {
+        XCTAssertEqual(
+            passages(of: try narration("<p id=\"a\">Refrain.</p><p>Aside.</p><p id=\"b\">Refrain.</p><p>Envoi.</p>", [
+                Par("one.xhtml#a", 5, 6), Par("one.xhtml#b", 5, 6),
+            ])),
+            ["0.0@6000: Aside.", "0.1@6000: Envoi."]
+        )
+        XCTAssertEqual(
+            passages(of: try narration("<p id=\"a\">Refrain.</p><p>Aside.</p><p id=\"b\">Verse.</p>", [
+                Par("one.xhtml#a", 5, 5.5), Par("one.xhtml#a", 5.5, 6), Par("one.xhtml#b", 0, 1), Par("one.xhtml#a", 5, 6),
+            ])),
+            ["0.0@6000: Aside."]
+        )
+        // Where the overlay turns the text around, a passage stays with the
+        // words before it, and one before them all with the first.
+        XCTAssertEqual(
+            passages(of: try narration("<p>First.</p><p id=\"a\">A.</p><p>Second.</p><p id=\"b\">B.</p>", [
+                Par("one.xhtml#b", 0, 1), Par("one.xhtml#a", 3, 4), Par("one.xhtml#gone", 4, 5),
+            ])),
+            ["0.0@1000: First.", "0.0@4000: Second."]
+        )
+    }
+
+    /// Between two chapters, what stands under the later one's heading opens
+    /// that chapter, and the rest ends the earlier one, as a page of rights
+    /// with a heading of its own does.
+    func testPassagesBetweenChaptersBelongToTheirHeadings() throws {
+        var fixture = NarratedEPUBFixture(documents: [
+            Document("one", "<p id=\"a\">One.</p><p>Colophon.</p>", pars: [Par("one.xhtml#a", 0, 1)]),
+            Document("rights", "<h1>Rights</h1><p>All of them.</p>"),
+            Document("part", "<h1>Part</h1><p>Motto.</p>"),
+            Document("two", "<h2>Two</h2><p id=\"a\">Two.</p>", pars: [Par("two.xhtml#a", 1, 2)]),
+        ])
+        fixture.contents = """
+            <li><a href="one.xhtml">One</a></li><li><a href="rights.xhtml">Rights</a></li>
+            <li><a href="part.xhtml">Part</a><ol><li><a href="two.xhtml">Two</a></li></ol></li>
+            """
+        let narration = try narration(of: fixture)
+        XCTAssertEqual(outline(of: narration), [
+            "1 One, OEBPS/audio/voice.wav 0.0-1.0", "1 Part, 2 Two, OEBPS/audio/voice.wav 1.0-2.0",
+        ])
+        XCTAssertEqual(passages(of: narration), [
+            "0.0@1000: Colophon.", "0.0@1000: Rights", "0.0@1000: All of them.",
+            "1.0@1000: Part", "1.0@1000: Motto.", "1.0@1000: Two (heading)",
+        ])
+    }
+
+    /// Headings right above recorded words are marked, several in a row too;
+    /// one above words that nobody reads, or above none, is not.
+    func testHeadingsOverTheRecordingAreMarked() throws {
+        XCTAssertEqual(
+            passages(of: try narration("""
+                <h1>Part</h1><h2>First</h2><p id="a">Read.</p><h2>Second</h2><p>Unread.</p>
+                <h2>Third</h2><p><img id="b" src="b.png"/></p><p>Unread too.</p><h2>Fourth</h2>
+                """, [Par("one.xhtml#a", 0, 1), Par("one.xhtml#b", 1, 2)])),
+            [
+                "0.0@0: Part (heading)", "0.0@0: First (heading)", "0.0@1000: Second", "0.0@1000: Unread.",
+                "0.0@1000: Third", "0.0@2000: Unread too.", "0.0@2000: Fourth",
+            ]
+        )
+    }
+
+    /// A passage comes before the pause that follows its phrase, and before
+    /// a phrase that begins while the one before it still plays; after a
+    /// phrase without an end it waits for the end of the file.
+    func testAPassageComesAsItsPhraseEnds() throws {
+        let cases: [(earlier: Par, later: Par, place: String)] = [
+            (Par("one.xhtml#a", 0, 1), Par("one.xhtml#b", 1.4, 2), "0.0@1000"),
+            (Par("one.xhtml#a", 10, 12.1), Par("one.xhtml#b", 12, 14), "0.0@12000"),
+            (Par("one.xhtml#a", 0, 1), Par("one.xhtml#b", 30, 31), "0.0@1000"),
+            (Par("one.xhtml#a", begin: "1s", end: nil), Par("one.xhtml#b", 0, 1), "0.0@\(Transcript.maximumMilliseconds)"),
+        ]
+        for (earlier, later, place) in cases {
+            let narration = try narration("<p id=\"a\">One.</p><p>Aside.</p><p id=\"b\">Two.</p>", [earlier, later])
+            XCTAssertEqual(passages(of: narration), ["\(place): Aside."])
+        }
     }
 
     // MARK: Clips

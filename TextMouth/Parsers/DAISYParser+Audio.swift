@@ -501,6 +501,9 @@ package struct DAISYAudioConversion {
     package var language: String
     /// The publisher's timed words, naming the copied tracks before conversion.
     package var phrases: [EPUBNarration.Phrase] = []
+    /// The paragraphs of the book's text that no phrase reads, each where
+    /// the manifest's sections come to it (FR113).
+    package var unrecorded: [TranscriptPassage] = []
 }
 
 /// Converts DAISY audio books into TextMouth's multi-file audio format
@@ -591,7 +594,7 @@ package enum DAISYAudioConverter {
         let ncx = try DAISYNCXParser(path: ncxPath, in: provider)
         let navPoints = try ncx.parse()
 
-        let (segments, phrases) = try sectionSegments(
+        let (segments, phrases, unrecorded) = try sectionSegments(
             for: navPoints.map {
                 DAISYNavigationReference(
                     title: $0.label, target: $0.contentSrc, in: ncxPath, level: $0.level, labelAudio: $0.labelAudio
@@ -609,7 +612,7 @@ package enum DAISYAudioConverter {
                 author: opfResult.author.isEmpty ? nil : opfResult.author,
                 segments: segments
             ),
-            language: opfResult.language, phrases: phrases
+            language: opfResult.language, phrases: phrases, unrecorded: unrecorded
         )
     }
 
@@ -642,7 +645,7 @@ package enum DAISYAudioConverter {
         // to the NCC for the next (DAISY 2.02 §2.3.5), and every SMIL file
         // begins with a heading the NCC lists (§2.3.4.1), so the headings'
         // own order is the reading order.
-        let (segments, phrases) = try sectionSegments(
+        let (segments, phrases, unrecorded) = try sectionSegments(
             for: nccResult.headings.map {
                 DAISYNavigationReference(title: $0.text, target: $0.href, in: nccPath, level: $0.level)
             },
@@ -658,7 +661,7 @@ package enum DAISYAudioConverter {
                 author: nccResult.author.isEmpty ? nil : nccResult.author,
                 segments: segments
             ),
-            language: nccResult.language, phrases: phrases
+            language: nccResult.language, phrases: phrases, unrecorded: unrecorded
         )
     }
 
@@ -693,10 +696,10 @@ package enum DAISYAudioConverter {
         readingOrder: [String],
         provider: DAISYFileProvider,
         toDirectory audioDir: URL?
-    ) throws -> ([AudioSegment], [EPUBNarration.Phrase]) {
+    ) throws -> ([AudioSegment], [EPUBNarration.Phrase], [TranscriptPassage]) {
         // A rereading of the navigation alone is finished if the book
         // lists no pages. The first import always needs the sections.
-        guard audioDir != nil || !pages.isEmpty else { return ([], []) }
+        guard audioDir != nil || !pages.isEmpty else { return ([], [], []) }
         let isDAISY202 = DAISYParser.isNCCFileName((navigationFile as NSString).lastPathComponent)
         let pageIDs: Set<String> = isDAISY202 && audioDir != nil
             ? Set(pages.prefix(MarkdownPageMarker.maximumPagesPerBook).map {
@@ -776,6 +779,9 @@ package enum DAISYAudioConverter {
         }
 
         var segments: [AudioSegment] = []
+        // Which section plays each clip of the sequence, and which of the
+        // section's joined clips. One that no section plays has none.
+        var played: [Int: (chapter: Int, clip: Int)] = [:]
         // The headings that open a later heading's section, by that heading's
         // index in `playable`, in the navigation's order.
         var openingReferences: [Int: [DAISYNavigationReference]] = [:]
@@ -792,8 +798,9 @@ package enum DAISYAudioConverter {
                 let first = sequence.position(of: reference)
                 var pageStarts: [AudioSegment.Page] = []
                 let clips = try joiningContinuousClips(section, including: plays) { phrase, joined in
-                    guard let first, let names = labels[first + phrase] else { return }
-                    for name in names {
+                    guard let first else { return }
+                    played[first + phrase] = (segments.count, joined)
+                    for name in labels[first + phrase] ?? [] {
                         pageStarts.append(.init(label: name, clipIndex: joined, startTime: section[phrase].startTime))
                     }
                 }.map(copiedClip)
@@ -834,7 +841,7 @@ package enum DAISYAudioConverter {
         }
 
         // A rereading uses the tracks already in the book's package.
-        guard let audioDir else { return (segments, []) }
+        guard let audioDir else { return (segments, [], []) }
         // Check the tracks the sections play before copying any extras.
         // A spare file from another folder can have the same name on disk.
         let missing = copiedAudioFileNamesByPath.filter { _, name in
@@ -844,27 +851,35 @@ package enum DAISYAudioConverter {
             throw DAISYParserError.malformedXML(file: path, reason: PackageDamage.missingFile)
         }
         try copyRemainingAudioFiles(from: provider, toDirectory: audioDir)
-        let phrases = try narration(
+        let (phrases, unrecorded) = try narration(
             in: provider, order: playbackOrder, files: parsedFiles,
             tracks: copiedAudioFileNamesByPath, members: packageFiles,
-            pageLabels: isDAISY202 ? sequence.pageLabels : nil
+            pageLabels: isDAISY202 ? sequence.pageLabels : nil, played: played
         )
-        return (segments, phrases)
+        return (segments, phrases, unrecorded)
     }
 
     /// Reads just the text named by the SMIL files that played. Keep the original
     /// phrase times even where the player joins clips. NCC labels alone are
     /// navigation, never a transcript. An unreadable text leaves its audio intact.
+    /// Its paragraphs that no phrase reads take their places among the clips
+    /// that `played` says the sections play, by the clip's number in the book.
     private static func narration(
         in provider: DAISYFileProvider, order: [String], files: [String: DAISYAudioSMILParser],
-        tracks: [String: String], members: Set<String>, pageLabels: [String: DAISY202NCCParser.PageLabels]?
-    ) throws -> [EPUBNarration.Phrase] {
+        tracks: [String: String], members: Set<String>, pageLabels: [String: DAISY202NCCParser.PageLabels]?,
+        played: [Int: (chapter: Int, clip: Int)]
+    ) throws -> ([EPUBNarration.Phrase], [TranscriptPassage]) {
         typealias Reading = (id: String, clip: DAISYPlaybackSequence.Clip)
         var readings: [String: [Reading]] = [:]
+        // Every reading that a section plays, in turn, with its document.
+        var heard: [(document: String, reading: Reading, place: (chapter: Int, clip: Int))] = []
         var visited = Set<String>()
+        // The sequence numbers the clips of the same files in the same order.
+        var number = -1
         for path in order where visited.insert(path).inserted {
             try ImportCancellation.throwIfCancelled()
             for clip in files[path]?.audioClips ?? [] {
+                number += 1
                 guard !clip.hasNoLength, !clip.textSource.isEmpty,
                       let track = tracks[resolvedAudioPath(for: clip, smilPath: path)],
                       let (document, id) = DAISYPlaybackSequence.textTarget(
@@ -875,12 +890,14 @@ package enum DAISYAudioConverter {
                       !DAISYParser.isNCCFileName((document as NSString).lastPathComponent) else { continue }
                 let timing = DAISYPlaybackSequence.Clip(audioPath: track, startTime: clip.startTime, endTime: clip.endTime)
                 readings[document, default: []].append((id, timing))
+                if let place = played[number] { heard.append((document, (id, timing), place)) }
             }
         }
 
         // Parse each document once. A par may have several clips for a single
         // element. Give it one copy of its words, at the first clip, as in an EPUB media overlay.
         var phrases: [EPUBNarration.Phrase] = []
+        var texts: [String: EPUBNarratedDocument] = [:]
         var paragraph = 0
         for path in readings.keys.sorted() {
             try ImportCancellation.throwIfCancelled()
@@ -892,6 +909,7 @@ package enum DAISYAudioConverter {
                 )
             }) else { continue }
             paragraph = text.nextParagraph
+            texts[path] = text
             var used = Set<String>()
             for target in targets {
                 guard used.insert(target.id).inserted,
@@ -899,7 +917,28 @@ package enum DAISYAudioConverter {
                 phrases.append(EPUBNarration.Phrase(clip: target.clip, passages: words))
             }
         }
-        return phrases
+
+        // The text goes on from document to document as the book plays them.
+        var numbers: [String: Int] = [:]
+        var unread: [TranscriptPassage.Unread] = []
+        for path in heard.lazy.map(\.document) where numbers[path] == nil {
+            let number = numbers.count
+            numbers[path] = number
+            unread += (texts[path]?.unreadParagraphs ?? []).map {
+                (place: EPUBNarration.Place(document: number, element: $0.element), paragraph: $0)
+            }
+        }
+        let unrecorded = TranscriptPassage.passages(of: unread, among: heard.map { document, reading, place in
+            let text = texts[document]
+            return TranscriptPassage.Heard(
+                place: text?.positions[reading.id].map {
+                    EPUBNarration.Place(document: numbers[document, default: 0], element: $0.element)
+                },
+                readsWords: text?.passages[reading.id] != nil, stretch: reading.clip,
+                chapter: place.chapter, clip: place.clip
+            )
+        })
+        return (phrases, unrecorded)
     }
 
     /// How far apart, in seconds, the end of one clip and the start of the
