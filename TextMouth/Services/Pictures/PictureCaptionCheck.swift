@@ -187,9 +187,9 @@ enum PictureCaptionCheck {
     /// Names and inscriptions can be introduced by a phrase or in a
     /// script without spaces. Checked quotations have already been removed.
     private static let unverifiedPhrases = [
-        "name is ", "name:", "se llama ", "s’appelle ", "s'appelle ", "si chiama ", "se chama ",
+        "name is ", "name:", "se llama ", "s’appelle ", "s'appelle ", "si chiama ", "se chama ", // l10n: no (identity cues in model output)
         "名叫", "名为", "名為", "という名前", "という名の", "名前は", "이름은",
-        "写着", "寫著", "写有", "寫有", "と書かれ", "と書いて", "と記され", "と表示", "라고 적", "라고 쓰",
+        "写着", "寫著", "写有", "寫有", "と書かれ", "と書いて", "と記され", "と表示", "라고 적", "라고 쓰", // l10n: no (print cues in model output)
     ]
 
     /// The formatter needs a leading number for "hundred" and does not

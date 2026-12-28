@@ -340,6 +340,8 @@ final class PictureSentenceTests: XCTestCase {
         for (language, text) in [
             ("es", "Un letrero dice entrada."), ("es", "Un retrato de Ana López."),
             ("es", "El niño se llama pedro."), ("fr", "La fille s’appelle lucie."),
+            ("it", "Il bambino si chiama paolo."), ("pt-BR", "O menino se chama paulo."),
+            ("ko", "표지판에 입구라고 적혀 있습니다."),
             ("fr", "Le panneau indique «Sortie»."),
             ("fr", "Un panneau affiche sortie."), ("de", "Ein Mann namens Otto winkt."),
             ("ja", "名前は太郎です。"), ("zh-Hans", "这个人名叫小明。"),
