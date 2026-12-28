@@ -163,7 +163,7 @@ The three panels (`JumpFieldPanel`) are drawn in the reader's own window, so no 
 As the panel's field goes, VoiceOver takes itself to the window's toolbar: 101 of 101 on GitHub's Mac.
 
 - `BookInfoBar` keeps a way back (`WayBack`) from the moment a panel is asked for: into the book's text if VoiceOver is in it, or else to the element it is on, such as the panel's button, or Play as Go to Page's key is pressed.
-- `closePanel(hasJumped:)` goes that way as the panel closes: in Formatted Text to a paragraph (`returnIntoText()`, or `focusLastOrSpokenBlock()` without a jump), elsewhere by `comeBack(from:into:in:)` or `comeBack(from:to:in:)`.
+- `closePanel(saying:)` goes that way as the panel closes: in Formatted Text to a paragraph (`returnIntoText(saying:)`, or `focusLastOrSpokenBlock()` without a jump), elsewhere by `comeBack(from:into:in:)` or `comeBack(from:to:in:)`.
   They ask at once, before VoiceOver leaves by itself: into Plain Text it followed in 34 of 34 after a key, and in 12 of 12 after its own press of Jump or Cancel.
   A turn after such a press SwiftUI has taken the panel away, and VoiceOver had gone to the window's title in 24 of 24.
   Asked after its landing on the toolbar it followed too, but had begun the window's title in 22 of 33.
@@ -174,6 +174,21 @@ As the panel's field goes, VoiceOver takes itself to the window's toolbar: 101 o
   So `closePanel` asks at once for what VoiceOver is on (`isOutside(_:in:)`, `keyboardIsInside(_:in:)`).
   VoiceOver stayed on the text in 4 of 4, by Escape and by Return, on the group "Playback controls" in 6 of 6, and elsewhere in 23 of 23; 0.6.15 lost the text in 3 of 3 and the group in 2 of 2 (`panel-outside`, `panel-outside-4`).
 - VoiceOver lands on a text field's cell, and there alone SwiftUI puts the field's identifier, so `voiceOverLanded(on:)` notes that one too.
+
+## Where a jump has led
+<!-- id: voiceover-says-where-a-jump-led; keys: B343, plainTextSentence, sayingFirst, whenArrived, sentenceStay, onJump, collectingAnnouncements, Jumped to page; src: TextMouth/Views/Reader/ReaderView.swift, TextMouth/Views/Reader/ReaderJumpPanels.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouthProductionTests/GoToPageTests.swift -->
+
+"Jumped to page 6." was cut off by VoiceOver's own way out of the closing panel in 73 of 84 jumps to another chapter.
+So the panel keeps back what a jump announces (`VoiceOverAnnouncer.collectingAnnouncements(during:)`) and hands it to the way back (`onJump`, `WayBack`), which has it said with the landing:
+
+- On a control: after the control's name, at medium priority, 0.15 seconds after the landing (`VoiceOverLanding.whenArrived(in:_:)`).
+- In Formatted Text: as the page takes the focus, once it is loaded, and the paragraph follows (`goToSpokenPassage(at:asASheetCloses:sayingFirst:)`).
+- In Plain Text: before the area's name (`plainTextSentence`), which VoiceOver says as it lands, until two seconds later (`sentenceStay`).
+  An announcement would be cut off by that name, or cut the text off.
+- Where the listener has gone elsewhere, or VoiceOver doesn't come, it is announced at once.
+
+At VoiceOver's fastest rate the sentence was then whole in 79 of 79 jumps (`jumps`): 30 of 30 after the name of Play or the page button, 20 of 20 in Plain Text, and 29 of 29 in Formatted Text.
+There the paragraph was whole too, and came before the sentence in 5.
 
 ## VoiceOver in a web page
 <!-- id: voiceover-in-web-page; keys: B287, VoiceOverPageLandings, pageTookFocus, leftInPage, wrong element, holdsListener, focusin, Skip Forward; src: TextMouth/Services/VoiceOverArrival.swift, TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouthProductionTests/VoiceOverLandingTests.swift -->
