@@ -658,6 +658,15 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertEqual(marked.index.transcript?.chapters, installed.index.transcript?.chapters)
         XCTAssertEqual(try Data(contentsOf: cache), markdown, "the text itself was right")
 
+        // A partial rewrite can leave only one chapter's markers behind.
+        // It must not silently turn the other passages into timed words.
+        let last = try XCTUnwrap(unmarked.indices.last)
+        earlier.transcript?.chapters[last] = try XCTUnwrap(installed.index.transcript?.chapters[safe: last])
+        let repaired = TranscriptTextLoader.load(for: book, audioIndex: earlier)
+        XCTAssertTrue(repaired.indexChanged)
+        XCTAssertEqual(repaired.index.transcript?.chapters, installed.index.transcript?.chapters)
+        XCTAssertFalse(TranscriptTextLoader.load(for: book, audioIndex: repaired.index).indexChanged)
+
         var edited = transcript
         edited.passages = nil
         edited.source?.passages = transcript.passages?.count

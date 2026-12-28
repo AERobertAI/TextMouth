@@ -167,12 +167,12 @@ package struct BookContentTranscriptIndex: Codable, Hashable, Sendable {
         chapters.indices.contains(chapterIndex) ? chapters[chapterIndex] : nil
     }
 
-    /// Whether an earlier TextMouth, which knows no passages without a
-    /// recording (FR113), wrote this index of a book that has some: the
-    /// note of the transcript counts them, and no chapter holds one.
+    /// An earlier TextMouth can rewrite a chapter without the passage
+    /// markers. Compare the whole count, even if another chapter kept its
+    /// markers. Only a narration can have these additional paragraphs.
     package var lacksPassages: Bool {
-        transcript.source?.passages != nil
-            && !chapters.contains { $0.sentences.contains { $0.unrecorded != nil } }
+        guard let source = transcript.source, source.knownOrigin == .narration else { return false }
+        return chapters.lazy.flatMap(\.sentences).count { $0.unrecorded != nil } != (source.passages ?? 0)
     }
 }
 

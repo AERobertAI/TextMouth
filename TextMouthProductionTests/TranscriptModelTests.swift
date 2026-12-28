@@ -67,6 +67,14 @@ final class TranscriptModelTests: XCTestCase {
         )
         XCTAssertEqual((object["source"] as? [String: Any])?["passages"] as? Int, 1)
         XCTAssertEqual(transcript.note.source?.passages, 1)
+
+        // A single initializer call must write the same count as assigning
+        // the passages after the transcript has been created.
+        let together = Transcript(
+            version: transcript.version, locale: transcript.locale, model: transcript.model, app: transcript.app,
+            createdAt: transcript.createdAt, files: transcript.files, source: .narration, passages: transcript.passages
+        )
+        XCTAssertEqual(together, transcript)
     }
 
     /// A word without a confidence is written as four numbers and read back

@@ -99,6 +99,8 @@ package struct Transcript: Codable, Equatable, Sendable {
         self.cleanedUp = cleanedUp
         self.source = source
         self.passages = passages
+        // Property observers do not run during initialization.
+        if let passages { self.source?.passages = passages.count }
     }
 
     /// What a book's record notes about this transcript (`BookState.transcript`).
