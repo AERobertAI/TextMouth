@@ -99,6 +99,7 @@ Earlier versions of TextMouth kept the index inside bookInfo.json: TextMouth mov
 <!-- id: library-content-md-text-cache; keys: text cache, Markdown, rebuild, Redo Text Extraction; src: TextMouth/Services/MarkdownCacheService.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Services/BookTextEditing.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift -->
 
 content.md: the text cache, the book's text as Markdown, so a text book opens without parsing its source again.
+This is the file [Edit Text](editing-book-text.md#the-text-is-markdown) opens and can shorten by removing backslashes.
 For the new table reading it begins with `<!-- TextMouth: table commas -->` and a blank line, and a second such line says that its tables have column names.
 TextMouth rebuilds it when the source file changes or when a newer version of TextMouth reads that format better, but these automatic rebuilds keep text you changed with Edit Text.
 Redo Text Extraction, a button in Storage settings on the Mac and the iPhone, rebuilds it on request for every text book (see [Editing a book's text](editing-book-text.md) for what it does to that text).

@@ -3,6 +3,27 @@ import XCTest
 @testable import TextMouthExport
 @testable import TextMouthParsers
 
+/// Check the text Edit Text would open through the whole book reader too,
+/// including the chapter titles and headings the reader supplies itself.
+/// A fallback would make equality trivial, so fail with the sample's name.
+@discardableResult
+func assertEditTextReadsSameBook(_ markdown: String, named name: String) -> String {
+    let opened = MarkdownLiteral.forEditing(markdown) { XCTFail("\(name) changed \($0)") }
+    let before = ContentMarkdown.parseMultiChapterMarkdown(markdown, bookTitle: name, bookAuthor: "")
+    let after = ContentMarkdown.parseMultiChapterMarkdown(opened, bookTitle: name, bookAuthor: "")
+    XCTAssertEqual(before.title, after.title, name)
+    XCTAssertEqual(before.chapters.count, after.chapters.count, name)
+    for (a, b) in zip(before.chapters, after.chapters) {
+        XCTAssertEqual(a.title, b.title, name)
+        XCTAssertTrue(a.text.utf8.elementsEqual(b.text.utf8), "\(name) reading text")
+        XCTAssertEqual(a.headings, b.headings, name)
+        XCTAssertEqual(a.pages, b.pages, name)
+        XCTAssertEqual(a.pictures, b.pictures, name)
+        XCTAssertEqual(a.columnNames, b.columnNames, name)
+    }
+    return opened
+}
+
 // MARK: - Escaping Only What Markdown Needs
 
 /// `MarkdownLiteral.minimallyEscaped` and `guardingLineStart` (October 23,
@@ -25,6 +46,100 @@ final class MarkdownMinimalEscapingTests: XCTestCase {
         .map { Unicode.Scalar($0) }
         .filter { MarkdownLiteral.isASCIIPunctuation($0) }
         .map { String($0) }
+
+    // MARK: - Shortening an existing book for Edit Text
+
+    /// Mix real markup with fully escaped prose in 300 two-chapter
+    /// books. Vary the punctuation at a line's start, inside a word and
+    /// in runs, including beside a combining mark and a real backslash.
+    func testEditTextReadsThreeHundredGeneratedBooks() {
+        guard !punctuation.isEmpty else { return XCTFail("No escapable punctuation") }
+        for number in 1...300 {
+            let mark = punctuation.dropFirst(number % punctuation.count).first ?? "."
+            let run = String(repeating: mark, count: number % 7 + 1)
+            let lines = [
+                "\(run) Details, please.", "\(number). a\(mark)b\\\(run)",
+                "العربية \(mark)\u{301} עברית, \u{FEFF}end."
+            ].map(MarkdownLiteral.escaped).joined(separator: "\n\n")
+            let book = """
+            \(ContentMarkdown.chapterMarker(title: "Section \(number)"))
+            # \(number)\\. Notes
+
+            \(lines)
+
+            \(ContentMarkdown.chapterMarker(title: "Directions"))
+            <!-- page: \(number) -->
+
+            [See\\, here\\.](page-\(number)) ![Fig\\. \(number)](picture)
+
+            Name | No\\.
+            --- | ---
+            A\\|B | \(number)
+            """
+            let opened = assertEditTextReadsSameBook(book, named: "Generated \(number)")
+            XCTAssertTrue(opened.contains("Details, please."), "Book \(number)")
+            XCTAssertTrue(opened.contains("[See, here.](page-\(number))"))
+            XCTAssertTrue(opened.contains(#"A\|B"#))
+        }
+    }
+
+    /// The short form is still literal to a reader with smart punctuation.
+    /// Test the spelling as well as the result of reading it.
+    func testEditTextKeepsMeaningfulEscapesAndPoemLineEnds() {
+        let pairs: [(String, String)] = [
+            (#"1\. First\."#, #"1\. First."#),
+            (#"a \- b\, c\."#, "a - b, c."),
+            (#"\-- \.\.\. \"often\" isn\'t"#, #"\-- \.\.\. \"often\" isn\'t"#),
+            (##"\# Alone\. \| a\_word"##, ##"\# Alone. \| a_word"##),
+            (#"\&amp\; and &amp;\."#, #"\&amp; and &amp;."#),
+            (#"\="#, #"\="#),
+            ("\u{FEFF}A\\. &#xFEFF; B\\.", "\u{FEFF}A. &#xFEFF; B."),
+            ("\u{FEFF}1\\. Yes\\, here\\.", "\u{FEFF}1\\. Yes, here."),
+            (#"אבן\, بيت\-بَيت\."#, "אבן, بيت-بَيت."),
+            ("One\\,  \r\nTwo\\,\\\nThree\\.\n", "One,  \r\nTwo,\\\nThree.\n"),
+            (#"Use `v\.1` or \\here\, please\."#, #"Use `v\.1` or \\here, please."#),
+            ("```\nkeep\\.\n```\n\n    keep\\.\n\nDone\\.", "```\nkeep\\.\n```\n\n    keep\\.\n\nDone."),
+            (#"\![A\.](a\(b\))[^1] \^[x](lang: en\-GB)\."#, #"\![A.](a\(b\))[^1] \^[x](lang: en\-GB)."#),
+            (#"^[words](lang: "a)b\-c") and [map](file 'p)\.2') here\."#,
+             #"^[words](lang: "a)b\-c") and [map](file 'p)\.2') here."#),
+            (#"[map](<a)b\.md>) or [row](it's) here\."#, #"[map](<a)b\.md>) or [row](it's) here."#),
+            ("See\\, here[^a\\.1]\\.\n\n[^a\\.1]: More\\, below\\.",
+             "See, here[^a\\.1].\n\n[^a\\.1]: More, below."),
+            (#"See[^id`ref\.1] here\, too\."#, #"See[^id`ref\.1] here, too."#),
+            (#"See[^a\]b\.2] or [^a<z>\.3]\."#, #"See[^a\]b\.2] or [^a<z>\.3]."#),
+            (#"\![^id\.1](target) and \^[^id\.1] here\."#,
+             #"\![^id\.1](target) and \^[^id\.1] here."#),
+            (#"<!-- time: 65000ms -->"# + "\nYes\\.", "<!-- time: 65000ms -->\nYes."),
+            (#"<span lang="fr">Oui\, ici\.</span>"#, #"<span lang="fr">Oui, ici.</span>"#),
+            (#"<span title="3>2" lang="en\-GB">Yes\, here\.</span>"#,
+             #"<span title="3>2" lang="en\-GB">Yes, here.</span>"#),
+            ("<span\n lang='fr\\-CA'>Oui\\, ici\\.</span>", "<span\n lang='fr\\-CA'>Oui, ici.</span>"),
+            (#"<!-- note: 3 > 2\. -->Yes\."#, #"<!-- note: 3 > 2\. -->Yes."#),
+            (#"<!-- note: chapter --!> name\. -->Yes\."#, #"<!-- note: chapter --!> name\. -->Yes."#),
+            ("x<y in the first row\\.\n\nSee\\, here\\.", "x<y in the first row.\n\nSee, here."),
+            (#"a<b<c<d<e and f\."#, "a<b<c<d<e and f.")
+        ]
+        for (input, expected) in pairs {
+            let opened = assertEditTextReadsSameBook(input, named: input)
+            XCTAssertTrue(opened.utf8.elementsEqual(expected.utf8), "Opened \(opened) for \(input)")
+            XCTAssertNil(MarkdownLiteral.removingExtraEscapes(in: opened), "Second opening of \(input)")
+        }
+    }
+
+    /// Removing just the last escape can complete an entity a person
+    /// left half escaped. In that case open the whole original unchanged.
+    func testEditTextRefusesAChangeOfWordsOrStructure() {
+        let source = #"Wait\, &amp\; here\."#
+        var reasons: [String] = []
+        XCTAssertEqual(MarkdownLiteral.forEditing(source) { reasons.append($0) }, source)
+        XCTAssertEqual(reasons, ["reading text"])
+        let sameWords = "[there](first)"
+        XCTAssertEqual(MarkdownLiteral.difference(sameWords, "[there](next)", tables: nil), "links")
+        XCTAssertEqual(MarkdownLiteral.difference("one", "# one", tables: nil), "headings")
+        XCTAssertEqual(MarkdownLiteral.difference("one", "<!-- page: 2 -->\n\none", tables: nil), "pages")
+        XCTAssertEqual(MarkdownLiteral.difference("one", "![one](image)", tables: nil), "pictures")
+        XCTAssertEqual(MarkdownLiteral.difference("one", "<!-- chapter: B -->\n\none", tables: nil), "chapters")
+    }
 
     // MARK: - Examples: what is left alone
 

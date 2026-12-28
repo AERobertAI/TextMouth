@@ -85,7 +85,7 @@ final class PackageFileEditing {
     private var watchers: [UUID: FileEventWatcher] = [:]
     /// What waits to be announced until TextMouth becomes active.
     private var pendingAnnouncements: [String] = []
-    /// The observation of TextMouth becoming active, while any book is edited.
+    /// Listen while a file is watched or an announcement is waiting.
     private var activationObserver: NSObjectProtocol?
 
     /// The shared part of an editor that remembers its explanation as
@@ -141,11 +141,15 @@ final class PackageFileEditing {
         observeActivation()
     }
 
-    /// Stops watching the book `bookID`'s file, and stops listening for
-    /// TextMouth becoming active once no book is watched.
+    /// Stops watching the book `bookID`'s file.
     func stopWatching(_ bookID: UUID) {
         watchers.removeValue(forKey: bookID)?.stop()
-        if watchers.isEmpty, let observer = activationObserver {
+        stopObservingIfIdle()
+    }
+
+    /// Ending the last session can itself leave a message to be heard.
+    private func stopObservingIfIdle() {
+        if watchers.isEmpty, pendingAnnouncements.isEmpty, let observer = activationObserver {
             notificationCenter.removeObserver(observer)
             activationObserver = nil
         }
@@ -186,6 +190,7 @@ final class PackageFileEditing {
             if !pendingAnnouncements.contains(message) {
                 pendingAnnouncements.append(message)
             }
+            observeActivation()
             return
         }
         VoiceOverAnnouncer.announce(message, from: window)
@@ -196,6 +201,7 @@ final class PackageFileEditing {
         guard !pendingAnnouncements.isEmpty else { return }
         let message = pendingAnnouncements.joined(separator: ". ")
         pendingAnnouncements = []
+        stopObservingIfIdle()
         VoiceOverAnnouncer.announce(message)
     }
 
