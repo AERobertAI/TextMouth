@@ -75,10 +75,10 @@ class LineCase(unittest.TestCase):
                 job.kill()
                 job.wait()
 
-    def call(self, *arguments):
-        """The finished run of the script with `arguments`."""
-        return subprocess.run([sys.executable, "-I", "-B", str(SCRIPT), *arguments], capture_output=True, text=True,
-                              timeout=PATIENCE, env=self.environment, cwd=self.folder)
+    def call(self, *arguments, before=()):
+        """The finished run of the script with `arguments`, started by the command `before`, such as nice."""
+        return subprocess.run([*before, sys.executable, "-I", "-B", str(SCRIPT), *arguments], capture_output=True,
+                              text=True, timeout=PATIENCE, env=self.environment, cwd=self.folder)
 
     def start(self, *arguments):
         """A job started with `arguments`, not waited for."""
@@ -137,6 +137,13 @@ class CommandLine(LineCase):
     def test_the_commands_status_and_output_come_back(self):
         done = self.call(sys.executable, "-c", "print('out'); raise SystemExit(7)")
         self.assertEqual((done.returncode, done.stdout), (7, "out\n"), done.stderr)
+
+    def test_a_command_runs_at_a_low_priority_also_when_the_line_stands_at_the_lowest(self):
+        # TL116: two nice commands in front of the line give 20, where macOS refuses os.nice.
+        asks = (sys.executable, "-c", "import os; print(os.getpriority(os.PRIO_PROCESS, 0))")
+        usual, lowest = self.call(*asks), self.call(*asks, before=("nice", "-n", "20"))
+        self.assertEqual(usual.stdout, f"{max(15, os.getpriority(os.PRIO_PROCESS, 0))}\n", usual.stderr)
+        self.assertIn(lowest.stdout, ("19\n", "20\n"), lowest.stderr)
 
     def test_help_and_status_never_stand_in_line(self):
         self.settings(places={"heavy": 0, "light": 0})

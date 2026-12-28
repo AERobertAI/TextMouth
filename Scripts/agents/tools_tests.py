@@ -123,7 +123,8 @@ def main():
     if options.jobs < 1:
         parser.error("--jobs must be at least 1")
     with contextlib.nullcontext() if options.now else take_turn(lock_path()):
-        os.nice(NICENESS)
+        # Not with os.nice, which macOS refuses at 20, the lowest (TL116).
+        os.setpriority(os.PRIO_PROCESS, 0, min(20, os.getpriority(os.PRIO_PROCESS, 0) + NICENESS))
         passed = run_folder(options.folder.resolve(), options.jobs)
     sys.exit(0 if passed else 1)
 
