@@ -40,6 +40,23 @@ The iPhone:
 - After a sheet closes VoiceOver goes to its opener and then on to what lies where it stood in the sheet (reported: 273635); TextMouth sees the same two landings (measured, [the arrival rules](voiceover-landing.md#where-voiceover-lands)).
 - VoiceOver's place lags behind the focus while the screen animates or scrolls (reported: 317754).
 
+## A request to go to another element
+<!-- id: voiceover-behavior-requests; keys: lab, layout change, screen changed, second request, same window, own landing, long text, second window; src: TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Services/VoiceOverArrival.swift -->
+
+Measured on the Mac in a small test app of its own (three runs, 520 tries, macOS 27.0.1), with the request TextMouth makes: SwiftUI's notice of a changed screen, which names the element.
+
+- In a window that has just opened, VoiceOver follows it: made as VoiceOver lands there by itself 30 of 30, and before that landing 30 of 30.
+  TextMouth's own requests before the landing were lost, 0 of 17, so it goes on waiting for the landing.
+- A later request to another control of the same window isn't followed: VoiceOver stayed on a button 219 of 219 times, on a short text 30 of 30, and on a text field with the keyboard 30 of 30.
+  It lands on its own element again 0.27 seconds after the request, without a word.
+- How soon the request comes makes no difference: it was lost 0, 0.1, 0.3, 0.8 and 2 seconds after VoiceOver had come to the button.
+- Out of a text of 2,000 words in a scroll area VoiceOver goes each time, 30 of 30.
+  TextMouth's Plain Text, a text view, kept it 35 of 35 ([Out of Plain Text](voiceover-landing.md#out-of-plain-text-to-play)).
+  What makes the difference is not known yet.
+- The keyboard, moved to a button of the same window, takes VoiceOver along within 0.04 seconds, 30 of 30.
+- A request into a second window that opened 0.1 seconds before is followed, 30 of 30.
+- As a sheet closed, VoiceOver went to the window's first text field and not to the button a request named, 30 of 30.
+
 ## The keyboard and VoiceOver's cursor
 <!-- id: voiceover-behavior-keyboard; keys: keyboard focus, first responder, cursor tracking, web view, press, modal, menu closed, AXPress; src: TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouth/Platform/macOS/Views/LongList.swift -->
 
