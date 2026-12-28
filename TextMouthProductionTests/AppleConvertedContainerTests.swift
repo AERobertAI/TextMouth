@@ -346,6 +346,78 @@ final class AppleConvertedContainerTests: XCTestCase {
 
     // MARK: - The Copy FFmpeg Reads
 
+    /// AVI can have a picture stream, more than one sound stream, and
+    /// unrelated chunks with the same bytes as a sound header. Only a
+    /// matching strf in each audio stream changes (B362).
+    func testAVIChangesOnlyTheSoundFormatsInTheHeaderList() throws {
+        typealias Samples = AppleConvertedSamples
+        let folder = try makeSandboxDirectory("avi-formats")
+        let audio = Samples.aviStream("auds")
+        let video = Samples.aviStream("vids")
+        let packed = Samples.aviStream("auds", format: Samples.waveFormat(
+            tag: 1, bits: 24, bytes: 3, channels: 2, isExtensible: true))
+        let full = Samples.aviStream("auds", format: Samples.waveFormat(
+            tag: 1, bits: 32, bytes: 4, channels: 2, isExtensible: true))
+        /// The first and last sound formats need the same correction.
+        func film(_ stream: [UInt8]) -> Data {
+            let lists = joinedBytes(Array("hdrl".utf8), video, stream, packed, stream)
+            let movie = Samples.riff("LIST", Array("movi".utf8) + audio)
+            return Data(Samples.riff("RIFF", joinedBytes(Array("AVI ".utf8), Samples.riff("LIST", lists), movie)))
+        }
+        let source = folder.appendingPathComponent("Clip.avi")
+        let original = film(audio)
+        try original.write(to: source)
+        XCTAssertEqual(chmod(source.path, 0o444), 0)
+        let link = folder.appendingPathComponent("Link.avi")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: source)
+        let copy = try XCTUnwrap(try FFmpegAudioConverter.readableCopy(of: link, as: .avi))
+        XCTAssertEqual(copy.container, .avi)
+        XCTAssertNil(copy.bits, "the selected track may be the packed one")
+        XCTAssertTrue(ImportAudioConverter.isTemporaryName(copy.file.lastPathComponent))
+        XCTAssertEqual(try Data(contentsOf: copy.file), film(full))
+        XCTAssertEqual(AVIHeader.headerChanges(fileAt: copy.file), [])
+        XCTAssertEqual(try Data(contentsOf: source), original)
+        ImportAudioConverter.removeLeftovers(in: folder)
+        XCTAssertEqual(namesOfFiles(in: folder), ["Clip.avi", "Link.avi"])
+    }
+
+    /// A damaged size must never lead outside its list. A video, a partial
+    /// GUID, a different codec or a format inconsistent with its frame size
+    /// is never a reason to patch a film.
+    func testAVIPassesOverOtherAndDamagedFormats() throws {
+        typealias Samples = AppleConvertedSamples
+        let folder = try makeSandboxDirectory("avi-bounds")
+        let format = Samples.filmFormat
+        /// Wrap a stream list in just the two enclosing RIFF headers.
+        func file(_ list: [UInt8]) -> [UInt8] {
+            Samples.riff("RIFF", Array("AVI ".utf8) + Samples.riff("LIST", Array("hdrl".utf8) + list))
+        }
+        /// Write each variant to the same test file.
+        func unchanged(_ bytes: [UInt8], _ label: String) throws {
+            let source = try Samples.write(bytes, named: "Clip.avi", in: folder)
+            XCTAssertNil(try FFmpegAudioConverter.readableCopy(of: source, as: .avi), label)
+        }
+        let wrongFrame = joinedBytes(Array(format.prefix(12)), [6, 0], Array(format.dropFirst(14)))
+        let shortExtension = joinedBytes(Array(format.prefix(16)), [0, 0], Array(format.dropFirst(18)))
+        let formats = [
+            Array(format.dropLast()), Array(format.dropLast()) + [0], wrongFrame, shortExtension,
+            Samples.waveFormat(tag: 3, bits: 24, bytes: 4, channels: 2, isExtensible: true),
+            Samples.waveFormat(tag: 1, bits: 32, bytes: 3, channels: 2, isExtensible: true),
+            Samples.waveFormat(tag: 1, bits: 24, bytes: 3, channels: 2, isExtensible: true),
+        ]
+        for bad in formats {
+            try unchanged(file(Samples.aviStream("auds", format: bad)), "\(bad)")
+        }
+        let audio = Samples.aviStream("auds")
+        try unchanged(file(Samples.aviStream("vids")), "picture format")
+        try unchanged(file(Samples.riff("strf", format)), "outside a stream")
+        try unchanged(file(Samples.riff("LIST", Array("strl".utf8) + Samples.riff("strf", format))), "no strh")
+        try unchanged(file(Array(audio.dropLast())), "stream larger than its parent")
+        try unchanged(Array(file(audio).dropLast()), "short RIFF")
+        try unchanged(file(Array("JUNK".utf8) + [255, 255, 255, 255] + audio), "size beyond the file")
+        try unchanged(Samples.waveFile([("fmt ", format)], isWave64: false), "a WAVE file")
+    }
+
     /// `file` with `changes` made in it.
     private func changed(_ file: Data, by changes: [AudioHeaderChange]) -> Data {
         var file = file

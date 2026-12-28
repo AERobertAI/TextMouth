@@ -527,6 +527,67 @@ package enum RealMediaHeader {
     }
 }
 
+// MARK: - The AVI Header
+
+/// Microsoft's AVI RIFF layout stores each stream's format in its own
+/// strl list inside hdrl. Only an auds stream uses a WAVE header (B362).
+package enum AVIHeader {
+    /// The three levels of the header. Never descend into movi, the film
+    /// itself, or the later AVIX segments of a long OpenDML file.
+    private enum Level { case file, headers, stream }
+
+    /// The valid-bit fields to change in a copy. Check all sound streams
+    /// since FFmpeg chooses which to play after reading their headers.
+    package static func headerChanges(fileAt url: URL) -> [AudioHeaderChange] {
+        guard let file = OwnAudioBytes(localFile: url), let start = try? file.read(at: 0, count: 12),
+              start.holds("RIFF"), start.holds("AVI ", at: 8),
+              let size = start.littleEndian(UInt32.self, at: 4), size >= 4, Int(size) <= file.count - 8 else { return [] }
+        var changes: [AudioHeaderChange] = []
+        // One budget for the whole walk, including every stream list.
+        var remaining = 10_000
+
+        /// Read only a chunk header and its first four bytes. Sizes leave
+        /// out both the header and the pad byte after an odd payload.
+        func walk(_ range: Range<Int>, level: Level) {
+            var position = range.lowerBound
+            var isSound = false
+            while remaining > 0, range.upperBound - position >= 8 {
+                remaining -= 1
+                let header = file.readUpTo(at: position, count: min(12, range.upperBound - position))
+                let body = position + 8
+                guard let length = header.littleEndian(UInt32.self, at: 4), Int(length) <= range.upperBound - body else { return }
+                let end = body + Int(length)
+                position = end + Int(length & 1)
+                switch level {
+                case .file:
+                    if length >= 4, header.holds("LIST"), header.holds("hdrl", at: 8) {
+                        walk((body + 4)..<end, level: .headers)
+                        return
+                    }
+                case .headers:
+                    if length >= 4, header.holds("LIST"), header.holds("strl", at: 8) {
+                        walk((body + 4)..<end, level: .stream)
+                    }
+                case .stream:
+                    if header.holds("strh") {
+                        isSound = length >= 4 && header.holds("auds", at: 8)
+                    } else if header.holds("strf") {
+                        let count = Int(WaveHeader.formatLength)
+                        if isSound, Int(length) >= count, let format = try? file.read(at: body, count: count),
+                           let change = WaveHeader.embeddedDepthChange(format, at: body) {
+                            changes.append(change)
+                        }
+                        return
+                    }
+                }
+            }
+        }
+
+        walk(12..<(8 + Int(size)), level: .file)
+        return changes
+    }
+}
+
 // MARK: - The Matroska Header
 
 /// What TextMouth reads of a Matroska or WebM file's header (B19): only

@@ -412,26 +412,44 @@ final class AppleConvertedImportTests: XCTestCase {
                 let label = "\(kind): \(bits) bits in \(bytes) bytes"
                 let folder = try makeSandboxDirectory("apple-converted-unfilled")
                 let source = try Samples.pcmFile(kind, bits: bits, bytes: bytes, channels: channels, in: folder)
-                let before = try Data(contentsOf: source)
-                let conversion = try await ImportAudioConverter.convert(source, using: tool)
                 // afinfo names a CAF file's bits, and those of all the bytes in the other two.
                 let isCAF = kind == .caf || kind == .littleEndianCAF
-                XCTAssertEqual(
-                    try M4ASampleEntry.read(conversion.converted)?.bits,
-                    ImportAudioConverter.appleLosslessBitDepth(forBitsPerSample: isCAF ? bits : bytes * 8), label)
-                for (channel, samples) in try await sound(of: conversion.converted, channels: channels).enumerated() {
-                    XCTAssertEqual(Double(samples.count), Samples.cafSampleRate, accuracy: 10, label)
-                    for tone in 0..<2 {
-                        let heard = ToneMeasurement.amplitude(of: Samples.channelTone(tone), in: samples, sampleRate: Samples.cafSampleRate)
-                        XCTAssertEqual(
-                            heard, tone == channel ? Samples.channelToneLevel : 0, accuracy: 0.002,
-                            "\(label): tone \(tone) in channel \(channel)")
-                    }
-                }
-                XCTAssertEqual(try Data(contentsOf: source), before, label)
-                XCTAssertEqual(namesOfFiles(in: folder), [conversion.converted.lastPathComponent, kind.name].sorted(), label)
+                try await checkTones(source, bits: isCAF ? bits : bytes * 8, channels: channels, using: tool, label: label)
             }
         }
+    }
+
+    /// The Mac helper and the session in the iPhone app must read a film's
+    /// 24-bit stereo as four bytes per sample. Before B362 this second of
+    /// sound became about a second and a third of noise in both apps.
+    func testAVIWith24BitsInFourBytesKeepsBothTones() async throws {
+        let source = try AppleConvertedSamples.avi(in: makeSandboxDirectory("avi-tones"))
+        try await checkTones(source, bits: 32, channels: 2, using: converter(), label: "AVI")
+    }
+
+    /// Convert a second of the test tones and check its depth, length,
+    /// channel separation and level, the original, and the folder's contents.
+    private func checkTones(
+        _ source: URL, bits: Int, channels: Int, using tool: ImportAudioConverter.Tool, label: String
+    ) async throws {
+        typealias Samples = AppleConvertedSamples
+        let before = try Data(contentsOf: source)
+        let conversion = try await ImportAudioConverter.convert(source, using: tool)
+        XCTAssertEqual(
+            try M4ASampleEntry.read(conversion.converted)?.bits,
+            ImportAudioConverter.appleLosslessBitDepth(forBitsPerSample: bits), label)
+        for (channel, samples) in try await sound(of: conversion.converted, channels: channels).enumerated() {
+            XCTAssertEqual(Double(samples.count), Samples.cafSampleRate, accuracy: 10, label)
+            for tone in 0..<2 {
+                let heard = ToneMeasurement.amplitude(of: Samples.channelTone(tone), in: samples, sampleRate: Samples.cafSampleRate)
+                XCTAssertEqual(
+                    heard, tone == channel ? Samples.channelToneLevel : 0, accuracy: 0.002,
+                    "\(label): tone \(tone) in channel \(channel)")
+            }
+        }
+        XCTAssertEqual(try Data(contentsOf: source), before, label)
+        let expected = [conversion.converted.lastPathComponent, source.lastPathComponent].sorted()
+        XCTAssertEqual(namesOfFiles(in: source.deletingLastPathComponent()), expected, label)
     }
 
     // MARK: - Importing
