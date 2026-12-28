@@ -137,7 +137,8 @@ enum PictureCaptionCheck {
             if identityCues.contains(token) || (base == "en" && magnitudes.contains(token)) { return true }
             if !articles.contains(token), counts.number(from: token) != nil { return true }
         }
-        if unverifiedPhrases.contains(where: { scene.contains($0) }) { return true }
+        let lower = PictureEvidence.collapsingWhitespace(scene.lowercased())
+        if unverifiedPhrases.contains(where: { lower.contains($0) }) { return true }
 
         // In particular, check the first word and scripts without case.
         // This is a local tagger. Never request a language asset download.
@@ -169,14 +170,15 @@ enum PictureCaptionCheck {
         "named", "called", "identified", "namens", "genannt", "llamado", "llamada", "nommé", "nommée",
         "chiamato", "chiamata", "chamado", "chamada", "genaamd", "bernama", "adında", "imieniem",
     ]
-    /// A name or inscription can be introduced without any word spaces.
-    /// Quoted print that matched a whole finding has already been removed.
+    /// Names and inscriptions can be introduced by a phrase or in a
+    /// script without spaces. Checked quotations have already been removed.
     private static let unverifiedPhrases = [
+        "name is ", "name:", "se llama ", "s’appelle ", "s'appelle ", "si chiama ", "se chama ",
         "名叫", "名为", "名為", "という名前", "という名の", "名前は", "이름은",
         "写着", "寫著", "写有", "寫有", "と書かれ", "と書いて", "と記され", "と表示", "라고 적", "라고 쓰",
     ]
 
-    /// The formatter needs a leading number for "hundred", but a
-    /// caption can simply say "a hundred".
-    private static let magnitudes: Set<String> = ["hundred", "thousand", "million", "billion", "dozen"]
+    /// The formatter needs a leading number for "hundred" and does not
+    /// read counting nouns such as "a pair" as numbers.
+    private static let magnitudes: Set<String> = ["hundred", "thousand", "million", "billion", "dozen", "pair", "trio"]
 }

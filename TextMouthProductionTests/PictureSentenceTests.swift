@@ -315,7 +315,8 @@ final class PictureSentenceTests: XCTestCase {
             "A sign reads “Gate 10”.", "A label reads \"bicycle\".", "A price reads “12.50”.",
             "A price reads “0.91”.", "A label reads “T-5”.", "A sign reads “Closed today.",
             "The cyclist is Ada Lovelace.", "A portrait of “Ada Lovelace”.", "A woman named ada.",
-            "A person named “Ada Lovelace” waves.", "A cyclist wearing 51.", "A row of three bicycles.",
+            "A person named “Ada Lovelace” waves.", "A portrait of a child whose name is robin.",
+            "A cyclist wearing 51.", "A row of three bicycles.", "A pair of bicycles.",
             "A row of ٣ bicycles.", "A red sign says 「入口」.", "A page dated ２０２５.",
         ]
         for text in rejected {
@@ -331,6 +332,7 @@ final class PictureSentenceTests: XCTestCase {
         XCTAssertEqual(PictureCaptionCheck.checked(sign, against: evidence, language: "es"), sign)
         for (language, text) in [
             ("es", "Un letrero dice entrada."), ("es", "Un retrato de Ana López."),
+            ("es", "El niño se llama pedro."), ("fr", "La fille s’appelle lucie."),
             ("fr", "Le panneau indique «Sortie»."),
             ("fr", "Un panneau affiche sortie."), ("de", "Ein Mann namens Otto winkt."),
             ("ja", "名前は太郎です。"), ("zh-Hans", "这个人名叫小明。"),
