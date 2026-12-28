@@ -208,7 +208,7 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
         let shown = try makeShown(tables: .columnNames)
         let host = shown.host
         defer { host.takeDown() }
-        let text = shown.chapters[0].text
+        let text = try XCTUnwrap(shown.chapters.first).text
         XCTAssertTrue(text.contains("\n\nPort: Northquay, Tide: High at noon\n\n"), text)
         guard await host.load(place(0)) else { return }
         XCTAssertEqual(host.coordinator.ownPage?.path, "OEBPS/ch1.xhtml")

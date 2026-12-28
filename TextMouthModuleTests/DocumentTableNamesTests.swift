@@ -129,7 +129,10 @@ final class DocumentTableNamesTests: XCTestCase {
             )
             // Eight rows can be a header, and nine are too many to listen to
             let deep = (0...9).map { row in [Cell("a\(row)"), Cell("b\(row)")] }
-            XCTAssertEqual(try rows(Table(rows: deep, headerRows: 8), in: kind)[8], "a0 a1 a2 a3 a4 a5 a6 a7: a8, b0 b1 b2 b3 b4 b5 b6 b7: b8", "\(kind)")
+            XCTAssertEqual(
+                try rows(Table(rows: deep, headerRows: 8), in: kind).dropFirst(8).first,
+                "a0 a1 a2 a3 a4 a5 a6 a7: a8, b0 b1 b2 b3 b4 b5 b6 b7: b8", "\(kind)"
+            )
             XCTAssertEqual(try rows(Table(rows: deep, headerRows: 9), in: kind).last, "a9, b9", "\(kind)")
         }
     }
