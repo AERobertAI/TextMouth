@@ -38,7 +38,8 @@ package enum CAFMarkerReader {
         ///   chunk or no whole packet of audio.
         /// - The depth of whole numbers that don't fill the bytes each takes
         ///   up (`AudioSampleForm.depthForFFmpeg(bits:bytes:)`).
-        /// - The generic AAC name for AAC-ELD, which FFmpeg doesn't name itself.
+        /// - The generic AAC name for AAC-ELD, and the cookie's prefix
+        ///   when a low-delay stream puts its decoder at another offset.
         package let headerChanges: [AudioHeaderChange]
         /// A low-delay AAC variant for which the iPhone must still suggest
         /// adding the book on a Mac, even if a decoder accepts the packets.
@@ -140,7 +141,7 @@ package enum CAFMarkerReader {
         var bytesPerPacket: UInt32 = 0
         var framesPerPacket: UInt32 = 0
         var aacDescription: (codec: UInt32, offset: UInt64, channels: UInt32)?
-        var cookie: [UInt8]?
+        var cookie: (offset: UInt64, bytes: [UInt8])?
         var validFrames: Int64?
         // Where the packet table's count of packets is, and the count it states.
         var statedPackets: (offset: UInt64, count: Int64)?
@@ -185,9 +186,9 @@ package enum CAFMarkerReader {
                 // The descriptors must fit in the prefix. Room left after
                 // them is harmless. Two cookies can contradict one another.
                 if cookie == nil {
-                    cookie = handle.exactBytes(at: body, count: Int(min(length, maxCookieLength))) ?? []
+                    cookie = (body, handle.exactBytes(at: body, count: Int(min(length, maxCookieLength))) ?? [])
                 } else {
-                    cookie = []
+                    cookie = (body, [])
                 }
             case ChunkType.packetTable:
                 if length >= UInt64(packetTableHeaderLength),
@@ -238,12 +239,15 @@ package enum CAFMarkerReader {
         }
         var requiresAppleAAC = false
         if let description = aacDescription {
-            let config = cookie.flatMap { MPEG4SoundTracks.audioSpecificConfig(in: $0) }
+            let config = cookie.flatMap { MPEG4SoundTracks.audioSpecificConfig(in: $0.bytes) }
             requiresAppleAAC = !canDecodeAAC(
-                description.codec, rate: sampleRate, channels: description.channels, frames: framesPerPacket, config: config)
+                description.codec, rate: sampleRate, channels: description.channels, frames: framesPerPacket, config: config?.bytes)
             // FFmpeg 9.0.2 already names aacl in its CAF codec table.
             if !requiresAppleAAC, description.codec == aacELD {
                 headerChanges.append(AudioHeaderChange(offset: description.offset, bytes: Array("aac ".utf8)))
+            }
+            if !requiresAppleAAC, description.codec != aac, let cookie, let prefix = config?.prefix {
+                headerChanges.append(AudioHeaderChange(offset: cookie.offset, bytes: prefix))
             }
         }
         return Contents(sampleRate: sampleRate, frames: frames, markers: markers, headerChanges: headerChanges,

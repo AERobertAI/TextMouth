@@ -79,14 +79,14 @@ final class CAFMarkerReaderTests: XCTestCase {
 
         /// An MPEG-4 elementary stream descriptor as afconvert writes it in
         /// a CAF cookie. Each length may take one byte or all four.
-        static func cookie(_ config: [UInt8], padded: Bool = false) -> [UInt8] {
+        static func cookie(_ config: [UInt8], padded: Bool = false, flags: UInt8 = 0, options: [UInt8] = []) -> [UInt8] {
             /// Put a short payload inside its descriptor.
             func descriptor(_ tag: UInt8, _ payload: [UInt8]) -> [UInt8] {
                 joinedBytes([tag], padded ? [0x80, 0x80, 0x80] : [], [UInt8(clamping: payload.count)], payload)
             }
             // Object 0x40, an audio stream, buffer size and two bit rates.
             let decoder = joinedBytes([0x40, 0x14], Array(repeating: 0, count: 11), descriptor(5, config))
-            return descriptor(3, joinedBytes([0, 0, 0], descriptor(4, decoder), descriptor(6, [2])))
+            return descriptor(3, joinedBytes([0, 0, flags], options, descriptor(4, decoder), descriptor(6, [2])))
         }
 
         /// A whole file: the header, then `chunks`.
@@ -122,7 +122,7 @@ final class CAFMarkerReaderTests: XCTestCase {
         }
         // AudioSpecificConfig bytes from the 48 kHz mono sweeps.
         let ld = CAF.cookie([0xB9, 0x89, 0], padded: true)
-        let eld = CAF.cookie([0xF8, 0xE6, 0x20, 0])
+        let eld = CAF.cookie([0xF8, 0xE6, 0x20, 0], padded: true)
         let shortELD = CAF.cookie([0xF8, 0xE6, 0x30, 0], padded: true)
         let change = AudioHeaderChange(offset: 28, bytes: Array("aac ".utf8))
         for (codec, frames, cookie) in [("aacl", UInt32(512), ld), ("aace", 512, eld), ("aace", 480, shortELD),
@@ -155,6 +155,37 @@ final class CAFMarkerReaderTests: XCTestCase {
         let ordinary = try read("aac ", 1_024, CAF.cookie([0x11, 0x88]))
         XCTAssertEqual(ordinary.headerChanges, [])
         XCTAssertFalse(ordinary.requiresAppleAAC)
+    }
+
+    /// The stream may name a dependency, a URL and a clock before it
+    /// describes the decoder. Only an unprefixed cookie that puts the
+    /// decoder at the wrong offset needs the prefix afconvert writes.
+    func testLowDelayCookiesWithShortLengthsAndOptionalFields() throws {
+        let config: [UInt8] = [0xB9, 0x89, 0]
+        let options: [UInt8] = [0, 1, 3, 97, 98, 99, 0, 1]
+        let optional = CAF.cookie(config, padded: true, flags: 0xE0, options: options)
+        let description = CAF.description(rate: 48_000, bytesPerPacket: 100, framesPerPacket: 512, codec: "aacl", flags: 0, bits: 0)
+        /// Read just the profile, as in the converter, without decoding.
+        func read(_ cookie: [UInt8]) throws -> CAFMarkerReader.Contents {
+            let bytes = CAF.file(description, CAF.chunk("kuki", cookie), CAF.data(bytes: 100))
+            return try XCTUnwrap(CAFMarkerReader.read(at: write(bytes)))
+        }
+        for cookie in [optional, CAF.cookie(config), CAF.cookie(config, flags: 0xE0, options: options)] {
+            let file = try read(cookie)
+            XCTAssertFalse(file.requiresAppleAAC)
+            XCTAssertEqual(file.headerChanges.count, 1)
+            let change = try XCTUnwrap(file.headerChanges.first)
+            XCTAssertEqual(change.offset, 64)
+            XCTAssertLessThanOrEqual(change.bytes.count, cookie.count)
+            let rewritten = change.bytes + cookie.dropFirst(change.bytes.count)
+            XCTAssertEqual(MPEG4SoundTracks.audioSpecificConfig(in: rewritten)?.bytes, config)
+            XCTAssertEqual(try read(rewritten).headerChanges, [])
+        }
+        let prefixed = try read([0, 0, 0, 0] + optional)
+        XCTAssertFalse(prefixed.requiresAppleAAC)
+        XCTAssertEqual(prefixed.headerChanges, [])
+        XCTAssertTrue(try read(CAF.cookie(config, flags: 0x40, options: [255])).requiresAppleAAC)
+        XCTAssertTrue(try read(Array(optional.dropLast(8))).requiresAppleAAC)
     }
 
     /// Zero in desc leaves the frame counts to pakt. Here both packets
