@@ -127,8 +127,10 @@ package enum CAFMarkerReader {
     /// The contents of the CAF file at `url`; nil when it is not a CAF file
     /// of version 1, its chunks cannot be walked (one runs past the file's
     /// end, or its size is negative but for a last `data` chunk's -1), it has
-    /// no usable `desc` chunk, or its `mark` chunk is damaged.
-    package static func read(at url: URL) -> Contents? {
+    /// no usable `desc` chunk, or its `mark` chunk is damaged. For conversion,
+    /// skip tags and markers. A bad marker must never hide an AAC profile
+    /// the decoder reads as silence, even if the marker runs past the end.
+    package static func read(at url: URL, includingMetadata: Bool = true) -> Contents? {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
         guard let fileEnd = try? handle.seekToEnd(),
@@ -161,16 +163,18 @@ package enum CAFMarkerReader {
             // A negative size means the audio runs to the file's end, and
             // only the last `data` chunk may say so (-1); any other is damage.
             let length: UInt64
-            if size < 0 {
-                guard type == ChunkType.data, size == -1 else { return nil }
+            if type == ChunkType.data, size == -1 {
                 length = fileEnd - body
-            } else {
+            } else if size >= 0, UInt64(size) <= fileEnd - body {
                 length = UInt64(size)
+            } else if !includingMetadata, aacDescription != nil {
+                break
+            } else {
+                return nil
             }
-            guard length <= fileEnd - body else { return nil }
 
             switch type {
-            case ChunkType.description:
+            case ChunkType.description where includingMetadata || sampleRate == nil:
                 guard length >= UInt64(descriptionLength),
                       let chunk = handle.exactBytes(at: body, count: descriptionLength) else { return nil }
                 let rate = Double(bitPattern: BigEndianBytes.uint64(chunk, at: 0))
@@ -198,12 +202,12 @@ package enum CAFMarkerReader {
                 }
             case ChunkType.data:
                 audioBytes = length >= editCountLength ? length - editCountLength : 0
-            case ChunkType.markers:
+            case ChunkType.markers where includingMetadata:
                 guard let chunk = handle.exactBytes(at: body, count: Int(min(length, UInt64(maxMarkChunkLength)))) else { return nil }
                 markChunk = (chunk, length)
-            case ChunkType.strings where length <= UInt64(maxStringsChunkLength):
+            case ChunkType.strings where includingMetadata && length <= UInt64(maxStringsChunkLength):
                 stringsChunk = handle.exactBytes(at: body, count: Int(length))
-            case ChunkType.information where tags == nil:
+            case ChunkType.information where includingMetadata && tags == nil:
                 // The chunk may reserve space after its entries. Read only a bounded prefix.
                 let count = Int(min(length, UInt64(OwnAudioTagReader.maximumTagBytes)))
                 tags = handle.exactBytes(at: body, count: count).map(information)

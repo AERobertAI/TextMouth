@@ -204,6 +204,20 @@ final class CAFMarkerReaderTests: XCTestCase {
         }
     }
 
+    /// A damaged marker used to bypass the LD refusal. Reading the sound
+    /// alone must still find the 480-frame profile that gives noise.
+    func testBadMetadataDoesNotHideTheLowDelayProfile() throws {
+        let description = CAF.description(rate: 48_000, bytesPerPacket: 100, framesPerPacket: 480, codec: "aacl", flags: 0, bits: 0)
+        let cookie = CAF.chunk("kuki", CAF.cookie([0xB9, 0x8D, 0], padded: true))
+        for marker in [CAF.marks([], count: 1), CAF.chunk("mark", [], size: 100)] {
+            let url = try write(CAF.file(description, cookie, CAF.data(bytes: 100), marker))
+            XCTAssertNil(CAFMarkerReader.read(at: url))
+            let file = try XCTUnwrap(CAFMarkerReader.read(at: url, includingMetadata: false))
+            XCTAssertTrue(file.requiresAppleAAC)
+            XCTAssertEqual(file.headerChanges, [])
+        }
+    }
+
     /// A mono program config element in place of layout 1 made FFmpeg
     /// return success but all zeros on the very same LD packets. Both
     /// spellings of AAC must catch it. A channel layout is four bits even

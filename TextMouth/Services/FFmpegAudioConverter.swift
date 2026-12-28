@@ -199,7 +199,7 @@ enum FFmpegAudioConverter {
                 return FFmpegContainer.musepack8Duration(fileAt: source) ?? reported
             }
             guard self == .afconvert, container == .caf,
-                  let own = CAFMarkerReader.read(at: source)?.duration, own > 0 else { return reported }
+                  let own = CAFMarkerReader.read(at: source, includingMetadata: false)?.duration, own > 0 else { return reported }
             return own
         }
     }
@@ -940,13 +940,12 @@ enum FFmpegAudioConverter {
         var header = Data()
         switch container {
         case .caf:
-            let file = CAFMarkerReader.read(at: source)
+            let file = CAFMarkerReader.read(at: source, includingMetadata: false)
             #if os(iOS)
             // Some AAC-LD packets decode without an error but give noise.
             // Keep the same advice even if the demuxer accepts the name.
             if file?.requiresAppleAAC == true {
-                let failure = Failure.soundNotDecoded(fileName: source.lastPathComponent)
-                throw onlyAMacDecodes(failure, of: container, source: source)
+                throw PhoneImportRefusal.undecodedSound(fileName: source.lastPathComponent)
             }
             #endif
             (changes, form) = (file?.headerChanges, file?.sampleForm)
