@@ -431,9 +431,10 @@ struct StoreBackup: Sendable {
 
         // The same book as the pointer names (no traveling file differs): its manifest stands, and nothing goes up. But
         // where the pointer names words that the package doesn't hold, somebody put back the ones they went on from. Then a
-        // version says so with the same files, or a device that has those words would send them again.
+        // version says so with the same files, or a device that has those words would send them again. So it is with the
+        // book's own file (B370), unless that is another device's, taken after all in the place of one made here (FU104).
         let isPutBack = pointer?.carriedFrom?.contains { path, waiting in
-            entries.contains { $0.path == path && $0.sha256 != waiting.sha256 && !$0.isBookFile }
+            entries.contains { $0.path == path && $0.sha256 != waiting.sha256 && !($0.isBookFile && pointer?.setsBookAside == true) }
         } == true
         if !changesKind, !isPutBack, let pointer, present.contains(pointer.manifest),
            pointer.files.filter(\.travels).map({ "\($0.path)\u{0}\($0.sha256)" }).sorted() == Self.travelingVersion(entries) {

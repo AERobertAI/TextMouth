@@ -648,6 +648,38 @@ final class SyncBothFilesKeptTests: XCTestCase {
         try await expectThirdEdition(as: "third.txt", from: devices[1], on: devices, rows: ["second.txt", "third.txt", minutes])
     }
 
+    /// The second device goes back to the first edition once it has seen the second, and before it hears of a third device's
+    /// change. That one never saw the second edition, and either left the first one alone or replaced it. The device that
+    /// still has the second edition takes the one put back, and keeps its own: only the file's line tells that somebody
+    /// chose the first one again. The second edition had come back, and the choice was undone on every device without a word.
+    func testAnEditionPutBackOnPurposeStays() async throws {
+        let first = "The first minutes."
+        for (path, new) in [(TextMouthPaths.transcriptFileName, "At four."), (minutes, "An edition from the iPhone.")] {
+            let devices = try await makeDevices(3)
+            try write("Second edition.", as: minutes, on: devices[0])
+            try await take(try send(from: devices[0]), on: devices[1])
+            try write(first, as: minutes, on: devices[1])
+            try write(new, as: path, on: devices[2])
+            let between = try send(from: devices[2])
+            let met = try await take(between, on: devices[1])
+            XCTAssertEqual(met.usesOwnFile, path == minutes, path)
+            XCTAssertTrue(hasChange(devices[1], since: between), path)
+            let back = try send(from: devices[1])
+            XCTAssertNotEqual(back, between, path)
+
+            let outcome = try await take(back, on: devices[0])
+            XCTAssertTrue(outcome.keptBothFiles, path)
+            XCTAssertFalse(outcome.usesOwnFile, path)
+            XCTAssertEqual(try keptFiles(in: devices[0].package), ["Second edition."], path)
+            try await take(back, on: devices[2])
+            for device in devices {
+                XCTAssertEqual(try files(on: device), [minutes: first], path)
+                XCTAssertFalse(hasChange(device, since: back), path)
+                XCTAssertEqual(try send(from: device), back, path)
+            }
+        }
+    }
+
     /// The second device keeps a change of its own as the second edition comes, and never sends it: its listener goes back to
     /// the first edition. Only a changed file stays in the place of another's, so this one was chosen over the second edition,
     /// though it is the very file of the first version. A device with the second edition takes it, and keeps its own. So it

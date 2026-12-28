@@ -1400,8 +1400,8 @@ extension StoreFetch {
         var earlier: StoreManifest.File?
         if let fork, var base = fork.base {
             earlier = try await earlierBook(in: manifest, from: stored, since: fork)
-            // Where the file here went on from the new version's, both devices began with that one, not with `base`'s.
-            let began = earlier != nil ? manifest : base
+            // Where one of the two files went on from the other, both devices began with that other one, not with `base`'s.
+            let began = earlier != nil ? manifest : manifest.bookLine.contains(stored.manifest) ? stored.contents : base
             base.files = base.files.filter { !$0.isBookFile } + began.files.filter(\.isBookFile)
             pointer = stored.countingAsUnsent(since: base, wonBy: manifest)
         }
