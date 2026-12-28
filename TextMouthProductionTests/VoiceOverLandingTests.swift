@@ -660,6 +660,32 @@ final class VoiceOverLandingTests: XCTestCase {
         }
     }
 
+    /// Words about the place that VoiceOver is brought to wait until it has landed, and are told whether it is there. A key of the listener's, or a
+    /// landing elsewhere that VoiceOver stays at, ends the wait. None wait where nothing is under way, or are left once the window has closed (B343).
+    func testWordsAboutAPlaceWaitForTheLanding() throws {
+        for (way, heard) in [("there", [true]), ("elsewhere", [false]), ("a key", [false]), ("closed", [])] {
+            let place = Place(marksControl: false)
+            defer { place.window.close() }
+            let words = NSTextField(labelWithString: "The clerk copied the times out by hand.")
+            _ = addArea(holding: words, to: place)
+            try VoiceOverLanding.shared.voiceOverLanded(on: addPanelField(to: place))
+            var arrivals: [Bool] = []
+            XCTAssertFalse(VoiceOverLanding.shared.whenArrived(in: place.window) { arrivals.append($0) }, "nothing is under way: \(way)")
+            VoiceOverLanding.shared.comeBack(from: "panel", into: "area", in: place.window)
+            XCTAssertTrue(VoiceOverLanding.shared.whenArrived(in: place.window) { arrivals.append($0) }, way)
+
+            switch way {
+            case "there": VoiceOverLanding.shared.voiceOverLanded(on: try XCTUnwrap(words.cell))
+            case "elsewhere": [place.other, place.marked].forEach { VoiceOverLanding.shared.voiceOverLanded(on: $0) }
+            case "a key": VoiceOverLanding.shared.keyGoesOn(in: place.window)
+            default: place.window.close()
+            }
+            XCTAssertEqual(arrivals, [], "in the moment of the landing: \(way)")
+            letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.2)
+            XCTAssertEqual(arrivals, heard, way)
+        }
+    }
+
     /// VoiceOver has gone on out of a panel to a text, which can't have the keyboard: the panel has it still, also where its field is typed in and
     /// the window's editor stands in for that. Before VoiceOver has landed in the window, and without VoiceOver, it isn't known to be outside (B354).
     func testTheKeyboardStaysInAPanelThatVoiceOverHasLeft() throws {
@@ -681,6 +707,40 @@ final class VoiceOverLandingTests: XCTestCase {
         XCTAssertTrue(VoiceOverLanding.keyboardIsInside("panel", in: place.window))
         XCTAssertTrue(place.window.makeFirstResponder(place.another))
         XCTAssertFalse(VoiceOverLanding.keyboardIsInside("panel", in: place.window), "The keyboard is on a button outside")
+    }
+
+    /// VoiceOver goes from an open panel, whose field has the keyboard, into the book's text. It stayed on the field as long as it could see that, with or
+    /// without the keyboard there. So the keyboard leaves the field, the panel is hidden, and then VoiceOver is asked. The panel is there again half a
+    /// second after VoiceOver's landing on the words, or once its time is up. Without VoiceOver nothing changes (B355).
+    func testAPanelIsHiddenWhileVoiceOverGoesFromItIntoTheText() throws {
+        for follows in [true, false] {
+            let place = Place(marksControl: false), what = "VoiceOver follows: \(follows)"
+            defer { place.window.close() }
+            let words = NSTextField(labelWithString: "The clerk copied the times out by hand.")
+            let area = addArea(holding: words, to: place)
+            let cell = try addPanelField(to: place), field = try XCTUnwrap(cell.controlView as? NSTextField)
+            XCTAssertTrue(place.window.makeFirstResponder(field))
+            VoiceOverLanding.shared.voiceOverLanded(on: cell)
+            steps = []
+            VoiceOverLanding.mover = { [weak self] target, _ in
+                self?.steps.append(target as? NSView !== area ? "asked elsewhere" : field.currentEditor() == nil ? "asked" : "asked with the keyboard in the field")
+            }
+            for runs in [false, true] {
+                VoiceOverLanding.voiceOverRuns = { runs }
+                XCTAssertNotNil(field.currentEditor(), "The field isn't typed in, so this shows nothing: \(what)")
+                VoiceOverLanding.shared.move(toElement: "area", in: place.window) { [weak self] in self?.steps.append($0 ? "hidden" : "shown") }
+                XCTAssertEqual(steps, runs ? ["hidden", "asked"] : [], "\(what), it runs: \(runs)")
+            }
+            if follows {
+                VoiceOverLanding.shared.voiceOverLanded(on: try XCTUnwrap(words.cell))
+                XCTAssertEqual(steps, ["hidden", "asked"], "The panel came back as VoiceOver began to speak")
+            }
+            XCTAssertTrue(eventually { steps.contains("shown") }, "The panel stayed hidden: \(what)")
+            letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay)
+            // Only a VoiceOver that hasn't followed is asked again.
+            XCTAssertEqual(steps.filter { $0 == "asked" }.count, follows ? 1 : 2, what)
+            XCTAssertEqual(steps.filter { $0 != "asked" }, ["hidden", "shown"], what)
+        }
     }
 
     /// With VoiceOver off nothing waits as Control-Tab leaves the text.

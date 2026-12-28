@@ -49,6 +49,8 @@ package struct WordStyleSheet {
         /// For a Word 6 or Word 95 paragraph style, the level in the document's numbering a
         /// paragraph in it is at (`sprmPNLvlAnm`), or nil.
         package let numberingLevel: Int?
+        /// For such a style, what the number of a paragraph in it is like (`sprmPAnld`, an `ANLD`), or nil.
+        package let numbering: [UInt8]?
     }
 
     /// What a style says once the styles it is based on are counted: the first
@@ -69,6 +71,7 @@ package struct WordStyleSheet {
         package var listLevel: Int?
         package var fontIndex: Int?
         package var numberingLevel: Int?
+        package var numbering: [UInt8]?
         package var bold = Toggle()
         package var italic = Toggle()
         package var hidden = Toggle()
@@ -173,6 +176,7 @@ package struct WordStyleSheet {
         result.listLevel = style.listLevel ?? base.listLevel
         result.fontIndex = style.fontIndex ?? base.fontIndex
         result.numberingLevel = style.numberingLevel ?? base.numberingLevel
+        result.numbering = style.numbering ?? base.numbering
         result.bold = base.bold.laying(style.bold)
         result.italic = base.italic.laying(style.italic)
         result.hidden = base.hidden.laying(style.hidden)
@@ -337,6 +341,7 @@ package struct WordStyleSheet {
         var listLevel: Int?
         var fontIndex: Int?
         var numberingLevel: Int?
+        var numbering: [UInt8]?
         var bold: Int?
         var italic: Int?
         var hidden: Int?
@@ -348,6 +353,7 @@ package struct WordStyleSheet {
                 if opcode == WordSprm.pageBreakBefore, let value = operand.first { pageBreakBefore = value != 0 }
                 if opcode == WordSprm.listLevel, let value = operand.first { listLevel = Int(value) }
                 if opcode == WordSprm.legacyNumberingLevel, let value = operand.first { numberingLevel = Int(value) }
+                if opcode == WordSprm.legacyNumbering { numbering = Array(operand.dropFirst()) }
                 if opcode == WordSprm.listIndex, operand.count >= 2 { listIndex = WordSprm.value(of: operand) }
             }
         }
@@ -378,7 +384,8 @@ package struct WordStyleSheet {
             listIndex: listIndex,
             listLevel: listLevel,
             fontIndex: fontIndex,
-            numberingLevel: numberingLevel
+            numberingLevel: numberingLevel,
+            numbering: numbering
         )
     }
 
@@ -459,12 +466,6 @@ package struct WordStyleSheet {
         if let direct { return direct }
         if let characterStyle, let font = resolved(styleIndex: characterStyle).fontIndex { return font }
         return resolved(styleIndex: paragraphStyle).fontIndex ?? defaultFontIndex
-    }
-
-    /// The level in the document's numbering (`sprmPNLvlAnm`) a paragraph in the style `index` is at, through
-    /// the styles it is based on, or nil.
-    package func numberingLevel(styleIndex index: Int) -> Int? {
-        resolved(styleIndex: index).numberingLevel
     }
 
     /// The font size in half-points of text with the paragraph style

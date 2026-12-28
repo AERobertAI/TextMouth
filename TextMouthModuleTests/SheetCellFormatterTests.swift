@@ -206,6 +206,18 @@ final class SheetCellFormatterTests: XCTestCase {
         ], with: english())
     }
 
+    /// Only digits written by the formatter change. A cell of text and
+    /// the literal parts of a picture keep the author's digits.
+    func testLocalDigitsOnlyInNumericPlaces() {
+        let formatter = SheetCellFormatter(locale: Locale(identifier: "ar_EG@numbers=arab"))
+        XCTAssertEqual(formatter.text(of: .text("Model 2")), "Model 2")
+        XCTAssertEqual(formatter.text(of: 1234.5, formatCode: "\"Model 2 \"#,##0.00"), "Model 2 ١٬٢٣٤٫٥٠")
+        XCTAssertEqual(formatter.text(of: 34, formatCode: "00-00"), "٠٠-٣٤")
+        XCTAssertEqual(formatter.text(of: 0.5, formatCode: ".00"), "٠٫٥٠")
+        XCTAssertEqual(formatter.text(of: 1.5, formatCode: "[h]:mm"), "٣٦:٠٠")
+        XCTAssertEqual(formatter.general(1e25), "١E+٢٥")
+    }
+
     /// The decimal point and the grouping are the locale's.
     func testNumbersAreWrittenInTheLocale() {
         let german = SheetCellFormatter(locale: Locale(identifier: "de_DE"))

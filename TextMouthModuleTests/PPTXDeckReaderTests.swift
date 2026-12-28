@@ -244,6 +244,30 @@ final class PPTXDeckReaderTests: XCTestCase {
         try deck(slides: [pptxSlideXML(shapes)], overrides: overrides)?.slides.first?.blocks
     }
 
+    /// A text box can have a list without any layout. An explicit choice
+    /// on the paragraph or master still wins over the deck's default.
+    func testATextBoxCanInheritThePresentationDefault() throws {
+        let presentation = """
+            <p:presentation \(Self.pptxNamespaces)>
+            <p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst>
+            <p:defaultTextStyle>\(pptxListStyle([0: count, 1: dot]))</p:defaultTextStyle>
+            </p:presentation>
+            """
+        let shapes = pptxShape(pptxParagraph("Top") + pptxParagraph("Under", level: 1)
+            + pptxParagraph("Again") + pptxParagraph("Plain", properties: noBullet))
+        let main = "ppt/presentation.xml"
+        XCTAssertEqual(try blocks(of: shapes, over: [main: presentation]), [
+            slideParagraph("Top", list: .numbered, number: 1), slideParagraph("Under", level: 1, list: .bulleted),
+            slideParagraph("Again", list: .numbered, number: 2), slideParagraph("Plain"),
+        ])
+        var parts = pptxInheritance(textStyles: "<p:otherStyle>\(pptxListStyle([0: noBullet]))</p:otherStyle>")
+        parts[main] = presentation
+        XCTAssertEqual(try blocks(of: shapes, over: parts), [
+            slideParagraph("Top"), slideParagraph("Under", level: 1, list: .bulleted),
+            slideParagraph("Again"), slideParagraph("Plain"),
+        ])
+    }
+
     /// A body placeholder of one paragraph takes its master's body style, at
     /// the paragraph's level; a title style and another style are not its own.
     func testAPlaceholderTakesItsBulletFromTheMastersTextStyles() throws {
@@ -293,6 +317,16 @@ final class PPTXDeckReaderTests: XCTestCase {
         XCTAssertEqual(try blocks(of: shapes, over: pptxInheritance(layout: layout)), [
             slideParagraph("Right", level: 3, list: .numbered, number: 1),
         ])
+    }
+
+    /// Changing schemes starts a new list, even if the number follows.
+    func testListSchemesReachTheSlidesBook() throws {
+        let body = pptxParagraph("First", properties: #"<a:buAutoNum type="alphaLcParenR"/>"#)
+            + pptxParagraph("Second", properties: #"<a:buAutoNum type="romanUcPeriod" startAt="2"/>"#)
+        let read = try XCTUnwrap(deck(slides: [pptxSlideXML(pptxShape(body))]))
+        let html = SlideBookWriter.html(of: read, includesPages: true)
+        XCTAssertTrue(html.contains(#"<ol type="a">"#), html)
+        XCTAssertTrue(html.contains(#"<ol type="I" start="2">"#), html)
     }
 
     /// Numbers count as PowerPoint counts them: from `startAt`, on past a

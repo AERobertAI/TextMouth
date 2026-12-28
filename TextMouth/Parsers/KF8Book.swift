@@ -76,11 +76,12 @@ package enum KF8Book {
         checkCancellation: () throws -> Void = { try ImportCancellation.throwIfCancelled() },
         printPages: KindlePageFile? = nil
     ) throws -> [MOBIBook.Section] {
-        let layout = try KF8Layout(database: database, headers: headers, textLength: text.count)
+        var layout = try KF8Layout(database: database, headers: headers, textLength: text.count)
         let contents = readContents(of: layout, headers: headers, database: database)
         // The byte of the text each printed page begins at, once its document is joined.
         let pagePlaces = try printPages.map {
-            try layout.textPositions(ofJoined: $0.pages.map(\.position), in: text, encoding: headers.encoding)
+            try layout.textPositions(ofJoined: $0.pages.map(\.position), in: text, encoding: headers.encoding,
+                                     checkCancellation: checkCancellation)
         } ?? []
 
         // A document that a contents entry names as a whole takes the

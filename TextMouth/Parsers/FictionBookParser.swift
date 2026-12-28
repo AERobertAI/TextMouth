@@ -39,13 +39,27 @@ package enum FictionBookParser {
     ///   `FileImportError.noTextToRead` for one with no words, and
     ///   `ImportCancelled` when the import running it was cancelled.
     package static func prepareBook(url: URL, fallbackTitle: String? = nil, notesPictures: Bool = true) throws -> PreparedBook {
-        let reader = try read(url, stopsAtText: false)
+        try bookAndPictures(url: url, fallbackTitle: fallbackTitle, notesPictures: notesPictures, readsPictures: false).book
+    }
+
+    /// Reads the chapters and their picture IDs in one pass. A normal read
+    /// needs only the chapters. A new or saved description needs both.
+    package static func bookAndPictures(
+        url: URL, fallbackTitle: String? = nil, notesPictures: Bool = true, readsPictures: Bool = true
+    ) throws -> (book: PreparedBook, pictures: FictionBookPictures) {
+        let reader = try read(url, stopsAtText: false, readsPictures: readsPictures)
         let names = reader.metadata
-        return try MOBIParser.preparedBook(
+        let book = try MOBIParser.preparedBook(
             sections: reader.sections,
             metadata: MOBIBook.Metadata(title: names.title, author: names.author, language: names.language),
             fallbackTitle: fallbackTitle ?? url.deletingPathExtension().lastPathComponent, notesPictures: notesPictures
         )
+        return (book, reader.pictures)
+    }
+
+    /// Reopens the book for the describer, without another chapter conversion.
+    package static func pictures(at url: URL) throws -> FictionBookPictures {
+        try read(url, stopsAtText: false, readsPictures: true).pictures
     }
 
     /// What the FictionBook at `url` says of itself, in the form an EPUB's
@@ -60,10 +74,10 @@ package enum FictionBookParser {
     /// `stopsAtText` is true. A damaged file is read once more with its
     /// closing tags and its lone signs put right, if that is what is wrong
     /// with it.
-    private static func read(_ url: URL, stopsAtText: Bool) throws -> FictionBookContentReader {
+    private static func read(_ url: URL, stopsAtText: Bool, readsPictures: Bool = false) throws -> FictionBookContentReader {
         let file = url.lastPathComponent
         func read(_ data: Data) throws -> FictionBookContentReader {
-            let reader = FictionBookContentReader(data: data, file: file, stopsAtText: stopsAtText)
+            let reader = FictionBookContentReader(data: data, file: file, stopsAtText: stopsAtText, readsPictures: readsPictures)
             try reader.read()
             return reader
         }
@@ -98,6 +112,27 @@ package enum FictionBookParser {
         var data = data
         data.replaceSubrange(outdated, with: repeatElement(UInt8(ascii: " "), count: outdated.count))
         return data
+    }
+}
+
+/// The encoded picture data is bounded by the same 64 MB document limit
+/// as the text. Decode only the picture being looked up, by its local ID.
+package struct FictionBookPictures: BookPictureSource {
+    /// The base64 text of each top-level binary, with XML whitespace removed.
+    var encoded: [String: Data] = [:]
+
+    /// An XLink fragment names a binary in the book. A file name or URL
+    /// before the fragment names another document and is never followed.
+    package static func path(ofPictureAt source: String, inDocument documentPath: String) -> String? {
+        guard source.first == "#", source.count > 1 else { return nil }
+        return String(source.dropFirst()).removingPercentEncoding
+    }
+
+    /// An empty value also stands for a duplicate, ambiguous ID.
+    package func bytes(atPath path: String) -> Data? {
+        guard let text = encoded[path], !text.isEmpty,
+              let bytes = Data(base64Encoded: text), !bytes.isEmpty else { return nil }
+        return bytes
     }
 }
 

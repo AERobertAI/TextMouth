@@ -37,9 +37,10 @@ TextMouth Sync/Devices/<device id>/device.json, <seq>.changes.json, <seq>.snapsh
 - A manifest lists a book's files and blobs without a date, and leaves out the pointer, Finder's debris, `cachedAudio`, and the removal marker; a bookInfo.json change alone makes no new manifest.
 
 ### Damaged copies in the sync folder
-<!-- id: store-damaged-copies; keys: B259, sendDamagedFilesAgain, damageLookDue, doubtful blob, size 0, evicted; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/PlainSyncFolderAccess.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouthProductionTests/StoreBackupTests.swift, TextMouthProductionTests/SyncChangedContentTests.swift -->
+<!-- id: store-damaged-copies; keys: B259, FU80, sendDamagedFilesAgain, manifestAgain, damageLookDue, doubtful blob, size 0, evicted; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/PlainSyncFolderAccess.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouthProductionTests/StoreBackupTests.swift, TextMouthProductionTests/SyncChangedContentTests.swift -->
 
 A backup skips each blob whose name is in the folder, so one that was damaged there would stay so.
+The manifest is looked at first: the pointer makes its bytes again, and only bytes with the SHA-256 in its name take its place (`manifestAgain`).
 `StoreBackup.sendDamagedFilesAgain` looks at the blobs of each book, one that is open too, once the books with something new are copied:
 - a listed size that differs from the pointer's raises a doubt; no size raises none, nor does a blob on its way up;
 - `PlainSyncFolderAccess.list` gives no size for a stand-in, nor for a file in the cloud whose size is 0, as iCloud Drive can report for one it evicted;
@@ -50,7 +51,7 @@ A backup skips each blob whose name is in the folder, so one that was damaged th
 `SyncCenter` looks with the first backup after launch and after each Sync Now, since a look lists every book's folder.
 One that met a blob it couldn't read or replace is due again after ten minutes, then twenty, and so on up to a day (`pause(afterFailures:)`).
 
-A blob altered at its full length isn't found, nor one of size 0 that is only in the cloud, nor a damaged manifest.
+A blob altered at its full length isn't found, nor one of size 0 that is only in the cloud.
 
 ## The device's own files
 <!-- id: library-sync-device-files; keys: Sync folder, device.json, clock.json, cursors.json, registers.json, baseline.json, installID, incarnation; src: TextMouth/Services/Sync/SyncLocalFiles.swift, TextMouth/Services/Sync/SyncPreferences.swift, TextMouth/Services/TextMouthPaths.swift -->
@@ -116,10 +117,10 @@ It goes no further, so that some minutes of listening on another device still br
 
 A `SyncKey` is one register of the shared state, written as a line of text: `book/<id>/<field>`, `bookValue/<book id>/<name>`, `bookmark/<book id>/<id>`, `folder/<id>/<field>`, `readingList/<book id>`, `readingListOption/<option>`, `feed/<id>/<field>`, and `feedSeen/<address>/<item>`.
 - A book has `presence`, `content` (the uploaded manifest, with what a device lacking the book makes its row from), its details, `folder`, its settings, `position`, `skippedHeadings`, `lastOpened`, `keep`, and, for a book added from a web address, `source`.
-- `source` (`SyncSourceValue`) holds the address and the reload hours (`WebSource.reloadHours`), nothing a server said of a copy.
+- `source` (`SyncSourceValue`) holds the address, the path within an archive (`WebSource.archiveMember`) and the reload hours (`WebSource.reloadHours`).
   A book added any other way records none (`SyncBookValues.projectedValue`), and a null never takes a record away.
   A device lacking a book whose `reload` is set makes its row from the registers (`scheduledSource`), marks it `awaitsFirstLoad`, and fetches the address itself, since such a book's files stay off the backup.
-  Of two new books of one address the older, then the lower ID, is added (`SyncApplication.webBooksToAdd`).
+  Of two new books of one address and the same archive path the older, then the lower ID, is added (`SyncApplication.webBooksToAdd`).
   A changed book's `content` is applied only once its files are here (see [a book's changed files](library-sync-store.md)).
 - A bookmark merges one by one, keeping both devices' additions; its `number` is not synced, since removals renumber.
 - Two positions or bookmarks with words that differ only in chapter and offset are one value (`SyncValueCoding.isSame`, B197): each device counts in its own version of the text, and would otherwise answer the other for ever.

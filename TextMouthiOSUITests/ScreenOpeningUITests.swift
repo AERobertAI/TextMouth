@@ -129,6 +129,36 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         XCTAssertFalse(button(beginning: StandInFeed.title, in: app).exists)
     }
 
+    /// Only a book with a saved address offers Reload from Web. Add a page
+    /// from the in-process server, then check both menus on that same book.
+    func testWebPageOffersReloadInTheLibraryAndReader() throws {
+        try requireSound("Typing a web page address")
+        let app = try launchWithTheStandInFeed(episodeSeconds: 1)
+        let choice = app.buttons["Add from URL…"]
+        tap(app.buttons["Add to Library"], until: choice, in: app, what: "Add to Library")
+        tap(choice, until: app.navigationBars["Add from URL"], in: app, what: "Add from URL")
+        try type("https://feeds.textmouth.test/hours.html", intoFieldLabeled: "Web address", in: app)
+        let row = button(beginning: "Depot hours", in: app)
+        app.buttons["Add"].tap()
+        guard row.appears(within: Self.patience) else {
+            return XCTFail("The page was never listed:\n\(app.debugDescription)")
+        }
+
+        let reload = app.buttons["Reload from Web"]
+        row.press(forDuration: 1.5)
+        XCTAssertTrue(reload.waitForExistence(timeout: Self.patience), "No Library reload:\n\(app.debugDescription)")
+        tapBesideMenu(in: app)
+        XCTAssertTrue(reload.waitForNonExistence(timeout: Self.patience))
+
+        tap(row, until: app.buttons["Book Actions"], in: app, what: "Depot hours")
+        waitForTheReader(in: app)
+        openBookActions(until: reload, in: app)
+        XCTAssertTrue(reload.isEnabled, "The reader cannot reload its page:\n\(app.debugDescription)")
+        tapBesideMenu(in: app)
+        XCTAssertTrue(reload.waitForNonExistence(timeout: Self.patience))
+        tap(app.navigationBars.buttons.element(boundBy: 0), until: row, in: app, what: "Back")
+    }
+
     /// A full-screen editor still owns its draft when a choice closes.
     /// Declining the discard question must keep the new value and the editor.
     func testEscapeAsksBeforeDiscardingANewView() throws {

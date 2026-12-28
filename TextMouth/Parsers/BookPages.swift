@@ -66,20 +66,7 @@ package struct PageBreak: Equatable, Hashable, Sendable, KeepsUnknownKeysBesideS
     /// a listener, at its first whole word, so the place a move by page lands
     /// on and the page shown agree.
     package static func firstWordStart(in text: String, at offset: Int) -> Int {
-        let length = text.utf16Length
-        let clamped = min(max(0, offset), length)
-        guard clamped < length else { return length }
-
-        var index = text.index(atUTF16Offset: clamped)
-        guard text[index].isWhitespace else {
-            // In a word or at its start: the reader's own snap decides.
-            return text.snappedWordStart(at: clamped)
-        }
-        // On whitespace: step forward to the next word, or to the end.
-        while index < text.endIndex, text[index].isWhitespace {
-            index = text.index(after: index)
-        }
-        return text.utf16Offset(of: index)
+        text.firstWordStarts(at: [offset], checking: {}).first ?? 0
     }
 }
 

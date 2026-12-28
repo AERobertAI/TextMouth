@@ -42,6 +42,7 @@ from pathlib import Path
 # Importing these must leave no __pycache__ folder in the repository.
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import process_groups  # noqa: E402
 import runner_settings  # noqa: E402  (the one check that a step runs on a GitHub runner)
 import shared_list  # noqa: E402
 import test_bundles  # noqa: E402  (the numbers of an Executed line)
@@ -126,8 +127,7 @@ def run_command(command, seconds, log, cwd):
             return process.wait(max(0, seconds))
         except subprocess.TimeoutExpired:
             for stop in (signal.SIGINT, signal.SIGKILL):
-                with contextlib.suppress(ProcessLookupError, PermissionError):
-                    os.killpg(process.pid, stop)
+                process_groups.signal_group(process.pid, stop)
                 with contextlib.suppress(subprocess.TimeoutExpired):
                     process.wait(GRACE_SECONDS)
             return None

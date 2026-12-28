@@ -2,8 +2,9 @@ import Foundation
 
 /// Samples the tests of FMT55 build, which the repository's own lack: an
 /// AIFF-C file and a CAF file with markers, a CAF file whose sound is in a
-/// codec TextMouth's FFmpeg does not decode, a CAF file with the chunks of
-/// an HE-AAC file, and damaged copies of a sample.
+/// codec TextMouth's FFmpeg does not decode, CAF files of many channels,
+/// linear PCM of any form in each container, a CAF file with the chunks of an
+/// HE-AAC file, and damaged copies of a sample.
 /// Each is built by hand from its format's specification, with no Core Audio
 /// call, so the iPhone's unit bundle shares the file.
 enum AppleConvertedSamples {
@@ -11,6 +12,9 @@ enum AppleConvertedSamples {
     static func big<Value: FixedWidthInteger>(_ value: Value) -> [UInt8] {
         (0..<(Value.bitWidth / 8)).reversed().map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) }
     }
+
+    /// `value`'s bytes, least significant first, as WAVE and Wave64 store numbers.
+    static func little<Value: FixedWidthInteger>(_ value: Value) -> [UInt8] { big(value.byteSwapped) }
 
     // MARK: - CAF
 
@@ -22,18 +26,22 @@ enum AppleConvertedSamples {
     /// The sample rate of the CAF files built here, in hertz: the samples' own.
     static let cafSampleRate: Double = 22_050
 
-    /// A CAF file's header and its `desc` chunk, of mono sound at `rate`
+    /// A CAF file's header and its `desc` chunk, of sound at `rate`
     /// (`cafSampleRate` unless given) in the codec `format`, with packets of
     /// `bytesPerPacket` bytes (0: each its own size) and `framesPerPacket`
-    /// frames, and `bits` bits a sample.
+    /// frames, `bits` bits a sample, and `channels` channels (one unless
+    /// given). Linear PCM is of whole numbers unless `isFloat`, their most
+    /// significant byte first unless `isLittleEndian`.
     private static func cafStart(
-        format: String, bytesPerPacket: UInt32, framesPerPacket: UInt32, bits: UInt32, rate: Double = cafSampleRate
+        format: String, bytesPerPacket: UInt32, framesPerPacket: UInt32, bits: UInt32, rate: Double = cafSampleRate,
+        channels: UInt32 = 1, isFloat: Bool = false, isLittleEndian: Bool = false
     ) -> [UInt8] {
-        // "caff", version 1, no flags; then the rate, the codec, no format flags (big-endian
-        // whole numbers, for linear PCM), the packet's bytes and frames, one channel, and the bits.
+        // "caff", version 1, no flags; then the rate, the codec, its flags (1: floating-point, 2: little-endian),
+        // the packet's bytes and frames, the channels, and the bits.
+        let flags: UInt32 = (isFloat ? 1 : 0) | (isLittleEndian ? 2 : 0)
         let description = joinedBytes(
-            big(rate.bitPattern), Array(format.utf8), big(UInt32(0)),
-            big(bytesPerPacket), big(framesPerPacket), big(UInt32(1)), big(bits)
+            big(rate.bitPattern), Array(format.utf8), big(flags),
+            big(bytesPerPacket), big(framesPerPacket), big(channels), big(bits)
         )
         return joinedBytes(Array("caff".utf8), big(UInt16(1)), big(UInt16(0)), cafChunk("desc", description))
     }
@@ -78,6 +86,59 @@ enum AppleConvertedSamples {
         return try write(bytes, named: "Harbour Talk.caf", in: folder)
     }
 
+    /// What a CAF file of many channels says of its loudspeakers: a layout
+    /// tag of Core Audio's, and a label for each channel where the tag (0)
+    /// says that they follow.
+    struct CAFLayout {
+        let tag: UInt32
+        var labels: [UInt32] = []
+
+        /// The channels are numbered only (`kAudioChannelLayoutTag_DiscreteInOrder`).
+        static func discrete(_ channels: Int) -> CAFLayout { CAFLayout(tag: 147 << 16 | UInt32(channels)) }
+        /// Each channel is marked, as unknown (`kAudioChannelLabel_Unknown`).
+        static func unknown(_ channels: Int) -> CAFLayout {
+            CAFLayout(tag: 0, labels: [UInt32](repeating: .max, count: channels))
+        }
+    }
+
+    /// How loud the tone of each channel of `tones` is, of 1.
+    static let channelToneLevel = 0.1
+
+    /// The tone that channel number `channel` of `tones` holds, in hertz: a
+    /// whole number of turns a second, each its own.
+    static func channelTone(_ channel: Int) -> Double { Double(300 + 110 * channel) }
+
+    /// A second at `cafSampleRate` of `channels` channels, each with a tone of
+    /// its own (`channelTone(_:)`), in whole numbers of `bits` bits, 32 at
+    /// most: the top ones of `bytes` bytes, whose most significant comes first
+    /// unless `isLittleEndian`.
+    private static func tones(channels: Int, bits: Int = 16, bytes: Int = 2, isLittleEndian: Bool = false) -> [UInt8] {
+        let level = channelToneLevel * Double((Int64(1) << (bits - 1)) - 1)
+        var samples: [UInt8] = []
+        for frame in 0..<Int(cafSampleRate) {
+            for channel in 0..<channels {
+                let turns = channelTone(channel) * Double(frame) / cafSampleRate
+                let value = Int64((level * sin(2 * .pi * turns)).rounded()) << (bytes * 8 - bits)
+                let number = big(value).suffix(bytes)
+                samples += isLittleEndian ? Array(number.reversed()) : Array(number)
+            }
+        }
+        return samples
+    }
+
+    /// "`name`.caf" in `folder`: `tones` of 16 bits in `channels` channels,
+    /// that names their loudspeakers as `layout` says, or not at all.
+    static func manyChannelCAF(_ name: String, channels: Int, layout: CAFLayout? = nil, in folder: URL) throws -> URL {
+        // The tag, no bitmap, the count of descriptions; each a label, flags, and three coordinates.
+        let chunk = layout.map { layout in
+            cafChunk("chan", big(layout.tag) + big(UInt32(0)) + big(UInt32(layout.labels.count))
+                + layout.labels.flatMap { big($0) + [UInt8](repeating: 0, count: 16) })
+        }
+        let start = cafStart(
+            format: "lpcm", bytesPerPacket: UInt32(2 * channels), framesPerPacket: 1, bits: 16, channels: UInt32(channels))
+        return try write(start + (chunk ?? []) + cafData(tones(channels: channels)), named: "\(name).caf", in: folder)
+    }
+
     /// "Clip.caf" in `folder`: a CAF file that says its sound is Apple's
     /// positional audio codec ("apac"), which Apple's converter decodes and
     /// TextMouth's FFmpeg does not; its packets are zeros, which nothing
@@ -119,7 +180,109 @@ enum AppleConvertedSamples {
         return try write(bytes, named: "Talk.caf", in: folder)
     }
 
+    // MARK: - Linear PCM in Each Container
+
+    /// The files of linear PCM built here, one for each container that the
+    /// Mac hands to afconvert and the iPhone to FFmpeg.
+    enum PCMFile: CaseIterable {
+        case caf, littleEndianCAF, wave64, aifc
+        /// A WAVE file's bytes under a Wave64 file's name: TextMouth plays
+        /// one that is named as what it is, and converts nothing.
+        case wave
+
+        /// The file's name.
+        var name: String {
+            switch self {
+            case .caf, .littleEndianCAF: return "Canal Survey.caf"
+            case .wave64, .wave: return "Canal Survey.w64"
+            case .aifc: return "Canal Survey.aifc"
+            }
+        }
+    }
+
+    /// The file `kind.name` in `folder`: a second at `cafSampleRate` in
+    /// `channels` channels, each sample a number of `bits` bits in `bytes`
+    /// bytes (the fewest that hold it unless given), whole or, but in AIFF-C,
+    /// floating-point if `isFloat`. Whole numbers of 32 bits or fewer hold
+    /// `tones`, and all others silence: the file says what it holds, whether
+    /// or not a decoder reads it.
+    static func pcmFile(
+        _ kind: PCMFile, bits: Int, isFloat: Bool = false, bytes: Int? = nil, channels: Int = 1, in folder: URL
+    ) throws -> URL {
+        let bytes = bytes ?? (bits + 7) / 8
+        let isLittleEndian = kind != .caf && kind != .aifc
+        let samples = isFloat || bits > 32
+            ? [UInt8](repeating: 0, count: Int(cafSampleRate) * bytes * channels)
+            : tones(channels: channels, bits: bits, bytes: bytes, isLittleEndian: isLittleEndian)
+        let file: [UInt8]
+        switch kind {
+        case .caf, .littleEndianCAF:
+            let start = cafStart(
+                format: "lpcm", bytesPerPacket: UInt32(bytes * channels), framesPerPacket: 1, bits: UInt32(bits),
+                channels: UInt32(channels), isFloat: isFloat, isLittleEndian: isLittleEndian)
+            file = start + cafData(samples)
+        case .wave64, .wave:
+            // The short header where it can say all, and the extensible one, too, in the WAVE file.
+            let format = waveFormat(
+                tag: isFloat ? 3 : 1, bits: bits, bytes: bytes, channels: channels, isExtensible: kind == .wave || bits != bytes * 8)
+            file = waveFile([("fmt ", format), ("data", samples)], isWave64: kind == .wave64)
+        case .aifc:
+            // The channels, the frames, the depth, 22,050 Hz in 80 bits, and the type of plain numbers, without a name.
+            let common = joinedBytes(
+                big(UInt16(channels)), big(UInt32(cafSampleRate)), big(UInt16(bits)),
+                [0x40, 0x0D, 0xAC, 0x44, 0, 0, 0, 0, 0, 0], Array("NONE".utf8), [0, 0])
+            let chunks = joinedBytes(
+                Array("AIFC".utf8), aiffChunk("COMM", common), aiffChunk("SSND", [UInt8](repeating: 0, count: 8) + samples))
+            file = joinedBytes(Array("FORM".utf8), big(UInt32(chunks.count)), chunks)
+        }
+        return try write(file, named: kind.name, in: folder)
+    }
+
+    /// The body of a `fmt ` chunk (Microsoft's `WAVEFORMATEX`): sound of the
+    /// kind `tag` (1 is whole numbers, 3 floating-point ones), each sample a
+    /// number of `bits` bits in `bytes` bytes. Only the extensible header can
+    /// say that the bits don't fill the bytes.
+    static func waveFormat(tag: UInt16, bits: Int, bytes: Int, channels: Int = 1, isExtensible: Bool) -> [UInt8] {
+        let rate = UInt32(cafSampleRate), frame = bytes * channels
+        let short = joinedBytes(
+            little(isExtensible ? 0xFFFE : tag), little(UInt16(channels)), little(rate), little(rate * UInt32(frame)),
+            little(UInt16(frame)), little(UInt16(bytes * 8)))
+        guard isExtensible else { return short }
+        // 22 further bytes: the bits that are valid, the loudspeakers (the centre, or left and right), and a GUID that begins
+        // with the tag meant.
+        return joinedBytes(
+            short, little(UInt16(22)), little(UInt16(bits)), little(UInt32(channels == 1 ? 4 : 3)), little(tag),
+            [0, 0, 0, 0, 0x10, 0, 0x80, 0, 0, 0xAA, 0, 0x38, 0x9B, 0x71])
+    }
+
+    /// A WAVE file of `chunks`, or a Wave64 file, which names each by a GUID
+    /// that begins with the same four letters, counts a chunk's header in its
+    /// size, which has 64 bits, and pads it to 8 bytes, not to 2.
+    static func waveFile(_ chunks: [(name: String, body: [UInt8])], isWave64: Bool) -> [UInt8] {
+        // What ends the GUID of every chunk, and of the file's type.
+        let nameEnd: [UInt8] = isWave64 ? [0xF3, 0xAC, 0xD3, 0x11, 0x8C, 0xD1, 0, 0xC0, 0x4F, 0x8E, 0xDB, 0x8A] : []
+        let step = isWave64 ? 8 : 2
+        var content: [UInt8] = []
+        for chunk in chunks {
+            let size = isWave64 ? little(UInt64(24 + chunk.body.count)) : little(UInt32(chunk.body.count))
+            let padding = [UInt8](repeating: 0, count: (step - chunk.body.count % step) % step)
+            content += joinedBytes(Array(chunk.name.utf8), nameEnd, size, chunk.body, padding)
+        }
+        guard isWave64 else {
+            return joinedBytes(Array("RIFF".utf8), little(UInt32(4 + content.count)), Array("WAVE".utf8), content)
+        }
+        return joinedBytes(
+            Array("riff".utf8), [0x2E, 0x91, 0xCF, 0x11, 0xA5, 0xD6, 0x28, 0xDB, 0x04, 0xC1, 0, 0],
+            little(UInt64(40 + content.count)), Array("wave".utf8), nameEnd, content)
+    }
+
     // MARK: - AIFF-C
+
+    /// An AIFF-C chunk: its four letters, its size, `body`, and the byte of
+    /// padding an odd body takes.
+    private static func aiffChunk(_ type: String, _ body: [UInt8]) -> [UInt8] {
+        joinedBytes(Array(type.utf8), big(UInt32(body.count)), body, (body.count % 2 == 0 ? [] : [0]))
+    }
 
     /// The markers `markedAIFC(in:)` writes: a name, and a place in sample
     /// frames of the 8,000 Hz sample. The second name is not ASCII, and of
@@ -139,7 +302,7 @@ enum AppleConvertedSamples {
             marks += joinedBytes(big(UInt16(index + 1)), big(marker.frame), [UInt8(name.count)], name, (name.count % 2 == 0 ? [0] : []))
         }
         var bytes = [UInt8](try Data(contentsOf: try requireFile("format-samples/aifc/tones-ulaw.aifc")))
-        bytes += joinedBytes(Array("MARK".utf8), big(UInt32(marks.count)), marks, (marks.count % 2 == 0 ? [] : [0]))
+        bytes += aiffChunk("MARK", marks)
         bytes.replaceSubrange(4..<8, with: big(UInt32(bytes.count - 8)))
         return try write(bytes, named: "Harbour Notes.aifc", in: folder)
     }

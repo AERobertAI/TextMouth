@@ -116,6 +116,8 @@ package struct SlideParagraph: Equatable {
     /// program does (PowerPoint's `startAt`, and where a count begins
     /// again); nil when the book counts the items as they follow.
     package var number: Int?
+    /// Letter or Roman label, nil for digits.
+    package var numberStyle: NumberedListParts.Style?
 }
 
 // MARK: - Limits
@@ -287,7 +289,7 @@ package enum SlideDeckError: LocalizedError, LogDescribing, Equatable {
     package var errorDescription: String? {
         switch self {
         case .unreadable:
-            return SentenceWording.joined([SlideWording.unreadable, TextutilConverter.Failure.damagedOrAnotherKind])
+            return SentenceWording.joined([SlideWording.unreadable, DocumentReadFailure.damagedOrAnotherKind])
         case .tooManySlides:
             return SlideWording.tooManySlides(limit: SlideDeckLimits.maximumSlides)
         }

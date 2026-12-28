@@ -62,6 +62,7 @@ final class FFmpegHelperStreamTests: XCTestCase {
         XCTAssertEqual(report.codecName, "wmav1")
         XCTAssertEqual(report.sampleRate, 22_050)
         XCTAssertEqual(report.channels, 1)
+        XCTAssertEqual(report.statedChannels, 1)
         XCTAssertEqual(report.channelMask, 4)
         XCTAssertEqual(report.sampleFormat, .s16)
         XCTAssertEqual(report.duration, 3.999)
@@ -166,7 +167,7 @@ final class FFmpegHelperStreamTests: XCTestCase {
     /// sources fails by name, never by misreading.
     func testAStreamOfAnotherVersionIsRefused() async {
         let rest = FFmpegTestStream.info(FFmpegTestStream.wmaInfo) + FFmpegTestStream.end(frames: 0)
-        for version in [UInt32(1), 2] {
+        for version in [UInt32(1), 2, 3] {
             let wrongVersion = await failure(of: FFmpegTestStream.head(version: version) + rest)
             XCTAssertEqual(wrongVersion, .otherProtocol)
         }
@@ -236,6 +237,26 @@ final class FFmpegHelperStreamTests: XCTestCase {
 
     // MARK: - What the Report Believes
 
+    /// Only two channels where the header states one may be one channel given
+    /// twice (FU58). A header that states none (0), or more than a file has,
+    /// says nothing.
+    func testWhenTwoChannelsMayBeOne() throws {
+        let cases: [(channels: String, stated: String?, believed: Int?, mayBeOne: Bool)] = [
+            ("2", "1", 1, true), ("1", "1", 1, false), ("2", "2", 2, false), ("6", "1", 1, false),
+            ("2", "0", nil, false), ("2", nil, nil, false), ("2", "65", nil, false),
+        ]
+        for entry in cases {
+            var info = ["codec": "aac", "sample_rate": "44100", "channels": entry.channels, "channel_mask": "3"]
+            info["stated_channels"] = entry.stated
+            let label = "\(entry.channels) channels, \(entry.stated ?? "none") stated"
+            let report = try XCTUnwrap(FFmpegReport(info: info, fileTags: [], streamTags: [], chapters: []), label)
+            XCTAssertEqual(report.statedChannels, entry.believed, label)
+            XCTAssertEqual(report.mayGiveOneChannelTwice, entry.mayBeOne, label)
+            XCTAssertEqual(report.takenAsMono.channels, 1, label)
+            XCTAssertNil(report.takenAsMono.channelMask, label)
+        }
+    }
+
     /// If a six-second film promises four seconds of sound but its
     /// packets stop at three, the missing second must still be noticed.
     /// Only a length that follows the picture can be the film's alone.
@@ -288,6 +309,23 @@ final class FFmpegHelperStreamTests: XCTestCase {
         XCTAssertEqual(try report([], changing: ["duration": "4"]).duration, 4)
         XCTAssertEqual(try report([], changing: ["start_time": "-0.007"]).duration, 6)
         XCTAssertEqual(try report([], changing: ["format": "avi"]).duration, 6)
+    }
+
+    /// A length that FFmpeg only guesses is told apart from one the file
+    /// states, and gives way to one that a tag states (B364).
+    func testAGuessedLengthIsNoStatedOne() throws {
+        let tag = [("DURATION", "00:00:05.000000000")]
+        let cases: [(guessed: String?, tags: [(String, String)], isGuess: Bool, length: TimeInterval)] = [
+            ("1", [], true, 7), ("1", tag, false, 5), ("0", [], false, 7), ("0", tag, false, 7), (nil, [], false, 7),
+        ]
+        for entry in cases {
+            var info = ["format": "matroska,webm", "codec": "pcm_s16le", "sample_rate": "22050", "channels": "1", "duration": "7"]
+            info["length_guessed"] = entry.guessed
+            let label = "\(entry.guessed ?? "none"), \(entry.tags.count) tags"
+            let report = try XCTUnwrap(FFmpegReport(info: info, fileTags: [], streamTags: entry.tags, chapters: []), label)
+            XCTAssertEqual(report.guessesItsLength, entry.isGuess, label)
+            XCTAssertEqual(report.duration, entry.length, label)
+        }
     }
 
     /// The chapter writer keeps the first mark at a repeated time.

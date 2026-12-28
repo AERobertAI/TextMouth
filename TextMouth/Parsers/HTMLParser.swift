@@ -15,7 +15,9 @@ package enum HTMLParser {
         // reading follows the rules the Markdown cache shares (see
         // HTMLReadingText), so a fresh and a cached reading hear the same words.
         let body = doc.body() ?? doc
-        try HTMLToMarkdownConverter.removeDuplicateNavigation(from: body)
+        let flow = PublicationSemantics.ReadingFlow(source: html)
+        try HTMLToMarkdownConverter.removeDuplicateNavigation(from: body, readingFlow: flow)
+        HTMLReadingText.joinLines(in: body, flow: flow)
         var reading = HTMLReadingText(recordsHeadings: true)
         reading.appendChildren(of: body)
         let chapter = reading.chapter(title: docTitle)

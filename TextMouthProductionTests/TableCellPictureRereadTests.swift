@@ -371,6 +371,109 @@ final class TableCellPictureRereadTests: XCTestCase {
         }
     }
 
+    /// The old reader recorded a list's numbers, but only the source can
+    /// say which were letters or Roman numerals, and one that can't be looked
+    /// through, as here, may have them. A plain book needs no read.
+    func testListsBeginningAboveOneCanHaveLettersToo() throws {
+        for (format, version) in [(BookFormat.epub, "1.0.5"), (.html, "1.0.7"), (.mobi, "1.1.4"), (.daisy, "1.0.3"), (.slides, "1.1.0")] {
+            let book = Book(title: "Talk", format: format, filePath: "/Users/reader/Talk.pptx", md5Hash: "m", pageReaderVersion: version)
+            let changed = try XCTUnwrap(PageReaderVersions.changeToldByText(of: book), format.rawValue)
+            XCTAssertTrue(changed("# Text\n\n> 4. The fourth"), format.rawValue)
+            XCTAssertTrue(changed("- Item\n  20) A part"), format.rawValue)
+            XCTAssertFalse(changed("A note\n\n4\\. Plain\n\n- Item\n\n1234567890. No list\n\n5.No list"), format.rawValue)
+        }
+    }
+
+    /// An EPUB with numbered lists is read again only if its file letters
+    /// one, in either encoding that EPUB allows. Few do, so any other is
+    /// only stamped.
+    func testOnlyAFileThatLettersAListIsReadAgainForIt() throws {
+        for (list, encoding, isReadAgain) in [
+            ("<ol type=\"a\"><li>Rope</li></ol>", String.Encoding.utf8, true), ("<ol type=\"a\"><li>Rope</li></ol>", .utf16, true),
+            ("<ol class=\"kit\"\n type = 'I' start=\"4\"><li>Rope</li></ol>", .utf8, true), ("<OL TYPE=i><LI>Rope</LI></OL>", .utf8, true),
+            ("<ol type=\"Arabic\"><li>Rope</li></ol>", .utf8, false), ("<ol><li>Rope</li></ol>", .utf16, false),
+            ("<ol type=\"1\"><li>Rope <a type=\"a\">coil</a></li></ol>", .utf8, false),
+        ] {
+            let empty = try makeEmptyBook(format: .epub, file: "source.epub", tables: nil)
+            let file = try PictureBookFixtures.makeEPUB(
+                documents: [(path: "text.xhtml", body: "<h1>Gear</h1><p>Take both.</p>")],
+                files: [(path: "list.xhtml", data: try XCTUnwrap("<html><body>\(list)</body></html>".data(using: encoding)))], addingWords: false
+            )
+            defer { try? FileManager.default.removeItem(at: file) }
+            try FileManager.default.copyItem(at: file, to: empty.bookFileURL)
+            let old = "# Gear\n\nTake both\\.\n\n1. Rope"
+            let saved = try reading(empty, as: old, byReader: "1.0.5", position: "Take", bookmark: "Rope")
+            XCTAssertEqual(try LibraryViewModel.pageUpgradeCheck(of: saved, access: .live), isReadAgain ? .readAgain : .writtenWithPages, list)
+        }
+    }
+
+    /// Only an old text that may hold such a space goes back to the file.
+    /// In an EPUB and a DAISY 3 book (B360) the next paragraph's saved places
+    /// follow its words.
+    @MainActor
+    func testAChineseSourceBreakNeedsTheFileAndKeepsThePlacesAfterIt() async throws {
+        for (format, version) in [(BookFormat.epub, "1.0.5"), (.html, "1.0.7"), (.mobi, "1.1.4"), (.daisy, "1.0.3")] {
+            let book = Book(title: "Ferry", format: format, filePath: "/Users/reader/Ferry", md5Hash: "m", pageReaderVersion: version)
+            let change = try XCTUnwrap(PageReaderVersions.changeToldByText(of: book))
+            XCTAssertTrue(change("停 车场"), format.rawValue)
+            XCTAssertTrue(change("出 *発*"), format.rawValue)
+            XCTAssertFalse(change("出発\n\n停車場"), format.rawValue)
+            XCTAssertFalse(change("도서관 앞에서"), format.rawValue)
+        }
+        let body = "<h1>Arrival</h1><p>停\n车场。</p><p>One ticket at the desk.</p>"
+        let epub = try PictureBookFixtures.makeEPUB(documents: [(path: "text.xhtml", body: body)], files: [], addingWords: false)
+        defer { try? FileManager.default.removeItem(at: epub) }
+        let dtbook = Data("<dtbook><book><bodymatter><level1>\(body)</level1></bodymatter></book></dtbook>".utf8)
+        for (format, name, version, file) in [
+            (BookFormat.epub, "source.epub", "1.0.5", try Data(contentsOf: epub)), (.daisy, "source.xml", "1.0.3", dtbook),
+        ] {
+            let empty = try makeEmptyBook(format: format, file: name, tables: nil)
+            try file.write(to: empty.bookFileURL)
+            let new = try XCTUnwrap(MarkdownCacheService.extractedMarkdown(for: empty, includesPages: true))
+            XCTAssertTrue(new.contains("停车场"), name)
+            let old = new.replacingOccurrences(of: "停车场", with: "停 车场")
+            let saved = try reading(empty, as: old, byReader: version, position: "ticket", bookmark: "desk", skipping: "Arrival")
+            let row = try await launched(saved)
+            XCTAssertEqual(try String(contentsOf: MarkdownCacheService.cacheURL(for: row), encoding: .utf8), new, name)
+            try assertPlaces(of: row, position: "ticket", bookmark: "desk", skipped: "Arrival")
+        }
+    }
+
+    /// The first article finder always read this page whole. Its 1,200
+    /// paragraphs alone cost more than the old million sibling steps.
+    /// Nothing in the words stored for it tells where the article ends.
+    @MainActor
+    func testOnlyTheFirstArticleReaderNeedsThePageAgainForFU23() async throws {
+        var book = try makeEmptyBook(format: .html, file: "log.html", tables: nil)
+        let paragraphs = (1...1_200).map { "<p>Entry \($0) in the harbour log records an arrival at the east pier.</p>" }.joined()
+        let html = """
+            <html><head><title>Ferry records</title></head><body>
+            <aside class="sidebar"><p>Other reports</p></aside>
+            <article><h2>Arrivals</h2>\(paragraphs)</article></body></html>
+            """
+        try Data(html.utf8).write(to: book.bookFileURL)
+        let whole = try XCTUnwrap(MarkdownCacheService.extractedMarkdown(for: book, includesPages: true))
+        XCTAssertTrue(whole.contains("Other reports"))
+        book.htmlReading = .article
+        let saved = try reading(book, as: whole, byReader: "1.0.5", position: "Entry 501", bookmark: "Entry 802", skipping: "Arrivals")
+        XCTAssertEqual(try LibraryViewModel.pageUpgradeCheck(of: saved, access: .live), .readAgain)
+        let row = try await launched(saved)
+        let text = try String(contentsOf: MarkdownCacheService.cacheURL(for: row), encoding: .utf8)
+        XCTAssertFalse(text.contains("Other reports"))
+        XCTAssertTrue(text.contains("Entry 1200"))
+        try assertPlaces(of: row, position: "Entry 501", bookmark: "Entry 802", skipped: "Arrivals")
+        XCTAssertFalse(PageReaderVersions.isDueForPages(row))
+
+        // The later stamps and the whole-page choice keep the usual
+        // text check. No list, picture or line end here needs the file.
+        for (version, choice) in [("1.0.5", HTMLReading.wholePage), ("1.0.6", .article), ("1.0.7", .article)] {
+            book.pageReaderVersion = version
+            book.htmlReading = choice
+            let change = try XCTUnwrap(PageReaderVersions.changeToldByText(of: book))
+            XCTAssertFalse(change(whole), version)
+        }
+    }
+
     // MARK: - Helpers
 
     /// The pages of the book: a chapter with a picture above its caption, a
@@ -593,7 +696,8 @@ final class TableCellPictureRereadTests: XCTestCase {
     /// The row of `book` after a launch that found it alone in the library.
     @MainActor
     private func launched(_ book: Book) async throws -> Book {
-        try await launched([book])[0]
+        let books = try await launched([book])
+        return try XCTUnwrap(books.first)
     }
 
     /// The rows of `books` after a launch that found them in the library.

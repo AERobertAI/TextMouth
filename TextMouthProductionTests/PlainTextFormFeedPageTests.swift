@@ -204,7 +204,7 @@ final class PlainTextFormFeedPageTests: XCTestCase {
     // MARK: - Limits (review, October 24)
 
     /// A hostile text of form feeds gets at most the pages a book may have
-    /// (`MarkdownPageMarker.maximumPagesPerBook`, which textutil's reader
+    /// (`MarkdownPageMarker.maximumPagesPerBook`, which the document readers
     /// keeps too): past them, a form feed begins no page, and the text is
     /// unchanged. A hundred and fifty thousand form feeds between two words
     /// give a hundred thousand pages, written and read in a bounded time.
@@ -222,10 +222,10 @@ final class PlainTextFormFeedPageTests: XCTestCase {
         XCTAssertEqual(chapter.pages.last?.label, String(MarkdownPageMarker.maximumPagesPerBook))
     }
 
-    /// The limit is the one textutil's reader keeps, not a copy of it.
-    func testPlainTextAndTextutilShareOneLimitOfPages() {
+    /// The limit is the one the document readers keep, not a copy of it.
+    func testPlainTextAndDocumentsShareOneLimitOfPages() {
         XCTAssertEqual(MarkdownPageMarker.maximumPagesPerBook, 100_000)
-        XCTAssertEqual(TextutilPageBreaks.maximumPages, MarkdownPageMarker.maximumPagesPerBook)
+        XCTAssertEqual(PageBreakMarkup.maximumPages, MarkdownPageMarker.maximumPagesPerBook)
     }
 
     /// A web archive whose page is plain text writes no pages, whatever form

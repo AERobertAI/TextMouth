@@ -187,7 +187,7 @@ package struct RTFBlockBuilder {
             remaining = remaining[split...]
         }
         try add(String(remaining), bold: bold, italic: italic, size: size, link: link)
-        if !hasCountedText { hasCountedText = text.unicodeScalars.contains(where: TextutilPageBreaks.isCounted) }
+        if !hasCountedText { hasCountedText = text.unicodeScalars.contains(where: PageBreakMarkup.isCounted) }
     }
 
     /// The page breaks that wait, as the pieces that begin those pages.
@@ -220,7 +220,7 @@ package struct RTFBlockBuilder {
     private func firstCountedIndex(in text: Substring) -> Substring.Index? {
         var index = text.unicodeScalars.startIndex
         while index < text.unicodeScalars.endIndex {
-            if TextutilPageBreaks.isCounted(text.unicodeScalars[index]) { return index }
+            if PageBreakMarkup.isCounted(text.unicodeScalars[index]) { return index }
             index = text.unicodeScalars.index(after: index)
         }
         return nil

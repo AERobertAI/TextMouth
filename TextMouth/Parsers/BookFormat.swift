@@ -20,8 +20,8 @@ package enum BookFormat: String, Codable, CaseIterable {
     case webarchive
     case ssml
     case docx
-    // The next five are read through Apple's textutil in a child process
-    // (FMT13). Their raw values are written into the library index, so they
+    // The next five are read by TextMouth's own document readers
+    // (`OwnDocumentReaders`, FMT13). Their raw values are written into the library index, so they
     // are never changed.
     case rtf
     case rtfd
@@ -429,8 +429,8 @@ package enum BookFormat: String, Codable, CaseIterable {
     /// Whether the reader of this format checks for an import's Cancel as it
     /// reads the book's text, so Cancel stops the book at once and it is not
     /// imported (`ImportCancellation.throwIfCancelled()`): the readers that
-    /// run a conversion or walk a package part by part, which are textutil's
-    /// and TextMouth's own Rich Text and Word readers, Word, braille (whose
+    /// run a conversion or walk a package part by part, which are the
+    /// Rich Text, OpenDocument, Word 97-2003, and Word XML readers, Word, braille (whose
     /// translation helper Cancel stops), DAISY, slides, spreadsheets and
     /// delimited text (a row at a time, `SheetBookWriter`), iWork documents,
     /// Kindle books, FictionBooks, TTML (an element at a time), and pictures
@@ -480,10 +480,8 @@ package enum BookFormat: String, Codable, CaseIterable {
         }
         let ext = url.pathExtension.lowercased()
         // A loose XML file is read by what its root element says it is
-        // (FMT04, FMT13), never by its extension alone: a DTBook is a
-        // DAISY book, and any other XML file is no book. A folder that
-        // happens to be named like an XML file is not a file, so it falls
-        // through to the folder check below.
+        // (including DTBook and FictionBook), never by its extension alone.
+        // A folder named like an XML file falls through to the folder check.
         if ext == "xml", let format = XMLDocumentSniffer.bookFormat(ofFileAt: url) {
             return format
         }

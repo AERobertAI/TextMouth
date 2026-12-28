@@ -22,6 +22,7 @@ from unittest import mock
 
 from heavy_lock_case import HeavyLockTestCase, AGENTS
 import heavy_lock  # noqa: E402  (imported by path, after sys.path is set)
+import process_groups  # noqa: E402
 import resource_guard  # noqa: E402
 import run_locked  # noqa: E402
 
@@ -665,9 +666,11 @@ class RunningGuardTests(HeavyLockTestCase):
         self.addCleanup(child.kill)
         status, _ = resource_guard.guard_process(child, read=lambda: {**FINE, "memory": 1})
         self.assertEqual(status, resource_guard.STOPPED_EXIT_CODE)
-        time.sleep(0.2)
-        with self.assertRaises(ProcessLookupError):
-            os.killpg(child.pid, 0)
+        # A killed process ends a moment later, and a busy Mac takes longer for it.
+        until = time.monotonic() + 10
+        while (left := process_groups.signal_group(child.pid, 0)) and time.monotonic() < until:
+            time.sleep(0.02)
+        self.assertFalse(left, "something of the group outlived the guard")
 
     def test_a_child_that_ends_on_its_own_keeps_its_status(self):
         child = subprocess.Popen([sys.executable, "-I", "-B", "-c", "raise SystemExit(7)"], start_new_session=True)

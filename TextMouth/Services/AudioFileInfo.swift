@@ -18,7 +18,9 @@ struct AudioFileInfo: Equatable, Sendable {
     /// The codec, as afinfo prints it with its spaces kept: "lpcm", "alac",
     /// "flac", "aac ", "ac-3", "samr", ".mp2", "ima4", "ulaw", "opus".
     let formatID: String
-    /// How many channels the first track has.
+    /// How many channels the first track decodes to: its own count, but the
+    /// two of parametric stereo (HE-AAC's version 2), for which afinfo's track
+    /// counts the one channel that is stored.
     let channels: Int
     /// The first track's sample rate, in hertz.
     let sampleRate: Double
@@ -32,10 +34,10 @@ struct AudioFileInfo: Equatable, Sendable {
     let isFloat: Bool
     /// Whether the file says which channel is which (a layout such as
     /// "5.1 (L C R Ls Rs LFE)"), as afinfo prints it for the track or its
-    /// format. False when the layout is "NA" or only "Discrete" channels:
-    /// a mix to stereo then cannot tell the centre from a rear channel.
-    /// True when afinfo prints no layout at all (nothing is known against
-    /// the file).
+    /// format. False when the layout is "NA", only "Discrete" channels, or
+    /// only unknown ones, "6.0 (? ? ? ? ? ?)": a mix to stereo then cannot
+    /// tell the centre from a rear channel. True when afinfo prints no
+    /// layout at all (nothing is known against the file).
     var hasChannelLayout = true
     /// The first track's markers, as afinfo lists them (FMT17): a WAVE
     /// file's cue points with their labels, an AIFF file's MARK chunk, a CAF
@@ -130,7 +132,8 @@ struct AudioFileInfo: Equatable, Sendable {
 
     /// Reads the first track of the first audio file in afinfo's XML output
     /// (`afinfo -x -r`). A codec such as AC-3 nests `format` elements with
-    /// their own channels and sample rate; only the track's own count.
+    /// their own channels and sample rate; only the track's own count, but
+    /// for the channels of parametric stereo (`decodedChannels`).
     /// - Returns: Nil for malformed XML, no track, fewer than one channel, a
     ///   sample rate or duration that is not a finite number above zero, or
     ///   an empty format.
@@ -169,6 +172,7 @@ struct AudioFileInfo: Equatable, Sendable {
             "num_channels", "sample_rate", "format_type", "bit_depth", "duration",
             "pcm_info/data_type", "pcm_info/interleaved", "max_packet_size", "source_info/bit_depth",
             "channel_layout", "format_list/format/channel_layout",
+            "format_list/format/format_type", "format_list/format/num_channels",
         ]
 
         /// Where one of the first track's markers starts, and the two of its
@@ -281,11 +285,24 @@ struct AudioFileInfo: Equatable, Sendable {
             )
         }
 
+        /// How many channels the first track decodes to; nil when afinfo
+        /// gives no number. The track's own count holds for every codec but
+        /// one. The sound of HE-AAC's version 2 is stored as one channel of
+        /// AAC with the stereo described beside it, and it is the count of
+        /// the richest format it decodes to, which afinfo lists first
+        /// (kAudioFormatProperty_FormatList in Apple's AudioFormat.h), that
+        /// says two: afconvert writes two, and refuses them a mono file's
+        /// lower bit rates.
+        private func decodedChannels() -> Int? {
+            let isParametricStereo = values["format_list/format/format_type"] == "aacp"
+            return values[isParametricStereo ? "format_list/format/num_channels" : "num_channels"].flatMap(Self.integer)
+        }
+
         /// The facts as an `AudioFileInfo`, or nil when any is missing or
         /// out of range.
         func info() -> AudioFileInfo? {
             guard let formatID = values["format_type"], !formatID.isEmpty,
-                  let channels = values["num_channels"].flatMap(Self.integer), channels >= 1,
+                  let channels = decodedChannels(), channels >= 1,
                   let sampleRate = values["sample_rate"].flatMap(Self.number), sampleRate > 0,
                   let duration = values["duration"].flatMap(Self.number), duration > 0
             else { return nil }
@@ -318,12 +335,15 @@ struct AudioFileInfo: Equatable, Sendable {
 
         /// Whether the layouts afinfo printed (the track's, and its format's,
         /// where AAC in an .m4a keeps it) say which channel is which: any
-        /// one that is named and not "NA" or "Discrete" does; all absent
-        /// counts as saying so.
+        /// one that is named and not "NA", "Discrete", or a "?" for every
+        /// channel does; all absent counts as saying so.
         private static func hasChannelLayout(_ layouts: String?...) -> Bool {
             let printed = layouts.compactMap { trimmed($0) }
             guard !printed.isEmpty else { return true }
-            return printed.contains { $0 != "NA" && !$0.isEmpty && !$0.localizedCaseInsensitiveContains("discrete") }
+            return printed.contains { layout in
+                let isUnknown = layout.contains("?") && !layout.contains(where: \.isLetter)
+                return layout != "NA" && !layout.isEmpty && !isUnknown && !layout.localizedCaseInsensitiveContains("discrete")
+            }
         }
 
         /// `text` without the white space around it; nil stays nil.

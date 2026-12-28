@@ -13,7 +13,7 @@ extension XCTestCase {
     }
 
     /// The HTML the reader makes of the sample at `path` (a copy of it).
-    func rtfSampleHTML(_ path: String, as format: TextutilInputFormat = .rtf, includesPages: Bool = true) throws -> String {
+    func rtfSampleHTML(_ path: String, as format: ReaderDocumentFormat = .rtf, includesPages: Bool = true) throws -> String {
         let copy = try copyOfFormatSample(path)
         return try RTFDocumentReader.html(of: copy, as: format, includesPages: includesPages)
     }
@@ -31,7 +31,7 @@ extension XCTestCase {
         var words: [String] = []
         var current = ""
         for scalar in text.unicodeScalars {
-            if TextutilPageBreaks.isCounted(scalar) {
+            if PageBreakMarkup.isCounted(scalar) {
                 current.unicodeScalars.append(scalar)
             } else if !current.isEmpty {
                 words.append(current)
@@ -167,14 +167,14 @@ final class RTFReaderTests: XCTestCase {
         let folder = try makeSandboxDirectory("RTFDEmpty").appendingPathComponent("Empty.rtfd", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         XCTAssertThrowsError(try RTFDocumentReader.html(of: folder, as: .rtfd, includesPages: true)) { error in
-            XCTAssertEqual(error as? TextutilConverter.Failure, .unreadable(.rtfd))
+            XCTAssertEqual(error as? DocumentReadFailure, .unreadable(.rtfd))
         }
         // A link in place of the text could point anywhere on the disk.
         let target = try makeSandboxDirectory("RTFDTarget").appendingPathComponent("elsewhere.rtf")
         try Data(#"{\rtf1 Secret\par}"#.utf8).write(to: target)
         try FileManager.default.createSymbolicLink(at: folder.appendingPathComponent("TXT.rtf"), withDestinationURL: target)
         XCTAssertThrowsError(try RTFDocumentReader.html(of: folder, as: .rtfd, includesPages: true)) { error in
-            XCTAssertEqual(error as? TextutilConverter.Failure, .unreadable(.rtfd))
+            XCTAssertEqual(error as? DocumentReadFailure, .unreadable(.rtfd))
         }
     }
 
@@ -185,7 +185,7 @@ final class RTFReaderTests: XCTestCase {
         let text = folder.appendingPathComponent("plain.rtf")
         try Data("Just some words.".utf8).write(to: text)
         XCTAssertThrowsError(try RTFDocumentReader.html(of: text, as: .rtf, includesPages: true)) { error in
-            XCTAssertEqual(error as? TextutilConverter.Failure, .unreadable(.rtf))
+            XCTAssertEqual(error as? DocumentReadFailure, .unreadable(.rtf))
             XCTAssertEqual(
                 error.localizedDescription,
                 "This file could not be read as a rich text document. It may be damaged, or another kind of file."
@@ -424,6 +424,9 @@ final class RTFReaderTests: XCTestCase {
         XCTAssertEqual(try heard(picture("Caf\\'e9 \\u8212? open") + "\\par").text, "Café \u{2014} open")
         XCTAssertEqual(
             try heard(picture("A dog Description automatically generated") + "\\par").text, "A dog"
+        )
+        XCTAssertEqual(
+            try heard(picture("Un cane Descrizione generata automaticamente.") + "\\par").text, "Un cane"
         )
         XCTAssertEqual(try heard(picture("{\\upr{Plain}{\\*\\ud{Unicode}}}") + "\\par").text, "Plain")
     }
@@ -758,7 +761,7 @@ final class RTFReaderTests: XCTestCase {
 
     /// A document with more breaks than a book may have pages has no pages.
     func testTooManyPageBreaksMeanNoPages() throws {
-        let limit = TextutilPageBreaks.maximumPages
+        let limit = PageBreakMarkup.maximumPages
         let within = "{\\rtf1 " + String(repeating: "x\\page ", count: limit - 1) + "y\\par}"
         // The spans are counted in the text: parsing a hundred thousand
         // elements would take longer than the reader.
@@ -799,7 +802,7 @@ final class RTFReaderTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(files.count, 16)
         for path in files + packages {
             let copy = try copyOfFormatSample(path)
-            let format: TextutilInputFormat = path.hasSuffix(".rtfd") ? .rtfd : .rtf
+            let format: ReaderDocumentFormat = path.hasSuffix(".rtfd") ? .rtfd : .rtf
             let withPages = try HTMLToMarkdownConverter.convert(
                 RTFDocumentReader.html(of: copy, as: format, includesPages: true), includesPages: true
             )
@@ -833,8 +836,8 @@ final class RTFReaderTests: XCTestCase {
     /// cache) give the same chapter text for the page-breaks sample.
     func testTheAppsDirectReaderAndCacheAgreeOnThePageBreaksSample() throws {
         let copy = try copyOfFormatSample("rtf/page-breaks.rtf")
-        let direct = try TextutilDocumentReader.parse(url: copy, bookFormat: .rtf)
-        let markdown = try TextutilDocumentReader.extract(from: copy, bookFormat: .rtf, includesPages: true).markdown
+        let direct = try DocumentHTMLReader.parse(url: copy, bookFormat: .rtf)
+        let markdown = try DocumentHTMLReader.extract(from: copy, bookFormat: .rtf, includesPages: true).markdown
         let cached = try MarkdownDocParser.parseChapter(markdown: markdown, title: "", includeNavigationHeadings: true)
         XCTAssertEqual(direct.chapters.count, 1)
         XCTAssertEqual(direct.chapters.first?.text, cached.text)
@@ -911,7 +914,7 @@ final class RTFReaderTests: XCTestCase {
     /// The paragraphs of `html` that hold a page's beginning, as text.
     private func paragraphsBeginningPages(_ html: String) throws -> [String] {
         try rtfBody(html).select("p").array()
-            .filter { try !$0.select("span[role=\(TextutilPageBreaks.pageBreakRole)]").isEmpty() }
+            .filter { try !$0.select("span[role=\(PageBreakMarkup.pageBreakRole)]").isEmpty() }
             .map { try $0.text() }
     }
 

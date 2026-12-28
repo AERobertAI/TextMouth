@@ -129,7 +129,7 @@ package enum SlideDeckReader {
     /// Refuses an OpenDocument package whose parts are encrypted with a
     /// password (its manifest says so), in the words that say a password is why.
     private static func refuseEncryptedOpenDocument(at url: URL) throws {
-        if TextutilSourceCheck.isEncryptedOpenDocument(url) { throw PasswordProtectedDocument() }
+        if DocumentSourceCheck.isEncryptedOpenDocument(url) { throw PasswordProtectedDocument() }
     }
 }
 

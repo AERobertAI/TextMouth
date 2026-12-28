@@ -7268,7 +7268,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Dźwięk jest tylko w chmurze, jeszcze nie na tym komputerze Mac."
+            "value" : "Dźwięk jest tylko w chmurze, jeszcze nie na tym Macu."
           }
         },
         "pt-BR" : {
@@ -7286,7 +7286,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ljudet finns bara i molnet, inte på den här Mac-datorn än."
+            "value" : "Ljudet finns bara i molnet, inte på den här Macen än."
           }
         },
         "th" : {
@@ -8360,7 +8360,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Historia edycji jest tylko w chmurze, jeszcze nie na tym komputerze Mac."
+            "value" : "Historia edycji jest tylko w chmurze, jeszcze nie na tym Macu."
           }
         },
         "pt-BR" : {
@@ -8378,7 +8378,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Redigeringshistoriken finns bara i molnet, inte på den här Mac-datorn än."
+            "value" : "Redigeringshistoriken finns bara i molnet, inte på den här Macen än."
           }
         },
         "th" : {
@@ -59420,7 +59420,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ustawienia wstępne z innego komputera Mac właśnie dotarły i zastąpiły te. Wprowadź zmianę ponownie."
+            "value" : "Ustawienia wstępne z innego Maca właśnie dotarły i zastąpiły te. Wprowadź zmianę ponownie."
           }
         },
         "pt-BR" : {
@@ -63476,7 +63476,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ten komputer Mac nie pozwala TextMouth używać mikrofonu: ogranicza to profil zarządzania urządzeniem lub Czas przed ekranem."
+            "value" : "Ten Mac nie pozwala TextMouth używać mikrofonu: ogranicza to profil zarządzania urządzeniem lub Czas przed ekranem."
           }
         },
         "pt-BR" : {
@@ -63494,7 +63494,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Den här Mac-datorn tillåter inte TextMouth att använda mikrofonen: en enhetshanteringsprofil eller Skärmtid begränsar det."
+            "value" : "Den här Macen tillåter inte TextMouth att använda mikrofonen: en enhetshanteringsprofil eller Skärmtid begränsar det."
           }
         },
         "th" : {
@@ -69716,7 +69716,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ nie informuje, czy kopia tej książki na tym komputerze Mac jest najnowsza, więc nie można usunąć pobranego pliku, a czekanie tego nie zmieni."
+            "value" : "%@ nie informuje, czy kopia tej książki na tym Macu jest najnowsza, więc nie można usunąć pobranego pliku, a czekanie tego nie zmieni."
           }
         },
         "pt-BR" : {
@@ -69734,7 +69734,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ anger inte om kopian av den här boken på den här Mac-datorn är den senaste, så nedladdningen kan inte tas bort, och att vänta ändrar inte det."
+            "value" : "%@ anger inte om kopian av den här boken på den här Macen är den senaste, så nedladdningen kan inte tas bort, och att vänta ändrar inte det."
           }
         },
         "th" : {
@@ -70028,7 +70028,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Aby mimo to zwolnić miejsce, wybierz Pokaż w programie Finder, a następnie %@."
+            "value" : "Aby mimo to zwolnić miejsce, wybierz Pokaż w Finderze, a następnie %@."
           }
         },
         "pt-BR" : {
@@ -70184,7 +70184,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ nie informuje, czy kopia tej książki na tym komputerze Mac jest najnowsza, więc nie można usunąć pobranego pliku."
+            "value" : "%@ nie informuje, czy kopia tej książki na tym Macu jest najnowsza, więc nie można usunąć pobranego pliku."
           }
         },
         "pt-BR" : {
@@ -70202,7 +70202,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ har inte angett att kopian av den här boken på den här Mac-datorn är den senaste, så nedladdningen kan inte tas bort."
+            "value" : "%@ har inte angett att kopian av den här boken på den här Macen är den senaste, så nedladdningen kan inte tas bort."
           }
         },
         "th" : {
@@ -70340,7 +70340,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ nie informuje, czy wszystkie pliki tej książki zostały przesłane, więc nie można usunąć pobranego pliku: jedyna kopia może być na tym komputerze Mac."
+            "value" : "%@ nie informuje, czy wszystkie pliki tej książki zostały przesłane, więc nie można usunąć pobranego pliku: jedyna kopia może być na tym Macu."
           }
         },
         "pt-BR" : {
@@ -70358,7 +70358,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ har inte angett att varje fil i den här boken är uppladdad, så nedladdningen kan inte tas bort: den enda kopian kan finnas på den här Mac-datorn."
+            "value" : "%@ har inte angett att varje fil i den här boken är uppladdad, så nedladdningen kan inte tas bort: den enda kopian kan finnas på den här Macen."
           }
         },
         "th" : {
@@ -71744,7 +71744,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Książka jest na liście czytelniczej, którą ten komputer Mac utrzymuje pobraną, więc nie można usunąć jej pobranego pliku."
+            "value" : "Książka jest na liście czytelniczej, którą ten Mac utrzymuje pobraną, więc nie można usunąć jej pobranego pliku."
           }
         },
         "pt-BR" : {
@@ -71762,7 +71762,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Boken finns på läslistan, som den här Mac-datorn håller hämtad, så nedladdningen kan inte tas bort."
+            "value" : "Boken finns på läslistan, som den här Macen håller hämtad, så nedladdningen kan inte tas bort."
           }
         },
         "th" : {
@@ -71900,7 +71900,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Książka jest zachowana na tym komputerze Mac, więc nie można usunąć jej pobranego pliku."
+            "value" : "Książka jest zachowana na tym Macu, więc nie można usunąć jej pobranego pliku."
           }
         },
         "pt-BR" : {
@@ -71918,7 +71918,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Boken behålls på den här Mac-datorn, så nedladdningen kan inte tas bort."
+            "value" : "Boken behålls på den här Macen, så nedladdningen kan inte tas bort."
           }
         },
         "th" : {
@@ -72056,7 +72056,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Książka jest zachowana na tym komputerze Mac i znajduje się na liście czytelniczej, którą ten komputer Mac utrzymuje pobraną, więc nie można usunąć jej pobranego pliku."
+            "value" : "Książka jest zachowana na tym Macu i znajduje się na liście czytelniczej, którą ten Mac utrzymuje pobraną, więc nie można usunąć jej pobranego pliku."
           }
         },
         "pt-BR" : {
@@ -72074,7 +72074,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Boken behålls på den här Mac-datorn och finns på läslistan, som den här Mac-datorn håller hämtad, så nedladdningen kan inte tas bort."
+            "value" : "Boken behålls på den här Macen och finns på läslistan, som den här Macen håller hämtad, så nedladdningen kan inte tas bort."
           }
         },
         "th" : {
@@ -72368,7 +72368,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ten komputer Mac jest offline, więc nie można pobrać książki (źródło: %@)."
+            "value" : "Ten Mac jest offline, więc nie można pobrać książki (źródło: %@)."
           }
         },
         "pt-BR" : {
@@ -72386,7 +72386,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Den här Mac-datorn är offline, så boken kan inte hämtas från %@."
+            "value" : "Den här Macen är offline, så boken kan inte hämtas från %@."
           }
         },
         "th" : {
@@ -72836,7 +72836,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pliki książki nie są jeszcze na tym komputerze Mac. %@ może je jeszcze synchronizować."
+            "value" : "Pliki książki nie są jeszcze na tym Macu. %@ może je jeszcze synchronizować."
           }
         },
         "pt-BR" : {
@@ -72854,7 +72854,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Bokens filer finns inte på den här Mac-datorn än. %@ kanske fortfarande synkar dem."
+            "value" : "Bokens filer finns inte på den här Macen än. %@ kanske fortfarande synkar dem."
           }
         },
         "th" : {
@@ -72992,7 +72992,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pliki książki nie są jeszcze na tym urządzeniu iPhone. %@ może je jeszcze synchronizować."
+            "value" : "Pliki książki nie są jeszcze na tym iPhonie. %@ może je jeszcze synchronizować."
           }
         },
         "pt-BR" : {
@@ -130724,7 +130724,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "„%@” — jedna z własnych tabel Braille’a komputera Mac"
+            "value" : "„%@” — jedna z własnych tabel Braille’a Maca"
           }
         },
         "pt-BR" : {
@@ -130880,7 +130880,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Komputer Mac odczytał tę książkę za pomocą jednej ze swoich własnych tabel Braille’a, której TextMouth na urządzeniu iPhone nie ma. Aby odczytać ją tutaj ponownie, wybierz inną tabelę Braille’a."
+            "value" : "Mac odczytał tę książkę za pomocą jednej ze swoich własnych tabel Braille’a, której TextMouth na iPhonie nie ma. Aby odczytać ją tutaj ponownie, wybierz inną tabelę Braille’a."
           }
         },
         "pt-BR" : {
@@ -138596,7 +138596,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth nie może użyć tabeli „%1$@” z tego komputera Mac: %2$@."
+            "value" : "TextMouth nie może użyć tabeli „%1$@” z tego Maca: %2$@."
           }
         },
         "pt-BR" : {
@@ -138614,7 +138614,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth kan inte använda Mac-datorns tabell ”%1$@”: %2$@."
+            "value" : "TextMouth kan inte använda Macens tabell ”%1$@”: %2$@."
           }
         },
         "th" : {
@@ -138752,7 +138752,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth nie mógł sprawdzić tabeli „%1$@” z tego komputera Mac: %2$@. Wybierz ją ponownie, aby spróbować jeszcze raz."
+            "value" : "TextMouth nie mógł sprawdzić tabeli „%1$@” z tego Maca: %2$@. Wybierz ją ponownie, aby spróbować jeszcze raz."
           }
         },
         "pt-BR" : {
@@ -138770,7 +138770,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth kunde inte kontrollera Mac-datorns tabell ”%1$@”: %2$@. Välj den igen för att försöka på nytt."
+            "value" : "TextMouth kunde inte kontrollera Macens tabell ”%1$@”: %2$@. Välj den igen för att försöka på nytt."
           }
         },
         "th" : {
@@ -138908,7 +138908,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ten komputer Mac nie ma już wybranej tabeli „%@”; wybierz inną."
+            "value" : "Ten Mac nie ma już wybranej tabeli „%@”; wybierz inną."
           }
         },
         "pt-BR" : {
@@ -138926,7 +138926,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Den här Mac-datorn har inte längre den valda tabellen, ”%@”; välj en annan."
+            "value" : "Den här Macen har inte längre den valda tabellen, ”%@”; välj en annan."
           }
         },
         "th" : {
@@ -139220,7 +139220,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Wybrana tabela jest jedną z tabel Braille’a VoiceOver tego komputera Mac (liblouis %@)."
+            "value" : "Wybrana tabela jest jedną z tabel Braille’a VoiceOver tego Maca (liblouis %@)."
           }
         },
         "pt-BR" : {
@@ -139238,7 +139238,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Den valda tabellen är en av den här Mac-datorns punktskriftstabeller i VoiceOver (liblouis %@)."
+            "value" : "Den valda tabellen är en av den här Macens punktskriftstabeller i VoiceOver (liblouis %@)."
           }
         },
         "th" : {
@@ -139376,7 +139376,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Wybrana tabela jest jedną z tabel Braille’a VoiceOver tego komputera Mac."
+            "value" : "Wybrana tabela jest jedną z tabel Braille’a VoiceOver tego Maca."
           }
         },
         "pt-BR" : {
@@ -139394,7 +139394,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Den valda tabellen är en av den här Mac-datorns punktskriftstabeller i VoiceOver."
+            "value" : "Den valda tabellen är en av den här Macens punktskriftstabeller i VoiceOver."
           }
         },
         "th" : {
@@ -167144,7 +167144,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pokaż w programie Finder"
+            "value" : "Pokaż w Finderze"
           }
         },
         "pt-BR" : {
@@ -179576,7 +179576,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Jej zawartości nie ma jeszcze na tym komputerze Mac, więc TextMouth nie sprawdził, co zawiera."
+            "value" : "Jej zawartości nie ma jeszcze na tym Macu, więc TextMouth nie sprawdził, co zawiera."
           }
         },
         "pt-BR" : {
@@ -179594,7 +179594,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Dess innehåll finns inte på den här Mac-datorn än, så TextMouth har inte tittat inuti den."
+            "value" : "Dess innehåll finns inte på den här Macen än, så TextMouth har inte tittat inuti den."
           }
         },
         "th" : {
@@ -200492,7 +200492,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Mógł zostać przeniesiony lub mogła zostać zmieniona jego nazwa albo usługa %@ nie zsynchronizowała go jeszcze z tym komputerem Mac."
+            "value" : "Mógł zostać przeniesiony lub mogła zostać zmieniona jego nazwa albo usługa %@ nie zsynchronizowała go jeszcze z tym Makiem."
           }
         },
         "pt-BR" : {
@@ -200510,7 +200510,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Den kan ha flyttats eller bytt namn, eller så har %@ inte synkat den till den här Mac-datorn än."
+            "value" : "Den kan ha flyttats eller bytt namn, eller så har %@ inte synkat den till den här Macen än."
           }
         },
         "th" : {
@@ -200804,7 +200804,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Niektóre pliki biblioteki są w usłudze (%@) i nie ma ich jeszcze na tym komputerze Mac."
+            "value" : "Niektóre pliki biblioteki są w usłudze (%@) i nie ma ich jeszcze na tym Macu."
           }
         },
         "pt-BR" : {
@@ -200822,7 +200822,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Vissa av bibliotekets filer finns i %@ och finns inte på den här Mac-datorn än."
+            "value" : "Vissa av bibliotekets filer finns i %@ och finns inte på den här Macen än."
           }
         },
         "th" : {
@@ -201116,7 +201116,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Możliwe, że funkcja iCloud Drive jest wyłączona, logowanie do niej wygasło albo ten komputer Mac jest offline. Sprawdź to, a następnie wybierz Spróbuj ponownie."
+            "value" : "Możliwe, że funkcja iCloud Drive jest wyłączona, logowanie do niej wygasło albo ten Mac jest offline. Sprawdź to, a następnie wybierz Spróbuj ponownie."
           }
         },
         "pt-BR" : {
@@ -201134,7 +201134,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "iCloud Drive kan vara avstängt eller utloggat, eller så kan den här Mac-datorn vara offline. Kontrollera det och välj sedan Försök igen."
+            "value" : "iCloud Drive kan vara avstängt eller utloggat, eller så kan den här Macen vara offline. Kontrollera det och välj sedan Försök igen."
           }
         },
         "th" : {
@@ -201272,7 +201272,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Sprawdź, czy %@ działa i czy ten komputer Mac jest online, a następnie wybierz Spróbuj ponownie."
+            "value" : "Sprawdź, czy %@ działa i czy ten Mac jest online, a następnie wybierz Spróbuj ponownie."
           }
         },
         "pt-BR" : {
@@ -201290,7 +201290,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Kontrollera att %@ körs och att den här Mac-datorn är online, och välj sedan Försök igen."
+            "value" : "Kontrollera att %@ körs och att den här Macen är online, och välj sedan Försök igen."
           }
         },
         "th" : {
@@ -204650,157 +204650,313 @@
       }
     },
     "describePictures.unsupported" : {
-      "comment" : "Said by the Describe Pictures command for a book that is not an EPUB book. \"EPUB\" is a format's name and stays as written.",
+      "comment" : "Said by Describe Pictures for another format. Leave the format names EPUB and FictionBook as written.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "يصف TextMouth حاليًا صور كتب EPUB فقط."
+            "value" : "يصف TextMouth الصور في ملفات EPUB وFictionBook."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "আপাতত TextMouth শুধু EPUB বইয়ের ছবির বর্ণনা দেয়।"
+            "value" : "TextMouth EPUB ও FictionBook ফাইলের ছবির বর্ণনা দেয়।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth beschreibt vorerst nur die Bilder von EPUB-Büchern."
+            "value" : "TextMouth beschreibt Bilder in EPUB- und FictionBook-Dateien."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "TextMouth describes the pictures of EPUB books only, for now."
+            "value" : "TextMouth describes pictures in EPUB and FictionBook files."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Por ahora, TextMouth solo describe las imágenes de los libros EPUB."
+            "value" : "TextMouth describe las imágenes de los archivos EPUB y FictionBook."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "فعلاً TextMouth فقط تصاویر کتاب‌های EPUB را توصیف می‌کند."
+            "value" : "TextMouth تصاویر فایل‌های EPUB و FictionBook را توصیف می‌کند."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pour l’instant, TextMouth ne décrit que les images des livres EPUB."
+            "value" : "TextMouth décrit les images des fichiers EPUB et FictionBook."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "בשלב זה TextMouth מתאר רק תמונות בספרי EPUB."
+            "value" : "TextMouth מתאר תמונות בקובצי EPUB ו-FictionBook."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "फ़िलहाल TextMouth केवल EPUB पुस्तकों के चित्रों का वर्णन करता है।"
+            "value" : "TextMouth EPUB और FictionBook फ़ाइलों में चित्रों का वर्णन करता है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Untuk saat ini, TextMouth hanya mendeskripsikan gambar dalam buku EPUB."
+            "value" : "TextMouth mendeskripsikan gambar dalam file EPUB dan FictionBook."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Per ora TextMouth descrive solo le immagini dei libri EPUB."
+            "value" : "TextMouth descrive le immagini nei file EPUB e FictionBook."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "現在、TextMouth が説明できるのは EPUB ブックの画像だけです。"
+            "value" : "TextMouth は EPUB および FictionBook ファイルの画像を説明します。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "현재 TextMouth는 EPUB 책의 이미지만 설명합니다."
+            "value" : "TextMouth는 EPUB 및 FictionBook 파일의 이미지를 설명합니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth beschrijft voorlopig alleen de afbeeldingen van EPUB-boeken."
+            "value" : "TextMouth beschrijft afbeeldingen in EPUB- en FictionBook-bestanden."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Na razie TextMouth opisuje tylko obrazy w książkach EPUB."
+            "value" : "TextMouth opisuje obrazy w plikach EPUB i FictionBook."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Por enquanto, o TextMouth descreve apenas as imagens de livros EPUB."
+            "value" : "O TextMouth descreve as imagens dos arquivos EPUB e FictionBook."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Пока TextMouth описывает изображения только в книгах EPUB."
+            "value" : "TextMouth описывает изображения в файлах EPUB и FictionBook."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth beskriver tills vidare bara bilderna i EPUB-böcker."
+            "value" : "TextMouth beskriver bilder i EPUB- och FictionBook-filer."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ขณะนี้ TextMouth บรรยายได้เฉพาะรูปภาพในหนังสือ EPUB เท่านั้น"
+            "value" : "TextMouth บรรยายรูปภาพในไฟล์ EPUB และ FictionBook"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth şimdilik yalnızca EPUB kitaplarının resimlerini betimliyor."
+            "value" : "TextMouth, EPUB ve FictionBook dosyalarındaki resimleri betimliyor."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Поки що TextMouth описує зображення лише в книгах EPUB."
+            "value" : "TextMouth описує зображення у файлах EPUB і FictionBook."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "فی الحال TextMouth صرف EPUB کتابوں کی تصاویر بیان کرتا ہے۔"
+            "value" : "TextMouth، EPUB اور FictionBook فائلوں میں موجود تصاویر کی وضاحت کرتا ہے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Hiện tại TextMouth chỉ mô tả hình ảnh trong sách EPUB."
+            "value" : "TextMouth mô tả hình ảnh trong tệp EPUB và FictionBook."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "目前 TextMouth 只能描述 EPUB 图书中的图片。"
+            "value" : "TextMouth 可以描述 EPUB 和 FictionBook 文件中的图片。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "目前 TextMouth 只能描述 EPUB 書籍中的圖片。"
+            "value" : "TextMouth 可以描述 EPUB 和 FictionBook 檔案中的圖片。"
+          }
+        }
+      }
+    },
+    "documentReadFailure.olderWord" : {
+      "comment" : "Why a file was refused at import, and what to do: it is a document of Word for DOS, Word 1 or 2 for Windows, or Word 4 or 5 for the Mac. LibreOffice is a program's name, and .docx the ending of the new file's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "حُفظ هذا المستند بإصدار من Word يعود إلى أوائل تسعينيات القرن الماضي أو ما قبلها، ولا يستطيع TextMouth قراءته. افتحه في برنامج يستطيع قراءته، مثل LibreOffice، واحفظ نسخة منه كملف ‎.docx، ثم استورد تلك النسخة."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই নথিটি 1990-এর দশকের শুরুর বা তারও আগের Word-এর একটি সংস্করণে সংরক্ষণ করা হয়েছিল, যা TextMouth পড়তে পারে না। এটি পড়তে পারে এমন কোনো প্রোগ্রামে, যেমন LibreOffice-এ, নথিটি খুলুন, .docx ফাইল হিসেবে একটি কপি সংরক্ষণ করুন, তারপর সেই কপি আমদানি করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dieses Dokument wurde mit einer Word-Version aus den frühen 1990er-Jahren oder davor gesichert, und TextMouth kann es nicht lesen. Öffne es in einem Programm, das es lesen kann, etwa LibreOffice, sichere eine Kopie als .docx-Datei und importiere dann diese Kopie."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This document was saved by a version of Word from the early 1990s or before, which TextMouth can't read. Open it in a program that can, such as LibreOffice, save a copy as a .docx file, then import that copy."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este documento se guardó con una versión de Word de principios de los años noventa o anterior, y TextMouth no puede leerlo. Ábrelo en un programa que sí pueda, como LibreOffice, guarda una copia como archivo .docx y luego importa esa copia."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "این سند با نسخه‌ای از Word مربوط به اوایل دهه 1990 یا پیش از آن ذخیره شده است و TextMouth نمی‌تواند آن را بخواند. آن را در برنامه‌ای که می‌تواند آن را بخواند، مانند LibreOffice، باز کنید، یک کپی به‌صورت فایل ‎.docx ذخیره کنید، سپس آن کپی را وارد کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ce document a été enregistré avec une version de Word du début des années 1990 ou antérieure, et TextMouth ne peut pas le lire. Ouvrez-le dans un programme qui le peut, comme LibreOffice, enregistrez une copie en fichier .docx, puis importez cette copie."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "מסמך זה נשמר בגרסה של Word מתחילת שנות התשעים או מלפני כן, ו-TextMouth לא יכול לקרוא אותו. פתח אותו בתוכנה שיכולה לקרוא אותו, כמו LibreOffice, שמור עותק כקובץ ‎.docx, ואז ייבא את העותק."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "यह दस्तावेज़ 1990 के दशक की शुरुआत या उससे पहले के Word संस्करण में सहेजा गया था, जिसे TextMouth नहीं पढ़ सकता। इसे पढ़ सकने वाले किसी प्रोग्राम (जैसे LibreOffice) में खोलें, .docx फ़ाइल के रूप में एक प्रति सहेजें, फिर उस प्रति को आयात करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dokumen ini disimpan dengan versi Word dari awal tahun 1990-an atau sebelumnya, yang tidak dapat dibaca TextMouth. Buka di program yang dapat membacanya, seperti LibreOffice, simpan salinannya sebagai file .docx, lalu impor salinan itu."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Questo documento è stato salvato con una versione di Word dei primi anni Novanta o precedente, e TextMouth non può leggerlo. Aprilo in un programma che può farlo, come LibreOffice, salva una copia come file .docx, poi importa quella copia."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "この書類は、1990 年代初めかそれ以前のバージョンの Word で保存されたもので、TextMouth は読み取れません。LibreOffice など読み取れるプログラムで開き、コピーを .docx ファイルとして保存してから、そのコピーを読み込んでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 문서는 1990년대 초 또는 그 이전 버전의 Word로 저장되어 TextMouth가 읽을 수 없습니다. LibreOffice처럼 이 문서를 읽을 수 있는 프로그램에서 열어 사본을 .docx 파일로 저장한 다음 그 사본을 가져오십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dit document is bewaard met een versie van Word uit het begin van de jaren negentig of eerder, en TextMouth kan het niet lezen. Open het in een programma dat dat wel kan, zoals LibreOffice, bewaar een kopie als .docx-bestand en importeer die kopie dan."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ten dokument zapisano w wersji programu Word z początku lat dziewięćdziesiątych lub wcześniejszej i TextMouth nie może go odczytać. Otwórz go w programie, który to potrafi, takim jak LibreOffice, zachowaj kopię jako plik .docx, a potem zaimportuj tę kopię."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este documento foi salvo por uma versão do Word do início dos anos 1990 ou anterior, e o TextMouth não consegue lê-lo. Abra-o em um programa que consiga, como o LibreOffice, salve uma cópia como arquivo .docx e depois importe essa cópia."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Этот документ сохранён в версии Word начала 1990-х годов или более ранней, и TextMouth не может его прочитать. Откройте его в программе, которая это умеет, например в LibreOffice, сохраните копию как файл .docx и импортируйте эту копию."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Det här dokumentet sparades i en version av Word från början av 1990-talet eller tidigare, och TextMouth kan inte läsa det. Öppna det i ett program som kan det, till exempel LibreOffice, spara en kopia som .docx-fil och importera sedan den kopian."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เอกสารนี้บันทึกด้วย Word เวอร์ชันจากต้นทศวรรษ 1990 หรือก่อนหน้านั้น ซึ่ง TextMouth อ่านไม่ได้ เปิดเอกสารในโปรแกรมที่อ่านได้ เช่น LibreOffice บันทึกสำเนาเป็นไฟล์ .docx แล้วนำเข้าสำเนานั้น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu belge, Word'ün 1990'ların başından veya daha öncesinden kalma bir sürümüyle kaydedilmiş ve TextMouth onu okuyamıyor. Belgeyi onu okuyabilen bir programda, örneğin LibreOffice'te açın, bir kopyasını .docx dosyası olarak kaydedin, sonra o kopyayı içe aktarın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Цей документ збережено у версії Word початку 1990-х років або ранішій, і TextMouth не може його прочитати. Відкрийте його в програмі, що це вміє, наприклад у LibreOffice, збережіть копію як файл .docx, а потім імпортуйте цю копію."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "یہ دستاویز Word کے ایک ایسے ورژن میں محفوظ کی گئی تھی جو 1990 کی دہائی کے شروع یا اس سے پہلے کا ہے، اور TextMouth اسے نہیں پڑھ سکتا۔ اسے LibreOffice جیسے کسی ایسے پروگرام میں کھولیں جو اسے پڑھ سکے، ‎.docx فائل کے طور پر ایک کاپی محفوظ کریں، پھر اس کاپی کو درآمد کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tài liệu này được lưu bằng một phiên bản Word từ đầu thập niên 1990 trở về trước, mà TextMouth không đọc được. Hãy mở tài liệu trong một chương trình đọc được nó, như LibreOffice, lưu một bản sao thành tệp .docx, rồi nhập bản sao đó."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此文稿是用 20 世纪 90 年代初或更早版本的 Word 存储的，TextMouth 无法读取。请在能读取它的程序（如 LibreOffice）中打开，将副本存储为 .docx 文件，然后导入该副本。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此文件是用 1990 年代初或更早版本的 Word 儲存的，TextMouth 無法讀取。請在能讀取它的程式（例如 LibreOffice）中打開，將副本儲存為 .docx 檔案，然後輸入該副本。"
           }
         }
       }
@@ -233252,7 +233408,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Tabela Braille’a „%1$@” tego komputera Mac zmieniła się z liblouis %2$@ na %3$@ od czasu odczytania książki, więc TextMouth zachowuje tekst książki bez zmian."
+            "value" : "Tabela Braille’a „%1$@” tego Maca zmieniła się z liblouis %2$@ na %3$@ od czasu odczytania książki, więc TextMouth zachowuje tekst książki bez zmian."
           }
         },
         "pt-BR" : {
@@ -233270,7 +233426,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Den här Mac-datorns punktskriftstabell ”%1$@” ändrades från liblouis %2$@ till %3$@ sedan boken lästes in, så TextMouth behåller bokens text som den var."
+            "value" : "Den här Macens punktskriftstabell ”%1$@” ändrades från liblouis %2$@ till %3$@ sedan boken lästes in, så TextMouth behåller bokens text som den var."
           }
         },
         "th" : {
@@ -233408,7 +233564,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Tabela Braille’a „%1$@” tego komputera Mac mogła się zmienić od czasu, gdy liblouis %2$@ odczytał książkę, więc TextMouth zachowuje tekst książki bez zmian."
+            "value" : "Tabela Braille’a „%1$@” tego Maca mogła się zmienić od czasu, gdy liblouis %2$@ odczytał książkę, więc TextMouth zachowuje tekst książki bez zmian."
           }
         },
         "pt-BR" : {
@@ -233426,7 +233582,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Den här Mac-datorns punktskriftstabell ”%1$@” kan ha ändrats sedan liblouis %2$@ läste in boken, så TextMouth behåller bokens text som den var."
+            "value" : "Den här Macens punktskriftstabell ”%1$@” kan ha ändrats sedan liblouis %2$@ läste in boken, så TextMouth behåller bokens text som den var."
           }
         },
         "th" : {
@@ -233564,7 +233720,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Tabela Braille’a „%@” w tym urządzeniu iPhone to liblouis %@, a nie liblouis %@ jak podczas czytania książki, więc TextMouth zachowuje tekst książki bez zmian."
+            "value" : "Tabela Braille’a „%@” na tym iPhonie to liblouis %@, a nie liblouis %@ jak podczas czytania książki, więc TextMouth zachowuje tekst książki bez zmian."
           }
         },
         "pt-BR" : {
@@ -235189,162 +235345,6 @@
         }
       }
     },
-    "failure.stopped.document" : {
-      "comment" : "Why a document was refused at import: the program that reads it ran too long or used too much memory and was stopped. %@ is the reason, a clause that follows \"because\", such as \"it ran longer than 31 seconds\".",
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "أوقف TextMouth قراءة هذا المستند لأن %@."
-          }
-        },
-        "bn" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "TextMouth এই নথি পড়া বন্ধ করেছে কারণ %@।"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "TextMouth hat das Lesen dieses Dokuments abgebrochen, weil %@."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "TextMouth stopped reading this document because %@."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "TextMouth dejó de leer este documento porque %@."
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "TextMouth خواندن این سند را متوقف کرد، چون %@."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "TextMouth a cessé de lire ce document car %@."
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "TextMouth הפסיק לקרוא את המסמך הזה כי %@."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "TextMouth ने इस दस्तावेज़ को पढ़ना रोक दिया क्योंकि %@।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "TextMouth berhenti membaca dokumen ini karena %@."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "TextMouth ha interrotto la lettura di questo documento perché %@."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "TextMouth はこの書類の読み取りを停止しました。理由：%@。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "TextMouth가 이 문서 읽기를 중단했습니다. 이유: %@."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "TextMouth is gestopt met het lezen van dit document omdat %@."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "TextMouth przestał czytać ten dokument, ponieważ %@."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "O TextMouth parou de ler este documento porque %@."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "TextMouth прекратил чтение этого документа, потому что %@."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "TextMouth slutade läsa det här dokumentet eftersom %@."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "TextMouth หยุดอ่านเอกสารนี้เพราะ%@"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "TextMouth bu belgeyi okumayı durdurdu. Neden: %@."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "TextMouth припинив читати цей документ, бо %@."
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "TextMouth نے اس دستاویز کو پڑھنا بند کر دیا کیونکہ %@۔"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "TextMouth đã ngừng đọc tài liệu này vì %@."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "TextMouth 已停止读取此文档，因为%@。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "TextMouth 已停止讀取此文件，因為%@。"
-          }
-        }
-      }
-    },
     "failure.stopped.translation" : {
       "comment" : "Why a braille translation ended: it ran too long, used too much memory, or wrote too much. %@ is the reason, a clause that follows \"because\", such as \"it ran longer than 62 seconds\".",
       "extractionState" : "manual",
@@ -235592,7 +235592,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth nie mógł sprawdzić tabeli Braille’a „%1$@” z tego komputera Mac: %2$@. Spróbuj ponownie."
+            "value" : "TextMouth nie mógł sprawdzić tabeli Braille’a „%1$@” z tego Maca: %2$@. Spróbuj ponownie."
           }
         },
         "pt-BR" : {
@@ -235610,7 +235610,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth kunde inte kontrollera Mac-datorns punktskriftstabell ”%1$@”: %2$@. Försök igen."
+            "value" : "TextMouth kunde inte kontrollera Macens punktskriftstabell ”%1$@”: %2$@. Försök igen."
           }
         },
         "th" : {
@@ -299300,7 +299300,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Na tym komputerze Mac nie ma miejsca na ten odcinek (%@)."
+            "value" : "Na tym Macu nie ma miejsca na ten odcinek (%@)."
           }
         },
         "pt-BR" : {
@@ -299318,7 +299318,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Det finns inte plats på den här Mac-datorn för det här avsnittet (%@)."
+            "value" : "Det finns inte plats på den här Macen för det här avsnittet (%@)."
           }
         },
         "th" : {
@@ -299456,7 +299456,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Na tym urządzeniu iPhone nie ma miejsca na ten odcinek (%@)."
+            "value" : "Na tym iPhonie nie ma miejsca na ten odcinek (%@)."
           }
         },
         "pt-BR" : {
@@ -306269,25 +306269,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld czekają, aż ten komputer Mac połączy się z siecią bez limitów danych"
+                  "value" : "%lld czekają, aż ten Mac połączy się z siecią bez limitów danych"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld czeka, aż ten komputer Mac połączy się z siecią bez limitów danych"
+                  "value" : "%lld czeka, aż ten Mac połączy się z siecią bez limitów danych"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld czeka, aż ten komputer Mac połączy się z siecią bez limitów danych"
+                  "value" : "%lld czeka, aż ten Mac połączy się z siecią bez limitów danych"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld czeka, aż ten komputer Mac połączy się z siecią bez limitów danych"
+                  "value" : "%lld czeka, aż ten Mac połączy się z siecią bez limitów danych"
                 }
               }
             }
@@ -306353,13 +306353,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld väntar tills den här Mac-datorn är på ett nätverk utan databegränsningar"
+                  "value" : "%lld väntar tills den här Macen är på ett nätverk utan databegränsningar"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld väntar tills den här Mac-datorn är på ett nätverk utan databegränsningar"
+                  "value" : "%lld väntar tills den här Macen är på ett nätverk utan databegränsningar"
                 }
               }
             }
@@ -306773,25 +306773,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld czekają, aż to urządzenie iPhone połączy się z siecią bez limitów danych"
+                  "value" : "%lld czekają, aż ten iPhone połączy się z siecią bez limitów danych"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld czeka, aż to urządzenie iPhone połączy się z siecią bez limitów danych"
+                  "value" : "%lld czeka, aż ten iPhone połączy się z siecią bez limitów danych"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld czeka, aż to urządzenie iPhone połączy się z siecią bez limitów danych"
+                  "value" : "%lld czeka, aż ten iPhone połączy się z siecią bez limitów danych"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld czeka, aż to urządzenie iPhone połączy się z siecią bez limitów danych"
+                  "value" : "%lld czeka, aż ten iPhone połączy się z siecią bez limitów danych"
                 }
               }
             }
@@ -307277,25 +307277,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld czekają na miejsce na tym komputerze Mac"
+                  "value" : "%lld czekają na miejsce na tym Macu"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld czeka na miejsce na tym komputerze Mac"
+                  "value" : "%lld czeka na miejsce na tym Macu"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld czeka na miejsce na tym komputerze Mac"
+                  "value" : "%lld czeka na miejsce na tym Macu"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld czeka na miejsce na tym komputerze Mac"
+                  "value" : "%lld czeka na miejsce na tym Macu"
                 }
               }
             }
@@ -307361,13 +307361,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld väntar på utrymme på den här Mac-datorn"
+                  "value" : "%lld väntar på utrymme på den här Macen"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld väntar på utrymme på den här Mac-datorn"
+                  "value" : "%lld väntar på utrymme på den här Macen"
                 }
               }
             }
@@ -307781,25 +307781,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld czekają na miejsce na tym urządzeniu iPhone"
+                  "value" : "%lld czekają na miejsce na tym iPhonie"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld czeka na miejsce na tym urządzeniu iPhone"
+                  "value" : "%lld czeka na miejsce na tym iPhonie"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld czeka na miejsce na tym urządzeniu iPhone"
+                  "value" : "%lld czeka na miejsce na tym iPhonie"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld czeka na miejsce na tym urządzeniu iPhone"
+                  "value" : "%lld czeka na miejsce na tym iPhonie"
                 }
               }
             }
@@ -311660,7 +311660,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "pobierze się, gdy ten komputer Mac będzie w sieci bez limitów danych"
+            "value" : "pobierze się, gdy ten Mac będzie w sieci bez limitów danych"
           }
         },
         "pt-BR" : {
@@ -311678,7 +311678,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "den hämtas när den här Mac-datorn är på ett nätverk utan databegränsningar"
+            "value" : "den hämtas när den här Macen är på ett nätverk utan databegränsningar"
           }
         },
         "th" : {
@@ -311816,7 +311816,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "pobierze się, gdy to urządzenie iPhone będzie w sieci bez limitów danych"
+            "value" : "pobierze się, gdy ten iPhone będzie w sieci bez limitów danych"
           }
         },
         "pt-BR" : {
@@ -311972,7 +311972,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "potrzebuje miejsca na %@ na tym komputerze Mac"
+            "value" : "potrzebuje miejsca na %@ na tym Macu"
           }
         },
         "pt-BR" : {
@@ -311990,7 +311990,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "den behöver utrymme för %@ på den här Mac-datorn"
+            "value" : "den behöver utrymme för %@ på den här Macen"
           }
         },
         "th" : {
@@ -312128,7 +312128,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "potrzebuje miejsca na %@ na tym urządzeniu iPhone"
+            "value" : "potrzebuje miejsca na %@ na tym iPhonie"
           }
         },
         "pt-BR" : {
@@ -313256,7 +313256,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pobieranie „%@” nastąpi, gdy ten komputer Mac będzie w sieci bez limitów danych."
+            "value" : "Pobieranie „%@” nastąpi, gdy ten Mac będzie w sieci bez limitów danych."
           }
         },
         "pt-BR" : {
@@ -313274,7 +313274,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "”%@” hämtas när den här Mac-datorn är på ett nätverk utan databegränsningar."
+            "value" : "”%@” hämtas när den här Macen är på ett nätverk utan databegränsningar."
           }
         },
         "th" : {
@@ -313412,7 +313412,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pobieranie „%@” nastąpi, gdy to urządzenie iPhone będzie w sieci bez limitów danych."
+            "value" : "Pobieranie „%@” nastąpi, gdy ten iPhone będzie w sieci bez limitów danych."
           }
         },
         "pt-BR" : {
@@ -314504,7 +314504,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ten komputer Mac jest offline, więc nie można pobrać „%@”. Połącz się z internetem i spróbuj ponownie."
+            "value" : "Ten Mac jest offline, więc nie można pobrać „%@”. Połącz się z internetem i spróbuj ponownie."
           }
         },
         "pt-BR" : {
@@ -314522,7 +314522,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Den här Mac-datorn är offline, så ”%@” kan inte hämtas. Anslut till internet och försök igen."
+            "value" : "Den här Macen är offline, så ”%@” kan inte hämtas. Anslut till internet och försök igen."
           }
         },
         "th" : {
@@ -314660,7 +314660,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "To urządzenie iPhone jest offline, więc nie można pobrać „%@”. Połącz się z internetem i spróbuj ponownie."
+            "value" : "Ten iPhone jest offline, więc nie można pobrać „%@”. Połącz się z internetem i spróbuj ponownie."
           }
         },
         "pt-BR" : {
@@ -316376,7 +316376,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ten komputer Mac jest offline, więc nie można odświeżyć kanału %@. Połącz się z internetem i spróbuj ponownie."
+            "value" : "Ten Mac jest offline, więc nie można odświeżyć kanału %@. Połącz się z internetem i spróbuj ponownie."
           }
         },
         "pt-BR" : {
@@ -316394,7 +316394,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Den här Mac-datorn är offline, så %@ kan inte uppdateras. Anslut till internet och försök igen."
+            "value" : "Den här Macen är offline, så %@ kan inte uppdateras. Anslut till internet och försök igen."
           }
         },
         "th" : {
@@ -316532,7 +316532,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "To urządzenie iPhone jest offline, więc nie można odświeżyć kanału %@. Połącz się z internetem i spróbuj ponownie."
+            "value" : "Ten iPhone jest offline, więc nie można odświeżyć kanału %@. Połącz się z internetem i spróbuj ponownie."
           }
         },
         "pt-BR" : {
@@ -318440,7 +318440,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ten komputer Mac jest offline, więc nie można przeszukać katalogu. Połącz się z internetem i spróbuj ponownie."
+            "value" : "Ten Mac jest offline, więc nie można przeszukać katalogu. Połącz się z internetem i spróbuj ponownie."
           }
         },
         "pt-BR" : {
@@ -318458,7 +318458,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Den här Mac-datorn är offline, så det går inte att söka i katalogen. Anslut till internet och försök igen."
+            "value" : "Den här Macen är offline, så det går inte att söka i katalogen. Anslut till internet och försök igen."
           }
         },
         "th" : {
@@ -318596,7 +318596,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "To urządzenie iPhone jest offline, więc nie można przeszukać katalogu. Połącz się z internetem i spróbuj ponownie."
+            "value" : "Ten iPhone jest offline, więc nie można przeszukać katalogu. Połącz się z internetem i spróbuj ponownie."
           }
         },
         "pt-BR" : {
@@ -336242,157 +336242,157 @@
       }
     },
     "fileImportError.unsupportedXML" : {
-      "comment" : "Why an XML file was refused at import: its root element is not one of the three kinds TextMouth reads. DTBook, Word 2003 XML, and PEF are format names.",
+      "comment" : "An XML file was refused at import. Leave all six format names as written.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ملف XML هذا ليس كتاب DTBook ولا مستند Word 2003 XML ولا ملف برايل PEF، وهي الأنواع الوحيدة من XML التي يقرؤها TextMouth."
+            "value" : "يقرأ TextMouth كتب XML بتنسيقات DTBook، FictionBook، Word 2003 XML، PEF، TTML، SSML فقط."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "এই XML ফাইলটি DTBook বই, Word 2003 XML নথি বা PEF ব্রেইল ফাইল নয়; TextMouth শুধু এই ধরনের XML পড়ে।"
+            "value" : "TextMouth শুধু DTBook, FictionBook, Word 2003 XML, PEF, TTML ও SSML ফরম্যাটের XML বই পড়ে।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Diese XML-Datei ist weder ein DTBook-Buch noch ein Word-2003-XML-Dokument noch eine PEF-Brailledatei, die einzigen XML-Arten, die TextMouth liest."
+            "value" : "TextMouth liest XML-Bücher nur in den Formaten DTBook, FictionBook, Word 2003 XML, PEF, TTML und SSML."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This XML file is not a DTBook book, a Word 2003 XML document, or a PEF braille file, the only XML TextMouth reads."
+            "value" : "TextMouth reads XML books in DTBook, FictionBook, Word 2003 XML, PEF, TTML and SSML formats only."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Este archivo XML no es un libro DTBook, un documento XML de Word 2003 ni un archivo de braille PEF, los únicos XML que TextMouth lee."
+            "value" : "TextMouth solo lee libros XML en los formatos DTBook, FictionBook, Word 2003 XML, PEF, TTML y SSML."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "این فایل XML کتاب DTBook، سند XML Word 2003 یا فایل بریل PEF نیست، و TextMouth فقط همین قالب‌های XML را می‌خواند."
+            "value" : "TextMouth کتاب‌های XML را فقط در قالب‌های DTBook، FictionBook، Word 2003 XML، PEF، TTML و SSML می‌خواند."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ce fichier XML n’est ni un livre DTBook, ni un document XML Word 2003, ni un fichier braille PEF, les seuls formats XML que TextMouth lit."
+            "value" : "TextMouth lit uniquement les livres XML aux formats DTBook, FictionBook, Word 2003 XML, PEF, TTML et SSML."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "קובץ ה-XML הזה אינו ספר DTBook, מסמך XML של Word 2003 או קובץ ברייל PEF, שהם סוגי ה-XML היחידים ש-TextMouth קורא."
+            "value" : "TextMouth קורא ספרי XML בפורמטים DTBook, FictionBook, Word 2003 XML, PEF, TTML ו-SSML בלבד."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "यह XML फ़ाइल DTBook पुस्तक, Word 2003 XML दस्तावेज़ या PEF ब्रेल फ़ाइल नहीं है, जो TextMouth के पढ़ने योग्य एकमात्र XML हैं।"
+            "value" : "TextMouth केवल DTBook, FictionBook, Word 2003 XML, PEF, TTML और SSML फ़ॉर्मैट में XML पुस्तकें पढ़ता है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "File XML ini bukan buku DTBook, dokumen XML Word 2003, atau file braille PEF, satu-satunya XML yang dibaca TextMouth."
+            "value" : "TextMouth hanya membaca buku XML dalam format DTBook, FictionBook, Word 2003 XML, PEF, TTML, dan SSML."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Questo file XML non è un libro DTBook, un documento XML di Word 2003 o un file braille PEF, gli unici XML che TextMouth legge."
+            "value" : "TextMouth legge libri XML solo nei formati DTBook, FictionBook, Word 2003 XML, PEF, TTML e SSML."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "この XML ファイルは、TextMouth が読み取れる XML（DTBook ブック、Word 2003 XML 書類、PEF 点字ファイル）のいずれでもありません。"
+            "value" : "TextMouth が読み込める XML ブックの形式は DTBook、FictionBook、Word 2003 XML、PEF、TTML、SSML のみです。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "이 XML 파일은 TextMouth가 읽을 수 있는 XML인 DTBook 책, Word 2003 XML 문서, PEF 점자 파일 중 어느 것도 아닙니다."
+            "value" : "TextMouth는 DTBook, FictionBook, Word 2003 XML, PEF, TTML 및 SSML 형식의 XML 책만 읽습니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Dit XML-bestand is geen DTBook-boek, geen Word 2003 XML-document en geen PEF-braillebestand, de enige XML die TextMouth leest."
+            "value" : "TextMouth leest XML-boeken alleen in de structuren DTBook, FictionBook, Word 2003 XML, PEF, TTML en SSML."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ten plik XML nie jest książką DTBook, dokumentem Word 2003 XML ani plikiem PEF Braille’a, a TextMouth odczytuje tylko takie pliki XML."
+            "value" : "TextMouth czyta książki XML tylko w formatach DTBook, FictionBook, Word 2003 XML, PEF, TTML i SSML."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Este arquivo XML não é um livro DTBook, um documento XML do Word 2003 nem um arquivo braille PEF, os únicos tipos de XML que o TextMouth lê."
+            "value" : "O TextMouth lê livros XML apenas nos formatos DTBook, FictionBook, Word 2003 XML, PEF, TTML e SSML."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Этот файл XML не является ни книгой DTBook, ни документом Word 2003 XML, ни файлом Брайля PEF — других XML TextMouth не читает."
+            "value" : "TextMouth читает книги XML только в форматах DTBook, FictionBook, Word 2003 XML, PEF, TTML и SSML."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Den här XML-filen är inte en DTBook-bok, ett Word 2003 XML-dokument eller en PEF-punktskriftsfil, de enda XML-filer som TextMouth läser."
+            "value" : "TextMouth läser bara XML-böcker i formaten DTBook, FictionBook, Word 2003 XML, PEF, TTML och SSML."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ไฟล์ XML นี้ไม่ใช่หนังสือ DTBook เอกสาร Word 2003 XML หรือไฟล์อักษรเบรลล์ PEF ซึ่ง TextMouth อ่านได้เฉพาะ XML ชนิดเหล่านี้"
+            "value" : "TextMouth อ่านหนังสือ XML ได้เฉพาะในรูปแบบ DTBook, FictionBook, Word 2003 XML, PEF, TTML และ SSML เท่านั้น"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Bu XML dosyası, TextMouth'un okuduğu tek XML türleri olan DTBook kitabı, Word 2003 XML belgesi veya PEF braille dosyası değil."
+            "value" : "TextMouth, XML kitaplarını yalnızca DTBook, FictionBook, Word 2003 XML, PEF, TTML ve SSML biçimlerinde okur."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Цей файл XML не є ні книгою DTBook, ні документом Word 2003 XML, ні файлом Брайля PEF: лише такий XML читає TextMouth."
+            "value" : "TextMouth читає книги XML лише у форматах DTBook, FictionBook, Word 2003 XML, PEF, TTML і SSML."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "یہ XML فائل نہ DTBook کتاب ہے، نہ Word 2003 XML دستاویز، نہ PEF بریل فائل، جو TextMouth کی پڑھی جانے والی واحد XML اقسام ہیں۔"
+            "value" : "TextMouth صرف DTBook، FictionBook، Word 2003 XML، PEF، TTML اور SSML فارمیٹس میں XML کتابیں پڑھتا ہے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Tệp XML này không phải sách DTBook, tài liệu XML Word 2003 hay tệp braille PEF, những loại XML duy nhất mà TextMouth đọc."
+            "value" : "TextMouth chỉ đọc sách XML ở các định dạng DTBook, FictionBook, Word 2003 XML, PEF, TTML và SSML."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "此 XML 文件不是 DTBook 图书、Word 2003 XML 文档或 PEF 盲文文件，而 TextMouth 只读取这三种 XML。"
+            "value" : "TextMouth 只能读取 DTBook、FictionBook、Word 2003 XML、PEF、TTML 和 SSML 格式的 XML 图书。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "此 XML 檔案不是 DTBook 書籍、Word 2003 XML 文件或 PEF 點字檔案；TextMouth 只讀取這幾種 XML。"
+            "value" : "TextMouth 只能讀取 DTBook、FictionBook、Word 2003 XML、PEF、TTML 和 SSML 格式的 XML 書籍。"
           }
         }
       }
@@ -376316,7 +376316,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Plik %@ jest tylko w chmurze i nie ma go jeszcze na tym komputerze Mac, więc niczego nie nadpisano."
+            "value" : "Plik %@ jest tylko w chmurze i nie ma go jeszcze na tym Macu, więc niczego nie nadpisano."
           }
         },
         "pt-BR" : {
@@ -376334,7 +376334,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ finns bara i molnet och finns inte på den här Mac-datorn än, så inget skrevs över den."
+            "value" : "%@ finns bara i molnet och finns inte på den här Macen än, så inget skrevs över den."
           }
         },
         "th" : {
@@ -385436,7 +385436,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Konwertowanie tego rodzaju plików nie jest jeszcze dostępne na urządzeniu iPhone."
+            "value" : "Konwertowanie tego rodzaju plików nie jest jeszcze dostępne na iPhonie."
           }
         },
         "pt-BR" : {
@@ -385592,7 +385592,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pokazywanie dzienników w programie Finder nie jest jeszcze dostępne na urządzeniu iPhone."
+            "value" : "Pokazywanie dzienników w Finderze nie jest jeszcze dostępne na iPhonie."
           }
         },
         "pt-BR" : {
@@ -388748,7 +388748,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Zachowana na tym komputerze Mac z powodu listy czytelniczej"
+            "value" : "Zachowana na tym Macu z powodu listy czytelniczej"
           }
         },
         "pt-BR" : {
@@ -388766,7 +388766,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Behålls på den här Mac-datorn för läslistan"
+            "value" : "Behålls på den här Macen för läslistan"
           }
         },
         "th" : {
@@ -388904,7 +388904,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Zachowana na tym komputerze Mac"
+            "value" : "Zachowana na tym Macu"
           }
         },
         "pt-BR" : {
@@ -388922,7 +388922,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Behålls på den här Mac-datorn"
+            "value" : "Behålls på den här Macen"
           }
         },
         "th" : {
@@ -414368,7 +414368,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Książka %@ jest już zachowana na tym komputerze Mac."
+            "value" : "Książka %@ jest już zachowana na tym Macu."
           }
         },
         "pt-BR" : {
@@ -414386,7 +414386,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ behålls redan på den här Mac-datorn."
+            "value" : "%@ behålls redan på den här Macen."
           }
         },
         "th" : {
@@ -417248,7 +417248,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Biblioteka nie jest w folderze chmury, więc jej książki zawsze są na tym komputerze Mac."
+            "value" : "Biblioteka nie jest w folderze chmury, więc jej książki zawsze są na tym Macu."
           }
         },
         "pt-BR" : {
@@ -417266,7 +417266,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Biblioteket ligger inte i en molnmapp, så dess böcker finns alltid på den här Mac-datorn."
+            "value" : "Biblioteket ligger inte i en molnmapp, så dess böcker finns alltid på den här Macen."
           }
         },
         "th" : {
@@ -417404,7 +417404,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Książka %@ nie jest zachowana na tym komputerze Mac."
+            "value" : "Książka %@ nie jest zachowana na tym Macu."
           }
         },
         "pt-BR" : {
@@ -417422,7 +417422,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ behålls inte på den här Mac-datorn."
+            "value" : "%@ behålls inte på den här Macen."
           }
         },
         "th" : {
@@ -417560,7 +417560,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Zachowaj na tym komputerze Mac"
+            "value" : "Zachowaj na tym Macu"
           }
         },
         "pt-BR" : {
@@ -417578,7 +417578,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Behåll på den här Mac-datorn"
+            "value" : "Behåll på den här Macen"
           }
         },
         "th" : {
@@ -418532,7 +418532,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Zachowywanie na tym komputerze Mac: %@"
+            "value" : "Zachowywanie na tym Macu: %@"
           }
         },
         "pt-BR" : {
@@ -418550,7 +418550,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Behåller %@ på den här Mac-datorn"
+            "value" : "Behåller %@ på den här Macen"
           }
         },
         "th" : {
@@ -418889,25 +418889,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Zachowaj %lld książki na tym komputerze Mac"
+                  "value" : "Zachowaj %lld książki na tym Macu"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Zachowaj %lld książek na tym komputerze Mac"
+                  "value" : "Zachowaj %lld książek na tym Macu"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Zachowaj %lld książkę na tym komputerze Mac"
+                  "value" : "Zachowaj %lld książkę na tym Macu"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Zachowaj %lld książki na tym komputerze Mac"
+                  "value" : "Zachowaj %lld książki na tym Macu"
                 }
               }
             }
@@ -418973,13 +418973,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Behåll %lld bok på den här Mac-datorn"
+                  "value" : "Behåll %lld bok på den här Macen"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Behåll %lld böcker på den här Mac-datorn"
+                  "value" : "Behåll %lld böcker på den här Macen"
                 }
               }
             }
@@ -419192,7 +419192,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Książka %@ jest zachowana na tym komputerze Mac, ponieważ należy do listy czytelniczej."
+            "value" : "Książka %@ jest zachowana na tym Macu, ponieważ należy do listy czytelniczej."
           }
         },
         "pt-BR" : {
@@ -419210,7 +419210,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ behålls på den här Mac-datorn för läslistan."
+            "value" : "%@ behålls på den här Macen för läslistan."
           }
         },
         "th" : {
@@ -419861,25 +419861,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Żadna z %lld zaznaczonych książek nie jest zachowana na tym komputerze Mac."
+                  "value" : "Żadna z %lld zaznaczonych książek nie jest zachowana na tym Macu."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Żadna z %lld zaznaczonych książek nie jest zachowana na tym komputerze Mac."
+                  "value" : "Żadna z %lld zaznaczonych książek nie jest zachowana na tym Macu."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Zaznaczona książka (%lld) nie jest zachowana na tym komputerze Mac."
+                  "value" : "Zaznaczona książka (%lld) nie jest zachowana na tym Macu."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Żadna z %lld zaznaczonych książek nie jest zachowana na tym komputerze Mac."
+                  "value" : "Żadna z %lld zaznaczonych książek nie jest zachowana na tym Macu."
                 }
               }
             }
@@ -419945,13 +419945,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Den markerade boken behålls inte på den här Mac-datorn."
+                  "value" : "Den markerade boken behålls inte på den här Macen."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Ingen av de %lld markerade böckerna behålls på den här Mac-datorn."
+                  "value" : "Ingen av de %lld markerade böckerna behålls på den här Macen."
                 }
               }
             }
@@ -420365,25 +420365,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Żadna z %1$@ zaznaczonych książek nie jest zachowana na tym komputerze Mac z Twojego wyboru; z powodu listy czytelniczej zachowane są: %2$lld."
+                  "value" : "Żadna z %1$@ zaznaczonych książek nie jest zachowana na tym Macu z Twojego wyboru; z powodu listy czytelniczej zachowane są: %2$lld."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Żadna z %1$@ zaznaczonych książek nie jest zachowana na tym komputerze Mac z Twojego wyboru; z powodu listy czytelniczej zachowane są: %2$lld."
+                  "value" : "Żadna z %1$@ zaznaczonych książek nie jest zachowana na tym Macu z Twojego wyboru; z powodu listy czytelniczej zachowane są: %2$lld."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Żadna z %1$@ zaznaczonych książek nie jest zachowana na tym komputerze Mac z Twojego wyboru; z powodu listy czytelniczej zachowane są: %2$lld."
+                  "value" : "Żadna z %1$@ zaznaczonych książek nie jest zachowana na tym Macu z Twojego wyboru; z powodu listy czytelniczej zachowane są: %2$lld."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Żadna z %1$@ zaznaczonych książek nie jest zachowana na tym komputerze Mac z Twojego wyboru; z powodu listy czytelniczej zachowane są: %2$lld."
+                  "value" : "Żadna z %1$@ zaznaczonych książek nie jest zachowana na tym Macu z Twojego wyboru; z powodu listy czytelniczej zachowane są: %2$lld."
                 }
               }
             }
@@ -420449,13 +420449,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Du har inte valt att behålla någon av de %@ markerade böckerna på den här Mac-datorn, och %lld behålls för läslistan."
+                  "value" : "Du har inte valt att behålla någon av de %@ markerade böckerna på den här Macen, och %lld behålls för läslistan."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Du har inte valt att behålla någon av de %@ markerade böckerna på den här Mac-datorn, och %lld behålls för läslistan."
+                  "value" : "Du har inte valt att behålla någon av de %@ markerade böckerna på den här Macen, och %lld behålls för läslistan."
                 }
               }
             }
@@ -423821,25 +423821,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Zaznaczone książki (%lld) są już zachowane na tym komputerze Mac."
+                  "value" : "Zaznaczone książki (%lld) są już zachowane na tym Macu."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Zaznaczone książki (%lld) są już zachowane na tym komputerze Mac."
+                  "value" : "Zaznaczone książki (%lld) są już zachowane na tym Macu."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Zaznaczona książka (%lld) jest już zachowana na tym komputerze Mac."
+                  "value" : "Zaznaczona książka (%lld) jest już zachowana na tym Macu."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Zaznaczone książki (%lld) są już zachowane na tym komputerze Mac."
+                  "value" : "Zaznaczone książki (%lld) są już zachowane na tym Macu."
                 }
               }
             }
@@ -423905,13 +423905,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Den markerade boken behålls redan på den här Mac-datorn."
+                  "value" : "Den markerade boken behålls redan på den här Macen."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "De %lld markerade böckerna behålls redan på den här Mac-datorn."
+                  "value" : "De %lld markerade böckerna behålls redan på den här Macen."
                 }
               }
             }
@@ -424325,25 +424325,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Zaznaczone książki (%lld) są zachowane na tym komputerze Mac z powodu listy czytelniczej."
+                  "value" : "Zaznaczone książki (%lld) są zachowane na tym Macu z powodu listy czytelniczej."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Zaznaczone książki (%lld) są zachowane na tym komputerze Mac z powodu listy czytelniczej."
+                  "value" : "Zaznaczone książki (%lld) są zachowane na tym Macu z powodu listy czytelniczej."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Zaznaczona książka (%lld) jest zachowana na tym komputerze Mac z powodu listy czytelniczej."
+                  "value" : "Zaznaczona książka (%lld) jest zachowana na tym Macu z powodu listy czytelniczej."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Zaznaczone książki (%lld) są zachowane na tym komputerze Mac z powodu listy czytelniczej."
+                  "value" : "Zaznaczone książki (%lld) są zachowane na tym Macu z powodu listy czytelniczej."
                 }
               }
             }
@@ -424409,13 +424409,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Den markerade boken behålls på den här Mac-datorn för läslistan."
+                  "value" : "Den markerade boken behålls på den här Macen för läslistan."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "De %lld markerade böckerna behålls på den här Mac-datorn för läslistan."
+                  "value" : "De %lld markerade böckerna behålls på den här Macen för läslistan."
                 }
               }
             }
@@ -424829,25 +424829,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Pokaż %lld książki w programie Finder"
+                  "value" : "Pokaż %lld książki w Finderze"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Pokaż %lld książek w programie Finder"
+                  "value" : "Pokaż %lld książek w Finderze"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Pokaż %lld książkę w programie Finder"
+                  "value" : "Pokaż %lld książkę w Finderze"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Pokaż %lld książki w programie Finder"
+                  "value" : "Pokaż %lld książki w Finderze"
                 }
               }
             }
@@ -425288,7 +425288,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Przestań zachowywać na tym komputerze Mac"
+            "value" : "Przestań zachowywać na tym Macu"
           }
         },
         "pt-BR" : {
@@ -425306,7 +425306,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Sluta behålla på den här Mac-datorn"
+            "value" : "Sluta behålla på den här Macen"
           }
         },
         "th" : {
@@ -425645,25 +425645,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Przestań zachowywać %lld książki na tym komputerze Mac"
+                  "value" : "Przestań zachowywać %lld książki na tym Macu"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Przestań zachowywać %lld książek na tym komputerze Mac"
+                  "value" : "Przestań zachowywać %lld książek na tym Macu"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Przestań zachowywać %lld książkę na tym komputerze Mac"
+                  "value" : "Przestań zachowywać %lld książkę na tym Macu"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Przestań zachowywać %lld książki na tym komputerze Mac"
+                  "value" : "Przestań zachowywać %lld książki na tym Macu"
                 }
               }
             }
@@ -425729,13 +425729,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Sluta behålla %lld bok på den här Mac-datorn"
+                  "value" : "Sluta behålla %lld bok på den här Macen"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Sluta behålla %lld böcker på den här Mac-datorn"
+                  "value" : "Sluta behålla %lld böcker på den här Macen"
                 }
               }
             }
@@ -426104,7 +426104,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Przestano zachowywać na tym komputerze Mac: %@"
+            "value" : "Przestano zachowywać na tym Macu: %@"
           }
         },
         "pt-BR" : {
@@ -426122,7 +426122,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Slutade behålla %@ på den här Mac-datorn"
+            "value" : "Slutade behålla %@ på den här Macen"
           }
         },
         "th" : {
@@ -429680,7 +429680,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Porównanie biblioteki w chmurze może chwilę potrwać: jej pliki, które są tylko w chmurze, są pobierane na ten komputer Mac, aby można je było odczytać."
+            "value" : "Porównanie biblioteki w chmurze może chwilę potrwać: jej pliki, które są tylko w chmurze, są pobierane na tego Maca, aby można je było odczytać."
           }
         },
         "pt-BR" : {
@@ -429698,7 +429698,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ett bibliotek i molnet kan ta en stund: filer som bara finns i molnet hämtas till den här Mac-datorn för att kunna läsas."
+            "value" : "Ett bibliotek i molnet kan ta en stund: filer som bara finns i molnet hämtas till den här Macen för att kunna läsas."
           }
         },
         "th" : {
@@ -444704,7 +444704,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth zapisuje %@ z tożsamością, którą ten komputer Mac zna dla biblioteki, i otwiera ją."
+            "value" : "TextMouth zapisuje %@ z tożsamością, którą ten Mac zna dla biblioteki, i otwiera ją."
           }
         },
         "pt-BR" : {
@@ -444722,7 +444722,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth skriver %@ med den identitet som den här Mac-datorn känner till för biblioteket och öppnar det."
+            "value" : "TextMouth skriver %@ med den identitet som den här Macen känner till för biblioteket och öppnar det."
           }
         },
         "th" : {
@@ -445796,7 +445796,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Indeks biblioteki jest na tym komputerze Mac, ale jej plik tożsamości, %1$@, nie dotarł (źródło: %2$@)."
+            "value" : "Indeks biblioteki jest na tym Macu, ale jej plik tożsamości, %1$@, nie dotarł (źródło: %2$@)."
           }
         },
         "pt-BR" : {
@@ -445814,7 +445814,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Bibliotekets index finns på den här Mac-datorn, men dess identitetsfil, %1$@, har inte kommit från %2$@."
+            "value" : "Bibliotekets index finns på den här Macen, men dess identitetsfil, %1$@, har inte kommit från %2$@."
           }
         },
         "th" : {
@@ -445952,7 +445952,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ten komputer Mac nie zna tożsamości biblioteki, więc nie może jej przywrócić."
+            "value" : "Ten Mac nie zna tożsamości biblioteki, więc nie może jej przywrócić."
           }
         },
         "pt-BR" : {
@@ -445970,7 +445970,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Den här Mac-datorn känner inte till bibliotekets identitet, så den kan inte återställa den."
+            "value" : "Den här Macen känner inte till bibliotekets identitet, så den kan inte återställa den."
           }
         },
         "th" : {
@@ -446108,7 +446108,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Plik tożsamości biblioteki jest na tym komputerze Mac, ale jej indeks, %1$@, nie dotarł (źródło: %2$@)."
+            "value" : "Plik tożsamości biblioteki jest na tym Macu, ale jej indeks, %1$@, nie dotarł (źródło: %2$@)."
           }
         },
         "pt-BR" : {
@@ -446126,7 +446126,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Bibliotekets identitetsfil finns på den här Mac-datorn, men dess index, %1$@, har inte kommit från %2$@."
+            "value" : "Bibliotekets identitetsfil finns på den här Macen, men dess index, %1$@, har inte kommit från %2$@."
           }
         },
         "th" : {
@@ -446576,7 +446576,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Jeśli własny plik %1$@ biblioteki dotrze później (źródło: %2$@), %3$@ może zachować dwie jego kopie, a ten komputer Mac i drugi będą się różnić co do tego, która to biblioteka."
+            "value" : "Jeśli własny plik %1$@ biblioteki dotrze później (źródło: %2$@), %3$@ może zachować dwie jego kopie, a ten Mac i drugi będą się różnić co do tego, która to biblioteka."
           }
         },
         "pt-BR" : {
@@ -446594,7 +446594,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Om bibliotekets egen %1$@ kommer från %2$@ senare kan %3$@ behålla två kopior av den, och den här Mac-datorn och den andra skulle vara oeniga om vilket bibliotek det här är."
+            "value" : "Om bibliotekets egen %1$@ kommer från %2$@ senare kan %3$@ behålla två kopior av den, och den här Macen och den andra skulle vara oeniga om vilket bibliotek det här är."
           }
         },
         "th" : {
@@ -446888,7 +446888,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Najpierw pyta, a potem zapisuje tożsamość, którą ten komputer Mac zna dla biblioteki, i otwiera ją."
+            "value" : "Najpierw pyta, a potem zapisuje tożsamość, którą ten Mac zna dla biblioteki, i otwiera ją."
           }
         },
         "pt-BR" : {
@@ -446906,7 +446906,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Frågar först, skriver sedan den identitet som den här Mac-datorn känner till för biblioteket och öppnar det."
+            "value" : "Frågar först, skriver sedan den identitet som den här Macen känner till för biblioteket och öppnar det."
           }
         },
         "th" : {
@@ -455312,7 +455312,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pokaż zapisaną kopię w programie Finder"
+            "value" : "Pokaż zapisaną kopię w Finderze"
           }
         },
         "pt-BR" : {
@@ -457028,7 +457028,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Zwolnij miejsce na tym urządzeniu iPhone i spróbuj ponownie."
+            "value" : "Zwolnij miejsce na tym iPhonie i spróbuj ponownie."
           }
         },
         "pt-BR" : {
@@ -481772,7 +481772,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "inny komputer Mac"
+            "value" : "inny Mac"
           }
         },
         "pt-BR" : {
@@ -482588,7 +482588,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Używanie jednej biblioteki na dwóch komputerach Mac jednocześnie może spowodować utratę pozycji czytania i zmian."
+            "value" : "Używanie jednej biblioteki na dwóch Macach jednocześnie może spowodować utratę pozycji czytania i zmian."
           }
         },
         "pt-BR" : {
@@ -482606,7 +482606,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Att använda ett bibliotek på två Mac-datorer samtidigt kan göra att läspositioner och ändringar går förlorade."
+            "value" : "Att använda ett bibliotek på två Macar samtidigt kan göra att läspositioner och ändringar går förlorade."
           }
         },
         "th" : {
@@ -482744,7 +482744,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth jest otwarty na innym komputerze Mac"
+            "value" : "TextMouth jest otwarty na innym Macu"
           }
         },
         "pt-BR" : {
@@ -491165,25 +491165,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld książki zachowane na tym komputerze Mac"
+                  "value" : "%lld książki zachowane na tym Macu"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld książek zachowanych na tym komputerze Mac"
+                  "value" : "%lld książek zachowanych na tym Macu"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld książka zachowana na tym komputerze Mac"
+                  "value" : "%lld książka zachowana na tym Macu"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld książki zachowane na tym komputerze Mac"
+                  "value" : "%lld książki zachowane na tym Macu"
                 }
               }
             }
@@ -491249,13 +491249,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld bok behålls på den här Mac-datorn"
+                  "value" : "%lld bok behålls på den här Macen"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld böcker behålls på den här Mac-datorn"
+                  "value" : "%lld böcker behålls på den här Macen"
                 }
               }
             }
@@ -495905,25 +495905,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld książki są zachowane na tym komputerze Mac"
+                  "value" : "%lld książki są zachowane na tym Macu"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld książek jest zachowanych na tym komputerze Mac"
+                  "value" : "%lld książek jest zachowanych na tym Macu"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld książka jest zachowana na tym komputerze Mac"
+                  "value" : "%lld książka jest zachowana na tym Macu"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld książki są zachowane na tym komputerze Mac"
+                  "value" : "%lld książki są zachowane na tym Macu"
                 }
               }
             }
@@ -495989,13 +495989,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld bok behålls på den här Mac-datorn"
+                  "value" : "%lld bok behålls på den här Macen"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld böcker behålls på den här Mac-datorn"
+                  "value" : "%lld böcker behålls på den här Macen"
                 }
               }
             }
@@ -537545,25 +537545,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy zostały %lld minuty lub mniej, pobiera następny artykuł, jeśli nie ma go jeszcze na tym komputerze Mac."
+                  "value" : "Gdy zostały %lld minuty lub mniej, pobiera następny artykuł, jeśli nie ma go jeszcze na tym Macu."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy zostało %lld minut lub mniej, pobiera następny artykuł, jeśli nie ma go jeszcze na tym komputerze Mac."
+                  "value" : "Gdy zostało %lld minut lub mniej, pobiera następny artykuł, jeśli nie ma go jeszcze na tym Macu."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy została %lld minuta lub mniej, pobiera następny artykuł, jeśli nie ma go jeszcze na tym komputerze Mac."
+                  "value" : "Gdy została %lld minuta lub mniej, pobiera następny artykuł, jeśli nie ma go jeszcze na tym Macu."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy zostało %lld minuty lub mniej, pobiera następny artykuł, jeśli nie ma go jeszcze na tym komputerze Mac."
+                  "value" : "Gdy zostało %lld minuty lub mniej, pobiera następny artykuł, jeśli nie ma go jeszcze na tym Macu."
                 }
               }
             }
@@ -537629,13 +537629,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "När %lld minut eller mindre återstår hämtas nästa artikel om den inte finns på den här Mac-datorn än."
+                  "value" : "När %lld minut eller mindre återstår hämtas nästa artikel om den inte finns på den här Macen än."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "När %lld minuter eller mindre återstår hämtas nästa artikel om den inte finns på den här Mac-datorn än."
+                  "value" : "När %lld minuter eller mindre återstår hämtas nästa artikel om den inte finns på den här Macen än."
                 }
               }
             }
@@ -538049,25 +538049,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy zostały %lld minuty lub mniej, pobiera następny artykuł, jeśli nie ma go jeszcze na tym urządzeniu iPhone."
+                  "value" : "Gdy zostały %lld minuty lub mniej, pobiera następny artykuł, jeśli nie ma go jeszcze na tym iPhonie."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy zostało %lld minut lub mniej, pobiera następny artykuł, jeśli nie ma go jeszcze na tym urządzeniu iPhone."
+                  "value" : "Gdy zostało %lld minut lub mniej, pobiera następny artykuł, jeśli nie ma go jeszcze na tym iPhonie."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy została %lld minuta lub mniej, pobiera następny artykuł, jeśli nie ma go jeszcze na tym urządzeniu iPhone."
+                  "value" : "Gdy została %lld minuta lub mniej, pobiera następny artykuł, jeśli nie ma go jeszcze na tym iPhonie."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy zostało %lld minuty lub mniej, pobiera następny artykuł, jeśli nie ma go jeszcze na tym urządzeniu iPhone."
+                  "value" : "Gdy zostało %lld minuty lub mniej, pobiera następny artykuł, jeśli nie ma go jeszcze na tym iPhonie."
                 }
               }
             }
@@ -538553,25 +538553,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy zostały %lld minuty lub mniej, pobiera następną książkę, jeśli nie ma jej jeszcze na tym komputerze Mac."
+                  "value" : "Gdy zostały %lld minuty lub mniej, pobiera następną książkę, jeśli nie ma jej jeszcze na tym Macu."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy zostało %lld minut lub mniej, pobiera następną książkę, jeśli nie ma jej jeszcze na tym komputerze Mac."
+                  "value" : "Gdy zostało %lld minut lub mniej, pobiera następną książkę, jeśli nie ma jej jeszcze na tym Macu."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy została %lld minuta lub mniej, pobiera następną książkę, jeśli nie ma jej jeszcze na tym komputerze Mac."
+                  "value" : "Gdy została %lld minuta lub mniej, pobiera następną książkę, jeśli nie ma jej jeszcze na tym Macu."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy zostało %lld minuty lub mniej, pobiera następną książkę, jeśli nie ma jej jeszcze na tym komputerze Mac."
+                  "value" : "Gdy zostało %lld minuty lub mniej, pobiera następną książkę, jeśli nie ma jej jeszcze na tym Macu."
                 }
               }
             }
@@ -538637,13 +538637,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "När %lld minut eller mindre återstår hämtas nästa bok om den inte finns på den här Mac-datorn än."
+                  "value" : "När %lld minut eller mindre återstår hämtas nästa bok om den inte finns på den här Macen än."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "När %lld minuter eller mindre återstår hämtas nästa bok om den inte finns på den här Mac-datorn än."
+                  "value" : "När %lld minuter eller mindre återstår hämtas nästa bok om den inte finns på den här Macen än."
                 }
               }
             }
@@ -539057,25 +539057,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy zostały %lld minuty lub mniej, pobiera następny odcinek, jeśli nie ma go jeszcze na tym komputerze Mac."
+                  "value" : "Gdy zostały %lld minuty lub mniej, pobiera następny odcinek, jeśli nie ma go jeszcze na tym Macu."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy zostało %lld minut lub mniej, pobiera następny odcinek, jeśli nie ma go jeszcze na tym komputerze Mac."
+                  "value" : "Gdy zostało %lld minut lub mniej, pobiera następny odcinek, jeśli nie ma go jeszcze na tym Macu."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy została %lld minuta lub mniej, pobiera następny odcinek, jeśli nie ma go jeszcze na tym komputerze Mac."
+                  "value" : "Gdy została %lld minuta lub mniej, pobiera następny odcinek, jeśli nie ma go jeszcze na tym Macu."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy zostało %lld minuty lub mniej, pobiera następny odcinek, jeśli nie ma go jeszcze na tym komputerze Mac."
+                  "value" : "Gdy zostało %lld minuty lub mniej, pobiera następny odcinek, jeśli nie ma go jeszcze na tym Macu."
                 }
               }
             }
@@ -539141,13 +539141,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "När %lld minut eller mindre återstår hämtas nästa avsnitt om det inte finns på den här Mac-datorn än."
+                  "value" : "När %lld minut eller mindre återstår hämtas nästa avsnitt om det inte finns på den här Macen än."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "När %lld minuter eller mindre återstår hämtas nästa avsnitt om det inte finns på den här Mac-datorn än."
+                  "value" : "När %lld minuter eller mindre återstår hämtas nästa avsnitt om det inte finns på den här Macen än."
                 }
               }
             }
@@ -539561,25 +539561,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy zostały %lld minuty lub mniej, pobiera następny odcinek, jeśli nie ma go jeszcze na tym urządzeniu iPhone."
+                  "value" : "Gdy zostały %lld minuty lub mniej, pobiera następny odcinek, jeśli nie ma go jeszcze na tym iPhonie."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy zostało %lld minut lub mniej, pobiera następny odcinek, jeśli nie ma go jeszcze na tym urządzeniu iPhone."
+                  "value" : "Gdy zostało %lld minut lub mniej, pobiera następny odcinek, jeśli nie ma go jeszcze na tym iPhonie."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy została %lld minuta lub mniej, pobiera następny odcinek, jeśli nie ma go jeszcze na tym urządzeniu iPhone."
+                  "value" : "Gdy została %lld minuta lub mniej, pobiera następny odcinek, jeśli nie ma go jeszcze na tym iPhonie."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy zostało %lld minuty lub mniej, pobiera następny odcinek, jeśli nie ma go jeszcze na tym urządzeniu iPhone."
+                  "value" : "Gdy zostało %lld minuty lub mniej, pobiera następny odcinek, jeśli nie ma go jeszcze na tym iPhonie."
                 }
               }
             }
@@ -540065,25 +540065,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy zostały %lld minuty lub mniej, pobiera następną pozycję, jeśli nie ma jej jeszcze na tym komputerze Mac."
+                  "value" : "Gdy zostały %lld minuty lub mniej, pobiera następną pozycję, jeśli nie ma jej jeszcze na tym Macu."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy zostało %lld minut lub mniej, pobiera następną pozycję, jeśli nie ma jej jeszcze na tym komputerze Mac."
+                  "value" : "Gdy zostało %lld minut lub mniej, pobiera następną pozycję, jeśli nie ma jej jeszcze na tym Macu."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy została %lld minuta lub mniej, pobiera następną pozycję, jeśli nie ma jej jeszcze na tym komputerze Mac."
+                  "value" : "Gdy została %lld minuta lub mniej, pobiera następną pozycję, jeśli nie ma jej jeszcze na tym Macu."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy zostało %lld minuty lub mniej, pobiera następną pozycję, jeśli nie ma jej jeszcze na tym komputerze Mac."
+                  "value" : "Gdy zostało %lld minuty lub mniej, pobiera następną pozycję, jeśli nie ma jej jeszcze na tym Macu."
                 }
               }
             }
@@ -540149,13 +540149,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "När %lld minut eller mindre återstår hämtas nästa objekt om det inte finns på den här Mac-datorn än."
+                  "value" : "När %lld minut eller mindre återstår hämtas nästa objekt om det inte finns på den här Macen än."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "När %lld minuter eller mindre återstår hämtas nästa objekt om det inte finns på den här Mac-datorn än."
+                  "value" : "När %lld minuter eller mindre återstår hämtas nästa objekt om det inte finns på den här Macen än."
                 }
               }
             }
@@ -540569,25 +540569,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy zostały %lld minuty lub mniej, pobiera następną pozycję, jeśli nie ma jej jeszcze na tym urządzeniu iPhone."
+                  "value" : "Gdy zostały %lld minuty lub mniej, pobiera następną pozycję, jeśli nie ma jej jeszcze na tym iPhonie."
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy zostało %lld minut lub mniej, pobiera następną pozycję, jeśli nie ma jej jeszcze na tym urządzeniu iPhone."
+                  "value" : "Gdy zostało %lld minut lub mniej, pobiera następną pozycję, jeśli nie ma jej jeszcze na tym iPhonie."
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy została %lld minuta lub mniej, pobiera następną pozycję, jeśli nie ma jej jeszcze na tym urządzeniu iPhone."
+                  "value" : "Gdy została %lld minuta lub mniej, pobiera następną pozycję, jeśli nie ma jej jeszcze na tym iPhonie."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "Gdy zostało %lld minuty lub mniej, pobiera następną pozycję, jeśli nie ma jej jeszcze na tym urządzeniu iPhone."
+                  "value" : "Gdy zostało %lld minuty lub mniej, pobiera następną pozycję, jeśli nie ma jej jeszcze na tym iPhonie."
                 }
               }
             }
@@ -542744,7 +542744,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "W folderze Dzienniki na tym komputerze Mac"
+            "value" : "W folderze Dzienniki na tym Macu"
           }
         },
         "pt-BR" : {
@@ -542762,7 +542762,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "I mappen Loggar på den här Mac-datorn"
+            "value" : "I mappen Loggar på den här Macen"
           }
         },
         "th" : {
@@ -543212,7 +543212,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth nie mógł otworzyć folderu %@ w programie Finder."
+            "value" : "TextMouth nie mógł otworzyć folderu %@ w Finderze."
           }
         },
         "pt-BR" : {
@@ -543368,7 +543368,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Otwiera w programie Finder folder %@, do którego są teraz zapisywane dzienniki."
+            "value" : "Otwiera w Finderze folder %@, do którego są teraz zapisywane dzienniki."
           }
         },
         "pt-BR" : {
@@ -543524,7 +543524,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pokaż dzienniki w programie Finder"
+            "value" : "Pokaż dzienniki w Finderze"
           }
         },
         "pt-BR" : {
@@ -598609,162 +598609,6 @@
         }
       }
     },
-    "phoneImport.conflictingWordVersionsRefusal" : {
-      "comment" : "The Word file names two different file format versions. %@ is its quoted name, or \"This file\".",
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "يذكر %@ إصدارين مختلفين من Word."
-          }
-        },
-        "bn" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@-এ Word-এর দুটি ভিন্ন সংস্করণের উল্লেখ আছে।"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ gibt zwei verschiedene Word-Versionen an."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ lists two different versions of Word."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ indica dos versiones distintas de Word."
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "در %@ دو نسخهٔ متفاوت از Word ذکر شده است."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ indique deux versions différentes de Word."
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "ב־%@ מצוינות שתי גרסאות שונות של Word."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ में Word के दो अलग-अलग संस्करण दिए गए हैं।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ mencantumkan dua versi Word yang berbeda."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ indica due versioni diverse di Word."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@には、異なる2つのバージョンのWordが記載されています。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@에 서로 다른 두 Word 버전이 표시되어 있습니다."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ vermeldt twee verschillende versies van Word."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ podaje dwie różne wersje programu Word."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ indica duas versões diferentes do Word."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ содержит два разных номера версии Word."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ anger två olika versioner av Word."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ ระบุเวอร์ชันของ Word ไว้สองเวอร์ชันที่ต่างกัน"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ iki farklı Word sürümü belirtiyor."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ містить два різні номери версії Word."
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ میں Word کے دو مختلف ورژن درج ہیں۔"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ ghi hai phiên bản Word khác nhau."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ 标明了两个不同的 Word 版本。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ 標示了兩個不同的 Word 版本。"
-          }
-        }
-      }
-    },
     "phoneImport.correctionFile" : {
       "comment" : "%1$@ is a quoted name without the extension. Keep .wv unchanged.",
       "extractionState" : "manual",
@@ -599324,7 +599168,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Plik „%@” pozostaje na tym urządzeniu iPhone, dopóki nie zostanie zaimportowany lub go nie usuniesz. Znajdziesz go w Ustawieniach, w sekcji Pamięć."
+            "value" : "Plik „%@” pozostaje na tym iPhonie, dopóki nie zostanie zaimportowany lub go nie usuniesz. Znajdziesz go w Ustawieniach, w sekcji Pamięć."
           }
         },
         "pt-BR" : {
@@ -599480,7 +599324,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pliki pozostają na tym urządzeniu iPhone, dopóki nie zostaną zaimportowane lub ich nie usuniesz. Znajdziesz je w Ustawieniach, w sekcji Pamięć."
+            "value" : "Pliki pozostają na tym iPhonie, dopóki nie zostaną zaimportowane lub ich nie usuniesz. Znajdziesz je w Ustawieniach, w sekcji Pamięć."
           }
         },
         "pt-BR" : {
@@ -600296,7 +600140,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ oznacza książkę przechowywaną w rozpakowanej postaci w swoim folderze, a TextMouth na urządzeniu iPhone potrafi odczytać tylko wybrany przez Ciebie plik. Aby dodać książkę, wybierz zamiast tego jej folder za pomocą polecenia %@."
+            "value" : "%@ oznacza książkę przechowywaną w rozpakowanej postaci w swoim folderze, a TextMouth na iPhonie potrafi odczytać tylko wybrany przez Ciebie plik. Aby dodać książkę, wybierz zamiast tego jej folder za pomocą polecenia %@."
           }
         },
         "pt-BR" : {
@@ -600452,7 +600296,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ wymaga tabeli „%2$@” — jednej z własnych tabel Braille’a komputera Mac, której TextMouth na urządzeniu iPhone nie ma."
+            "value" : "%1$@ wymaga tabeli „%2$@” — jednej z własnych tabel Braille’a Maca, której TextMouth na iPhonie nie ma."
           }
         },
         "pt-BR" : {
@@ -601232,7 +601076,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Dodaj go na komputerze Mac, a potem wyślij książkę tutaj."
+            "value" : "Dodaj go na Macu, a potem wyślij książkę tutaj."
           }
         },
         "pt-BR" : {
@@ -602577,162 +602421,6 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "這個檔案"
-          }
-        }
-      }
-    },
-    "phoneImport.wordOlderThanSixRefusal" : {
-      "comment" : "First sentence of the refusal of a Word document older than Word 6, which the iPhone can't read. %@ is the file's quoted name, or \"This file\".",
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ مستند Word أقدم من Word 6، ولا يستطيع TextMouth على iPhone قراءته."
-          }
-        },
-        "bn" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ Word 6-এর চেয়ে পুরনো একটি Word নথি, যা iPhone-এ TextMouth পড়তে পারে না।"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ ist ein Word-Dokument aus einer Version vor Word 6, das TextMouth auf dem iPhone nicht lesen kann."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ is a Word document older than Word 6, which TextMouth on iPhone can't read."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ es un documento de Word anterior a Word 6, que TextMouth en el iPhone no puede leer."
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ سند Word قدیمی‌تر از Word 6 است که TextMouth در iPhone نمی‌تواند بخواند."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ est un document Word antérieur à Word 6, que TextMouth sur iPhone ne peut pas lire."
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ הוא מסמך Word ישן יותר מ-Word 6, ש-TextMouth ב-iPhone לא יכול לקרוא."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ Word 6 से पुराना Word दस्तावेज़ है, जिसे iPhone पर TextMouth नहीं पढ़ सकता।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ adalah dokumen Word yang lebih lama dari Word 6, yang tidak dapat dibaca TextMouth di iPhone."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ è un documento Word precedente a Word 6, che TextMouth su iPhone non può leggere."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@は Word 6 より古い Word ドキュメントで、iPhone 版の TextMouth では読み込めません。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@은(는) Word 6보다 이전 버전의 Word 문서이며, iPhone용 TextMouth는 읽을 수 없습니다."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ is een Word-document ouder dan Word 6, dat TextMouth op de iPhone niet kan lezen."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ to dokument programu Word starszy niż Word 6, którego TextMouth na urządzeniu iPhone nie potrafi odczytać."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ é um documento do Word anterior ao Word 6, que o TextMouth no iPhone não consegue ler."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ — документ Word более ранней версии, чем Word 6, который TextMouth на iPhone не может прочитать."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ är ett Word-dokument som är äldre än Word 6 och som TextMouth på iPhone inte kan läsa."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ เป็นเอกสาร Word รุ่นเก่ากว่า Word 6 ซึ่ง TextMouth บน iPhone อ่านไม่ได้"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ Word 6'dan daha eski bir Word belgesi ve iPhone'daki TextMouth bunu okuyamıyor."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ — документ Word версії, ранішої за Word 6, який TextMouth на iPhone не може прочитати."
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ Word 6 سے پرانی ایک Word دستاویز ہے، جسے iPhone پر TextMouth نہیں پڑھ سکتا۔"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ là tài liệu Word cũ hơn Word 6, mà TextMouth trên iPhone không thể đọc."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@ 是早于 Word 6 的 Word 文稿，iPhone 版 TextMouth 无法读取。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%@是早於 Word 6 的 Word 文件，iPhone 版 TextMouth 無法讀取。"
           }
         }
       }
@@ -609608,7 +609296,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Zachowuje pobrane książki z listy czytelniczej na tym urządzeniu iPhone; każde urządzenie wybiera osobno. Wyłączenie nie usuwa pobranych plików."
+            "value" : "Zachowuje pobrane książki z listy czytelniczej na tym iPhonie; każde urządzenie wybiera osobno. Wyłączenie nie usuwa pobranych plików."
           }
         },
         "pt-BR" : {
@@ -609764,7 +609452,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Zachowaj książki z listy czytelniczej na tym urządzeniu iPhone"
+            "value" : "Zachowaj książki z listy czytelniczej na tym iPhonie"
           }
         },
         "pt-BR" : {
@@ -611168,7 +610856,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Biblioteka na komputerze Mac pozostaje nietknięta."
+            "value" : "Biblioteka na Macu pozostaje nietknięta."
           }
         },
         "pt-BR" : {
@@ -617252,7 +616940,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Synchronizacja wymaga biblioteki przechowywanej na tym urządzeniu iPhone, a ta nie jest tu przechowywana."
+            "value" : "Synchronizacja wymaga biblioteki przechowywanej na tym iPhonie, a ta nie jest tu przechowywana."
           }
         },
         "pt-BR" : {
@@ -617564,7 +617252,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Niektóre zmiany z komputera Mac nie zostały jeszcze pobrane. TextMouth spróbuje ponownie."
+            "value" : "Niektóre zmiany z Maca nie zostały jeszcze pobrane. TextMouth spróbuje ponownie."
           }
         },
         "pt-BR" : {
@@ -617876,7 +617564,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Zatrzymać synchronizację tej biblioteki? Nic nie zostanie usunięte, ani na tym urządzeniu iPhone, ani w iCloud Drive."
+            "value" : "Zatrzymać synchronizację tej biblioteki? Nic nie zostanie usunięte, ani na tym iPhonie, ani w iCloud Drive."
           }
         },
         "pt-BR" : {
@@ -618500,7 +618188,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Modelu mowy dla języka %@ nie ma jeszcze na tym urządzeniu iPhone. Najpierw go pobierz."
+            "value" : "Modelu mowy dla języka %@ nie ma jeszcze na tym iPhonie. Najpierw go pobierz."
           }
         },
         "pt-BR" : {
@@ -618656,7 +618344,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Otwiera okno Transkrybuj dźwięk, które od razu zaczyna transkrybowanie, jeśli model języka jest na tym urządzeniu iPhone; w przeciwnym razie pobierz go tam, a potem wybierz Transkrybuj."
+            "value" : "Otwiera okno Transkrybuj dźwięk, które od razu zaczyna transkrybowanie, jeśli model języka jest na tym iPhonie; w przeciwnym razie pobierz go tam, a potem wybierz Transkrybuj."
           }
         },
         "pt-BR" : {
@@ -618968,7 +618656,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Transkrybuje dźwięk książki na tym urządzeniu iPhone, aby VoiceOver i pismo Braille’a mogły odczytać narrację jako tekst."
+            "value" : "Transkrybuje dźwięk książki na tym iPhonie, aby VoiceOver i pismo Braille’a mogły odczytać narrację jako tekst."
           }
         },
         "pt-BR" : {
@@ -625556,7 +625244,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth zakończył działanie, aby chronić komputer Mac"
+            "value" : "TextMouth zakończył działanie, aby chronić Maca"
           }
         },
         "pt-BR" : {
@@ -631640,7 +631328,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Zawiera tylko adresy internetowe, a TextMouth importuje tylko pliki na tym komputerze Mac."
+            "value" : "Zawiera tylko adresy internetowe, a TextMouth importuje tylko pliki na tym Macu."
           }
         },
         "pt-BR" : {
@@ -631658,7 +631346,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Den listar bara webbadresser, och TextMouth importerar bara filer på den här Mac-datorn."
+            "value" : "Den listar bara webbadresser, och TextMouth importerar bara filer på den här Macen."
           }
         },
         "th" : {
@@ -649940,7 +649628,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Rozdziału %@ nie ma na tym komputerze Mac."
+            "value" : "Rozdziału %@ nie ma na tym Macu."
           }
         },
         "pt-BR" : {
@@ -649958,7 +649646,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Kapitel %@ finns inte på den här Mac-datorn."
+            "value" : "Kapitel %@ finns inte på den här Macen."
           }
         },
         "th" : {
@@ -650096,7 +649784,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Rozdziału %@ nie ma na tym urządzeniu iPhone."
+            "value" : "Rozdziału %@ nie ma na tym iPhonie."
           }
         },
         "pt-BR" : {
@@ -650876,7 +650564,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Część plików książki %@ nie jest na tym komputerze Mac."
+            "value" : "Część plików książki %@ nie jest na tym Macu."
           }
         },
         "pt-BR" : {
@@ -650894,7 +650582,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "En del av %@ finns inte på den här Mac-datorn."
+            "value" : "En del av %@ finns inte på den här Macen."
           }
         },
         "th" : {
@@ -651032,7 +650720,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Część plików książki %@ nie jest na tym urządzeniu iPhone."
+            "value" : "Część plików książki %@ nie jest na tym iPhonie."
           }
         },
         "pt-BR" : {
@@ -652436,7 +652124,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pliki książki %1$@ nie są jeszcze na tym komputerze Mac. %2$@ może je jeszcze synchronizować."
+            "value" : "Pliki książki %1$@ nie są jeszcze na tym Macu. %2$@ może je jeszcze synchronizować."
           }
         },
         "pt-BR" : {
@@ -652454,7 +652142,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ har inte kommit till den här Mac-datorn än. %2$@ kanske fortfarande synkar den."
+            "value" : "%1$@ har inte kommit till den här Macen än. %2$@ kanske fortfarande synkar den."
           }
         },
         "th" : {
@@ -652592,7 +652280,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pliki książki %1$@ nie są jeszcze na tym urządzeniu iPhone. %2$@ może je jeszcze synchronizować."
+            "value" : "Pliki książki %1$@ nie są jeszcze na tym iPhonie. %2$@ może je jeszcze synchronizować."
           }
         },
         "pt-BR" : {
@@ -677528,7 +677216,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Zachowuje pobrane książki z listy na tym komputerze Mac; każdy komputer Mac wybiera osobno. Odznaczenie nie usuwa pobranych plików."
+            "value" : "Zachowuje pobrane książki z listy na tym Macu; każdy Mac wybiera osobno. Odznaczenie nie usuwa pobranych plików."
           }
         },
         "pt-BR" : {
@@ -677546,7 +677234,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Behåller listans böcker hämtade på den här Mac-datorn; varje Mac väljer själv. Om du avmarkerar alternativet tas ingen nedladdning bort."
+            "value" : "Behåller listans böcker hämtade på den här Macen; varje Mac väljer själv. Om du avmarkerar alternativet tas ingen nedladdning bort."
           }
         },
         "th" : {
@@ -677684,7 +677372,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Zachowaj te książki na tym komputerze Mac"
+            "value" : "Zachowaj te książki na tym Macu"
           }
         },
         "pt-BR" : {
@@ -677702,7 +677390,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Behåll de här böckerna på den här Mac-datorn"
+            "value" : "Behåll de här böckerna på den här Macen"
           }
         },
         "th" : {
@@ -704996,7 +704684,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ten komputer Mac już jej nie ma"
+            "value" : "ten Mac już jej nie ma"
           }
         },
         "pt-BR" : {
@@ -705014,7 +704702,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "den här Mac-datorn har den inte längre"
+            "value" : "den här Macen har den inte längre"
           }
         },
         "th" : {
@@ -706226,7 +705914,7 @@
       }
     },
     "refusal.sentence.audioBeingEdited" : {
-      "comment" : "Why Replace Existing waits: the library's copy has its audio open in the audio editor. %1$@ is the book's title. %2$@ is the name of the Replace Existing button, which the sentence asks the user to choose again.",
+      "comment" : "Why Replace Existing or Reload from Web waits: the library's copy has its audio open in the audio editor. %1$@ is the book's title. %2$@ is the name of that button, which the sentence asks the user to choose again.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -706381,8 +706069,164 @@
         }
       }
     },
+    "refusal.sentence.fileListDamaged" : {
+      "comment" : "Why Replace Existing or Reload from Web waits: the list of a book's files that TextMouth keeps for syncing is damaged, and a sync repairs it. %1$@ is the book's title. %2$@ is the name of the Sync Now button.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يتعذّر على TextMouth معرفة ما إذا كانت كل ملفات “%1$@” موجودة على هذا الجهاز، لأن قائمة الملفات التي يحتفظ بها للمزامنة تالفة. اختر %2$@ لإصلاح القائمة، ثم حاول مرة أخرى."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%1$@”-এর সব ফাইল এই ডিভাইসে আছে কি না, তা TextMouth বুঝতে পারছে না, কারণ সিঙ্কের জন্য রাখা ফাইলের তালিকাটি ক্ষতিগ্রস্ত। তালিকাটি ঠিক করতে “%2$@” বেছে নিন, তারপর আবার চেষ্টা করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kann nicht feststellen, ob alle Dateien von „%1$@“ auf diesem Gerät sind, weil die Dateiliste für die Synchronisierung beschädigt ist. Wähle „%2$@“, um die Liste zu reparieren, und versuche es dann erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth can't tell whether all files of “%@” are on this device, since its list of them for syncing is damaged. Choose %@ to repair the list, then try again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth no puede saber si todos los archivos de “%1$@” están en este dispositivo, porque la lista de archivos que guarda para sincronizar está dañada. Elige %2$@ para reparar la lista e inténtalo de nuevo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "‏TextMouth نمی‌تواند تشخیص دهد که همهٔ فایل‌های «%1$@» در این دستگاه هستند یا نه، چون فهرست فایل‌هایی که برای همگام‌سازی نگه می‌دارد آسیب دیده است. برای تعمیر فهرست، «%2$@» را انتخاب کنید و دوباره امتحان کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ne peut pas déterminer si tous les fichiers de « %1$@ » sont sur cet appareil, car la liste de fichiers qu’il conserve pour la synchronisation est endommagée. Choisissez %2$@ pour réparer la liste, puis réessayez."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "‏TextMouth לא יכול לדעת אם כל הקבצים של “%1$@” נמצאים במכשיר הזה, כי רשימת הקבצים שהוא שומר לסנכרון פגומה. בחר “%2$@” כדי לתקן את הרשימה ואז נסה שוב."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth यह नहीं बता सकता कि “%1$@” की सभी फ़ाइलें इस डिवाइस पर हैं या नहीं, क्योंकि सिंक के लिए रखी गई फ़ाइलों की सूची क्षतिग्रस्त है। सूची ठीक करने के लिए “%2$@” चुनें, फिर दोबारा कोशिश करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth tidak dapat memastikan apakah semua file “%1$@” ada di perangkat ini, karena daftar file yang disimpannya untuk sinkronisasi rusak. Pilih %2$@ untuk memperbaiki daftar itu, lalu coba lagi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth non può stabilire se tutti i file di “%1$@” sono su questo dispositivo, perché l’elenco dei file che conserva per la sincronizzazione è danneggiato. Scegli %2$@ per riparare l’elenco, poi riprova."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "同期用のファイルリストが壊れているため、TextMouth は「%1$@」のすべてのファイルがこのデバイスにあるかどうかを判断できません。「%2$@」を選択してリストを修復してから、もう一度お試しください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "동기화용 파일 목록이 손상되어 “%1$@”의 모든 파일이 이 기기에 있는지 TextMouth가 확인할 수 없습니다. ‘%2$@’를 선택하여 목록을 복구한 다음 다시 시도하십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kan niet vaststellen of alle bestanden van “%1$@” op dit apparaat staan, omdat de lijst met bestanden die het voor het synchroniseren bijhoudt beschadigd is. Kies %2$@ om de lijst te herstellen en probeer het dan opnieuw."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth nie może ustalić, czy wszystkie pliki książki „%1$@” są na tym urządzeniu, ponieważ lista plików, którą przechowuje na potrzeby synchronizacji, jest uszkodzona. Wybierz „%2$@”, aby naprawić listę, a potem spróbuj ponownie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O TextMouth não consegue saber se todos os arquivos de “%1$@” estão neste dispositivo, pois a lista de arquivos que ele mantém para a sincronização está danificada. Escolha %2$@ para reparar a lista e tente novamente."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth не может определить, все ли файлы книги «%1$@» есть на этом устройстве: список файлов, который он хранит для синхронизации, повреждён. Выберите «%2$@», чтобы исправить список, и повторите попытку."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kan inte avgöra om alla filer i ”%1$@” finns på den här enheten, eftersom listan över filer som används för synkronisering är skadad. Välj %2$@ för att reparera listan och försök sedan igen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ไม่สามารถบอกได้ว่าไฟล์ทั้งหมดของ “%1$@” อยู่บนอุปกรณ์นี้หรือไม่ เพราะรายการไฟล์ที่เก็บไว้สำหรับการซิงค์เสียหาย เลือก “%2$@” เพื่อซ่อมแซมรายการ แล้วลองอีกครั้ง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth, “%1$@” kitabının tüm dosyalarının bu aygıtta olup olmadığını belirleyemiyor, çünkü eşzamanlama için tuttuğu dosya listesi hasarlı. Listeyi onarmak için “%2$@” komutunu seçin, sonra yeniden deneyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth не може визначити, чи всі файли книги «%1$@» є на цьому пристрої: список файлів, який він зберігає для синхронізації, пошкоджено. Виберіть «%2$@», щоб виправити список, і повторіть спробу."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "‏TextMouth یہ نہیں بتا سکتا کہ “%1$@” کی تمام فائلیں اس ڈیوائس پر ہیں یا نہیں، کیونکہ سنک کے لیے رکھی گئی فائلوں کی فہرست خراب ہے۔ فہرست ٹھیک کرنے کے لیے “%2$@” منتخب کریں، پھر دوبارہ کوشش کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth không thể biết mọi tệp của “%1$@” có trên thiết bị này hay không, vì danh sách tệp dùng để đồng bộ đã bị hỏng. Hãy chọn %2$@ để sửa danh sách, rồi thử lại."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 无法确定“%1$@”的所有文件是否都在此设备上，因为用于同步的文件列表已损坏。请选取“%2$@”来修复列表，然后重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 無法確定「%1$@」的所有檔案是否都在此裝置上，因為用於同步的檔案列表已損毀。請選擇「%2$@」來修復列表，然後再試一次。"
+          }
+        }
+      }
+    },
     "refusal.sentence.filesInCloud" : {
-      "comment" : "Why Replace Existing waits: some files of the library's copy are only in the cloud. %1$@ is the book's title. %2$@ is the name of the Replace Existing button, which the sentence asks the user to choose again.",
+      "comment" : "Why Replace Existing or Reload from Web waits: some files of the library's copy are only in the cloud. %1$@ is the book's title. %2$@ is the name of that button, which the sentence asks the user to choose again.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -706538,7 +706382,7 @@
       }
     },
     "refusal.sentence.storageBusy.between" : {
-      "comment" : "Why Replace Existing waits: TextMouth is moving books between folders. %@ is the name of the Replace Existing button, which the sentence asks the user to choose again.",
+      "comment" : "Why Replace Existing or Reload from Web waits: TextMouth is moving books between folders. %@ is the name of that button, which the sentence asks the user to choose again.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -706694,7 +706538,7 @@
       }
     },
     "refusal.sentence.storageBusy.rebuilding" : {
-      "comment" : "Why Replace Existing waits: TextMouth is rebuilding its data directory, the folder that holds the library. %@ is the name of the Replace Existing button, which the sentence asks the user to choose again.",
+      "comment" : "Why Replace Existing or Reload from Web waits: TextMouth is rebuilding its data directory, the folder that holds the library. %@ is the name of that button, which the sentence asks the user to choose again.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -727652,7 +727496,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pliku tej książki nie ma na tym komputerze Mac."
+            "value" : "Pliku tej książki nie ma na tym Macu."
           }
         },
         "pt-BR" : {
@@ -727670,7 +727514,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Bokens fil finns inte på den här Mac-datorn."
+            "value" : "Bokens fil finns inte på den här Macen."
           }
         },
         "th" : {
@@ -727808,7 +727652,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pliku tej książki nie ma na tym urządzeniu iPhone."
+            "value" : "Pliku tej książki nie ma na tym iPhonie."
           }
         },
         "pt-BR" : {
@@ -728744,7 +728588,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pliku tej książki nie ma na tym komputerze Mac i nie można było go pobrać."
+            "value" : "Pliku tej książki nie ma na tym Macu i nie można było go pobrać."
           }
         },
         "pt-BR" : {
@@ -728762,7 +728606,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Bokens fil finns inte på den här Mac-datorn och kunde inte hämtas."
+            "value" : "Bokens fil finns inte på den här Macen och kunde inte hämtas."
           }
         },
         "th" : {
@@ -728900,7 +728744,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pliku tej książki nie ma na tym urządzeniu iPhone i nie można było go pobrać."
+            "value" : "Pliku tej książki nie ma na tym iPhonie i nie można było go pobrać."
           }
         },
         "pt-BR" : {
@@ -787832,7 +787676,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Mowa generowana przez głosy komputera Mac jest przeznaczona do użytku osobistego i niekomercyjnego, zgodnie z licencją Apple."
+            "value" : "Mowa generowana przez głosy Maca jest przeznaczona do użytku osobistego i niekomercyjnego, zgodnie z licencją Apple."
           }
         },
         "pt-BR" : {
@@ -787850,7 +787694,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Tal från Mac-datorns röster är för personligt, icke-kommersiellt bruk, enligt licensen från Apple."
+            "value" : "Tal från Macens röster är för personligt, icke-kommersiellt bruk, enligt licensen från Apple."
           }
         },
         "th" : {
@@ -795272,7 +795116,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "To urządzenie iPhone"
+            "value" : "Ten iPhone"
           }
         },
         "pt-BR" : {
@@ -795428,7 +795272,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ten komputer Mac"
+            "value" : "Ten Mac"
           }
         },
         "pt-BR" : {
@@ -795446,7 +795290,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Den här Mac-datorn"
+            "value" : "Den här Macen"
           }
         },
         "th" : {
@@ -800216,7 +800060,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Mechanizm mowy komputera Mac odmówił odczytania części „%@”, nawet z wyciszonymi nawiasami."
+            "value" : "Mechanizm mowy Maca odmówił odczytania części „%@”, nawet z wyciszonymi nawiasami."
           }
         },
         "pt-BR" : {
@@ -800234,7 +800078,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Mac-datorns talmotor vägrade läsa upp en del av ”%@”, även med vinkelparenteserna tystade."
+            "value" : "Macens talmotor vägrade läsa upp en del av ”%@”, även med vinkelparenteserna tystade."
           }
         },
         "th" : {
@@ -800996,7 +800840,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Mowa zatrzymana: mechanizm mowy komputera Mac odrzucił ten tekst."
+            "value" : "Mowa zatrzymana: mechanizm mowy Maca odrzucił ten tekst."
           }
         },
         "pt-BR" : {
@@ -801014,7 +800858,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Uppläsningen stoppades: Mac-datorns talmotor avvisade den här texten."
+            "value" : "Uppläsningen stoppades: Macens talmotor avvisade den här texten."
           }
         },
         "th" : {
@@ -807836,7 +807680,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Folder %1$@ jest w chmurze (%2$@) i nie ma go jeszcze na tym komputerze Mac."
+            "value" : "Folder %1$@ jest w chmurze (%2$@) i nie ma go jeszcze na tym Macu."
           }
         },
         "pt-BR" : {
@@ -807854,7 +807698,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Mappen %1$@ finns i %2$@ och finns inte på den här Mac-datorn än."
+            "value" : "Mappen %1$@ finns i %2$@ och finns inte på den här Macen än."
           }
         },
         "th" : {
@@ -808772,7 +808616,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Książki pozostają na tym komputerze Mac, dopóki nie usuniesz ich pobranych plików lub macOS nie będzie potrzebował miejsca."
+            "value" : "Książki pozostają na tym Macu, dopóki nie usuniesz ich pobranych plików lub macOS nie będzie potrzebował miejsca."
           }
         },
         "pt-BR" : {
@@ -808790,7 +808634,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Böcker finns kvar på den här Mac-datorn tills du tar bort deras nedladdningar eller macOS behöver utrymme."
+            "value" : "Böcker finns kvar på den här Macen tills du tar bort deras nedladdningar eller macOS behöver utrymme."
           }
         },
         "th" : {
@@ -809552,7 +809396,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Otwórz go w programie Finder, aby go pobrać, a potem wybierz go ponownie."
+            "value" : "Otwórz go w Finderze, aby go pobrać, a potem wybierz go ponownie."
           }
         },
         "pt-BR" : {
@@ -845876,7 +845720,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Synchronizacja dotyczy biblioteki przechowywanej na tym komputerze Mac. Najpierw przenieś tę bibliotekę tutaj za pomocą polecenia Zmień lokalizację."
+            "value" : "Synchronizacja dotyczy biblioteki przechowywanej na tym Macu. Najpierw przenieś tę bibliotekę tutaj za pomocą polecenia Zmień lokalizację."
           }
         },
         "pt-BR" : {
@@ -845894,7 +845738,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Synkronisering är till för ett bibliotek som finns på den här Mac-datorn. Flytta först hit det här biblioteket med Ändra plats."
+            "value" : "Synkronisering är till för ett bibliotek som finns på den här Macen. Flytta först hit det här biblioteket med Ändra plats."
           }
         },
         "th" : {
@@ -848996,7 +848840,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Utrzymuje takie same książki, pozycje czytania i zakładki na komputerze Mac i na urządzeniu iPhone, przez iCloud Drive."
+            "value" : "Utrzymuje takie same książki, pozycje czytania i zakładki na Macu i iPhonie, przez iCloud Drive."
           }
         },
         "pt-BR" : {
@@ -850400,7 +850244,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Niektóre zmiany z urządzenia iPhone nie zostały jeszcze pobrane. TextMouth spróbuje ponownie."
+            "value" : "Niektóre zmiany z iPhone’a nie zostały jeszcze pobrane. TextMouth spróbuje ponownie."
           }
         },
         "pt-BR" : {
@@ -853628,7 +853472,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Zatrzymać synchronizację tej biblioteki? Nic nie zostanie usunięte ani na tym komputerze Mac, ani w iCloud Drive."
+            "value" : "Zatrzymać synchronizację tej biblioteki? Nic nie zostanie usunięte ani na tym Macu, ani w iCloud Drive."
           }
         },
         "pt-BR" : {
@@ -853646,7 +853490,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Sluta synkronisera det här biblioteket? Ingenting raderas, varken på den här Mac-datorn eller i iCloud Drive."
+            "value" : "Sluta synkronisera det här biblioteket? Ingenting raderas, varken på den här Macen eller i iCloud Drive."
           }
         },
         "th" : {
@@ -854252,7 +854096,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "to urządzenie iPhone"
+            "value" : "ten iPhone"
           }
         },
         "pt-BR" : {
@@ -854408,7 +854252,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ten komputer Mac"
+            "value" : "ten Mac"
           }
         },
         "pt-BR" : {
@@ -854426,7 +854270,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "den här Mac-datorn"
+            "value" : "den här Macen"
           }
         },
         "th" : {
@@ -890408,7 +890252,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pobiera model mowy od Apple, przechowywany i udostępniany przez macOS. Nic więcej nie jest pobierane, a dźwięk książki nigdy nie opuszcza tego komputera Mac."
+            "value" : "Pobiera model mowy od Apple, przechowywany i udostępniany przez macOS. Nic więcej nie jest pobierane, a dźwięk książki nigdy nie opuszcza tego Maca."
           }
         },
         "pt-BR" : {
@@ -890426,7 +890270,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Hämtar talmodellen från Apple, som sparas och delas av macOS. Inget annat hämtas, och bokens ljud lämnar aldrig den här Mac-datorn."
+            "value" : "Hämtar talmodellen från Apple, som sparas och delas av macOS. Inget annat hämtas, och bokens ljud lämnar aldrig den här Macen."
           }
         },
         "th" : {
@@ -897884,7 +897728,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Otwiera okno Transkrybuj dźwięk, które od razu zaczyna transkrybowanie, jeśli model języka jest na tym komputerze Mac; w przeciwnym razie pobierz go tam, a potem wybierz Transkrybuj."
+            "value" : "Otwiera okno Transkrybuj dźwięk, które od razu zaczyna transkrybowanie, jeśli model języka jest na tym Macu; w przeciwnym razie pobierz go tam, a potem wybierz Transkrybuj."
           }
         },
         "pt-BR" : {
@@ -897902,7 +897746,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Öppnar Transkribera ljud, som startar direkt om språkets modell finns på den här Mac-datorn. Annars hämtar du den där och väljer sedan Transkribera."
+            "value" : "Öppnar Transkribera ljud, som startar direkt om språkets modell finns på den här Macen. Annars hämtar du den där och väljer sedan Transkribera."
           }
         },
         "th" : {
@@ -902288,7 +902132,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Transkrybuje dźwięk książki na tym komputerze Mac, aby VoiceOver i pismo Braille’a mogły odczytać narrację jako tekst."
+            "value" : "Transkrybuje dźwięk książki na tym Macu, aby VoiceOver i pismo Braille’a mogły odczytać narrację jako tekst."
           }
         },
         "pt-BR" : {
@@ -902306,7 +902150,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Transkriberar bokens ljud på den här Mac-datorn, så att VoiceOver och punktskrift kan läsa uppläsningen som text."
+            "value" : "Transkriberar bokens ljud på den här Macen, så att VoiceOver och punktskrift kan läsa uppläsningen som text."
           }
         },
         "th" : {
@@ -905444,7 +905288,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Modelu mowy dla języka %@ nie ma jeszcze na tym komputerze Mac. Najpierw go pobierz."
+            "value" : "Modelu mowy dla języka %@ nie ma jeszcze na tym Macu. Najpierw go pobierz."
           }
         },
         "pt-BR" : {
@@ -905462,7 +905306,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Talmodellen för %@ finns inte på den här Mac-datorn än. Hämta den först."
+            "value" : "Talmodellen för %@ finns inte på den här Macen än. Hämta den först."
           }
         },
         "th" : {
@@ -906224,7 +906068,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ten komputer Mac nie może uruchomić modelu mowy używanego do transkrybowania."
+            "value" : "Ten Mac nie może uruchomić modelu mowy używanego do transkrybowania."
           }
         },
         "pt-BR" : {
@@ -906242,7 +906086,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Den här Mac-datorn kan inte köra talmodellen som transkriberingen använder."
+            "value" : "Den här Macen kan inte köra talmodellen som transkriberingen använder."
           }
         },
         "th" : {
@@ -912133,6 +911977,162 @@
         }
       }
     },
+    "webSource.missingArchiveBook" : {
+      "comment" : "Reload from Web could not find the same book inside the downloaded ZIP or other archive.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لم يتمكن TextMouth من العثور على هذا الكتاب في الأرشيف الجديد."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth নতুন আর্কাইভে এই বইটি খুঁজে পায়নি।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth konnte dieses Buch im neuen Archiv nicht finden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth couldn't find this book in the new archive."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth no encontró este libro en el nuevo archivo comprimido."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth نتوانست این کتاب را در بایگانی جدید پیدا کند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth n’a pas trouvé ce livre dans la nouvelle archive."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לא ניתן היה למצוא את הספר הזה בארכיון החדש באמצעות TextMouth."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth को नए आर्काइव में यह पुस्तक नहीं मिली।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth tidak dapat menemukan buku ini di arsip baru."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth non ha trovato questo libro nel nuovo archivio."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth は新しいアーカイブ内にこのブックを見つけられませんでした。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth가 새 압축 파일에서 이 책을 찾지 못했습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kon dit boek niet vinden in het nieuwe archief."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth nie znalazł tej książki w nowym archiwum."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O TextMouth não encontrou este livro no novo arquivo compactado."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth не удалось найти эту книгу в новом архиве."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kunde inte hitta den här boken i det nya arkivet."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ไม่พบหนังสือเล่มนี้ในไฟล์บีบอัดใหม่"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth bu kitabı yeni arşivde bulamadı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth не вдалося знайти цю книжку в новому архіві."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth کو نئے آرکائیو میں یہ کتاب نہیں ملی۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth không tìm thấy sách này trong tệp nén mới."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 在新压缩包中找不到这本书。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 在新壓縮檔中找不到這本書。"
+          }
+        }
+      }
+    },
     "webSource.noRoom" : {
       "comment" : "Why a web address could not be added: the device's storage lacks room. %@ is the file's size with its unit, such as 61 MB.",
       "extractionState" : "manual",
@@ -912692,7 +912692,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Jeszcze nie wczytano na tym komputerze Mac"
+            "value" : "Jeszcze nie wczytano na tym Macu"
           }
         },
         "pt-BR" : {
@@ -912710,7 +912710,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Inte inläst på den här Mac-datorn än"
+            "value" : "Inte inläst på den här Macen än"
           }
         },
         "th" : {
@@ -912848,7 +912848,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Jeszcze nie wczytano na tym urządzeniu iPhone"
+            "value" : "Jeszcze nie wczytano na tym iPhonie"
           }
         },
         "pt-BR" : {

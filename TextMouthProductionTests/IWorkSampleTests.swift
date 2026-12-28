@@ -267,7 +267,7 @@ final class IWorkSampleTests: XCTestCase {
         XCTAssertEqual(pages.format, .iworkPages)
         XCTAssertEqual(pages.title, "allotment-minutes")
         XCTAssertEqual(pages.author, Book.unknownAuthor)
-        XCTAssertEqual(pages.pageReaderVersion, "1.1.0", "so that a change of the reader reads it again")
+        XCTAssertEqual(pages.pageReaderVersion, try XCTUnwrap(PageReaderVersions.current(for: .iworkPages)))
         let pagesContent = try openedContent(of: pages)
         XCTAssertEqual(headingLines(of: pagesContent), [
             "1: Minutes of the Plot Holders", "2: Spring meeting, village hall", "1: Present",
@@ -283,7 +283,7 @@ final class IWorkSampleTests: XCTestCase {
         let keynote = try importedForTest(copyOfFormatSample("keynote/tide-table-talk.key")).book
         XCTAssertEqual(keynote.format, .iworkKeynote)
         XCTAssertEqual(keynote.title, "tide-table-talk")
-        XCTAssertEqual(keynote.pageReaderVersion, "1.1.0")
+        XCTAssertEqual(keynote.pageReaderVersion, try XCTUnwrap(PageReaderVersions.current(for: .iworkKeynote)))
         let keynoteContent = try openedContent(of: keynote)
         XCTAssertEqual(headingLines(of: keynoteContent), ["1: Slide 1: Reading a Tide Table", "1: Slide 2", "1: Slide 4: Questions"])
         XCTAssertEqual(keynoteContent.chapters.flatMap { $0.pages.map(\.label) }, ["1", "2", "4"])
@@ -293,6 +293,7 @@ final class IWorkSampleTests: XCTestCase {
 
         let numbers = try importedForTest(copyOfFormatSample("numbers/plant-sale.numbers")).book
         XCTAssertEqual(numbers.format, .iworkNumbers)
+        XCTAssertEqual(numbers.pageReaderVersion, try XCTUnwrap(PageReaderVersions.current(for: .iworkNumbers)))
         XCTAssertEqual(numbers.title, "plant-sale")
         let numbersContent = try openedContent(of: numbers)
         XCTAssertEqual(headingLines(of: numbersContent), ["1: Stall takings", "2: Saturday", "1: Rota and times", "2: Trays"])

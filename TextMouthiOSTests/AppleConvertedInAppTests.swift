@@ -44,7 +44,9 @@ final class AppleConvertedInAppTests: XCTestCase {
     /// probed and then decoded with the demuxer its bytes name: no afinfo, no
     /// afconvert, and no decoder of Apple's reads a source. Ogg holding
     /// Vorbis, Opus, or FLAC is read by FFmpeg's Ogg demuxer, and Opus in a
-    /// CAF by its CAF demuxer.
+    /// CAF by its CAF demuxer, which is also given the packets of an iLBC
+    /// AIFF-C file. HE-AAC's version 2 is decoded twice, since only its
+    /// samples show that its one stored channel holds stereo.
     func testEachSampleGoesToTheSessionWithItsDemuxer() async throws {
         var mismatches: [String] = []
         for entry in AppleConvertedContainerTests.samples {
@@ -57,7 +59,9 @@ final class AppleConvertedInAppTests: XCTestCase {
                 continue
             }
             let calls = try standInCalls(log)
-            let wanted = ["probe \(entry.container.demuxer)", "decode \(entry.container.demuxer)"]
+            let demuxer = entry.sample.contains("/aifc/tones-ilbc") ? "caf" : entry.container.demuxer
+            let again = entry.sample.hasSuffix("/tones-he-aac-v2.caf") ? ["decode \(demuxer)"] : []
+            let wanted = ["probe \(demuxer)", "decode \(demuxer)"] + again
             if calls != wanted { mismatches.append("\(entry.sample): \(calls), not \(wanted)") }
         }
         XCTAssertEqual(mismatches, [])

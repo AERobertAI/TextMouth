@@ -5,7 +5,8 @@ import TextMouthBase
 /// bytes alone, so the import names ffmpeg's demuxer itself (`-f`) and ffmpeg
 /// never guesses a format from bytes it cannot trust; and whether a Windows
 /// Media, RealMedia, Matroska or WebM file is copy-protected, which is refused
-/// before any program runs.
+/// before any program runs, or holds encrypted sound beside plain, which the
+/// session then passes over.
 ///
 /// Nothing here uses an Apple audio API or decodes a sample: the bytes are
 /// read with `AudioContentSniffer.firstBytes(of:upTo:from:)` or `OwnAudioBytes`
@@ -250,6 +251,20 @@ package enum FFmpegContainer: String, CaseIterable, Equatable, Sendable {
         return false
     }
 
+    // MARK: - Encrypted Sound Beside Plain
+
+    /// Which sound tracks of the file at `url` are encrypted, as the FFmpeg
+    /// session is told it (`tmff_session_open`, FU05): a "1" for each that is
+    /// and a "0" for each that is not, in the file's order. Nil unless the
+    /// file has both, since only then can the session choose wrongly between
+    /// them: FFmpeg decodes an encrypted track as it does any other.
+    package static func encryptedSound(fileAt url: URL) -> String? {
+        // Each header's reader finds no track in a file of another format.
+        let tracks = MatroskaHeader.soundTracksEncrypted(fileAt: url) + RealMediaHeader.soundTracksEncrypted(fileAt: url)
+        guard tracks.contains(true), tracks.contains(false) else { return nil }
+        return tracks.map { $0 ? "1" : "0" }.joined()
+    }
+
     // MARK: - The Audio the Mac Hands to afconvert (FMT55)
 
     /// The container the in-app session reads the file at `url` as, when it
@@ -451,36 +466,49 @@ private extension OwnAudioBytes {
     }
 }
 
+private extension [Bool] {
+    /// Of a file's sound tracks, each `true` when it is encrypted: whether
+    /// there are any, and none is plain. Such a file is copy-protected.
+    var areAllEncrypted: Bool { !isEmpty && !contains(false) }
+}
+
 // MARK: - The RealMedia Header
 
 /// A protected RealAudio stream names its encryption in its Media
 /// Properties (MDPR) MIME type. The Properties flag PN_SAVE_ENABLED
 /// controls saving a stream and says nothing about encryption.
 package enum RealMediaHeader {
-    /// Walk RMFF objects up to the packets. As in Matroska, a plain sound
-    /// track can still be read even if another stream is protected.
+    /// Whether the RealMedia file at `url` is encrypted. As in Matroska, a
+    /// plain sound track can still be read even if another stream is
+    /// protected.
     package static func isCopyProtected(fileAt url: URL) -> Bool {
+        soundTracksEncrypted(fileAt: url).areAllEncrypted
+    }
+
+    /// Whether each sound track of the RealMedia file at `url` is encrypted,
+    /// in the file's order; none for any other file, and for one whose
+    /// objects are damaged. Walks the RMFF objects up to the packets.
+    fileprivate static func soundTracksEncrypted(fileAt url: URL) -> [Bool] {
         guard let file = OwnAudioBytes(localFile: url),
-              file.readUpTo(at: 0, count: 4).holds(".RMF") else { return false }
+              file.readUpTo(at: 0, count: 4).holds(".RMF") else { return [] }
         var position = 0
-        var encrypted = false
+        var tracks: [Bool] = []
         // Each length includes the ten-byte object header. Limit the walk
         // even when a file has thousands of tiny objects before its packets.
         for _ in 0..<10_000 {
-            if position == file.count { return encrypted }
+            if position == file.count { return tracks }
             let header = file.readUpTo(at: position, count: 10)
-            if header.holds("DATA") { return encrypted }
+            if header.holds("DATA") { return tracks }
             guard header.count == 10, let size = header.bigEndian(UInt32.self, at: 4),
-                  size >= 10, Int(size) <= file.count - position else { return false }
+                  size >= 10, Int(size) <= file.count - position else { return [] }
             if header.holds("MDPR") {
                 guard header.bigEndian(UInt16.self, at: 8) == 0,
-                      let type = mimeType(in: file, at: position, size: Int(size)) else { return false }
-                if type == "audio/x-pn-realaudio-encrypted" { encrypted = true }
-                else if type.hasPrefix("audio/") { return false }
+                      let type = mimeType(in: file, at: position, size: Int(size)) else { return [] }
+                if type.hasPrefix("audio/") { tracks.append(type == "audio/x-pn-realaudio-encrypted") }
             }
             position += Int(size)
         }
-        return false
+        return []
     }
 
     /// In an MDPR v0 the stream number and seven 32-bit fields end at
@@ -502,7 +530,7 @@ package enum RealMediaHeader {
 // MARK: - The Matroska Header
 
 /// What TextMouth reads of a Matroska or WebM file's header (B19): only
-/// whether its sound is encrypted. The format is the Matroska specification,
+/// which of its sound is encrypted. The format is the Matroska specification,
 /// RFC 9559 (Matroska Media Container Format, 2024), whose elements are
 /// EBML, RFC 8794 (Extensible Binary Meta Language, 2020): the identifiers,
 /// variable-size integers, and "unknown size" below are its. It puts an
@@ -584,18 +612,25 @@ package enum MatroskaHeader {
     /// it is not such a file or cannot be read. Reads the headers of the
     /// elements before Tracks, and Tracks whole (`maximumTracksBytes`).
     package static func isCopyProtected(fileAt url: URL) -> Bool {
-        guard let file = OwnAudioBytes(localFile: url) else { return false }
-        return isCopyProtected(in: file)
+        soundTracksEncrypted(fileAt: url).areAllEncrypted
     }
 
     /// Whether `bytes`, a file's bytes, whole or in part, hold an encrypted
     /// sound: the same walk over bytes at hand (the form the tests use).
     package static func isCopyProtected(bytes: [UInt8]) -> Bool {
-        isCopyProtected(in: OwnAudioBytes(bytes))
+        soundTracksEncrypted(in: OwnAudioBytes(bytes)).areAllEncrypted
     }
 
-    /// Walk the segment's top-level elements without reading any cluster body.
-    private static func isCopyProtected(in file: OwnAudioBytes) -> Bool {
+    /// Whether each sound track of the Matroska or WebM file at `url` is
+    /// encrypted, in the file's order; none for any other file, and for one
+    /// that lists no tracks or can't be read.
+    fileprivate static func soundTracksEncrypted(fileAt url: URL) -> [Bool] {
+        OwnAudioBytes(localFile: url).map(soundTracksEncrypted(in:)) ?? []
+    }
+
+    /// `soundTracksEncrypted(fileAt:)` of the bytes of `file`. Walks the
+    /// segment's top-level elements without reading any cluster body.
+    private static func soundTracksEncrypted(in file: OwnAudioBytes) -> [Bool] {
         /// The header of the element that starts at `offset`, nil when the
         /// bytes there are no element's header.
         func headerAt(_ offset: Int) -> Header? {
@@ -603,16 +638,16 @@ package enum MatroskaHeader {
         }
         // The EBML header comes first, then the Segment that holds the rest.
         guard let first = headerAt(0), first.id == ID.ebml, let firstSize = first.size,
-              firstSize < UInt64(maximumTracksBytes) else { return false }
+              firstSize < UInt64(maximumTracksBytes) else { return [] }
         let segmentAt = first.bodyStart + Int(firstSize)
-        guard let segment = headerAt(segmentAt), segment.id == ID.segment else { return false }
+        guard let segment = headerAt(segmentAt), segment.id == ID.segment else { return [] }
         let start = segmentAt + segment.bodyStart
         let end = start + Int(min(segment.size ?? UInt64.max, UInt64(file.count - start)))
         var position = start
         var indexes: [Range<Int>] = []
         var sawCluster = false
         walk: for _ in 0..<maximumTopLevelElements {
-            guard position < end, let element = headerAt(position), element.bodyStart <= end - position else { return false }
+            guard position < end, let element = headerAt(position), element.bodyStart <= end - position else { return [] }
             let bodyAt = position + element.bodyStart
             // Open the index only for a late track list. Check its segment-relative
             // offset before adding it, and the actual ID before following it.
@@ -627,7 +662,7 @@ package enum MatroskaHeader {
                     continue walk
                 }
             }
-            guard let size = element.size, size <= UInt64(end - bodyAt) else { return false }
+            guard let size = element.size, size <= UInt64(end - bodyAt) else { return [] }
             position = bodyAt + Int(size)
             // At most two SeekHeads are allowed, even in a very long recording.
             if element.id == ID.seekHead, indexes.count < 2, size <= UInt64(maximumTracksBytes) {
@@ -635,11 +670,11 @@ package enum MatroskaHeader {
             }
             if element.id == ID.tracks {
                 guard size <= UInt64(maximumTracksBytes),
-                      let body = try? file.read(at: bodyAt, count: Int(size)) else { return false }
-                return holdsOnlyEncryptedSound(tracks: body)
+                      let body = try? file.read(at: bodyAt, count: Int(size)) else { return [] }
+                return soundTracksEncrypted(listedIn: body)
             }
         }
-        return false
+        return []
     }
 
     /// SeekID is the four-byte Tracks identifier. Only its own Seek
@@ -655,19 +690,14 @@ package enum MatroskaHeader {
         return nil
     }
 
-    /// Whether `tracks`, the body of a Tracks element, holds an audio track
-    /// and every one of its audio tracks is encrypted.
-    private static func holdsOnlyEncryptedSound(tracks: [UInt8]) -> Bool {
-        var audio = 0
-        var encrypted = 0
-        for entry in elements(in: tracks, from: 0, to: tracks.count) where entry.id == ID.trackEntry {
+    /// Whether each audio track of `tracks`, the body of a Tracks element,
+    /// is encrypted, in their order.
+    private static func soundTracksEncrypted(listedIn tracks: [UInt8]) -> [Bool] {
+        elements(in: tracks, from: 0, to: tracks.count).filter { $0.id == ID.trackEntry }.compactMap { entry in
             let fields = elements(in: tracks, from: entry.start, to: entry.end)
             let type = fields.first { $0.id == ID.trackType }.flatMap { unsigned(tracks, $0) }
-            guard type == audioTrackType else { continue }
-            audio += 1
-            if isEncrypted(trackFields: fields, in: tracks) { encrypted += 1 }
+            return type == audioTrackType ? isEncrypted(trackFields: fields, in: tracks) : nil
         }
-        return audio > 0 && encrypted == audio
     }
 
     /// The ContentEncodingType's value for encryption (0, its default, is compression).

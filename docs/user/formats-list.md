@@ -60,7 +60,7 @@ Details: [EPUB books with a recorded narration](what-textmouth-reads.md#epub-boo
 
 - EPUB (.epub), versions 2 and 3: text, chapters and headings, page lists, title, author, and the rest of its metadata; iPhone: yes; Well tested.
 - EPUB 3 with Media Overlays, a read-along book with its publisher's recorded narration: an audiobook with the book's headings, and its text as the transcript; iPhone: yes; Tested with made samples.
-- FictionBook (.fb2, .fb2.zip): text, chapters and headings, emphasis, quotations, verse, tables, notes, picture descriptions, title, author, and series; iPhone: yes; Tested with made samples.
+- FictionBook (.fb2, .xml, .fb2.zip, .fbz): text, chapters and headings, emphasis, quotations, verse, tables, notes, picture descriptions, title, author, and series; iPhone: yes; Tested with made samples.
 - Kindle MOBI 6 and PalmDOC (.mobi, .prc, .azw): text, chapters, emphasis, title, and author; iPhone: yes; Tested with real files.
 - Kindle KF8 (.azw3, or a .mobi that holds KF8), and a hybrid file that holds both: the same, and pages; iPhone: yes; Tested with real files.
 - Kindle KFX (.kfx, .kfx-zip, .azw8): text, chapters, headings, pages, emphasis, lists, and tables; iPhone: yes; Tested with made samples.
@@ -70,17 +70,16 @@ Details: [EPUB books with a recorded narration](what-textmouth-reads.md#epub-boo
   It still reads a book that scrambles only its fonts or protects only files outside the reading order.
 
 ## Office documents
-<!-- id: formats-list-office-documents; keys: Word, DOCX, DOC, RTF, RTFD, ODT, WordML, textutil; src: TextMouth/Parsers/DOCXParser.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/RTFDocumentReader.swift, TextMouth/Parsers/ODTDocumentReader.swift, TextMouth/Parsers/WordMLDocumentReader.swift, TextMouth/Parsers/TextutilDocumentReader.swift -->
+<!-- id: formats-list-office-documents; keys: Word, DOCX, DOC, RTF, RTFD, ODT, WordML; src: TextMouth/Parsers/DOCXParser.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/RTFDocumentReader.swift, TextMouth/Parsers/ODTDocumentReader.swift, TextMouth/Parsers/WordMLDocumentReader.swift, TextMouth/Parsers/DocumentHTMLReader.swift -->
 
 Details: [What TextMouth reads: EPUB and word-processor documents](what-textmouth-reads.md).
 
 - Word document and its templates and macro documents (.docx, .dotx, .docm, .dotm): text, headings from styles, lists, tables, notes, emphasis, picture descriptions, and pages; no macro runs; iPhone: yes; Tested with real files.
 - Word 97-2003 document and template (.doc, .dot): the same; iPhone: yes; Tested with real files.
 - Word 6 and Word 95 document (.doc, .dot, told from Word 97-2003 by its bytes): the same, except headers, footers, comments, and pictures; iPhone: yes; Tested with real files.
-- Word 1 and Word 2 document (.doc): refused at once; iPhone: no.
-- For a compound Word document (.doc, .dot) that lists two Word versions or gives a version earlier than Word 6, the Mac tries to recover the text with Apple's textutil.
-  [iPhone: no](import-progress-and-errors.md#documents-on-ios).
-  Tested with made samples.
+- Word document from before Word 6 (.doc): refused, with what to do about it; iPhone: no.
+- A compound Word document (.doc, .dot) that gives a version earlier than Word 6: refused as unreadable; iPhone: no.
+- A compound Word document that lists two Word versions: read by whichever layout fits; iPhone: yes; Tested with made samples.
 - Rich text (.rtf): text, headings, lists, tables, emphasis, picture descriptions, and pages; iPhone: yes; Tested with real files.
 - Rich text with attachments (.rtfd, a package): the text file TXT.rtf in it, its pictures, which have no description, and the names of its other attached files; iPhone: yes; Tested with made samples.
 - OpenDocument text (.odt): text, headings, lists, tables, notes, and pages; iPhone: yes; Tested with real files.
@@ -239,9 +238,9 @@ Each refusal names the file and says what to do next (see [Import progress and e
 - Any other file whose extension is none of the above: "Unsupported file format", with the extension.
 - For WordPerfect, Compiled HTML Help, DjVu, XPS, and copy-protected audio, the refusal adds a sentence of advice (see [Import progress and errors](import-progress-and-errors.md)).
   So does a Pages, Keynote, or Numbers file that cannot be read: an iWork '09 file without a PDF of its pages, a package kept as a folder, or a damaged file.
-- An .xml file that is not a DTBook, Word 2003 XML, PEF, TTML, or SSML file; and a file with no text to read.
+- An .xml book in a format other than DTBook, FictionBook, Word 2003 XML, PEF, TTML or SSML, and a file with no text to read.
 - A Kindle Create package (.kpf), a Kindle book that is copy-protected or has no flowing text, and a KFX part without its book: told apart, each with its own sentence.
-- A Word 1 or Word 2 document, and a password-protected Word 97-2003 or OpenDocument file.
+- A Word document from before Word 6, and a password-protected Word 97-2003 or OpenDocument file.
   A PDF, a Word (.docx) document, or a ZIP-based book with a password is added locked and asks for its password when opened ([Import progress and errors](import-progress-and-errors.md)).
 - A document, web archive, SSML file, DTBook, or Kindle book of more than 64 MB.
-- On the iPhone, [a Word file the Mac tries with textutil](import-progress-and-errors.md#documents-on-ios), and audio whose sound only Apple's converter decodes, such as APAC in a CAF file.
+- On the iPhone, audio whose sound only Apple's converter decodes, such as APAC in a CAF file.

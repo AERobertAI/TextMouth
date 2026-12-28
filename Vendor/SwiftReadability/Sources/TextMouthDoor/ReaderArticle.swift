@@ -27,10 +27,8 @@ public struct ReaderArticle: Sendable {
     public let work: ReaderWork
 
     /// Whether `document` looks like a page that holds an article: the answer
-    /// `extract(from:)` gives as `isProbablyReaderable`, asked on its own (one
-    /// pass over the page's paragraphs), so that a caller with no use for a
-    /// page that fails it need not have the page searched. It leaves
-    /// `document` unchanged, and is asked before `extract(from:)` changes it.
+    /// the extractor gives as `isProbablyReaderable`, asked on its own
+    /// without changing the document.
     public static func looksLikeAnArticle(_ document: Document) -> Bool {
         Readability.isProbablyReaderable(doc: document)
     }
@@ -39,10 +37,12 @@ public struct ReaderArticle: Sendable {
     /// fails. `document` is changed by the search (scripts and unlikely
     /// candidates are removed from it), so the caller hands over a tree
     /// parsed for this alone, and one already held to a safe depth: the
-    /// extractor walks the tree recursively.
-    public static func extract(from document: Document) -> ReaderArticle? {
+    /// extractor walks the tree recursively. With `onlyIfReaderable`,
+    /// stop before changing a page that fails the extractor's first
+    /// check. Tests of the port itself still search every page.
+    public static func extract(from document: Document, onlyIfReaderable: Bool = false) -> ReaderArticle? {
         let finder = Readability(document: document)
-        guard let found = try? finder.parse() else { return nil }
+        guard let found = try? finder.parse(onlyIfReaderable: onlyIfReaderable) else { return nil }
         return ReaderArticle(
             title: found.title,
             byline: found.byline,

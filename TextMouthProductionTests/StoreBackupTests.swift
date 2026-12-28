@@ -422,6 +422,68 @@ final class StoreBackupTests: XCTestCase {
         }
     }
 
+    /// Every other device finds a book's files by the manifest alone. So a damaged one is written again as it was, by any
+    /// device whose pointer tells what it said: the one that sent the book, or one that has only its place in the library
+    /// since Remove Download. Then a device that never had the book can download it (FU128).
+    func testADamagedManifestIsWrittenAgain() async throws {
+        for (opening, isFreed) in [("book.epub", false), ("notes.txt", false), ("book.epub", true), ("notes.txt", true)] {
+            let told = "\(opening), \(isFreed)", sandbox = try makeSandboxDirectory("damaged-manifest"), (backup, drive) = makeBackup(sandbox)
+            var package = try makePackage(in: sandbox)
+            // Which of several files opens the book, the manifest says and the pointer doesn't.
+            if opening != "book.epub" { try Data("Notes.".utf8).write(to: package.appendingPathComponent(opening)) }
+            let sent = try backup.back(up: package, bookID: bookID, source: opening)
+            try backup.markUploaded(package: package, bookID: bookID, result: sent)
+            let fetch = StoreFetch(folder: backup.folder, storeID: backup.storeID, staging: backup.staging)
+            /// The package of a device that downloads the book for the first time.
+            func downloaded(_ name: String) async throws -> URL {
+                let place = sandbox.appendingPathComponent(name, isDirectory: true)
+                try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+                try StoreFetch.write(StorePointer(formatVersion: 1, storeID: backup.storeID, bookID: bookID, manifest: sent.manifestName, files: []), in: place)
+                try await fetch.fetch(package: place)
+                return place
+            }
+            if isFreed {
+                package = try await downloaded("Freed.tmb")
+                let removal = StoreRemoval(folder: backup.folder, storeID: backup.storeID, staging: backup.staging)
+                _ = try await removal.removeDownload(of: package, bookID: bookID, mayDownload: true)
+            }
+            let manifest = backup.folder.bookFolder(bookID).appendingPathComponent(sent.manifestName), whole = try Data(contentsOf: manifest)
+            try whole.prefix(40).write(to: manifest)
+            drive.setNotDownloaded(sent.manifestName)
+            drive.setArrivesWhenRead(true)
+
+            let relies = try await backup.sendDamagedFilesAgain(of: package, bookID: bookID) { _ in true }
+
+            XCTAssertTrue(relies, told)
+            XCTAssertEqual(try Data(contentsOf: manifest), whole, told)
+            guard try Data(contentsOf: manifest) == whole else { continue }
+            let later = try await downloaded("Later.tmb")
+            XCTAssertEqual(try String(contentsOf: later.appendingPathComponent("book.epub"), encoding: .utf8), "Chapter one.", told)
+        }
+    }
+
+    /// A manifest stays as it is where the listing was behind and it is whole after all; and where the pointer doesn't know
+    /// all that it said, as of one that a later TextMouth made.
+    func testAManifestThatIsWholeOrUnknownIsLeftAlone() async throws {
+        let sandbox = try makeSandboxDirectory("doubtful-manifest"), (backup, drive) = makeBackup(sandbox), package = try makePackage(in: sandbox)
+        let sent = try backup.back(up: package, bookID: bookID), folder = backup.folder.bookFolder(bookID)
+        drive.setListedSize(3, of: sent.manifestName)
+        let copied = drive.copiedNames
+        let relies = try await backup.sendDamagedFilesAgain(of: package, bookID: bookID) { _ in true }
+        XCTAssertFalse(relies, "the listing can't be relied on")
+        XCTAssertEqual(drive.copiedNames, copied)
+
+        var later = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: folder.appendingPathComponent(sent.manifestName))) as? [String: Any])
+        later["madeByALaterVersion"] = true
+        let data = try JSONSerialization.data(withJSONObject: later), name = StoreBackup.manifestName(for: data)
+        try data.prefix(40).write(to: folder.appendingPathComponent(name))
+        var pointer = try XCTUnwrap(StoreFetch.pointer(in: package))
+        pointer.manifest = name
+        try StoreFetch.write(pointer, in: package)
+        _ = try await backup.sendDamagedFilesAgain(of: package, bookID: bookID) { _ in true }
+        XCTAssertEqual(try Data(contentsOf: folder.appendingPathComponent(name)), data.prefix(40))
+    }
+
     /// A copy isn't damaged that has no size to go by, that is on its way up, that can't be read or may not be downloaded
     /// now, or whose size in the listing was behind: each stays exactly the file it was, whatever it holds.
     func testACopyThatIsntKnownToBeDamagedIsNeverWrittenOver() async throws {

@@ -443,7 +443,7 @@ final class FormattedTextVoiceOverUITests: TextMouthUITestCase {
     /// VoiceOver finds the text of a book opened from its row in the Library.
     func testVoiceOverFindsTheTextOfABookOpenedFromTheLibrary() throws {
         guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
-        try walkToTheText(sayingEachOnce: false) { app, service, record in
+        try walkToTheText { app, service, record in
             try self.pressUnderVoiceOver(
                 app.navigationBars.buttons.element(boundBy: 0), called: "Library",
                 until: { app.navigationBars["Library"].exists }, service: service, record: record
@@ -463,11 +463,9 @@ final class FormattedTextVoiceOverUITests: TextMouthUITestCase {
     /// VoiceOver made its list of the reader's elements before the page was there, and nothing told it of the page, so it went
     /// from the controls to the title. Turned on later, it lists the screen anew and finds the text, so a test that turns it on
     /// late can't see the fault. **XCTest asks the page for nothing before the walk**, or VoiceOver says each paragraph twice,
-    /// whatever the app does (B356, `docs/developer/testing-voiceover.md`); a press after the launch has asked it, so
-    /// `sayingEachOnce` is false there.
+    /// whatever the app does (B356, `docs/developer/testing-voiceover.md`). Pressing a button or a book's row asks nothing of it.
     @available(iOS 27.0, *)
     private func walkToTheText(
-        sayingEachOnce: Bool = true,
         after open: (XCUIApplication, XCUIVoiceOverService, VoiceOverProbeRecord) throws -> Void
     ) throws {
         let (service, record) = try voiceOver(place: "formatted-way")
@@ -489,10 +487,8 @@ final class FormattedTextVoiceOverUITests: TextMouthUITestCase {
         let lines = record.lines.joined(separator: "\n")
         XCTAssertEqual(back.compactMap { Self.paragraph(in: $0) }, [19, 18, 17], "VoiceOver passed over the text:\n\(lines)")
         XCTAssertEqual(forth.last?.hasPrefix("Play"), true, "The way back from the text didn't lead to Play:\n\(lines)")
-        if sayingEachOnce {
-            let twice = (back + forth).filter { $0.components(separatedBy: " is paragraph ").count > 2 }
-            XCTAssertEqual(twice, [], "VoiceOver said a paragraph twice:\n\(lines)")
-        }
+        let twice = (back + forth).filter { $0.components(separatedBy: " is paragraph ").count > 2 }
+        XCTAssertEqual(twice, [], "VoiceOver said a paragraph twice:\n\(lines)")
     }
 
     // MARK: - The Book's Structure (FR78's Phase 3)

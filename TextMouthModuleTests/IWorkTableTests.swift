@@ -152,6 +152,19 @@ final class IWorkTableTests: XCTestCase {
         XCTAssertEqual(try read("1267650600228229401496703205376000000000000000000"), "1.2676506E+48")
     }
 
+    /// Numbers' decimal records keep their precision when an Arabic or
+    /// Persian interface writes the digits. A region can use Latin digits.
+    func testNumbersUsesTheRegionsDigitsWithoutRounding() throws {
+        let exact = try XCTUnwrap(Decimal(string: "12345678901234567890"))
+        var arabic = IWorkCellFormatter(locale: Locale(identifier: "ar_EG@numbers=arab"))
+        var persian = IWorkCellFormatter(locale: Locale(identifier: "fa_IR@numbers=arabext"))
+        var latin = IWorkCellFormatter(locale: Locale(identifier: "fa_US@numbers=latn"))
+        let percent = IWorkMessage(IWorkFixture.message([.int(1, 258), .int(2, 2)])[...])
+        XCTAssertEqual(arabic.number(NSDecimalNumber(decimal: exact).doubleValue, exactly: exact, format: nil), "١٢٣٤٥٦٧٨٩٠١٢٣٤٥٦٧٨٩٠")
+        XCTAssertEqual(persian.number(0.125, format: percent), "۱۲٫۵۰%")
+        XCTAssertEqual(latin.number(0.125, format: percent), "12.50%")
+    }
+
     /// A currency is read by its sign where the language has one, and by
     /// its code otherwise, where the language puts it; a code that is no
     /// currency's (not three letters) writes the number plainly, and a file

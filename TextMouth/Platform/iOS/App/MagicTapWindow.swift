@@ -19,10 +19,11 @@ final class MagicTapWindow: UIWindow {
 
     let shortcutHosts = NSHashTable<PhoneShortcutHost>.weakObjects()
 
-    /// The two keys that need a command in the app's menu
-    /// (`TextMouthAppDelegate.buildMenu(with:)`): Command-Comma (FR123), and
+    /// The three keys that need a command in the app's menu
+    /// (`TextMouthAppDelegate.buildMenu(with:)`): Command-Comma (FR123);
     /// Command-Period, whose press iOS names as Escape without Command, so
-    /// that `KeyBinding.phoneKey` can't tell it (B332). UIKit runs the
+    /// that `KeyBinding.phoneKey` can't tell it (B332); and Command-Return,
+    /// to keep it from the field being typed in (B358). UIKit runs the
     /// command once `pressesBegan` has passed the press on. It asks the
     /// window whether it can do it now, and what it is called.
     static var menuCommands: [UIKeyCommand] {
@@ -31,13 +32,15 @@ final class MagicTapWindow: UIWindow {
                             action: #selector(MagicTapWindow.openLibrarySettings(_:))),
             priorityCommand(PhoneShortcuts.stopProgress, title: CommonWording.stop,
                             action: #selector(MagicTapWindow.pressStopKey(_:))),
+            priorityCommand(PhoneShortcuts.saveBookDetails, title: CommonWording.save,
+                            action: #selector(MagicTapWindow.pressSaveKey(_:))),
         ]
     }
 
     /// A command that UIKit must deliver even when a system command or the
     /// field being edited would otherwise take its key (FR123).
     private static func priorityCommand(_ binding: KeyBinding, title: String, action: Selector) -> UIKeyCommand {
-        let command = UIKeyCommand(input: binding.key, modifierFlags: .command, action: action)
+        let command = UIKeyCommand(input: binding.key == "return" ? "\r" : binding.key, modifierFlags: .command, action: action)
         command.title = title
         command.wantsPriorityOverSystemBehavior = true
         return command
@@ -57,10 +60,50 @@ final class MagicTapWindow: UIWindow {
         stopInFront?.run()
     }
 
+    /// Does what Save of the sheet in front does.
+    @objc func pressSaveKey(_ command: UIKeyCommand) {
+        saveOnce()
+    }
+
+    /// Whether the last key that went down has saved a sheet.
+    private var hasSaved = false
+
+    /// Saves the sheet in front, once for each press: UIKit's command and the
+    /// application's fallback can both come (`saveAfterDispatch(of:)`), and
+    /// the sheet is still there while it closes.
+    private func saveOnce() {
+        guard !hasSaved, let save = saveInFront else { return }
+        hasSaved = true
+        save()
+    }
+
+    /// What to do once UIKit has delivered `press`, if that is Command-Return
+    /// over a sheet with a Save; else nil.
+    ///
+    /// UIKit doesn't always run a command for the key. A title being typed in
+    /// took it for its own Return, which only ends the typing, once in 106
+    /// presses with SwiftUI's shortcut and once in 88 with the menu's command
+    /// (iOS 27.2, B358). The application heard of the key each time.
+    private func saveAfterDispatch(of press: UIPress) -> (@MainActor () -> Void)? {
+        guard let key = press.key, KeyBinding.phoneKey(key) == PhoneShortcuts.saveBookDetails, saveInFront != nil else { return nil }
+        // Asked of a copy: the window still has to decide about the press itself.
+        var strokes = strokes
+        guard strokes.take(key.keyCode, flags: key.modifierFlags, at: press.timestamp) else { return nil }
+        return { [weak self, weak sheet = frontSheet] in
+            guard let self, let sheet, self.frontSheet === sheet else { return }
+            self.saveOnce()
+        }
+    }
+
     /// Command-Period is the window's only while the screen in front does
     /// something at it. Any other time a sheet's own Cancel has the key.
+    /// Command-Return is its own while a sheet with a Save is in front.
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
-        action == #selector(pressStopKey(_:)) ? stopInFront != nil : super.canPerformAction(action, withSender: sender)
+        switch action {
+        case #selector(pressStopKey(_:)): stopInFront != nil
+        case #selector(pressSaveKey(_:)): saveInFront != nil
+        default: super.canPerformAction(action, withSender: sender)
+        }
     }
 
     /// Names the command as its button is named, in the list that iOS shows
@@ -85,6 +128,14 @@ final class MagicTapWindow: UIWindow {
         return nil
     }
 
+    /// Save of the sheet in front, or nil: most sheets have none, and a
+    /// question, a menu or another sheet keeps the key from the one it covers.
+    /// While Save is dimmed the key is still the sheet's and does nothing, so
+    /// that no answer UIKit holds on to from then can lose the next press.
+    private var saveInFront: (@MainActor () -> Void)? {
+        menuInFront ? nil : frontSheet?.save
+    }
+
     /// Search is pushed on the app's one stack. A sheet or menu covers it
     /// without changing the path, and a book pushed over it changes the path.
     private var frontSearch: LibrarySearchModel? {
@@ -102,6 +153,7 @@ final class MagicTapWindow: UIWindow {
     /// Remember the presented controller even during the transition.
     func registerSheet(_ sheet: PhoneSheetEscapeHost) {
         escapeHosts.add(sheet)
+        hasSaved = false
         if let presented = shortcutPresenter?.presentedViewController {
             strokes.sheetAppeared(presented)
         }
@@ -216,14 +268,17 @@ final class MagicTapWindow: UIWindow {
 
     /// Remember the sheet before UIKit delivers a key. Some first responders
     /// keep the down or the release, so the window alone cannot see both.
-    /// Only a bare Escape has a fallback. All other keys stay with UIKit.
+    /// Only a bare Escape and Save's key have a fallback. All other keys stay
+    /// with UIKit.
     func beforeKeyDispatch(_ event: UIPressesEvent) -> (@MainActor () -> Void)? {
         // UIKit can fill in a press's window during dispatch. In the meantime
         // only our key window may watch it. Leave another window's keys alone.
         let presses = event.allPresses.filter { $0.window == nil || $0.window === self }
         observePresses(presses)
-        guard let press = presses.first(where: { $0.phase == .began && $0.key?.keyCode == .keyboardEscape }),
-              let key = press.key else { return nil }
+        let downs = presses.filter { $0.phase == .began }
+        if !downs.isEmpty { hasSaved = false }
+        if let save = downs.lazy.compactMap(saveAfterDispatch).first { return save }
+        guard let press = downs.first(where: { $0.key?.keyCode == .keyboardEscape }), let key = press.key else { return nil }
 
         // UIKit owns the press. Check the window it assigned during
         // delivery but never keep the press alive or reread the key.

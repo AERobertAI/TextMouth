@@ -25,6 +25,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - In a DAISY 3 book a picture is read by its description or [the note that it has none](describing-pictures.md#where-a-description-shows), a link by its words, and a caption as a paragraph of its own.
 - A DAISY 3 book's words are read as its file has them, so a number or a sign at the start of a paragraph is there.
   A numbered list reads each item's number, letter, or Roman numeral.
+  Where a line of the file ends inside a Chinese or Japanese sentence, no space is read.
 - What a DAISY 3 book's producer added, such as a picture's description, is read where it stands, after the picture and its caption.
 - A line break begins a new line, in DAISY 2.02 too, and a DAISY 2.02 sentence keeps the number it begins with.
 - A DAISY book's audio times may be written as clock values, as 0:02:43.650, as seconds, or, as SMIL allows, with a unit: "500ms", "38.228s", "2min", or "1h".
@@ -36,6 +37,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 
 - TextMouth reads the start of each .xml file and names its kind by the element it begins with:
   - A DTBook goes to the DAISY reader.
+  - A [FictionBook](what-textmouth-reads.md#fictionbook-files) opens just like an .fb2 file.
   - Word 2003 XML goes to TextMouth's own Word 2003 XML reader.
   - A PEF braille file goes to the braille reader (below).
   - A TTML file is read as a [caption file](reads-text-files.md#caption-files-as-books), and an SSML file as [SSML](reads-text-files.md#ssml-files).

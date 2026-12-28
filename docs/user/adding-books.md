@@ -196,9 +196,14 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 - A Kindle book's .apnx file holds its printed page numbers ([Pages in MOBI books](reads-pages-and-limits.md#pages-in-mobi-books)).
   Chosen with its book in Open Book…, it is kept with the book as the book is imported, and is not imported as a book of its own.
 - It must have the book's name, with its extension changed (Harbour.apnx beside Harbour.azw3).
-- On the Mac, the book chosen alone finds its .apnx file beside it.
+  It can also be in the Kindle's folder, as in Harbour.sdr/Harbour.apnx.
+  If both copies are available, TextMouth prefers the one beside the book.
+- On the Mac, the book chosen alone finds a downloaded .apnx file beside it.
+  Choose both to download the page file from iCloud too.
 - On the iPhone, pick both files in Files: a book picked alone can't reach its .apnx file, since Files lets TextMouth open only the files you pick.
-  The case of the letters in the .apnx file's name doesn't matter (harbour.APNX with Harbour.azw3 works): TextMouth keeps it under the book's name.
+  In the same folder, harbour.APNX goes with Harbour.azw3 even when the case differs.
+  A book with the same name in a different folder stays separate.
+  VoiceOver counts a book and its page file as one book when the import starts.
 - An .apnx file chosen without its book is refused: "Unsupported file format: .apnx".
 - When an .apnx file can't be read, the book is imported without its page numbers, and an alert says so and names the file.
 
@@ -238,24 +243,29 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   Over 2 GB for a file or 25 MB for a page, the message is "The file at example.com is larger than TextMouth reads." or "The page at example.com is larger than TextMouth reads."
   If space runs out, you hear "There isn't enough free storage for this file."
   When the site gives the size, the message includes it, as in "There isn't enough free storage for this file (61 MB)."
-- A web page is read in reader mode, which keeps the article and leaves out the menus, sidebars, and comments, and the book is named by the page's title.
+- Reader mode keeps the article and leaves out menus, sidebars and comments, and the page's first title stays the library title even when the headline changes.
   See Web address and Reading in [Book Settings](book-information.md#web-address-and-reading).
 - An address a book was already added from is fetched again, and the import asks what it asks of a duplicate file: Replace Existing, Keep Both, or neither.
   A web page you replace the book with is read as that book is.
-- On the Mac, a web address dragged onto the Library window, or pasted into it with Edit, Paste, opens the sheet with the address filled in.
-  Press Add as usual.
+- On the Mac, a web address dragged onto the Library window, or pasted into it with Edit, Paste, opens the sheet with the address filled in, ready for Add.
 - A site that blocks apps answers with a refusal that says so, and one that gets too many requests says when to try again.
   A site on the internet that sends TextMouth to an address on your own network is not followed.
-- A ZIP or other archive of several books imports each book for itself, and none of them can be reloaded.
+- A ZIP or other archive of several books imports each book for itself.
+  Reload from Web fetches the archive and updates only the book you chose, looking for it by name in the same folders and inner archives.
+  A book that is the same in the new archive stays as it is, with your edits.
+  If it has moved or disappeared, your copy stays as it was and you hear "TextMouth couldn't find this book in the new archive."
+  A TextMouth package inside an archive keeps its own information, including any address it already had.
   A file compressed alone, as book.epub.gz, keeps its address and can be reloaded.
 - A book from the web can reload by itself, and Reload from Web is in the Book menu and in a Library row's menu and VoiceOver actions: see Web address and Reading in [Book Settings](book-information.md#web-address-and-reading).
 - Reader mode looks for the article in a page of up to about 2,000,000 characters of text, and in up to about 5,000,000 for a file of your own whose Reading is set to Article only; a longer page is read whole.
+  For an HTML book still marked as read by the first version of reader mode, TextMouth looks for the article again in the saved file when you next start the app.
+  Choose Whole page in Book Settings to hear the rest.
 - A file that a site sends as plain XML is known by the ending of its name or address, as .ttml, .ssml, .fb2, or .fodt.
-  Without one, TextMouth goes by the element it begins with, which tells a TTML, SSML, DTBook, Word 2003 XML, or PEF file; a FictionBook or .fodt file is then refused.
+  Without one, TextMouth recognizes TTML, SSML, DTBook, FictionBook, Word 2003 XML, and PEF by the first element.
 - Adding from the share sheet (FR73) is not in this version yet.
 
 ## ZIP archives
-<!-- id: zip-archives; keys: archive, Create Folder, batch, textutil, braille helper, cancel; src: TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+Collections.swift, TextMouth/Parsers/BookFormat.swift -->
+<!-- id: zip-archives; keys: archive, Create Folder, batch, braille helper, cancel; src: TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+Collections.swift, TextMouth/Parsers/BookFormat.swift -->
 
 - A picture inside a ZIP of books, an audiobook's tracks, or a DAISY archive is not a book; a ZIP holding only pictures imports nothing (rename it to .cbz to read it as a comic), and a .cbz inside a ZIP of books imports as a comic.
 - Beside an audiobook's tracks, a picture, a comic, a spreadsheet, a caption file, or a FictionBook leaves the ZIP one audiobook.

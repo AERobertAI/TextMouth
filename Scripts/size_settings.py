@@ -68,6 +68,15 @@ FRONTEND_FLAGS = (
 # The flags no test bundle can link against, in either profile (see release-goldens.sh).
 LEFT_OUT_FOR_TESTS = ("-internalize-at-link",)
 
+# Link-time optimization is for the app under test, not for the tests themselves. On GitHub's Mac on December 27, 2026 (run
+# 52158409766) the app's own link took 24 minutes and 16.5 GB. The hosted test bundle's compile took 58 minutes and 20.4 GB, and
+# its link stood at 27.4 GB after 128 minutes, when the run's time was over and no test had begun.
+# Settings on xcodebuild's command line reach every target alike, so this value asks each target for the ending of its product,
+# which is "xctest" for a test bundle. `xcodebuild -showBuildSettings` gives NO for both Mac test bundles, and YES for the app and
+# its helpers.
+LTO_BUT_IN_TESTS = "$(TEXTMOUTH_LTO_$(WRAPPER_EXTENSION):default=YES)"
+NO_LTO_IN_TESTS = "TEXTMOUTH_LTO_xctest=NO"
+
 # The profiles a build may take (the user's decisions of November 24, 2026). Full link-time optimization's link
 # takes several GB of memory, and with other apps open it froze a Mac with 8 GB, so the builds a Mac makes for
 # development (`make build`, `make check`, the golden tests, `make ios-size`) are light, and the app that ships
@@ -143,8 +152,13 @@ def settings(without=(), profile=AUTO, environ=None):
 
 def testable(profile=AUTO):
     """Arguments shared by release-goldens.sh and both candidate builds. A test bundle needs the app's
-    internal declarations, exported symbols and unstripped code, even with full link-time optimization."""
-    return ["-configuration", "Release", "SWIFT_OPTIMIZATION_LEVEL=-Osize", *settings(LEFT_OUT_FOR_TESTS, profile),
+    internal declarations, exported symbols and unstripped code, even with full link-time optimization, which
+    the bundle itself goes without (LTO_BUT_IN_TESTS)."""
+    chosen = settings(LEFT_OUT_FOR_TESTS, profile)
+    for_the_app = [each.replace("_LTO=YES", "_LTO=" + LTO_BUT_IN_TESTS) for each in chosen]
+    if for_the_app != chosen:
+        for_the_app.append(NO_LTO_IN_TESTS)
+    return ["-configuration", "Release", "SWIFT_OPTIMIZATION_LEVEL=-Osize", *for_the_app,
             "ENABLE_TESTABILITY=YES", "LD_EXPORT_SYMBOLS=YES", "DEAD_CODE_STRIPPING=NO", "DEPLOYMENT_POSTPROCESSING=NO",
             "STRIP_INSTALLED_PRODUCT=NO", "CLANG_COVERAGE_MAPPING=NO"]
 

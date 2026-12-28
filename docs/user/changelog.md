@@ -4,6 +4,68 @@ Part of [TextMouth's documentation](../../README.md).
 
 Every version of TextMouth, newest first, and what changed for you in each.
 
+## 0.6.17 (December 28, 2026)
+
+Update TextMouth on every device together.
+After the update, TextMouth reads a few of your books once more: books in Chinese and Japanese, and those with lettered lists or with the picture notes that Office writes.
+Your place, bookmarks and notes stay at their words.
+Both apps are about 0.1 MB larger.
+
+### VoiceOver
+
+- On the Mac, VoiceOver says in full where a jump by percent, page or time has led, such as "Jumped to page 6."
+  Until now it broke off after a moment, as the panel closed.
+- On the Mac, Control-Tab out of an open percent, page or time panel takes VoiceOver into the text, also with the text shown as Plain Text.
+  Until now VoiceOver stayed in the panel.
+- On the Mac, VoiceOver says TextMouth's messages, such as the end of an import, also while all of TextMouth's windows are closed.
+  TextMouth has to be the app in front.
+- On the iPhone, Command-Return saves Edit Details each time. Before, a press was lost now and then.
+- When a book's text changes so much that the words at a bookmark or your place are gone, that place goes to the start of a sentence.
+- In Polish and Swedish, TextMouth says Mac, iPhone and Finder as Apple does, such as "na tym Macu" and "den här Macen".
+
+### Documents
+
+- Lists keep their letters and Roman numerals in Formatted Text and in exports, from web pages, EPUB, Kindle and DAISY 2.02 books and PowerPoint slides.
+  Older PowerPoint files show their automatic numbers, where TextMouth gave bullets.
+- In Word 6 and Word 95 documents, a paragraph that its style numbers or bullets is a list item.
+  For a document already in your library, use Redo Text Extraction.
+- A Word document from before Word 6 is no longer called damaged: TextMouth says that it is too old to read, and how to convert it.
+- A rare kind of Word file, which names two versions of Word at once, opens on the iPhone too.
+- On the Mac, TextMouth reads every document with its own readers now, and no longer starts a program of Apple's for any.
+- Chinese and Japanese web pages, books and DAISY books no longer have a space inside a sentence where a line of the file ended.
+- In a plain text file, chapter lines such as 第一章, 第３話 and 제1장 are headings.
+- Numbers in a spreadsheet use Arabic or Persian digits where your region does.
+- Office's note "Description automatically generated" is left out in 33 more languages.
+- Describe Pictures… works for FictionBook too, and FictionBook files named .fbz or .xml open.
+- In a DAISY 3 talking book you import from now on, Text in the Reading pop-up no longer reads the page numbers.
+
+### Audio
+
+- On the iPhone, Wave64 and CAF recordings that keep each sample in more bytes than it needs, such as 24 bits in 32, no longer turn into noise.
+- On the iPhone, a 5.1 CAF recording in another channel order keeps its speech in both ears, and the third of three unnamed channels, often the speech, is heard.
+- On the iPhone, a mono HE-AAC recording stays mono, and AIFF-C files with iLBC sound import.
+- On the Mac, HE-AAC version 2 in CAF and 3GPP files imports.
+  So do recordings of three to eight channels that don't say which is which.
+- A CAF, Wave64 or AIFF-C file of samples that TextMouth can't play, such as 64-bit integers, is refused by naming them and what to do.
+- A Matroska, WebM or RealMedia file with an encrypted sound track beside a plain one plays the plain one.
+- A Matroska, Windows Media or Flash recording that was cut off, by a crash for example, and so states no length, is no longer refused or called incomplete for not matching an estimate.
+
+### Library and sync
+
+- Replace Existing and Reload from Web no longer ask you to download a book that is all here.
+- If a book's list of files in your sync folder is damaged, a device that knows the book repairs it, so that all your devices can download and sync the book again.
+- A change that another program saves in a book at the very moment sync replaces the file is no longer lost.
+- A transcript or picture descriptions that you corrected stay, also when the book's own file isn't on this device just then.
+- Downloading a missing part of a book no longer brings another device's version of its file beside yours.
+- A book that you change after an interrupted sync no longer ends up with two files: the other version goes to Kept Copies.
+  An audiobook opens again after a sync that was interrupted while its folder changed.
+- A book you added from a ZIP or another archive on the web can be reloaded from there.
+  It stays as it is, with your edits, when only another book in the archive changed.
+  While it waits for its first copy, its row no longer says "In Cloud".
+- When Reload from Web has to wait, TextMouth tells you to choose Reload from Web again. It named Replace Existing.
+- A Kindle book's printed page numbers are also found in the Kindle's .sdr folder, and in iCloud if you choose both files.
+  On the iPhone, choose the book and its page file together: they count as one book.
+
 ## 0.6.16 (December 27, 2026)
 
 Update TextMouth on every device together.

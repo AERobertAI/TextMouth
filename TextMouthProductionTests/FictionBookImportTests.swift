@@ -60,6 +60,51 @@ final class FictionBookImportTests: XCTestCase {
         XCTAssertEqual(direct.chapters.map(\.text), cached.chapters.map(\.text))
     }
 
+    /// On both platforms the command can find the same embedded picture by
+    /// two names, describe it once and use those words at both places. The
+    /// author's caption and unreadable or external sources are left alone.
+    func testDescribePicturesReadsEmbeddedFictionBookPictures() throws {
+        let file = try makeSandboxDirectory("FictionBook pictures").appendingPathComponent("Charts.fb2")
+        let xml = """
+        <FictionBook xmlns:l="urn:xlink"><body><section>
+        <p>One.</p><image l:href="#chart" alt="The account totals"/>
+        <image l:href="#chart"/><p>Two.</p><image l:href="#copy"/>
+        <image l:href="#missing"/><image l:href="other#chart"/><image l:href="#bad"/>
+        <p>End.</p></section></body>
+        <binary id="chart" content-type="image/png">QU
+        JD</binary><binary id="copy"><![CDATA[QUJD]]></binary>
+        <binary id="bad">QU!JD</binary><binary id="unused">QUJE</binary>
+        <binary id="twice">QUJE</binary><binary id="twice">QUJF</binary></FictionBook>
+        """
+        try Data(xml.utf8).write(to: file)
+        let book = try importedForTest(file).book
+        XCTAssertTrue(LibraryViewModel.canDescribePictures(of: book))
+        let before = try XCTUnwrap(MarkdownCacheService.extractedMarkdown(for: book, includesPages: true))
+        XCTAssertFalse(before.contains("picture: machine"))
+
+        // Bytes are a stand-in. As in the EPUB tests, no recognition runs.
+        let bytes = Data("ABC".utf8)
+        let prepared = try FictionBookParser.bookAndPictures(url: file)
+        let places = prepared.pictures.placesOfPicturesWithoutAlternativeText(in: prepared.book.chapters)
+        let place = try XCTUnwrap(places.first)
+        XCTAssertEqual(places.map(\.digest), [BookPicture.digest(of: bytes)])
+        XCTAssertEqual(prepared.pictures.picture(at: place)?.bytes, bytes)
+        XCTAssertNil(prepared.pictures.bytes(atPath: "bad"))
+        XCTAssertNil(prepared.pictures.bytes(atPath: "twice"))
+        let line = PictureDescription(digest: place.digest, mark: "Image.", text: "Three columns.", createdAt: Date())
+        try PictureDescriptionStore.write(PictureDescriptionRecord(pictures: [line]), into: book.tmbDirectory)
+        let after = try XCTUnwrap(MarkdownCacheService.extractedMarkdown(for: book, includesPages: true))
+        XCTAssertEqual(after.components(separatedBy: "<!-- picture: machine ").count - 1, 2)
+        XCTAssertEqual(after.components(separatedBy: MarkdownLiteral.escaped(line.text)).count - 1, 2)
+        XCTAssertTrue(after.contains("The account totals"))
+        XCTAssertTrue(after.contains("picture: none"))
+
+        // A replacement at the same address cannot inherit a description.
+        let replaced = xml.replacingOccurrences(of: "QU\nJD", with: "QUJE").replacingOccurrences(of: "QUJD", with: "QUJE")
+        try Data(replaced.utf8).write(to: file)
+        XCTAssertNil(try FictionBookParser.pictures(at: file).picture(at: place))
+    }
+
     /// With the first part's end missing in the sample, the old cache put
     /// Part Two at level two and its first chapter at level three.
     func testAGroupWithoutItsEndKeepsLaterPartsInTheCachedContents() throws {
@@ -74,6 +119,45 @@ final class FictionBookImportTests: XCTestCase {
         XCTAssertTrue(headingLines(of: saved).contains("1: Part Two. Outward"))
         XCTAssertTrue(headingLines(of: saved).contains("2: 3"))
         XCTAssertTrue(allText(of: saved).contains("still unweighed."))
+    }
+
+    /// A FictionBook named like a generic XML file used to be turned away
+    /// before its text or its title could be read.
+    func testAFictionBookNamedXMLImportsByItsRoot() throws {
+        let folder = try makeSandboxDirectory("FictionBook XML")
+        let file = folder.appendingPathComponent("Tales.XML")
+        try FileManager.default.copyItem(at: formatSampleURL("fb2/harbour-utf8.fb2"), to: file)
+        XCTAssertEqual(BookFormat.detect(from: file), .fictionBook)
+        let book = try importedForTest(file).book
+        XCTAssertEqual(book.format, .fictionBook)
+        XCTAssertEqual(book.title, "Harbour Notes")
+        XCTAssertFalse(allText(of: try openedContent(of: book)).isEmpty)
+
+        // The element's local name decides, as it does in a .fb2. A title,
+        // nested element or comment that happens to name it cannot decide.
+        for root in ["<FictionBook/>", "<b:FictionBook xmlns:b='urn:fb2'/>"] {
+            XCTAssertEqual(XMLDocumentSniffer.rootKind(of: Data(root.utf8)), .fictionBook)
+        }
+        XCTAssertEqual(XMLDocumentSniffer.rootKind(of: Data("<!-- FictionBook --><catalog><FictionBook/></catalog>".utf8)), .other)
+    }
+
+    /// The other name for a zipped FictionBook used to miss both the
+    /// archive branch of Open Book and the list its pickers offer.
+    func testFBZOpensAsAZippedFictionBook() throws {
+        let file = try makeSandboxDirectory("FictionBook ZIP").appendingPathComponent("Harbour.FBZ")
+        try FileManager.default.copyItem(at: formatSampleURL("fb2/harbour-utf8.fb2.zip"), to: file)
+        XCTAssertTrue(LibraryViewModel.importsAsArchive(file))
+        let result = try importedBatch(file)
+        XCTAssertEqual(result.books.map(\.format), [.fictionBook])
+        XCTAssertEqual(result.books.map(\.title), ["Harbour Notes"])
+
+        let type = try XCTUnwrap(UTType("com.textmouth.fbz"))
+        XCTAssertTrue(type.isDeclared)
+        XCTAssertTrue(type.conforms(to: .zip))
+        XCTAssertEqual(type.tags[.filenameExtension], ["fbz"])
+        XCTAssertTrue(FileImportService.supportedTypes.contains(type))
+        let preferred = try XCTUnwrap(UTType(filenameExtension: "fbz"))
+        XCTAssertTrue(FileImportService.supportedTypes.contains(preferred))
     }
 
     /// A zipped book (`.fb2.zip`), as most FictionBooks come, opens as an

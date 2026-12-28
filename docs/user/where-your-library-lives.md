@@ -19,7 +19,7 @@ The rest is on these pages.
 - [A book's package](book-packages.md): the files inside each book's folder.
 - [The diagnostic logs](library-logs.md): the log files and where they go.
 - [Folders of this Mac's own](this-macs-folders.md): working copies, staging, recordings, and caches.
-- [Helper programs TextMouth watches](helper-programs.md): the converters, textutil, and the braille helper.
+- [Helper programs TextMouth watches](helper-programs.md): the converters and the braille helper.
 
 ## Choosing a location
 <!-- id: choosing-location; keys: Storage tab, Settings, storage location, move the library; src: TextMouth/Views/Settings/StorageSettingsView.swift, TextMouth/Services/StorageDestinationAssessment.swift -->

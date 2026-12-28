@@ -45,6 +45,73 @@ final class DTBookTextTests: XCTestCase {
         XCTAssertEqual(try markdown(body), "The *Kittiwake* sails at **noon**\\, tide permitting\\.")
     }
 
+    // MARK: - Lines in Chinese and Japanese (B360)
+
+    /// Where a line of the file ends between two characters of Chinese or
+    /// Japanese, nothing is read, also where the tags of one sentence stand
+    /// between them. A typed space stays, and so does a line's end beside any
+    /// other script.
+    func testALinesEndInsideChineseOrJapaneseIsNoSpace() throws {
+        for (words, expected) in [
+            ("中 \r\n\t文", "中文"), ("海\n\n岸", "海岸"), ("春は<!-- a note -->\n曙", "春は曙"), ("春<![CDATA[は\n]]>曙", "春は曙"),
+            ("旅\n<em>行</em>記", "旅行記"), ("<strong>出</strong>\n<em>発</em>", "出発"), ("本<span>\n屋</span>", "本屋"),
+            ("<sent>春は曙。</sent>\n  <sent>やうやう白く</sent>", "春は曙。やうやう白く"),
+            ("<sent>春は曙。\n</sent>\n<sent>\n<w>やう</w>\n<w>やう</w>白く</sent>", "春は曙。やうやう白く"),
+            ("<em>山\n</em><em>ぎは</em>", "山ぎは"), ("海<a href=\"#a\"> \n岸</a>\nへ", "海岸へ"),
+            // Marks of any script say nothing, and the parser hands each over by itself.
+            ("他说：&#8220;好&#8230;&#8230;&#8221;\n&#8220;那就这样吧。&#8221;", "他说：“好……”“那就这样吧。”"),
+            ("日本 語", "日本 語"), ("日本<em> 語</em>", "日本 語"), ("도서관\n앞에서", "도서관 앞에서"),
+            ("海\nMac\n岸", "海 Mac 岸"), ("第\n<em>3</em>\n章", "第 3 章"), ("New\n<em>York</em>", "New York"),
+        ] {
+            XCTAssertEqual(try reading("<p>\n  \(words)\n</p>"), expected, words)
+        }
+    }
+
+    /// Text that keeps its white space keeps a line's end, as a space, and so
+    /// does whatever the words of a sentence don't go on across.
+    func testALinesEndBetweenPartsStays() throws {
+        for (body, expected) in [
+            ("<p><code>前\n後</code></p>", "前 後"), ("<p>前\n<samp>中</samp>\n後</p>", "前 中 後"),
+            ("<p xml:space=\"preserve\">前\n<em>中\n後</em></p>", "前 中 後"), ("<p><code xml:space=\"default\">前\n後</code></p>", "前後"),
+            ("<p>前<br/>\n後</p>", "前\n後"), ("<p>前\n<pagenum>4</pagenum>\n後</p>", "前 後"),
+            ("<p>前\n<img src=\"a.png\" alt=\"中\"/>\n後</p>", "前 中 後"),
+            ("<poem><line>前</line>\n<line>後</line></poem>", "前\n\n後"), ("<p>前</p>\n<p>後</p>", "前\n\n後"),
+            ("<list type=\"pl\"><li><lic>前</lic>\n<lic>後</lic></li></list>", "前 後"),
+            ("<table><tr><td>前</td>\n<td>後</td></tr></table>", "前 後"),
+        ] {
+            XCTAssertEqual(try reading(body), expected, body)
+        }
+        XCTAssertEqual(try markdown("<p>前\n後</p>", includesPages: false), "前\n後", "the format before pages")
+    }
+
+    /// A book whose file ends its lines inside sentences is, mark for mark,
+    /// the book whose file doesn't: its headings, its emphasis and links, and
+    /// the numbers of its lists. The paragraph is longer than what the parser
+    /// hands over at once.
+    func testABookWithItsLinesBrokenIsTheSameBook() throws {
+        let body = """
+            <h2>朝の¶渡し<em>¶船</em></h2>
+            <p>\(String(repeating: "他说：“好……”¶“那就<em>这样¶</em>吧。”¶", count: 300))完</p>
+            <list type="ol"><li><em>¶春は¶</em><strong>¶曙。</strong></li><li>２．¶やうやう<a href="#a">¶白く¶</a>¶なりゆく</li></list>
+            <blockquote><p>紫¶だち<em>たる</em>¶<a href="#b"><strong>¶雲</strong>の</a>¶細く</p></blockquote>
+            <table><tr><td>¶「夏¶は¶夜」</td><td>月の<sup>¶頃¶</sup>¶は</td></tr></table>
+            """
+        let whole = body.replacingOccurrences(of: "¶", with: "")
+        let expected = try markdown(whole)
+
+        XCTAssertTrue(expected.contains("他说：“好……”“那就*这样*吧。”他说"), expected)
+        for lineEnd in ["\n", "\r\n        "] {
+            XCTAssertEqual(try markdown(body.replacingOccurrences(of: "¶", with: lineEnd)), expected)
+        }
+        // A file that breaks off keeps its last words, joined as the rest.
+        let cut = "<dtbook><book><p>春は曙。</p><p>やうやう\n白く"
+        let damaged = try DTBookToMarkdownConverter(data: Data(cut.utf8), file: "book.xml").convert()
+        XCTAssertEqual(damaged.markdown, "春は曙。\n\nやうやう白く")
+        XCTAssertNotNil(damaged.diagnostic)
+    }
+
+    // MARK: - Emphasis
+
     /// Emphasis is marked only where Markdown reads the marks, so none is
     /// ever read aloud.
     func testEmphasisIsNeverReadWithItsMarks() throws {

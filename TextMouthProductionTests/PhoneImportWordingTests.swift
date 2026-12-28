@@ -183,13 +183,6 @@ final class PhoneImportWordingTests: XCTestCase {
         )
         XCTAssertEqual(undecoded.errorDescription, undecoded.sentence(naming: "Radio Drama"))
         XCTAssertFalse(undecoded.sentence(naming: nil).contains("yet"))
-        let olderWord = PhoneImportRefusal.wordOlderThanSix.sentence(naming: "Notes")
-        XCTAssertEqual(
-            olderWord,
-            "“Notes” is a Word document older than Word 6, which TextMouth on iPhone can't read. Add it on your Mac, then send the book here."
-        )
-        XCTAssertFalse(olderWord.contains("Word 6 or Word 95"))
-        XCTAssertFalse(olderWord.contains("yet"))
         XCTAssertEqual(
             PhoneImportRefusal.macBrailleTable("fr-bfu-g2.ctb").sentence(naming: "Manuel"),
             "“Manuel” needs “fr-bfu-g2.ctb”, one of a Mac's own braille tables, which TextMouth on iPhone doesn't have. "
@@ -218,97 +211,10 @@ final class PhoneImportWordingTests: XCTestCase {
     /// description is.
     func testRefusalWithoutANameSaysThisFile() {
         XCTAssertEqual(
-            PhoneImportRefusal.wordOlderThanSix.errorDescription,
-            "This file is a Word document older than Word 6, which TextMouth on iPhone can't read. Add it on your Mac, then send the book here."
+            PhoneImportRefusal.macBrailleTable("fr-bfu-g2.ctb").errorDescription,
+            "This file needs “fr-bfu-g2.ctb”, one of a Mac's own braille tables, which TextMouth on iPhone doesn't have. "
+                + "Add it on your Mac, then send the book here."
         )
-    }
-
-    /// A compound-file Word document whose File Information Block has an `nFib`
-    /// older than Word 6 (`0x002D`, below `0x0065`), written to a sandbox file
-    /// called `name`, and its raw bytes.
-    private func makeCompoundWordOlderThanSix(named name: String) throws -> (url: URL, data: Data) {
-        // wIdent 0xA5DC (not Word 97's 0xA5EC) and nFib 0x002D (older than Word 6's 0x0065).
-        let stream: [UInt8] = [0xDC, 0xA5, 0x2D, 0x00] + [UInt8](repeating: 0, count: 0x200 - 4)
-        var compound = CompoundFileBuilder()
-        compound.streams = [("WordDocument", stream)]
-        let data = compound.build().data
-        let url = try makeSandboxDirectory("older-word-refusal").appendingPathComponent(name)
-        try data.write(to: url)
-        return (url, data)
-    }
-
-    /// A compound-file Word document older than Word 6 is left alone by
-    /// TextMouth's own Word reader: on the iPhone its import is refused with
-    /// the sentence naming what is refused and nothing is left in the library;
-    /// on the Mac it reaches textutil instead (B64).
-    func testOlderThanWordSixFileIsRefusedOnPhoneAndHandedToTextutilOnMac() throws {
-        let sandbox = try LibraryIndexSandbox.capture()
-        defer { sandbox.restore() }
-        let folderPath = "Old Word Refusal \(UUID().uuidString.prefix(8))"
-        let folderURL = TextMouthPaths.libraryDir.appendingPathComponent(folderPath, isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: folderURL) }
-
-        let (file, data) = try makeCompoundWordOlderThanSix(named: "Notes.doc")
-        XCTAssertNil(try WordDocumentReader.html(from: data, includesPages: false))
-        XCTAssertNil(try OwnDocumentReaders.html(of: file, as: .doc, includesPages: false))
-
-        #if os(iOS)
-        let expected = "“Notes” is a Word document older than Word 6, which TextMouth on iPhone can't read. "
-            + "Add it on your Mac, then send the book here."
-        XCTAssertThrowsError(try TextutilDocumentReader.extract(from: file, bookFormat: .doc)) { error in
-            XCTAssertEqual(error as? PhoneImportRefusal, .wordOlderThanSix, "\(error)")
-        }
-        XCTAssertThrowsError(try FileImportService.importFileWithReport(from: file, toFolder: folderPath)) { error in
-            let failure = error as? ImportFailure
-            XCTAssertEqual(failure?.underlying as? PhoneImportRefusal, .wordOlderThanSix, "\(error)")
-            XCTAssertEqual(failure?.fileName, "Notes.doc")
-            XCTAssertEqual(failure?.errorDescription, expected)
-            XCTAssertEqual(failure?.reason, expected)
-            XCTAssertFalse((failure?.errorDescription ?? "").contains("Word 6 or Word 95"))
-        }
-        let remaining = (try? FileManager.default.contentsOfDirectory(atPath: folderURL.path)) ?? []
-        XCTAssertEqual(remaining, [])
-        #else
-        let tempRoot = try makeSandboxDirectory("older-word-textutil-temp")
-        let standIn = TextutilConverter.Tool(
-            command: { _, _, _ in (URL(fileURLWithPath: "/usr/bin/false"), []) },
-            limits: { TextutilConverter.limits(forBytes: $0) },
-            residentMemory: { WatchedProcess.residentMemory(of: $0) }
-        )
-        try TextutilDocumentReader.$temporaryRoot.withValue(tempRoot) {
-            try TextutilConverter.$tool.withValue(standIn) {
-                XCTAssertThrowsError(try FileImportService.importFileWithReport(from: file, toFolder: folderPath)) { error in
-                    let failure = error as? ImportFailure
-                    XCTAssertFalse(failure?.underlying is PhoneImportRefusal, "\(error)")
-                    XCTAssertEqual(failure?.underlying as? TextutilConverter.Failure, .didNotRun(.doc), "\(error)")
-                }
-            }
-        }
-        #endif
-    }
-
-    /// A real Word 97 file with only its identifier changed to Word 6's
-    /// still opens with textutil. Its version cannot be called older than
-    /// Word 6 on the iPhone (B87).
-    func testAWordSixIdentifierAndWordNinetySevenVersionDisagree() throws {
-        let file = try copyOfFormatSample("doc/page-breaks.doc", named: "Notes.doc")
-        var data = try Data(contentsOf: file)
-        let header = try XCTUnwrap(data.range(of: Data([0xEC, 0xA5, 0xC1, 0])))
-        data.replaceSubrange(header, with: [0xDC, 0xA5, 0xC1, 0])
-        try data.write(to: file)
-        let refusal = PhoneImportRefusal.conflictingWordVersions
-        let advice = "“Notes” lists two different versions of Word. Add it on your Mac, then send the book here."
-        XCTAssertEqual(refusal.sentence(naming: "Notes"), advice)
-        XCTAssertEqual(refusal.errorDescription, "This file lists two different versions of Word. Add it on your Mac, then send the book here.")
-        #if os(iOS)
-        XCTAssertThrowsError(try TextutilDocumentReader.extract(from: file, bookFormat: .doc)) { error in
-            XCTAssertEqual(error as? PhoneImportRefusal, refusal)
-            let failure = ImportFailure(fileName: file.lastPathComponent, step: .readingSource, underlying: error)
-            XCTAssertEqual(failure.errorDescription, advice)
-        }
-        #else
-        XCTAssertNil(try OwnDocumentReaders.html(of: file, as: .doc, includesPages: false), "Leave this file to textutil")
-        #endif
     }
 
     /// Word 6 and Word 95 documents are read by TextMouth's own Word reader
@@ -332,6 +238,13 @@ final class PhoneImportWordingTests: XCTestCase {
             let text = allText(of: try openedContent(of: imported.book))
             XCTAssertTrue(text.contains(sample.expectedWords), "\(sample.path) lacks “\(sample.expectedWords)” in: \(text)")
         }
+    }
+
+    /// A document from before Word 6 is refused on both, in the words that say
+    /// what to do with it (FMT65).
+    func testADocumentFromBeforeWordSixIsRefusedWithWhatToDo() throws {
+        let sentence = try XCTUnwrap(DocumentReadFailure.olderWord.errorDescription)
+        try assertImportRefused(copyOfFormatSample("doc6/poi-word2.doc"), saying: sentence)
     }
 
     /// The refusal before a conversion throws for no format (FMT55): not

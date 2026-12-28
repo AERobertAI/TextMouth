@@ -28,6 +28,7 @@ What each format keeps and leaves out is in [Exporting books](../../user/exporti
   All three are read where the reader reads them.
 - ExportDocumentWalker, the one walk of content.md, which reads cmark-gfm's own tree (MarkdownTree), since Markdown stays the base.
   It joins the parts of a numbered list that counts backwards or jumps (NumberedListParts) into one ExportList, whose items keep their numbers (ExportListItem.number).
+  A lettered or Roman list has a comment on its first item in each part, read as `NumberedListParts.Style` by both the export and Formatted Text.
   HTML and EPUB write them as `value`, Word and OpenDocument as numbering of their own, RTF and braille as words (`ExportList.numbers`), and Markdown writes the parts again.
   It splits the text into chapters at the markers exactly as the reader does, so text before the first marker is left out, as the reader leaves it out.
   ExportWalkOptions says what the walk keeps besides the words, and a writer asks for it in TextExportFileWriter.walkOptions:

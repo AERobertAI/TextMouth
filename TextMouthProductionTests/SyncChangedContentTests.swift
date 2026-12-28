@@ -1973,6 +1973,75 @@ final class SyncChangedContentTests: XCTestCase {
         XCTAssertEqual(try text(of: Name.book, in: package(of: other, on: world.phone)), "The book, as it was first imported.")
     }
 
+    /// Replace Existing of one of two books that share a package. The new copy goes up as that book's next version, and the
+    /// iPhone takes it. The other book goes on in the old package, and its file stays on both devices (FU80).
+    func testACopyThatReplacesOneOfTwoBooksInAPackageReachesTheOtherDevice() async throws {
+        let world = try await makeWorld(), edition = "Another Edition.txt", old = "The book, as it was first imported."
+        let other = try await addSharingBook(to: world)
+        let new = try makeReplacement(of: world.bookID, by: edition, on: world.mac)
+        try commitReplacement(of: world.bookID, by: edition, at: new, on: world.mac, removingOld: false)
+        await sync(world.mac)
+        await sync(world.phone)
+        XCTAssertEqual(StoreFetch.pointer(in: new)?.bookID, world.bookID)
+        XCTAssertFalse(StoreFetch.isMissingFiles(new))
+        XCTAssertNil(text(of: Name.book, in: new), "the replaced file came back")
+        XCTAssertEqual(text(of: edition, in: world.phonePackage), "Another edition.")
+        XCTAssertNil(text(of: Name.book, in: world.phonePackage))
+        XCTAssertEqual(try keptFiles(in: world.phonePackage), [], "it was replaced on purpose")
+        XCTAssertEqual(world.phone.host.bookByID(world.bookID)?.bookFileURL.lastPathComponent, edition)
+
+        XCTAssertEqual(StoreFetch.pointer(in: world.macPackage)?.bookID, other)
+        XCTAssertEqual(text(of: Name.book, in: world.macPackage), old)
+        XCTAssertEqual(try text(of: Name.book, in: package(of: other, on: world.phone)), old)
+    }
+
+    /// A power cut left the pointer of the Mac's package empty. The book stopped syncing for good, and nothing said so
+    /// (FU80). The next sync writes the pointer anew, whether or not the book changed meanwhile on either device, and
+    /// whether the iPhone's version comes before that or after. Both devices then hold the same file, and keep the other.
+    func testABookWithADamagedPointerGoesOnSyncing() async throws {
+        let ours = "The book, corrected on the Mac.", theirs = "The book, corrected on the iPhone."
+        for (isChangedHere, isChangedThere) in [(false, false), (true, false), (false, true), (true, true)] {
+            let world = try await makeWorld(), first = "The book, as it was first imported."
+            try write("", as: StorePointer.fileName, in: world.macPackage)
+            if isChangedHere { try write(ours, as: Name.book, in: world.macPackage) }
+            if isChangedThere { try write(theirs, as: Name.book, in: world.phonePackage) }
+            if isChangedThere { await sync(world.phone) }
+            for _ in 0..<2 {
+                await sync(world.mac)
+                await sync(world.phone)
+            }
+            XCTAssertEqual(StoreFetch.pointer(in: world.macPackage)?.bookID, world.bookID, "the pointer is still damaged")
+            for package in [world.macPackage, world.phonePackage] {
+                XCTAssertEqual(text(of: Name.book, in: package), isChangedHere ? ours : isChangedThere ? theirs : first)
+            }
+            // Nothing says what the Mac's file was made from, so the iPhone keeps its own beside it.
+            XCTAssertEqual(try keptFiles(in: world.macPackage), isChangedHere && isChangedThere ? [theirs] : [])
+            XCTAssertEqual(try keptFiles(in: world.phonePackage), isChangedHere ? [isChangedThere ? theirs : first] : [])
+            XCTAssertEqual(manifests(world).count, 1 + (isChangedHere ? 1 : 0) + (isChangedThere ? 1 : 0))
+
+            // And it goes on from there, in both directions.
+            try write("The book, corrected once more.", as: Name.book, in: world.phonePackage)
+            await sync(world.phone)
+            await sync(world.mac)
+            XCTAssertEqual(text(of: Name.book, in: world.macPackage), "The book, corrected once more.")
+        }
+    }
+
+    /// Of two books that share the package, the one that would take it over gets the pointer that is written anew. The other
+    /// waits, as for any pointer that names its neighbour (B328).
+    func testADamagedPointerOfASharedPackageGoesToOneOfItsBooks() async throws {
+        let world = try await makeWorld()
+        let other = try await addSharingBook(to: world)
+        try write("{", as: StorePointer.fileName, in: world.macPackage)
+        await sync(world.mac)
+        XCTAssertEqual(StoreFetch.pointer(in: world.macPackage)?.bookID, world.bookID)
+        await sync(world.phone)
+        for id in [world.bookID, other] {
+            XCTAssertEqual(try text(of: Name.book, in: package(of: id, on: world.phone)), "The book, as it was first imported.")
+        }
+        XCTAssertEqual(world.mac.host.library.books.count, 2)
+    }
+
     /// The list of the other book's files has yet to arrive when the package is that book's to have. Until it does, nothing
     /// changes and nothing goes up. A library that TextMouth 0.6.13 left so goes on in the same way.
     func testAPackageWaitsForTheListOfItsNextBooksFiles() async throws {

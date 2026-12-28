@@ -195,6 +195,7 @@ Feeds on the iPhone (FR53, see [Feeds on the iPhone](../architecture/platforms-p
   - No test opens the system's file picker or exporter, which belong to another process.
   - The app answers `https://feeds.textmouth.test/atlas.xml` and serves every episode as the silent file the launch names in `TEXTMOUTH_UI_FEED_EPISODE`, so no test reaches the network.
   - The test that types and plays runs only where sound is allowed (see In the simulator, below).
+- `ScreenOpeningUITests` adds the same server's `hours.html` through Add from URL and looks for Reload from Web on the Library row and in Book Actions (FU37).
 
 The reader's round 2 (FR54, FR55):
 - `PhoneReaderControlsTests`: the order, the skips hidden or not, Play's adjustment, and the timer's actions.

@@ -93,7 +93,7 @@ final class FFmpegInAppTests: XCTestCase {
             guard descriptor >= 0 else { return (TMFF_EXIT_UNREADABLE, 0, -1) }
             defer { close(descriptor) }
             var status = TMFF_EXIT_DONE
-            let session = tmff_session_open_checked(descriptor, demuxer, TMFF_SESSION_PROBE, Self.stopAtAsk, counts, &status)
+            let session = tmff_session_open_checked(descriptor, demuxer, TMFF_SESSION_PROBE, nil, Self.stopAtAsk, counts, &status)
             let offset = lseek(descriptor, 0, SEEK_CUR)
             tmff_session_close(session)
             return (status, counts[0], offset)
@@ -160,7 +160,7 @@ final class FFmpegInAppTests: XCTestCase {
             guard descriptor >= 0 else { return (Data(), -1) }
             defer { close(descriptor) }
             var status = TMFF_EXIT_DONE
-            guard let session = tmff_session_open_checked(descriptor, "mov", TMFF_SESSION_DECODE,
+            guard let session = tmff_session_open_checked(descriptor, "mov", TMFF_SESSION_DECODE, nil,
                                                           InProcessEngine.Call.stopCheck, call.context, &status) else { return (Data(), -1) }
             defer { tmff_session_close(session) }
             var data = Data()
@@ -196,7 +196,7 @@ final class FFmpegInAppTests: XCTestCase {
             guard descriptor >= 0 else { return ("", []) }
             defer { close(descriptor) }
             var status = TMFF_EXIT_DONE
-            guard let session = tmff_session_open_checked(descriptor, "asf", TMFF_SESSION_DECODE, Self.neverStop, asks, &status) else {
+            guard let session = tmff_session_open_checked(descriptor, "asf", TMFF_SESSION_DECODE, nil, Self.neverStop, asks, &status) else {
                 return ("", [status])
             }
             defer { tmff_session_close(session) }

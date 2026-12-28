@@ -39,6 +39,43 @@ final class PhoneImportCopyTests: XCTestCase {
         )
     }
 
+    /// Two editions can have the same name in different folders. A page
+    /// file in a third folder belongs to neither book, nor to nearby audio.
+    func testKindlePageFilesStayWithTheirOwnEditions() {
+        let files = ["Old/Quay.azw3", "New/quay.APNX", "Third/Quay.apnx", "New/Quay.mobi", "Old/Quay.apnx", "Third/Track.mp3"]
+            .map { URL(fileURLWithPath: "/Users/reader/" + $0, isDirectory: false) }
+        let places = PhoneImportCopyPlan.copyPlaces(forItemsNamed: files.map(\.lastPathComponent)) {
+            files.indices.contains($0) ? files[$0] : nil
+        }
+        XCTAssertEqual(places.map(\.folder), [0, 3, 2, 3, 0, 5])
+        XCTAssertEqual(places.map(\.name), ["Quay.azw3", "Quay.apnx", "Quay.apnx", "Quay.mobi", "Quay.apnx", "Track.mp3"])
+    }
+
+    /// Only the Kindle's own subsidiary folder stands for the book's
+    /// parent. A similarly named file in an unrelated .sdr stays separate.
+    func testPickedPageInKindleFolderIsCopiedBesideTheBook() {
+        let files = ["Quay.azw3", "Other.sdr/Quay.apnx", "Quay.sdr/quay.APNX"]
+            .map { URL(fileURLWithPath: "/Users/reader/" + $0, isDirectory: false) }
+        let places = PhoneImportCopyPlan.copyPlaces(forItemsNamed: files.map(\.lastPathComponent)) {
+            files.indices.contains($0) ? files[$0] : nil
+        }
+        XCTAssertEqual(places.map(\.folder), [0, 1, 0])
+        XCTAssertEqual(places.map(\.name), ["Quay.azw3", "Quay.apnx", "Quay.apnx"])
+    }
+
+    /// The announcement and the books handed off for the restart record
+    /// count a matched page file with its book, even before any download.
+    func testPageFilesCountWithTheirBooksFromAnnouncementToHandOff() {
+        let root = URL(fileURLWithPath: "/Users/reader", isDirectory: true)
+        let book = root.appendingPathComponent("Quay.mobi")
+        let file = root.appendingPathComponent("quay.APNX")
+        let other = root.appendingPathComponent("Other.epub")
+        XCTAssertEqual(PhoneImportWording.starting([file, book]), "Importing Quay")
+        XCTAssertEqual(PhoneImportWording.starting([book, other, file]), "Importing 2 books")
+        XCTAssertEqual(LibraryViewModel.bookSources([file, book]).books, [book])
+        XCTAssertEqual(LibraryViewModel.bookSources([file, other]).books, [file, other])
+    }
+
     /// A page file picked with its book is copied as the book's name with `.apnx`, whatever the
     /// case of its own name and extension, so the book's import finds it (FU53).
     func testAPageFileIsCopiedUnderItsBooksName() {
@@ -554,7 +591,7 @@ final class PhoneImportCopyTests: XCTestCase {
         guard case .copied(let copies) = try XCTUnwrap(waitForOutcome(of: run)) else { return XCTFail("Not copied") }
 
         XCTAssertEqual(Set(copies), Set(run.copies), "a volume is left out before the library can say whether it is read")
-        let (books, later, _) = LibraryViewModel.bookSources(copies)
+        let (books, later, _, _) = LibraryViewModel.bookSources(copies)
         XCTAssertEqual(
             Set(books.map(\.lastPathComponent)), ["solid_multivol.part01.rar", "stored_multivol_rar300.rar", "Note.txt"],
             "Only the first volume of each archive is a book"

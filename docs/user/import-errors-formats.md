@@ -56,7 +56,9 @@ Part of [Import progress and errors](import-progress-and-errors.md).
   - Markup nested too deeply, more than 128 levels (a Markdown file's block quotes and lists count too, since 0.4.7: a .md or .txt file of five thousand ">" marks is refused with this sentence and nothing is added to the library).
     "This file's markup nests more than 128 levels deep, which TextMouth can't read safely.
     Get another copy of the file, or save it in another format, then import it again."
-  - Too much markup in one document, more than 1,000,000 units of memory, a unit being about 800 bytes of the tree TextMouth builds: "One document in this file has too much markup for TextMouth to read in memory.
+  - Too much markup in one document.
+    TextMouth counts the tags and their attributes and stops past 1,000,000 units.
+    "One document in this file has too much markup for TextMouth to read in memory.
     Divide the document into smaller files, then import them."
   - Too many attributes on one tag, more than 1,000: "One tag in this file has more than 1,000 attributes, which TextMouth can't read safely.
     Get another copy of the file, or save it in another format, then import it again."
@@ -108,9 +110,8 @@ Part of [Import progress and errors](import-progress-and-errors.md).
 ## XML files of no known kind
 <!-- id: xml-files-no-known-kind; keys: .xml, DTBook, Word 2003 XML, PEF, Checking its format; src: TextMouth/Services/FileImportService.swift, TextMouth/Parsers/XMLDocumentSniffer.swift -->
 
-- An .xml file that is not a DTBook, Word 2003 XML, a PEF braille file, TTML, or SSML is refused before anything is copied, at the step "Checking its format".
-  The refusal says "This XML file is not a DTBook book, a Word 2003 XML document, or a PEF braille file, the only XML TextMouth reads."
-  It doesn't name TTML and SSML, which TextMouth reads too.
+- TextMouth refuses an .xml book of an unknown kind before copying anything, at the step "Checking its format".
+  The refusal says "TextMouth reads XML books in DTBook, FictionBook, Word 2003 XML, PEF, TTML and SSML formats only."
 
 ## Kindle books that can't be read
 <!-- id: kindle-books-that-cant-be; keys: MOBI, AZW, AZW3, KF8, DRM, copy-protected, damaged; src: TextMouth/Parsers/MOBIError.swift, TextMouth/Parsers/MOBIParser.swift -->

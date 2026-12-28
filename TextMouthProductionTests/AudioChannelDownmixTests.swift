@@ -166,18 +166,37 @@ final class AudioChannelDownmixTests: XCTestCase {
     func testStepOneWritesStereoPCMAtTheTargetsRateAndDepth() {
         let input = URL(fileURLWithPath: "/in/a.ac3")
         let output = URL(fileURLWithPath: "/in/.x.audio-downmix.caf")
-        let aac = ImportAudioConverter.target(for: info(rate: 88_200, channels: 6), bytes: 100_000)
+        let lossy = info(rate: 88_200, channels: 6)
         XCTAssertEqual(
-            ImportAudioConverter.downmixArguments(from: input, to: output, target: aac),
+            ImportAudioConverter.downmixArguments(
+                from: input, to: output, info: lossy, target: ImportAudioConverter.target(for: lossy, bytes: 100_000)),
             ["-f", "caff", "-d", "LEI16@44100", "-c", "2", "--mix", "/in/a.ac3", "/in/.x.audio-downmix.caf"]
         )
         for (bits, depth) in [(16, 16), (20, 24), (24, 24), (32, 32)] {
-            let target = ImportAudioConverter.target(for: info(rate: 96_000, channels: 6, bits: bits, lossless: true), bytes: 1)
+            let source = info(rate: 96_000, channels: 6, bits: bits, lossless: true)
+            let target = ImportAudioConverter.target(for: source, bytes: 1)
             XCTAssertEqual(
-                ImportAudioConverter.downmixArguments(from: input, to: output, target: target),
+                ImportAudioConverter.downmixArguments(from: input, to: output, info: source, target: target),
                 ["-f", "caff", "-d", "LEI\(depth)@96000", "-c", "2", "--mix", "/in/a.ac3", "/in/.x.audio-downmix.caf"],
                 "\(bits) bits"
             )
+        }
+    }
+
+    /// A source of three to eight channels that names none is mixed as the
+    /// usual layout of that many, which afconvert is told before the output's
+    /// own; with one layout it would take it for the output's alone.
+    func testStepOneNamesTheLayoutOfASourceThatNamesNone() {
+        let file = URL(fileURLWithPath: "/in/a.caf")
+        for (channels, layout) in [
+            (3, "MPEG_3_0_A"), (4, "MPEG_4_0_A"), (5, "MPEG_5_0_A"), (6, "MPEG_5_1_A"), (7, "WAVE_6_1"), (8, "WAVE_7_1"),
+        ] {
+            var source = info(channels: channels, bits: 16, lossless: true)
+            source.hasChannelLayout = false
+            let target = ImportAudioConverter.target(for: source, bytes: 1)
+            XCTAssertEqual(
+                ImportAudioConverter.downmixArguments(from: file, to: file, info: source, target: target),
+                ["-f", "caff", "-d", "LEI16@44100", "-c", "2", "--mix", "-l", layout, "-l", "Stereo", "/in/a.caf", "/in/a.caf"])
         }
     }
 
@@ -408,30 +427,32 @@ final class AudioChannelDownmixTests: XCTestCase {
         try file.write(to: url)
     }
 
-    /// A six-channel file with no layout, and one whose channels are only
-    /// "Discrete", is refused by name before any child runs: afconvert would
-    /// keep the first two channels, and the speech is often the third. A
-    /// labelled one, and stereo without a layout, are not refused.
-    func testASurroundSourceWithoutALayoutIsRefusedByName() async throws {
-        let bare = folder.appendingPathComponent("bare.caf")
-        try writeCAF(channels: 6, to: bare)
-        let discrete = folder.appendingPathComponent("discrete.caf")
-        try writePCM(layout: kAudioChannelLayoutTag_DiscreteInOrder | 6, to: discrete)
+    /// A file of nine channels that names none, only numbers them, or marks
+    /// each as unknown, is refused by name before any child runs: no layout
+    /// is usual for so many, afconvert would keep the first two, and the
+    /// speech is often the third. Up to eight are taken for the usual layout
+    /// (`AppleConvertedImportTests.testEveryChannelIsHeardWhereItsLoudspeakerIs`);
+    /// stereo without a layout is not refused either.
+    func testNineChannelsWithoutALayoutAreRefusedByName() async throws {
+        let bare = try AppleConvertedSamples.manyChannelCAF("bare", channels: 9, in: folder)
+        let discrete = try AppleConvertedSamples.manyChannelCAF("discrete", channels: 9, layout: .discrete(9), in: folder)
+        let unknown = try AppleConvertedSamples.manyChannelCAF("unknown", channels: 9, layout: .unknown(9), in: folder)
         let marker = folder.appendingPathComponent("a-child-ran")
         let spy = tool(downmix: ("/usr/bin/touch", [marker.path]), convert: ("/usr/bin/touch", [marker.path]))
 
-        for (source, name) in [(bare, "bare.caf"), (discrete, "discrete.caf")] {
+        for source in [bare, discrete, unknown] {
+            let name = source.lastPathComponent
             let inspected = try await inspected(source)
             XCTAssertFalse(inspected.hasChannelLayout, name)
             do {
                 _ = try await ImportAudioConverter.convert(source, using: spy)
                 XCTFail("\(name) must be refused")
             } catch let failure as ImportAudioConverter.Failure {
-                XCTAssertEqual(failure, .unlabelledChannels(fileName: name, channels: 6), name)
+                XCTAssertEqual(failure, .unlabelledChannels(fileName: name, channels: 9), name)
             }
         }
         XCTAssertFalse(FileManager.default.fileExists(atPath: marker.path), "no child ran")
-        XCTAssertEqual(names, ["bare.caf", "discrete.caf"])
+        XCTAssertEqual(names, ["bare.caf", "discrete.caf", "unknown.caf"])
 
         let stereo = folder.appendingPathComponent("stereo.caf")
         try writeCAF(channels: 2, to: stereo)
@@ -539,7 +560,7 @@ final class AudioChannelDownmixTests: XCTestCase {
         var tool = ImportAudioConverter.Tool.afconvert
         tool.limits = { _ in limits }
         if let downmix {
-            tool.downmixCommand = { _, _, _ in (URL(fileURLWithPath: downmix.0), downmix.1) }
+            tool.downmixCommand = { _, _, _, _ in (URL(fileURLWithPath: downmix.0), downmix.1) }
         }
         if let convert {
             tool.command = { _, _, _, _ in (URL(fileURLWithPath: convert.0), convert.1) }
@@ -601,7 +622,7 @@ final class AudioChannelDownmixTests: XCTestCase {
         let cap = ImportAudioConverter.outputCap(
             of: .downmix, duration: info.duration, target: ImportAudioConverter.target(for: info, bytes: bytes))
         var runaway = tool(stalled: 30)
-        runaway.downmixCommand = { _, output, _ in
+        runaway.downmixCommand = { _, output, _, _ in
             (URL(fileURLWithPath: "/bin/sh"), ["-c", "exec /usr/bin/yes >> \"$0\"", output.path])
         }
 

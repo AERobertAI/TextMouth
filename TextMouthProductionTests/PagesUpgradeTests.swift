@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// Books that were read before their format had pages gain them at the next
@@ -37,9 +38,9 @@ final class PagesUpgradeTests: XCTestCase {
         // Pictures of pages and comic book archives (FMT34) have their pages from their first reading.
         let withPages: Set<BookFormat> = [
             .epub, .html, .pdf, .docx, .daisy, .rtf, .rtfd, .doc, .odt, .wordml, .braille, .txt, .kfx, .mobi, .picture, .comic,
-            // A slide deck's slides are its pages from its first reading (FMT33, FMT36), at 1.1.0 since FR63.
+            // A slide deck's slides are its pages from its first reading (FMT33, FMT36).
             .slides,
-            // A Keynote presentation's slides are its pages, at 1.1.0 since FR63.
+            // A Keynote presentation's slides are its pages (FR63).
             .iworkKeynote,
             // Pages and Numbers documents and sheets have no pages; their version has them read again (FU16, B258).
             .iworkPages, .iworkNumbers, .spreadsheet,
@@ -50,6 +51,69 @@ final class PagesUpgradeTests: XCTestCase {
             XCTAssertEqual(PageReaderVersions.isOutdated(format: format, stored: nil, tables: nil),
                            withPages.contains(format), format.rawValue)
             XCTAssertFalse(PageReaderVersions.isOutdated(format: format, stored: current, tables: nil), format.rawValue)
+        }
+    }
+
+    /// Plain text 1.1.0 kept every source line. An already marked heading
+    /// needs no work, while even a colon escaped by the cache can start a title.
+    func testOnlyUnmarkedNumberedChaptersNeedThePlainTextFile() throws {
+        let book = Book(title: "Ferry", format: .txt, filePath: "/Users/reader/Ferry.txt", md5Hash: "m", pageReaderVersion: "1.1.0")
+        let change = try XCTUnwrap(PageReaderVersions.changeToldByText(of: book))
+        for text in ["第一章", "前文\n第2話\n本文", "제 3 장", "第4章\\: Stop", "第一章<!-- page: 2 -->"] {
+            XCTAssertTrue(change(text), text)
+        }
+        for text in ["Books", "## 第一章", "前文\n第一章里说过。", "제2장에서는", "下一章"] {
+            XCTAssertFalse(change(text), text)
+        }
+    }
+
+    /// Only a bullet in a legacy PowerPoint file might stand for a number.
+    func testLegacyPowerPointNumbersOnlyRevisitDecksWithBullets() throws {
+        for ext in ["ppt", "PPS", "pot", "odp"] {
+            let book = Book(title: "Talk", format: .slides, filePath: "/Users/reader/Talk.\(ext)", md5Hash: "m", pageReaderVersion: "1.1.0")
+            let changed = try XCTUnwrap(PageReaderVersions.changeToldByText(of: book))
+            XCTAssertEqual(changed("# Start\n\n  - An item"), ext != "odp", ext)
+            XCTAssertFalse(changed("# Start\n\nLine - text"), ext)
+        }
+    }
+
+    /// The old writer used Latin digits. Only a region that writes other
+    /// digits, and a possible number in a row, warrant reading the file.
+    func testOnlySheetsThatCanHaveDifferentDigitsNeedTheirFiles() throws {
+        for format in [BookFormat.spreadsheet, .iworkNumbers, .iworkPages, .iworkKeynote] {
+            let book = Book(title: "Prices", format: format, filePath: "/Users/reader/Prices", md5Hash: "m", pageReaderVersion: "1.1.0")
+            try InterfaceLanguage.withScope(language: "fa", region: "US") {
+                if format == .spreadsheet {
+                    XCTAssertFalse(PageReaderVersions.isOutdated(book))
+                } else {
+                    let changed = try XCTUnwrap(PageReaderVersions.changeToldByText(of: book))
+                    XCTAssertFalse(changed("Total, 29"))
+                    XCTAssertTrue(changed(PictureMarkdown.image("Port Description générée automatiquement.", source: "")))
+                }
+            }
+            try InterfaceLanguage.withScope(language: "fa", region: "IR") {
+                XCTAssertTrue(PageReaderVersions.isOutdated(book))
+                let changed = try XCTUnwrap(PageReaderVersions.changeToldByText(of: book))
+                XCTAssertTrue(changed("# Sheet 1\n\nTotal, 29"))
+                XCTAssertFalse(changed("# Sheet 1\n\nTotal, ۲۹"))
+            }
+        }
+    }
+
+    /// The words must be part of a picture and end its description.
+    /// Neither the same words in prose nor another picture is a reason
+    /// to open a file again for Office's automatic descriptions.
+    func testOnlyOfficeNotesInPicturesRequireTheSource() throws {
+        let note = "Description générée automatiquement."
+        for (format, stamp) in [
+            (BookFormat.docx, "1.5.0"), (.docx, "1.6.0"), (.doc, "1.4.0"), (.wordml, "1.4.0"),
+            (.rtfd, "1.5.0"), (.rtf, "1.4.0"), (.odt, "1.3.0"), (.slides, "1.1.0"),
+        ] {
+            let book = Book(title: "Port", format: format, filePath: "/Users/reader/Port", md5Hash: "m", pageReaderVersion: stamp)
+            let changed = try XCTUnwrap(PageReaderVersions.changeToldByText(of: book), format.rawValue)
+            XCTAssertTrue(changed(PictureMarkdown.image("Quai " + note, source: "")))
+            XCTAssertFalse(changed(note + "\n\n" + PictureMarkdown.image("Quai", source: "")))
+            XCTAssertFalse(changed(PictureMarkdown.image(note + " Suite", source: "")))
         }
     }
 
@@ -65,14 +129,14 @@ final class PagesUpgradeTests: XCTestCase {
             book.pageReaderVersion = stored
             XCTAssertEqual(PageReaderVersions.isOutdated(book), outdated, "stored \"\(stored)\"")
         }
-        // An EPUB's is 1.0.5, so a book any earlier reader stamped is behind
-        // it. The text of one stamped 1.0.3 or 1.0.4 tells whether it is read
+        // An EPUB's is 1.0.6, so a book any earlier reader stamped is behind
+        // it. The text of one stamped 1.0.3 to 1.0.5 tells whether it is read
         // again or only stamped (`TableCellPictureRereadTests`).
         let epub = Book(title: "Outdated", format: .epub, filePath: "/tmp/outdated.epub", md5Hash: "m", folderPath: "")
         XCTAssertTrue(PageReaderVersions.isOutdated(epub), "no page reader recorded")
         for (stored, outdated) in [
             ("0.9.0", true), ("1", true), ("1.0.0", true), ("1.0.1", true), ("1.0.2", true), ("1.0.3", true),
-            ("1.0.4", true), ("1.0.5", false), ("1.2.0", false),
+            ("1.0.4", true), ("1.0.5", true), ("1.0.6", false), ("1.2.0", false),
         ] {
             var book = epub
             book.pageReaderVersion = stored
@@ -930,35 +994,6 @@ final class PagesUpgradeTests: XCTestCase {
         }
     }
 
-    /// A batch that stopped after writing a textutil document's content.md
-    /// with pages leaves it differing from its record. When the next
-    /// launch's run for the pages fails, nothing says whether that text is
-    /// TextMouth's own (PG16 review, findings 2 and 3): the check neither
-    /// takes it for TextMouth's text with pages, to stamp, nor leaves it to
-    /// be taken for an edit saved while TextMouth was closed, but looks again
-    /// at the next launch, whose run, when it works, finds TextMouth's own.
-    func testAStoppedBatchsTextIsCheckedAgainWhenTheRunForPagesFails() throws {
-        // These tests pin textutil's reading of the rich text sample, so the
-        // sample is textutil's here (`OwnDocumentReaders.forcesTextutil`).
-        try OwnDocumentReaders.$forcesTextutil.withValue(true) {
-            let world = try makeIntegrationWorld("Pages Upgrade Stopped Textutil")
-            let fixture = try makeBookBeforePages(
-                sample: "rtf/page-breaks.rtf",
-                places: FixturePlaces(position: "First page paragraph one", bookmark: "Third paragraph begins", skippedHeading: nil),
-                in: world
-            )
-            let withPages = Data(try XCTUnwrap(MarkdownCacheService.extractedMarkdown(for: fixture.book, includesPages: true)).utf8)
-            XCTAssertNotEqual(withPages, fixture.bytes, "the pages should change content.md")
-            try withPages.write(to: MarkdownCacheService.cacheURL(for: fixture.book), options: .atomic)
-
-            let failedRun = try TextutilConverter.$tool.withValue(Self.failingPageRun) {
-                try LibraryViewModel.pageUpgradeCheck(of: fixture.book, access: .live)
-            }
-            XCTAssertEqual(failedRun, .tryAgainNextLaunch)
-            XCTAssertEqual(try LibraryViewModel.pageUpgradeCheck(of: fixture.book, access: .live), .writtenWithPages)
-        }
-    }
-
     /// A book whose file is missing, or no longer extracts, gives nothing to
     /// compare its text with, nor pages to read (PG16). It keeps content.md
     /// byte for byte, is stamped with a failure note, not recorded as
@@ -1049,73 +1084,6 @@ final class PagesUpgradeTests: XCTestCase {
         await runBatch(in: world)
         XCTAssertEqual(debugLogLines(containing: anySummary).count, afterFirst, "a batch that chose no book summed up pages")
     }
-
-    /// textutil's run for a document's pages can fail or time out (PG16,
-    /// finding 7). The document is then read without pages, and its page
-    /// reader is not recorded as done: the next launch reads it once more.
-    /// When that run fails too, the stamp says so, and no later launch
-    /// reads the book again; when it works, the book gains its pages. Each
-    /// launch's re-read runs this generation on the row it found.
-    func testAFailedTextutilPageRunIsTriedAtOneMoreLaunch() throws {
-        // These tests pin textutil's reading of the rich text sample, so the
-        // sample is textutil's here (`OwnDocumentReaders.forcesTextutil`).
-        try OwnDocumentReaders.$forcesTextutil.withValue(true) {
-            // Rich text has a page reader of its own (1.1.0 since FMT47).
-            let rtfReader = try XCTUnwrap(PageReaderVersions.current(for: .rtf))
-            let world = try makeIntegrationWorld("Pages Upgrade Textutil")
-            var book = try world.importBook(from: copyOfFormatSample("rtf/page-breaks.rtf"))
-            book.title = "Pages Upgrade Textutil \(UUID().uuidString)"
-            let failedLine = "PAGES_RUN_FAILED: \(book.title):"
-            let cacheURL = MarkdownCacheService.cacheURL(for: book)
-
-            // The first launch: the run for the pages fails.
-            _ = try TextutilConverter.$tool.withValue(Self.failingPageRun) {
-                try MarkdownCacheService.generateReportedCacheAnalyzeAndStamp(for: &book)
-            }
-            XCTAssertEqual(book.pageReaderVersion, rtfReader + "+failed-once")
-            XCTAssertTrue(PageReaderVersions.notesFailure(book.pageReaderVersion))
-            XCTAssertTrue(try MarkdownCacheService.loadFromCache(for: book).pages.isEmpty)
-            XCTAssertEqual(
-                LibraryViewModel.booksNeedingCacheUpdate([book], access: .live).map(\.id), [book.id],
-                "the next launch would not try again"
-            )
-            // content.md is the file's text without pages, which the next
-            // launch's compare takes for TextMouth's own and reads again.
-            let withoutPages = try XCTUnwrap(MarkdownCacheService.extractedMarkdown(for: book, includesPages: false))
-            XCTAssertEqual(try Data(contentsOf: cacheURL), Data(withoutPages.utf8))
-
-            // The next launch, where the run fails again: no later one tries.
-            var failedAgain = book
-            _ = try TextutilConverter.$tool.withValue(Self.failingPageRun) {
-                try MarkdownCacheService.generateReportedCacheAnalyzeAndStamp(for: &failedAgain)
-            }
-            XCTAssertEqual(failedAgain.pageReaderVersion, rtfReader + "+failed")
-            XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([failedAgain], access: .live), [])
-            XCTAssertEqual(debugLogLines(containing: failedLine).count, 2)
-
-            // Or the next launch, where the run works: the book gains its pages.
-            var succeeded = book
-            _ = try MarkdownCacheService.generateReportedCacheAnalyzeAndStamp(for: &succeeded)
-            XCTAssertEqual(succeeded.pageReaderVersion, rtfReader)
-            XCTAssertFalse(try MarkdownCacheService.loadFromCache(for: succeeded).pages.isEmpty, "the book gained no pages")
-            XCTAssertEqual(debugLogLines(containing: failedLine).count, 2)
-        }
-    }
-
-    /// A stand-in for textutil whose run for a document's pages, its plain
-    /// text, fails at once, while its run for the HTML is Apple's own.
-    private static let failingPageRun: TextutilConverter.Tool = {
-        let real = TextutilConverter.Tool.textutil
-        return TextutilConverter.Tool(
-            command: { input, format, output in
-                output.lastPathComponent.hasSuffix(TextutilConverter.plainTextTemporarySuffix)
-                    ? (URL(fileURLWithPath: "/usr/bin/false"), [])
-                    : real.command(input, format, output)
-            },
-            limits: real.limits,
-            residentMemory: real.residentMemory
-        )
-    }()
 
     /// A batch that wrote a book's content.md with its pages and stopped
     /// before it committed the record, as a quit leaves it, is finished at

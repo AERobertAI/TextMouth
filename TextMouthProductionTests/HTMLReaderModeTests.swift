@@ -228,6 +228,12 @@ final class HTMLReaderModeTests: CloudMaintenanceTestCase {
         )
         XCTAssertNil(book(source: nil, reading: .wholePage).htmlArticleRequest)
         XCTAssertNil(book(source: nil, reading: nil).htmlArticleRequest)
+
+        // A page out of an archive is the listener's own file too. The
+        // archive's address would stand as the page's, at the article's end.
+        var archive = WebSource(address: WebTestPages.address)
+        archive.archiveMember = ["Harbour/ferry.html"]
+        XCTAssertEqual(book(source: archive, reading: .article).htmlArticleRequest, HTMLArticleRequest(sourceURL: nil, searchesLongPages: true))
     }
 
     /// A page of many short paragraphs side by side reads as an article

@@ -13,13 +13,13 @@ final class PhoneImportBranchTests: XCTestCase {
     /// A phone refusal already names the file. Ordinary errors on either
     /// device still need both the step and the file's name.
     func testAFailureAroundARefusalSaysTheRefusal() {
-        let failure = ImportFailure(fileName: "Notes.doc", step: .readingSource, underlying: PhoneImportRefusal.wordOlderThanSix)
+        let failure = ImportFailure(fileName: "Notes.doc", step: .readingSource, underlying: PhoneImportRefusal.indexFile)
         #if os(iOS)
-        let advice = PhoneImportWording.wordOlderThanSixRefusal("Notes")
+        let advice = PhoneImportWording.indexFileRefusal("Notes")
         XCTAssertEqual(failure.reason, advice)
         XCTAssertEqual(failure.errorDescription, advice)
         #else
-        let reason = "Reading the file failed: " + PhoneImportWording.wordOlderThanSixRefusal(nil)
+        let reason = "Reading the file failed: " + PhoneImportWording.indexFileRefusal(nil)
         XCTAssertEqual(failure.reason, reason)
         XCTAssertEqual(failure.errorDescription, "Could not import “Notes.doc”. " + reason)
         #endif
@@ -61,7 +61,8 @@ final class PhoneImportBranchTests: XCTestCase {
         XCTAssertFalse(cases.contains("case convertedAudio"), "a refusal is still a format's")
         let converter = try Self.source("Services/FFmpegAudioConverter.swift")
         let thrown = try XCTUnwrap(
-            converter.range(of: "return PhoneImportRefusal.undecodedSound(fileName: fileName)"), "the refusal of undecoded sound is gone")
+            converter.range(of: "return PhoneImportRefusal.undecodedSound(fileName: source.lastPathComponent)"),
+            "the refusal of undecoded sound is gone")
         XCTAssertTrue(Self.isInsideIOSBranch(thrown, of: converter), "the Mac could throw the phone's refusal")
         let condition = "if case .soundNotDecoded? = error as? Failure, container.isAppleConverted {"
         XCTAssertTrue(converter.contains(condition), "the refusal is no longer for the afconvert formats' undecoded sound alone")
@@ -103,18 +104,6 @@ final class PhoneImportBranchTests: XCTestCase {
         XCTAssertEqual(source.components(separatedBy: "leavingOutWhatOnlyFFmpegReads(found").count - 1, 1,
                        "the leaving out is not one line for both platforms")
         XCTAssertFalse(source.contains("PhoneImportWording.ffmpeg"), "the iPhone still has words of its own for FFmpeg's files")
-    }
-
-    /// A Word document older than Word 6 is refused on iOS where it would go to
-    /// textutil: after TextMouth's own readers, before the converter.
-    func testWordOlderThanSixIsRefusedBeforeTextutil() throws {
-        let source = try Self.source("Parsers/TextutilDocumentReader.swift")
-        let refusal = try XCTUnwrap(source.range(of: "if format == .doc { throw PhoneImportRefusal.wordOlderThanSix }"))
-        let own = try XCTUnwrap(source.range(of: "if let own = try OwnDocumentReaders.html(of: url, as: format, includesPages: includesPages) {"))
-        let textutil = try XCTUnwrap(source.range(of: "let html = try TextutilConversion.convert(url, as: format, to: .html, workingIn: folder)"))
-        XCTAssertLessThan(own.lowerBound, refusal.lowerBound)
-        XCTAssertLessThan(refusal.lowerBound, textutil.lowerBound)
-        XCTAssertTrue(Self.isInsideIOSBranch(refusal, of: source))
     }
 
     /// A braille book is read on iOS as on the Mac (DR34): the braille

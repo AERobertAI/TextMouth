@@ -19,7 +19,7 @@ package enum MarkdownWalkElement: Equatable, Sendable {
     /// A block quote.
     case blockQuote
     /// A list, which numbers its items from `start` when `ordered`.
-    case list(ordered: Bool, start: Int)
+    case list(ordered: Bool, start: Int, style: NumberedListParts.Style? = nil)
     /// A list's item; `task` is nil for a plain item, and for a task says
     /// whether its box is checked.
     case listItem(task: Bool?)
@@ -53,7 +53,7 @@ package enum MarkdownWalkElement: Equatable, Sendable {
         case .heading: self = .heading(level: node.headingLevel)
         case .codeBlock: self = .codeBlock
         case .blockQuote: self = .blockQuote
-        case .list: self = .list(ordered: node.isOrderedList, start: node.listStart)
+        case .list: self = .list(ordered: node.isOrderedList, start: node.listStart, style: node.numberStyle)
         case .listItem: self = .listItem(task: node.isTaskListItem ? node.isCheckedTask : nil)
         case .table: self = .table
         case .tableHeader: self = .tableRow(isHeader: true)
@@ -174,6 +174,51 @@ final class MarkdownStructureRecorder: MarkdownWalkObserver {
 /// What shows a book with its structure joins them again: a list that counts
 /// down from ten is one list of ten items to VoiceOver, not ten lists of one.
 package enum NumberedListParts {
+    /// The four non-decimal types of an HTML ordered list. Keep the number
+    /// in CommonMark for every reader, and its style in an inert comment on
+    /// the first item's own line. Neither becomes a word of the chapter.
+    package enum Style: String, CaseIterable, Sendable {
+        case lowerLetter = "a", upperLetter = "A", lowerRoman = "i", upperRoman = "I"
+
+        /// The comment at the start of each separately numbered part.
+        package var comment: String { "<!--list:\(rawValue)-->" } // l10n: no (Markdown markup)
+
+        /// Recognize only a complete marker of one of the four types.
+        init?(comment: String) {
+            guard comment.hasPrefix("<!--list:"), let found = Self.allCases.first(where: { $0.comment == comment }) else { return nil }
+            self = found
+        }
+
+        /// The printed mark without its stop. HTML counts a through z,
+        /// then aa, ab and so on. An unrepresentable number uses digits.
+        package func label(_ number: Int) -> String {
+            guard number > 0 else { return String(number) }
+            switch self {
+            case .lowerRoman, .upperRoman:
+                guard let roman = MarkdownPageMarker.romanNumeral(number) else { return String(number) }
+                return self == .lowerRoman ? roman.lowercased() : roman
+            case .lowerLetter, .upperLetter:
+                let first: UInt8 = self == .lowerLetter ? 97 : 65
+                var letters: [UInt8] = []
+                var rest = number
+                while rest > 0 {
+                    let (next, digit) = (rest - 1).quotientAndRemainder(dividingBy: 26)
+                    letters.append(first + UInt8(digit))
+                    rest = next
+                }
+                return String(decoding: letters.reversed(), as: UTF8.self)
+            }
+        }
+    }
+
+    /// Only the values above, never an attribute from untrusted markup,
+    /// can be copied into the list tag.
+    package static func opening(style: Style?, start: Int = 1) -> String {
+        let type = style.map { " type=\"\($0.rawValue)\"" } ?? ""
+        let first = start == 1 ? "" : " start=\"\(start)\""
+        return "<ol\(type)\(first)>"
+    }
+
     /// Whether a numbered list that begins at `start`, straight after a
     /// numbered list of `count` items, is a part of the same list. A list of
     /// its own begins at 1, and after more than one item; the parts of a list
@@ -186,4 +231,13 @@ package enum NumberedListParts {
     /// numbers have `delimiter` after them, nil where no numbered list is
     /// before it. Markdown knows two such lists apart by this alone.
     static func delimiter(after delimiter: Character?) -> Character { delimiter == "." ? ")" : "." }
+}
+
+extension MarkdownNode {
+    /// Only the opening block of the first item can give this list a style.
+    package var numberStyle: NumberedListParts.Style? {
+        guard isOrderedList, let first = firstChild?.firstChild, first.kind == .htmlBlock,
+              first.literalBytes.count <= 32 else { return nil }
+        return NumberedListParts.Style(comment: first.literal.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
 }

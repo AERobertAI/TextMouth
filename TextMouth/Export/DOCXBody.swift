@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthBase
+import TextMouthParsers
 
 // MARK: - The Text of a Word Document (FMT29)
 
@@ -22,6 +23,8 @@ package struct DOCXBody: IteratorProtocol {
         package let level: Int
         /// The number of its first item.
         package let start: Int
+        /// Word assigns one abstract definition to each number style.
+        package let style: NumberedListParts.Style?
     }
 
     /// The numbering definition of every bulleted list; an ordered list's is
@@ -258,7 +261,7 @@ package struct DOCXBody: IteratorProtocol {
         let level = Look.listLevel(item.list)
         let place = listDefinitions.count - 1
         if item.list.isOrdered, item.isFirst || item.restarts {
-            listDefinitions[place] = newNumbering(level: level, start: item.number)
+            listDefinitions[place] = newNumbering(level: level, start: item.number, style: item.list.style)
         }
         let definition = listDefinitions[place]
         let style = item.heading.map(Self.style) ?? "ListParagraph" // l10n: no (a style's name in the file)
@@ -273,9 +276,9 @@ package struct DOCXBody: IteratorProtocol {
 
     /// The numbering definition of an ordered list, or the rest of one, that
     /// begins with `start` at `level`; nil when its numbers are to be text.
-    private mutating func newNumbering(level: Int, start: Int) -> Int? {
+    private mutating func newNumbering(level: Int, start: Int, style: NumberedListParts.Style?) -> Int? {
         guard numberings.count < Self.mostNumberings, (0...Self.highestStart).contains(start) else { return nil }
-        numberings.append(Numbering(level: level, start: start))
+        numberings.append(Numbering(level: level, start: start, style: style))
         return Self.firstNumbering + numberings.count - 1
     }
 

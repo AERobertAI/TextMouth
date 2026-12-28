@@ -10,8 +10,7 @@ import XCTest
 /// Cancel was heard. `ImportCancellation.throwIfCancelled()` is the one
 /// check: the rich text reader asks it every few thousand tokens, and the
 /// MOBI reader between its sections. A cancelled read throws
-/// `ImportCancelled`, as a cancelled conversion by textutil does, and
-/// leaves nothing behind.
+/// `ImportCancelled`, and leaves nothing behind.
 final class OwnReaderCancellationTests: XCTestCase {
 
     /// A rich text document of about half a million tokens: many short
@@ -286,20 +285,20 @@ final class OwnReaderCancellationTests: XCTestCase {
     // MARK: - The whole reading of a document
 
     /// The reading of a rich text file as the import runs it
-    /// (`TextutilDocumentReader.extract`: the file's HTML, the parse of it, the
+    /// (`DocumentHTMLReader.extract`: the file's HTML, the parse of it, the
     /// conversion) ends with `ImportCancelled` under a cancelled import.
     func testTheWholeReadingOfARichTextDocumentIsCancelled() throws {
         let file = try copyOfFormatSample("rtf/word-styles.rtf")
         let cancelled = ImportCancellation()
         cancelled.cancel()
         try ImportCancellation.$current.withValue(cancelled) {
-            XCTAssertThrowsError(try TextutilDocumentReader.extract(from: file, bookFormat: .rtf)) { error in
+            XCTAssertThrowsError(try DocumentHTMLReader.extract(from: file, bookFormat: .rtf)) { error in
                 XCTAssertEqual(error as? ImportCancelled, ImportCancelled())
             }
         }
         let running = ImportCancellation()
         let markdown = try ImportCancellation.$current.withValue(running) {
-            try TextutilDocumentReader.extract(from: file, bookFormat: .rtf).markdown
+            try DocumentHTMLReader.extract(from: file, bookFormat: .rtf).markdown
         }
         XCTAssertTrue(markdown.contains("Chapter One"), markdown)
     }
@@ -329,6 +328,50 @@ final class OwnReaderCancellationTests: XCTestCase {
         }
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), before)
     }
+
+    // MARK: - The Cancellation Itself
+
+    /// `ImportCancellation.whileRunning(_:then:)` tells its handler when the
+    /// cancellation is cancelled while the body runs, at once when it is
+    /// cancelled already, and never after the body has ended.
+    func testACancellationTellsOnlyTheWorkStillRunning() {
+        let heard = LockedValue(0)
+        let cancellation = ImportCancellation()
+        cancellation.whileRunning({ heard.value += 1 }, then: {
+            XCTAssertEqual(heard.value, 0)
+            cancellation.cancel()
+            XCTAssertEqual(heard.value, 1)
+        })
+
+        // Work that ended before the cancel is not told.
+        let early = ImportCancellation()
+        early.whileRunning({ heard.value += 1 }, then: {})
+        early.cancel()
+        XCTAssertEqual(heard.value, 1)
+
+        // Work that begins after the cancel is told at once.
+        early.whileRunning({ heard.value += 1 }, then: { XCTAssertEqual(heard.value, 2) })
+        XCTAssertEqual(heard.value, 2)
+    }
+
+    /// `AsyncBridge.waitForResult(cancelledBy:of:)` cancels its task with the
+    /// cancellation, and leaves `waitForResult(of:)` as it was.
+    func testTheBridgeCancelsItsTaskWithTheCancellation() throws {
+        let cancellation = ImportCancellation()
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) { cancellation.cancel() }
+        let startedAt = Date()
+        XCTAssertThrowsError(
+            try AsyncBridge.waitForResult(cancelledBy: cancellation) {
+                // Ends with CancellationError once its task is cancelled.
+                try await Task.sleep(nanoseconds: 30_000_000_000)
+            }
+        ) {
+            XCTAssertTrue($0 is CancellationError, "\($0)")
+        }
+        XCTAssertLessThan(Date().timeIntervalSince(startedAt), 5)
+        XCTAssertEqual(try AsyncBridge.waitForResult(of: { 7 }), 7)
+    }
+
 }
 
 /// A count a closure bumps, held in a class so the closure can be

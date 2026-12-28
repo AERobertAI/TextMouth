@@ -146,7 +146,8 @@ class CommandTests(unittest.TestCase):
         """A Debug interface run keeps the scheme defaults. Only the candidate units use the full profile."""
         command = ios.build_command("build/x", release=True)
         self.assertEqual(command[command.index("-configuration") + 1], "Release")
-        for setting in ("SWIFT_LTO=YES", "ENABLE_TESTABILITY=YES", "LD_EXPORT_SYMBOLS=YES", "SWIFT_OPTIMIZATION_LEVEL=-Osize"):
+        for setting in ("SWIFT_LTO=" + ios.size_settings.LTO_BUT_IN_TESTS, "ENABLE_TESTABILITY=YES", "LD_EXPORT_SYMBOLS=YES",
+                        "SWIFT_OPTIMIZATION_LEVEL=-Osize"):
             self.assertIn(setting, command)
         self.assertNotIn("-internalize-at-link", " ".join(command))
         self.assertNotIn("-configuration", ios.build_command("build/x"))

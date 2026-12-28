@@ -39,7 +39,8 @@ package enum ReaderRefusal {
     package static func isLasting(_ error: any Error) -> Bool {
         switch error {
         // Types of which every case is the file's fault.
-        case is ArchiveEntryOverflow, is DAISYPackageError, is DocumentTooLargeError, is EmailDamage, is EncryptedArchiveError, is FictionBookError,
+        case is ArchiveEntryOverflow, is DAISYPackageError, is DocumentReadFailure, is DocumentTooLargeError, is EmailDamage,
+             is EncryptedArchiveError, is FictionBookError,
              is IWorkDamage, is IWorkUnreadableError, is KFXError, is MOBIError, is MarkupRefusal, is ODTPartDamage, is OLEDamage,
              is PackageGuardRefusal, is PasswordProtectedDocument, is PortableXMLError, is SSMLReader.Failure,
              is SheetCellMap.Refusal, is SheetReadError, is SlideDeckError, is TimedTextError, is WebArchiveReader.Failure:
@@ -84,15 +85,8 @@ package enum ReaderRefusal {
              PageImageError.damagedPage, PageImageError.tooManyPages, PageImageError.tooManyPictures, PageImageError.notAnArchive,
              PageImageError.splitArchive, PageImageError.noPictures, PageImageError.noText:
             return true
-        #if os(iOS)
-        // Only the Mac can try these documents with textutil.
-        case PhoneImportRefusal.wordOlderThanSix, PhoneImportRefusal.conflictingWordVersions:
-            return true
-        #endif
         case TextEncodingError.unsupportedDeclaredEncoding, TextEncodingError.invalidForDeclaredEncoding,
              TextEncodingError.invalidForMarkedEncoding, TextEncodingError.invalidForChosenEncoding:
-            return true
-        case TextutilConverter.Failure.unreadable:
             return true
         default:
             let failure = error as NSError

@@ -68,7 +68,7 @@ final class KF8HostileFileTests: XCTestCase {
         return outcome
     }
 
-    /// Reads `bytes` as a book and checks that it ended, in under a second, with a book or one of the
+    /// Reads `bytes` as a book and checks that it ended, in under a second of work, with a book or one of the
     /// errors a Kindle book throws (never a trap). A book that opens is then imported, since the
     /// converter and the markup guard run only there (`andImport` false skips that). Returns the book, or
     /// nil when it threw.
@@ -77,8 +77,9 @@ final class KF8HostileFileTests: XCTestCase {
         _ bytes: [UInt8], hybrid: MOBIBook.HybridChoice = .kf8, andImport: Bool = true, _ what: String,
         file: StaticString = #filePath, line: UInt = #line
     ) -> MOBIBook? {
-        let started = Date()
-        defer { XCTAssertLessThan(Date().timeIntervalSince(started), TestMachine.allowed(1.0), "\(what) took too long", file: file, line: line) }
+        // This thread's own work: a paused runner isn't a slow reader, and the import below has a thread and a limit of its own.
+        let started = ThreadCPUClock.nanoseconds()
+        defer { XCTAssertLessThan(ThreadCPUClock.seconds(since: started), TestMachine.allowed(1.0), "\(what) took too long", file: file, line: line) }
         let book: MOBIBook
         do {
             book = try MOBIBook(bytes: bytes, hybrid: hybrid)

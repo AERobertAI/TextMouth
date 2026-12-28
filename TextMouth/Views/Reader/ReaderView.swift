@@ -498,11 +498,17 @@ struct ReaderBookContent: View {
     }
 
     /// Brings VoiceOver to the plain text, by the app's own request. SwiftUI's
-    /// focus state brought it too, and had it say "1 updated item" (B243).
+    /// focus state brought it too, and had it say "1 updated item" (B243). An
+    /// open panel that it comes from is hidden from it meanwhile (B355).
     private func bringVoiceOverToPlainText() {
         #if os(macOS)
         guard let window = viewModel.hostWindow else { return }
-        VoiceOverLanding.shared.move(toElement: ReaderTextArea.accessibilityID, in: window)
+        let landing = VoiceOverLanding.shared, panel = JumpFieldPanel.accessibilityID
+        var hidesPanel: VoiceOverLanding.PlaceHider?
+        if landing.isInside(panel, in: window) || VoiceOverLanding.keyboardIsInside(panel, in: window) {
+            hidesPanel = { viewModel.jumpPanelIsHidden = $0 }
+        }
+        landing.move(toElement: ReaderTextArea.accessibilityID, in: window, hidesPanel: hidesPanel)
         #endif
     }
 
@@ -536,7 +542,7 @@ struct ReaderBookContent: View {
         viewModel.formattedText?.focusWentElsewhere()
         #if os(macOS)
         guard let window = viewModel.hostWindow else { return }
-        var hidesText: VoiceOverLanding.TextHider?
+        var hidesText: VoiceOverLanding.PlaceHider?
         if shownMode == .plain { hidesText = { plainTextIsHidden = $0 } }
         ReaderControlsFocus.place(in: window, hidesText: hidesText)
         #endif
@@ -580,13 +586,40 @@ struct ReaderTextArea: View {
         #endif
     }
 
+    /// How long the area has a jump's sentence before its name once VoiceOver
+    /// is there, in seconds: it asks for the name as it lands.
+    static let sentenceStay: TimeInterval = 2
+
     /// Takes VoiceOver back into the plain text of `reader`'s window, from a
     /// panel that closes there (B291).
-    static func takeBackVoiceOver(of reader: ReaderViewModel) {
+    ///
+    /// `sentence` tells where a jump has led. VoiceOver hears it before the
+    /// area's name, which it says as it comes there, and then reads the text.
+    /// Announced, it would be cut off by that name, or would cut the text off,
+    /// or wait until VoiceOver has read all of it (B343).
+    static func takeBackVoiceOver(of reader: ReaderViewModel, saying sentence: String? = nil) {
         #if os(macOS)
         guard let window = reader.hostWindow else { return }
+        reader.plainTextSentence = sentence
         VoiceOverLanding.shared.comeBack(from: JumpFieldPanel.accessibilityID, into: accessibilityID, in: window)
+        guard let sentence else { return }
+        let isComing = VoiceOverLanding.shared.whenArrived(in: window) { [weak reader] isThere in
+            guard let reader else { return }
+            if !isThere { reader.announceToVoiceOverAfterCurrentSpeech(sentence) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + (isThere ? sentenceStay : 0)) {
+                if reader.plainTextSentence == sentence { reader.plainTextSentence = nil }
+            }
+        }
+        guard !isComing else { return }
+        // The listener has gone on to somewhere else meanwhile.
+        reader.plainTextSentence = nil
+        reader.announceToVoiceOver(sentence)
         #endif
+    }
+
+    /// The area's name, after a jump's sentence while there is one.
+    private var spokenName: String {
+        [viewModel.plainTextSentence, Self.accessibilityLabel].compactMap(\.self).joined(separator: " ")
     }
 
     var body: some View {
@@ -608,7 +641,7 @@ struct ReaderTextArea: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityLabel(Self.accessibilityLabel)
+        .accessibilityLabel(spokenName)
         .accessibilityIdentifier(Self.accessibilityID)
     }
 
@@ -1013,40 +1046,38 @@ struct BookInfoBar: View {
     }
 
     /// Takes VoiceOver back to where it was as the open panel was asked for
-    /// (B291); the panel says as it closes whether it has jumped.
+    /// (B291).
     @State private var wayBack: WayBack?
 
-    typealias WayBack = @MainActor (_ hasJumped: Bool) -> Void
+    /// Takes VoiceOver somewhere as the open panel closes. After a jump it has
+    /// `sentence` said, which tells where that has led, so that the landing
+    /// doesn't cut it off (B343); nil without a jump.
+    typealias WayBack = @MainActor (_ sentence: String?) -> Void
 
     var body: some View {
         let _ = ViewBodyCounter.record("BookInfoBar")
         VStack(spacing: 0) {
             statusRow
-            if expandedPanel == .percent {
-                JumpToPercentPanel(
-                    viewModel: viewModel,
-                    onJump: { closePanel(hasJumped: true) },
-                    onCancel: { closePanel(hasJumped: false) }
-                )
-                .transition(.opacity.combined(with: .move(edge: .top)))
-            } else if expandedPanel == .page {
-                // Shown whether or not the page button is drawn, so Go to
-                // Page… works with the setting that shows the page off.
-                JumpToPagePanel(
-                    viewModel: viewModel,
-                    focusRequests: viewModel.goToPageRequests,
-                    onJump: { closePanel(hasJumped: true) },
-                    onCancel: { closePanel(hasJumped: false) }
-                )
-                .transition(.opacity.combined(with: .move(edge: .top)))
-            } else if expandedPanel == .time {
-                JumpToTimePanel(
-                    viewModel: viewModel,
-                    onJump: { closePanel(hasJumped: true) },
-                    onCancel: { closePanel(hasJumped: false) }
-                )
-                .transition(.opacity.combined(with: .move(edge: .top)))
+            Group {
+                if expandedPanel == .percent {
+                    JumpToPercentPanel(viewModel: viewModel, onJump: { closePanel(saying: $0) }, onCancel: { closePanel() })
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                } else if expandedPanel == .page {
+                    // Shown whether or not the page button is drawn, so Go to
+                    // Page… works with the setting that shows the page off.
+                    JumpToPagePanel(
+                        viewModel: viewModel,
+                        focusRequests: viewModel.goToPageRequests,
+                        onJump: { closePanel(saying: $0) },
+                        onCancel: { closePanel() }
+                    )
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                } else if expandedPanel == .time {
+                    JumpToTimePanel(viewModel: viewModel, onJump: { closePanel(saying: $0) }, onCancel: { closePanel() })
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                }
             }
+            .accessibilityHidden(viewModel.jumpPanelIsHidden)
         }
         .background(Color.secondary.opacity(0.08))
         .accessibilityElement(children: .contain)
@@ -1065,17 +1096,19 @@ struct BookInfoBar: View {
         // Asked for from inside an open panel, whose field is about to go,
         // the way back is still that panel's.
         if expandedPanel == nil || voiceOverHasLeftPanel || isInFormattedText { wayBack = wayBackToHere }
+        // VoiceOver is wanted in the panel now, though it may just have left.
+        viewModel.jumpPanelIsHidden = false
         withAnimation(.easeInOut(duration: 0.15)) { expandedPanel = panel }
     }
 
-    /// The open panel closes, after a jump or without one. VoiceOver goes back
-    /// to where the listener asked for it, or stays where they have taken it
-    /// meanwhile, out of the panel (B354).
-    private func closePanel(hasJumped: Bool) {
+    /// The open panel closes, without a jump or after one that has `sentence`
+    /// to say. VoiceOver goes back to where the listener asked for it, or stays
+    /// where they have taken it meanwhile, out of the panel (B354).
+    private func closePanel(saying sentence: String? = nil) {
         // Chosen while the panel is still there, and may have the keyboard.
         let way = wayToStay ?? wayBack
         expandedPanel = nil
-        way?(hasJumped)
+        if let way { way(sentence) } else if let sentence { viewModel.announceToVoiceOver(sentence) }
     }
 
     /// The way back to where the listener is now. In formatted text a jump
@@ -1087,18 +1120,25 @@ struct BookInfoBar: View {
     private var wayBackToHere: WayBack? {
         let reader = viewModel
         if isInFormattedText {
-            return { hasJumped in
-                if hasJumped { reader.returnIntoText() } else { reader.formattedText?.focusLastOrSpokenBlock() }
+            return { sentence in
+                if let sentence { reader.returnIntoText(saying: sentence) } else { reader.formattedText?.focusLastOrSpokenBlock() }
             }
         }
         if ReaderTextArea.holdsVoiceOver(of: reader) {
-            return { _ in ReaderTextArea.takeBackVoiceOver(of: reader) }
+            return { ReaderTextArea.takeBackVoiceOver(of: reader, saying: $0) }
         }
         #if os(macOS)
         guard let window = reader.hostWindow, let element = VoiceOverLanding.shared.element(in: window) else { return nil }
-        return { [weak element] _ in
-            guard let element, let window = reader.hostWindow else { return }
-            VoiceOverLanding.shared.comeBack(from: JumpFieldPanel.accessibilityID, to: element, in: window)
+        return { [weak element] sentence in
+            var isComing = false
+            if let element, let window = reader.hostWindow {
+                VoiceOverLanding.shared.comeBack(from: JumpFieldPanel.accessibilityID, to: element, in: window)
+                // The control's name first, then where the jump has led.
+                if let sentence {
+                    isComing = VoiceOverLanding.shared.whenArrived(in: window) { _ in reader.announceToVoiceOverAfterCurrentSpeech(sentence) }
+                }
+            }
+            if let sentence, !isComing { reader.announceToVoiceOver(sentence) }
         }
         #else
         return nil
@@ -1136,7 +1176,11 @@ struct BookInfoBar: View {
     private var wayToStay: WayBack? {
         #if os(macOS)
         guard let window = viewModel.hostWindow, voiceOverHasLeftPanel else { return nil }
-        guard VoiceOverLanding.keyboardIsInside(JumpFieldPanel.accessibilityID, in: window) else { return { _ in } }
+        guard VoiceOverLanding.keyboardIsInside(JumpFieldPanel.accessibilityID, in: window) else {
+            return { [viewModel] sentence in
+                if let sentence { viewModel.announceToVoiceOver(sentence) }
+            }
+        }
         return wayBackToHere
         #else
         return nil
@@ -1249,7 +1293,7 @@ struct BookInfoBar: View {
     /// once, as Cancel does: a field that fades out would take VoiceOver along
     /// after it had been asked to stay.
     private func togglePanel(_ panel: ExpandedPanel) {
-        if expandedPanel == panel { closePanel(hasJumped: false) } else { openPanel(panel) }
+        if expandedPanel == panel { closePanel() } else { openPanel(panel) }
     }
 
     /// VoiceOver hint for the percent button. Three states — closed,

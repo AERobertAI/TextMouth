@@ -289,6 +289,16 @@ package enum PictureMarkdown {
 
     // MARK: Word and Rich Text Pictures
 
+    /// Whether FU118 could change this stored book. A note's punctuation
+    /// has Markdown escapes here. Words outside a picture never count.
+    @Sendable package static func hasLocalizedOfficeNote(in markdown: String) -> Bool {
+        guard markdown.contains("![") else { return false }
+        return images(in: markdown).contains { image in
+            let words = unescaped(Array(image.alternativeText.utf8)[...])
+            return SlideBookWriter.localizedNoteStart(in: words) != nil
+        }
+    }
+
     /// What a picture in an office document (Word, rich text, OpenDocument text,
     /// or a slide deck) is read as: its description, or else its title. What
     /// Office writes there by itself is left out: its note on a description a

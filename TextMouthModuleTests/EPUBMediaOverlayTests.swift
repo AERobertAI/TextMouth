@@ -99,6 +99,17 @@ final class EPUBMediaOverlayTests: XCTestCase {
         XCTAssertEqual(narration.unnarratedLetters, 0)
     }
 
+    /// A break in the file between two narrated pieces of the same word
+    /// adds no space to the text timed to the recording, and nor do breaks on
+    /// both sides of a tag.
+    func testNarratedChineseWordAcrossTwoSpans() throws {
+        for (first, second) in [("停", "车场"), ("停\n  ", "\n车场"), ("停\n", "<b>\n车</b>场")] {
+            let book = try narration("<p><span id=\"a\">\(first)</span>\n  <span id=\"b\">\(second)</span></p>",
+                                     [Par("one.xhtml#a", 0, 1), Par("one.xhtml#b", 1, 2)])
+            XCTAssertEqual(book.phrases.flatMap(\.passages).map(\.text), ["停", "车场"])
+        }
+    }
+
     /// Words before a paragraph's first narrated element are read with it,
     /// and a line break or a table cell keeps words apart.
     func testWordsNobodyReadsJoinTheNarratedWordsBesideThem() throws {

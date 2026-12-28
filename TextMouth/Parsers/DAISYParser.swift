@@ -1069,6 +1069,15 @@ package enum DAISYParser {
                 guard let data = try provider.readFileIfPresent(at: split.path), !data.isEmpty else { continue }
                 html = TextFileDecoder.markupText(data)
                 doc = try MarkupGuard.parse(html)
+                // The lines of Chinese and Japanese are joined in the page
+                // itself, since a sentence read as plain words has none left.
+                // Its other parts are written out as the file has them, or
+                // each tag in a `div` would begin a line, whose end is none
+                // of the file's. Without pages the text is what it was.
+                if includesPages, let body = doc.body(), try body.text().unicodeScalars.contains(where: WordScript.joinsAcrossLines) {
+                    HTMLReadingText.joinLines(in: body, flow: PublicationSemantics.ReadingFlow(source: html))
+                    doc.outputSettings().prettyPrint(pretty: false)
+                }
                 documents[split.path] = doc
                 htmlByPath[split.path] = html
             }
@@ -1149,8 +1158,23 @@ package enum DAISYParser {
         // paragraphs, lists. A block enclosing earlier fragments is
         // converted from a copy without them.
         let source = try ledger.containsRead(element) ? ledger.unreadCopy(of: element) : element
-        return try HTMLToMarkdownConverter.convert(source.outerHtml(), includesPages: includesPages)
+        let isWrittenAsIs = source.document?.outputSettings().prettyPrint() == false
+        return try HTMLToMarkdownConverter.convert(isWrittenAsIs ? rowsApart(in: source) : source.outerHtml(), includesPages: includesPages)
             .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// The HTML of `node`, with a space between its cells if it is a row of a
+    /// table or a group of rows, or a copy of one (`unreadCopy(of:)`).
+    ///
+    /// Apart from its table, a row loses the tags of its cells as it is
+    /// parsed again. The line that SwiftSoup's printer begins for each cell
+    /// kept them apart. A page of Chinese or Japanese is written without that
+    /// printer, and a line of its file that ends between them is no space.
+    private static func rowsApart(in node: Node) throws -> String {
+        guard let element = node as? SwiftSoup.Element,
+              element is SwiftSoup.Document || ["thead", "tbody", "tfoot", "tr"].contains(element.tagName().lowercased())
+        else { return try node.outerHtml() }
+        return try element.getChildNodes().filter { ($0 as? TextNode)?.isBlank() != true }.map(rowsApart).joined(separator: " ")
     }
 
     /// Markdown for a whole content file. Until some fragment of it has been
@@ -1290,6 +1314,15 @@ private struct DAISY202SMILCache {
     }
 }
 
+private extension SwiftSoup.Element {
+    /// The page the element stands in, whose settings say how it is written;
+    /// nil for one that stands alone. SwiftSoup keeps its own way there to
+    /// itself.
+    var document: SwiftSoup.Document? {
+        sequence(first: self, next: { $0.parent() }).lazy.compactMap { $0 as? SwiftSoup.Document }.first
+    }
+}
+
 // MARK: - DAISY 2.02 Reading Ledger
 
 /// Remembers which elements of the DAISY 2.02 content documents have been
@@ -1341,7 +1374,8 @@ private struct DAISY202ReadingLedger {
         }
     }
 
-    /// A detached deep copy of `element` without the elements already read.
+    /// A deep copy of `element` without the elements already read, in a
+    /// document of its own that is written out as the element's is.
     /// Only the copy changes: the cached document keeps serving later lookups.
     func unreadCopy(of element: SwiftSoup.Element) throws -> SwiftSoup.Element {
         // `copy()` is SwiftSoup's deep copy. `copy(parent:)` would share the
@@ -1350,7 +1384,10 @@ private struct DAISY202ReadingLedger {
         // compiler, since `copy()` is typed `Any`.
         guard let copy = element.copy() as? SwiftSoup.Element else { return element }
         try removeReadElements(correspondingTo: element, from: copy)
-        return copy
+        let page = SwiftSoup.Document("")
+        if let settings = element.document?.outputSettings() { page.outputSettings(settings) }
+        try page.prependChild(copy)
+        return page
     }
 
     /// Remove from `copy` the counterparts of the read elements inside

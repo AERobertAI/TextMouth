@@ -317,6 +317,8 @@ class GateRulesTests(RunnerTestCase):
                                                 query=lambda **kw: ([(when, 10639) for when in sounds], 0.12))
             self.assertEqual(ok, passes, out)
             self.assertIn(said, out)
+            # The verdict stays the last line, where merge_shards.py and run_suite.py look for it (TL113).
+            self.assertEqual(test_results.summarize(out)[0], "PASSED" if passes else "FAILED", out)
         self.assertNotIn("FAILED", runner.check_alert_sounds("", True, log, 0, 1, query=lambda **kw: ([(t_inside, 10639)], 0.1))[0])
         # Just before such a test it may be that test's as well: the two logs' clocks differ by a fraction of a second.
         for early, passes in [(0.4, True), (0.8, False)]:
@@ -332,6 +334,7 @@ class GateRulesTests(RunnerTestCase):
         out, ok = runner.check_alert_sounds("PASSED\n", True, log, t_inside - 1, t_inside + 2, query=broken)
         self.assertTrue(ok)
         self.assertIn("Alert sounds: log could not be read (log show exited 1: permission denied)", out)
+        self.assertEqual(test_results.summarize(out)[0], "PASSED", out)
 
     def test_the_large_benchmarks_run_only_when_the_request_asks_for_them(self):
         name = "TEST_RUNNER_TEXTMOUTH_LARGE_BENCHMARKS"
@@ -1298,7 +1301,7 @@ class FullSuiteTests(RunnerTestCase):
         self.assertTrue(request["full"])
         self.assertTrue(request["no_warnings"])
         settings = runner.runner_arguments(request, [])
-        self.assertIn("SWIFT_LTO=YES", settings)
+        self.assertIn("SWIFT_LTO=" + runner.size_settings.LTO_BUT_IN_TESTS, settings)
         self.assertIn("ENABLE_TESTABILITY=YES", settings)
         self.assertEqual(settings[settings.index("-configuration") + 1], "Release")
         self.assertNotIn("-internalize-at-link", " ".join(settings))

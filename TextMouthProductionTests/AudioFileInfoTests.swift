@@ -186,7 +186,7 @@ final class AudioFileInfoTests: XCTestCase {
         XCTAssertNil(coded.sampleForm, "a lossless codec has no form of its own")
     }
 
-    /// A depth is believed only when it is at most 64 bits and the track's
+    /// A depth is believed only when it is at most 128 bits and the track's
     /// packet (a frame, for linear PCM) holds that many bits in every
     /// channel; otherwise no form is named and the file is left to the damage
     /// checks.
@@ -204,7 +204,7 @@ final class AudioFileInfoTests: XCTestCase {
         XCTAssertEqual(try form("16", packet: "2", channels: "2", interleaved: false), AudioSampleForm(bits: 16, isFloat: false))
         XCTAssertNil(try form("48", packet: "2"), "a 16-bit frame under a depth corrupted to 48")
         XCTAssertNil(try form("16", packet: "2", channels: "2"), "two interleaved channels need four bytes")
-        XCTAssertNil(try form("128", packet: "16"), "deeper than 64 bits")
+        XCTAssertNil(try form("136", packet: "17"), "deeper than 128 bits")
         XCTAssertNil(try form("4294967295", packet: nil))
     }
 
@@ -228,6 +228,24 @@ final class AudioFileInfoTests: XCTestCase {
         XCTAssertEqual(info.duration, 3.024, accuracy: 0.0001)
         XCTAssertNil(info.bitsPerSample)
         XCTAssertFalse(info.isLossless)
+    }
+
+    /// HE-AAC in the shape afinfo prints it: a track of plain AAC in one
+    /// channel, with the formats it decodes to, the richest first. Only
+    /// parametric stereo ("aacp") has more channels than its track: a mono
+    /// HE-AAC recording ("aach") keeps its one, and AAC of six channels its six.
+    func testParametricStereoHasTheTwoChannelsItDecodesTo() throws {
+        /// The channels read of a track of `channels`, whose formats are `formats`: each one's codec and channels.
+        func channels(_ channels: String, _ formats: [(type: String, channels: String)]) throws -> Int {
+            let listed = formats.map { "<format><num_channels>\($0.channels)</num_channels><format_type>\($0.type)</format_type></format>" }
+            let extra = "<format_list>\(listed.joined())</format_list>"
+            return try XCTUnwrap(AudioFileInfo.parse(xml: xml(
+                tracks: track(channels: channels, format: "aac ", bitDepth: "0", extra: extra)))).channels
+        }
+        XCTAssertEqual(try channels("1", [("aacp", "2"), ("aach", "1"), ("aac ", "1")]), 2)
+        XCTAssertEqual(try channels("1", [("aach", "1"), ("aac ", "1")]), 1)
+        XCTAssertEqual(try channels("6", [("aac ", "6")]), 6)
+        XCTAssertEqual(try channels("2", []), 2)
     }
 
     /// A codec's four characters keep their spaces ("aac "), and a file name

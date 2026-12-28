@@ -38,7 +38,7 @@ So every file-level check reads a placeholder as a book not downloaded, and the 
 - `BookCloudStates.showsCloudNotes` holds while sync is on.
 - Orphan adoption keeps a placeholder (`orphanedBook`), and the path repair names its file in its package, as any book's.
 - A book another device reloads from the web on a schedule has no copy in the store, so its placeholder holds only a web marker (`SyncPlaceholder.makeWebPackage`, `awaitsWebLoad`).
-  Where `StoreFetch` would fetch files, the host fetches the book's address (`loadWebBookForSync`), with sync off too (B196); the row's `awaitsFirstLoad` says it is yet to be fetched (FR69).
+  The host fetches the address even with sync off (`loadWebBookForSync`, B196), and for `awaitsFirstLoad` both devices show and speak the web note alone (`BookRow.cloudNoteState`, FU37).
 
 A pointer is read only while sync is on (R1), but for Replace Existing, which hands it on with sync off too (B238): `SyncActivity.isOn` is readable from any thread.
 After each sync the host records every book whose files are away (`SyncPlaceholder.filesAreAway`) as In Cloud, and stops that once they are back (`LibraryViewModel.syncDidApply`), since the cloud refresher runs only while a Mac Library window is open.
@@ -94,7 +94,7 @@ Before installing a change under the same name, both an update and a full fetch 
 A book's files are copied into `Books/<book id>/` as blobs named by their SHA-256 (`StoreBackup.back(up:)`):
 - each file is cloned into the device's `Staging/` first and hashed there, so the digest is of exactly the bytes copied, even if the book changes meanwhile; the clone is unlocked and made writable: a locked one could be neither renamed nor deleted (B205), a read-only one not replaced (B340);
 - the locked copies that earlier versions left in `Staging/` and in the book's folder go at the book's next backup (`removeLockedCopies`): only a locked one, under such a copy's name, whose SHA-256 is that of a blob the package or the folder holds whole; any other stays;
-- a blob already in the folder isn't copied again, and nothing is written over a file (R4), except a [damaged blob](library-sync.md#damaged-copies-in-the-sync-folder);
+- a blob already in the folder isn't copied again, and nothing is written over a file (R4), except a [damaged copy](library-sync.md#damaged-copies-in-the-sync-folder);
 - the manifest, named by the SHA-256 of its own bytes, lists every file with its path, digest, blob, size, and role (content, record, other), and is written only when the traveling files' digests differ from the existing one's (`StoreBackup.travels`, below);
 - the pointer lists every file before the first fetch, and marks one present only by its digest;
 - a package holding a symbolic link isn't backed up;
@@ -179,6 +179,8 @@ Backing up (`SyncCenter.scanBooksForBackup`):
 - the row's checksum and counts are read as the copy is made, since hours can have passed since the scan (B218);
 - Replace Existing carries the pointer into the new package (`StoreFetch.carryPointer`), with sync off too, so its copy is that book's next version once sync is on (B238).
   Where a file besides the book's own is only in the cloud, or the book was never downloaded (`canCarry`), sync on refuses the replacement.
+  A damaged pointer refuses it too, until the next sync writes it anew from the package's files (`mendPointer`): other bytes go up as a change, and a missing file counts as away.
+  With sync off, or for a page reloaded on a schedule, it goes along as it is.
   Sync off makes it all the same, and [the pointer lists what is away](library-sync-devices.md#a-book-replaced-before-its-download).
   It leaves the old files' times behind, so the first backup reads the new copy's files even when name, size and time agree (B142).
   A copy of the old files can be recorded just as the new package takes their place.
@@ -211,7 +213,7 @@ Taking it (`SyncCenter.updateContents`, `StoreFetch.update`, `StoreUpdatePlan.ma
 - of two files whose names differ only in capitals, a Mac takes one (`StoreManifest.split`), and the pointer's `unheld` keeps the other in every version made there (B176);
 - a file that can't be looked at puts the update off, with nothing changed;
 - every blob is checked in `Staging/` before anything in the package changes, `mayReplace` is asked again, the files move in, and the pointer is written last;
-- a file saved again after the update last read it is never replaced or deleted, and the update waits for the next sync (B263);
+- a file saved again after the update last read it is never replaced or deleted, not even one saved just as it gives way (`putBack`, B350), and the update waits for the next sync (B263);
 - the device's record is never touched, and a text book's text stays for the device to read again, which moves the saved places by the words around them; an audiobook takes the index too (`takesDerivedText`);
 - `syncDidUpdateContent` then sets the row from the content (format, checksum, counts, the file's path) and marks a text book's cache outdated when its file or descriptions changed;
 - where Replace Existing has given the book another package meanwhile, the next sync brings the version to that one (B227).
@@ -230,10 +232,11 @@ When two devices record versions before either sees the other's, the registers k
 - `recording` names the version made here that is about to be recorded.
   It counts only if the version to take is that one or was made from it, and a download or an update clears it.
 - `arriving` lists the files of another device's version on their way in, each known by its bytes, and whether both devices' files are kept.
+  `landed` names the book's own files that came under new names: if the book is changed here before the update goes on, they go again (`takingBackLanded`).
 - `keptBothUsingOwnFile` stays until the listener has been told of the [other file that was kept](library-sync-devices.md#a-file-changed-on-two-devices-at-once), and is cleared only for the same book, store and manifest (`reportedKeptFiles`, FU109).
 - `readingFilesChanged` says that new picture descriptions or Kindle page numbers came, so a row that a failed save left behind still reads its text again.
 
-An older TextMouth drops the keys it doesn't know when it writes the pointer: 0.6.12 and earlier all four and `unheld`, 0.6.13 the last two.
+An older TextMouth drops the keys it doesn't know when it writes the pointer: 0.6.12 and earlier all four and `unheld`, 0.6.13 the last two, and 0.6.16 and earlier `landed`.
 
 A stop after a download can leave the library row with the old checksum.
 For a folder of edited tracks, `SyncCenter.isBehind` checks the files against the pointer and the checksum against the saved edits before updating that row (FU126).
@@ -311,7 +314,7 @@ Each rule has a test in the branch that first needed it.
   Tested by `SyncCenterTests.testInertUntilSetUp`.
 - R2, the library never waits: `SyncEngine` is an actor opened off the main actor; every coordinated call has a limit (`SyncFolderIO.coordinationLimit`, the reader's `SyncReadLimits`, `waitUntilHere`); offline is an ordinary state.
 - R3, the outbox first: `SyncEngine.append` writes the outbox file before the registers or the baseline, and nothing is copied that isn't in the outbox.
-- R4, one writer per file: `stagedPlace` never goes over a file; `store.json` is made only by `SyncFolder.create`; only `device.json` and a damaged blob are written with `replacing: true`; other blobs, manifests, change files, and snapshots are written once.
+- R4, one writer per file: `stagedPlace` never goes over a file; `store.json` is made only by `SyncFolder.create`; only `device.json` and a damaged blob or manifest are written with `replacing: true`; other blobs, manifests, change files, and snapshots are written once.
 - R5, no new key in library.json, config.json, bookInfo.json, or a feed's record: `OnDiskContractTests` key sets pass unchanged; Keep on All Devices, a book's content, and a feed's synced fields live in the registers.
 - R6, a local library and an iCloud Drive folder: `SyncCenter.requireLocalLibrary` and `requireICloudDrive` refuse otherwise, and `SyncSettingsModel.refusal` says so before anything is made.
   Both judge with `SyncCenterEnvironment.liveLocate` (a folder under `Library/Mobile Documents/` is iCloud Drive by its path, else the file system's word), on the Mac and the iPhone, never through `CloudServices.itemStatus`, which stays the placeholder on an iPhone (B40).

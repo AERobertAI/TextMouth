@@ -10,7 +10,10 @@ import Foundation
 /// the same markers from afinfo, a separate program
 /// (`AudioFileInfo.markers`), and keeps them as the converted file's
 /// chapters. An AIFF file TextMouth plays as it is has its markers read by
-/// Core Audio instead (`AudioMarkerList`), on both.
+/// Core Audio instead (`AudioMarkerList`), on both. It also finds the packets
+/// of an AIFF-C file of iLBC (`Contents.ilbcSound`), which that import copies
+/// into a CAF file, since FFmpeg reads iLBC from no AIFF-C, and names the
+/// form of samples that no decoder reads (`Contents.sampleForm`, FU58).
 ///
 /// No Apple audio API is used, as in `CAFMarkerReader`: the chunks are
 /// walked by their headers on a `FileHandle`, never reading the audio, so a
@@ -31,6 +34,25 @@ package enum AIFFMarkerReader {
         package let markers: [AudioMarkerList.Marker]
         /// AIFF's name and author, with the rest from its optional ID3 tag.
         package var tags = OwnAudioTags()
+        /// The packets of an AIFF-C file whose sound is iLBC; nil for any
+        /// other codec, and for packets the chunks don't describe rightly.
+        package var ilbcSound: ILBCSound?
+        /// The form of samples that are whole numbers of the depth the
+        /// `COMM` chunk states; nil for any other sound, whose codec's name
+        /// alone says how it is stored.
+        package var sampleForm: AudioSampleForm?
+    }
+
+    /// The iLBC sound of an AIFF-C file: whole packets of one size, one after
+    /// the other, of one channel.
+    package struct ILBCSound: Equatable, Sendable {
+        /// Where the packets start, counted from the file's start.
+        package let offset: UInt64
+        /// The bytes of all packets.
+        package let length: UInt64
+        /// The bytes of one packet, and the sample frames it decodes to.
+        package let bytesPerPacket: UInt32
+        package let framesPerPacket: UInt32
     }
 
     // MARK: - Limits
@@ -44,8 +66,18 @@ package enum AIFFMarkerReader {
     /// The bytes of the `COMM` chunk read: the channels (2), the sample
     /// frames (4), the sample size (2), and the sample rate (10).
     private static let commonLength = 18
-    /// Where the sample rate starts in the `COMM` chunk.
+    /// The bytes of the codec's four letters, which AIFF-C's `COMM` chunk
+    /// has after those (`commonLength`).
+    private static let codecLength = 4
+    /// Where the sample size and the sample rate start in the `COMM` chunk.
+    private static let sampleSizeOffset = 6
     private static let sampleRateOffset = 8
+    /// The bytes of the `SSND` chunk before the sound: how many further bytes
+    /// to pass over (4), and a block size (4).
+    private static let soundHeaderLength = 8
+    /// iLBC's two packets (RFC 3951): 20 milliseconds of sound in 38 bytes,
+    /// or 30 in 50, at its one sample rate of 8,000 Hz.
+    private static let ilbcPackets: [(bytes: UInt32, frames: UInt32)] = [(38, 160), (50, 240)]
     /// The bytes of one marker before its name: its ID (2) and its position
     /// in sample frames (4).
     private static let markerHeaderLength = 6
@@ -71,6 +103,9 @@ package enum AIFFMarkerReader {
               header.holds("AIFF", at: 8) || header.holds("AIFC", at: 8) else { return nil }
 
         var sampleRate: Double?
+        // The COMM chunk's first bytes, and where the SSND chunk's sound lies.
+        var common: [UInt8] = []
+        var sound: (offset: UInt64, length: UInt64)?
         // The MARK chunk's first bytes (`maxMarkChunkLength` at most) and
         // its whole length, which says how many markers it may hold.
         var markChunk: (bytes: [UInt8], length: UInt64)?
@@ -88,9 +123,15 @@ package enum AIFFMarkerReader {
             switch type {
             case "COMM":
                 guard length >= UInt64(commonLength),
-                      let chunk = handle.exactBytes(at: body, count: commonLength),
+                      let chunk = handle.exactBytes(at: body, count: Int(min(length, UInt64(commonLength + codecLength)))),
                       let rate = extended(chunk, at: sampleRateOffset), rate.isFinite, rate > 0 else { return nil }
                 sampleRate = rate
+                common = chunk
+            case "SSND":
+                if length >= UInt64(soundHeaderLength), let chunk = handle.exactBytes(at: body, count: soundHeaderLength) {
+                    let passedOver = UInt64(soundHeaderLength) + UInt64(BigEndianBytes.uint32(chunk, at: 0))
+                    if passedOver <= length { sound = (body + passedOver, length - passedOver) }
+                }
             case "MARK":
                 guard let chunk = handle.exactBytes(at: body, count: Int(min(length, UInt64(maxMarkChunkLength)))) else { return nil }
                 markChunk = (chunk, length)
@@ -110,12 +151,41 @@ package enum AIFFMarkerReader {
         }
         guard let sampleRate else { return nil }
         if let id3 { tags = id3.filling(from: tags) }
-        guard let markChunk else { return Contents(sampleRate: sampleRate, markers: [], tags: tags) }
-        guard let read = markers(inMarkChunk: markChunk.bytes, length: markChunk.length) else { return nil }
-        return Contents(sampleRate: sampleRate, markers: read, tags: tags)
+        let isAIFFC = header.holds("AIFC", at: 8)
+        let ilbc = isAIFFC ? sound.flatMap { ilbcSound(at: $0.offset, length: $0.length, common: common) } : nil
+        var markers: [AudioMarkerList.Marker] = []
+        if let markChunk {
+            guard let read = self.markers(inMarkChunk: markChunk.bytes, length: markChunk.length) else { return nil }
+            markers = read
+        }
+        return Contents(sampleRate: sampleRate, markers: markers, tags: tags, ilbcSound: ilbc,
+                        sampleForm: sampleForm(inCommon: common, isAIFFC: isAIFFC))
     }
 
     // MARK: - Reading the chunks
+
+    /// The form of the whole numbers that `common`, a `COMM` chunk, gives the
+    /// depth of: those of plain AIFF, and in AIFF-C those of its types "NONE"
+    /// and "twos". Core Audio and FFmpeg both read "sowt" as 16 bits whatever
+    /// the depth says, and every other type names its own form (FU58).
+    private static func sampleForm(inCommon common: [UInt8], isAIFFC: Bool) -> AudioSampleForm? {
+        guard !isAIFFC || ["NONE", "twos"].contains(where: { common.holds($0, at: commonLength) }) else { return nil }
+        return AudioSampleForm(
+            bits: Int(BigEndianBytes.uint16(common, at: sampleSizeOffset)), isFloat: false, bytesPerFrame: nil, channels: 1)
+    }
+
+    /// The iLBC packets that the `length` bytes of sound at `offset` are, when
+    /// `common`, an AIFF-C file's `COMM` chunk, names that codec for one
+    /// channel. What the chunk counts as sample frames are packets, as
+    /// afconvert writes them and afinfo counts them, and their size is the
+    /// one of iLBC's two that takes up the sound's bytes exactly; nil when
+    /// neither does, and for a count of none.
+    private static func ilbcSound(at offset: UInt64, length: UInt64, common: [UInt8]) -> ILBCSound? {
+        guard common.holds("ilbc", at: commonLength), BigEndianBytes.uint16(common, at: 0) == 1 else { return nil }
+        let count = UInt64(BigEndianBytes.uint32(common, at: 2))
+        guard count > 0, let packet = ilbcPackets.first(where: { count * UInt64($0.bytes) == length }) else { return nil }
+        return ILBCSound(offset: offset, length: length, bytesPerPacket: packet.bytes, framesPerPacket: packet.frames)
+    }
 
     /// The markers of a `MARK` chunk, in their order; nil when the chunk is
     /// damaged: shorter than its count, a marker cut short, or more markers

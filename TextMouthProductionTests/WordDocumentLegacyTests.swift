@@ -499,7 +499,39 @@ final class WordDocumentLegacyTests: XCTestCase {
         XCTAssertEqual(try body([Paragraph("none", sprms: Builder.numbering(level: 0))], speaksNumbers: false), "<p>none</p>\n")
     }
 
-    // MARK: - What It Leaves to Textutil or Refuses
+    /// A paragraph that only its style numbers, or a style that one is based on, is an item as one numbered by itself is
+    /// (DR21). A numbered heading is a heading, and a paragraph that takes the numbering off again is plain, as is one in a
+    /// style that does.
+    func testAParagraphThatItsStyleNumbersIsAListItem() throws {
+        let unnumbered = Builder.sprm(13, [0])
+        let paragraphs = [
+            Paragraph("Before you leave", style: 1), Paragraph("Fill the tank", style: 2), Paragraph("Check the oil", style: 3),
+            Paragraph("A dry rag", style: 4), Paragraph("Or ask someone", style: 2, sprms: unnumbered), Paragraph("Drive off", style: 5),
+        ]
+        /// The document's body, with numbers read as words or not.
+        func read(speaksNumbers: Bool) throws -> String {
+            try body(paragraphs, speaksNumbers: speaksNumbers) {
+                $0.styles = [
+                    Builder.Style(sti: 0, name: "Normal"),
+                    Builder.Style(sti: 1, basedOn: 0, name: "heading 1", paragraphSprms: Builder.numbering(level: 1)),
+                    Builder.Style(sti: 49, basedOn: 0, name: "List Number", paragraphSprms: Builder.numbering(after: ")")),
+                    Builder.Style(sti: 0xFFE, basedOn: 2, name: "Step"),
+                    Builder.Style(sti: 48, basedOn: 0, name: "List Bullet", paragraphSprms: Builder.numbering(format: 255, after: "o", level: 11)),
+                    Builder.Style(sti: 0xFFE, basedOn: 3, name: "Last step", paragraphSprms: unnumbered),
+                ]
+            }
+        }
+        let rest = "<ul>\n<li>A dry rag</li>\n</ul>\n<p>Or ask someone</p>\n<p>Drive off</p>\n"
+        XCTAssertEqual(
+            try read(speaksNumbers: false),
+            "<h1>Before you leave</h1>\n<ol>\n<li>Fill the tank</li>\n<li>Check the oil</li>\n</ol>\n" + rest
+        )
+        XCTAssertEqual(
+            try read(speaksNumbers: true), "<h1>1. Before you leave</h1>\n<p>1) Fill the tank</p>\n<p>2) Check the oil</p>\n" + rest
+        )
+    }
+
+    // MARK: - What It Refuses
 
     func testAnEncryptedDocumentIsRefusedWithThePasswordSentence() throws {
         var builder = Builder()
@@ -510,44 +542,91 @@ final class WordDocumentLegacyTests: XCTestCase {
         }
     }
 
-    func testBothAppsReadTheOldLayoutAndTextutilIsReachedOnlyWhenForced() throws {
-        let copy = try copyOfFormatSample("doc6/poi-Word6.doc")
-        XCTAssertTrue(WordDocumentReader.readsWord6AndWord95)
-        XCTAssertNotNil(try OwnDocumentReaders.html(of: copy, as: .doc, includesPages: false))
-        // Bound to textutil (as the tests that pin its reading are), the router leaves the file to it.
-        try OwnDocumentReaders.$forcesTextutil.withValue(true) {
-            XCTAssertNil(try OwnDocumentReaders.html(of: copy, as: .doc, includesPages: false))
-        }
-        // Asked not to read it, the reader itself says nil, and Word 97 documents read.
-        XCTAssertNil(try WordDocumentReader.html(from: Builder().build(), includesPages: false, readsOldLayout: false))
-        var modern = WordDocumentBuilder()
-        modern.paragraphs = [WordDocumentBuilder.Paragraph("Word 97")]
-        XCTAssertNotNil(try WordDocumentReader.html(from: modern.build(), includesPages: false, readsOldLayout: false))
+    /// A reader from before Word 6 and Word 95 support needs an
+    /// upgrade. The exact current version lives in OnDiskContractTests.
+    func testTheDocReaderUpgradesReadingsFromBeforeTheLegacyLayout() throws {
+        let current = try XCTUnwrap(PageReaderVersions.current(for: .doc))
+        XCTAssertTrue(PageReaderVersions.isOutdated(format: .doc, stored: "1.2.0", tables: nil))
+        XCTAssertFalse(PageReaderVersions.isOutdated(format: .doc, stored: current, tables: nil))
     }
 
-    func testTheDocPageReaderIsAtOnePointThree() {
-        XCTAssertEqual(PageReaderVersions.current(for: .doc), "1.4.0")
-    }
-
-    func testWord1AndWord2DocumentsAreRefusedWithTheUnreadableSentenceAtOnce() throws {
-        // Bare streams from before Word 6, with no compound file: out of scope, refused as they were before.
-        for name in ["poi-word2.doc", "libreoffice-ww5-ooo37322-1-WW2.doc", "libreoffice-ww5-ooo40683-1-WW1.doc"] {
-            let data = try Data(contentsOf: formatSampleURL("doc6/\(name)"))
+    /// A document from before Word 6 is a plain file that its first bytes tell (FMT65): the real Word 1 and Word 2 ones, and
+    /// what Word for DOS and Word 4 and 5 for the Mac begin with. It is refused at once, as sound but too old. A Word 2
+    /// document that something damaged at its start is a damaged file, as is one cut off inside those bytes.
+    func testADocumentFromBeforeWord6IsRefusedAsTooOldAtOnce() throws {
+        let word1 = try Data(contentsOf: formatSampleURL("doc6/libreoffice-ww5-ooo40683-1-WW1.doc"))
+        let word2 = try Data(contentsOf: formatSampleURL("doc6/poi-word2.doc"))
+        let others = [[0x31, 0xBE, 0, 0, 0, 0xAB], [0xFE, 0x37, 0, 0x1C], [0xFE, 0x37, 0, 0x23]].map { Data($0 + Array("A letter".utf8)) }
+        for data in [word1, word2] + others {
+            let beginning = "\(Array(data.prefix(6)))"
             let start = ThreadCPUClock.nanoseconds()
-            XCTAssertThrowsError(try WordDocumentReader.html(from: data, includesPages: true), name) { error in
-                XCTAssertTrue(error is TextutilConverter.Failure, "\(name): \(error)")
-                XCTAssertTrue(error.localizedDescription.hasPrefix("This file could not be read as"), error.localizedDescription)
+            XCTAssertThrowsError(try WordDocumentReader.html(from: data, includesPages: true), beginning) {
+                XCTAssertEqual($0 as? DocumentReadFailure, .olderWord, beginning)
             }
-            XCTAssertLessThan(ThreadCPUClock.seconds(since: start), 1.0, name)
+            XCTAssertLessThan(ThreadCPUClock.seconds(since: start), 1.0, beginning)
+            assertDamaged(data.prefix(3))
+        }
+        assertDamaged(try Data(contentsOf: formatSampleURL("doc6/libreoffice-ww5-ooo37322-1-WW2.doc")))
+    }
+
+    /// The refusal of a file that can't be read as a Word 97-2003 document.
+    private static let unreadable = "This file could not be read as a Word 97-2003 document. It may be damaged, or another kind of file."
+
+    /// Asserts that the Word reader refuses `data` as damaged, with that sentence.
+    private func assertDamaged(_ data: Data, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertThrowsError(try WordDocumentReader.html(from: data, includesPages: false), file: file, line: line) {
+            XCTAssertEqual($0.localizedDescription, Self.unreadable, file: file, line: line)
         }
     }
 
-    func testADocumentOlderThanWord6IsLeftAlone() throws {
+    /// No version of Word older than Word 6 wrote a compound file, so one that claims to be is damaged, on both apps:
+    /// its import says so and leaves nothing in the library.
+    func testADocumentOlderThanWord6IsDamaged() throws {
         var builder = Builder()
         builder.paragraphs = [Paragraph("old")]
         builder.version = 0x2D
-        builder.identifier = 0xA5DC
-        XCTAssertNil(try WordDocumentReader.html(from: builder.build(), includesPages: false))
+        assertDamaged(builder.build())
+
+        let sandbox = try LibraryIndexSandbox.capture()
+        defer { sandbox.restore() }
+        let folderPath = "Old Word Refusal \(UUID().uuidString.prefix(8))"
+        let folder = TextMouthPaths.libraryDir.appendingPathComponent(folderPath, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = try makeSandboxDirectory("older-word").appendingPathComponent("Notes.doc")
+        try builder.build().write(to: file)
+        XCTAssertThrowsError(try FileImportService.importFileWithReport(from: file, toFolder: folderPath)) {
+            let failure = $0 as? ImportFailure
+            XCTAssertEqual(failure?.underlying.localizedDescription, Self.unreadable, "\($0)")
+            XCTAssertEqual(failure?.fileName, "Notes.doc")
+        }
+        XCTAssertEqual((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [], [])
+    }
+
+    /// B87: a real Word 97 file with only its identifier changed to Word 6's is read by the Word 97 layout, as its
+    /// version says, so its words, headings, and pages are those of the unchanged file, on both apps.
+    func testAWordSixIdentifierWithAWordNinetySevenVersionIsReadByTheWord97Layout() throws {
+        let original = try Data(contentsOf: formatSampleURL("doc/page-breaks.doc"))
+        var changed = original
+        let header = try XCTUnwrap(changed.range(of: Data([0xEC, 0xA5, 0xC1, 0])))
+        changed.replaceSubrange(header, with: [0xDC, 0xA5, 0xC1, 0])
+        let read = try body(of: changed, pages: true)
+        XCTAssertEqual(read, try body(of: original, pages: true))
+        XCTAssertTrue(read.contains("runs on and \(span(2))continues here."), read)
+    }
+
+    /// B87: when the Word 97 layout does not hold, the older one the identifier names is read.
+    func testAWordSixDocumentWithAWordNinetySevenVersionIsReadByTheOlderLayout() throws {
+        var builder = Builder()
+        builder.paragraphs = [Paragraph("Old words.")]
+        builder.version = 0xC1
+        XCTAssertEqual(try body(of: builder.build()), "<p>Old words.</p>\n")
+    }
+
+    /// B87: when neither layout holds, the file is damaged.
+    func testAWordSixIdentifierThatNeitherLayoutFitsIsDamaged() {
+        var file = CompoundFileBuilder()
+        file.streams = [("WordDocument", [0xDC, 0xA5, 0xC1, 0] + [UInt8](repeating: 0, count: 36))]
+        assertDamaged(file.build().data)
     }
 
     func testTheOldLayoutsNumbersAndWordsAreTheSameWhetherTheNumbersAreWordsOrNot() throws {
@@ -561,7 +640,7 @@ final class WordDocumentLegacyTests: XCTestCase {
     func testTheReadingTextOfAnOldDocumentHasItsHeadingsAndNoMarkup() throws {
         var builder = Builder()
         builder.paragraphs = [Paragraph("Title", style: 1), Paragraph(runs: [Run("Some "), Run("bold", sprms: Builder.bold()), Run(" words.")])]
-        let html = try XCTUnwrap(WordDocumentReader.html(from: builder.build(), includesPages: false))
+        let html = try WordDocumentReader.html(from: builder.build(), includesPages: false)
         let markdown = try HTMLToMarkdownConverter.convert(
             document: SwiftSoup.parse(html), readingFlow: PublicationSemantics.ReadingFlow(source: html), includesPages: false
         )

@@ -91,7 +91,8 @@ package struct OwnAudioStream: Equatable, Sendable {
     /// How many frames (one sample of every channel) the file holds.
     package let frames: Int
     /// Which loudspeaker each channel is, as the bits of a WAVE channel
-    /// mask, or nil when the file does not say.
+    /// mask, or nil when the file does not say
+    /// (`OwnAudioSamples.assumedLayouts`).
     package var channelMask: UInt32?
 
     /// Makes one from each stored property, as the initializer Swift writes does; written

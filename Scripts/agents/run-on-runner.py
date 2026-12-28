@@ -519,6 +519,13 @@ def enforce_no_warnings(request, output, passed, log):
     return output, False
 
 
+def with_note(output, note):
+    """`output` with the line `note` in front of its last one. That one is the verdict, for each reader of a summary
+    (test_results.summarize): a note behind it made GitHub's check of main say FAILED over tests that all passed (TL113)."""
+    *before, verdict = output.rstrip("\n").split("\n")
+    return "\n".join([*before, note, verdict]) + "\n"
+
+
 def check_alert_sounds(output, passed, log, started_wall, ended_wall, *, query=None):
     """Checks `systemsoundserverd`'s log once for alert sounds from the test host (TL105). Any sound names its test(s)
     in the summary and fails the run, unless a test that runs on GitHub's Macs only may have made it, being under way then or a
@@ -535,7 +542,7 @@ def check_alert_sounds(output, passed, log, started_wall, ended_wall, *, query=N
     except (OSError, subprocess.SubprocessError, RuntimeError) as error:
         elapsed = time.monotonic() - began
         print(f"run-on-runner: alert-sound log check failed after {elapsed:.2f}s: {error}", flush=True)
-        return output + f"\nAlert sounds: log could not be read ({error})\n", passed
+        return with_note(output, f"Alert sounds: log could not be read ({error})"), passed
     hits = [when for when, pid in events if pid in pids]
     print(f"run-on-runner: alert-sound log check took {elapsed:.2f}s ({len(hits)} sound(s) for host PID(s) "
           f"{','.join(map(str, sorted(pids)))})", flush=True)
@@ -547,7 +554,7 @@ def check_alert_sounds(output, passed, log, started_wall, ended_wall, *, query=N
     early = alert_sounds.EARLY_SECONDS
     faults = [when for when in hits if not here.intersection(alert_sounds.tests_before(text, when, early=early))]
     if meant := len(hits) - len(faults):
-        output += f"\nAlert sounds: {meant} in tests that run on GitHub's Macs only, where they are meant\n"
+        output = with_note(output, f"Alert sounds: {meant} in tests that run on GitHub's Macs only, where they are meant")
     if not faults:
         return output, passed
     summary = ", ".join(dict.fromkeys(alert_sounds.describe_time(text, when) for when in faults))

@@ -284,12 +284,13 @@ enum WebContentType {
     }
 
     /// The extension an XML document's root element names (`XMLDocumentSniffer`,
-    /// B156): `"ttml"` for TTML, `"ssml"` for SSML, `"xml"` for DTBook, WordML,
+    /// B156): `"ttml"` for TTML, `"ssml"` for SSML, `"fb2"` for FictionBook, `"xml"` for DTBook, WordML,
     /// and PEF (which `BookFormat.detect(from:)` opens as `.xml`), and nil for
     /// any other XML or non-XML bytes.
     private static func xmlExtension(of bytes: [UInt8]) -> String? {
         switch XMLDocumentSniffer.rootKind(of: Data(bytes)) {
         case .ttml: return "ttml"
+        case .fictionBook: return "fb2"
         case .ssml: return "ssml"
         case .dtbook, .wordML, .pef: return "xml"
         case .other: return nil

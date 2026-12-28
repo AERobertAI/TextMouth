@@ -462,6 +462,66 @@ final class PhoneShortcutKeysTests: XCTestCase {
         XCTAssertEqual(stops, 1)
     }
 
+    /// Command-Return comes as a command of the menu too, so that no field being typed in can take it (B358). It is
+    /// Save's in a sheet that has one, and only while that sheet is in front.
+    func testTheWindowTakesCommandReturnForSaveOfTheSheetInFront() throws {
+        var saves = 0
+        var cancels = 0
+        let screen = UIViewController()
+        let window = try keyWindow(showing: screen)
+        XCTAssertNil(menuCommand("\r", of: window), "The screen has no Save")
+
+        let editor = UIHostingController(rootView: Color.clear.phoneSheetEscape(save: { saves += 1 }) { cancels += 1 })
+        screen.present(editor, animated: false)
+        XCTAssertTrue(waitUntil(within: 20) { menuCommand("\r", of: window) != nil }, "The sheet's Save has no key")
+        let save = try XCTUnwrap(menuCommand("\r", of: window))
+        XCTAssertEqual(save.title, "Save")
+        XCTAssertTrue(save.wantsPriorityOverSystemBehavior)
+        try press(save, in: window)
+        XCTAssertEqual([saves, cancels], [1, 0])
+
+        let question = UIHostingController(rootView: Color.clear.phoneSheetEscape {})
+        editor.present(question, animated: false)
+        XCTAssertTrue(waitUntil(within: 20) { question.view.belongsToFrontScreen }, "The second sheet didn't open")
+        XCTAssertNil(menuCommand("\r", of: window), "The covered sheet kept the key")
+        try press(save, in: window)
+        XCTAssertEqual(saves, 1, "The covered sheet saved")
+    }
+
+    /// UIKit can give Command-Return to the title being typed in and run no command for it. The application then saves once the key has been
+    /// delivered (B358). A command that comes as well, before that or after it, saves no second time; the next press does.
+    func testCommandReturnSavesOnceHoweverUIKitDeliversIt() throws {
+        /// What the application does after UIKit's delivery of Command-Return going down at `time`, in `window`.
+        @MainActor func fallback(at time: TimeInterval, in window: MagicTapWindow) -> (@MainActor () -> Void)? {
+            _ = window.beforeKeyDispatch(CommandPress.return(.ended, at: time - 0.1).event)
+            return window.beforeKeyDispatch(CommandPress.return(.began, at: time).event)
+        }
+        var saves = 0
+        let screen = UIViewController()
+        let window = try keyWindow(showing: screen)
+        XCTAssertNil(fallback(at: 1, in: window), "The screen has no Save")
+
+        let editor = UIHostingController(rootView: Color.clear.phoneSheetEscape(save: { saves += 1 }) {})
+        screen.present(editor, animated: false)
+        XCTAssertTrue(waitUntil(within: 20) { menuCommand("\r", of: window) != nil }, "The sheet's Save has no key")
+        let command = try XCTUnwrap(menuCommand("\r", of: window))
+        for (number, comes) in ["never", "first", "later"].enumerated() {
+            let save = try XCTUnwrap(fallback(at: Double(number) + 2, in: window), comes)
+            if comes == "first" { try press(command, in: window) }
+            save()
+            if comes == "later" { try press(command, in: window) }
+            XCTAssertEqual(saves, number + 1, "the command comes: \(comes)")
+        }
+
+        let late = try XCTUnwrap(fallback(at: 6, in: window))
+        let question = UIHostingController(rootView: Color.clear.phoneSheetEscape {})
+        editor.present(question, animated: false)
+        XCTAssertTrue(waitUntil(within: 20) { question.view.belongsToFrontScreen }, "The second sheet didn't open")
+        late()
+        XCTAssertNil(fallback(at: 7, in: window), "The covered sheet kept the key")
+        XCTAssertEqual(saves, 3, "The covered sheet saved")
+    }
+
     /// The list a screen shows at Command-Slash names the keys that can't be
     /// changed: its own, and those of the screens it opens, which have no list
     /// (FR123). Each is a key a button can have.
@@ -559,9 +619,14 @@ final class PhoneShortcutKeysTests: XCTestCase {
         return window
     }
 
-    /// The menu's command for Command-Period, asked for and named as UIKit does it, or nil while `window` can't do it.
+    /// The menu's command for Command-Period, or nil while `window` can't do it.
     private func stopCommand(of window: MagicTapWindow) -> UIKeyCommand? {
-        guard let command = MagicTapWindow.menuCommands.first(where: { $0.input == "." && $0.modifierFlags == .command }),
+        menuCommand(".", of: window)
+    }
+
+    /// The menu's command for Command and `input`, asked for and named as UIKit does it, or nil while `window` can't do it.
+    private func menuCommand(_ input: String, of window: MagicTapWindow) -> UIKeyCommand? {
+        guard let command = MagicTapWindow.menuCommands.first(where: { $0.input == input && $0.modifierFlags == .command }),
               let action = command.action, window.canPerformAction(action, withSender: command) else { return nil }
         window.validate(command)
         return command

@@ -62,16 +62,15 @@ Kindle KFX books (FMT52): DRM-free KFX books, read by TextMouth's own reader, th
 ## Kindle MOBI 6 and KF8 books
 <!-- id: kindle-mobi-6-kf8-books; keys: Mobipocket, AZW3, PRC, PalmDOC, Amazon Kindle, kindlegen, e-book, DRM; src: TextMouth/Parsers/MOBIParser.swift, TextMouth/Parsers/MOBIBook.swift, TextMouth/Parsers/BookParser.swift -->
 
-Kindle books (FMT42): DRM-free MOBI 6 books, read by TextMouth's own reader, the same in both apps, with no helper process and no textutil.
+Kindle books (FMT42): DRM-free MOBI 6 books, read by TextMouth's own reader, the same in both apps, with no helper process.
 
 ### The format
-<!-- id: mobi-format; keys: BookFormat, UTType, UTI, Open Book, Mobipocket, file extension, page reader version, version stamp; src: TextMouth/Models/Book.swift, TextMouth/Models/Library.swift, TextMouth/Services/FileImportService.swift, TextMouth/Parsers/TextutilConverter.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Resources/Info.plist -->
+<!-- id: mobi-format; keys: BookFormat, UTType, UTI, Open Book, Mobipocket, file extension, page reader version, version stamp; src: TextMouth/Models/Book.swift, TextMouth/Models/Library.swift, TextMouth/Services/FileImportService.swift, TextMouth/Parsers/DocumentReadFailure.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Resources/Info.plist -->
 
 The format: BookFormat.mobi (raw value "mobi", displayName "Kindle Book (MOBI)", extensions mobi, prc, azw, and azw3) is written into library.json and bookInfo.json and never changed.
 A build from 0.2.1 on keeps a library that holds one and leaves that book out (UnreadableLibraryRow, V03); an older build cannot decode the index.
 Info.plist makes it a document type at Alternate rank and imports the type com.textmouth.mobi (public.data, with the MIME types application/x-mobipocket-ebook and application/vnd.amazon.ebook), which FileImportService.supportedTypes offers in Open Book.
-TextutilInputFormat has no case for it, so it never reaches textutil.
-`PageReaderVersions.current(for: .mobi)` is "1.1.4"; [the page reader's version](page-markers.md#the-page-readers-version) says which books each change reads again.
+`PageReaderVersions.current(for: .mobi)` is "1.1.5" and [the page reader's version](page-markers.md#the-page-readers-version) says which books each change reads again.
 The KF8 reader came with 0.4.2 at "1.0.0" and the chapter and soft hyphen rules with 0.4.3 at "1.1.0".
 A change is for .azw3, .azw and .prc books too.
 Before 0.4.2 it had no page reader.
@@ -195,11 +194,13 @@ KindlePageFile reads the .apnx file the Kindle keeps beside a book (DR13), from 
 - Layout: the mark 0x00010001, where the page header starts, and a JSON content header; then the page header (a 1, its JSON's length, the number of entries, and their width, 16 or 32 bits), its JSON, and the entries, each the byte a page begins at.
 - The page header's pageMap tuples, (entry, scheme, values), label the entries from their own on: a and r count on from a first number (roman in small numerals up to 3,999), and c names each page.
   Entries before the first tuple are padding (the wiki's example holds 0 there) and are no pages.
+  The reader checks all the entries fit with `MOBIView` before making labels and rejects a map with stray text, a tuple past the entries, or no pages.
 - The content header's format says which text the positions count: MOBI_8 a KF8 book's assembled markup, MOBI_7 or none a MOBI 6 book's text.
   A file whose format does not match the half being read is passed over, so a hybrid read by its KF8 half ignores a MOBI_7 file.
   Neither source names the field, and no real file has confirmed it.
 - KF8 positions count bytes with the fragments put back.
-  `KF8Layout.textPositions(ofJoined:in:encoding:)` limits each position to the body of its joined document, then maps the anchor back to the stored bytes.
+  `KF8Layout.textPositions(ofJoined:in:encoding:checkCancellation:)` checks Cancel before each document, limits each position to its body and maps the anchor back to the stored bytes.
+  The markup pass reuses each paged document's piece ranges.
   KF8 checks for generated contents before inserting anchors.
   At a calibre cut the join ignores the anchors and puts page markers inside the joined paragraph.
 - For MOBI 6 and KF8, `MOBIMarkup.anchors` moves a page inside a tag to the tag's start and one in a word to the word's start, keeping characters and character references whole.
@@ -207,15 +208,19 @@ KindlePageFile reads the .apnx file the Kindle keeps beside a book (DR13), from 
 - `KindlePageFile.pageTargets(anchorIDs:)` keeps the first label at each anchor and uses the list in place of page-break elements.
   A file none of whose pages lands in the book leaves it as it reads without one.
 - Bounds: the file is read through SmallTextFile.data (a regular file, or a link to one, at most 4 MB), every offset and count is held to its length, positions may not go back, and a first page number lies in 0 to 1,000,000,000; any broken rule gives no pages, never a trap.
-- Import: FileImportService.stageContent keeps a page file that reads beside a MOBI book's copy in its package (KindlePageFile.keepCompanion, a link copied as its target), so Redo Text Extraction keeps the pages; MOBIParser reads it only when pages are written.
+- `FileImportService.importFileWithReport` keeps the bytes of a valid page file beside the staged MOBI book (`KindlePageFile.keepCompanion`), so Redo Text Extraction keeps the pages.
+  MOBIParser reads it only when pages are written.
   Take-back and adoption skip every top-level .apnx file in any case when choosing the book.
-- A page file chosen with its book is dropped from the list of items to import (`CompanionFiles.droppingCompanionsChosenWithTheirFiles`, shared with the transcript pairing), its path compared case-folded (`CompanionFiles.caseFolded`); one chosen alone is refused as an unsupported format.
+- `KindlePageFile.selection` matches the names alone and passes the chosen URL to the import queue, which opens it even when it needs downloading.
+  This keeps format detection off the main actor and leaves an unmatched page file for the usual refusal.
 - The Mac looks beside a book chosen alone, which may make macOS ask once for Downloads, Documents, or Desktop; an import TextMouth makes itself reads from its own folders.
+  A local Book.sdr/Book.apnx also counts if Book.apnx is absent beside the book.
+  Both apps apply the same preference to a selection, and the package always holds the page file beside the book.
 - The iPhone's copier puts the first page file picked with a book in the book's scratch folder (`PhoneImportCopyPlan.copyPlaces`); a book picked alone can't reach its page file, since the picker grants only the files picked.
-  - It pairs the two by their names case-folded (`KindlePageFile.pairing`), as a disk that ignores case compares them: lowercasing parts ΟΔΟΣ from Οδος and STRASSE from straße, which a Mac's disk takes for one name.
+  - It pairs the two within one source folder by their case-folded names (`KindlePageFile.chosenPageFiles`), so ΟΔΟΣ and Οδος match, as do STRASSE and straße.
   - It copies that page file as the book's name with .apnx (FU53), since the book's import looks only for that spelling or .APNX and the iPhone's disk tells case apart.
   - A further page file for the book has a folder of its own and keeps its name, as one picked alone does, so it meets no other copy and is refused as on the Mac.
-- PageReaderVersions is not raised: no package held a page file before DR13, so a re-read of an existing book changes nothing.
+- Pairing changes only new imports, so it needs no page reader increase.
 
 ### Names, limits, and files
 <!-- id: mobi-names-limits-files; keys: metadata, EXTH 503, title and author, foliate-js, limits, hostile files, MIT licence, readMetadata; src: TextMouth/Parsers/MOBIError.swift, TextMouth/Parsers/MOBIPalmDatabase.swift, TextMouth/Parsers/MOBIHeaders.swift, TextMouth/Parsers/MOBIText.swift, TextMouth/Parsers/MOBIHuffman.swift, TextMouth/Parsers/MOBIIndex.swift, TextMouth/Parsers/MOBIMarkup.swift, TextMouth/Parsers/MOBIBook.swift, TextMouth/Parsers/KF8Layout.swift, TextMouth/Parsers/KF8Book.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Parsers/BookParser.swift, TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/FileImportService.swift, TextMouth/Models/Book.swift, TextMouth/Resources/Info.plist -->
@@ -230,10 +235,14 @@ FileImportService adopts the title and author through MOBIParser.readMetadata, w
 <!-- id: fictionbook; keys: FMT26, .fb2, FictionBookParser, com.textmouth.fb2, encoding declaration, notes, wrong closing tags, FB2_TAGS_MENDED; src: TextMouth/Parsers/FictionBookParser.swift, TextMouth/Parsers/FictionBookContentReader.swift, TextMouth/Parsers/FictionBookTags.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Parsers/BookFormat.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/Web/WebContentType.swift, TextMouthModuleTests/FictionBookReaderTests.swift, TextMouthProductionTests/FictionBookImportTests.swift -->
 
 - The format: `BookFormat.fictionBook` (FMT26), extension fb2, a type the app imports as `com.textmouth.fb2`.
-  A `.fb2.zip` is an archive of one book, opened as every archive of books is.
+  `XMLDocumentSniffer` also recognizes an .xml file with a FictionBook root element.
+  A `.fb2.zip` or `.fbz` opens as a ZIP of books, with the same checks and limits (`ArchiveInspection`).
   TextMouth 0.2.1 to 0.6.10 opens a library that holds one without it.
 - `FictionBookContentReader`, written from the schema (FictionBook 2.21), reads the XML in one pass into HTML sections.
   `MOBIParser.preparedBook` makes chapters of them, as of a Kindle book's parts, so the direct reader and the text cache read one `PreparedBook` (its `content`).
+- Only Describe Pictures and a read that has saved descriptions collect the base64 text of `binary` elements, within the book's 64 MB limit.
+  `FictionBookPictures` decodes one local `#id` at a time, ignoring external links, duplicate IDs and invalid base64.
+  It [matches a picture's description](picture-descriptions.md#the-picture-marker-and-chapterpictures) as an EPUB does.
 - Elements are matched by their local names, whatever the prefix.
   An element it doesn't know is a block, so its words never run into others.
 - The first `body` is the book, and each later one, which the schema keeps for notes, is a chapter at the end; one without a name or a title is divided by its sections' titles.

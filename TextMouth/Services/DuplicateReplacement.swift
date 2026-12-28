@@ -99,6 +99,9 @@ enum DuplicateReplacement {
         /// A file the replacement carries over, or the package that lists
         /// them, is only in the cloud.
         case filesInCloud(title: String)
+        /// The list of the copy's files that the sync keeps in its package is damaged (`StorePointer`), so nothing tells
+        /// whether some of them are only in the cloud. The next sync writes it anew (`StoreFetch.mendPointer`, FU80).
+        case fileListDamaged(title: String)
         /// A single book cannot keep two different original recordings.
         case differentTakes(title: String)
         /// Another operation holds the library's storage work, as a folder
@@ -120,7 +123,11 @@ enum DuplicateReplacement {
 
         /// The refusal as the question's sheet shows it and VoiceOver
         /// speaks it.
-        var sentence: String {
+        var sentence: String { sentence(toRepeat: DuplicateReplacement.replaceExistingName) }
+
+        /// The refusal, whose advice ends with `command`, the button to choose again: the one the listener pressed. A
+        /// reload from the web replaces a book too, and named Replace Existing, which wasn't on the screen (B361).
+        func sentence(toRepeat command: String) -> String {
             switch self {
             case .readingAgain(let sentence), .copyNotReadAgain(let sentence):
                 return sentence
@@ -130,20 +137,23 @@ enum DuplicateReplacement {
                 return use.refusal(
                     of: RemovalText.quoted(title),
                     doing: FeedBookUse.replacingIt,
-                    retry: FeedBookUse.chooseAgain(DuplicateReplacement.replaceExistingName)
+                    retry: FeedBookUse.chooseAgain(command)
                 )
             case .audioBeingEdited(let title):
-                // Translators: Why Replace Existing waits: the library's copy has its audio open in the audio editor. %1$@ is the book's title. %2$@ is the name of the Replace Existing button, which the sentence asks the user to choose again.
-                return InterfaceText.line("refusal.sentence.audioBeingEdited", "The audio of “\(title)” is being edited. Close the audio editor or wait for it to save, then choose \(DuplicateReplacement.replaceExistingName) again.")
+                // Translators: Why Replace Existing or Reload from Web waits: the library's copy has its audio open in the audio editor. %1$@ is the book's title. %2$@ is the name of that button, which the sentence asks the user to choose again.
+                return InterfaceText.line("refusal.sentence.audioBeingEdited", "The audio of “\(title)” is being edited. Close the audio editor or wait for it to save, then choose \(command) again.")
             case .filesInCloud(let title):
-                // Translators: Why Replace Existing waits: some files of the library's copy are only in the cloud. %1$@ is the book's title. %2$@ is the name of the Replace Existing button, which the sentence asks the user to choose again.
-                return InterfaceText.line("refusal.sentence.filesInCloud", "Some files of “\(title)” are only in the cloud, and replacing it now would leave them behind. Download the book, then choose \(DuplicateReplacement.replaceExistingName) again.")
+                // Translators: Why Replace Existing or Reload from Web waits: some files of the library's copy are only in the cloud. %1$@ is the book's title. %2$@ is the name of that button, which the sentence asks the user to choose again.
+                return InterfaceText.line("refusal.sentence.filesInCloud", "Some files of “\(title)” are only in the cloud, and replacing it now would leave them behind. Download the book, then choose \(command) again.")
+            case .fileListDamaged(let title):
+                // Translators: Why Replace Existing or Reload from Web waits: the list of a book's files that TextMouth keeps for syncing is damaged, and a sync repairs it. %1$@ is the book's title. %2$@ is the name of the Sync Now button.
+                return InterfaceText.line("refusal.sentence.fileListDamaged", "TextMouth can't tell whether all files of “\(title)” are on this device, since its list of them for syncing is damaged. Choose \(SyncWording.syncNowTitle) to repair the list, then try again.")
             case .storageBusy(.movingBooksBetweenFolders):
-                // Translators: Why Replace Existing waits: TextMouth is moving books between folders. %@ is the name of the Replace Existing button, which the sentence asks the user to choose again.
-                return InterfaceText.line("refusal.sentence.storageBusy.between", "TextMouth is moving books between folders. Wait until that finishes, then choose \(DuplicateReplacement.replaceExistingName) again.")
+                // Translators: Why Replace Existing or Reload from Web waits: TextMouth is moving books between folders. %@ is the name of that button, which the sentence asks the user to choose again.
+                return InterfaceText.line("refusal.sentence.storageBusy.between", "TextMouth is moving books between folders. Wait until that finishes, then choose \(command) again.")
             case .storageBusy(.rebuildingDirectory):
-                // Translators: Why Replace Existing waits: TextMouth is rebuilding its data directory, the folder that holds the library. %@ is the name of the Replace Existing button, which the sentence asks the user to choose again.
-                return InterfaceText.line("refusal.sentence.storageBusy.rebuilding", "TextMouth is rebuilding its data directory. Wait until that finishes, then choose \(DuplicateReplacement.replaceExistingName) again.")
+                // Translators: Why Replace Existing or Reload from Web waits: TextMouth is rebuilding its data directory, the folder that holds the library. %@ is the name of that button, which the sentence asks the user to choose again.
+                return InterfaceText.line("refusal.sentence.storageBusy.rebuilding", "TextMouth is rebuilding its data directory. Wait until that finishes, then choose \(command) again.")
             case .storageBusy(.movingDataDirectory):
                 return DataDirectoryMoveWording.importAnswerRefusal
             case .storageBusy(let reason):
@@ -560,8 +570,11 @@ enum DuplicateReplacement {
         /// carried into it.
         let namesBefore: Set<String>
         /// The sync version the old package named when its files were checked, which the new one names now; nil when it hands
-        /// no pointer on (`OldPackage.pointerForReplacement(in:)`).
+        /// no pointer on (`OldPackage.pointerForReplacement()`).
         fileprivate let version: String?
+        /// Whether that pointer listed other files by the time it was handed on: another device's version was coming in, or
+        /// had, and nobody checked its files.
+        fileprivate let filesChanged: Bool
         /// Additions below folders the new import already had.
         fileprivate let originalAdditions: [String]
         /// The files the re-read wrote, and the import's original record
@@ -580,7 +593,7 @@ enum DuplicateReplacement {
         /// since, with files nobody checked. Or this device's own was recorded: under the version before it, the next sync
         /// would bring the old files back, and under none the new ones would never go up (B173).
         func isCurrent(for existing: Book) -> Bool {
-            !SyncActivity.isOn || StoreFetch.storedPointer(in: existing.tmbDirectory)?.manifest == version
+            !filesChanged && (!SyncActivity.isOn || StoreFetch.storedPointer(in: existing.tmbDirectory)?.manifest == version)
         }
 
         /// Puts the new package back as its import published it, as a
@@ -604,7 +617,7 @@ enum DuplicateReplacement {
     /// What a replacement carries over from the old copy's package, read in
     /// full before anything is written.
     private struct Carried {
-        /// The exact sync version and list of files the replacement checked.
+        /// The old package's pointer when its files were checked.
         let pointer: StorePointer?
         /// The names of the copies kept in the old package of its text, its
         /// transcript, or its record (`PackageFileNames.isKeptCopy(_:)`).
@@ -709,6 +722,7 @@ enum DuplicateReplacement {
         var originalAdditions: [String] = []
         var movedTo = publishedAt
         var keptText: URL?
+        var filesChanged = false
         do {
             // Copy originals before applying a transcript or changing
             // any existing file. A failed copy stops the replacement.
@@ -724,18 +738,15 @@ enum DuplicateReplacement {
                     try FileManager.default.copyItem(at: source, to: destination)
                 }
             }
-            // Copying originals can take time. Never adopt a version whose
-            // missing files we didn't check, or proceed without its pointer
-            // if writing it fails. Do this before replacing any transcript.
-            if SyncActivity.isOn || carried.pointer != nil {
-                guard StoreFetch.pointer(in: existing.tmbDirectory) == carried.pointer else {
-                    throw Refusal.filesInCloud(title: existing.title)
-                }
-                try StoreFetch.carryPointer(carried.pointer, to: publishedAt)
-            }
+            // Copying originals can take time, and a backup can have written the pointer again meanwhile. So it is checked
+            // once more, and handed on as it is now (FU80). Never proceed without it if writing it fails. Do this before
+            // replacing any transcript.
+            let pointer = try OldPackage(book: existing, access: access).pointerForReplacement()
+            filesChanged = pointer?.contents.files != carried.pointer?.contents.files
+            try StoreFetch.carryPointer(pointer, to: publishedAt)
             keptText = try write(carried, from: existing.tmbDirectory, into: publishedAt)
             // Whatever the new copy lacks of the old one was replaced with it, and goes from the other devices too.
-            StoreFetch.noteDeleted(carried.pointer?.files.map(\.path) ?? [], in: publishedAt)
+            StoreFetch.noteDeleted(pointer?.files.map(\.path) ?? [], in: publishedAt)
             if destination.standardizedFileURL.path != publishedAt.standardizedFileURL.path {
                 try TextMouthPaths.ensureLibrarySubfolder(existing.folderPath)
                 try FileManager.default.moveItem(at: publishedAt, to: destination)
@@ -771,6 +782,7 @@ enum DuplicateReplacement {
             movedTo: movedTo,
             namesBefore: namesBefore,
             version: carried.pointer?.manifest,
+            filesChanged: filesChanged,
             originalAdditions: originalAdditions,
             copyReadAgain: readAgain,
             originalRecord: originalRecord
@@ -790,7 +802,7 @@ enum DuplicateReplacement {
         let old = OldPackage(book: existing, access: access)
         try old.requireOnThisMac(old.package)
         let names = try old.read(old.package) { try FeedItemPackage.listedEntryNames(of: old.package) }
-        var carried = Carried(pointer: try old.pointerForReplacement(in: names))
+        var carried = Carried(pointer: try old.pointerForReplacement())
 
         // The copies kept beside a save, each of which may be the only copy of an edit.
         carried.keptCopyNames = names.filter {
@@ -803,6 +815,11 @@ enum DuplicateReplacement {
         // A re-import need not have kept its own originals. A recording
         // can also have its original take at the package root.
         carried.originals = try old.originals(in: names, for: copy.tmbDirectory)
+        // A damaged pointer that stops nothing goes along as it is. Without one the new copy would never go up, and the
+        // sync that next asks about the book writes it anew.
+        if carried.pointer == nil, StoreFetch.isPointerDamaged(in: old.package) {
+            carried.originals.append((StorePointer.fileName, StorePointer.fileName))
+        }
 
         // The old text, read once: for the places, and to keep when it holds
         // text TextMouth did not write. One only in the cloud is read only
@@ -949,15 +966,23 @@ enum DuplicateReplacement {
         /// that says of a file the new copy doesn't stand in for that it is away (`StoreFetch.canCarry`) stops the
         /// replacement while sync is on: the missing files can come first. With sync off nothing can bring them, and they
         /// stay in the book without being here (`StorePointer.replacementVersion`, B255). A pointer that can't be read
-        /// stops it too; with sync off, the new copy then stays on this device alone, and the other devices lose nothing.
-        func pointerForReplacement(in names: [String]) throws -> StorePointer? {
-            guard names.contains(StorePointer.fileName) else { return nil }
+        /// stops it too, until the next sync has written a damaged one anew. With sync off none does, nor ever for a book
+        /// reloaded on a schedule (`Book.staysOffSyncBackup`): the damaged one then goes along (`readCarried`). Where one
+        /// that is only in the cloud stays behind, the new copy stays on this device alone, and the others lose nothing.
+        ///
+        /// The pointer can name another book that shares the package, or did. The new package has it alone, so the next
+        /// sync makes it this book's there (`StoreFetch.handOver`, FU80).
+        func pointerForReplacement() throws -> StorePointer? {
             let url = package.appendingPathComponent(StorePointer.fileName)
+            guard MaintenanceFileAccess.hasItem(at: url) else { return nil }
             do {
                 try requireOnThisMac(url)
-                guard let pointer = try read(url, { StoreFetch.pointer(in: package) }),
-                      pointer.bookID == book.id, !pointer.manifest.isEmpty,
-                      !SyncActivity.isOn || StoreFetch.canCarry(pointer, of: book.id) else { throw refusal }
+                guard let pointer = try read(url, { StoreFetch.pointer(in: package) }), !pointer.manifest.isEmpty,
+                      !SyncActivity.isOn || StoreFetch.canCarry(pointer) else {
+                    guard StoreFetch.isPointerDamaged(in: package) else { throw refusal }
+                    if book.staysOffSyncBackup { return nil }
+                    throw Refusal.fileListDamaged(title: book.title)
+                }
                 return pointer
             } catch where !SyncActivity.isOn {
                 return nil

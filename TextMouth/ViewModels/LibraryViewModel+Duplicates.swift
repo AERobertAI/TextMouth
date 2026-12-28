@@ -96,7 +96,7 @@ extension LibraryViewModel {
         if book.format.isAudio, !book.md5Hash.isEmpty,
            let edited = others.first(where: { $0.format.isAudio && $0.audioImportHash == book.md5Hash }) { return edited }
         return others.first(where: isFromSameSource)
-            ?? book.webSource.flatMap { bookAdded(fromWebAddress: $0.address, besides: book.id) }
+            ?? book.webSource.flatMap { bookAdded(fromWebAddress: $0.address, archiveMember: $0.archiveMember, besides: book.id) }
     }
 
     /// Looks at the files of the library's books whose rows have `checksum`, before an import compares by it, and gives each
@@ -814,6 +814,10 @@ extension LibraryViewModel {
             try? FileImportService.deleteBookPackage(copy)
             return outcome
         }
+        /// The new copy given up for `refusal`, in words that name the button of a reload, the one caller's (B361).
+        func refused(_ refusal: DuplicateReplacement.Refusal) -> OperationOutcome {
+            givingUpCopy(.failure(refusal.sentence(toRepeat: WebSourceWording.reloadButton)))
+        }
         /// Why `book` can't be replaced now, an open reader passed over when the caller allows one.
         func standingRefusal(of book: Book) -> DuplicateReplacement.Refusal? {
             let refusal = replacementRefusal(of: book)
@@ -824,7 +828,7 @@ extension LibraryViewModel {
             return givingUpCopy(.failure(TextEncodingWording.bookGoneRefusal))
         }
         if let refusal = whileOpenInReader ? standingRefusal(of: existing) : refusalOnceReaderCloses(of: existing) {
-            return givingUpCopy(.failure(refusal.sentence))
+            return refused(refusal)
         }
         // The latest analysis reaches the row first, as before any replacement.
         analysisSummaries.flush()
@@ -841,14 +845,14 @@ extension LibraryViewModel {
         }
         if let refusal = standingRefusal(of: current) {
             putBack(prepared)
-            return givingUpCopy(.failure(refusal.sentence))
+            return refused(refusal)
         }
         var preparation: DuplicateReplacement.Preparation
         switch prepared {
         case .success(let made):
             preparation = made
         case .failure(let refusal as DuplicateReplacement.Refusal):
-            return givingUpCopy(.failure(refusal.sentence))
+            return refused(refusal)
         case .failure(let error):
             return givingUpCopy(.failure(error.localizedDescription))
         }

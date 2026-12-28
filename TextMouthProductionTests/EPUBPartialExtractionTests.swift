@@ -781,6 +781,22 @@ final class EPUBPartialExtractionTests: XCTestCase {
         }
     }
 
+    /// An ordinary import warns and keeps what it could read. An archive
+    /// reload cannot give up the existing book for that partial copy.
+    func testAnArchiveCannotReplaceABookWithOneMissingAChapter() throws {
+        let partial = try makeEPUB(chapters: Self.threeChapters)
+        try removeMember("OEBPS/ch02.xhtml", from: partial)
+        let zip = try makeTemporaryZip(prefix: "NewEdition", entries: ["Book.epub": try Data(contentsOf: partial)])
+        defer { try? FileManager.default.removeItem(at: zip) }
+        var source = WebSource(address: WebTestPages.address)
+        source.archiveMember = ["Book.epub"]
+        XCTAssertThrowsError(try FileImportService.reloadArchive(
+            at: zip, web: WebImportOrigin(source: source), toFolder: "", observer: nil
+        )) { error in
+            XCTAssertTrue(error.localizedDescription.contains("OEBPS/ch02.xhtml"), error.localizedDescription)
+        }
+    }
+
     /// A ZIP batch with one book missing a chapter: every book is added, the
     /// alert names the incomplete book's file and what it lacks, and the ZIP
     /// stays although the preference says to delete it.

@@ -165,7 +165,7 @@ package struct OfficeOpenParagraph {
         guard !run.hidden else { return 0 }
         if followsShape, let first = characters.unicodeScalars.first {
             followsShape = false
-            if endsInText, TextutilPageBreaks.isCounted(first) { add(" ") }
+            if endsInText, PageBreakMarkup.isCounted(first) { add(" ") }
         }
         var text = ""
         for scalar in characters.unicodeScalars {

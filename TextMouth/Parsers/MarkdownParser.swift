@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 package enum MarkdownDocParser {
 
@@ -49,13 +50,14 @@ package enum MarkdownDocParser {
         // The limits in force are task-local, which a thread of its own does not
         // inherit, so they are read here and handed on.
         let limits = MarkupGuard.limits
+        let cancellation = ImportCancellation.current
         guard !MarkdownNesting.isDeeper(markdown, than: limits.deepestNesting) else {
             throw MarkupRefusal.nestedTooDeeply(limit: limits.deepestNesting)
         }
         return try MarkupGuard.onLargeStack {
             try readChapter(
                 markdown: markdown, title: title, includeNavigationHeadings: includeNavigationHeadings,
-                usesTableCommas: usesTableCommas, limits: limits
+                usesTableCommas: usesTableCommas, limits: limits, cancellation: cancellation
             ).chapter
         }
     }
@@ -76,6 +78,7 @@ package enum MarkdownDocParser {
         usesTableCommas: Bool = false
     ) throws -> (chapter: Chapter, structure: MarkdownStructure) {
         let limits = MarkupGuard.limits
+        let cancellation = ImportCancellation.current
         guard !MarkdownNesting.isDeeper(markdown, than: limits.deepestNesting) else {
             throw MarkupRefusal.nestedTooDeeply(limit: limits.deepestNesting)
         }
@@ -83,7 +86,7 @@ package enum MarkdownDocParser {
             let recorder = MarkdownStructureRecorder()
             let read = try readChapter(
                 markdown: markdown, title: title, includeNavigationHeadings: includeNavigationHeadings,
-                usesTableCommas: usesTableCommas, limits: limits,
+                usesTableCommas: usesTableCommas, limits: limits, cancellation: cancellation,
                 observer: recorder
             )
             let structure = recorder.structure(
@@ -109,6 +112,7 @@ package enum MarkdownDocParser {
         includeNavigationHeadings: Bool,
         usesTableCommas: Bool,
         limits: MarkupGuard.Limits,
+        cancellation: ImportCancellation?,
         observer: (any MarkdownWalkObserver)? = nil
     ) throws -> (chapter: Chapter, trimmedPrefixLength: Int) {
         // Capture headings while emitting their text. Searching for their
@@ -151,7 +155,13 @@ package enum MarkdownDocParser {
         // text order. Coordinates come from the same walk that produces speech.
         // A note that a picture has no description (FR62) is TextMouth's own, and
         // parts no anchor from a heading right below the picture.
-        let wordsAfterNotes = textExtractor.navigationHeadings.isEmpty ? [:] : Self.wordsAfterNotes(pictures, in: plainText)
+        // Like the limits, the import queue's task local lives on the
+        // caller's thread, not the parser's large stack.
+        func checkCancellation() throws {
+            if cancellation?.isCancelled == true { throw ImportCancelled() }
+        }
+        let wordsAfterNotes = textExtractor.navigationHeadings.isEmpty ? [:]
+            : try Self.wordsAfterNotes(pictures, in: plainText, checking: checkCancellation)
         let headingOffsets = Set(headings.map(\.characterOffset))
         var occupiedOffsets = headingOffsets
         for heading in textExtractor.navigationHeadings {
@@ -169,13 +179,10 @@ package enum MarkdownDocParser {
         // Pages come from the same walk, so they are already in reading order.
         // A page that begins in whitespace or inside a word begins at the
         // nearest whole word (PG01), so a move by page and the page shown agree.
-        let pages = textExtractor.pages.map { page in
-            let offset = min(textLength, max(0, page.offset - trimmedPrefixLength))
-            return PageBreak(
-                label: page.label,
-                characterOffset: PageBreak.firstWordStart(in: plainText, at: offset),
-                printLabel: page.printLabel
-            )
+        let offsets = textExtractor.pages.map { $0.offset - trimmedPrefixLength }
+        let starts = try plainText.firstWordStarts(at: offsets, checking: checkCancellation)
+        let pages = zip(textExtractor.pages, starts).map { page, start in
+            PageBreak(label: page.label, characterOffset: start, printLabel: page.printLabel)
         }
 
         let chapter = Chapter(title: docTitle, text: plainText, headings: headings, pages: pages, pictures: pictures)
@@ -184,8 +191,12 @@ package enum MarkdownDocParser {
 
     /// Where the words after each note that a picture has no description (FR62)
     /// begin in `text`, by where the note begins.
-    private static func wordsAfterNotes(_ pictures: [PictureLine], in text: String) -> [Int: Int] {
-        let places = pictures.noteRanges.map { ($0.lowerBound, max($0.upperBound, PageBreak.firstWordStart(in: text, at: $0.upperBound))) }
+    private static func wordsAfterNotes(
+        _ pictures: [PictureLine], in text: String, checking checkCancellation: () throws -> Void
+    ) rethrows -> [Int: Int] {
+        let ranges = pictures.noteRanges
+        let starts = try text.firstWordStarts(at: ranges.map(\.upperBound), checking: checkCancellation)
+        let places = zip(ranges, starts).map { range, start in (range.lowerBound, max(range.upperBound, start)) }
         return Dictionary(places, uniquingKeysWith: max)
     }
 }

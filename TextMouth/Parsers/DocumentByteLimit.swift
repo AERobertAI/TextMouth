@@ -6,8 +6,7 @@ import TextMouthBase
 
 /// The most bytes TextMouth reads from one document that its own readers
 /// take whole: a rich-text, Word 97-2003, OpenDocument, or Word 2003 XML
-/// document before textutil converts it, the HTML textutil writes from it,
-/// a web archive, and an SSML file (FMT13, FMT03, FMT07).
+/// document, a web archive, and an SSML file (FMT13, FMT03, FMT07).
 ///
 /// It is 64 MB, the limit for one text file inside a book's archive
 /// (`ArchiveEntryLimits.standard.text`): a 1,000-page novel is 2 to 5 MB as

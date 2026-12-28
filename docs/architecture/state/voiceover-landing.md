@@ -134,16 +134,27 @@ That doesn't help yet: in 22 of 22 sheets that start on a text VoiceOver stayed 
 The window names the control as its focused element once the app has moved the keyboard there, so only a landing counts as VoiceOver's arrival then.
 
 ## Out of Plain Text to Play
-<!-- id: voiceover-out-of-plain-text; keys: B249, B303, hidesText, HiddenText, accessibilityHidden, longestHiding, showHiddenTextSoon, Control-Tab; src: TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouthProductionTests/VoiceOverLandingTests.swift, TextMouthProductionTests/ReaderBookContentTests.swift -->
+<!-- id: voiceover-out-of-plain-text; keys: B249, B303, hidesText, HiddenPlace, accessibilityHidden, longestHiding, showHiddenPlaceSoon, Control-Tab; src: TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouthProductionTests/VoiceOverLandingTests.swift, TextMouthProductionTests/ReaderBookContentTests.swift -->
 
 Plain Text never has the keyboard, so Play mostly has it already, and VoiceOver is asked for Play at once.
 While it could see the text it stayed there, 35 of 35 in three ways to ask, so the text is hidden from it (`accessibilityHidden`) as it is asked (`hidesText`, B249).
 So it was on Play after 0.3 to 0.4 seconds and said it once and whole, 54 of 54 (part `tabs-1`).
 The text is back 0.5 seconds after VoiceOver's landing on Play, or on another control that the listener went on to, and VoiceOver said nothing of its return.
-A second request that VoiceOver hasn't followed yet doesn't bring it back: it waits for the landing (`showHiddenTextSoon`, B303).
-It is back at once with a click, Control-Tab into it again, a sheet, another window or another book, and after 1.5 seconds at the latest, by a timer that nothing cancels (`HiddenText`).
+A second request that VoiceOver hasn't followed yet doesn't bring it back: it waits for the landing (`showHiddenPlaceSoon`, B303).
+It is back at once with a click, Control-Tab into it again, a sheet, another window or another book, and after 1.5 seconds at the latest, by a timer that nothing cancels (`HiddenPlace`).
 Each window hides its own text.
 Where the keyboard was on another control, VoiceOver follows it to Play, 12 of 12, and nothing is hidden.
+
+## Out of an open panel into Plain Text
+<!-- id: voiceover-out-of-open-panel; keys: B355, hidesPanel, jumpPanelIsHidden, bringVoiceOverToPlainText, HiddenPlace, Control-Tab; src: TextMouth/Views/Reader/ReaderView.swift, TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouthProductionTests/GoToPageTests.swift, TextMouthProductionTests/VoiceOverLandingTests.swift -->
+
+Control-Tab takes VoiceOver from the field of the percent, page or time panel into Plain Text, and the panel stays open.
+A request alone did nothing: VoiceOver was in the field again 0.3 seconds later, 40 of 40, whether the keyboard had left it or not.
+Nor did a second request 0.6 seconds later, one half a second after the keyboard had left, or word that the field had gone: 0 of 15 (part `tab-out-2`).
+
+So the panel is hidden from VoiceOver as it is asked (`hidesPanel`, `jumpPanelIsHidden`), in the way of a text on the way to Play, and the keyboard leaves the field.
+VoiceOver was in the text 0.5 seconds after the key and said it, 14 of 15; at the one other it had just called TextMouth "not responding".
+A second Control-Tab led on to Play, 8 of 8, and Escape closed the panel and left VoiceOver in the text, 5 of 5.
 
 ## Back from the percent, page and time panels
 <!-- id: voiceover-back-from-panels; keys: B291, B354, comeBack, WayBack, closePanel, jump-panel, wayToStay, keyboardIsInside; src: TextMouth/Views/Reader/ReaderView.swift, TextMouth/Views/Reader/ReaderJumpPanels.swift, TextMouth/Platform/macOS/Views/VoiceOverFocus.swift -->
@@ -152,7 +163,7 @@ The three panels (`JumpFieldPanel`) are drawn in the reader's own window, so no 
 As the panel's field goes, VoiceOver takes itself to the window's toolbar: 101 of 101 on GitHub's Mac.
 
 - `BookInfoBar` keeps a way back (`WayBack`) from the moment a panel is asked for: into the book's text if VoiceOver is in it, or else to the element it is on, such as the panel's button, or Play as Go to Page's key is pressed.
-- `closePanel(hasJumped:)` goes that way as the panel closes: in Formatted Text to a paragraph (`returnIntoText()`, or `focusLastOrSpokenBlock()` without a jump), elsewhere by `comeBack(from:into:in:)` or `comeBack(from:to:in:)`.
+- `closePanel(saying:)` goes that way as the panel closes: in Formatted Text to a paragraph (`returnIntoText(saying:)`, or `focusLastOrSpokenBlock()` without a jump), elsewhere by `comeBack(from:into:in:)` or `comeBack(from:to:in:)`.
   They ask at once, before VoiceOver leaves by itself: into Plain Text it followed in 34 of 34 after a key, and in 12 of 12 after its own press of Jump or Cancel.
   A turn after such a press SwiftUI has taken the panel away, and VoiceOver had gone to the window's title in 24 of 24.
   Asked after its landing on the toolbar it followed too, but had begun the window's title in 22 of 33.
@@ -163,6 +174,21 @@ As the panel's field goes, VoiceOver takes itself to the window's toolbar: 101 o
   So `closePanel` asks at once for what VoiceOver is on (`isOutside(_:in:)`, `keyboardIsInside(_:in:)`).
   VoiceOver stayed on the text in 4 of 4, by Escape and by Return, on the group "Playback controls" in 6 of 6, and elsewhere in 23 of 23; 0.6.15 lost the text in 3 of 3 and the group in 2 of 2 (`panel-outside`, `panel-outside-4`).
 - VoiceOver lands on a text field's cell, and there alone SwiftUI puts the field's identifier, so `voiceOverLanded(on:)` notes that one too.
+
+## Where a jump has led
+<!-- id: voiceover-says-where-a-jump-led; keys: B343, plainTextSentence, sayingFirst, whenArrived, sentenceStay, onJump, collectingAnnouncements, Jumped to page; src: TextMouth/Views/Reader/ReaderView.swift, TextMouth/Views/Reader/ReaderJumpPanels.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouthProductionTests/GoToPageTests.swift -->
+
+"Jumped to page 6." was cut off by VoiceOver's own way out of the closing panel in 73 of 84 jumps to another chapter.
+So the panel keeps back what a jump announces (`VoiceOverAnnouncer.collectingAnnouncements(during:)`) and hands it to the way back (`onJump`, `WayBack`), which has it said with the landing:
+
+- On a control: after the control's name, at medium priority, 0.15 seconds after the landing (`VoiceOverLanding.whenArrived(in:_:)`).
+- In Formatted Text: as the page takes the focus, once it is loaded, and the paragraph follows (`goToSpokenPassage(at:asASheetCloses:sayingFirst:)`).
+- In Plain Text: before the area's name (`plainTextSentence`), which VoiceOver says as it lands, until two seconds later (`sentenceStay`).
+  An announcement would be cut off by that name, or cut the text off.
+- Where the listener has gone elsewhere, or VoiceOver doesn't come, it is announced at once.
+
+At VoiceOver's fastest rate the sentence was then whole in 79 of 79 jumps (`jumps`): 30 of 30 after the name of Play or the page button, 20 of 20 in Plain Text, and 29 of 29 in Formatted Text.
+There the paragraph was whole too, and came before the sentence in 5.
 
 ## VoiceOver in a web page
 <!-- id: voiceover-in-web-page; keys: B287, VoiceOverPageLandings, pageTookFocus, leftInPage, wrong element, holdsListener, focusin, Skip Forward; src: TextMouth/Services/VoiceOverArrival.swift, TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouthProductionTests/VoiceOverLandingTests.swift -->

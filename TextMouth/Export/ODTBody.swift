@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthBase
+import TextMouthParsers
 
 // MARK: - The Text of an OpenDocument Text (FMT29)
 
@@ -52,7 +53,8 @@ package struct ODTBody: IteratorProtocol {
         case .line:
             return paragraph(style: .line, indent: Look.Indent(), [])
         case let .list(list, indent):
-            let style = name(of: .list(isOrdered: list.isOrdered, margin: indent.quotes))
+            let format = list.isOrdered ? (list.style?.rawValue ?? "1") : nil
+            let style = name(of: .list(format: format, margin: indent.quotes))
             openLists.append(OpenList(style: style))
             return "<text:list text:style-name=\"\(style)\">\n" // l10n: no (XML)
         case let .item(item):
@@ -265,7 +267,7 @@ package struct ODTBody: IteratorProtocol {
         /// Words in a style.
         case text(isBold: Bool, isItalic: Bool, isCode: Bool)
         /// The marks of a list that lies in quotes setting it `margin` in.
-        case list(isOrdered: Bool, margin: Int)
+        case list(format: String?, margin: Int)
         /// A table set in, and the cell of every table.
         case table(margin: Int)
         case cell
@@ -300,8 +302,8 @@ package struct ODTBody: IteratorProtocol {
                 let properties = (isBold ? Self.bold : "") + (isItalic ? Self.eachScript("fo:font-style", "italic") : "")
                     + (isCode ? Self.eachScript("style:font-name", Look.codeFont) : "")
                 return "<style:style style:name=\"\(name)\" style:family=\"text\"><style:text-properties\(properties)/></style:style>\n" // l10n: no (XML)
-            case .list(let isOrdered, let margin):
-                return Self.listStyle(name, isOrdered: isOrdered, margin: margin)
+            case .list(let format, let margin):
+                return Self.listStyle(name, format: format, margin: margin)
             case .table(let margin):
                 return "<style:style style:name=\"\(name)\" style:family=\"table\">" // l10n: no (XML)
                     + "<style:table-properties fo:margin-left=\"\(Self.points(margin))\" table:align=\"margins\"/></style:style>\n"
@@ -313,10 +315,10 @@ package struct ODTBody: IteratorProtocol {
     }
 
     /// A list's style: the mark and the indent of each level a list may have.
-    private static func listStyle(_ name: String, isOrdered: Bool, margin: Int) -> String {
+    private static func listStyle(_ name: String, format: String?, margin: Int) -> String {
         let levels = (0...ExportDocument.maximumNesting).map { level in
-            let element = isOrdered ? "text:list-level-style-number" : "text:list-level-style-bullet"
-            let mark = isOrdered ? "style:num-format=\"1\" style:num-suffix=\".\"" : "text:bullet-char=\"\u{2022}\""
+            let element = format != nil ? "text:list-level-style-number" : "text:list-level-style-bullet"
+            let mark = format.map { "style:num-format=\"\($0)\" style:num-suffix=\".\"" } ?? "text:bullet-char=\"\u{2022}\""
             let edge = points(margin + Look.listStep * (level + 1))
             return "<\(element) text:level=\"\(level + 1)\" \(mark)>"
                 + "<style:list-level-properties text:list-level-position-and-space-mode=\"label-alignment\">" // l10n: no (XML)

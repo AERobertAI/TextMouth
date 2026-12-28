@@ -23,6 +23,11 @@ struct WebSource: Codable, Hashable, Sendable, KeepsUnknownKeys {
     /// The address the book is fetched from: the one the listener gave, or
     /// the one every redirect led to when all were permanent (301, 308).
     var address: URL
+    /// The path to this book in each enclosing archive, outermost first
+    /// (FU37). An empty list names an entire DAISY or tracks archive.
+    /// Nil for an ordinary download. Only compared with discovered books,
+    /// never used to construct a path on disk.
+    var archiveMember: [String]?
     /// The address the last answer came from, after any redirects; nil when
     /// it is `address` itself.
     var finalAddress: URL?
@@ -122,6 +127,13 @@ struct WebSource: Codable, Hashable, Sendable, KeepsUnknownKeys {
         Self.comparisonKey(of: address)
     }
 
+    /// The book as sync knows it. The second component distinguishes a
+    /// whole archive (no paths) from a standalone book at the same address.
+    var bookKey: [String] {
+        guard let archiveMember else { return [comparisonKey] }
+        return [comparisonKey, "archive"] + archiveMember
+    }
+
     /// `url` as the duplicate check compares it: its scheme and host in
     /// lower case, "www." dropped, the default port dropped, its path
     /// without a trailing slash, its query kept as written, and no
@@ -188,7 +200,7 @@ enum WebReloadChoice: Int, CaseIterable, Identifiable, Sendable {
 
 extension WebSource {
     private enum CodingKeys: String, CodingKey, CaseIterable {
-        case address, finalAddress, etag, lastModified, digest, lastChecked, lastChanged, lastProblem
+        case address, archiveMember, finalAddress, etag, lastModified, digest, lastChecked, lastChanged, lastProblem
         case reloadHours = "reload"
         case failedReloads, lastFailed, awaitsFirstLoad
     }
@@ -200,14 +212,15 @@ extension WebSource {
     /// can hold unknown keys (`StoredKeyScan`).
     static let keySchema = StoredKeySchema(names: knownKeyNames)
 
-    /// Reads a record: its address is required, so a record without one is
-    /// none (the row and the package record both read a record that cannot
-    /// be read as nil); every other key is optional, and one that cannot be
-    /// read counts as missing. Every key this version does not know is kept
+    /// The address and any archive path must be readable, or a reload
+    /// might fetch another book. The row and package then keep the raw
+    /// record as unreadable. Other optional keys that cannot be read
+    /// count as missing. Every key this version does not know is kept
     /// as it is (V04).
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         address = try container.decode(URL.self, forKey: .address)
+        archiveMember = try container.decodeIfPresent([String].self, forKey: .archiveMember)
         finalAddress = try? container.decodeIfPresent(URL.self, forKey: .finalAddress)
         etag = try? container.decodeIfPresent(String.self, forKey: .etag)
         lastModified = try? container.decodeIfPresent(String.self, forKey: .lastModified)
@@ -230,6 +243,7 @@ extension WebSource {
         try unknownKeys.write(to: encoder)
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(address, forKey: .address)
+        try container.encodeIfPresent(archiveMember, forKey: .archiveMember)
         try container.encodeIfPresent(finalAddress, forKey: .finalAddress)
         try container.encodeIfPresent(etag, forKey: .etag)
         try container.encodeIfPresent(lastModified, forKey: .lastModified)
@@ -277,9 +291,10 @@ extension Book {
     /// has it open, as Redo Text Extraction reads an open book again (FR69):
     /// a book read as text. An audiobook open in a reader plays the very
     /// file a reload would replace, so its reload waits for the reader to
-    /// close, which the iPhone does itself (B192).
+    /// close, which the iPhone does itself (B192). An archive must also
+    /// go through import to find its book before a copy can be replaced.
     var reloadsInPlace: Bool {
-        !format.isAudio
+        !format.isAudio && webSource?.archiveMember == nil
     }
 
     /// Whether the sync leaves this book's files out of its backup (FR69):
@@ -319,9 +334,11 @@ extension Book {
     /// chose Article only in Book Settings, so its search goes on past
     /// the length reader mode searches on its own (FU23). A page added from
     /// the web was set to Article only by Add from URL…, which keeps that
-    /// length, as a feed's articles do.
+    /// length, as a feed's articles do. A page out of an archive is such a
+    /// file too: the archive's address is not the page's (FU37).
     var htmlArticleRequest: HTMLArticleRequest? {
         guard format == .html || format == .webarchive, standingHTMLReading == .article else { return nil }
-        return HTMLArticleRequest(sourceURL: webSource?.address, searchesLongPages: webSource == nil)
+        let page = webSource?.archiveMember == nil ? webSource?.address : nil
+        return HTMLArticleRequest(sourceURL: page, searchesLongPages: page == nil)
     }
 }

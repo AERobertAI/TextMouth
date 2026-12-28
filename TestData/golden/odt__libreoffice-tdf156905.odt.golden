@@ -1,0 +1,16 @@
+# TextMouth document golden, format 2
+file: odt__libreoffice-tdf156905.odt
+format: odt
+title: libreoffice-tdf156905
+author: Unknown
+chapters: 1
+words: 538
+text length: 2431
+text checksum: a760bce6a6ee23d5
+first 300: [Regression] Copy and paste formula, now paste value\n\nLibreOffice 7.5: correct copy and paste of formula\n\nLibreOffice 7.6: (bug) incorrect copy and paste of value\n\nTable with first column and last column with formulae.\n\nFirst column formula, which has the value ‘2’ =<A3>+1\n\nLast column formula, whic
+last 300:  625\n\n108, 4, 629\n\n109, 4, 633\n\n110, 4, 637\n\n111, 4, 641\n\n112, 4, 645\n\n113, 4, 649\n\n114, 1, 653\n\n115, 1, 654\n\n116, 1, 655\n\n117, 2, 656\n\n118, 2, 658\n\n119, 2, 660\n\n120, 2, 662\n\n121, 1, 664\n\n122, 1, 665\n\n123, 2, 666\n\n124, 3, 668\n\n125, 1, 671\n\n126, 1, 672\n\n127, 4, 673\n\n128, 677\n\n129, 677\n\nLast Page, 676
+heading: 1 | [Regression] Copy and paste formula, now paste value
+page: 1 | 0:0 | [Regression] Copy and pa
+page: 2 | 0:659 | Seems like there are mor
+page: 3 | 0:1291 | 43, 4, 154\n\n44, 39, 158\n
+page: 4 | 0:1849 | 85, 3, 360\n\n86, 7, 363\n\n

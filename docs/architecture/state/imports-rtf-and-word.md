@@ -1,51 +1,37 @@
 # Imports: rich text and Word documents
-<!-- id: imports-rich-text-word-documents; keys: RTF, RTFD, doc, odt, wordml, OpenDocument, Word 2003 XML, textutil; src: -->
+<!-- id: imports-rich-text-word-documents; keys: RTF, RTFD, doc, odt, wordml, OpenDocument, Word 2003 XML; src: -->
 
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 
 ## Own readers of rich text and Word documents
-<!-- id: own-readers-rich-text-word; keys: Microsoft Word, OpenDocument Text, WordprocessingML 2003, kill switch, textutil fallback, no helper process, OwnDocumentReaders, comparison test; src: TextMouth/Parsers/OwnDocumentReaders.swift, TextMouth/Parsers/RTFDocumentReader.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/ODTDocumentReader.swift, TextMouth/Parsers/WordMLDocumentReader.swift, TextMouth/Parsers/TextutilDocumentReader.swift -->
+<!-- id: own-readers-rich-text-word; keys: Microsoft Word, OpenDocument Text, WordprocessingML 2003, no helper process, OwnDocumentReaders; src: TextMouth/Parsers/OwnDocumentReaders.swift, TextMouth/Parsers/RTFDocumentReader.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/ODTDocumentReader.swift, TextMouth/Parsers/WordMLDocumentReader.swift, TextMouth/Parsers/DocumentHTMLReader.swift -->
 
-Own readers of rich text, Word 97-2003, OpenDocument text, and Word 2003 XML (FMT47 and FMT27, FMT53): TextMouth's own code reads rtf, rtfd, doc, odt, and wordml documents, the same in both apps, with no helper process and no textutil.
-The rich text and Word 97-2003 readers replaced textutil in 0.3.1, and the OpenDocument and Word 2003 XML readers in 0.4.0.
-Each came after its comparison test (RTFTextutilComparisonTests, WordDocumentComparisonTests, ODTTextutilComparisonTests, WordMLReaderTests), which found the same words as textutil's in every sample and at least its headings and pages.
+Own readers of rich text, Word 97-2003, OpenDocument text, and Word 2003 XML (FMT47 and FMT27, FMT53): TextMouth's own code reads rtf, rtfd, doc, odt, and wordml documents, the same in both apps, with no helper process.
+The rich text and Word 97-2003 readers replaced Apple's textutil in 0.3.1, and the OpenDocument and Word 2003 XML readers in 0.4.0.
+Each came after a comparison with textutil, which found the same words in every sample and at least its headings and pages; the samples' goldens hold what it read.
 (see [Testing](../../developer/testing-goldens.md)).
 
-### The route and the switches
-<!-- id: route-switches; keys: dispatch, kill switch, feature flag, fallback, encrypted doc, TaskLocal, withValue, PhoneImportRefusal; src: TextMouth/Parsers/OwnDocumentReaders.swift, TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Parsers/TextutilSourceCheck.swift, TextMouth/Parsers/RTFDocumentReader.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/ODTDocumentReader.swift, TextMouth/Parsers/WordMLDocumentReader.swift -->
+### The route
+<!-- id: route-switches; keys: dispatch, encrypted doc; src: TextMouth/Parsers/OwnDocumentReaders.swift, TextMouth/Parsers/DocumentHTMLReader.swift, TextMouth/Parsers/DocumentSourceCheck.swift -->
 
-The route: TextutilDocumentReader.htmlText(of:bookFormat:includesPages:) decides how the file is read (reading(of:bookFormat:), in [The path through textutil](imports-textutil.md)).
-It throws PasswordProtectedDocument for a doc whose File Information Block says it is encrypted (TextutilSourceCheck.isEncryptedWordDocument) and for an encrypted odt (TextutilSourceCheck.isEncryptedOpenDocument), and only then asks OwnDocumentReaders.html(of:as:includesPages:) for the HTML.
-A string is a reader's answer, and htmlText returns it as Source(html:, isOwnReading: true); nil means this platform reads the format with textutil, and the textutil path follows.
+The route: DocumentHTMLReader.htmlText(of:bookFormat:includesPages:) decides how the file is read (reading(of:bookFormat:), in [The path through DocumentHTMLReader](imports-documents.md)).
+It throws PasswordProtectedDocument for a doc whose File Information Block says it is encrypted (DocumentSourceCheck.isEncryptedWordDocument) and for an encrypted odt (DocumentSourceCheck.isEncryptedOpenDocument), and only then asks OwnDocumentReaders.html(of:as:includesPages:) for the HTML.
 The router switches on the format as reading(of:) found it, not as the book's name says:
 
-- .rtf and .rtfd go to RTFDocumentReader.html(of:as:includesPages:), behind RTFDocumentReader.isOn.
-- .doc goes to WordDocumentReader.html(of:includesPages:), behind WordDocumentReader.isOn.
-  It answers nil for a compound-file document older than Word 6 and, on the Mac, for a Word 6 identifier with a Word 97 or later version.
-  (it reads Word 6 and Word 95 documents with the old layout, behind WordDocumentReader.readsWord6AndWord95, `static var readsWord6AndWord95: Bool { true }`, on for the Mac and for iOS).
-  (its own entry points read the old layout whatever it says, so the tests can).
-- .odt goes to ODTDocumentReader.html(of:includesPages:), behind ODTDocumentReader.isOn, and .wordml to WordMLDocumentReader.html(of:includesPages:), behind WordMLDocumentReader.isOn.
-  Both answer a string for every file they read.
-- The switches: RTFDocumentReader.isOn, WordDocumentReader.isOn, ODTDocumentReader.isOn, and WordMLDocumentReader.isOn are `static var isOn: Bool { true }`, on for the Mac and for iOS.
-  Each was off on the Mac until its comparison test passed.
-  Set to false, a switch sends its format to textutil on the Mac, and on iOS to a refusal, since iOS runs no textutil.
-- OwnDocumentReaders.$forcesTextutil is a test-only task-local, false unless a test binds it with withValue(true).
-  While it is true html(of:as:includesPages:) answers nil for every format, before it looks at any switch.
-  So a test can pin textutil's own behavior (its second run for pages, its one run per import, its refusal wording, the cancelling of its child) and the comparison tests can read a sample with both readers.
-  It is read on the caller's thread, where the route is decided, as DocumentByteLimit.current is.
-  Nothing in the app sets it.
+- .rtf and .rtfd go to RTFDocumentReader.html(of:as:includesPages:).
+- .doc goes to WordDocumentReader.html(of:includesPages:), which reads the Word 97 layout and that of Word 6 and Word 95.
+- .odt goes to ODTDocumentReader.html(of:includesPages:), and .wordml to WordMLDocumentReader.html(of:includesPages:).
 
 ### What the readers hand back
-<!-- id: what-readers-hand-back; keys: HTML contract, page markers, Markdown conversion, ReadingFlow, page limit, escaping, metadata, headings; src: TextMouth/Parsers/OwnDocumentReaders.swift, TextMouth/Parsers/ContentMarkdown.swift, TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Parsers/TextutilPageBreaks.swift, TextMouth/Parsers/TextutilHTMLStructure.swift, TextMouth/Parsers/PublicationSemantics.swift, TextMouth/Parsers/HTMLToMarkdownConverter.swift, TextMouth/Parsers/MarkdownPageMarker.swift, TextMouth/Models/PageReaderVersions.swift -->
+<!-- id: what-readers-hand-back; keys: HTML contract, page markers, Markdown conversion, ReadingFlow, page limit, escaping, metadata, headings; src: TextMouth/Parsers/OwnDocumentReaders.swift, TextMouth/Parsers/ContentMarkdown.swift, TextMouth/Parsers/DocumentHTMLReader.swift, TextMouth/Parsers/PageBreakMarkup.swift, TextMouth/Parsers/PublicationSemantics.swift, TextMouth/Parsers/HTMLToMarkdownConverter.swift, TextMouth/Parsers/MarkdownPageMarker.swift, TextMouth/Models/PageReaderVersions.swift -->
 
 What the reader hands back: one HTML document in the form OwnDocumentReaders describes.
-Its head names the title (title) and the author (meta name author) the file gives, which TextutilDocumentReader.metadata(in:) reads as it reads textutil's.
+Its head names the title (title) and the author (meta name author) the file gives, which DocumentHTMLReader.metadata(in:) reads.
 Its body holds h1 to h6, p, em and strong, ul, ol, and li, and table, tr, and td, all text escaped, and for rich text and OpenDocument text also a (a link), hr (a drawn line), and an ol's start.
 When includesPages is true, it also holds an empty span with role doc-pagebreak and an aria-label of the page's number before each page's first letter or digit, page 1 at the start of the body of a document that holds a letter or digit.
-A document with 100,000 breaks or more (TextutilPageBreaks.maximumPages, which is MarkdownPageMarker.maximumPagesPerBook) is written without pages.
+A document with 100,000 breaks or more (PageBreakMarkup.maximumPages, which is MarkdownPageMarker.maximumPagesPerBook) is written without pages.
 
-- Source.isOwnReading: markdown(from:source:fileName:includesPages:) sends the HTML straight to HTMLToMarkdownConverter.convert(document:readingFlow:includesPages:), with the reading flow of PublicationSemantics.ReadingFlow(source: source.html).
-  It skips TextutilHTMLStructure.restore (the pictures, field instructions, bullets, and size headings that restore finds in textutil's HTML) and TextutilPageBreaks.insertPageBreaks, since the reader's markup holds its headings, lists, and pages already.
+- markdown(from:source:includesPages:) sends the HTML straight to HTMLToMarkdownConverter.convert(document:readingFlow:includesPages:), with the reading flow of PublicationSemantics.ReadingFlow(source: source.html), since the reader's markup holds its headings, lists, and pages already.
 - Source.isRichDocument, true for rich text and OpenDocument text by the file's bytes, has the converter read this markup as a Word document is read (`fromRichDocument`).
   Every table then goes through `DocumentTable` (`ContentMarkdown.swift`), the one place where a table of a .docx, .rtf, or .odt becomes Markdown: a Markdown table, or a paragraph for each row when a cell holds a table.
 - An own reading runs no second pass for pages, so Source.plainText is nil and pageRunFailed false: its book never gets a "+failed" stamp (PageReaderVersions).
@@ -53,17 +39,17 @@ A document with 100,000 breaks or more (TextutilPageBreaks.maximumPages, which i
 ### The page reader
 <!-- id: page-reader; keys: reader version, version stamp, re-read, outdated book, upgrade, semantic version, launch re-read, stale pages; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/Models/SemanticVersion.swift -->
 
-The page reader: PageReaderVersions.current(for:) is "1.4.0" for rtf, doc, and wordml, "1.5.0" for rtfd, "1.6.0" for docx, "1.3.0" for odt, and "1.0.0" for kfx.
+The page reader: PageReaderVersions.current(for:) is "1.4.1" for rtf, doc, and wordml, "1.5.1" for rtfd, "1.6.1" for docx, "1.3.1" for odt, and "1.0.0" for kfx.
 The launch re-read (launchRereadIsOn) reads again once each such book whose stamp is behind its format's line or missing; a book stamped without a failure note skips PG16's compare of its text (V05), and one with no stamp goes through it.
 A book stamped "1.2.0" by a newer TextMouth is not outdated for an older one (SemanticVersion.isOutdated compares the three numbers), which leaves the book as it is.
 
 ### The rich text reader
-<!-- id: rich-text-reader; keys: Rich Text Format, TextEdit, RTFD package, tokenizer, code page, list table, heading guess, footnotes; src: TextMouth/Parsers/OwnDocumentReaders.swift, TextMouth/Parsers/RTFDocumentReader.swift, TextMouth/Parsers/RTFTokenizer.swift, TextMouth/Parsers/RTFInterpreter.swift, TextMouth/Parsers/RTFGroupState.swift, TextMouth/Parsers/RTFEncodings.swift, TextMouth/Parsers/RTFStyleSheet.swift, TextMouth/Parsers/RTFListTable.swift, TextMouth/Parsers/RTFBlockBuilder.swift, TextMouth/Parsers/RTFDocumentModel.swift, TextMouth/Parsers/RTFSizeHeadings.swift, TextMouth/Parsers/RTFHTMLWriter.swift, TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Parsers/TextutilSourceCheck.swift, TextMouth/Parsers/TextutilHTMLStructure.swift, TextMouth/Parsers/TextutilConverter.swift, TextMouth/Services/FileImportService.swift -->
+<!-- id: rich-text-reader; keys: Rich Text Format, TextEdit, RTFD package, tokenizer, code page, list table, heading guess, footnotes; src: TextMouth/Parsers/OwnDocumentReaders.swift, TextMouth/Parsers/RTFDocumentReader.swift, TextMouth/Parsers/RTFTokenizer.swift, TextMouth/Parsers/RTFInterpreter.swift, TextMouth/Parsers/RTFGroupState.swift, TextMouth/Parsers/RTFEncodings.swift, TextMouth/Parsers/RTFStyleSheet.swift, TextMouth/Parsers/RTFListTable.swift, TextMouth/Parsers/RTFBlockBuilder.swift, TextMouth/Parsers/RTFDocumentModel.swift, TextMouth/Parsers/RTFSizeHeadings.swift, TextMouth/Parsers/RTFHTMLWriter.swift, TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Parsers/DocumentSourceCheck.swift, TextMouth/Parsers/DocumentReadFailure.swift, TextMouth/Services/FileImportService.swift -->
 
 The rich text reader (RTFDocumentReader, written from Microsoft's RTF 1.9.1 specification), in steps:
 
-1. html(of:as:includesPages:) picks the file: for an .rtfd that is a folder, the file named TXT.rtf (matched without regard to case; a link, or no such file, is TextutilConverter.Failure.unreadable(.rtfd)), and otherwise the file itself.
-   DocumentByteLimit.contents(of:) reads it (empty is FileImportError.noTextToRead, past the limit DocumentTooLargeError), and TextutilSourceCheck.beginsAsRTF must find {\rtf at its start, else Failure.unreadable.
+1. html(of:as:includesPages:) picks the file: for an .rtfd that is a folder, the file named TXT.rtf (matched without regard to case; a link, or no such file, is DocumentReadFailure.unreadable(.rtfd)), and otherwise the file itself.
+   DocumentByteLimit.contents(of:) reads it (empty is FileImportError.noTextToRead, past the limit DocumentTooLargeError), and DocumentSourceCheck.beginsAsRTF must find {\rtf at its start, else Failure.unreadable.
    An rtfd's attachments are never opened and do not count toward the limit.
    `RTFInterpreter` reads each at its place (DR17): a picture as one without a description, any other file as a line that names it (`RTFAttachmentWording`).
 2. RTFTokenizer turns the bytes into group starts and ends, control words (names of at most 32 letters, parameters of at most 10 digits clamped to 32 bits), control symbols, \'hh bytes, and runs of text.
@@ -111,7 +97,7 @@ The rich text reader (RTFDocumentReader, written from Microsoft's RTF 1.9.1 spec
    - writes a line (`RTFBlock.line`) for a paragraph outside tables without words that has a border above or below or holds a horizontal rule, one for several in a row; and
    - keeps the budget: the limit in bytes, charged the text's bytes, 16 for each piece of text, 64 for each paragraph and each table, and 81 for each cell (64 and its word's 17), past which DocumentTooLargeError (a table of about 790,000 cells, 5.5 MB of rich text, is the most a document may hold).
    A \page, a \pagebb (directly, or by its style), and a \sect whose section starts a page (\sbkpage, \sbkeven, \sbkodd, and \sectd's default; not \sbknone or \sbkcol) each add a pending break, written before the next letter or digit; a \pagebb or style break before any letter or digit adds none.
-7. When no paragraph is a heading by a style or an outline level, RTFSizeHeadings.apply guesses them by TextutilHTMLStructure's rule over the RTFBlocks.
+7. When no paragraph is a heading by a style or an outline level, RTFSizeHeadings.apply guesses them from sizes and bold over the RTFBlocks.
    Its census counts each paragraph's characters that are not white space with `String.forEachCharacter(_:)`.
    It judges a long paragraph by `RTFParagraph.plainText(stoppingAfter:)`, its first 480 bytes (four for each of a heading's at most 120 characters), when that beginning alone is already too long to be a heading.
    The answer is the whole text's, and `RTFSizeHeadingsTests` compares both with the old expressions (see [Shared helpers: readers and markup guards](../shared-helpers-parsers.md)).
@@ -123,7 +109,7 @@ The rich text reader (RTFDocumentReader, written from Microsoft's RTF 1.9.1 spec
   The cancellation check is above, under Cancel.
 
 ### The Word 97-2003 reader
-<!-- id: word-97-2003-reader; keys: Microsoft Word, binary doc, OLE2, structured storage, PlcPcd, sprm, footnotes, tracked changes; src: TextMouth/Phone/Parsers/PhoneImportRefusal.swift, TextMouthProductionTests/PhoneImportWordingTests.swift, TextMouth/Parsers/OwnDocumentReaders.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/CompoundFile.swift, TextMouth/Parsers/WordDocumentStructure.swift, TextMouth/Parsers/WordDocumentPieces.swift, TextMouth/Parsers/WordDocumentStyles.swift, TextMouth/Parsers/WordDocumentProperties.swift, TextMouth/Parsers/WordDocumentSections.swift, TextMouth/Parsers/WordDocumentLists.swift, TextMouth/Parsers/WordDocumentNotes.swift, TextMouth/Parsers/WordDocumentHTMLWriter.swift, TextMouth/Parsers/WordDocumentHeadingGuess.swift, TextMouth/Parsers/WordDocumentSummary.swift, TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Parsers/TextutilSourceCheck.swift, TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Parsers/DOCXParser+Numbering.swift, TextMouth/Parsers/DOCXParser+Sections.swift, TextMouth/Parsers/TextutilHTMLStructure.swift, TextMouth/Parsers/RTFSizeHeadings.swift, TextMouth/Models/PageReaderVersions.swift -->
+<!-- id: word-97-2003-reader; keys: Microsoft Word, binary doc, OLE2, structured storage, PlcPcd, sprm, footnotes, tracked changes; src: TextMouth/Phone/Parsers/PhoneImportRefusal.swift, TextMouthProductionTests/PhoneImportWordingTests.swift, TextMouth/Parsers/OwnDocumentReaders.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/CompoundFile.swift, TextMouth/Parsers/WordDocumentStructure.swift, TextMouth/Parsers/WordDocumentPieces.swift, TextMouth/Parsers/WordDocumentStyles.swift, TextMouth/Parsers/WordDocumentProperties.swift, TextMouth/Parsers/WordDocumentSections.swift, TextMouth/Parsers/WordDocumentLists.swift, TextMouth/Parsers/WordDocumentNotes.swift, TextMouth/Parsers/WordDocumentHTMLWriter.swift, TextMouth/Parsers/WordDocumentHeadingGuess.swift, TextMouth/Parsers/WordDocumentSummary.swift, TextMouth/Parsers/DocumentHTMLReader.swift, TextMouth/Parsers/DocumentSourceCheck.swift, TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Parsers/DOCXParser+Numbering.swift, TextMouth/Parsers/DOCXParser+Sections.swift, TextMouth/Parsers/RTFSizeHeadings.swift, TextMouth/Models/PageReaderVersions.swift -->
 
 The Word 97-2003 reader (WordDocumentReader, written from [MS-DOC], [MS-CFB], and [MS-OLEPS]), in steps:
 
@@ -134,11 +120,10 @@ The Word 97-2003 reader (WordDocumentReader, written from [MS-DOC], [MS-CFB], an
 2. WordFileInformationBlock.read(from:) reads the FIB: it
    - reads a Word 97-2003 FIB (an identifier of 0xA5EC, whatever its nFib: Word installs a special empty document with an nFib of 0x00C0) as the modern layout,
    - a Word 6 or Word 95 FIB (an identifier of 0xA5DC, or an older one, such as 0xA697 to 0xA699, with an nFib under 0x00C1; the nFib must be 0x0065 to 0x00C0) as the legacy one (readLegacy, below),
-   - answers nil for an older identifier with an nFib under 0x0065, which the Mac passes to textutil, and
+   - throws OLEDamage for an older identifier with an nFib under 0x0065 (older than Word 6), and
    - throws OLEDamage for a modern identifier with an nFib past 0x0200.
-   With Word 6's 0xA5DC and an nFib of 0x00C1 or higher, the iPhone reports conflicting versions (`PhoneImportRefusal.conflictingWordVersions`, B87).
-   The Mac still passes that file to textutil, which read the five paragraphs of a copy of `doc/page-breaks.doc` with just that identifier changed.
-   A document whose flags say encrypted throws PasswordProtectedDocument (TextutilSourceCheck.isEncryptedWordDocument has thrown it already, before the reader is asked, from the file's first 8 MB).
+   With Word 6's 0xA5DC and an nFib of 0x00C1 or higher, WordDocumentReader reads the Word 97 layout, and the older one when that fails (B87).
+   A document whose flags say encrypted throws PasswordProtectedDocument (DocumentSourceCheck.isEncryptedWordDocument has thrown it already, before the reader is asked, from the file's first 8 MB).
    The flags name the table stream, 0Table or 1Table.
 
 ### The Word 97-2003 reader's table stream and writer
@@ -165,7 +150,7 @@ The Word 97-2003 reader (WordDocumentReader, written from [MS-DOC], [MS-CFB], an
    A question for the user, humanQuestions/2026-11-06.md, is open on which to keep.
    A paragraph is
    - a heading by WordStyleSheet.headingLevel(styleIndex:directOutlineLevel:) (the paragraph's outline level, then each style up the chain: an outline level, or sti 1 to 9, 62 Title, and 74 Subtitle),
-   - a bulleted item when it begins with a bullet character and a space (the dash and asterisk only before a tab, by TextutilHTMLStructure.bulletCharacters),
+   - a bulleted item when it begins with a bullet character and a space (the dash and asterisk only before a tab, by OwnDocumentReaders.bulletCharacters),
    - a cell of a table or of a table nested in one when it says so, and
    - otherwise p.
    A paragraph that begins a page by its direct property or its style, outside a table and after the first words, adds a page, as a form feed that WordSections.formFeedStartsPage says starts one does.
@@ -216,20 +201,21 @@ It differs from Word 97's in these steps:
 <!-- id: word-6-numbering-bin-tables; keys: ANLD, sprmPAnld, include previous, bin table, Fast Save, hostile files, comparison with textutil, speaksListNumbers; src: TextMouth/Parsers/WordDocumentLegacyNumbering.swift, TextMouth/Parsers/WordDocumentLists.swift, TextMouth/Parsers/WordDocumentProperties.swift, TextMouth/Parsers/WordDocumentSections.swift, TextMouth/Parsers/WordDocumentNotes.swift, TextMouth/Parsers/WordDocumentReader.swift -->
 
 4. Numbering has no list tables.
-   A numbered paragraph carries an ANLD of 52 bytes (sprmPAnld) and a level (sprmPNLvlAnm: 1 to 9 an outline, 10 a simple list, 11 a bullet), from the paragraph or else its style.
+   A numbered paragraph has an ANLD of 52 bytes (sprmPAnld) and a level (sprmPNLvlAnm: 1 to 9 an outline, 10 a simple list, 11 a bullet), each its own or else its style's.
+   No real file seen has a style with an ANLD, so only a made one tests that (DR21).
    WordLegacyNumbering turns them into the list tables Word 97 has, so the same counter and the same switch (speaksListNumbers) apply.
    The outline levels are one list for the document.
    A level whose ANLD says "include previous" (fPrev) writes the number of the level above first.
    A simple list or bullet is a list for each different ANLD and begins again after a paragraph of ordinary text.
    A simple list stands in for a missing first outline level only within the same run of numbered paragraphs.
    A paragraph with an ANLD and no level is not numbered.
-   The numbering a style carries is not followed.
 5. Bin tables (the pages of formatting) are read page by page, each page's count checked, and pages that follow the last the table lists are read from the counts at 0x18E and 0x190, in a file saved without Fast Save; a Fast Save file's formatting comes from the pieces' own Prm0 and Prm1.
    A style sheet, bin table, or section table that does not fit loses its formatting, not the document.
    Footnotes (table offsets 0x68 and 0x70, confirmed by 26 real files), endnotes, and text boxes are read as in Word 97, each as one range after the main text; no real file has endnotes.
    Cancellation is asked at the start, between pages of formatting, and in the main loop, for both layouts.
-   A Word 1 or Word 2 document is a bare stream, not a compound file, and is refused as unreadable; a compound file older than Word 6 goes to textutil.
-6. The switch to this reader on the Mac was justified by a comparison with textutil of 312 real files:
+   A document from before Word 6 is a plain file: when one can't be read, its first bytes (`olderSignatures`) choose `DocumentReadFailure.olderWord`, which says what to do (FMT65).
+   A compound file that gives a version earlier than Word 6 is refused as damaged.
+6. The switch to this reader on the Mac was justified by a comparison with Apple's textutil of 312 real files:
    - the same words in 108; the others differ by textutil's field instructions, joined cells, and upper-cased text, and by no-break spaces and U+2011 where this reader writes a space and a hyphen,
    - the same headings but for a guess it does not make in a table or a list (and 2,044 headings in documents with styles of their own), and
    - the same pages but for a continuous section break.

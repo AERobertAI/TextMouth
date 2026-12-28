@@ -21,8 +21,9 @@ The file's bytes say what it is, never its name: a deck saved under a spreadshee
 - A hidden slide is not read, and keeps its number.
 - Each slide is a page, labelled with its number in the deck, so Go to Page 12 is slide 12 and the page announcements say where in the deck you are.
 - A slide's text follows its heading: paragraphs, and bullets and numbers at their levels.
-  In a PowerPoint file, a bullet or number that comes from the slide's layout or master counts as the slide's own.
-  In an OpenDocument or PowerPoint 97-2003 file, a number is shown as a bullet.
+  In PowerPoint, a bullet or number can come from the slide's layout, its master, or the presentation's default text style.
+  PowerPoint 2000 and later can give an item an automatic number, including a list that begins above 1.
+  An OpenDocument presentation shows a number as a bullet.
   Any other list has the numbers the deck gives it: Formatted Text shows them, and they are not spoken, as in every other book.
 - A table is read a row at a time, each row one paragraph of its cells joined by ", ".
 - A picture is read by its description, or else its title; one with neither, or only its file's name, reads "Image, no description.", and pictures side by side share one note (see [Where a description shows](describing-pictures.md#where-a-description-shows)).
@@ -30,7 +31,7 @@ The file's bytes say what it is, never its name: a deck saved under a spreadshee
   The "Pictures read" setting applies to it.
   In a PowerPoint file, a chart without a description is read by its own title, whatever the setting, or as "Image, no description." when it has none.
   In an OpenDocument or PowerPoint 97-2003 file, it is noted as a picture.
-  The note Office adds to a description it wrote itself ("Description automatically generated") is left out.
+  TextMouth skips Office's note "Description automatically generated" and its known equivalents in other languages.
 - The text of a diagram (SmartArt) is read where the slide holds it.
 - With "Read headers and footers" on, you hear the slide's header, if it has one, then its saved date and footer, as in "Footer: Friday, Harbour Office".
   These follow the text and come before the speaker's notes.
@@ -61,7 +62,9 @@ The file's bytes say what it is, never its name: a deck saved under a spreadshee
 - A cell's line breaks and runs of spaces are one space.
 - Hidden sheets, hidden rows, and hidden columns are not read, and a merged range's words are read once, where its first cell is.
 - A number is read as the sheet shows it: a price has its decimals and currency sign, a share its percent sign, and a date or time kept as a number is read as a date or time in full, with its month in words.
-  The decimal point, the grouping, and the date's words are those of the interface language.
+  The decimal point, the grouping, and the date's words follow the interface language and region.
+  Numbers use Arabic or Persian digits where the region calls for them.
+  Digits in a text cell stay as typed.
 - A number the sheet gives no format is read with every digit typed, so an account number of 16 digits is read whole, also where Excel shows "4.11111E+15".
   Only a worked-out fraction, such as a third, is cut, to ten digits.
 - A formula is read as the value last calculated for it, and is never worked out.

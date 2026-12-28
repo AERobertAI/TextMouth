@@ -54,6 +54,29 @@ final class LineEndTests: XCTestCase {
 
     // MARK: - The Rule
 
+    /// A chapter line is a place to move to, even with no blank lines
+    /// around it. No letter or space of the label changes in the cache.
+    func testNumberedChapterLinesInChineseJapaneseAndKorean() throws {
+        let labels = ["第一章", "第十二章　帰り道", "第３話", "第20话：车站", "제1장", "제 2 장 도착", "제삼장", "第4章: Stop"]
+        let source = labels.map { "\($0)\n本文。" }.joined(separator: "\n")
+        let direct = try XCTUnwrap(PlainTextParser.parse(text: source).chapters.first)
+        XCTAssertEqual(direct.headings.map(\.text), labels)
+        XCTAssertTrue(direct.headings.allSatisfy { $0.level == 2 })
+        let cached = try MarkdownDocParser.parseChapter(markdown: PlainTextParser.markdown(text: source))
+        XCTAssertEqual(cached.text, direct.text)
+        XCTAssertEqual(cached.headings, direct.headings)
+    }
+
+    /// A mention inside a sentence, an ordinary short line, or a word
+    /// between the markers cannot bring back B198. Explicit levels win.
+    func testAnOrdinalInProseIsNotAChapterLine() {
+        let prose = ["读第一章。", "第一章里说过。", "第三話の続きです。", "第章", "第十天", "제3장에서는", "제작장", "제장"]
+        let source = (prose + ["제1장 " + String(repeating: "가", count: 80), "第一章", "==="]).joined(separator: "\n")
+        let headings = PlainTextParser.parse(text: source).chapters.flatMap(\.headings)
+        XCTAssertEqual(headings.map(\.text), ["第一章"])
+        XCTAssertEqual(headings.map(\.level), [1])
+    }
+
     /// Nine characters and fewer are a line its writer ended, ten and more
     /// one that a page's width did.
     func testAShortLineKeepsItsSpace() {
@@ -93,12 +116,76 @@ final class LineEndTests: XCTestCase {
         }
     }
 
+    /// A source break in flowing HTML is independent of a line's length.
+    /// Inline tags can stand on either side. A typed space, including
+    /// one between two ideographs, is still the author's separator.
+    func testFlowingHTMLJoinsChineseAndJapaneseAcrossSourceBreaks() throws {
+        for (body, expected) in [
+            ("中 \r\n\t文", "中文"), ("海\n\n岸", "海岸"),
+            ("旅\n<em>行</em>記", "旅行記"), ("<b>出</b>\n<i>発</i>", "出発"),
+            ("<span>書\n</span>店", "書店"), ("本<span>\n屋</span>", "本屋"),
+            ("日本 語", "日本 語"), ("도서관\n앞에서", "도서관 앞에서"),
+            ("New\nYork", "New York"), ("第\n3章", "第 3章"),
+            // The white space on both sides of a tag is one run, through
+            // nodes of white space alone and what is not read.
+            ("<em>雲\n</em>\n細く", "雲細く"), ("雲\n<em>\n\t細く</em>", "雲細く"),
+            ("<b>雲\n</b>\n<i>\n </i>\n<em>\n細</em>く", "雲細く"), ("雲\n<span hidden>12</span>\n細く", "雲細く"),
+            ("雲\n<span role=\"doc-pagebreak\" id=\"p2\" title=\"2\"></span>\n細く", "雲細く"),
+            // Spaces beside a line's end go with it, and those alone stay.
+            ("<em>雲 </em>\n細く", "雲細く"), ("雲\n<em> 細く</em>", "雲細く"), ("<em>雲 </em> 細く", "雲 細く"),
+            ("<em>도서관\n</em>\n앞에서", "도서관 앞에서"), ("New\n<em>\nYork</em>", "New York"), ("雲\n<em>\n3</em>", "雲 3"),
+        ] {
+            let html = "<p>\(body)</p>"
+            XCTAssertEqual(try HTMLParser.parse(html: html).chapters.map(\.text), [expected], body)
+            XCTAssertEqual(try reading(HTMLToMarkdownConverter.convert(html)), expected, body)
+        }
+        let heading = "<h1>出\n発</h1>"
+        XCTAssertEqual(try HTMLParser.parse(html: heading).chapters.flatMap(\.headings).map(\.text), ["出発"])
+        for html in [
+            "<pre>前\n後</pre>", "<p>前<br>後</p>", "<p>前</p>\n<p>後</p>", "<p>前\n<br>\n後</p>",
+            "<p>前\n<img src=\"dot.png\" alt=\"\">\n後</p>", "<p>前\n<textarea>\n</textarea>\n後</p>",
+        ] {
+            let direct = try XCTUnwrap(HTMLParser.parse(html: html).chapters.first)
+            for words in [direct.text, try reading(HTMLToMarkdownConverter.convert(html))] {
+                XCTAssertEqual(words.split(whereSeparator: \.isWhitespace), ["前", "後"], html)
+            }
+        }
+    }
+
+    /// A page inside a braille paragraph is written as a soft break
+    /// after a marker. B159 already reads it like any other wrapped line.
+    /// These cells and the translator's answers are from lou_translate
+    /// with zh-hk.ctb and unicode.dis, forward and back (FU96).
+    func testABraillePageInsideAChineseParagraphIsALineEnd() throws {
+        let last = "這本小說"
+        for (first, cells, space) in [
+            ("今天早上我和他去買了", "⠅⠸⠾⠲⠉⠧⠁⠎⠒⠂⠛⠕⠠⠺⠕⠄⠾⠃⠓⠚⠈⠍⠬⠠⠇⠽⠠", ""),
+            ("我買了", "⠛⠕⠠⠍⠬⠠⠇⠽⠠", " "),
+        ] {
+            let page = BrailleBookReader.PageStart(
+                marker: MarkdownPageMarker(label: "2", ordinal: 2), blockIndex: 0, cellOffset: cells.unicodeScalars.count + 1
+            )
+            let book = BrailleBookReader.PagedTranslation(
+                blocks: [.paragraph(text: cells + "\u{2800}⠉⠑⠠⠏⠮⠁⠎⠽⠁⠎⠷⠐")], starts: [page]
+            )
+            let print = [first + " " + last, first, last].map { EmphasizedText($0) }
+            let markdown = try XCTUnwrap(book.markdown(from: print))
+            XCTAssertEqual(markdown, first + page.marker.markdown + "\n" + last)
+            XCTAssertEqual(try reading(markdown), first + space + last)
+        }
+    }
+
     /// The lines recognized on a scanned page are its paragraph's lines.
     func testAScannedPageReadsSo() throws {
         for paragraph in Self.unspaced + Self.spaced {
             let page = PageImagePageText(title: "", paragraphs: [paragraph.lines])
             XCTAssertEqual(try reading(PageImageText.markdown(of: [page], includesPages: true)), paragraph.read)
         }
+        // Even when both paragraphs are in Chinese or Japanese, a blank
+        // line in the page's text keeps them apart.
+        let page = PageImagePageText(title: "", paragraphs: Self.unspaced.map(\.lines))
+        let paragraphs = Self.unspaced.map(\.read).joined(separator: "\n\n")
+        XCTAssertEqual(try reading(PageImageText.markdown(of: [page], includesPages: false)), paragraphs)
     }
 
     /// The words beside the break are found through emphasis, links, code,

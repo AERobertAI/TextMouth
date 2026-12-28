@@ -185,18 +185,16 @@ A file that reaches the iPhone by AirDrop or from another app stays there when i
 - A book kept unpacked in a folder is packed into one file, so the whole folder counts, with nothing shared.
 
 ### Audio whose samples TextMouth can't decode
-<!-- id: audio-samples-cannot-decode; keys: 64-bit, floating-point, WAVE, CAF, AIFF, samples, Convert it; status: incomplete; issues: FU58; src: TextMouth/Parsers/AudioSampleForm.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/AudioFileInfo.swift, TextMouth/Services/FileImportService.swift -->
+<!-- id: audio-samples-cannot-decode; keys: 64-bit, floating-point, WAVE, Wave64, CAF, AIFF, samples, Convert it; src: TextMouth/Parsers/AudioSampleForm.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Parsers/CAFMarkerReader.swift, TextMouth/Parsers/AIFFMarkerReader.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/AudioFileInfo.swift, TextMouth/Services/FileImportService.swift -->
 
-- A valid audio file whose samples are stored in a form that no decoder on the Mac reads is not called damaged: it is refused with its form, as in "“Talk.wav” uses 64-bit integer samples, which TextMouth can't play.
+- A valid audio file whose samples are stored in a form that no decoder reads is not called damaged: it is refused with its form, as in "“Talk.wav” uses 64-bit integer samples, which TextMouth can't play.
   Convert it to 16-bit or 24-bit integer samples, then import it again."
 - The refused forms are integers deeper than 32 bits (33, 40, 48, and 64) and floating-point samples of 16 or 24 bits, which the sentence names as "16-bit floating-point".
+  In a file that TextMouth converts first (CAF, Wave64, AIFF-C), so are samples of 128 bits, and in CAF floating-point ones of 8.
   Integers of 8, 12, 16, 20, 24, and 32 bits and floating-point samples of 32 and 64 bits import.
-- A WAVE, AIFF, or CAF file imported by itself, as a track of a book, or to be converted says the same.
-- The form is named only after the file has failed to decode, so a Mac that reads it imports it.
+- A WAVE, Wave64, AIFF, AIFF-C, or CAF file imported by itself, as a track of a book, or to be converted says the same, on the Mac and the iPhone.
+- The form is named only after the file has failed to open or to decode, so a Mac that reads it imports it.
 - A file that is damaged, or whose header names no believable depth, still hears the damage sentence.
-- An 8-bit or a 128-bit floating-point CAF file does not open as audio at all, and says "The audio file X could not be read for converting."
-- The iPhone gives a WAVE or AIFF file this sentence.
-  It converts a CAF file with TextMouth's own FFmpeg, and what an 8-bit or a 128-bit floating-point CAF file does there isn't measured yet (FU58).
 
 ### A book package that is too large
 <!-- id: book-package-too-large; keys: too many files, once unpacked, zip bomb, EPUB, eBraille, packed folder, FU44, PackageGuard; src: TextMouth/Archives/PackageGuard.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/ArchiveEntryReader.swift -->
@@ -251,13 +249,17 @@ TextMouth looks for damaged pictures only when it finds damage in a chapter, the
 So nothing is said of an EPUB that lost pictures and nothing else.
 
 ### Documents TextMouth's own readers can't read
-<!-- id: documents-textmouth-own-readers-cant; keys: rtf, rtfd, Word 97-2003, OpenDocument, Word 2003 XML, textutil, damaged, unreadable; src: TextMouth/Parsers/TextutilConverter.swift, TextMouth/Parsers/TextutilSourceCheck.swift -->
+<!-- id: documents-textmouth-own-readers-cant; keys: rtf, rtfd, Word 97-2003, OpenDocument, Word 2003 XML, older than Word 6, damaged, unreadable; src: TextMouth/Parsers/DocumentReadFailure.swift, TextMouth/Parsers/DocumentSourceCheck.swift -->
 
-- A rich text, rich text with attachments, Word 97-2003, OpenDocument, or Word 2003 XML document that TextMouth's own reader can't read, and, on the Mac, a Word document older than Word 6 that textutil can't read, is refused with a sentence that names its kind, as in "Could not import “Letter.doc”.
+- A rich text, rich text with attachments, Word 97-2003, OpenDocument, or Word 2003 XML document that TextMouth's own reader can't read is refused with a sentence that names its kind, as in "Could not import “Letter.doc”.
   Reading its text failed: This file could not be read as a Word 97-2003 document.
   It may be damaged, or another kind of file."
 - The kind is "a rich text document", "a rich text document with attachments", "a Word 97-2003 document", "an OpenDocument text document", or "a Word 2003 XML document".
-- A Word 6 or Word 95 document, which TextMouth's own reader reads since version 0.4.1, is named as a Word 97-2003 one, as is a Word 1 or Word 2 document, which is a bare stream and not a compound file.
+- A Word 6 or Word 95 document, which TextMouth's own reader reads since version 0.4.1, is named as a Word 97-2003 one.
+- A Word document from before Word 6 isn't damaged, and TextMouth says what to do with it.
+  "This document was saved by a version of Word from the early 1990s or before, which TextMouth can't read.
+  Open it in a program that can, such as LibreOffice, save a copy as a .docx file, then import that copy."
+  TextMouth knows such a document of Word for DOS, Word 1 or 2 for Windows, or Word 4 or 5 for the Mac by its first bytes.
 - The same sentence covers each way a file can be unreadable:
   - A file that is not rich text, though it is named so: its first bytes, after a byte-order mark and white space, are not {\rtf.
     - An .rtfd folder that holds no TXT.rtf, or only a link in its place, says "a rich text document with attachments".
@@ -272,36 +274,23 @@ So nothing is said of an EPUB that lost pictures and nothing else.
   - A Word 2003 XML file is unreadable if its root is not a Word document, or if it is damaged, declares a document type, has a tag of more than 1,024 attributes, is written in an encoding TextMouth can't read safely (see below), or is nested more than 200 elements deep.
   - A Word 6 or Word 95 document whose structure is damaged: a compound file that fails its own checks, a file with no WordDocument part, a number or an offset that does not fit the file.
   - A Word 6 or Word 95 style sheet, bin table, or section table that does not fit loses its formatting, not the document.
-  - On the Mac, a Word document older than Word 6 is unreadable when textutil exits on it, or writes nothing for it, which is what it does when it cannot read a file.
+  - A compound Word file that gives a version number earlier than Word 6.
 
 ### Documents on iOS
-<!-- id: documents-ios; keys: iPhone, iOS, helper program, Word 6, Word 95, older than Word 6, conflicting Word versions, Add it on your Mac; src: TextMouth/Parsers/WordDocumentStructure.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift, TextMouth/Phone/PhoneImportWording.swift, TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Platform/iOS/Services/WatchedProcess+iOS.swift, TextMouth/Parsers/WordDocumentReader.swift -->
+<!-- id: documents-ios; keys: iPhone, iOS, Word 6, Word 95; src: TextMouth/Parsers/WordDocumentStructure.swift, TextMouth/Parsers/WordDocumentReader.swift -->
 
-- When a compound file gives a version number earlier than Word 6, the iPhone says "“Notes” is a Word document older than Word 6, which TextMouth on iPhone can't read.
-  Add it on your Mac, then send the book here."
-- When a file identifies itself as both Word 6 and Word 97 or later, the iPhone says, for example, "“Notes” lists two different versions of Word.
-  Add it on your Mac, then send the book here."
-- The Mac tries these documents with Apple's textutil, a program iOS can't run.
-- Rich text, rich text with attachments, Word 6 to Word 2003 documents, OpenDocument text, and Word 2003 XML are read there, as on the Mac.
+- Rich text, rich text with attachments, Word 6 to Word 2003 documents, OpenDocument text, and Word 2003 XML are read there, and refused there, as on the Mac.
 - A Word 6 or Word 95 document is told from a Word 97-2003 one by its own bytes.
 
 ### An OpenDocument text document's title and author
-<!-- id: opendocument-text-document-title-author; keys: .odt, .ott, author Unknown, dc:creator, textutil lost author; src: TextMouth/Parsers/ODTDocumentReader.swift -->
+<!-- id: opendocument-text-document-title-author; keys: .odt, .ott, author Unknown, dc:creator, lost author; src: TextMouth/Parsers/ODTDocumentReader.swift -->
 
 - An OpenDocument text document's title and author come from the document's own information.
-- Apple's textutil lost an .odt's author, so a book of that kind added before version 0.4.0 shows the author Unknown.
+- Versions before 0.4.0 lost an .odt's author, so a book of that kind added before version 0.4.0 shows the author Unknown.
 - The library does not change an author it has, but importing the file again with Replace Existing gives the book the author the file names, where you edited neither (see [Duplicate books and Replace Existing](duplicate-books.md)).
 
-### A document older than Word 6 that textutil was stopped on
-<!-- id: document-older-than-word-6; keys: textutil limit, watchdog, 31 seconds, 1024 MB, 121 seconds, Word 1, Word 2; src: TextMouth/Parsers/TextutilConverter.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift -->
-
-- On the Mac, a Word document older than Word 6 that textutil was stopped on, for passing one of its limits (see [Helper programs](helper-programs.md)), says why: "TextMouth stopped reading this document because it ran longer than 31 seconds."
-- The reason can instead be "it held more than 1024 MB of memory" or "it used more than 121 seconds of processor time".
-- The 31 seconds are the 30 allowed and one more for each million bytes of the document, rounded up, here for a small document, and the 121 are four times the time allowed.
-- The same limits apply when the Mac tries textutil on [a file that lists two versions of Word](#documents-on-ios).
-
 ### Documents protected by a password
-<!-- id: documents-protected-password; keys: encrypted, password, locked PDF, Save a copy without the password, protected collection, FR65; src: TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Parsers/TextutilSourceCheck.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Archives/EncryptedArchive.swift, TextMouth/ViewModels/LibraryViewModel+ProtectedImport.swift, TextMouth/Archives/ZipDecryptor.swift, TextMouth/Parsers/UnlockedSources.swift, TextMouth/ViewModels/ReaderViewModel+Unlock.swift -->
+<!-- id: documents-protected-password; keys: encrypted, password, locked PDF, Save a copy without the password, protected collection, FR65; src: TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Parsers/DocumentSourceCheck.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Archives/EncryptedArchive.swift, TextMouth/ViewModels/LibraryViewModel+ProtectedImport.swift, TextMouth/Archives/ZipDecryptor.swift, TextMouth/Parsers/UnlockedSources.swift, TextMouth/ViewModels/ReaderViewModel+Unlock.swift -->
 
 - A Word 97-2003 document (a Word 6 or Word 95 one too) or an OpenDocument document protected by a password is refused with "This document is protected by a password.
   Save a copy without the password, then import that copy."

@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthBase
+import TextMouthParsers
 
 // MARK: - The Look of a Word Processor's Document (FMT29)
 
@@ -52,7 +53,7 @@ package enum WordProcessorLook {
 
     /// The mark of the item `number` of `list`, as text.
     package static func mark(of number: Int, in list: ExportList) -> String {
-        list.isOrdered ? "\(number)." : "\u{2022}"
+        list.isOrdered ? (list.style?.label(number) ?? String(number)) + "." : "\u{2022}"
     }
 
     /// How far in a block is set, in twips: the part from the block quotes

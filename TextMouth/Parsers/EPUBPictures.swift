@@ -36,21 +36,30 @@ package struct BookPicturePlace: Equatable, Sendable {
     /// and its number among that chapter's pictures, both from 0.
     package var chapter: Int
     package var order: Int
-    /// The picture's path inside the book's archive.
+    /// The picture's path inside an EPUB, or its binary ID in a FictionBook.
     package var path: String
+}
+
+/// Both books name a picture in a chapter's Markdown. Only the way to
+/// resolve the name and get the original bytes differs between them.
+package protocol BookPictureSource {
+    /// The key of a picture inside the book, or nil for an external source.
+    static func path(ofPictureAt source: String, inDocument documentPath: String) -> String?
+
+    /// The bytes at that key, or nil for a missing or damaged picture.
+    func bytes(atPath path: String) -> Data?
 }
 
 // MARK: - An EPUB's Pictures
 
-/// Reads the pictures of an EPUB book: the first source of pictures the
-/// describer has (the other formats' are the design's third phase).
+/// Reads the pictures of an EPUB book.
 ///
 /// A chapter's Markdown names each picture by the source its document
 /// gave, relative to that document (`PictureMarkdown`), so a picture is
 /// found by the chapter's path in the archive and that source. Only a
 /// picture inside the book is read: a source with a scheme (a web address,
 /// or a `data:` URL) names nothing here.
-package struct EPUBPictures {
+package struct EPUBPictures: BookPictureSource {
     /// The most bytes one picture's file may hold. A book's largest
     /// pictures are a few megabytes; `PageImageDecoding` bounds the pixels.
     package static let maximumPictureBytes: Int64 = 64 * 1024 * 1024
@@ -84,16 +93,6 @@ package struct EPUBPictures {
               ),
               entry.matches(read.checksum) else { return nil }
         return read.data
-    }
-
-    /// The digest of the picture at `path`, read once however often the
-    /// book shows it: `known` keeps each path's answer, nil for a path
-    /// that holds no readable picture.
-    private func digest(atPath path: String, known: inout [String: String?]) -> String? {
-        if let answer = known[path] { return answer }
-        let digest = bytes(atPath: path).map(BookPicture.digest(of:))
-        known[path] = digest
-        return digest
     }
 
     /// Whether `source` begins with a URL scheme ("https:", "data:"), and
@@ -134,7 +133,27 @@ package struct EPUBPictures {
         return entry.path
     }
 
-    // MARK: Listing
+    /// The pictures of the EPUB at `url`, and the places of those that
+    /// have no alternative text.
+    /// - Throws: `EPUBParserError`, as reading the book does.
+    package static func undescribedPictures(inBookAt url: URL) throws -> (source: EPUBPictures, places: [BookPicturePlace]) {
+        let book = try EPUBParser.prepareBook(url: url)
+        let source = try EPUBPictures(url: url)
+        return (source, source.placesOfPicturesWithoutAlternativeText(in: book.chapters))
+    }
+}
+
+// MARK: - Listing and describing pictures
+
+extension BookPictureSource {
+    /// The digest of a picture, read once however often the book shows it.
+    /// Cache a failed read too, so a repeated bad picture costs one lookup.
+    private func digest(atPath path: String, known: inout [String: String?]) -> String? {
+        if let answer = known[path] { return answer }
+        let digest = bytes(atPath: path).map(BookPicture.digest(of:))
+        known[path] = digest
+        return digest
+    }
 
     /// The places of the pictures of `chapters` that have no alternative
     /// text, each picture once (a picture shown twice is one picture), in
@@ -161,15 +180,6 @@ package struct EPUBPictures {
     package func picture(at place: BookPicturePlace) -> BookPicture? {
         guard let bytes = bytes(atPath: place.path), BookPicture.digest(of: bytes) == place.digest else { return nil }
         return BookPicture(digest: place.digest, bytes: bytes, chapter: place.chapter, order: place.order)
-    }
-
-    /// The pictures of the EPUB at `url`, and the places of those that
-    /// have no alternative text.
-    /// - Throws: `EPUBParserError`, as reading the book does.
-    package static func undescribedPictures(inBookAt url: URL) throws -> (source: EPUBPictures, places: [BookPicturePlace]) {
-        let book = try EPUBParser.prepareBook(url: url)
-        let source = try EPUBPictures(url: url)
-        return (source, source.placesOfPicturesWithoutAlternativeText(in: book.chapters))
     }
 
     // MARK: Writing Descriptions

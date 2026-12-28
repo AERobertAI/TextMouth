@@ -241,6 +241,13 @@ final class ReaderViewModel: ObservableObject {
     /// How many times Go to Page… was asked for in this reader; the status
     /// row opens its page field at each (PG03).
     @Published var goToPageRequests = 0
+    /// Whether the status row's open panel is hidden from VoiceOver, for the
+    /// moment in which Control-Tab takes it from there into the plain text
+    /// (B355, Mac).
+    @Published var jumpPanelIsHidden = false
+    /// Where a jump has led, which the plain text's area has before its name
+    /// while VoiceOver is brought there (B343, Mac); nil at all other times.
+    @Published var plainTextSentence: String?
     @Published var bookmarks: [Bookmark] = []
     /// An EPUB's package metadata with the book's own edits, which the
     /// metadata editor starts from; nil until it is known, and for every

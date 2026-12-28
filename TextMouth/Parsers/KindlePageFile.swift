@@ -86,28 +86,37 @@ package struct KindlePageFile: Equatable, Sendable {
     /// it names that is not a Kindle book's, an entry width other than 16 or 32 bits, positions
     /// that go backwards, or a page map that does not read.
     package init?(bytes: [UInt8]) {
-        guard bytes.count <= Self.maximumFileBytes,
-              Self.number(in: bytes, at: 0, width: 4) == Self.formatMark,
-              let pageHeaderStart = Self.number(in: bytes, at: 4, width: 4),
-              let contentLength = Self.number(in: bytes, at: 8, width: 4),
-              let content = Self.slice(of: bytes, at: Self.contentHeaderStart, count: contentLength),
+        guard bytes.count <= Self.maximumFileBytes else { return nil }
+        self.init(data: Data(bytes))
+    }
+
+    /// Use the book reader's checked big-endian windows. Validate the
+    /// complete entry span before turning even one page number into text.
+    private init?(data: Data) {
+        let file = MOBIView(data)
+        let what = "APNX"
+        guard file.count <= Self.maximumFileBytes,
+              (try? file.uint32(0, what)) == Self.formatMark,
+              let pageHeaderStart = try? file.uint32(4, what),
+              let contentLength = try? file.uint32(8, what),
+              let content = try? file.window(Self.contentHeaderStart, contentLength, what),
+              pageHeaderStart >= content.range.upperBound,
               let text = Self.text(namedBy: content),
-              let mapLength = Self.number(in: bytes, at: pageHeaderStart + 2, width: 2),
-              let entryCount = Self.number(in: bytes, at: pageHeaderStart + 4, width: 2),
-              let entryBits = Self.number(in: bytes, at: pageHeaderStart + 6, width: 2),
+              (try? file.uint16(pageHeaderStart, what)) == 1,
+              let mapLength = try? file.uint16(pageHeaderStart + 2, what),
+              let entryCount = try? file.uint16(pageHeaderStart + 4, what), entryCount > 0,
+              let entryBits = try? file.uint16(pageHeaderStart + 6, what),
               entryBits == 16 || entryBits == 32,
-              let header = Self.slice(of: bytes, at: pageHeaderStart + Self.pageHeaderFixedLength, count: mapLength),
-              let map = Self.jsonObject(header)?["pageMap"] as? String, // l10n: no (a key of the file format)
-              let labels = Self.labels(fromPageMap: map, entryCount: entryCount)
-        else { return nil }
+              let header = try? file.window(pageHeaderStart + Self.pageHeaderFixedLength, mapLength, what) else { return nil }
         let width = entryBits / 8
-        let entriesStart = pageHeaderStart + Self.pageHeaderFixedLength + mapLength
-        guard Self.slice(of: bytes, at: entriesStart, count: entryCount * width) != nil else { return nil }
+        guard let entries = try? file.window(header.range.upperBound, entryCount * width, what),
+              let map = Self.jsonObject(header)?["pageMap"] as? String, // l10n: no (a key of the file format)
+              let labels = Self.labels(fromPageMap: map, entryCount: entryCount) else { return nil }
         var pages: [Page] = []
         var previous = 0
         for entry in 0..<entryCount {
-            // In range: the slice above holds every entry.
-            guard let position = Self.number(in: bytes, at: entriesStart + entry * width, width: width) else { return nil }
+            let start = entry * width
+            guard let position = try? (width == 4 ? entries.uint32(start, what) : entries.uint16(start, what)) else { return nil }
             // The positions go up the file, page by page; one that goes back is a damaged file.
             guard position >= previous else { return nil }
             previous = position
@@ -128,63 +137,88 @@ package struct KindlePageFile: Equatable, Sendable {
     package static func beside(_ book: URL) -> KindlePageFile? {
         guard let file = companion(of: book),
               let data = (try? SmallTextFile.data(at: file, byteLimit: maximumFileBytes)) ?? nil else { return nil }
-        return KindlePageFile(bytes: [UInt8](data))
+        return KindlePageFile(data: data)
     }
 
-    /// The page file beside the book at `book`: the file in its folder with its name and the
+    /// The page file beside the book at `book` or in its own .sdr folder, with its name and the
     /// extension `apnx` (in any letter case, as a disk that tells case apart may hold it), on this device
     /// and not only in the cloud (`CompanionFiles.file(beside:withExtension:)`); nil when there is
     /// none, and for a page file, which is not its own.
     package static func companion(of book: URL) -> URL? {
         guard book.pathExtension.lowercased() != fileExtension else { return nil }
-        return CompanionFiles.file(beside: book, withExtension: fileExtension)
+        if let adjacent = CompanionFiles.file(beside: book, withExtension: fileExtension) { return adjacent }
+        guard let folder = KFXSidecar.folder(beside: book), !DatalessFiles.isDataless(folder) else { return nil }
+        let item = folder.appendingPathComponent(book.lastPathComponent, isDirectory: false)
+        return CompanionFiles.file(beside: item, withExtension: fileExtension)
     }
 
     // MARK: Importing
 
-    /// Copies the page file beside the Kindle book `source` to beside `book`, the book's copy in
-    /// its package, under `book`'s name with the extension `apnx`, so every later read of the
-    /// copy finds it (DR13). Only a page file that reads is kept; one that does not, or a copy
-    /// that fails, is left, and the book imports the same without its pages. A page file that
-    /// is a symbolic link is kept as the file it points to, as the book's own file is staged: a
-    /// link kept in the package would point out of it, to a place that may change or vanish.
-    package static func keepCompanion(of source: URL, besideCopy book: URL) {
-        guard let file = companion(of: source), beside(source) != nil else { return }
-        try? FileManager.default.copyItem(
-            at: file.resolvingSymlinksInPath(), to: book.deletingPathExtension().appendingPathExtension(fileExtension))
+    /// Keep the very bytes that passed the read, never a link outside the
+    /// package. Opening the file the listener chose can download it. Only
+    /// the search for an unchosen neighbor skips a cloud-only file.
+    /// Return the notice if the file couldn't be read or kept (B281).
+    @discardableResult
+    package static func keepCompanion(of source: URL, besideCopy book: URL, chosen: URL? = nil) -> String? {
+        guard let file = chosen ?? companion(of: source) else { return nil }
+        let destination = book.deletingPathExtension().appendingPathExtension(fileExtension)
+        guard let data = try? SmallTextFile.data(at: file, byteLimit: maximumFileBytes),
+              KindlePageFile(data: data) != nil,
+              (try? SavedFile.write(data, to: destination)) != nil else {
+            return KindlePageFileWording.leftOut(fileName: file.lastPathComponent)
+        }
+        return nil
     }
 
-    /// What tells the listener that the page file beside the Kindle book `source` isn't beside
-    /// `copy`, the book's copy in its package, since it did not read
-    /// (`keepCompanion(of:besideCopy:)`); nil when it is there, and when `source` has none.
-    package static func noticeOfOneLeftOut(beside source: URL, copy: URL) -> String? {
-        guard let file = companion(of: source), companion(of: copy) == nil else { return nil }
-        return KindlePageFileWording.leftOut(fileName: file.lastPathComponent)
+    /// Files to import as books and the actual chosen URLs of their page
+    /// files. No format detection or file access on the main actor. An
+    /// unpaired page file stays in the selection for the usual refusal.
+    package static func selection(_ urls: [URL]) -> (books: [URL], pageFiles: [URL: URL]) {
+        guard urls.contains(where: { $0.pathExtension.lowercased() == fileExtension }) else { return (urls, [:]) }
+        let owners = chosenPageFiles(forItemsNamed: urls.map(\.lastPathComponent)) { urls[$0] }
+        var pages: [URL: URL] = [:]
+        for (index, owner) in owners { pages[urls[owner]] = urls[index] }
+        return (urls.indices.compactMap { owners[$0] == nil ? urls[$0] : nil }, pages)
     }
 
-    /// `urls`, the items chosen to import, without the page files among them that a Kindle book
-    /// chosen with them finds beside itself (`companion(of:)`): the book's import keeps that file
-    /// (`keepCompanion(of:besideCopy:)`), so it is no book of its own, and importing it as one
-    /// would only refuse it. A page file chosen without its book stays, and is refused as a file
-    /// TextMouth does not read.
+    /// The same selection for callers that only count the books.
     package static func droppingPageFilesChosenWithTheirBooks(_ urls: [URL]) -> [URL] {
-        CompanionFiles.droppingCompanionsChosenWithTheirFiles(
-            urls, isCompanion: { $0.pathExtension.lowercased() == fileExtension },
-            companionOf: { BookFormat.detect(from: $0) == .mobi ? companion(of: $0) : nil })
+        selection(urls).books
     }
 
-    /// How the item named `name` pairs a page file with its Kindle book: its name without the
-    /// extension, case-folded as a disk that ignores case compares names
-    /// (`CompanionFiles.caseFolded(_:)`), and whether it is the page file (by its extension) or
-    /// the book (named as a MOBI book is, `BookFormat.mobi`); nil for any other item. A page file
-    /// and a book with one `stem` belong together, as they would on a Mac's disk.
-    package static func pairing(ofItemNamed name: String) -> (stem: String, isPageFile: Bool)? {
-        // A name, not a path: `isDirectory` spares a look at the disk for a folder of that name.
-        let url = URL(fileURLWithPath: name, isDirectory: false)
-        let ending = url.pathExtension.lowercased()
-        let isPageFile = ending == fileExtension
-        guard isPageFile || BookFormat.mobi.fileExtensions.contains(ending) else { return nil }
-        return (CompanionFiles.caseFolded(url.deletingPathExtension().lastPathComponent), isPageFile)
+    /// The first chosen page file for the first book of each name, by
+    /// index in the selection. No file need have downloaded when the
+    /// iPhone decides which scratch copies will share a folder.
+    package static func chosenPageFiles(forItemsNamed names: [String], source: (Int) -> URL?) -> [Int: Int] {
+        guard names.contains(where: { ($0 as NSString).pathExtension.lowercased() == fileExtension }) else { return [:] }
+        var books: [CompanionFiles.SelectionKey: Int] = [:]
+        var files: [CompanionFiles.SelectionKey: Int] = [:]
+        for (index, name) in names.enumerated() {
+            let item = URL(fileURLWithPath: name, isDirectory: false)
+            let ending = item.pathExtension.lowercased()
+            guard ending == fileExtension || BookFormat.mobi.fileExtensions.contains(ending) else { continue }
+            let key = CompanionFiles.SelectionKey(item, in: source(index)?.deletingLastPathComponent())
+            if ending == fileExtension {
+                if files[key] == nil { files[key] = index }
+            } else if books[key] == nil {
+                books[key] = index
+            }
+        }
+        var matches: [Int: Int] = [:]
+        for (key, index) in files {
+            if let book = books[key] {
+                matches[index] = book
+                continue
+            }
+            // Book.sdr/Book.apnx is another spelling of Book.apnx only
+            // when the ordinary neighbor wasn't picked with the book.
+            guard let parent = key.parent else { continue }
+            let folder = URL(fileURLWithPath: parent, isDirectory: true)
+            guard folder.pathExtension.lowercased() == "sdr" else { continue }
+            let outer = CompanionFiles.SelectionKey(folder, in: folder.deletingLastPathComponent())
+            if outer.stem == key.stem, files[outer] == nil { matches[index] = books[outer] }
+        }
+        return matches
     }
 
     // MARK: Pages in the Reading Text
@@ -198,15 +232,11 @@ package struct KindlePageFile: Equatable, Sendable {
     /// book reads as it does without one: its page-break elements stay pages, as an EPUB's do
     /// when its page list is empty.
     package func pageTargets(anchorIDs: [String?]) -> HTMLPageTargets {
-        var markers: [String: MarkdownPageMarker] = [:]
-        var sourceLabels: [String: String] = [:]
+        var targets = HTMLPageTargets()
         for (index, (page, id)) in zip(pages, anchorIDs).enumerated() {
-            guard let id, markers[id] == nil else { continue }
-            markers[id] = MarkdownPageMarker(label: page.label, ordinal: index + 1)
-            if !page.label.isEmpty { sourceLabels[id] = page.label }
+            if let id { targets.addPage(at: id, label: page.label, ordinal: index + 1) }
         }
-        guard !markers.isEmpty else { return HTMLPageTargets() }
-        return HTMLPageTargets(markers: markers, sourceLabels: sourceLabels, pageBreaksArePages: false)
+        return targets
     }
 
     // MARK: The Page Map
@@ -220,21 +250,26 @@ package struct KindlePageFile: Equatable, Sendable {
     /// `maximumFirstNumber`.
     static func labels(fromPageMap map: String, entryCount: Int) -> [String?]? {
         var tuples: [(entry: Int, scheme: Substring, values: Substring)] = []
-        var rest = Substring(map)
-        while let open = rest.firstIndex(of: "(") { // l10n: no (the page map's syntax)
-            guard let close = rest[open...].firstIndex(of: ")") else { return nil } // l10n: no (the page map's syntax)
-            let fields = rest[rest.index(after: open)..<close]
+        var rest = map.drop(while: \.isWhitespace)
+        while !rest.isEmpty {
+            // The next tuple must begin here, never after arbitrary text.
+            guard rest.first == "(", let close = rest.firstIndex(of: ")") else { return nil }
+            let fields = rest[rest.index(after: rest.startIndex)..<close]
                 .split(separator: ",", maxSplits: 2, omittingEmptySubsequences: false) // l10n: no (the page map's syntax)
             guard fields.count == 3, let entry = Int(fields[0].trimmingCharacters(in: .whitespaces)), entry >= 1,
-                  entry > (tuples.last?.entry ?? 0) else { return nil }
+                  entry <= entryCount, entry > (tuples.last?.entry ?? 0) else { return nil }
             tuples.append((entry, fields[1], fields[2]))
-            rest = rest[rest.index(after: close)...]
+            rest = rest[rest.index(after: close)...].drop(while: \.isWhitespace)
+            if rest.isEmpty { break }
+            guard rest.first == "," else { return nil }
+            rest = rest.dropFirst().drop(while: \.isWhitespace)
+            guard !rest.isEmpty else { return nil }
         }
+        guard !tuples.isEmpty else { return nil }
         var labels = [String?](repeating: nil, count: entryCount)
         for (index, tuple) in tuples.enumerated() {
             let first = tuple.entry - 1
-            let end = min(index + 1 < tuples.count ? tuples[index + 1].entry - 1 : entryCount, entryCount)
-            guard first < end else { continue }
+            let end = index + 1 < tuples.count ? tuples[index + 1].entry - 1 : entryCount
             let scheme = tuple.scheme.trimmingCharacters(in: .whitespaces)
             switch scheme {
             case "a", "r": // l10n: no (the page map's schemes: arabic and roman)
@@ -268,32 +303,19 @@ package struct KindlePageFile: Equatable, Sendable {
     /// Which text the content header `content` says the positions count bytes of: a KF8 book's
     /// for the format `MOBI_8`, a MOBI 6 book's for `MOBI_7` or no format; nil for a header
     /// that is not a JSON object, or that names another format.
-    private static func text(namedBy content: ArraySlice<UInt8>) -> Text? {
+    private static func text(namedBy content: MOBIView) -> Text? {
         guard let header = jsonObject(content) else { return nil }
-        switch header["format"] as? String { // l10n: no (a key of the file format)
-        case nil, "MOBI_7": return .mobi6 // l10n: no (a value of the file format)
+        guard let format = header["format"] else { return .mobi6 } // l10n: no (a key of the file format)
+        switch format as? String {
+        case "MOBI_7": return .mobi6 // l10n: no (a value of the file format)
         case "MOBI_8": return .kf8 // l10n: no (a value of the file format)
         default: return nil
         }
     }
 
     /// The JSON object `bytes` hold, or nil when they hold anything else.
-    private static func jsonObject(_ bytes: ArraySlice<UInt8>) -> [String: Any]? {
-        (try? JSONSerialization.jsonObject(with: Data(bytes))) as? [String: Any]
-    }
-
-    /// The `count` bytes of `bytes` from `start`, or nil when any of them lies outside it. No
-    /// sum of the file's values is made before both are checked against its length, so none
-    /// can overflow.
-    private static func slice(of bytes: [UInt8], at start: Int, count: Int) -> ArraySlice<UInt8>? {
-        guard start >= 0, count >= 0, start <= bytes.count, count <= bytes.count - start else { return nil }
-        return bytes[start..<(start + count)]
-    }
-
-    /// The big-endian number of `width` bytes at `start` in `bytes`, or nil when it reaches past the end.
-    private static func number(in bytes: [UInt8], at start: Int, width: Int) -> Int? {
-        guard let field = slice(of: bytes, at: start, count: width) else { return nil }
-        return field.reduce(0) { $0 << 8 | Int($1) }
+    private static func jsonObject(_ bytes: MOBIView) -> [String: Any]? {
+        (try? JSONSerialization.jsonObject(with: bytes.bytes[bytes.range])) as? [String: Any]
     }
 }
 

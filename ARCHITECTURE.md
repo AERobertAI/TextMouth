@@ -63,6 +63,7 @@ Each entry names a kind of state, then its owner, who may write it, how others o
   - [Windows: sheets and Speak Info](docs/architecture/state/windows-sheets.md)
   - [Book Settings](docs/architecture/state/book-settings.md): the sheet, and reading a book again from it.
   - [Windows, screens and sheets: where VoiceOver lands](docs/architecture/state/voiceover-landing.md)
+  - [What VoiceOver does, and how sure we are](docs/architecture/state/voiceover-behavior.md)
   - [Search Library: the window and its search texts](docs/architecture/state/search-library.md)
 - [Interface text and language](docs/architecture/state/interface-text.md): the engine, the pack, and the switch.
 - [Saving failures](docs/architecture/state/saving-failures.md)
@@ -78,7 +79,7 @@ Each entry names a kind of state, then its owner, who may write it, how others o
   - [Chapters in audio files](docs/architecture/state/imports-audio-chapters.md): lists, markers, cue sheets, and labels.
   - [Audio only FFmpeg reads](docs/architecture/state/imports-audio-ffmpeg.md): the helper, its sandbox, and its limits.
   - [Library books converted](docs/architecture/state/imports-audio-temporary-names.md): a conversion's hidden files, and its commit.
-  - [Documents textutil reads](docs/architecture/state/imports-textutil.md): web archives, SSML, and DTBooks.
+  - [The document formats](docs/architecture/state/imports-documents.md): web archives, SSML, and DTBooks.
   - [Rich text and Word](docs/architecture/state/imports-rtf-and-word.md): the RTF, Word 97-2003, and Word 6 readers.
   - [DOCX, OpenDocument, and Word 2003 XML](docs/architecture/state/imports-office-xml.md): the readers' policies.
   - [Slides, sheets, and iWork](docs/architecture/state/imports-slides-sheets.md): the slide, sheet, compound-file, and iWork readers.

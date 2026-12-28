@@ -38,7 +38,7 @@ package final class ImportCancellation: @unchecked Sendable {
     /// The cancellation of the import queue's import running on this thread,
     /// or nil outside one. The queue binds it around each import it runs
     /// (`SerialImportQueue.enqueue`), and work an import does on its own
-    /// thread, such as a conversion by textutil, reads it before it hands
+    /// thread, such as an audio conversion, reads it before it hands
     /// work to another thread, as `DocumentByteLimit.current` is read. A
     /// conversion outside an import (the reader, startup maintenance) finds
     /// nil and is never stopped by an import's Cancel.
@@ -85,8 +85,7 @@ package final class ImportCancellation: @unchecked Sendable {
     /// The one check for work that runs on the import's own thread with no
     /// child process to kill, such as one of TextMouth's own readers parsing
     /// a very large file: stops it at once when the import running on this
-    /// thread has been cancelled, as a conversion by textutil ends
-    /// (`TextutilConverter`), and does nothing outside an import, where
+    /// thread has been cancelled, and does nothing outside an import, where
     /// there is no `current`. Cheap enough to call every few thousand steps
     /// of a loop: it reads a task-local and takes one short lock.
     /// - Throws: `ImportCancelled`.

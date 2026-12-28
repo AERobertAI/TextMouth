@@ -1,0 +1,15 @@
+# TextMouth document golden, format 2
+file: odt__libreoffice-DUMMY2.odt
+format: odt
+title: libreoffice-DUMMY2
+author: Unknown
+chapters: 1
+words: 239
+text length: 1670
+text checksum: a2029ddf39b3c2fe
+first 300: 2 images, no descriptions.\n\nLorem ipsum\n\nLorem ipsum olor sit amet, consectetur adipiscing elit. Vestibulum consequat mi quis pretium semper.\n\nProin luctus orci ac neque venenatis, quis commodo dolor posuere. Curabitur dignissim sapien quis cursus egestas. Donec blandit auctor arcu, nec pellentesque
+last 300: \nNam luctus tempus nibh, fringilla dictum augue consectetur eget.\n\nCurabitur at ante sit amet tortor pharetra molestie eu nec ante.\n\nMauris tincidunt, nibh eu sollicitudin molestie, dolor sapien congue tortor, a pulvinar sapien turpis sed ante. Donec nec est elementum, euismod nulla in, mollis nunc.
+heading: 1 | Lorem ipsum
+page: 1 | 0:0 | 2 images, no description
+page: 2 | 0:570 | Integer sodales tincidun
+page: 3 | 0:1226 | Praesent vitae lacus vel

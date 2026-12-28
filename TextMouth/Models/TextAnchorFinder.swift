@@ -34,10 +34,11 @@ import os
 ///    where three of them stand together, so a word edited, added, or
 ///    dropped inside the quote no longer stops the search.
 /// 6. **The last guess.** A place whose words are found nowhere goes to the
-///    same share of its chapter, at a word start: its share when the
-///    chapter's old length is known (a relocation that has the old text),
-///    else its saved offset held within the chapter, and for a chapter the
-///    book no longer has, its share of the whole book.
+///    same share of its chapter: its share when the chapter's old length is
+///    known (a relocation that has the old text), else its saved offset held
+///    within the chapter, and for a chapter the book no longer has, its share
+///    of the whole book. It lands at the start of the sentence there (FU63),
+///    or at its very word in a chapter that is as long as it was.
 ///
 /// Skipped headings are found among the headings of their level, only on
 /// proof (`findHeading`).
@@ -97,8 +98,8 @@ struct TextAnchorFinder: Sendable {
         /// near it: the near spot, so a place in a passage printed twice
         /// stays in its own copy.
         case nearWhereItWas
-        /// Its saved words fit nowhere: the same share of its chapter, at a
-        /// word start.
+        /// Its saved words fit nowhere: the same share of its chapter, at the
+        /// start of a sentence, or its very word where the lengths agree.
         case sameShare
     }
 
@@ -698,15 +699,21 @@ struct TextAnchorFinder: Sendable {
 
     /// The last guess, for a place whose words are found nowhere: the same
     /// share of its chapter as it had when saved (when `savedChapterLength`
-    /// is known), or else its saved offset held within the chapter, at the
-    /// start of the word there; for a chapter the book no longer has, the
-    /// same share of the whole book (`fraction`), at a word start.
+    /// is known), or else its saved offset held within the chapter; for a
+    /// chapter the book no longer has, the same share of the whole book
+    /// (`fraction`). It goes to the start of the sentence there. A chapter
+    /// that is exactly as long as it was is taken for the same one read with
+    /// another encoding of one byte to a letter, where the place's word still
+    /// stands at its offset, in other letters.
     private func sameShareGuess(saved: TextPlace, savedChapterLength: Int?, fraction: Double) -> TextPlace {
         guard words.chapterCount > 0 else { return TextPlace(chapter: 0, offset: 0) }
         let place: TextPlace
         if saved.chapter >= 0, saved.chapter < words.chapterCount {
             let length = words.length(ofChapter: saved.chapter)
             let offset = max(saved.offset, 0)
+            if savedChapterLength == length {
+                return TextPlace(chapter: saved.chapter, offset: ReaderViewModel.snappedWordStart(in: words.texts[saved.chapter], at: offset))
+            }
             let target: Int
             if let savedChapterLength, savedChapterLength > 0 {
                 target = Int(Double(min(offset, savedChapterLength)) / Double(savedChapterLength) * Double(length))
@@ -717,9 +724,21 @@ struct TextAnchorFinder: Sendable {
         } else {
             place = words.place(atGlobalOffset: Int(fraction * Double(words.totalLength)))
         }
-        return TextPlace(
-            chapter: place.chapter,
-            offset: ReaderViewModel.snappedWordStart(in: words.texts[place.chapter], at: place.offset)
-        )
+        return sentenceStart(at: place)
+    }
+
+    /// The start of the sentence that holds `place`, by the rule Previous Sentence goes by. Where none begins near the place
+    /// (`localityMinimum`), as can be in a text read with a wrong braille code, it is the start of the word there. A
+    /// chapter's end, which is in no sentence, stays.
+    private func sentenceStart(at place: TextPlace) -> TextPlace {
+        let text = words.texts[place.chapter]
+        let word = ReaderViewModel.snappedWordStart(in: text, at: place.offset)
+        guard word < words.length(ofChapter: place.chapter) else { return TextPlace(chapter: place.chapter, offset: word) }
+        // Only the text near the place is searched, however long the chapter.
+        let near = text.index(atUTF16Offset: place.offset - Self.localityMinimum)..<text.index(atUTF16Offset: place.offset + Self.localityMinimum)
+        let before = text.utf16Offset(of: near.lowerBound)
+        let start = ReaderViewModel.sentenceStart(in: String(text[near]), before: place.offset - before)
+        // The search gives 0 when it finds no start, which only at the chapter's own start is one.
+        return TextPlace(chapter: place.chapter, offset: start == 0 && before > 0 ? word : before + start)
     }
 }

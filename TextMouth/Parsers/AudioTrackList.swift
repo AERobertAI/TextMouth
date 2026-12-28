@@ -187,7 +187,11 @@ package enum AudioTrackList {
             }
             let order: Int
             if columns[.order] != nil {
-                guard let number = value(.order).flatMap(Int.init), number >= 0, orders.insert(number).inserted else {
+                // A numeric cell may have Arabic or Persian digits. The
+                // Order column still requires an ungrouped whole number.
+                guard let orderText = value(.order),
+                      let number = Int(orderText) ?? Int(InterfaceLanguage.decimalInput(orderText)),
+                      number >= 0, orders.insert(number).inserted else {
                     throw Unclear.order
                 }
                 order = number

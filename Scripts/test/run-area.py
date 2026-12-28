@@ -119,7 +119,8 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import difflint  # noqa: E402  (the path above must be set first)
 import needed_files  # noqa: E402
-import testkit  # noqa: E402
+import testkit  # noqa: E402  (it puts the agents' folder on the path, for the next line)
+import process_groups  # noqa: E402
 
 # Where macOS keeps the tool that unregisters an app from Launch Services.
 LSREGISTER = ("/System/Library/Frameworks/CoreServices.framework/Frameworks/"
@@ -255,13 +256,7 @@ def run_child(command, env, root, log_path):
         try:
             return child.wait()
         except KeyboardInterrupt:
-            for sig, patience in ((signal.SIGINT, 20), (signal.SIGTERM, 10), (signal.SIGKILL, 5)):
-                try:
-                    os.killpg(child.pid, sig)
-                    child.wait(timeout=patience)
-                    break
-                except (subprocess.TimeoutExpired, ProcessLookupError):
-                    continue
+            process_groups.end_group(child, ((signal.SIGINT, 20), (signal.SIGTERM, 10), (signal.SIGKILL, 5)))
             raise
 
 

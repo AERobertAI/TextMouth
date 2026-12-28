@@ -1,0 +1,14 @@
+# TextMouth document golden, format 2
+file: rtf__libreoffice-tdf130817.rtf
+format: rtf
+title: libreoffice-tdf130817
+author: Marco
+chapters: 1
+words: 13
+text length: 90
+text checksum: 388b76883a272220
+first 300: $Titolo 1\n\nstandard\n\nstandard\n\nstandard\n\n$Titolo 2\n\nstandard\n\nstandard\n\nTitolo 1\n\nTitolo 2
+last 300: $Titolo 1\n\nstandard\n\nstandard\n\nstandard\n\n$Titolo 2\n\nstandard\n\nstandard\n\nTitolo 1\n\nTitolo 2
+heading: 1 | $Titolo 1
+heading: 2 | $Titolo 2
+page: 1 | 0:0 | $Titolo 1\n\nstandard\n\nsta

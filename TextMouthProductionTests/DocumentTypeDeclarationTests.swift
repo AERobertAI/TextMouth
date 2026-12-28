@@ -36,7 +36,7 @@ final class DocumentTypeDeclarationTests: XCTestCase {
                 "org.oasis-open.opendocument.text", "org.oasis-open.opendocument.text-template", "com.textmouth.fodt",
             ]
         ),
-        Declaration(name: "XML Document (DTBook, Word 2003 XML, or PEF)", extensions: ["xml"],
+        Declaration(name: "XML", extensions: ["xml"],
                     contentTypes: ["public.xml"]),
         Declaration(name: "Web Archive", extensions: ["webarchive"], contentTypes: ["com.apple.webarchive"]),
         Declaration(name: "WebVTT Transcript", extensions: ["vtt"], contentTypes: ["org.w3.webvtt"]),
@@ -59,6 +59,7 @@ final class DocumentTypeDeclarationTests: XCTestCase {
         Declaration(name: "Email Message", extensions: ["eml"], contentTypes: ["com.textmouth.eml", "public.email-message"]),
         Declaration(name: "Mailbox", extensions: ["mbox"], contentTypes: ["com.textmouth.mbox"]),
         Declaration(name: "FictionBook", extensions: ["fb2"], contentTypes: ["com.textmouth.fb2"]),
+        Declaration(name: "FictionBook (ZIP)", extensions: ["fbz"], contentTypes: ["com.textmouth.fbz"]),
         // Pictures of pages read by text recognition, and comic book archives (FMT34): a Viewer at rank
         // Alternate puts TextMouth in Open With without ever making it the default app for a picture.
         Declaration(

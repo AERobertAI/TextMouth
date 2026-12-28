@@ -22,8 +22,8 @@ final class RichDocumentMarkupTests: XCTestCase {
         try TableExtraction.$current.withValue(TableExtraction()) {
             switch url.pathExtension {
             case "docx": try DOCXParser.extractMarkdown(from: url)
-            case "rtf": try TextutilDocumentReader.extractMarkdown(from: url, bookFormat: .rtf)
-            default: try TextutilDocumentReader.extractMarkdown(from: url, bookFormat: .odt)
+            case "rtf": try DocumentHTMLReader.extractMarkdown(from: url, bookFormat: .rtf)
+            default: try DocumentHTMLReader.extractMarkdown(from: url, bookFormat: .odt)
             }
         }
     }

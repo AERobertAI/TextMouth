@@ -1679,6 +1679,10 @@ struct SyncCenterEnvironment {
             do {
                 var outcome = try await access.withFolder { root -> StoreUpdateOutcome in
                     let fetch = StoreFetch(folder: SyncFolder(root: root, access: access), storeID: storeID, staging: staging)
+                    // With its pointer damaged, only the package's files tell which version it holds (FU80).
+                    if StoreFetch.isPointerDamaged(in: package.url) {
+                        try await fetch.mendPointer(in: package.url, of: id, newest: update.content.manifest, mayReplace: mayReplace)
+                    }
                     // Two books can share a package, whose pointer names one of them. Once that one has left it, the
                     // other takes it over. Until then it waits, since the files are of the one that is named (B328).
                     if let pointer = StoreFetch.storedPointer(in: package.url), pointer.storeID == storeID, pointer.bookID != id {

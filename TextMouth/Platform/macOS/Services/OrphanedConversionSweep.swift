@@ -1,6 +1,7 @@
 import Darwin
 import Foundation
 import TextMouthBase
+import TextMouthParsers
 
 /// One running process, as the sweep sees it: only the facts its rules need.
 struct ProcessSnapshot: Equatable {
@@ -248,6 +249,59 @@ enum OrphanedConversionSweep {
             let files = sweepCapturedOutputFiles(in: root, now: now())
             guard !killed.isEmpty || files > 0 else { return nil }
             return afinfoLogLine(killedCount: killed.count, removedFileCount: files)
+        }
+    }
+
+    // MARK: The Rules for Working Folders
+
+    /// How the name of a working folder begins (`WorkingFolder`), and of one
+    /// an earlier TextMouth made to hold what Apple's textutil wrote, which
+    /// a force-quit may have left on this Mac.
+    static let workingFolderPrefixes = [WorkingFolder.namePrefix, "TextMouth-textutil-"]
+
+    /// How old, in seconds, a working folder must be before it is swept: an
+    /// hour leaves one in use (here or in another TextMouth) far out of reach.
+    static let workingFolderMinimumAge: TimeInterval = 3600
+
+    /// Whether `name` is a working folder's name: a prefix followed by a UUID
+    /// and nothing more.
+    static func isWorkingFolderName(_ name: String) -> Bool {
+        workingFolderPrefixes.contains { prefix in
+            name.hasPrefix(prefix) && UUID(uuidString: String(name.dropFirst(prefix.count))) != nil
+        }
+    }
+
+    /// Removes, from `root`, each working folder (`isWorkingFolderName`)
+    /// older than `workingFolderMinimumAge` (`removeLeftovers`).
+    /// - Parameters:
+    ///   - root: The folder to look in; the temporary directory at launch.
+    ///   - now: The current time (tests pass their own).
+    /// - Returns: The number of folders removed.
+    @discardableResult
+    static func sweepWorkingFolders(in root: URL, now: Date = Date()) -> Int {
+        removeLeftovers(in: root, folders: true, olderThan: workingFolderMinimumAge, now: now, named: isWorkingFolderName)
+    }
+
+    /// The log line for a sweep that removed `folders` working folders.
+    static func workingFolderLogLine(removedFolderCount folders: Int) -> String {
+        "WORKING_FOLDERS_SWEPT: removed \(folders) old working folder(s)"
+    }
+
+    /// Runs `sweepWorkingFolders` in the background at launch
+    /// (`runInBackground`), and logs one line when anything was removed.
+    /// - Parameters:
+    ///   - root: The folder holding the working folders: the temporary
+    ///     directory unless a test passes its own.
+    ///   - now: The current time (tests pass their own).
+    static func sweepWorkingFoldersInBackground(
+        isHostedTest: Bool = TextMouthRuntime.current.isHostedTest,
+        root: URL = FileManager.default.temporaryDirectory,
+        now: @escaping @Sendable () -> Date = { Date() },
+        completion: (@Sendable () -> Void)? = nil
+    ) {
+        runInBackground(isHostedTest: isHostedTest, completion: completion) {
+            let folders = sweepWorkingFolders(in: root, now: now())
+            return folders > 0 ? workingFolderLogLine(removedFolderCount: folders) : nil
         }
     }
 
