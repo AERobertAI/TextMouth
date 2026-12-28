@@ -11,6 +11,14 @@ import Foundation
 /// bridged from Foundation, say) is searched by the walk, so the answer never
 /// depends on how the text is stored.
 package enum ByteSearch {
+    /// The first match at or after `start`, as an offset in the whole buffer.
+    /// A search resumed just after its last byte has no match.
+    static func firstIndex(of byte: UInt8, in buffer: UnsafeBufferPointer<UInt8>, from start: Int) -> Int? {
+        guard start >= 0, start < buffer.count, let base = buffer.baseAddress,
+              let found = memchr(base + start, Int32(byte), buffer.count - start) else { return nil }
+        return base.distance(to: found.assumingMemoryBound(to: UInt8.self))
+    }
+
     /// Whether `byte` is one of the `count` bytes at `start`. A buffer with no
     /// bytes holds none.
     package static func contains(_ byte: UInt8, in start: UnsafeRawPointer?, count: Int) -> Bool {

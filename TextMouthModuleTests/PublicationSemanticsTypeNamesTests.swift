@@ -69,6 +69,16 @@ final class PublicationSemanticsTypeNamesTests: XCTestCase {
         XCTAssertEqual(PublicationSemantics.typeAttributeNames(in: page("<p xmlns:type=\"u\"></p>")), ["xmlns:type"])
     }
 
+    /// A colon in a style or a URL must not hide a later name. Even after
+    /// finding a name, a doubtful one must send the whole document back to
+    /// the attribute list. The last colon can have too few bytes after it.
+    func testTheSearchResumesInBytesAfterEveryColon() {
+        let prefix = "<p style='margin:0'>12:30 café</p><a href='https://example.org'>本</a>"
+        let markup = prefix + "<span ops:TyPe='pagebreak'/><a epub:type='noteref'>1</a>"
+        XCTAssertEqual(PublicationSemantics.typeAttributeNames(in: markup + ":ty:"), ["ops:type", "epub:type"])
+        XCTAssertNil(PublicationSemantics.typeAttributeNames(in: markup + "<p é:type='toc'>"))
+    }
+
     /// Anything the scan cannot be sure of gives nil, so the list decides.
     func testMarkupItCannotBeSureOfGivesNoNames() {
         // Prose or a value with ":type" after a space or another character.

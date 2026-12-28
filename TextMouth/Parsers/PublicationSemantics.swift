@@ -229,9 +229,8 @@ package enum PublicationSemantics {
         contiguous.makeContiguousUTF8()
         let plain: Bool? = contiguous.utf8.withContiguousStorageIfAvailable { bytes in
             var from = 0
-            while from < bytes.count {
-                // The next colon from here, and the "type" that must follow.
-                guard let colon = bytes[from...].firstIndex(of: UInt8(ascii: ":")) else { break }
+            // Skip the runs between colons without walking a new slice for each one.
+            while let colon = ByteSearch.firstIndex(of: UInt8(ascii: ":"), in: bytes, from: from) {
                 from = colon + 1
                 let end = colon + 5
                 guard end <= bytes.count,
