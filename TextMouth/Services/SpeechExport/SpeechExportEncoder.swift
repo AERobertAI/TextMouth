@@ -4,46 +4,17 @@ import TextMouthExport
 
 // MARK: - The Formats
 
-/// A format a speech export writes its one audio file in (FMT43), as the
-/// Export dialog's Format pop-up lists them: the audio editor's AAC and MP3
-/// formats, each holding a chapter for each heading. M4B, the audiobook,
-/// comes first, as the dialog's default.
-enum SpeechExportFormat: String, CaseIterable, Codable, Sendable {
-    /// AAC in an .m4b audiobook file, with chapter markers.
-    case m4b
-    /// AAC in an .m4a file, with chapter markers.
-    case m4a
-    /// MP3, with ID3 chapter frames.
-    case mp3
+/// A kept export's format has the same raw name as the audio editor's
+/// format. Old notes therefore read back unchanged.
+typealias SpeechExportFormat = AudioExportFormat
 
-    /// The audio editor's export format it is, which says how the editor's
-    /// renderer writes it.
-    var exportFormat: AudioExportFormat {
-        switch self {
-        case .m4b: return .m4b
-        case .m4a: return .m4a
-        case .mp3: return .mp3
-        }
-    }
-
-    /// Its name as the dialog lists it and VoiceOver reads it: the audio
-    /// editor's words for the same format.
-    var title: String {
-        exportFormat.title
-    }
-
-    /// The extension of a file exported in it, without the dot.
-    var fileExtension: String {
-        exportFormat.fileExtension
-    }
-
-    /// The formats the dialog offers, in order: those the audio editor's
-    /// Export offers without an installed ffmpeg, which a speech export
-    /// never uses. That is all three while the LAME built into TextMouth can
-    /// write MP3, as it always can, and only M4B and M4A should it not.
-    static var available: [SpeechExportFormat] {
-        let offered = AudioExportFormat.available(ffmpeg: nil)
-        return allCases.filter { offered.contains($0.exportFormat) }
+extension AudioExportFormat {
+    /// Keep the original choices in their places, M4B first. A speech
+    /// export uses only the writers included in the app.
+    static var availableForSpeech: [Self] {
+        let original: [Self] = [.m4b, .m4a, .mp3]
+        let offered = available(ffmpeg: nil)
+        return original.filter(offered.contains) + offered.filter { !original.contains($0) }
     }
 }
 
@@ -156,13 +127,16 @@ struct SpeechExportEncoder: Sendable {
         let name = chapters[start].name
         let base = try await AudioEditBase.load(folder.appendingPathComponent(name), name: name, readingChapters: false)
         let sources = AudioEditComposition.Sources(base: base, package: folder, scratch: folder)
-        let settings = AudioRenderSettings.make(format.exportFormat.renderFormat, for: base)
+        let settings = AudioRenderSettings.make(format.renderFormat, for: base)
 
-        // A zero-length file in a prepared set has no title. A newly spoken
-        // file must hold sound before the store will ever announce it.
-        let titles = chapters.enumerated().compactMap { index, chapter -> AudioRenderChapter? in
-            if index < known.count, known[index].frames == 0 { return nil }
-            return AudioRenderChapter(start: 0, duration: 0, title: chapter.title)
+        /// Only the two formats with tags ahead of the samples reserve
+        /// space. A zero-length file in a prepared set has no title.
+        func titles() -> [AudioRenderChapter] {
+            let names = chapters.enumerated().lazy.compactMap { index, chapter -> AudioRenderChapter? in
+                if index < known.count, known[index].frames == 0 { return nil }
+                return AudioRenderChapter(start: 0, duration: 0, title: chapter.title)
+            }
+            return Array(names.prefix(format.mostChapters ?? chapters.count))
         }
 
         /// Measure and read in order. The last position is an integer count
@@ -171,6 +145,10 @@ struct SpeechExportEncoder: Sendable {
             var available = ready
             var position: Int64 = 0
             var markers: [AudioRenderChapter] = []
+            // Room for a PCM header and each cue and label. Use actual
+            // frames as they arrive, since a voice can be slower or use
+            // a higher rate than the estimate in the dialog.
+            var overhead: Int64 = 4_096
             for (index, chapter) in chapters.enumerated() {
                 try Task.checkCancellation()
                 if index >= available {
@@ -183,9 +161,16 @@ struct SpeechExportEncoder: Sendable {
                     if index < known.count { continue }
                     throw AudioEditError.unreadableAudio
                 }
-                markers.append(AudioRenderChapter(
-                    start: Double(position) / first.sampleRate, duration: Double(file.frames) / first.sampleRate, title: chapter.title
-                ))
+                let end = position.clampedPlus(file.frames)
+                if settings.format.largestFile != nil {
+                    overhead = overhead.clampedPlus(64).clampedPlus(Int64(chapter.title.utf8.count))
+                    try SpeechExportSpace.checkPCM(frames: end, settings: settings, overhead: overhead, format: format)
+                }
+                if markers.count < (format.mostChapters ?? chapters.count) {
+                    markers.append(AudioRenderChapter(
+                        start: Double(position) / first.sampleRate, duration: Double(file.frames) / first.sampleRate, title: chapter.title
+                    ))
+                }
                 // Only the final notification follows the speaker's last
                 // progress report. Never say "Encoding" over a chapter.
                 let canReport = available == chapters.count
@@ -199,20 +184,27 @@ struct SpeechExportEncoder: Sendable {
                     },
                     consume: consume
                 )
-                position += file.frames
+                position = end
             }
             return markers
         }
 
-        if format == .mp3 {
+        switch format {
+        case .mp3:
             try await AudioEditRenderer.writeMP3(
-                to: destination, settings: settings, metadata: metadata, chapters: titles, feed: feed
+                to: destination, settings: settings, metadata: metadata, chapters: titles(), feed: feed
             )
             return true
+        case .flac:
+            try await AudioEditRenderer.writeFLAC(
+                to: destination, settings: settings, metadata: metadata, chapters: titles(), measuringChapters: true, feed: feed
+            )
+            return true
+        case .m4a, .m4b, .appleLossless, .wav, .aiff, .caf:
+            return try await AudioEditRenderer.writeGrowingAudio(
+                to: destination, settings: settings, base: base.url, metadata: metadata, feed: feed
+            )
         }
-        return try await AudioEditRenderer.writeGrowingAudio(
-            to: destination, settings: settings, base: base.url, metadata: metadata, feed: feed
-        )
     }
 
     /// What the encoder reads of one chapter's file before joining it.

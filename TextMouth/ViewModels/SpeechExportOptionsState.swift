@@ -137,7 +137,7 @@ final class SpeechExportOptionsState: ObservableObject {
         skippedHeadingIDs: Set<String>,
         voice: SpeechExportVoiceInfo?,
         settings: SpeechExportVoiceSettings,
-        formats: [SpeechExportFormat] = SpeechExportFormat.available
+        formats: [SpeechExportFormat] = SpeechExportFormat.availableForSpeech
     ) {
         self.headings = headings
         self.skippedHeadingIDs = skippedHeadingIDs
@@ -229,12 +229,20 @@ final class SpeechExportOptionsState: ObservableObject {
         return headings[places].filter { !skippedHeadingIDs.contains($0.id) }.count
     }
 
-    /// The line the options show under the Format pop-up while MP3 is
-    /// chosen for a range of more headings than an MP3 has chapters for;
-    /// nil otherwise.
-    var mp3ChapterNote: String? {
-        guard format == .mp3, headingCount > MP3Tag.maximumChapters else { return nil }
-        return SpeechExportWording.mp3ChapterLimit(headings: headingCount)
+    /// Keep the familiar advice for the original three choices and give
+    /// the audiobook exporter's advice for its other formats.
+    var formatHint: String {
+        switch format {
+        case .m4a, .m4b, .mp3: return SpeechExportWording.formatHint
+        case .appleLossless, .flac, .wav, .aiff, .caf: return AudioExportWording.hint(for: format)
+        }
+    }
+
+    /// Say before export if the format limits the number of chapter marks.
+    var chapterLimitNote: String? {
+        guard let limit = format.mostChapters, headingCount > limit else { return nil }
+        if format == .mp3 { return SpeechExportWording.mp3ChapterLimit(headings: headingCount) }
+        return AudioExportWording.hint(for: format)
     }
 
     /// The line the options begin with while chapters are kept (FR29): how many

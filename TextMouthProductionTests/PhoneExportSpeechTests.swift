@@ -272,6 +272,24 @@ final class PhoneExportSpeechTests: XCTestCase {
         XCTAssertFalse(rows.contains { $0.label == "From" || $0.label == "To" })
     }
 
+    /// The phone offers every format and describes the selected one.
+    /// With more than 999 headings FLAC's limit is a row of its own.
+    func testTheNewSpeechFormatsAndTheirHints() {
+        let headings = (0..<1_000).map { Heading(level: 1, text: "Heading \($0)", chapterIndex: $0, characterOffset: 0) }
+        let state = makeState(headings: headings)
+        XCTAssertEqual(state.formats, [.m4b, .m4a, .mp3, .appleLossless, .flac, .wav, .aiff, .caf])
+        for format in [SpeechExportFormat.appleLossless, .flac, .wav, .aiff, .caf] {
+            state.format = format
+            let rows = PhoneExportOffer.speechRows(state)
+            XCTAssertEqual(rows.first?.value, format.title)
+            XCTAssertEqual(rows.first?.hint, AudioExportWording.hint(for: format))
+            if format == .flac {
+                XCTAssertEqual(rows.dropFirst().first?.control, .note)
+                XCTAssertEqual(rows.dropFirst().first?.label, AudioExportWording.hint(for: .flac))
+            }
+        }
+    }
+
     /// MP3 for more headings than an MP3 has chapters for says so right after the Format row, as on the Mac.
     func testTheMP3NoteFollowsTheFormatRow() {
         let headings = (0..<300).map { Heading(level: 1, text: "Heading \($0 + 1)", chapterIndex: $0, characterOffset: 0) }

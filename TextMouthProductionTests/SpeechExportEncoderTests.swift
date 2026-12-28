@@ -6,8 +6,8 @@ import XCTest
 @testable import TextMouthParsers
 
 /// A speech export's chapter files joined into one audio file (FMT43): three
-/// spoken chapters, each a 16-bit CAF of its own, become an M4B, an M4A, or
-/// an MP3 through the audio editor's renderer, with a chapter at each file's
+/// spoken chapters, each a 16-bit CAF of its own, become one file through
+/// the audio editor's renderer, with a chapter at each file's
 /// start, read back as the app reads chapters, and the export's title and
 /// artist tags; a chapter with no sound is left out; the progress climbs to
 /// the end; Stop ends an encode before or while it runs, leaving nothing at
@@ -152,6 +152,30 @@ final class SpeechExportEncoderTests: XCTestCase {
     /// back in the same way.
     func testThreeChaptersBecomeAnMP3WithAChapterAtEachFilesStart() async throws {
         try await assertJoinsTheThreeChapters(into: .mp3, storedAs: kAudioFormatMPEGLayer3)
+    }
+
+    /// The five additional formats hold each sample in order. Read their
+    /// chapter tracks, FLAC comments and PCM markers as a book would.
+    func testLosslessExportsKeepTheSamplesAndChapters() async throws {
+        for format in [SpeechExportFormat.appleLossless, .flac, .wav, .aiff, .caf] {
+            let export = try makeExport(Self.chapters, format: format)
+            let before = try export.files.flatMap {
+                try AudioTestFixtures.int16Samples(of: export.folder.appendingPathComponent($0.name))
+            }
+            try await encode(export, as: format)
+            let after = try AudioTestFixtures.int16Samples(of: export.destination)
+            XCTAssertEqual(before.count, 66_150)
+            XCTAssertEqual(after.count, before.count, format.title)
+            XCTAssertTrue(after.elementsEqual(before), format.title)
+            let chapters = await AudioPlaybackService.extractChapters(from: export.destination)
+            XCTAssertEqual(chapters.map(\.title), Self.chapters.map(\.title), format.title)
+            XCTAssertEqual(chapters.map(\.startTime), [0, 1, 2.5], accuracy: 0.001)
+            if !format.renderFormat.isPCM {
+                let book = try await AudioBookParser.parse(url: export.destination)
+                XCTAssertEqual(book.title, Self.metadata.title, format.title)
+                XCTAssertEqual(book.author, Self.metadata.author, format.title)
+            }
+        }
     }
 
     /// A chapter whose file holds no sound is left out of the file, its
@@ -376,22 +400,32 @@ final class SpeechExportEncoderTests: XCTestCase {
 
     // MARK: - The Formats
 
-    /// The formats the Export dialog offers, in its order, M4B first as its
-    /// default: each named in the audio editor's words, with its file's
-    /// extension, and written by the renderer as the editor's format of the
-    /// same name. All three are offered, as the LAME built into TextMouth
-    /// writes MP3.
+    /// The three familiar choices keep their positions and the names
+    /// stored in earlier notes. The rest are the audiobook formats.
     func testTheFormatsTheDialogOffers() {
-        let formats = SpeechExportFormat.allCases
-
-        XCTAssertEqual(formats, [.m4b, .m4a, .mp3])
-        XCTAssertEqual(formats.map(\.rawValue), ["m4b", "m4a", "mp3"])
-        XCTAssertEqual(formats.map(\.title), ["M4B Audiobook (AAC)", "M4A (AAC)", "MP3"])
-        XCTAssertEqual(formats.map(\.fileExtension), ["m4b", "m4a", "mp3"])
-        XCTAssertEqual(formats.map(\.exportFormat), [.m4b, .m4a, .mp3])
-        XCTAssertEqual(formats.map(\.exportFormat.renderFormat), [.aacM4B, .aacM4A, .mp3])
+        let formats = SpeechExportFormat.availableForSpeech
+        XCTAssertEqual(formats, [.m4b, .m4a, .mp3, .appleLossless, .flac, .wav, .aiff, .caf])
+        XCTAssertEqual(formats.map(\.rawValue), ["m4b", "m4a", "mp3", "appleLossless", "flac", "wav", "aiff", "caf"])
+        XCTAssertEqual(formats.map(\.title), [
+            "M4B Audiobook (AAC)", "M4A (AAC)", "MP3", "Apple Lossless (M4A)", "FLAC", "WAV", "AIFF", "CAF"
+        ])
+        XCTAssertEqual(formats.map(\.fileExtension), ["m4b", "m4a", "mp3", "m4a", "flac", "wav", "aiff", "caf"])
+        XCTAssertEqual(formats.map(\.renderFormat), [.aacM4B, .aacM4A, .mp3, .alacM4A, .flac, .pcmWAV, .pcmAIFF, .pcmCAF])
         XCTAssertTrue(MP3Encoder.isAvailable)
-        XCTAssertEqual(SpeechExportFormat.available, [.m4b, .m4a, .mp3])
+        XCTAssertEqual(Set(formats), Set(AudioExportFormat.available(ffmpeg: nil)))
+    }
+
+    /// A voice's real format can grow past the estimate. The first frame
+    /// that cannot fit beside a WAV header must be refused before writing.
+    func testCheckingTheActualPCMFramesIncludesTheHeader() throws {
+        let settings = AudioRenderSettings(
+            format: .pcmWAV, sampleRate: 48_000, channels: 2, bitRate: nil, bitsPerSample: 16, isFloat: false
+        )
+        let frames = (Int64(UInt32.max) - 4_096) / 4
+        try SpeechExportSpace.checkPCM(frames: frames, settings: settings, overhead: 4_096, format: .wav)
+        XCTAssertThrowsError(try SpeechExportSpace.checkPCM(frames: frames + 1, settings: settings, overhead: 4_096, format: .wav)) {
+            XCTAssertEqual($0 as? AudioExportError, .tooLarge(format: .wav, needed: 4_294_967_296))
+        }
     }
 
     // MARK: - Helpers

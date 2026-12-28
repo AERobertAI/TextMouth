@@ -62,28 +62,28 @@ final class SpeechExportOptionsTests: XCTestCase {
         let headings = manyHeadings(300)
         let state = makeState(headings)
         XCTAssertEqual(state.headingCount, 300)
-        XCTAssertNil(state.mp3ChapterNote, "the note showed for M4B")
+        XCTAssertNil(state.chapterLimitNote, "the note showed for M4B")
 
         state.format = .mp3
-        XCTAssertEqual(state.mp3ChapterNote, SpeechExportWording.mp3ChapterLimit(headings: 300))
+        XCTAssertEqual(state.chapterLimitNote, SpeechExportWording.mp3ChapterLimit(headings: 300))
         state.format = .m4a
-        XCTAssertNil(state.mp3ChapterNote, "the note showed for M4A")
+        XCTAssertNil(state.chapterLimitNote, "the note showed for M4A")
 
         state.format = .mp3
         state.setThrough(headings[254].id)
         XCTAssertEqual(state.headingCount, 255)
-        XCTAssertNil(state.mp3ChapterNote, "the note showed for 255 headings")
+        XCTAssertNil(state.chapterLimitNote, "the note showed for 255 headings")
         state.setThrough(headings[255].id)
         XCTAssertEqual(state.headingCount, 256)
-        XCTAssertEqual(state.mp3ChapterNote, SpeechExportWording.mp3ChapterLimit(headings: 256))
+        XCTAssertEqual(state.chapterLimitNote, SpeechExportWording.mp3ChapterLimit(headings: 256))
         state.setFrom(headings[1].id)
         XCTAssertEqual(state.headingCount, 255, "the range's own headings were not counted")
-        XCTAssertNil(state.mp3ChapterNote)
+        XCTAssertNil(state.chapterLimitNote)
 
         let skipping = makeState(headings, skipped: Set(headings.prefix(45).map(\.id)))
         skipping.format = .mp3
         XCTAssertEqual(skipping.headingCount, 255, "skipped headings were counted")
-        XCTAssertNil(skipping.mp3ChapterNote)
+        XCTAssertNil(skipping.chapterLimitNote)
     }
 
     /// A range through a heading counts that heading's subheadings too, as
@@ -204,7 +204,7 @@ final class SpeechExportOptionsTests: XCTestCase {
     /// others are given, the first of them chosen.
     func testTheOptionsStartAtM4BTheWholeBookAndTheBooksSpeedAndPitch() {
         let state = makeState()
-        XCTAssertEqual(state.formats, SpeechExportFormat.available)
+        XCTAssertEqual(state.formats, SpeechExportFormat.availableForSpeech)
         XCTAssertEqual(state.format, .m4b)
         XCTAssertNil(state.fromHeadingID)
         XCTAssertNil(state.throughHeadingID)

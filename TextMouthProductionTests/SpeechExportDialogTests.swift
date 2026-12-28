@@ -801,7 +801,7 @@ final class SpeechExportDialogTests: XCTestCase {
         let model = dialog.model
         let options = try XCTUnwrap(model.speechOptions)
         options.format = .mp3
-        XCTAssertEqual(options.mp3ChapterNote, SpeechExportWording.mp3ChapterLimit(headings: 256))
+        XCTAssertEqual(options.chapterLimitNote, SpeechExportWording.mp3ChapterLimit(headings: 256))
         checkOnlySpokenAudio(model)
         let announcements = AnnouncementCapture()
         defer { announcements.stop() }
@@ -965,7 +965,7 @@ final class SpeechExportDialogTests: XCTestCase {
             }, "the options were not drawn when the kind was checked")
             XCTAssertEqual(
                 self.popUps(in: hosting).first?.itemTitles,
-                SpeechExportFormat.available.map(\.title)
+                SpeechExportFormat.availableForSpeech.map(\.title)
             )
 
             model.setChecked(false, for: .spokenAudio)

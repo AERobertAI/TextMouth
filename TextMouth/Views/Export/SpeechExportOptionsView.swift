@@ -55,7 +55,7 @@ struct SpeechExportOptionsView: View {
             }
             formatPicker
             // Right after the pop-up, so VoiceOver reads it next.
-            if let note = state.mp3ChapterNote {
+            if let note = state.chapterLimitNote {
                 Text(note)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -138,7 +138,7 @@ struct SpeechExportOptionsView: View {
         .pickerStyle(.menu)
         .fixedSize()
         .accessibilityLabel(SpeechExportWording.formatLabel)
-        .accessibilityHint(SpeechExportWording.formatHint)
+        .accessibilityHint(state.formatHint)
         .accessibilityIdentifier(Self.formatID)
     }
 

@@ -8,6 +8,9 @@ import TextMouthParsers
 /// (`SpeechExportStore`) until the exported file is made, so both need room
 /// at once, and each disk keeps the room TextMouth always leaves free.
 enum SpeechExportSpace {
+    /// The voice rate assumed for both space and speaking progress.
+    static let estimatedFramesPerSecond = 22_050.0
+
     /// Until the first buffer arrives, allow for 16-bit mono speech at
     /// 22,050 Hz. A kept chapter is a CAF of that sound.
     static let speechBytesPerSecond = fileBytesPerSecond(.caf)
@@ -16,7 +19,7 @@ enum SpeechExportSpace {
     /// lossless compression. The dialog and the space check share this rate.
     static func fileBytesPerSecond(_ format: AudioExportFormat) -> Int64 {
         let settings = AudioRenderSettings(
-            format: format.renderFormat, sampleRate: 22_050, channels: 1, bitRate: nil, bitsPerSample: 16, isFloat: false
+            format: format.renderFormat, sampleRate: estimatedFramesPerSecond, channels: 1, bitRate: nil, bitsPerSample: 16, isFloat: false
         )
         return Int64(settings.estimatedBytesPerSecond.rounded(.up))
     }
@@ -25,6 +28,14 @@ enum SpeechExportSpace {
     static func seconds(wordCount: Int, wordsPerMinute: Double, chapters: Int = 1) -> TimeInterval {
         guard wordsPerMinute.isFinite, wordsPerMinute > 0 else { return 0 }
         return Double(wordCount) / wordsPerMinute * 60 + Double(max(1, chapters) - 1) * SpeechExportJob.chapterGap
+    }
+
+    /// Recheck limited PCM containers before appending a chapter, with
+    /// the writer's actual sample layout and space for chapter names.
+    static func checkPCM(frames: Int64, settings: AudioRenderSettings, overhead: Int64, format: AudioExportFormat) throws {
+        let bytesPerFrame = Int64(settings.channels * (settings.bitsPerSample / 8))
+        let (audio, overflow) = frames.multipliedReportingOverflow(by: bytesPerFrame)
+        try AudioExportJob.checkSize(overflow ? .max : audio.clampedPlus(overhead), of: format)
     }
 
     /// Checks that the disks have room for an export: its speech needs

@@ -1703,7 +1703,7 @@ enum BookExportService {
                         return answer
                     }
                 }
-                try writeConverted(
+                missingChapters = try writeConverted(
                     url,
                     book: book,
                     pictures: pictures,
@@ -1797,7 +1797,7 @@ enum BookExportService {
         chapterReached: ExportChapterReport?,
         accompanyingTracks: AudioExportSource?,
         audio: ChapterListAudio
-    ) throws {
+    ) throws -> BookExportChapterLoss? {
         // A chapter list is made from the book's audio and its record, never
         // from the audio's bytes, which are not read whole.
         if case .chapterList(let format, let listSource) = conversion {
@@ -1816,7 +1816,7 @@ enum BookExportService {
             try writeThroughScratchFile(to: target, cancellation: cancellation, delivery: delivery) { scratch in
                 try bytes.write(to: scratch, options: .withoutOverwriting)
             }
-            return
+            return nil
         }
         // A text conversion holds the whole text, its document, and the file
         // it makes in memory at once, and captions the whole transcript and
@@ -1831,6 +1831,7 @@ enum BookExportService {
         }
         let bytes = try access.read(source) { try Data(contentsOf: source) }
         try cancellation.checkCancelled()
+        var missingChapters: BookExportChapterLoss?
         switch conversion {
         case .text(let text):
             let input = text.walkOptions.showsTranscriptTimes
@@ -1857,7 +1858,7 @@ enum BookExportService {
             // step, so a move that fails, say to a name taken during the hours
             // the book was spoken, leaves every spoken chapter kept.
             try withScratchFile(for: target, cancellation: cancellation, delivery: delivery) { scratch, deliver in
-                try SpeechExportJob.run(
+                missingChapters = try SpeechExportJob.run(
                     request,
                     markdown: bytes,
                     source: source,
@@ -1878,6 +1879,7 @@ enum BookExportService {
             // Written above, from the audio and the index, and by `writeConvertedAudio`.
             break
         }
+        return missingChapters
     }
 
     /// Makes `target` whole or not at all: `write` makes the file (or folder,

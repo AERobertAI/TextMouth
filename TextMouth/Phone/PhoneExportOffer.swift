@@ -304,9 +304,9 @@ enum PhoneExportOffer {
             rows.append(SpeechRow(control: .discard, label: SpeechExportWording.discard, value: nil, hint: SpeechExportWording.discardHint))
         }
         rows.append(SpeechRow(
-            control: .choice(.format), label: SpeechExportWording.formatLabel, value: state.format.title, hint: SpeechExportWording.formatHint
+            control: .choice(.format), label: SpeechExportWording.formatLabel, value: state.format.title, hint: state.formatHint
         ))
-        if let mp3Note = state.mp3ChapterNote { rows.append(note(mp3Note)) }
+        if let limitNote = state.chapterLimitNote { rows.append(note(limitNote)) }
         if state.hasHeadings {
             rows.append(SpeechRow(
                 control: .choice(.from), label: SpeechExportWording.fromLabel,

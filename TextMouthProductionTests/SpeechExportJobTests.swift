@@ -985,7 +985,7 @@ final class SpeechExportJobTests: XCTestCase {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             DispatchQueue.global(qos: .userInitiated).async {
                 continuation.resume(with: Result {
-                    try SpeechExportJob.run(
+                    _ = try SpeechExportJob.run(
                         request,
                         markdown: markdown,
                         source: source,
