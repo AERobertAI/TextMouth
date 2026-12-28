@@ -1152,7 +1152,10 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertEqual(improved.tier, .caption)
         XCTAssertEqual(improved.line, PictureWording.machineMark + " " + caption + " Text in the image: Quarterly sales, Q1, Q2, Q3, Q4.")
         let markdown = try cachedMarkdown(of: book)
-        XCTAssertEqual(markdown.components(separatedBy: caption).count - 1, 2)
+        // The cache escapes punctuation in image text. Check the words
+        // a listener gets in each chapter after Markdown has been parsed.
+        let content = try MarkdownCacheService.parseMultiChapterMarkdownRefusing(markdown, bookTitle: book.title, bookAuthor: book.author)
+        XCTAssertEqual(content.chapters.map { $0.text.components(separatedBy: improved.line).count - 1 }, [1, 1])
         XCTAssertTrue(markdown.contains("![A small boat]"))
         let backup = try Data(contentsOf: TextMouthPaths.pictureDescriptionsBeforeDescribingPath(in: book.tmbDirectory))
         XCTAssertEqual(try PictureDescriptionStore.decoded(backup), previous)
