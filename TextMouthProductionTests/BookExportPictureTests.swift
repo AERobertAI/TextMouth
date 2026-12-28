@@ -100,7 +100,7 @@ final class BookExportPictureTests: XCTestCase {
 
     // MARK: - Which File a Source Means
 
-    /// Only an EPUB or a Kindle book in a package of its own is looked in for pictures.
+    /// An EPUB or a Kindle book in a package of its own is looked in for pictures. Those of any other book stay out.
     func testOnlySomeBooksFilesHavePictures() {
         func book(_ format: BookFormat, package: String = "Soundings.tmb") -> Book {
             Book(title: "Soundings", format: format, filePath: "/Users/reader/Soundings", md5Hash: "", tmbDirectoryName: package)
@@ -108,8 +108,8 @@ final class BookExportPictureTests: XCTestCase {
         XCTAssertEqual(BookExportPictureSource(book(.epub))?.kind, .epub)
         XCTAssertEqual(BookExportPictureSource(book(.mobi))?.kind, .kindle)
         XCTAssertNil(BookExportPictureSource(book(.epub, package: "")))
-        XCTAssertNil(BookExportPictureSource(book(.markdown)))
-        XCTAssertNil(BookExportPictureSource(book(.html)))
+        XCTAssertEqual(BookExportPictureSource(book(.markdown))?.kind, .other)
+        XCTAssertEqual(BookExportPictureSource(book(.html))?.kind, .other)
     }
 
     /// A source is read from its document's folder, its percent escapes undone, and a file spelled in another case is
@@ -425,6 +425,51 @@ final class BookExportPictureTests: XCTestCase {
             BookExportWording.picturesLeftOut(outcome.pictureLosses),
             ["Left 1 picture out of \(made.lastPathComponent): 0009.jpeg."]
         )
+    }
+
+    /// A book of any other format keeps its pictures' words, and the report says that the pictures stayed out (FU135):
+    /// once, however many there are, and only for a writer that keeps pictures.
+    func testABookOfAnotherKindSaysThatItsPicturesStayedOut() throws {
+        let page = "<html lang=\"en\"><body><h1>One</h1>%@<p>Words of part 1.</p></body></html>"
+        let shown = "<p><img src=\"tide.png\" alt=\"The low tide\"></p><p><img src=\"https://example.com/pilot.png\" alt=\"The pilot\"></p>"
+        let pictured = try makeBook(.html, holding: Data(page.replacingOccurrences(of: "%@", with: shown).utf8), named: "Soundings.html")
+        let plain = try makeBook(.html, holding: Data(page.replacingOccurrences(of: "%@", with: "").utf8), named: "Soundings.html")
+
+        let outcome = try export(pictured, by: EPUBExportWriter())
+
+        let made = try XCTUnwrap(outcome.exported.first)
+        XCTAssertEqual(
+            BookExportWording.picturesLeftOut(outcome.pictureLosses),
+            ["Left the pictures out of \(made.lastPathComponent): TextMouth can't export pictures from this kind of book yet."]
+        )
+        let chapter = String(decoding: try XCTUnwrap(member("OEBPS/chapter-1.xhtml", of: made)), as: UTF8.self)
+        XCTAssertTrue(chapter.contains("The low tide") && chapter.contains("The pilot"), chapter)
+        XCTAssertFalse(chapter.contains("<img"), chapter)
+        XCTAssertEqual(try export(plain, by: EPUBExportWriter()).pictureLosses, [])
+        XCTAssertEqual(try export(pictured, by: HTMLExportWriter()).pictureLosses, [])
+
+        // A Word document's text names a described picture by its words alone.
+        let document = BookExportPictureSource(
+            kind: .other, file: pictured.bookFileURL, package: pictured.tmbDirectory, bookID: pictured.id
+        )
+        let pictures = try finder(of: document)
+        XCTAssertNil(pictures.missing)
+        XCTAssertNil(pictures.picture(at: place("")))
+        XCTAssertEqual(pictures.missing, .allOfTheirKind)
+    }
+
+    /// An older Kindle book (MOBI 6) numbers its pictures in a way that no export reads yet: they stay out, and the
+    /// book's file isn't opened for them. A picture without any number is none of its file's.
+    func testAnOlderKindleBooksPicturesStayOut() throws {
+        let nowhere = URL(fileURLWithPath: "/Users/reader/Soundings.tmb")
+        let source = BookExportPictureSource(
+            kind: .kindle, file: nowhere.appendingPathComponent("Soundings.mobi"), package: nowhere, bookID: UUID()
+        )
+        let pictures = try finder(of: source)
+        XCTAssertNil(pictures.picture(at: place("")))
+        XCTAssertNil(pictures.missing)
+        XCTAssertNil(pictures.picture(at: place("recindex:00007")))
+        XCTAssertEqual(pictures.missing, .allOfTheirKind)
     }
 
     /// The description Describe Pictures wrote is the picture's name in the exported book, as TextMouth reads it.

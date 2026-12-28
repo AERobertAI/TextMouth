@@ -95233,6 +95233,162 @@
         }
       }
     },
+    "bookExport.picturesLeftOut.ofTheirKind" : {
+      "comment" : "A sentence of what an export says once it ends: an exported file has no pictures, because TextMouth reads pictures only from some kinds of books, and not, for example, from a Word document. %@ is the exported file's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "صُدِّر %@ من دون صوره: لا يستطيع TextMouth بعد تصدير الصور من هذا النوع من الكتب."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ থেকে ছবিগুলো বাদ পড়েছে: TextMouth এখনও এই ধরনের বই থেকে ছবি রপ্তানি করতে পারে না।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die Bilder fehlen in %@: TextMouth kann aus dieser Art von Buch noch keine Bilder exportieren."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Left the pictures out of %@: TextMouth can't export pictures from this kind of book yet."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ se exportó sin las imágenes: TextMouth aún no puede exportar las imágenes de este tipo de libro."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ بدون تصاویرش صادر شد: TextMouth هنوز نمی‌تواند تصاویر این نوع کتاب را صادر کند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ a été exporté sans ses images : TextMouth ne peut pas encore exporter les images de ce type de livre."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ יוצא בלי התמונות: TextMouth עדיין לא יכול לייצא תמונות מספרים מסוג זה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ बिना चित्रों के निर्यात हुई: TextMouth अभी इस तरह की पुस्तक के चित्र निर्यात नहीं कर सकता।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ diekspor tanpa gambarnya: TextMouth belum dapat mengekspor gambar dari jenis buku ini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ è stato esportato senza le immagini: TextMouth non può ancora esportare le immagini di questo tipo di libro."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@は画像なしで書き出されました。TextMouth では、この種類のブックの画像をまだ書き出せません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@에서 이미지가 빠졌습니다. TextMouth는 이 종류의 책에서 아직 이미지를 내보낼 수 없습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De afbeeldingen ontbreken in %@: TextMouth kan uit dit soort boek nog geen afbeeldingen exporteren."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Plik %@ nie zawiera obrazów: TextMouth nie może jeszcze eksportować obrazów z książek tego rodzaju."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ foi exportado sem as imagens: o TextMouth ainda não consegue exportar as imagens deste tipo de livro."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Файл «%@» экспортирован без изображений: TextMouth пока не может экспортировать изображения из книг этого типа."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bilderna saknas i %@: TextMouth kan ännu inte exportera bilder från den här typen av bok."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ ไม่มีรูปภาพ: TextMouth ยังส่งออกรูปภาพจากหนังสือประเภทนี้ไม่ได้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ resimleri olmadan dışa aktarıldı: TextMouth bu tür kitapların resimlerini henüz dışa aktaramıyor."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Файл «%@» експортовано без зображень: TextMouth поки не може експортувати зображення з книг цього типу."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ تصاویر کے بغیر برآمد ہوئی: TextMouth ابھی اس قسم کی کتاب کی تصاویر برآمد نہیں کر سکتا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ được xuất không kèm hình ảnh: TextMouth chưa thể xuất hình ảnh từ loại sách này."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ 导出时未包含图片：TextMouth 还不能导出此类图书的图片。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ 輸出時未包含圖片：TextMouth 還不能輸出此類書籍的圖片。"
+          }
+        }
+      }
+    },
     "bookExport.picturesLeftOut.unreadable" : {
       "comment" : "A sentence of what an export says once it ends: an exported file has no pictures, because the file the book was imported from is damaged. %@ is the exported file's name.",
       "extractionState" : "manual",

@@ -12,6 +12,9 @@ import Foundation
 /// text keeps only to know an ornament by (`PictureMarkdown.ornamentCount`), so
 /// it has none here.
 package struct KindlePictures: Sendable {
+    /// What a MOBI 6 book's picture is named by in the reading text, before its number.
+    package static let olderScheme = "recindex:" // l10n: no (an address in the stored text)
+
     /// How a KF8 book's markup names one of its pictures:
     /// `kindle:embed:000A?mime=image/png` for a resource of the book, or
     /// `kindle:flow:0003?mime=image/svg+xml` for an SVG picture, which is a
