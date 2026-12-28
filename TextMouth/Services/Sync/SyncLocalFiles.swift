@@ -48,7 +48,7 @@ struct SyncLocalFiles: Sendable {
 
     /// The number that reached disk for this store's library, including when a later checkpoint is still waiting.
     var savedIndexNumber: Int64? {
-        dataDirectory.flatMap { LibraryPersistenceService.savedIndexNumber(in: $0) }
+        dataDirectory.flatMap { LibraryPersistenceService.savedIndexNumber(in: $0, forSync: true) }
     }
 
     /// The files of the store `storeID` under `syncFolder` (`TextMouthPaths.syncDir`).

@@ -527,8 +527,14 @@ enum LibraryPersistenceService {
 
     /// The last completed index write or read in this directory. Sync asks on its actor,
     /// and never brings a debounced save or a reading checkpoint forward to get a number.
-    static func savedIndexNumber(in root: URL) -> Int64? {
-        saveQueue.sync { libraryIndexOnDisk.bytes.rootPath == root.path ? libraryIndexOnDisk.number : nil }
+    /// If a repair write failed, dating its record with the copy still on disk would
+    /// make the two look equal after a restart. Keep the record's number until retry.
+    static func savedIndexNumber(in root: URL, forSync: Bool = false) -> Int64? {
+        saveQueue.sync {
+            guard libraryIndexOnDisk.bytes.rootPath == root.path, let number = libraryIndexOnDisk.number,
+                  !forSync || number >= libraryIndexOnDisk.recordedNumber else { return nil }
+            return number
+        }
     }
 
     /// Floor the next write without claiming the recovered library is already on disk.

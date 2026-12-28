@@ -244,6 +244,33 @@ final class SyncEngineTests: XCTestCase {
 
     // MARK: - Which copies can be dated (B120)
 
+    /// The directory vanished before the repair could write. Even an otherwise
+    /// empty recording after it comes back must not backdate the local record.
+    @MainActor
+    func testFailedRepairThenRecordingAndRestartCannotMakeAnOldCopyCurrent() async throws {
+        let pair = try await twoRecordedIndexes()
+        let root = TextMouthPaths.root
+        let file = TextMouthPaths.libraryIndexFile
+        try pair.copy.write(to: file, options: .atomic)
+        let copy = try XCTUnwrap(LibraryPersistenceService.load().library)
+        let record = try XCTUnwrap(SyncLocalFiles.indexRecord(
+            in: root, preferences: TextMouthRuntime.current.preferences, newerThan: 1
+        ))
+        LibraryPersistenceService.continueIndexNumbers(after: try XCTUnwrap(record.baseline.indexNumber))
+        let restored = record.restoring(copy)
+        DataDirectoryGate.close(root)
+        XCTAssertFalse(LibraryPersistenceService.saveAndWait(restored))
+        DataDirectoryGate.open(root)
+        XCTAssertEqual(try Data(contentsOf: file), pair.copy)
+        let engine = try SyncEngine(local: pair.files, identity: identity())
+        try await engine.record(library: restored, removalIDs: [])
+        XCTAssertEqual(pair.files.loadBaseline().indexNumber, 2)
+        let again = LibraryViewModel(initializeServices: false)
+        again.loadLibraryIndex()
+        XCTAssertEqual(again.library.books.first?.localWPM, 214)
+        XCTAssertEqual(pair.files.savedIndexNumber, 3)
+    }
+
     /// A feed's library folder has shared keys. The feed's own library.json
     /// holds only local item rows. Neither file can backdate the other.
     @MainActor
