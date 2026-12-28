@@ -147,6 +147,35 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertEqual(stillGone?.value, .null)
     }
 
+    /// A folder can leave an empty directory behind. It is not a new folder,
+    /// even when dropping its old row left the whole library empty.
+    @MainActor
+    func testRemovedEmptyFolderIsNotAdoptedAgainAfterAnIndexRestore() async throws {
+        let files = try joinedLibrary()
+        let engine = try SyncEngine(local: files, identity: identity())
+        let shelf = BookFolder(name: "Former folder")
+        let directory = TextMouthPaths.libraryDir.appendingPathComponent(shelf.name, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let original = Library(folders: [shelf])
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(original))
+        try await engine.record(library: original)
+        let index = TextMouthPaths.libraryIndexFile
+        let copy = try Data(contentsOf: index)
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(Library()))
+        try await engine.record(library: Library())
+        XCTAssertEqual(files.loadRegisters().entries[.folder(shelf.id, .presence)]?.value, .null)
+        try copy.write(to: index, options: .atomic)
+        let model = LibraryViewModel(initializeServices: false)
+        model.loadLibraryIndex()
+        XCTAssertTrue(model.library.folders.isEmpty)
+        model.loadLibraryIndex()
+        XCTAssertTrue(model.library.folders.isEmpty)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: directory.path))
+        let again = try SyncEngine(local: files, identity: identity())
+        let result = try await again.record(library: model.library, removalIDs: [])
+        XCTAssertEqual(result.recorded, 0)
+    }
+
     /// Neither Try Again nor a directory returning while the app runs can let the
     /// older rows through. A listener's edit after the repair survives a restart
     /// before sync has so much as looked at the repaired library.

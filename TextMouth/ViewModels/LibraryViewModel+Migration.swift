@@ -131,8 +131,20 @@ extension LibraryViewModel {
         // and puts aside the duplicates whose questions went unanswered.
         let beforeAdoption = library.books.count
         let adopted = adoptOrphanedPackages(access: access, skips: skips)
-        if library.books.count > beforeAdoption {
-            reconcileAdoptedBooks(startingAt: beforeAdoption, restoring: record)
+        let hasAdditions = library.books.count > beforeAdoption
+        // The launch after a repair can still see packages and empty directories
+        // on disk. A numbered index can distinguish those from a missing index.
+        var known = record
+        if known == nil, beganEmpty || hasAdditions {
+            let root = TextMouthPaths.root
+            if LibraryPersistenceService.savedIndexNumber(in: root) != nil {
+                known = SyncLocalFiles.indexRecord(
+                    in: root, preferences: TextMouthRuntime.current.preferences, newerThan: 0
+                )
+            }
+        }
+        if hasAdditions, let known {
+            reconcileAdoptedBooks(startingAt: beforeAdoption, using: known, restoring: record != nil)
         }
         // A local removal may still be waiting for the recorder (B136). Don't let a
         // row from the backup cancel it. First give repair a chance to find a moved
@@ -152,9 +164,11 @@ extension LibraryViewModel {
             needsSave = true
         }
 
-        // Every folder a book lies in gets a row, and, in a library that
-        // began with nothing, every folder on disk too (`adoptFolderRows`).
-        if adoptFolderRows(includingFoldersOnDisk: beganEmpty) { needsSave = true }
+        // Count empty directories too when rebuilding an empty library. A
+        // recorded removal can explain why it has no folders. In that case
+        // only adopt folders a book needs, as for any other complete index.
+        let removedFolder = known?.removals.keys.contains { $0.folderID != nil } == true
+        if adoptFolderRows(includingFoldersOnDisk: beganEmpty && !removedFolder) { needsSave = true }
 
         // The feed items whose files are here join the books, before anything
         // can edit the reading list or open a reader (FR11).
@@ -171,9 +185,9 @@ extension LibraryViewModel {
     /// Orphan adoption appends rows. A package added since the backup brings its own
     /// local choices and takes the recorded ones too. Leave existing rows alone here:
     /// they may already have taken newer places from the journal or a recovery session.
-    private func reconcileAdoptedBooks(startingAt start: Int, restoring record: SyncLocalFiles.IndexRecord?) {
+    private func reconcileAdoptedBooks(startingAt start: Int, using record: SyncLocalFiles.IndexRecord, restoring: Bool) {
         let added = Set(library.books.dropFirst(start).map(\.id))
-        if let record {
+        if restoring {
             let restored = record.restoring(library)
             library.books = Array(library.books.prefix(start)) + restored.books.filter { added.contains($0.id) }
             library.readingList = restored.readingList
@@ -182,12 +196,7 @@ extension LibraryViewModel {
         // A package may have survived a confirmed removal. Don't let the next
         // launch add it back as an orphan. Never delete it, write a marker in it,
         // or apply this rule to a rebuild or a book already listed in the index.
-        let root = TextMouthPaths.root
-        guard LibraryPersistenceService.savedIndexNumber(in: root) != nil,
-              let recorded = SyncLocalFiles.indexRecord(
-                  in: root, preferences: TextMouthRuntime.current.preferences, newerThan: 0
-              ) else { return }
-        for id in added where recorded.removed(id) { library.removeBook(id: id) }
+        for id in added where record.removed(id) { library.removeBook(id: id) }
     }
 
     /// Takes the books Remove from Library Only retired out of the library,
