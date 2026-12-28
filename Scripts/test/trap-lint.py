@@ -371,8 +371,36 @@ REAL_SOUND_EFFECTS = r"(?<![\w.])(?:SoundEffectService|SystemSoundEffectPlayer|P
 # the test kept to GitHub's runners, where no one hears it.
 ON_GITHUB_ONLY = re.compile(r"\bskipUnlessGitHubRunner\s*\(")
 
-# A test class's setUp, which runs before each of its tests.
+# A test class's setUp and tearDown, which run before and after each of its tests.
 SET_UP = re.compile(r"\bfunc\s+setUp(?:WithError)?\s*\(")
+TEAR_DOWN = re.compile(r"\bfunc\s+tearDown(?:WithError)?\s*\(")
+
+
+def any_function_mentions(lines, declaration, pattern):
+    """Whether the body of a function of the file whose declaration line matches `declaration` matches `pattern`."""
+    for start, line in enumerate(lines):
+        if declaration.search(line):
+            end = body_end(lines, start)
+            if end is not None and pattern.search("\n".join(lines[start:end + 1])):
+                return True
+    return False
+
+
+# A name for a file or folder of a test's own in the temporary folder, where macOS lets it lie for days (Q81): what
+# follows the folder makes the name, on the same line or on the next. The folder alone names nothing new.
+IN_TEMPORARY_FOLDER = r"\b(?:temporaryDirectory\b|NSTemporaryDirectory\s*\()(?!\s*:)"
+NAMES_ITS_OWN = re.compile(r"\bappending(?:PathComponent|PathExtension)?\s*\(")
+REMOVES = re.compile(r"\bremoveItem\s*\(")
+
+
+def leaves_nothing_behind(lines, index):
+    """Whether what line `index` names in the temporary folder is gone when the test ends: a function holding the line
+    removes something, as a `defer` or a teardown block does, or a tearDown of the file does. A line that makes no name
+    of its own, itself or on the next line, leaves nothing."""
+    if not NAMES_ITS_OWN.search(" ".join(lines[index:index + 2])):
+        return True
+    return (any(REMOVES.search("\n".join(lines[start:end + 1])) for start, end in enclosing_functions(lines, index))
+            or any_function_mentions(lines, TEAR_DOWN, REMOVES))
 
 
 # A store opened by a name, and one opened again by the whole name of a store the sandbox made (`PreferencesPlace.domain`).
@@ -393,12 +421,7 @@ def kept_to_github(lines, index):
     for such a line."""
     if enclosing_functions(lines, index):
         return functions_mention(lines, index, ON_GITHUB_ONLY)
-    for start, line in enumerate(lines):
-        if SET_UP.search(line):
-            end = body_end(lines, start)
-            if end is not None and ON_GITHUB_ONLY.search("\n".join(lines[start:end + 1])):
-                return True
-    return False
+    return any_function_mentions(lines, SET_UP, ON_GITHUB_ONLY)
 
 
 def sound_effects_silent(lines, index):
@@ -623,6 +646,11 @@ RULES = [
          "a store named by hand is kept in the user's own Preferences folder, or loses writes when a path names it (Q76); "
          "use makeSandboxedPreferences(_:) or SandboxedPreferences(_:)",
          unless=opens_sandbox_stores_again),
+    # Eight classes left a folder behind for every test, about 780 in two days (Q81).
+    Rule("left-behind", ERROR, IN_TEMPORARY_FOLDER,
+         "this names a file or folder in the temporary folder that no one removes, and macOS keeps it for days (Q81); "
+         "take makeSandboxDirectory(_:), or remove it in a teardown block",
+         unless=leaves_nothing_behind),
     # B53: `speech.speak(text)` on a real SpeechService read a sentence aloud
     # through the user's speakers; a stop sent before the synthesizer starts
     # is lost, so only silence keeps such a test quiet.
@@ -751,6 +779,17 @@ SELFTEST_CASES = [
      "let store = SilentDefaults(suiteName: suite.place.domain)"),
     ("hand-named-store", 'let store = UserDefaults(suiteName: place.domain + ".x")', None),
     ("hand-named-store", "let store = UserDefaults(suiteName: place.domain) ?? UserDefaults(suiteName: name)", None),
+    # Named on the line or on the next, and removed in the function or in the class's tearDown; the folder alone is no name.
+    ("left-behind",
+     'func testA() throws {\n    let file = FileManager.default.temporaryDirectory.appendingPathComponent("a")\n    try d.write(to: file)\n}',
+     'func testA() throws {\n    let file = FileManager.default.temporaryDirectory.appendingPathComponent("a")\n'
+     "    defer { try? FileManager.default.removeItem(at: file) }\n}"),
+    ("left-behind",
+     "func setUp() {\n    folder = FileManager.default.temporaryDirectory\n        .appendingPathComponent(name)\n}",
+     "func setUp() {\n    folder = FileManager.default.temporaryDirectory\n        .appendingPathComponent(name)\n}\n"
+     "func tearDown() {\n    try? FileManager.default.removeItem(at: folder)\n}"),
+    ("left-behind", 'let logs = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("Logs")',
+     "let parts = Parts(temporaryDirectory: FileManager.default.temporaryDirectory)\nuse(parts)"),
     # B53's own shape, and silenced, as SilentSpeechTestSupport silences it.
     ("real-speech",
      "func testLogs() {\n    let speech = SpeechService(userDefaults: d)\n    speech.speak(text)\n    speech.stop()\n}",

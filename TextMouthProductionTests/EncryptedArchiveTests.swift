@@ -14,8 +14,7 @@ final class EncryptedArchiveTests: XCTestCase {
     private var folder = FileManager.default.temporaryDirectory
 
     override func setUpWithError() throws {
-        folder = FileManager.default.temporaryDirectory.appendingPathComponent("EncryptedArchiveTests-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        folder = try makeSandboxDirectory("EncryptedArchiveTests")
     }
 
     /// A ZIP of stored text files named `names`, the ones in `locked` marked encrypted.

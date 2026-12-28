@@ -36,8 +36,7 @@ final class ProtectedBookReaderTests: XCTestCase {
     private func prepare(hasPackage: Bool = false) throws {
         restoreStore = CredentialStores.use(store)
         addTeardownBlock { @MainActor [weak self] in self?.restoreStore?() }
-        folder = FileManager.default.temporaryDirectory.appendingPathComponent("ProtectedBookReaderTests-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        folder = try makeSandboxDirectory("ProtectedBookReaderTests")
         let open = try PDFFixtures.makePDF(for: self) { context, _ in
             PDFFixtures.drawText("The sluice gate opens at dawn.", size: 14, at: CGPoint(x: 72, y: 700), in: context)
         }

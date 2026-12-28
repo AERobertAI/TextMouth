@@ -20,8 +20,7 @@ final class UnlockedSourcesTests: XCTestCase {
     private let words = "The sluice gate opens at dawn."
 
     override func setUpWithError() throws {
-        folder = FileManager.default.temporaryDirectory.appendingPathComponent("UnlockedSourcesTests-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        folder = try makeSandboxDirectory("UnlockedSourcesTests")
     }
 
     /// A PDF holding `words`, locked with the user password "secret".

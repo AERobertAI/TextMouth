@@ -26,8 +26,7 @@ final class ProtectedImportTests: XCTestCase {
     private func prepare() throws {
         restoreStore = CredentialStores.use(InMemoryCredentialStore())
         addTeardownBlock { @MainActor [weak self] in self?.restoreStore?() }
-        folder = FileManager.default.temporaryDirectory.appendingPathComponent("ProtectedImportTests-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        folder = try makeSandboxDirectory("ProtectedImportTests")
     }
 
     /// A PDF holding `words`, locked with the user password "secret".
