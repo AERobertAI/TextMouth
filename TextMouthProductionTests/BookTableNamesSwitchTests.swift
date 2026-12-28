@@ -82,26 +82,29 @@ final class BookTableNamesSwitchTests: CloudMaintenanceTestCase {
         XCTAssertEqual(waiting(in: store), [])
     }
 
-    /// Text the listener edited is never read over. A book only in the cloud
-    /// waits: the listener is told of one that is known to have a table, while
-    /// one that may have none is looked at again without a word. The next
-    /// launch reads both, once their files are here.
+    /// Text the listener edited is never read over, and a document with a
+    /// password can't be read without it. A book only in the cloud waits: the
+    /// listener is told of one that is known to have a table, while one that
+    /// may have none is looked at again without a word. The next launch reads
+    /// both, once their files are here.
     func testWhatStaysAndWhatWaitsIsSaid() async throws {
         let store = makeSandboxedPreferences("book-tables-left")
         let here = try makeGoods(.webPage), edited = try makeGoods(.epub), away = try makeGoods(.kindle)
         var unknown = try makeGoods(.epub)
         unknown.tableReading = nil
         let own = try addOwnLine(to: edited)
+        let locked = try makeLockedBook(of: makeGoods(.document(.word)).bookFileURL, format: .docx)
         for book in [away, unknown] { cloud.markDataless(book.bookFileURL) }
-        let model = makeModel(with: [here, edited, away, unknown])
+        let model = makeModel(with: [here, edited, locked, away, unknown])
 
         let said = await follow(store, turnedTo: true, in: model, access: cloud.access)
 
         XCTAssertEqual(said, [
             "1 book now says its tables' column names. "
-                + "1 book stays as it was, because you edited its text or it has a password. "
+                + "2 books stay as they were, because you edited their text or they have a password. "
                 + "1 book couldn't be read now. The next time TextMouth opens, it will try again.",
         ])
+        XCTAssertEqual(model.bookByID(locked.id), locked)
         try assertReads(here, of: .webPage, in: model, .columnNames)
         try assertReads(away, of: .kindle, in: model, .commas)
         try assertReads(unknown, of: .epub, in: model, .commas)
