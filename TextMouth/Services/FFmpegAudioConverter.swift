@@ -883,7 +883,7 @@ enum FFmpegAudioConverter {
     typealias ReadableCopy = (file: URL, container: FFmpegContainer, bits: Int?)
 
     /// The copy of `source`, read as `container`, that the session reads in
-    /// its place, or nil when it reads `source` itself. Three kinds of file
+    /// its place, or nil when it reads `source` itself. These files
     /// hold sound that FFmpeg 9.0.2 decodes, but not from the file as it is:
     /// - A CAF file of packets of one size, IMA4 or iLBC, as afconvert writes
     ///   it. Its `pakt` chunk states no packets and counts the frames the last
@@ -891,6 +891,9 @@ enum FFmpegAudioConverter {
     ///   the packets its `data` chunk holds, as afinfo counts them. Measured
     ///   on December 12, 2026, with the iPhone's FFmpeg built for the Mac:
     ///   each copy read as 3.000000 seconds, afinfo's length to the frame.
+    /// - A CAF file of AAC-LD or AAC-ELD whose cookie describes a profile
+    ///   the decoder reads. Only the copy's four-letter codec name changes
+    ///   to generic AAC (B363).
     /// - A CAF, Wave64, or WAVE file of whole numbers that don't fill the
     ///   bytes each takes up, such as 24 bits in 4 bytes, which FFmpeg reads
     ///   as noise. The copy gives the depth of all those bytes
@@ -900,19 +903,27 @@ enum FFmpegAudioConverter {
     ///   December 27, 2026, the same way: packets of 20 and of 30
     ///   milliseconds read as 3.020 and 3.030 seconds, again afinfo's length.
     ///
-    /// The first two differ from the source in a few bytes of its header
+    /// All but the AIFF-C differ from the source in a few bytes of its header
     /// (`AudioHeaderChange`), so on APFS each is a clone that takes up next to
     /// no room.
     ///
     /// The copy is beside `source` (`ImportAudioConverter.readableCopyURL(beside:)`)
     /// and the caller removes it. The source is never changed.
     /// - Throws: `ImportAudioConverter.Failure.unreadable` when the copy
-    ///   cannot be made, the reason logged.
+    ///   cannot be made, the reason logged. On the iPhone, the usual
+    ///   `undecodedSound` refusal for unsupported low-delay AAC.
     static func readableCopy(of source: URL, as container: FFmpegContainer) throws -> ReadableCopy? {
         let changes: [AudioHeaderChange]?, form: AudioSampleForm?
         switch container {
         case .caf:
             let file = CAFMarkerReader.read(at: source)
+            #if os(iOS)
+            // Some AAC-LD packets decode without an error but give noise.
+            // Keep the same advice even if the demuxer accepts the name.
+            if file?.requiresAppleAAC == true {
+                throw PhoneImportRefusal.undecodedSound(fileName: source.lastPathComponent)
+            }
+            #endif
             (changes, form) = (file?.headerChanges, file?.sampleForm)
         case .wave, .wave64:
             let file = WaveHeader.read(at: source)
