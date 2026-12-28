@@ -946,7 +946,9 @@ final class BookManifestEditSessions: Sendable {
             guard let sections = (try? AudioManifest.decoded(from: read.bytes))?.segments, sections.count == shown.chapters.count,
                   sections.map(\.title) != shown.chapters.map(\.title) else { return .unchanged }
             guard !hasTrackOnlyInCloud(read.tracks, of: book, isDataless: isDataless) else { return .inCloud }
-            return take(book, manifestAt: location, digest: hasher.digestOfData(read.bytes), owed: owed, renamingSections: true)
+            return ReadingNotes.whileReading(book) {
+                take(book, manifestAt: location, digest: hasher.digestOfData(read.bytes), owed: owed, renamingSections: true)
+            }
         }
         guard shown.audioLayout == .multiFile else { return .missing }
         if manifest(read.bytes, at: location, arranges: book, as: shown, tracks: read.tracks, showingPauses: pauses, owed: owed) {
