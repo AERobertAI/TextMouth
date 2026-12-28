@@ -224,39 +224,83 @@ final class DAISYAudioFileTests: XCTestCase {
 
     /// The words a recording reads come from the file of the book's text by
     /// way of another reader than the text does. In a book whose lines end
-    /// inside its sentences both leave out the same spaces, so each timed
-    /// sentence stands in the text, where a place in one is found in the other
-    /// (B360).
+    /// inside its sentences, beside a tag or on both sides of one, both leave
+    /// out the same spaces, so each timed sentence stands in the text, where a
+    /// place in one is found in the other (B360).
     func testEachTimedSentenceStandsInTheBooksText() throws {
-        let sentences = ["春は曙。やうやう白くなりゆく山ぎは、", "少し明りて、紫だちたる雲の細くたなびきたる。"]
-        let files = Self.navigation(.daisy3).merging([
-            "Son/\u{C9}tape 1.mp3": "first", "Son/\u{C9}tape 2.mp3": "second",
-            "livre.smil": """
-            <smil><body><seq>
-            <par id="p1"><text src="livre.xml#s1"/><audio src="Son/\u{C9}tape 1.mp3" clipBegin="0s" clipEnd="4s"/></par>
-            <par id="p2"><text src="livre.xml#s2"/><audio src="Son/\u{C9}tape 2.mp3" clipBegin="0s" clipEnd="6s"/></par>
-            </seq></body></smil>
-            """,
-            "livre.xml": """
-            <dtbook xmlns="http://www.daisy.org/z3986/2005/dtbook/"><book><bodymatter><level1><h1>枕草
-            子</h1><p>
-              <sent id="s1">春は曙。やうやう
-                白くなりゆく<em>山ぎは</em>、</sent>
-              <sent id="s2">少し明りて、紫だちたる
-                <em>雲
-                の</em>細くたなびきたる。</sent>
-            </p></level1></bodymatter></book></dtbook>
-            """,
+        let sentences = ["枕草子", "春は曙。やうやう白くなりゆく山ぎは、", "少し明りて、紫だちたる雲の細くたなびきたる。"]
+        for version in Self.versions {
+            let book = try timedBook(version, """
+                  <sent id="s1">春は曙。やうやう
+                    白くなりゆく<em>山ぎは</em>、</sent>
+                  <sent id="s2">少し明りて、紫だちたる
+                    <em>
+                    雲
+                    の
+                    </em>
+                    細くたなびきたる。</sent>
+                """, reading: ["s1", "s2"])
+            XCTAssertEqual(book.phrases, sentences, "\(version)")
+            // DAISY 2.02 makes a paragraph of each sentence.
+            let paragraphs = version == .daisy3 ? [sentences[0], sentences[1] + sentences[2]] : sentences
+            XCTAssertEqual(book.text, paragraphs.joined(separator: "\n\n"), "\(version)")
+        }
+    }
+
+    /// A page's number is no word of a DAISY 3 book's text, which has a marker
+    /// in its place and keeps the words on either side apart. So it is no timed
+    /// word either, with a clip of its own or in the middle of a sentence, and
+    /// that clip plays all the same.
+    func testThePagesNumbersAreNoTimedWords() throws {
+        let ferry = """
+            <sent id="s1">The ferry<pagenum id="n1">11</pagenum>was late.</sent>
+            <pagenum id="n2">12</pagenum>
+            <sent id="s2">Nobody minded.</sent>
+            """
+        let dawn = """
+            <sent id="s1">春は<pagenum id="n1"/>曙。</sent><pagenum id="n2">Page 12</pagenum>
+            <sent id="s2">雲の
+            細く</sent>
+            """
+        for (paragraph, phrases) in [(ferry, ["The ferry was late.", " Nobody minded."]), (dawn, ["春は 曙。", " 雲の細く"])] {
+            let book = try timedBook(.daisy3, paragraph, reading: ["s1", "n1", "n2", "s2"])
+            XCTAssertEqual(book.phrases, ["枕草子"] + phrases)
+            XCTAssertEqual(book.text, "枕草子\n\n" + phrases.joined())
+            XCTAssertEqual(book.seconds, 10)
+        }
+    }
+
+    /// Converts a book of one heading and one `paragraph` (its sentences are
+    /// DTBook's `sent`), whose recording gives the heading and then each element
+    /// of `ids` two seconds of its track.
+    /// - Returns: the words timed to each clip that has any, the book's text,
+    ///   and how many seconds of the track it plays.
+    private func timedBook(
+        _ version: DAISYVersion, _ paragraph: String, reading ids: [String]
+    ) throws -> (phrases: [String], text: String, seconds: Double) {
+        let page = version == .daisy3 ? "livre.xml" : "livre.html"
+        let clips = (["h"] + ids).enumerated().map { index, id in
+            """
+            <par id="p\(index + 1)"><text src="\(page)#\(id)"/>\
+            <audio src="Son/\u{C9}tape 1.mp3" clipBegin="\(2 * index)s" clipEnd="\(2 * index + 2)s"/></par>
+            """
+        }
+        let words = "<h1 id=\"h\">枕草\n子</h1><p>\n\(paragraph)\n</p>"
+        let files = Self.navigation(version).merging([
+            "Son/\u{C9}tape 1.mp3": "first",
+            "livre.smil": "<smil><body><seq>\(clips.joined())</seq></body></smil>",
+            page: version == .daisy3
+                ? "<dtbook xmlns=\"http://www.daisy.org/z3986/2005/dtbook/\"><book><bodymatter><level1>\(words)</level1></bodymatter></book></dtbook>"
+                : "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body>\(words.replacingOccurrences(of: "sent", with: "span"))</body></html>",
         ]) { _, new in new }
         let zip = try makeTemporaryZip(prefix: "DAISYTimedWords", entries: files.mapValues { Data($0.utf8) })
         addTeardownBlock { try? FileManager.default.removeItem(at: zip) }
         let provider = try ArchiveFileProvider(wholeArchive: Archive(url: zip, accessMode: .read), holdingToDeclaredSizes: true)
 
-        let recording = try DAISYAudioConverter.convert(from: provider, version: .daisy3, toDirectory: makeSandboxDirectory("DAISYTimedWords"))
+        let recording = try DAISYAudioConverter.convert(from: provider, version: version, toDirectory: makeSandboxDirectory("DAISYTimedWords"))
         let text = try MarkdownDocParser.parseChapter(markdown: DAISYParser.extractMarkdown(from: zip)).text
-
-        XCTAssertEqual(recording.phrases.map { $0.passages.map(\.text).joined() }, sentences)
-        XCTAssertEqual(text, "枕草子\n\n" + sentences.joined())
+        let clipsPlayed = recording.manifest.segments?.flatMap(\.clips) ?? []
+        return (recording.phrases.map { $0.passages.map(\.text).joined() }, text, clipsPlayed.reduce(0) { $0 + $1.endTime - $1.startTime })
     }
 
     // MARK: - Finding a Track

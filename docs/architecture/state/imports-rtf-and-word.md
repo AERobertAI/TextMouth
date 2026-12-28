@@ -39,7 +39,7 @@ A document with 100,000 breaks or more (PageBreakMarkup.maximumPages, which is M
 ### The page reader
 <!-- id: page-reader; keys: reader version, version stamp, re-read, outdated book, upgrade, semantic version, launch re-read, stale pages; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/Models/SemanticVersion.swift -->
 
-The page reader: PageReaderVersions.current(for:) is "1.4.0" for rtf, doc, and wordml, "1.5.0" for rtfd, "1.6.0" for docx, "1.3.0" for odt, and "1.0.0" for kfx.
+The page reader: PageReaderVersions.current(for:) is "1.4.1" for rtf, doc, and wordml, "1.5.1" for rtfd, "1.6.1" for docx, "1.3.1" for odt, and "1.0.0" for kfx.
 The launch re-read (launchRereadIsOn) reads again once each such book whose stamp is behind its format's line or missing; a book stamped without a failure note skips PG16's compare of its text (V05), and one with no stamp goes through it.
 A book stamped "1.2.0" by a newer TextMouth is not outdated for an older one (SemanticVersion.isOutdated compares the three numbers), which leaves the book as it is.
 

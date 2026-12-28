@@ -61,7 +61,10 @@ enum PageReaderVersions {
     /// read again for them (`changeToldByText(of:)`). The following versions
     /// keep a list's letters and Roman numerals (FU127), so only a book with
     /// a numbered list needs its source when that alone has changed, and is
-    /// read again if the source letters one (`mayLetterLists(in:)`).
+    /// read again if the source letters one (`mayLetterLists(in:)`). They also
+    /// read nothing for a line's end inside Chinese or Japanese, whatever tags
+    /// stand beside it (FU96), so a book whose stored text has a space there
+    /// is read again (`mayJoinLines(_:)`).
     ///
     /// A picture without a description that stands in a heading keeps its place
     /// below it since B195, which raised no version: no words change, and no
