@@ -1,3 +1,4 @@
+import AppKit
 import os
 import XCTest
 @testable import TextMouth
@@ -21,8 +22,8 @@ import XCTest
 /// any rebuild otherwise.
 ///
 /// Every editor here is the test's own: it opens no app, shows no dialog,
-/// remembers its explanation in a sandboxed store, and takes TextMouth to
-/// be active. Books live in a library folder of the test's own, and no
+/// remembers its explanation in a sandboxed store, and controls when TextMouth
+/// becomes active. Books live in a library folder of the test's own, and no
 /// reader speaks.
 @MainActor
 final class BookTextEditTests: XCTestCase {
@@ -139,6 +140,29 @@ final class BookTextEditTests: XCTestCase {
             "Edit Text has stopped for \(book.title), since a new copy replaced it. "
                 + "Choose Edit Text again to edit the new copy's text.",
         ])
+    }
+
+    /// Replacing the only book being edited ends its session while the
+    /// other app is active. The listener still needs to hear that it ended.
+    func testReturningAfterTheLastEditorStoppedAnnouncesTheReplacementOnce() async throws {
+        let world = try makeIntegrationWorld("Return After Replacement")
+        let book = try world.importBook(from: writeSource(named: "Port Fees.md", Self.twoChapters))
+        let editor = makeEditor()
+        defer { editor.endAll() }
+        await editor.editor.edit(book, choosingApp: false, in: world.library, from: nil)
+        let announcements = AnnouncementCapture()
+        defer { announcements.stop() }
+
+        editor.recorder.isAppActive = false
+        editor.editor.endBecauseBookWasReplaced(book.id, title: book.title)
+        XCTAssertFalse(editor.sessions.isEditing(book.id))
+        XCTAssertTrue(editor.editor.files.watchedBookIDs.isEmpty)
+        XCTAssertTrue(announcements.messages.isEmpty)
+
+        editor.recorder.isAppActive = true
+        editor.recorder.notifications.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+        editor.recorder.notifications.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+        XCTAssertEqual(announcements.messages, [BookTextEditWording.stoppedBookReplaced(bookTitle: book.title)])
     }
 
     // MARK: - Taking an Edit
@@ -1768,11 +1792,11 @@ final class BookTextEditTests: XCTestCase {
         let editor = BookTextEditor(
             sessions: sessions,
             preferences: makeSandboxedPreferences("Edit Text"),
-            notificationCenter: NotificationCenter(),
+            notificationCenter: recorder.notifications,
             explain: { title, _ in recorder.explain(title) },
             chooseApp: { title, _ in recorder.chooseApp(title) },
             open: { file, app in try recorder.open(file, app) },
-            isAppActive: { true }
+            isAppActive: { recorder.isAppActive }
         )
         return TestEditor(editor: editor, recorder: recorder, sessions: sessions, readingTexts: readingTexts)
     }
@@ -1873,6 +1897,9 @@ extension PackageFileEditor {
 /// explanation, the app chooser, and the opener.
 @MainActor
 final class EditorRecorder {
+    /// Simulate the return from the editor without activating an app.
+    let notifications = NotificationCenter()
+    var isAppActive = true
     /// The titles of the books the explanation was given for.
     private(set) var explained: [String] = []
     /// The titles of the books an app was chosen for.
