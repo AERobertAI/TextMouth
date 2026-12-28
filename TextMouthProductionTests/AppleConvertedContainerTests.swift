@@ -346,6 +346,21 @@ final class AppleConvertedContainerTests: XCTestCase {
 
     // MARK: - The Copy FFmpeg Reads
 
+    /// Before retrying an interrupted import, remove the abandoned copy
+    /// but leave a hidden recording that happens to share its suffix.
+    func testLeftoverSweepRequiresAReadableCopysUUID() throws {
+        let folder = try makeSandboxDirectory("readable-copy-sweep")
+        let suffix = ImportAudioConverter.readableCopySuffix
+        let recording = folder.appendingPathComponent(".Talk" + suffix)
+        let abandoned = folder.appendingPathComponent(".\(UUID().uuidString)" + suffix)
+        let bytes = Data("a recording".utf8)
+        try bytes.write(to: recording)
+        try bytes.write(to: abandoned)
+        ImportAudioConverter.removeLeftovers(in: folder, now: .distantFuture)
+        XCTAssertEqual(try Data(contentsOf: recording), bytes)
+        XCTAssertEqual(namesOfFiles(in: folder), [recording.lastPathComponent])
+    }
+
     /// Neither the clone nor the new CAF writer may overwrite or remove
     /// someone else's file, even when a link to it takes the scratch name.
     func testTakenReadableCopyNamesSurviveFailure() throws {

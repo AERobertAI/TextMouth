@@ -100,11 +100,9 @@ enum ImportAudioConverter {
     /// orphaned-converter sweep find it as they find the .m4a.
     static let downmixSuffix = ".audio-downmix.caf"
 
-    /// What ends the hidden name of the copy of a file that the iPhone's
-    /// FFmpeg reads in its place (`readableCopyURL(beside:)`,
-    /// `FFmpegAudioConverter.readableCopy(of:as:)`), a suffix of its own so
-    /// that `isTemporaryName(_:)` knows it. It is a CAF file's, and also that
-    /// of a Wave64 file's copy: FFmpeg is told the container.
+    /// The hidden name of a copy FFmpeg reads on either platform ends
+    /// with this suffix. The session is told the container, so even a
+    /// film's copy can keep the original CAF suffix.
     static let readableCopySuffix = ".audio-readable.caf"
 
     /// The free space a downmix leaves on the volume beyond its stereo PCM
@@ -1428,12 +1426,17 @@ enum ImportAudioConverter {
     /// Whether `name` is a hidden temporary name of a conversion: it starts
     /// with ".", ends with one of the suffixes (`temporarySuffix`,
     /// `legacyTemporarySuffix`, `downmixSuffix`, `readableCopySuffix`), and
-    /// has something before the suffix.
+    /// has something before the suffix. A readable copy has always had
+    /// just a UUID between the dot and its suffix.
     static func isTemporaryName(_ name: String) -> Bool {
         guard name.hasPrefix(".") else { return false }
+        if name.hasSuffix(readableCopySuffix) {
+            let id = name.dropFirst().dropLast(readableCopySuffix.count)
+            return UUID(uuidString: String(id)) != nil
+        }
         // Each suffix starts with ".", so a name equal to one would pass the
         // first two tests with nothing in front.
-        return [temporarySuffix, legacyTemporarySuffix, downmixSuffix, readableCopySuffix].contains { suffix in
+        return [temporarySuffix, legacyTemporarySuffix, downmixSuffix].contains { suffix in
             name.hasSuffix(suffix) && name.count > suffix.count
         }
     }
