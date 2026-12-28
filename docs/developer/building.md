@@ -72,6 +72,7 @@ Run these from the repository root:
 - `make lint-docs` checks that no doc page has more violations of the rules in docs/agents/writing-docs.md than `.claude/skills/doc-library/lint-baseline.json` records for it, without building; `.claude/skills/doc-library/SKILL.md` describes the tool.
 - `make check` runs the reproducibility gate, which also reports the Release app's size.
   `make check-selftest` tests the gate and the scripts around it in a few minutes, without building; The make check gate, below, lists what it covers.
+  GitHub runs it at each push to main, so run it before a release, on a Mac in use as `make check-selftest SELFTEST_ARGS=--no-keychain`: that leaves out the cases that make a keychain or call `make install`.
 - `make release-goldens` runs the golden tests against a Release build (see [The Release golden tests](building-release.md#the-release-golden-tests)), once before a release.
 - `make perf-baselines` records new performance baselines after a deliberate change, as [The performance baselines](testing.md) describes.
 

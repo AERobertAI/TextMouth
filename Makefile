@@ -372,9 +372,11 @@ release-goldens:
 ## temporary folder of its own, and the error-text check's
 ## (Scripts/test/error-text-lint.py), the same way. The translation tools' tests
 ## run three files at a time, one for each core of GitHub's runner: one after
-## another they were 189 of the 322 seconds this target took there
+## another they were 189 of the 322 seconds this target took there.
+## SELFTEST_ARGS=--no-keychain leaves out the cases that make a keychain or call
+## make install: so the whole target runs on a Mac in use, before a release
 check-selftest:
-	@Scripts/check-selftest.sh
+	@Scripts/check-selftest.sh $(SELFTEST_ARGS)
 	@Scripts/perf-baselines-selftest.sh
 	@Scripts/test/storage-drill-selftest.sh
 	@Scripts/set-version.sh --selftest
