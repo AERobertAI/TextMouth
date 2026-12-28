@@ -244,14 +244,19 @@ package enum CAFMarkerReader {
         var requiresAppleAAC = false
         if let description = aacDescription {
             let config = cookie.flatMap { MPEG4SoundTracks.audioSpecificConfig(in: $0.bytes) }
-            requiresAppleAAC = !canDecodeAAC(
-                description.codec, rate: sampleRate, channels: description.channels, frames: framesPerPacket, config: config?.bytes)
-            // FFmpeg 9.0.2 already names aacl in its CAF codec table.
-            if !requiresAppleAAC, description.codec == aacELD {
-                headerChanges.append(AudioHeaderChange(offset: description.offset, bytes: Array("aac ".utf8)))
-            }
-            if !requiresAppleAAC, description.codec != aac, let cookie, let prefix = config?.prefix {
-                headerChanges.append(AudioHeaderChange(offset: cookie.offset, bytes: prefix))
+            switch aacProfile(description.codec, rate: sampleRate, channels: description.channels,
+                              frames: framesPerPacket, config: config?.bytes) {
+            case .ordinary: break
+            case .requiresMac: requiresAppleAAC = true
+            case .lowDelay:
+                // FFmpeg 9.0.2 knows aacl. Any of the names can come with
+                // an unprefixed cookie that needs its descriptor moved.
+                if description.codec == aacELD {
+                    headerChanges.append(AudioHeaderChange(offset: description.offset, bytes: Array("aac ".utf8)))
+                }
+                if let cookie, let prefix = config?.prefix {
+                    headerChanges.append(AudioHeaderChange(offset: cookie.offset, bytes: prefix))
+                }
             }
         }
         return Contents(sampleRate: sampleRate, frames: frames, markers: markers, headerChanges: headerChanges,
@@ -267,12 +272,16 @@ package enum CAFMarkerReader {
     private static let rates: [Int: Double] = [3: 48_000, 4: 44_100, 5: 32_000, 6: 24_000, 7: 22_050]
     private static let channelCounts: [Int: UInt32] = [1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 8, 11: 7, 12: 8]
 
+    /// A generic AAC name can hold ordinary AAC or either low-delay kind.
+    private enum AACProfile { case ordinary, lowDelay, requiresMac }
+
     /// Check only low-delay AudioSpecificConfig records (B363). Leave
     /// ordinary AAC to the decoder even when its cookie isn't understood.
-    private static func canDecodeAAC(
+    private static func aacProfile(
         _ codec: UInt32, rate: Double, channels: UInt32, frames: UInt32, config: [UInt8]?
-    ) -> Bool {
-        guard let config else { return codec == aac }
+    ) -> AACProfile {
+        let other: AACProfile = codec == aac ? .ordinary : .requiresMac
+        guard let config else { return other }
         var bit = 0
         /// The next field, most significant bit first. Check the end
         /// after every variable-length part before indexing the cookie.
@@ -288,31 +297,31 @@ package enum CAFMarkerReader {
         // LD is object 23. ELD is object 39, escaped as 31 then 39 - 32.
         let object = take(5)
         let ld = object == 23
-        guard ld || (object == 31 && take(6) == 7) else { return codec == aac }
+        guard ld || (object == 31 && take(6) == 7) else { return other }
         guard codec == aac || codec == (ld ? aacLD : aacELD),
               let index = take(4), rates[index] == rate, let layout = take(4), channelCounts[layout] == channels,
-              let short = take(1), frames == 0 || frames == (short == 0 ? 512 : 480) else { return false }
+              let short = take(1), frames == 0 || frames == (short == 0 ? 512 : 480) else { return .requiresMac }
         if ld {
             // LD with 480 frames gave noise. GASpecificConfig may put a
             // core coder delay before its extension and resilience flags.
-            guard short == 0, let depends = take(1) else { return false }
+            guard short == 0, let depends = take(1) else { return .requiresMac }
             if depends == 1 { bit += 14 }
-            guard let extended = take(1) else { return false }
+            guard let extended = take(1) else { return .requiresMac }
             if extended == 1 {
-                guard take(3) == 0 else { return false }
+                guard take(3) == 0 else { return .requiresMac }
                 bit += 1 // extensionFlag3
             }
         } else {
             // ELD puts its three resilience flags and ldSbrPresentFlag
             // first. Each optional extension states its length in bytes.
-            guard take(4) == 0 else { return false }
+            guard take(4) == 0 else { return .requiresMac }
             while take(4) != 0 {
-                guard var length = take(4) else { return false }
+                guard var length = take(4) else { return .requiresMac }
                 if length == 15 {
-                    guard let more = take(8) else { return false }
+                    guard let more = take(8) else { return .requiresMac }
                     length += more
                     if more == 255 {
-                        guard let extra = take(16) else { return false }
+                        guard let extra = take(16) else { return .requiresMac }
                         length += extra
                     }
                 }
@@ -320,7 +329,7 @@ package enum CAFMarkerReader {
             }
         }
         // Neither profile's decoder supports error protection.
-        return take(2) == 0
+        return take(2) == 0 ? .lowDelay : .requiresMac
     }
 
     /// The form of the samples `chunk`, a `desc` chunk's `descriptionLength`

@@ -164,9 +164,9 @@ final class CAFMarkerReaderTests: XCTestCase {
         let config: [UInt8] = [0xB9, 0x89, 0]
         let options: [UInt8] = [0, 1, 3, 97, 98, 99, 0, 1]
         let optional = CAF.cookie(config, padded: true, flags: 0xE0, options: options)
-        let description = CAF.description(rate: 48_000, bytesPerPacket: 100, framesPerPacket: 512, codec: "aacl", flags: 0, bits: 0)
         /// Read just the profile, as in the converter, without decoding.
-        func read(_ cookie: [UInt8]) throws -> CAFMarkerReader.Contents {
+        func read(_ cookie: [UInt8], as codec: String = "aacl") throws -> CAFMarkerReader.Contents {
+            let description = CAF.description(rate: 48_000, bytesPerPacket: 100, framesPerPacket: 512, codec: codec, flags: 0, bits: 0)
             let bytes = CAF.file(description, CAF.chunk("kuki", cookie), CAF.data(bytes: 100))
             return try XCTUnwrap(CAFMarkerReader.read(at: write(bytes)))
         }
@@ -176,6 +176,7 @@ final class CAFMarkerReaderTests: XCTestCase {
             XCTAssertEqual(file.headerChanges.count, 1)
             let change = try XCTUnwrap(file.headerChanges.first)
             XCTAssertEqual(change.offset, 64)
+            XCTAssertEqual(try read(cookie, as: "aac ").headerChanges, [change])
             XCTAssertLessThanOrEqual(change.bytes.count, cookie.count)
             let rewritten = change.bytes + cookie.dropFirst(change.bytes.count)
             XCTAssertEqual(MPEG4SoundTracks.audioSpecificConfig(in: rewritten)?.bytes, config)
@@ -184,6 +185,9 @@ final class CAFMarkerReaderTests: XCTestCase {
         let prefixed = try read([0, 0, 0, 0] + optional)
         XCTAssertFalse(prefixed.requiresAppleAAC)
         XCTAssertEqual(prefixed.headerChanges, [])
+        let ordinary = try read(CAF.cookie([0x11, 0x88], flags: 0xE0, options: options), as: "aac ")
+        XCTAssertFalse(ordinary.requiresAppleAAC)
+        XCTAssertEqual(ordinary.headerChanges, [])
         XCTAssertTrue(try read(CAF.cookie(config, flags: 0x40, options: [255])).requiresAppleAAC)
         XCTAssertTrue(try read(Array(optional.dropLast(8))).requiresAppleAAC)
     }
