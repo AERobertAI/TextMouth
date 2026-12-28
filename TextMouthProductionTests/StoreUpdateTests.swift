@@ -1042,6 +1042,8 @@ final class StoreUpdateTests: XCTestCase {
         }
     }
 
+    // Only a Debug build tells a test of these moments (`StoreFetch.atStep`).
+    #if DEBUG
     /// A save can come after even the last look at its file, just before the update replaces or drops it (B350), and another
     /// one while the first gets its place back. Neither is lost: one has the file's name, and the other is a kept copy.
     func testASaveAtTheLastMomentOutlivesTheUpdate() async throws {
@@ -1140,6 +1142,7 @@ final class StoreUpdateTests: XCTestCase {
             XCTAssertFalse(FileManager.default.isWritableFile(atPath: other.path))
         }
     }
+    #endif
 
     /// Another program saves over a file while TextMouth reads it and finds the bytes it looks for. The pointer never
     /// takes the save for those bytes, by a date read after them: the next backup finds it, and it goes up.
@@ -1579,6 +1582,7 @@ final class StoreUpdateTests: XCTestCase {
         }
     }
 
+    #if DEBUG
     /// An update brings the book's file under a new name, and is stopped while the old one is here, or just gone. Then the
     /// listener changes the book. It used to go on with both files on every device, of which only one opens. Now the other
     /// device's becomes a kept copy, as though the update had never begun (B350).
@@ -1638,6 +1642,7 @@ final class StoreUpdateTests: XCTestCase {
             XCTAssertEqual(copy.manifest.files.filter(\.isBookFile).map(\.path), [name], told)
         }
     }
+    #endif
 
     /// Two devices changed the book, and the update that kept both files was stopped before the listener was told. The
     /// update that ends it tells of it (B236).
