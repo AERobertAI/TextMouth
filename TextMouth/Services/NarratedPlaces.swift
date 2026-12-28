@@ -369,10 +369,12 @@ enum NarratedPlaces {
                   let recording, recording.chapters.indices.contains(at.chapter) else {
                 throw NotMoved(inText: true)
             }
-            if at.chapter == clock.end.chapterIndex, at.offset >= clock.end.characterOffset {
+            if at.passage == nil, at.chapter == clock.end.chapterIndex, at.offset >= clock.end.characterOffset {
                 return (words.endPlace, false)
             }
-            if let timed, timed.sentence(atAudioOffset: at.offset, inChapter: at.chapter) != nil {
+            // A checked passage identifies its own words even when its
+            // rounded clock tick falls before the first recorded sentence.
+            if let timed, at.passage != nil || timed.sentence(atAudioOffset: at.offset, inChapter: at.chapter) != nil {
                 let read = timed.textOffset(atAudioOffset: at.offset, passage: at.passage, inChapter: at.chapter)
                 let found = search.relocate(nil, savedAt: TextPlace(chapter: at.chapter, offset: read))
                 if found.finding.matchesWordsOrEnd { return (found.place, false) }

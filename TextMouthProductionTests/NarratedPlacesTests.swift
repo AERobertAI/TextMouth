@@ -604,6 +604,35 @@ final class NarratedPlacesTests: XCTestCase {
         XCTAssertNil(preparation.putNear.sentence)
     }
 
+    /// A printed opening paragraph starts after 40 ms of audio. The
+    /// recording tick just before it names no words on its own. A valid
+    /// saved passage still identifies both the place and the note.
+    func testAPassageBeforeTheFirstTimedTickGoesBackToItsWords() throws {
+        let (copy, recording) = try copies()
+        let text = try openedContent(of: copy)
+        guard case .found(var transcript) = TranscriptStore.read(from: recording.tmbDirectory) else {
+            return XCTFail("No publisher's transcript")
+        }
+        let file = try XCTUnwrap(transcript.files.indices.first)
+        transcript.files[file].sentences.removeAll { $0.startMilliseconds < 3_000 }
+        transcript.passages = [TranscriptFixtures.passage("The ferry waits at the slip.", at: 40)]
+        try TranscriptStore.write(transcript, into: recording.tmbDirectory)
+        let read = try XCTUnwrap(NarratedPlaces.narration(of: recording).words)
+        XCTAssertNil(read.sentence(atAudioOffset: 0, inChapter: 0))
+        var existing = try listening(recording, at: 0, marks: [0])
+        let mark = try XCTUnwrap(read.mark(of: .init(entry: 0, offset: 4), at: 0, inChapter: 0))
+        existing.readingPosition?.passage = mark
+        let first = try XCTUnwrap(existing.bookmarks.indices.first)
+        existing.bookmarks[first].passage = mark
+
+        let replacement = try DuplicateReplacement.prepare(replacing: existing, with: copy)
+        let expected = try place(of: "ferry waits", in: text).place
+        XCTAssertEqual(replacement.book.readingPosition?.textPlace(), expected)
+        XCTAssertEqual(replacement.book.bookmarks.first?.textPlace(), expected)
+        XCTAssertEqual(replacement.book.bookmarks.first?.label, existing.bookmarks.first?.label)
+        XCTAssertNil(replacement.putNear.sentence)
+    }
+
     /// A text that returns on this device can restore an unspoken
     /// passage exactly. A mark left at a different time cannot overrule it.
     func testLocalTextRoundTripRecoversWordsTheNarrationLeftOut() throws {
