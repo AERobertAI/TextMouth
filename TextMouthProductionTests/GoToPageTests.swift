@@ -803,7 +803,7 @@ final class GoToPageTests: XCTestCase {
     /// into the text, once its page is there, or VoiceOver breaks the words off
     /// on its way (B343).
     func testThePagePanelAskedForFromTheTextGoesBackIntoIt() throws {
-        for (button, place) in [(JumpInputValidator.jumpTitle, "0:100"), (CommonWording.cancel, "0:120")] {
+        for (button, place, sentences) in [(JumpInputValidator.jumpTitle, "0:100", ["Jumped to page 100."]), (CommonWording.cancel, "0:120", [])] {
             for isInText in [true, false] {
                 let reader = makePagedReader(pages: [0, 100].map { PageBreak(label: "\($0)", chapterIndex: 0, characterOffset: $0) })
                 defer { reader.close() }
@@ -840,8 +840,9 @@ final class GoToPageTests: XCTestCase {
                 let what = "\(button), asked for from inside the text: \(isInText)"
                 XCTAssertEqual(landed, isInText, what)
                 if text.coordinator.owesFocus { XCTAssertTrue(said.isEmpty, "said while the page loads: \(what)") }
-                if isInText { XCTAssertTrue(waitUntil(timeout: 10) { text.focusRequests > 0 }, "the page never came: \(what)") }
-                XCTAssertEqual(said.map(\.message), button == CommonWording.cancel ? [] : ["Jumped to page 100."], what)
+                // The jump loads the page. After Cancel nothing does here, where no page was shown before, and the focus goes on waiting.
+                if isInText, !sentences.isEmpty { XCTAssertTrue(waitUntil(timeout: 10) { text.focusRequests > 0 }, "the page never came: \(what)") }
+                XCTAssertEqual(said.map(\.message), sentences, what)
                 XCTAssertTrue(said.allSatisfy { $0.focusRequests == 0 }, "said after the focus: \(what)")
             }
         }
