@@ -434,25 +434,56 @@ final class BookTextEditTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: EditedTextTravel.url(in: book.tmbDirectory).path))
     }
 
-    /// Make the record unavailable only to the commit, after the new
-    /// content.md is in place. The editor must start from the restored file.
+    /// Refuse just the record commit, after the shorter file is in place.
+    /// Return the earlier access for the caller to restore.
+    private func refuseRecord(of book: Book, afterWrite: @escaping @Sendable (URL) -> Void) -> MaintenanceFileAccess {
+        let record = TextMouthPaths.bookInfoPath(in: book.tmbDirectory)
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let shorter = Data(Self.twoChapters.utf8)
+        return LibraryPersistenceService._useRecordAccessForTesting(MaintenanceFileAccess(isDataless: { url in
+            guard url == record else { return false }
+            if (try? Data(contentsOf: cache)) == shorter { afterWrite(cache) }
+            return true
+        }))
+    }
+
+    /// The editor must start from the restored file.
     func testADroppedCommitRestoresTheFileBeforeTheEditorStarts() async throws {
         let world = try makeIntegrationWorld("Edit Text Record Away")
         let book = try world.importBook(from: writeSource(named: "Charges.md", Self.escapedChapters))
-        let record = TextMouthPaths.bookInfoPath(in: book.tmbDirectory)
-        let cache = MarkdownCacheService.cacheURL(for: book)
         let sawWrite = OSAllocatedUnfairLock(initialState: false)
-        let shorter = Data(Self.twoChapters.utf8)
-        let original = LibraryPersistenceService._useRecordAccessForTesting(MaintenanceFileAccess(isDataless: { url in
-            guard url == record else { return false }
-            if (try? Data(contentsOf: cache)) == shorter { sawWrite.withLock { $0 = true } }
-            return true
-        }))
+        let original = refuseRecord(of: book) { _ in sawWrite.withLock { $0 = true } }
         defer { LibraryPersistenceService._useRecordAccessForTesting(original) }
         try await assertOpensAsIs(book, in: world)
         XCTAssertTrue(sawWrite.withLock { $0 })
         XCTAssertTrue(debugLogLines(containing: "TEXT_EDIT_KEPT: \(book.title):").contains { $0.contains("record") })
         XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).state.textCacheFingerprint, book.textCacheFingerprint)
+    }
+
+    /// Two openings can arrive together. The first write is visible on disk
+    /// before its commit fails. Neither baseline may remember those bytes.
+    func testAnOverlappingOpeningNeverTakesATemporaryFileAsItsBaseline() async throws {
+        let world = try makeIntegrationWorld("Edit Text Twice")
+        let book = try world.importBook(from: writeSource(named: "Berths.md", Self.escapedChapters))
+        let before = try BookTextEditSessions.baseline(of: book, access: .live).get()
+        let gate = WorkGate()
+        gate.arm()
+        let original = refuseRecord(of: book) { _ in gate.pass() }
+        defer {
+            gate.release()
+            LibraryPersistenceService._useRecordAccessForTesting(original)
+        }
+
+        let first = Task { await world.library.textEditBaseline(of: book, access: .live) }
+        let waiting = await eventually(timeout: 5) { gate.wasReached }
+        XCTAssertTrue(waiting)
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.25) { gate.release() }
+        let second = await world.library.textEditBaseline(of: book, access: .live)
+        let one = await first.value
+
+        XCTAssertEqual(try one.get(), before)
+        XCTAssertEqual(try second.get(), before)
+        XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: book)), Data(Self.escapedChapters.utf8))
     }
 
     /// Rollback must not turn a later save back into the unedited book.
@@ -461,22 +492,17 @@ final class BookTextEditTests: XCTestCase {
     func testADroppedCommitLeavesASameStampSaveForTheEditor() async throws {
         let world = try makeIntegrationWorld("Edit Text Rollback")
         let book = try world.importBook(from: writeSource(named: "Freight.md", Self.escapedChapters))
-        let record = TextMouthPaths.bookInfoPath(in: book.tmbDirectory)
         let cache = MarkdownCacheService.cacheURL(for: book)
-        let shorter = Data(Self.twoChapters.utf8)
         let later = Data(Self.twoChapters.replacingOccurrences(of: "dawn", with: "noon").utf8)
         let matched = OSAllocatedUnfairLock(initialState: false)
-        let original = LibraryPersistenceService._useRecordAccessForTesting(MaintenanceFileAccess(isDataless: { url in
-            guard url == record else { return false }
-            if let stamp = FileStamp(of: cache), (try? Data(contentsOf: cache)) == shorter {
-                do {
-                    try later.write(to: cache, options: .atomic)
-                    try setModificationTime(of: cache, nanoseconds: stamp.modificationTimeNanoseconds)
-                    matched.withLock { $0 = FileStamp(of: cache) == stamp }
-                } catch { return true }
-            }
-            return true
-        }))
+        let original = refuseRecord(of: book) { url in
+            guard let stamp = FileStamp(of: url) else { return }
+            do {
+                try later.write(to: url, options: .atomic)
+                try setModificationTime(of: url, nanoseconds: stamp.modificationTimeNanoseconds)
+                matched.withLock { $0 = FileStamp(of: url) == stamp }
+            } catch { return }
+        }
         defer { LibraryPersistenceService._useRecordAccessForTesting(original) }
 
         let baseline = try await world.library.textEditBaseline(of: book, access: .live).get()
