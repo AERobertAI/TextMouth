@@ -488,6 +488,13 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// presses to end (`commandMoved(to:)`).
     private(set) var landing: Task<Void, Never>?
 
+    /// Whether that landing, or the last one, needn't wait for the end of the
+    /// presses (`commandMoved(to:toHeading:)`).
+    private var landsAtOnce = false
+
+    /// When the listener's last command moved speech, by the system's uptime.
+    private var lastMove = -TimeInterval.infinity
+
     /// The block last clicked once, and when: a second click on it soon
     /// after makes a double tap (`doubleTapSeconds`).
     private var lastClick: (block: Int, at: Date)?
@@ -676,11 +683,20 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// other press has come for `landingDelay`, so that VoiceOver is never on
     /// a page that has gone meanwhile, and quick presses make one landing.
     /// Speech that moves by itself never comes here.
-    func commandMoved(to place: ReaderSpokenPlace) {
+    ///
+    /// On the Mac a jump `toHeading` lands at once, where the page shown has
+    /// the heading or no other press came just before: VoiceOver reads it
+    /// then, and the app needs no words of its own (`isReadAtOnce`, B367).
+    func commandMoved(to place: ReaderSpokenPlace, toHeading: Bool = false) {
+        // A skip by heading comes here twice, as a jump and as a skip.
+        if landsAtOnce, landing != nil, self.place == place { return }
         sayIfVoiceOverStays = nil
+        let now = ProcessInfo.processInfo.systemUptime
+        let isQuick = now - lastMove < landingDelay
+        lastMove = now
         guard holdsListener else { return }
         self.place = place
-        landWhenQuiet()
+        landWhenQuiet(atOnce: toHeading && !landingsAreTold && (isShown(place) || !isQuick))
     }
 
     /// A skip key was pressed again too soon to skip
@@ -694,15 +710,25 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// there without the app's knowing, `sayIfVoiceOverStays` says them.
     var landsOnAnotherParagraph: Bool {
         guard landing != nil, let place else { return false }
-        let isShown = isReady && shown?.chapterIndex == place.chapterIndex && shown?.window.contains(place.offset) == true
-        return !isShown || focusedBlock != spokenBlock
+        return !isShown(place) || focusedBlock != spokenBlock
     }
 
-    /// Lands `landingDelay` from now, in place of any landing that waits.
-    private func landWhenQuiet() {
+    /// Whether VoiceOver goes to another paragraph at once and reads it: words
+    /// of the app's said now would only be cut off by that (B367).
+    var isReadAtOnce: Bool { landsAtOnce && landsOnAnotherParagraph }
+
+    /// Whether the page shown has `place`.
+    private func isShown(_ place: ReaderSpokenPlace) -> Bool {
+        isReady && shown?.chapterIndex == place.chapterIndex && shown?.window.contains(place.offset) == true
+    }
+
+    /// Lands `landingDelay` from now, or `atOnce`, in the main queue's next
+    /// turn, in place of any landing that waits.
+    private func landWhenQuiet(atOnce: Bool = false) {
         endLanding()
+        landsAtOnce = atOnce
         landing = Task { [weak self, landingDelay] in
-            try? await Task.sleep(for: .seconds(landingDelay))
+            if !atOnce { try? await Task.sleep(for: .seconds(landingDelay)) }
             guard !Task.isCancelled else { return }
             self?.land()
         }

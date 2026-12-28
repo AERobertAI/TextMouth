@@ -603,6 +603,46 @@ final class FormattedTextFollowingTests: XCTestCase {
         }
     }
 
+    /// A jump to a heading takes the Mac's VoiceOver there at once, and it
+    /// reads the heading, so the app needs no words (B367): where the page
+    /// shown has it, however quick the presses are, and on another page if no
+    /// press came just before. A quick press that leads to another page waits
+    /// for the end of its row, as every skip and all of the iPhone's moves do.
+    func testAJumpToAHeadingLandsAtOnce() async {
+        let sample = Fixtures.sample()
+        let host = FormattedTextHost(chapters: [sample.chapter, sample.chapter])
+        defer { host.takeDown() }
+        let text = host.coordinator, heading = place(sample.mark("second").lowerBound)
+        guard await host.load(place(0)) else { return }
+        await moveVoiceOver(toBlock: 2, in: host)
+        host.focusIsInView = true
+        // What waits for the end of the presses never lands in this test.
+        text.landingDelay = 3_600
+
+        text.commandMoved(to: heading)
+        XCTAssertFalse(text.isReadAtOnce, "a skip waits")
+        text.commandMoved(to: heading, toHeading: true)
+        XCTAssertTrue(text.isReadAtOnce)
+        let isThere = await host.wait { text.focusedBlock == 8 }
+        XCTAssertTrue(isThere)
+        XCTAssertNil(text.landing)
+
+        text.commandMoved(to: heading, toHeading: true)
+        XCTAssertFalse(text.isReadAtOnce, "VoiceOver is there already and would say nothing")
+        await text.landing?.value
+
+        text.commandMoved(to: place(0, chapter: 1), toHeading: true)
+        XCTAssertFalse(text.isReadAtOnce, "a quick press into another chapter waits")
+        text.landingDelay = 0
+        text.commandMoved(to: place(1, chapter: 1), toHeading: true)
+        XCTAssertTrue(text.isReadAtOnce, "no press came just before")
+
+        text.landingsAreTold = true
+        text.commandMoved(to: heading, toHeading: true)
+        XCTAssertFalse(text.isReadAtOnce, "the iPhone weighs the words of its moves itself")
+        text.focusWentElsewhere()
+    }
+
     /// A skip inside a paragraph that VoiceOver is on without the app's
     /// knowing it: VoiceOver has nowhere to land and says nothing, so what the
     /// skip left for it to read is said after all, once, and the paragraph is

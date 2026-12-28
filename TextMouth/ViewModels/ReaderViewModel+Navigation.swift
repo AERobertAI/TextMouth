@@ -342,15 +342,27 @@ extension ReaderViewModel {
     /// there (`headingAnnouncement(arrivingAt:in:)`). The moves by heading and
     /// by subheading all go through here, so each of them keeps the place it
     /// leaves for Go Back (B193).
+    ///
+    /// Where the Mac's VoiceOver is in the formatted text, it goes to the
+    /// heading at once and reads it. The app's words are left out then: they
+    /// were cut off after half a second, 56 of 56, and the listener heard the
+    /// heading's beginning twice (B367). They are said if VoiceOver turns out
+    /// to be on the heading already, and where several headings begin at one
+    /// place, of which it reads the first alone.
     private func jump(to heading: Heading?) {
         guard let heading else { return }
         let placeBefore = placeInText
-        defer { takeVoiceOverAlong(from: placeBefore) }
         navigatePreservingReturnPosition(
             chapterIndex: heading.chapterIndex,
             characterOffset: heading.characterOffset
         )
-        announceToVoiceOver(Self.headingAnnouncement(arrivingAt: heading, in: headings))
+        takeVoiceOverAlong(from: placeBefore, toHeading: true)
+        let words = Self.headingAnnouncement(arrivingAt: heading, in: headings)
+        if let formattedText, formattedText.isReadAtOnce, Self.headingsSharingPlace(with: heading, in: headings).count == 1 {
+            formattedText.sayIfVoiceOverStays = { [weak self] in self?.announceToVoiceOver(words) }
+        } else {
+            announceToVoiceOver(words)
+        }
     }
 
     /// What VoiceOver hears on arriving at `heading`, one of `headings`, by a
