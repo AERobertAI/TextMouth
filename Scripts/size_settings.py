@@ -65,6 +65,20 @@ FRONTEND_FLAGS = (
     "-internalize-at-link",
 )
 
+# For correctness, not for size: steps of Swift's optimizer that every Release build leaves out, in both profiles and
+# in the tests of a Release build, each passed as `-Xllvm -sil-disable-pass=STEP`.
+#
+# compute-escape-effects notes for each function whether what it is given can get out of it. For a closure it notes that
+# nothing can, and leaves out that the function calls it. Later steps then took a copy's own hold on its storage away, and
+# a change to the copy inside the closure changed the original too: an array, or a value like `Boxed` and `Book` that
+# copies its storage when it is written (B374; Xcode 27.2, Swift 6.4.2).
+# Leaving the step out costs no size: the machine code of four of version 0.6.17's libraries got 116 (Base), 352 (Archives),
+# 780 (Export) and 2,348 bytes (Parsers) smaller in a light build on December 28, 2026.
+#
+# test_size_settings.py builds a small program with these settings and asks it. It also says when an Xcode no longer has
+# the fault, so that the step can come back.
+LEFT_OUT_STEPS = ("compute-escape-effects",)
+
 # The flags no test bundle can link against, in either profile (see release-goldens.sh).
 LEFT_OUT_FOR_TESTS = ("-internalize-at-link",)
 
@@ -137,16 +151,26 @@ def resolved(profile=AUTO, environ=None):
     return FULL if environ.get("GITHUB_ACTIONS") == "true" else LIGHT
 
 
+def swift_flags(frontend_flags, left_out_steps=LEFT_OUT_STEPS):
+    """The build setting that passes each of `frontend_flags` and leaves the optimizer's `left_out_steps` out, or None
+    when there is neither."""
+    words = [f"-Xfrontend {flag}" for flag in frontend_flags]
+    words += [f"-Xllvm -sil-disable-pass={step}" for step in left_out_steps]
+    return "OTHER_SWIFT_FLAGS=$(inherited) " + " ".join(words) if words else None
+
+
 def settings(without=(), profile=AUTO, environ=None):
-    """The settings of `profile` as `NAME=VALUE` strings, in order. `without` names settings (by name) and
-    frontend flags (by flag) to leave out; OTHER_SWIFT_FLAGS goes with its last flag. A light build keeps only
-    LIGHT_SETTINGS, and passes LIGHT_FLAGS in place of FRONTEND_FLAGS."""
+    """The settings of `profile` as `NAME=VALUE` strings, in order. `without` names settings (by name), frontend
+    flags (by flag) and the optimizer's left-out steps (by step) that a build should do without: a step named there is
+    taken again. OTHER_SWIFT_FLAGS goes with the last of them. A light build keeps only LIGHT_SETTINGS, and passes
+    LIGHT_FLAGS in place of FRONTEND_FLAGS."""
     full = resolved(profile, environ) == FULL
     out = [f"{name}={value}" for name, value in SETTINGS
            if name not in without and (full or name in LIGHT_SETTINGS)]
-    flags = [flag for flag in (FRONTEND_FLAGS if full else LIGHT_FLAGS) if flag not in without]
-    if flags and "OTHER_SWIFT_FLAGS" not in without:
-        out.append("OTHER_SWIFT_FLAGS=$(inherited) " + " ".join(f"-Xfrontend {flag}" for flag in flags))
+    passed = swift_flags([flag for flag in (FRONTEND_FLAGS if full else LIGHT_FLAGS) if flag not in without],
+                         [step for step in LEFT_OUT_STEPS if step not in without])
+    if passed and "OTHER_SWIFT_FLAGS" not in without:
+        out.append(passed)
     return out
 
 
@@ -170,16 +194,18 @@ USAGE = """usage: size_settings.py [--list] [--without NAME[,NAME...]] [--profil
 
 Prints the Release size settings of a profile, as shell-quoted words on one line (the Makefile's form), or one
 NAME=VALUE per line with --list. --without leaves out settings by name (SWIFT_LTO) and frontend flags by flag
-(-internalize-at-link), joined by commas. --profile chooses the profile: full takes every setting, light leaves out
+(-internalize-at-link), joined by commas; the name of a step that the optimizer leaves out (compute-escape-effects)
+brings that step back, for a measurement only. --profile chooses the profile: full takes every setting, light leaves out
 link-time optimization and has one flag of its own, and auto (the default) is full on GitHub Actions and light
 anywhere else. --which prints the profile the build would take, full or light, in place of the settings. The value
 of --without and of --profile is the next argument, or follows an equals sign."""
 
 
 def known_names():
-    """Every name --without takes: each setting's name, each frontend flag of either profile, and OTHER_SWIFT_FLAGS,
-    which holds the flags."""
-    return {name for name, _ in SETTINGS} | set(FRONTEND_FLAGS) | set(LIGHT_FLAGS) | {"OTHER_SWIFT_FLAGS"}
+    """Every name --without takes: each setting's name, each frontend flag of either profile, each step that the
+    optimizer leaves out, and OTHER_SWIFT_FLAGS, which holds the flags and the steps."""
+    return ({name for name, _ in SETTINGS} | set(FRONTEND_FLAGS) | set(LIGHT_FLAGS) | set(LEFT_OUT_STEPS)
+            | {"OTHER_SWIFT_FLAGS"})
 
 
 def option_value(argv, index, option):

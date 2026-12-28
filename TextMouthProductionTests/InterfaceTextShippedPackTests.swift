@@ -385,17 +385,22 @@ final class InterfaceTextShippedPackTests: XCTestCase {
     /// the Debug configuration, whose TEXTMOUTH_TEST_DISPLAY_NAME the build phase "Pack interface text" passes to
     /// `pack.py`, which writes it into each `InfoPlist.strings`; the bundle's own `CFBundleDisplayName` stays
     /// "TextMouth", the file's name, as Launch Services needs for a localized name to show. `make check` holds a Release
-    /// app to its own name.
+    /// app to its own name, and so does this test when it runs on a release candidate.
     func testATestBuildIsNamedTextMouthTestInEveryLanguage() throws {
+        #if DEBUG
+        let name = "TextMouth Test"
+        #else
+        let name = "TextMouth"
+        #endif
         let host = try shipped()
-        XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String, "TextMouth Test",
-                       "the language the host runs in names the test build")
+        XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String, name,
+                       "the language the host runs in names the build")
         XCTAssertEqual(Bundle.main.infoDictionary?["CFBundleDisplayName"] as? String, "TextMouth",
                        "the Info.plist's own name stays the bundle file's, which a localized name needs")
         for language in host.languages {
             let table = resources.appendingPathComponent("\(language).lproj/InfoPlist.strings")
             let entries = NSDictionary(contentsOf: table) as? [String: String]
-            XCTAssertEqual(entries?["CFBundleDisplayName"], "TextMouth Test", "\(language).lproj/InfoPlist.strings")
+            XCTAssertEqual(entries?["CFBundleDisplayName"], name, "\(language).lproj/InfoPlist.strings")
         }
     }
 

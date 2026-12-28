@@ -45,6 +45,8 @@ from pathlib import Path
 # Importing this module must leave no __pycache__ folder in the repository.
 sys.dont_write_bytecode = True
 AGENTS = Path(__file__).resolve().parent
+sys.path.insert(0, str(AGENTS.parent))
+import size_settings  # noqa: E402  (what every Release build passes; the path above must be set first)
 sys.path.insert(0, str(AGENTS))
 import mac_size  # noqa: E402  (the Mac build's command and where it leaves its files; the path above must be set first)
 import runner_audio_probe as common  # noqa: E402  (the probes' shared command runner, `run`)
@@ -254,12 +256,11 @@ FLAGS_SETTING = "OTHER_SWIFT_FLAGS="
 
 
 def with_flags(command, flags):
-    """`command` with `flags` as its only frontend flags; as it is when `flags` is None."""
+    """`command` with `flags` as its only frontend flags, less the optimizer's steps that every Release build leaves
+    out; as it is when `flags` is None."""
     if flags is None:
         return command
-    kept = [word for word in command if not word.startswith(FLAGS_SETTING)]
-    passed = " ".join(f"-Xfrontend {flag}" for flag in flags)
-    return kept + ([f"{FLAGS_SETTING}$(inherited) {passed}"] if flags else [])
+    return [word for word in command if not word.startswith(FLAGS_SETTING)] + [size_settings.swift_flags(flags)]
 
 
 def command_for(build, tree, derived):

@@ -1774,7 +1774,7 @@ struct SyncCenterEnvironment {
             let package = book.tmbDirectory
             guard book.format.isAudio, content.format.isAudio, content.audioImportHash == book.audioTrackSourceHash,
                   let pointer = StoreFetch.pointer(in: package), pointer.bookID == book.id,
-                  pointer.manifest == content.manifest, pointer.madeWithout?.contains(pointer.manifest) != true,
+                  pointer.manifest == content.manifest, !pointer.setsBookAside,
                   let files = try? StoreBackup.files(of: package, source: book.fileInPackage) else { return false }
             let folder = book.fileInPackage + "/"
             let local = Set(files.lazy.map(\.path).filter { $0.hasPrefix(folder) })

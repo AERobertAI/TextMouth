@@ -1644,6 +1644,8 @@ targets:
       - TextMouthProductionTests/BrailleUebFixesTests.swift
       - TextMouthProductionTests/BritishBrailleTests.swift
       - TextMouthModuleTests/CAFMarkerReaderTests.swift
+      - TextMouthModuleTests/CopyInClosureTests.swift
+      - TextMouthModuleTests/CopyInClosureWays.swift
       - TextMouthProductionTests/ChapterNameRulesTests.swift
       - TextMouthProductionTests/ChapterNamingStepTests.swift
       - TextMouthProductionTests/ChapterNamingTestSupport.swift
