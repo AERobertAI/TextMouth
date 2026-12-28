@@ -321,6 +321,59 @@ final class SyncBothFilesKeptTests: XCTestCase {
         }
     }
 
+    /// B and A both take C. D learns of B's correction from that combination alone. Even if D goes on editing
+    /// while B is away, the delayed combination with A's draft must leave the correction in use (B366).
+    func testACorrectionTravelsWithTheFileThatWasCarriedOver() async throws {
+        let words = TextMouthPaths.transcriptFileName
+        let devices = try await makeDevices(4)
+        let a = try XCTUnwrap(devices.first), b = try XCTUnwrap(devices.dropFirst().first)
+        let c = try XCTUnwrap(devices.dropFirst(2).first), d = try XCTUnwrap(devices.last)
+        try write("At four.", as: words, on: a)
+        let draft = try send(from: a)
+        try await take(draft, on: b)
+        try write("At a quarter to four.", as: words, on: b)
+        try send(from: b)
+        try write("The minutes with an appendix.", as: minutes, on: c)
+        let book = try send(from: c)
+        try await take(book, on: b)
+        let withCorrection = try send(from: b)
+        try await take(withCorrection, on: d)
+        try write("At a quarter to four on Tuesday.", as: words, on: d)
+        try send(from: d)
+
+        try await take(book, on: a)
+        let withDraft = try send(from: a)
+        try await take(withDraft, on: d)
+        XCTAssertTrue(hasChange(d, since: withDraft))
+        let latest = try send(from: d)
+        for device in devices {
+            try await take(latest, on: device)
+            XCTAssertEqual(try String(contentsOf: device.package.appendingPathComponent(words), encoding: .utf8), "At a quarter to four on Tuesday.")
+            XCTAssertEqual(try files(on: device), [minutes: "The minutes with an appendix."])
+            XCTAssertFalse(hasChange(device, since: latest))
+        }
+    }
+
+    /// A and B wrote independently. B's version names A's because it took A's book before it could send,
+    /// although B had already written its words. The two texts are not a draft and its correction (order 875).
+    func testAChangeMadeBeforeTheOtherWritersVersionCameKeepsBothTexts() async throws {
+        let pictures = TextMouthPaths.pictureDescriptionsFileName
+        let devices = try await makeDevices(3, texts: [minutes: "The first minutes.", pictures: "Two doors."])
+        let a = try XCTUnwrap(devices.first), b = try XCTUnwrap(devices.dropFirst().first), c = try XCTUnwrap(devices.last)
+        try write("Two open doors.", as: pictures, on: a)
+        try write("Two doors and a ramp.", as: pictures, on: b)
+        try await take(try send(from: a), on: b)
+        try send(from: b)
+        try write("The minutes with an appendix.", as: minutes, on: c)
+        try await take(try send(from: c), on: a)
+        let combined = try send(from: a)
+        let change = try await take(combined, on: b)
+        XCTAssertTrue(change.keptBothFiles)
+        XCTAssertEqual(try String(contentsOf: b.package.appendingPathComponent(pictures), encoding: .utf8), "Two open doors.")
+        XCTAssertEqual(try keptFiles(in: b.package), ["Two doors and a ramp."])
+        XCTAssertFalse(hasChange(b, since: combined))
+    }
+
     /// The shared version is still there, but the version of the draft is gone or damaged. The update can finish
     /// without guessing that the correction may be discarded.
     func testACorrectionIsKeptWhenItsDraftCannotBeRead() async throws {
