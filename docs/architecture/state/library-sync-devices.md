@@ -118,7 +118,7 @@ Uploaded or not, what only this device's version changed stays, too (FU20).
 A file the later version left as it was, and this one changed, added or deleted, counts as a change yet to go up, so the next version has both devices' work.
 A file both changed goes to the later version, and the other is kept as above.
 A file that is away says nothing of the others, unless it is a new one of the book's own: then the later version wins whole.
-Without the version both were made from, the later one wins whole.
+Without the version both were made from, the later one wins unless the device can still identify [an earlier draft](#a-draft-that-returns-with-another-devices-book).
 Where both versions still share a track of an audiobook, each side's new tracks join as before.
 
 `StoreUpdateOutcome.keptBothFiles` has `syncDidUpdateContent` announce once where the other file is (`SyncWording.keptBothFiles`), with `StoreUpdateOutcome.usesOwnFile` saying which words are said.
@@ -128,6 +128,25 @@ The copy is a whole file on that device, so nothing in the sync folder has to st
 
 TextMouth 0.6.10 and earlier pass over both keys, and leave them out of what they write.
 So a version from them is taken as an ordinary one, and a file it displaces is kept only where the change here wasn't uploaded yet.
+
+### A draft that returns with another device's book
+<!-- id: library-sync-carried-text; keys: B366, carriedFrom, CarriedFile, countCorrectionsAsUnsent, picture descriptions, transcript; src: TextMouth/Models/Sync/SyncInterfaces.swift, TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreRemoval.swift, TextMouthProductionTests/SyncBothFilesKeptTests.swift, TextMouthProductionTests/OnDiskContractTests.swift -->
+
+A third device's book can bring back a draft of picture descriptions or a transcript (B366).
+If the file matches one this device has since corrected, by path and digest, the correction counts as unsent too.
+Only the versions since the two parted count, since a writer can have put an earlier wording back on purpose.
+Where a missing or damaged version leaves this in doubt, the device keeps a copy before replacing or removing the file.
+
+Both writers can take the third device's book before either hears of the other's new version.
+The pointer and manifest then keep the earlier versions of each file carried over in `carriedFrom`, by path.
+Each entry gives the file's `sha256` and the names of at most 100 earlier manifests in `versions`, newest first.
+Another correction goes on from those versions too.
+If this device had written its words before the other version came, only its own earlier versions count for those words.
+When the other wording comes back with a third device's book, the two changes are independent, so the later file is used and the other stays in Kept Copies.
+The book's own `madeFrom` and `madeWithout` stay as they were.
+TextMouth 0.6.17 and earlier pass over the optional key and drop it when writing.
+If the words themselves have not changed, a device that already knows their earlier versions keeps that list.
+The correcting device can still recognize a draft in its own `madeFrom`.
 
 ### Versions made without another device's file
 <!-- id: library-sync-made-without; keys: FU104, madeWithout, filesBeforeSetAside, leavingOutFilesSetAside, newestSeen, usesOwnFile, KeptCopyNote; src: TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/KeptCopyNote.swift, TextMouth/Models/Sync/SyncInterfaces.swift, TextMouthProductionTests/SyncBothFilesKeptTests.swift -->

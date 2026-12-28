@@ -455,6 +455,19 @@ struct StoreBackup: Sendable {
             formatVersion: SyncFormats.currentVersion, bookID: bookID, files: entries,
             madeFrom: versions, madeWithout: pointer?.madeWithout(among: versions)
         )
+        // A carried correction may have been corrected again. Keep its history while the file stays,
+        // and drop it if the copy in the package went back to the book's own version instead (B366).
+        if let pointer, let earlier = pointer.carriedFrom {
+            var carried: [String: StoreManifest.CarriedFile] = [:]
+            for entry in entries {
+                guard let old = earlier[entry.path] else { continue }
+                let known = pointer.files.first { $0.path == entry.path }
+                if old.sha256 == entry.sha256 || known?.sha256 != entry.sha256 {
+                    carried[entry.path] = pointer.textChanged(at: entry.path, to: entry.sha256)
+                }
+            }
+            if !carried.isEmpty { manifest.carriedFrom = carried }
+        }
         // Of several files that could open the book, the others are told which one does here (B237).
         let names = manifest.rowNames(in: package)
         if names.count > 1 { manifest.opens = names.first { $0 == source } }
@@ -703,7 +716,7 @@ struct StoreBackup: Sendable {
                 entry.pointerEntry(here: found.contains(entry.path) || !away.contains(entry.path), modified: times[entry.path] ?? 0)
             } + retained,
             // A restored library's copy, which didn't change, stays the version of the device that made it.
-            madeFrom: contents.madeFrom, madeWithout: contents.madeWithout,
+            madeFrom: contents.madeFrom, madeWithout: contents.madeWithout, carriedFrom: contents.carriedFrom,
             madeHere: previous?.manifest == manifest ? previous?.madeHere : true,
             unheld: unheld
         )
@@ -755,7 +768,8 @@ struct StoreBackup: Sendable {
         try StoreFetch.handOn(StorePointer(
             formatVersion: SyncFormats.currentVersion, storeID: storeID, bookID: bookID, manifest: result.manifestName,
             uploaded: result.manifestName, files: result.manifest.files.map { $0.pointerEntry(here: true, modified: 0) },
-            madeFrom: result.manifest.madeFrom, madeWithout: result.manifest.madeWithout, madeHere: true
+            madeFrom: result.manifest.madeFrom, madeWithout: result.manifest.madeWithout,
+            carriedFrom: result.manifest.carriedFrom, madeHere: true
         ), to: new)
     }
 
