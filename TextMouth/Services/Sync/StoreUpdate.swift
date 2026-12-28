@@ -483,7 +483,8 @@ extension StorePointer {
     /// Of a book's own files, those with a new name stay only where the other device changed none, or the package would
     /// hold two books. A file that is away has nothing here to send, and says nothing of the others. Only where it is a new
     /// one of the book's own does the whole version give way, since the book it went on from comes back with what belongs
-    /// to that, and this one as a copy. A book with a content.md.* source is left to the other rules.
+    /// to that, and this one as a copy. Nothing comes back for a track that the later version dropped, which an update that
+    /// was stopped can have taken out already. A book with a content.md.* source is left to the other rules.
     func countingAsUnsent(since base: StoreManifest, wonBy manifest: StoreManifest) -> StorePointer {
         func byPath(_ files: [StoreManifest.File]) -> [String: StoreManifest.File] {
             Dictionary(files.filter(\.travels).map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
@@ -493,7 +494,9 @@ extension StorePointer {
         /// Whether the other device left the file at `path` as it was, or without one.
         func isLeftAlone(_ path: String) -> Bool { theirs[path]?.sha256 == before[path]?.sha256 }
         let leftBook = theirs.values.allSatisfy { !$0.isBookFile || isLeftAlone($0.path) }
-        guard !leftBook || files.allSatisfy({ $0.onThisDevice || $0.role != "content" || $0.sha256 == before[$0.path]?.sha256 }) else { return self }
+        guard !leftBook || files.allSatisfy({
+            $0.onThisDevice || $0.role != "content" || $0.sha256 == before[$0.path]?.sha256 || !isLeftAlone($0.path)
+        }) else { return self }
 
         var pointer = self
         pointer.files = files.compactMap { file -> File? in
@@ -1346,15 +1349,11 @@ extension StoreFetch {
         // What a power cut left of a file is no change made here (B174).
         try await restoreRemnants(in: package, mayFetch: mayFetch, mayReplace: mayReplace)
         pointer = Self.pointer(in: package) ?? pointer
-        var unsent = fork?.base.map { pointer.countingAsUnsent(since: $0, wonBy: manifest) } ?? pointer
-        let apart = try await countCorrectionsAsUnsent(in: &unsent, from: pointer, at: package, since: fork, wonBy: manifest)
-        if unsent != pointer {
-            // Written first, so that a stop anywhere below leaves changes to send, as before they went up.
-            // A download or a replacement may have taken the pointer while the earlier versions came.
-            try Self.requirePackage(package, holding: pointer)
-            try Self.write(unsent, in: package)
-            pointer = Self.pointer(in: package) ?? unsent
-        }
+        // What counts as unsent does so for this version alone. If the update is put off or stopped, another version can
+        // come first, made with all of it seen. So the package's own pointer says what was sent until the last write.
+        let stored = pointer
+        if let base = fork?.base { pointer = stored.countingAsUnsent(since: base, wonBy: manifest) }
+        let apart = try await countCorrectionsAsUnsent(in: &pointer, from: stored, at: package, since: fork, wonBy: manifest)
 
         /// Each file's date from before its bytes were read for the plan: a
         /// save made meanwhile leaves a later one for the next backup to find.
@@ -1446,7 +1445,7 @@ extension StoreFetch {
             staged.append((file, try await stage(file, from: bookFolder)))
         }
         guard await mayReplace() else { throw UpdateDeferred() }
-        try Self.requirePackage(package, holding: pointer)
+        try Self.requirePackage(package, holding: stored)
         guard try currentPlan() == plan else { throw UpdateDeferred() }
 
         // Of words written apart, both are at hand now: those here in the package, unless only the sync folder had them.
@@ -1478,7 +1477,7 @@ extension StoreFetch {
         // says what every file holds, so a file that came in is never taken for this device's own change by the
         // next update, which may bring yet another version. The pointer names the old manifest until the end. It says
         // first which files come, for a stop between a file and the pointer that follows it (B236).
-        var following = pointer.renaming(plan.respelled)
+        var following = stored.renaming(plan.respelled)
         let keepsBothFiles = plan.keepsBothFiles || pointer.arriving?.keptBothFiles == true
         // It says so of the text as well. A file in place by the time of a stop is no change to the next update, and the
         // book went on without its new picture descriptions (FU109).

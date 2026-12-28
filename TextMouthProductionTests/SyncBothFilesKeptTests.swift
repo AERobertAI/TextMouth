@@ -254,6 +254,64 @@ final class SyncBothFilesKeptTests: XCTestCase {
         }
     }
 
+    /// `device` as an update to `version` leaves it that is stopped when it first reaches `step`, or, without a step, is put
+    /// off before the files come. It goes on with a copy of the package.
+    private func left(_ device: Device, by version: String, at step: StoreFetch.Step?, source: String? = nil) async throws -> Device {
+        let whole = device.package, copy = whole.deletingLastPathComponent().appendingPathComponent("Left.tmb", isDirectory: true)
+        var fetch = device.fetch
+        fetch.atStep = { reached, _ in
+            if reached == step { try? FileManager.default.copyItem(at: whole, to: copy) }
+        }
+        do {
+            _ = try await fetch.update(
+                package: whole, to: version, takesDerivedText: false, source: source ?? minutes, mayFetch: { _ in step != nil }
+            )
+        } catch is StoreFetch.UpdateDeferred { try FileManager.default.copyItem(at: whole, to: copy) }
+        return Device(package: copy, backup: device.backup, fetch: device.fetch, drive: device.drive)
+    }
+
+    /// The update to the version that won is put off here, as where there is no room for its files, or is stopped as they
+    /// move in. Then the next version comes, from a device that went on from the one that lost. That is an ordinary
+    /// change. What was sent from here still counted as unsent, so it came back into use everywhere, and the newer file was
+    /// a kept copy (FU20, B369).
+    func testAnUpdateThatDidNotEndLeavesWhatWasSentAsSent() async throws {
+        let pictures = TextMouthPaths.pictureDescriptionsFileName, extra = TextMouthPaths.podcastChaptersFileName
+        for (path, step) in [(minutes, nil), (pictures, nil), (minutes, .lookedAt), (pictures, .lookedAt)] as [(String, StoreFetch.Step?)] {
+            let devices = try await makeDevices(3, texts: [minutes: "The first minutes.", pictures: "{}", extra: "{}"])
+            let told = "\(path), \(step == nil ? "put off" : "stopped")"
+            try write("Sent from the iPhone.", as: path, on: devices[0])
+            try await take(try send(from: devices[0]), on: devices[1])
+            try write("From a third device.", as: extra, on: devices[2])
+            let phone = try await left(devices[0], by: try send(from: devices[2]), at: step)
+            XCTAssertEqual(text(of: extra, on: phone), "{}", told)
+
+            try write("Changed on the Mac.", as: path, on: devices[1])
+            let next = try send(from: devices[1])
+            let outcome = try await take(next, on: phone)
+            XCTAssertFalse(outcome.keptBothFiles, told)
+            XCTAssertEqual(text(of: path, on: phone), "Changed on the Mac.", told)
+            XCTAssertEqual(try keptFiles(in: phone.package), [], told)
+            XCTAssertFalse(hasChange(phone, since: next), told)
+        }
+    }
+
+    /// The version that won dropped a track that was edited here, and the update is stopped once that one has gone. It counts
+    /// as away then, but nothing comes back for it. So a track converted here stays in use, as without the stop (FU20).
+    func testAStopAsADroppedTrackGoesLeavesTheOtherTracks() async throws {
+        let devices = try await makeDevices(texts: ["Tapes/1.mp3": "Track 1.", "Tapes/2.mp3": "Track 2.", "Tapes/3.mp3": "Track 3."])
+        try replace("Tapes/1.mp3", with: "Track 1, converted.", as: "Tapes/1.m4a", on: devices[0])
+        try write("Track 3, edited.", as: "Tapes/3.mp3", on: devices[0])
+        try send(from: devices[0], source: "Tapes")
+        try deleteInTextMouth(["Tapes/3.mp3"], in: devices[1].package)
+        let later = try send(from: devices[1], source: "Tapes")
+        let phone = try await left(devices[0], by: later, at: .setAside, source: "Tapes")
+        XCTAssertNil(text(of: "Tapes/3.mp3", on: phone))
+        try await take(later, on: phone, source: "Tapes")
+        XCTAssertEqual(text(of: "Tapes/1.m4a", on: phone), "Track 1, converted.")
+        XCTAssertNil(text(of: "Tapes/1.mp3", on: phone), "the track it was made from came back")
+        XCTAssertEqual(try keptFiles(in: phone.package), ["Track 3, edited."])
+    }
+
     /// A sends a change and B corrects it. C has seen neither when it sends a new book file. Whoever syncs with C
     /// first, every device must end up with B's correction and C's book, with nothing left to send (B366).
     func testACorrectionSurvivesEitherOrderAfterAThirdDeviceChangesTheBook() async throws {
