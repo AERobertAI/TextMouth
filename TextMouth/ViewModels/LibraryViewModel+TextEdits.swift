@@ -60,6 +60,18 @@ extension LibraryViewModel {
                 return .failure(BookTextEditStartRefusal(message: refusal))
             }
             let begun = textRereads.begun
+            // Take the baseline after our own write. A summary alone updates
+            // the row without replacing an open reader's text or moving it.
+            if !isExtracting, textRereads.scansBeingRead[book.id] == nil, let current = bookByID(book.id),
+               current.tmbDirectoryName == book.tmbDirectoryName {
+                let sessions = textEditSessions, boundary = sessions.boundary
+                let summary = await OffMainWork.run {
+                    boundary.perform(.textExtraction) { _ in
+                        MarkdownCacheService.shortenForEditing(boundary.rebasedToCurrent(current), sessions: sessions, access: access)
+                    }
+                }
+                applyTextCacheUpdate(.summaryOnly(summary), atOnce: true)
+            }
             switch await OffMainWork.run({ BookTextEditSessions.baseline(of: book, access: access) }) {
             case .failure(let failure):
                 return .failure(BookTextEditStartRefusal(message: BookTextEditWording.cannotBegin(failure, bookTitle: book.title)))

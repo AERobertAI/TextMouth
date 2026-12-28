@@ -165,6 +165,70 @@ final class BookTextEditTests: XCTestCase {
         XCTAssertEqual(announcements.messages, [BookTextEditWording.stoppedBookReplaced(bookTitle: book.title)])
     }
 
+    // MARK: - Shorter punctuation on opening (V06)
+
+    /// The same words and places in a book that still has the long spelling.
+    private static var escapedChapters: String {
+        twoChapters.replacingOccurrences(of: ".", with: #"\."#)
+    }
+
+    /// Edit Text and Edit Text With each open the package. Only the first
+    /// opening needs a write. A backup must see no change to send.
+    func testShorterPunctuationChangesOnlyTheRecordedCacheFingerprint() async throws {
+        let world = try makeIntegrationWorld("Edit Text Punctuation")
+        let book = try world.importBook(from: writeSource(named: "Bridge Rota.md", Self.escapedChapters))
+        let places = try landmarks(in: Self.twoChapters)
+        savePlaces(places, on: book, in: world)
+        let before = try BookInfo.load(from: book.tmbDirectory)
+        let projection = SyncProjection.of(world.library.library, contents: [:])
+        let backup = try EditTextBackup(of: book, in: makeSandboxDirectory("Edit Text Backup"))
+        let editor = makeEditor()
+        defer { editor.endAll() }
+        editor.recorder.chosenApp = URL(fileURLWithPath: "/Applications/TextEdit.app", isDirectory: true)
+        let announcements = AnnouncementCapture()
+        defer { announcements.stop() }
+
+        await editor.editor.edit(book, choosingApp: false, in: world.library, from: nil)
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        XCTAssertEqual(try Data(contentsOf: cache), Data(Self.twoChapters.utf8))
+        let stamp = try XCTUnwrap(FileFingerprint(of: cache, hasher: .md5))
+        XCTAssertNotEqual(stamp.digest, before.state.textCacheFingerprint?.cache.digest)
+        XCTAssertEqual(editor.sessions.baseline(of: book.id)?.cache, stamp)
+        editor.editor.appBecameActive()
+        await waitForChecks(of: editor.sessions)
+        editor.endAll()
+        await editor.editor.edit(book, choosingApp: true, in: world.library, from: nil)
+        await waitForChecks(of: editor.sessions)
+        editor.endAll()
+        XCTAssertEqual(editor.recorder.opened.map(\.file), [cache, cache])
+        XCTAssertEqual(FileFingerprint(of: cache, hasher: .md5), stamp)
+
+        let row = try XCTUnwrap(world.library.bookByID(book.id))
+        let recorded = try recordedBook(like: row)
+        var fields = before.state.contentAnalysisFields
+        fields.textCacheFingerprint?.cache = stamp
+        var index = try XCTUnwrap(before.contentIndex)
+        index.textCacheFingerprint?.cache = stamp
+        XCTAssertEqual(recorded.contentAnalysisFields, fields)
+        XCTAssertEqual(row.contentAnalysisFields, fields)
+        XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).contentIndex, index)
+        XCTAssertEqual(recorded.tableReading, before.metadata.tableReading)
+        XCTAssertNil(row.editedText)
+        XCTAssertEqual(coordinates(of: recorded), places.coordinates)
+        XCTAssertEqual(coordinates(of: row), places.coordinates)
+        XCTAssertEqual(SyncProjection.of(world.library.library, contents: [:]), projection)
+        guard case .nothing = EditedTextTravel.reconcile(row) else { return XCTFail("Published an edit") }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: EditedTextTravel.url(in: row.tmbDirectory).path))
+        try backup.assertUnchanged(row)
+        let count = await world.library.editedBooksRedoReplaces()
+        XCTAssertEqual(count, 0)
+        await runLaunchCachePass(of: world.library)
+        XCTAssertTrue(keptCopies(of: row).isEmpty)
+        XCTAssertNil(try recordedBook(like: row).editedText)
+        XCTAssertTrue(try BookContentAnalysisService.load(book: row).usedPersistedIndex)
+        XCTAssertEqual(announcements.messages, [])
+    }
+
     // MARK: - Taking an Edit
 
     /// An edit saved in the editor is the book's text once TextMouth is
@@ -1890,6 +1954,32 @@ extension PackageFileEditor {
     /// Deliver activation to the sandboxed editor alone.
     func appBecameActive() {
         files.appBecameActive()
+    }
+}
+
+/// Put the book through a first backup to a sandbox drive. After editing
+/// it, ask both the fast scan and the backup itself what would travel.
+private struct EditTextBackup {
+    private let store: StoreBackup
+    private let initial: StoreBackupResult
+
+    /// Record a completed upload before the editor opens.
+    init(of book: Book, in sandbox: URL) throws {
+        let drive = SyncTestDrive(root: sandbox.appendingPathComponent("cloud", isDirectory: true))
+        store = StoreBackup(folder: SyncFolder(root: drive.root, access: drive), storeID: UUID(),
+                            staging: sandbox.appendingPathComponent("Staging", isDirectory: true))
+        initial = try store.back(up: book.tmbDirectory, bookID: book.id)
+        try store.markUploaded(package: book.tmbDirectory, bookID: book.id, result: initial)
+    }
+
+    /// Check the version, the manifest and the bytes a second backup copied.
+    func assertUnchanged(_ book: Book) throws {
+        XCTAssertEqual(StoreBackup.look(at: book.tmbDirectory, bookID: book.id, storeID: store.storeID,
+                                        recorded: initial.manifestName, held: initial.manifestName), .unchanged)
+        let again = try store.back(up: book.tmbDirectory, bookID: book.id)
+        XCTAssertEqual(again.manifestName, initial.manifestName)
+        XCTAssertEqual(again.manifest.files, initial.manifest.files)
+        XCTAssertEqual(again.bytesCopied, 0)
     }
 }
 

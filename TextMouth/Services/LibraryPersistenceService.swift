@@ -953,6 +953,25 @@ enum LibraryPersistenceService {
         }
     }
 
+    /// Edit Text changed only the spelling of content.md. Keep the record's
+    /// analysis and index, including their original source and reader versions.
+    /// A pending checkpoint still owns the latest places, as in a rebuild.
+    static func saveCacheSpelling(_ cache: FileFingerprint, of book: Book, replacing old: TextCacheFingerprint) throws -> Book? {
+        try bookInfoSaveQueue.sync {
+            guard let state = try latestDurableState(of: book), state.pendingContentIndex == nil,
+                  contentChange(from: state.book, to: state.latest) == nil, state.latest.editedText == nil,
+                  let info = DatalessFiles.withoutDownloading({ state.book.storedBookInfo() }),
+                  info.metadata.bookID == book.id, info.state.editedText == nil, info.state.textCacheFingerprint == old,
+                  var index = info.contentIndex, index.textCacheFingerprint == old else { return nil }
+            var merged = state.latest
+            merged.contentAnalysisFields = info.state.contentAnalysisFields
+            merged.textCacheFingerprint?.cache = cache
+            index.textCacheFingerprint = merged.textCacheFingerprint
+            guard let written = try writeMerged(merged, contentIndex: index, state: state) else { return nil }
+            return takingDecisions(of: written, into: merged)
+        }
+    }
+
     /// Commits the places a rebuild of `book`'s text moved, alone, and
     /// returns the book as its package now records it, so the caller can give
     /// the library row the same places; nil when nothing was written. This is

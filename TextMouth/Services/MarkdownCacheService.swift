@@ -229,6 +229,55 @@ enum MarkdownCacheService {
         }
     }
 
+    /// Shorten only text we wrote ourselves. The checked exchange protects
+    /// a save made during the comparison. The batch journal protects both
+    /// files through a failed commit or a stop before bookInfo.json is saved.
+    static func shortenForEditing(_ book: Book, sessions: BookTextEditSessions, access: MaintenanceFileAccess) -> ContentAnalysisSummary? {
+        let url = cacheURL(for: book)
+        guard BookTextEditSessions.canEditText(of: book, isTranscribed: false), book.editedText == nil,
+              !sessions.isEditing(book.id), access.fileInCloud(of: book, reading: [.record, .textCache]) == nil,
+              // A scan waiting for a decision is tied to the present digest.
+              !HeldTextReading.formats.contains(book.format) || HeldTextReadings.reading(of: book.id) == nil else { return nil }
+        do {
+            let record = try access.read(TextMouthPaths.bookInfoPath(in: book.tmbDirectory)) {
+                try StoredBookRecord.read(from: book.tmbDirectory).info
+            }
+            guard record.metadata.bookID == book.id, record.state.editedText == nil,
+                  let old = record.state.textCacheFingerprint,
+                  let file = try access.read(url, { try PackageFileBeforeInstall(checkingTextAt: url).keptFile }),
+                  access.hasher.digestOfData(file.bytes) == old.cache.digest,
+                  let text = ContentMarkdown.exactText(of: file.bytes) else { return nil }
+            let shorter = MarkdownLiteral.forEditing(text, tables: record.metadata.tableReading) { difference in
+                DiagnosticLog.event(.storage, "TEXT_EDIT_KEPT: \(book.title): different \(difference)")
+            }
+            guard shorter.utf8.count < file.bytes.count else { return nil }
+
+            let bytes = Data(shorter.utf8), digest = access.hasher.digestOfData(bytes)
+            let batch = BatchWrite(access: access, leavesEditedText: true)
+            var saved = false, stopped = false
+            defer { if !stopped { batch.finish(book, committed: saved) } }
+            try batch.begin(book, cache: url, digest: digest)
+            try batch.checkForLateSave(of: book)
+            guard !sessions.isEditing(book.id), let stamp = try TranscriptStore.installText(bytes, replacing: file, for: book) else {
+                DiagnosticLog.event(.storage, "TEXT_EDIT_KEPT: \(book.title): text changed while opening")
+                return nil
+            }
+            batch.didWrite(stamp, of: book, dropsEdit: false)
+            stopped = RereadJournal.stops(at: .textWritten)
+            guard !stopped else { return nil }
+            let cache = FileFingerprint(stamp: stamp, digest: digest)
+            guard let committed = try LibraryPersistenceService.saveCacheSpelling(cache, of: book, replacing: old) else {
+                DiagnosticLog.event(.storage, "TEXT_EDIT_KEPT: \(book.title): record did not accept the new fingerprint")
+                return nil
+            }
+            saved = true
+            return ContentAnalysisSummary(committed: committed)
+        } catch {
+            DiagnosticLog.event(.storage, "TEXT_EDIT_KEPT: \(book.title): \(failureReason(error))")
+            return nil
+        }
+    }
+
     // MARK: - Cache Generation
 
     /// Generate the cache and its reading content together, with the book's
