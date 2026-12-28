@@ -56,7 +56,7 @@ Only a header that the file declares names columns, since many tables of web pag
 - A spreadsheet's rule is its own: the first row in which two cells or more say something (`SheetRowLines`).
 
 ## What is said before a cell
-<!-- id: column-names-label-rules; keys: TableColumnNames, HeaderCell, TableGrid, colspan, two header rows, maximumLength; src: TextMouth/Parsers/TableColumnNames.swift, TextMouth/Parsers/HTMLTableNames.swift, TextMouth/Parsers/SheetRows.swift, TextMouth/Parsers/DAISYParser.swift, TextMouthModuleTests/TableColumnNamesTests.swift, TextMouthModuleTests/HTMLTableNamesTests.swift -->
+<!-- id: column-names-label-rules; keys: TableColumnNames, HeaderCell, TableGrid, colspan, gridSpan, cellx, maximumLength; src: TextMouth/Parsers/TableColumnNames.swift, TextMouth/Parsers/HTMLTableNames.swift, TextMouth/Parsers/ContentMarkdown.swift, TextMouth/Parsers/SheetRows.swift, TextMouth/Parsers/DAISYParser.swift, TextMouthModuleTests/TableColumnNamesTests.swift, TextMouthModuleTests/HTMLTableNamesTests.swift, TextMouthModuleTests/DocumentTableNamesTests.swift -->
 
 `TableColumnNames` decides it for all formats but spreadsheets, which share `label(of:)`, the words around a name.
 - The name is the words of the header cells over all of the cell's columns, from the top down: under "Population" over "2010" and "2020", "Population 2010: 64".
@@ -70,6 +70,8 @@ Only a header that the file declares names columns, since many tables of web pag
   The one with a cell's first words begins with its column's name (`DAISY202CellNames`).
   A row that they point at as a whole has no names, nor has what is left of a table after one of its cells was read.
 - `TableGrid` gives each cell its columns where cells span columns and rows, by HTML's rule.
+  Word and rich text say at which borders a cell begins and ends, and the header's borders make the columns (`TableColumnNames.columns(of:headerRows:slack:)`).
+  A border moved in one row makes none where no row has more cells than the header.
 - `TableExtraction.takesNames(_:)` holds all the names of a text to 64 MB, so a crafted table can't ask for hundreds of times its size.
   A table whose names don't fit reads without them.
 

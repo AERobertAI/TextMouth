@@ -211,3 +211,44 @@ package struct TableGrid {
         return place
     }
 }
+
+/// Where a document says at which borders each row's cells begin and end, as
+/// Word and rich text do.
+extension TableColumnNames {
+    /// The columns of a header that the cells of a table's rows stand in, if
+    /// only in part. Where one row parts the first of two columns and another
+    /// row the second, only the borders tell which heading a cell is under.
+    /// - Parameters:
+    ///   - rows: The borders of each row's cells, one more than it has cells.
+    ///   - headerRows: How many of the first rows are the header. Its columns
+    ///     lie between its borders, and a cell before them stands in none.
+    ///   - slack: How far apart two borders may be that are one.
+    static func columns(of rows: [[Int]], headerRows: Int, slack: Int) -> [[Range<Int>]] {
+        let borders = Set(rows.prefix(headerRows).joined()).sorted()
+        /// How many of them are at `place` or before it.
+        func count(upTo place: Int) -> Int {
+            var low = 0, high = borders.count
+            while low < high {
+                let middle = (low + high) / 2
+                if borders[middle] <= place { low = middle + 1 } else { high = middle }
+            }
+            return low
+        }
+        var columns = rows.map { row in
+            zip(row, row.dropFirst()).map { start, end in
+                let first = count(upTo: start + slack) - 1, after = count(upTo: end - slack - 1)
+                return first >= 0 && first < after ? first..<after : 0..<0
+            }
+        }
+        // Where no row has more cells than the header's last, a border that
+        // stands elsewhere in a row was moved there, and parts no column: each
+        // of the row's cells is still under the heading of its place.
+        if let last = columns.prefix(headerRows).last, columns.allSatisfy({ $0.count <= last.count }) {
+            for index in columns.indices.dropFirst(headerRows)
+            where columns[index].count == last.count && zip(columns[index], last).allSatisfy({ $0.overlaps($1) }) {
+                columns[index] = last
+            }
+        }
+        return columns
+    }
+}

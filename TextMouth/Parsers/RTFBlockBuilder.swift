@@ -86,7 +86,7 @@ package struct RTFBlockBuilder {
             }
             for (cell, width) in widths where table.headerRows > 0 {
                 // A covered cell with words stands in a column of its own
-                table.widths[index, default: [:]][cell] = 1 + row[(cell + 1)...].prefix(width - 1).prefix(while: \.isEmpty).count
+                table.columns[index, default: [:]][cell] = cell..<cell + 1 + row[(cell + 1)...].prefix(width - 1).prefix(while: \.isEmpty).count
             }
             widths = [:]
             table.rows.append(row)
@@ -101,9 +101,8 @@ package struct RTFBlockBuilder {
             if !cell.isEmpty { endCell() }
             endRow()
             if starts.count == table.rows.count {
-                let aligned = DocumentTable.aligned(table.rows, starts: starts, ends: ends, slack: 100)
-                table.rows = aligned.rows
-                if table.headerRows > 0 { table.widths = aligned.widths }
+                (table.rows, table.columns) = DocumentTable.aligned(
+                    table.rows, starts: starts, ends: ends, headerRows: table.headerRows, slack: 100)
             } else if table.headerRows > 0, Set(table.rows.map(\.count)).count > 1 {
                 // Nothing says which of a header's columns the cells stand in
                 table.headerRows = 0
