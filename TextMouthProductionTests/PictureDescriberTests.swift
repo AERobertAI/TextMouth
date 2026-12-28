@@ -480,6 +480,102 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertEqual(reader.askedCount, 2)
     }
 
+    /// The same command on a device with vision can add a caption to
+    /// machine words, even an old "no description". A person’s words
+    /// and a checked caption are never candidates.
+    func testDescribingAgainImprovesOnlyEarlierMachineWords() async throws {
+        let hadFacts = try picture(gray: 0.1)
+        let hadSentence = try picture(gray: 0.2)
+        let changed = try picture(gray: 0.3)
+        let hadCaption = try picture(gray: 0.4)
+        let authored = try picture(gray: 0.5)
+        let pictures = [hadFacts, hadSentence, changed, hadCaption, authored]
+        let earlier = PictureDescriptionRecord(pictures: [
+            PictureDescription(digest: hadFacts.digest, text: "", createdAt: PictureFixtures.date, evidence: PictureEvidence()),
+            PictureDescription(digest: hadSentence.digest, text: "A chart.", tier: .sentence,
+                               createdAt: PictureFixtures.date, evidence: PictureFixtures.chart),
+            PictureDescription(digest: changed.digest, source: .edited, text: "My own words.", createdAt: PictureFixtures.date),
+            PictureDescription(digest: hadCaption.digest, text: "Bars rise.", tier: .caption, createdAt: PictureFixtures.date),
+            PictureDescription(digest: authored.digest, source: .author, text: "Author's words.", createdAt: PictureFixtures.date),
+        ])
+        let reader = ScriptedEvidenceReader.finding(PictureEvidence())
+        let writer = ScriptedSentenceWriter(outcome: .refused, captionOutcome: .sentence("The bars rise from left to right."))
+        let describer = PictureFixtures.describer(reader: reader, writer: writer)
+        let improved = try await value { try await describer.describing(pictures, beside: earlier) }
+        let again = try await value { try await describer.describing(pictures, beside: improved.record) }
+
+        XCTAssertEqual(improved.describedCount, 2)
+        XCTAssertTrue(improved.replacedEarlierDescription)
+        XCTAssertEqual(improved.record.pictures.map(\.digest), pictures.map(\.digest))
+        XCTAssertEqual(improved.record.pictures.prefix(2).map(\.tier), [.caption, .caption])
+        XCTAssertEqual(improved.record.pictures.dropFirst(2), earlier.pictures.dropFirst(2))
+        XCTAssertEqual(again.describedCount, 0)
+        XCTAssertFalse(again.replacedEarlierDescription)
+        XCTAssertEqual(again.record, improved.record)
+        XCTAssertEqual(writer.captionRequests.map(\.request.evidence), [PictureEvidence(), PictureFixtures.chart])
+        XCTAssertEqual(reader.askedCount, 0, "the same opaque pictures already have their findings")
+        XCTAssertTrue(writer.requests.isEmpty)
+    }
+
+    /// A failed upgrade changes no field and spends no time rewriting
+    /// the facts. A device that cannot improve them does not even load it.
+    func testARefusedUpgradeKeepsAllTheEarlierWords() async throws {
+        let old = try picture(gray: 0.4)
+        let earlier = PictureDescriptionRecord(pictures: [
+            PictureDescription(digest: old.digest, text: "A chart.", language: "en", tier: .sentence, createdAt: PictureFixtures.date),
+        ])
+        for response in [PictureSentenceOutcome.refused, .failed("error"), .sentence("A chart of 99 sales.")] {
+            let writer = ScriptedSentenceWriter(outcome: .sentence("A chart."), captionOutcome: response)
+            let describer = PictureFixtures.describer(reader: ScriptedEvidenceReader.finding(PictureFixtures.chart), writer: writer)
+            let result = try await value { try await describer.describing([old], beside: earlier) }
+            XCTAssertEqual(result.record.pictures, earlier.pictures)
+            XCTAssertEqual(result.describedCount, 0)
+            XCTAssertFalse(result.replacedEarlierDescription)
+            XCTAssertEqual(writer.captionCount, 1)
+            XCTAssertTrue(writer.requests.isEmpty)
+        }
+        let reader = ScriptedEvidenceReader.finding(PictureFixtures.chart)
+        let writer = ScriptedSentenceWriter(languages: ["en"], outcome: .refused, captionOutcome: .refused)
+        let unsupported = PictureFixtures.describer(reader: reader, writer: writer, language: "bn")
+        let result = try await value { try await unsupported.describing([old], beside: earlier) }
+        XCTAssertEqual(result.record.pictures, earlier.pictures)
+        XCTAssertEqual(reader.askedCount, 0)
+        XCTAssertEqual(writer.captionCount, 0)
+    }
+
+    /// A long book's undescribed pictures go first. The earlier record
+    /// survives beside its replacement, and an edit made meanwhile wins.
+    func testASecondRunKeepsThePreviousRecordBesideTheCaptions() async throws {
+        let book = try makeBook(holding: makeEPUB().url)
+        let old = try picture(gray: 0.3)
+        let new = try picture(gray: 0.6)
+        let earlier = PictureDescriptionRecord(pictures: [
+            PictureDescription(digest: old.digest, text: "A chart.", createdAt: PictureFixtures.date),
+        ])
+        let writer = ScriptedSentenceWriter(outcome: .refused, captionOutcome: .sentence("The bars rise."))
+        var describer = PictureFixtures.describer(reader: ScriptedEvidenceReader.finding(PictureFixtures.chart), writer: writer)
+        describer.picturesPerRun = 1
+        let limited = describer
+        let first = try await value { try await limited.describing([old, new], beside: earlier) }
+        XCTAssertFalse(first.replacedEarlierDescription)
+        XCTAssertEqual(first.leftCount, 1)
+        XCTAssertEqual(first.record.description(forDigest: new.digest)?.tier, .caption)
+        let second = try await value { try await limited.describing([old, new], beside: first.record) }
+        XCTAssertTrue(second.replacedEarlierDescription)
+        XCTAssertEqual(second.leftCount, 0)
+        XCTAssertEqual(second.record.description(forDigest: old.digest)?.tier, .caption)
+
+        let package = book.tmbDirectory
+        try PictureDescriptionStore.write(first.record, into: package)
+        try PictureDescriptionStore.writeDescribed(second.record, since: first.record, for: book)
+        let previous = try Data(contentsOf: TextMouthPaths.pictureDescriptionsBeforeDescribingPath(in: package))
+        XCTAssertEqual(try PictureDescriptionStore.decoded(previous), first.record)
+        XCTAssertEqual(PictureDescriptionStore.read(from: package).record, second.record)
+        var edited = first.record
+        edited.set(PictureDescription(digest: old.digest, source: .edited, text: "My words.", createdAt: PictureFixtures.date))
+        XCTAssertEqual(second.record.takingChanges(in: edited, since: first.record), edited)
+    }
+
     // MARK: - Edits
 
     /// A description changed in Edit Text becomes the user's own in the

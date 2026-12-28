@@ -71,6 +71,8 @@ struct PictureDescriber: Sendable {
         var record: PictureDescriptionRecord
         /// How many pictures were described in this run.
         var describedCount: Int
+        /// Whether a caption took the place of earlier machine words.
+        var replacedEarlierDescription: Bool
         /// How many pictures were left for another run: past the limit, not
         /// reached before the run was cancelled, or not read because text
         /// recognition stopped (B252).
@@ -84,8 +86,10 @@ struct PictureDescriber: Sendable {
     /// Describes the pictures at `places`, a book's pictures that have no
     /// alternative text, beside the descriptions it already has.
     ///
-    /// A picture already described is left as it is, whether the computer
-    /// described it or the user changed its words; a description of a
+    /// A device that can see pictures tries to improve older machine
+    /// descriptions after the pictures that have none. Only a checked
+    /// caption replaces one. A person's words and a caption already made
+    /// are always left as they are. A description of a
     /// picture the book no longer holds is dropped, since it has no place
     /// to be read at. A picture that cannot be loaded or decoded, or is too
     /// small to be more than decoration, gets no description and reads as
@@ -114,12 +118,21 @@ struct PictureDescriber: Sendable {
     ) async throws -> Outcome {
         var record = (existing ?? PictureDescriptionRecord()).keeping(digests: Set(places.map(\.digest)))
         record.app = .current
-        // The digests already described, as a set: asking the record for
-        // each picture would read its whole list each time.
-        let alreadyDescribed = Set(record.pictures.map(\.digest))
-        let waiting = places.filter { !alreadyDescribed.contains($0.digest) }
+        // Replacing an earlier description in place preserves the order
+        // of the record without searching the whole book for each one.
+        var positions: [String: Int] = [:]
+        for index in record.pictures.indices { positions[record.pictures[index].digest] = index }
+        var waiting = places.filter { positions[$0.digest] == nil }
+        if !positions.isEmpty, availableWriter?.canCaption == true {
+            waiting += places.filter { place in
+                guard let index = positions[place.digest] else { return false }
+                let old = record.pictures[index]
+                return old.source == .machine && old.tier != .caption
+            }
+        }
         let batch = waiting.prefix(max(0, picturesPerRun))
         var described = 0
+        var replaced = false
         var reached = 0
         var unread = 0
         var stops = TextRecognitionStops()
@@ -127,12 +140,19 @@ struct PictureDescriber: Sendable {
             guard !Task.isCancelled, !stops.isSettled else { break }
             progress(reached, batch.count)
             do {
-                if let picture = load(place), let description = try await description(of: picture) {
-                    // A waiting picture has no description, and each place
-                    // names another picture, so this one is new to the record.
-                    record.pictures.append(description)
+                let index = positions[place.digest]
+                if let picture = load(place), picture.digest == place.digest,
+                   let description = try await description(of: picture, improving: index.map({ record.pictures[$0] })) {
+                    if let index {
+                        record.pictures[index] = description
+                        replaced = true
+                    } else {
+                        record.pictures.append(description)
+                    }
                     described += 1
                     if description.evidence?.textLines.isEmpty == false { stops.wordsWereRead() }
+                } else if Task.isCancelled {
+                    break
                 }
             } catch where PDFTextRecognitionError.isStop(error) {
                 stops.pageFailed()
@@ -141,7 +161,8 @@ struct PictureDescriber: Sendable {
             reached += 1
         }
         return Outcome(
-            record: record, describedCount: described, leftCount: waiting.count - reached + unread,
+            record: record, describedCount: described, replacedEarlierDescription: replaced,
+            leftCount: waiting.count - reached + unread,
             wasCancelled: !stops.isSettled && reached < batch.count, recognitionStop: stops.stop
         )
     }
@@ -154,8 +175,15 @@ struct PictureDescriber: Sendable {
     ///   cannot run on this device at all, `.stopped` when it stopped
     ///   working in this run of the app.
     func description(of picture: BookPicture) async throws -> PictureDescription? {
-        guard let (evidence, image) = try await read(picture.bytes) else { return nil }
-        let written = await sentence(for: evidence, image: image)
+        try await description(of: picture, improving: nil)
+    }
+
+    /// A refused or interrupted upgrade leaves the entire old entry
+    /// intact, including the language, date and original findings.
+    private func description(of picture: BookPicture, improving old: PictureDescription?) async throws -> PictureDescription? {
+        guard !Task.isCancelled, let (evidence, image) = try await read(picture.bytes, previous: old?.evidence) else { return nil }
+        let written = await sentence(for: evidence, image: image, captionOnly: old != nil)
+        guard !Task.isCancelled, old == nil || written?.tier == .caption else { return nil }
         // The listener may change languages while a long book is being
         // described. Keep the mark and findings in the requested language.
         return InterfaceLanguage.$scopedLanguage.withValue(InterfaceLanguage.resolve(language)) {
@@ -182,11 +210,17 @@ struct PictureDescriber: Sendable {
     /// describe, and for one recognition failed on.
     /// - Throws: `PDFTextRecognitionError.unavailable` or `.stopped`, which
     ///   say nothing of this picture.
-    private func read(_ bytes: Data) async throws -> (PictureEvidence, CGImage?)? {
+    private func read(_ bytes: Data, previous: PictureEvidence?) async throws -> (PictureEvidence, CGImage?)? {
         guard let source = try? PageImageSource(data: bytes), let index = source.pageIndexes.first,
               let decoded = try? source.decodedPage(at: index),
-              min(decoded.image.width, decoded.image.height) >= Self.smallestDescribedSide,
-              let onWhite = try? decoded.flattened(onto: .white) else { return nil }
+              min(decoded.image.width, decoded.image.height) >= Self.smallestDescribedSide else { return nil }
+        // The digest names these exact bytes. Save another recognition
+        // pass and keep the original transcription. Transparent pictures
+        // still need the pass to choose between a white and black backing.
+        if let previous, !decoded.hasAlpha {
+            return (previous, try? decoded.flattened(onto: .white, maximumSide: Self.maximumCaptionSide))
+        }
+        guard let onWhite = try? decoded.flattened(onto: .white) else { return nil }
         do {
             var evidence = try await evidenceReader.evidence(in: onWhite)
             var background = DecodedPage.Background.white
@@ -227,19 +261,19 @@ struct PictureDescriber: Sendable {
 
     /// Prefer a caption when its thumbnail is available. If the model
     /// refuses it, the ordinary sentence from the facts can still stand.
-    private func sentence(for evidence: PictureEvidence, image: CGImage?) async -> WrittenSentence? {
+    private func sentence(for evidence: PictureEvidence, image: CGImage?, captionOnly: Bool) async -> WrittenSentence? {
         guard !Task.isCancelled, let writer = availableWriter else { return nil }
         let request = PictureSentenceRequest(evidence: evidence, language: language, userInstructions: userInstructions)
         // Even if Vision found nothing, the image is evidence in its own
         // right. The caption check does not require an English word list.
-        if let image, case .sentence(let raw) = await writer.caption(ofPicture: image, for: request),
+        if let image, writer.canCaption, case .sentence(let raw) = await writer.caption(ofPicture: image, for: request),
            let caption = PictureCaptionCheck.checked(raw, against: evidence, language: language) {
             return WrittenSentence(sentence: caption, tier: .caption)
         }
 
         // The text-only model must still be held to the vocabulary of the
         // facts, which TextMouth can do only in English.
-        guard !Task.isCancelled, !evidence.saysNothing, PictureEvidenceCheck.checksWords(in: language),
+        guard !captionOnly, !Task.isCancelled, !evidence.saysNothing, PictureEvidenceCheck.checksWords(in: language),
               case .sentence(let raw) = await writer.sentence(for: request) else { return nil }
         let sentence = PictureEvidenceCheck.cleaned(raw)
         guard PictureEvidenceCheck.failure(of: sentence, against: evidence, language: language) == nil else { return nil }
@@ -300,7 +334,7 @@ extension PictureDescriptionRecord {
         var merged = self
         merged.pictures = pictures.map { description in
             guard let current = now[description.digest] else { return description }
-            return current.isEdited || found[description.digest] == description ? current : description
+            return current.source != .machine || found[description.digest] == description ? current : description
         }
         merged.pictures += current.pictures.filter { own[$0.digest] == nil && found[$0.digest] == nil }
         return merged
