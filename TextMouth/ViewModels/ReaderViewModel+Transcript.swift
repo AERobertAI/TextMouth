@@ -10,6 +10,19 @@ struct TranscriptTextChange: Sendable {
     let text: TranscriptText?
 }
 
+/// Words that the voice speaks in an audiobook that a narrator reads.
+struct NarrationSpeech {
+    let text: String
+    /// Where `text` begins in its chapter's text.
+    let start: Int
+    /// Where in `text` the voice begins.
+    let offset: Int
+    /// When these are passages without a recording (FR113), after which the
+    /// recording goes on: the last of them, among their chapter's sentences
+    /// and passages. Nil for the chapter's text to its end.
+    let lastPassage: Int?
+}
+
 /// How an open audiobook's reader follows its transcript: transcribed,
 /// transcribed again, edited in the user's editor, or deleted.
 ///
@@ -46,7 +59,12 @@ extension ReaderViewModel {
         content?.transcript = text
         savedPassage = carried(TextPlace(chapter: savedChapterIndex, offset: savedCharacterOffset, passage: savedPassage)).passage
         if passageCursor != nil { moveCursorWithItsText(to: carried(cursorPlace)) }
-        if resume { playAudioChapter() }
+        if resume {
+            playAudioChapter()
+        } else if usesAudioPlayer, nextPassageTurn?.time != recordingGivesWayAt {
+            // The recording has passages of the new text to give way to.
+            startPlayAfresh()
+        }
         // Text now shown has nothing withheld, and a transcript deleted has
         // no text to withhold: either way the reason it was not shown, from
         // the load, no longer applies.
@@ -70,12 +88,18 @@ extension ReaderViewModel {
         guard isAudioBook, !hasClosed, prefersNarrationText != prefersText else { return }
         prefersNarrationText = prefersText
         guard transcriptPlay != nil || narrationSpeech != nil else { return }
+        startPlayAfresh()
+    }
+
+    /// Starts the play under way afresh at the cursor, a paused one as it
+    /// resumes.
+    private func startPlayAfresh() {
         if playbackBackendPaused {
             restartPlaybackBackendOnNextResume = true
             return
         }
         // A chapter downloaded during Where Am I also counts as playing.
-        // Leave it to the announcement's end, which uses the new choice.
+        // Leave it to the announcement's end, which plays what is due then.
         guard isPlaybackUnderWay, !isWhereAmIUnderWay, !isWhereAmISpeakingOrSoundingItsEnd,
               !isWaitingOutChapterPause, audioPausedForMove == nil else { return }
         restartPlaybackAtCursor()
@@ -86,28 +110,99 @@ extension ReaderViewModel {
         usesAudioPlayer ? audioPlaybackService.isPaused : speechService.isPaused
     }
 
-    /// Speak only the transcript, starting at the timed sentence, or in the
-    /// passage without a recording at the cursor (FR113). Starting at the
-    /// first sentence avoids reading the synthetic chapter label twice.
-    /// Where only such passages have words, the recording has more to say.
-    var narrationSpeech: (text: String, offset: Int)? {
-        guard prefersNarrationText, let transcript = content?.transcript,
-              transcript.index.transcript.source?.knownOrigin == .narration,
-              let text = transcript.chapterText(currentChapterIndex),
-              let entries = transcript.index.chapter(currentChapterIndex)?.sentences,
-              let first = entries.first, entries.contains(where: { $0.unrecorded == nil }) else { return nil }
-        let offset = max(first.characterOffset, cursorInShownText)
-        guard offset >= 0, offset < text.utf16.count else { return nil }
-        return (text, offset)
+    /// The transcript of a book that a narrator reads, whose text the voice
+    /// may read too. One that TextMouth recognized is no book's text.
+    private var narratedTranscript: TranscriptText? {
+        content?.transcript.flatMap { $0.index.transcript.source?.knownOrigin == .narration ? $0 : nil }
     }
 
-    /// A word advances the audiobook cursor to its sentence's time. Never
-    /// rewind within the sentence we joined, even if it began minutes ago.
-    /// Words that this time alone wouldn't find again are named beside it.
+    /// The sentences and passages of the cursor's chapter in such a book.
+    private var narratedEntries: [BookContentSentenceIndex] {
+        narratedTranscript?.index.chapter(currentChapterIndex)?.sentences ?? []
+    }
+
+    /// The passages without a recording (FR113) that the recording comes to
+    /// next from the cursor on, and the voice reads.
+    var nextPassageTurn: TranscriptPassageTurn? {
+        narratedTranscript?.passageTurn(
+            atAudioOffset: currentCharacterOffset, passage: passageCursor, inChapter: currentChapterIndex
+        )
+    }
+
+    /// Whether the voice and the recording take turns in the cursor's
+    /// chapter, so that the recording can't be played on across its passages.
+    var takesPassageTurns: Bool {
+        narratedEntries.contains { $0.unrecorded == .text }
+    }
+
+    /// What the voice speaks from the cursor on, or nil when the recording
+    /// plays there. With Text chosen it is only the transcript, starting at
+    /// the timed sentence, or in the passage without a recording (FR113).
+    /// Starting at the first sentence avoids reading the synthetic chapter
+    /// label twice.
+    ///
+    /// With Narrator, and where no words are timed, it is only such passages,
+    /// when the cursor is at them.
+    var narrationSpeech: NarrationSpeech? {
+        let entries = narratedEntries
+        guard let text = narratedTranscript?.chapterText(currentChapterIndex), let first = entries.first else { return nil }
+        if prefersNarrationText, entries.contains(where: { $0.unrecorded == nil }) {
+            let offset = max(first.characterOffset, cursorInShownText)
+            guard offset >= 0, offset < text.utf16.count else { return nil }
+            return NarrationSpeech(text: text, start: 0, offset: offset, lastPassage: nil)
+        }
+        guard let turn = nextPassageTurn, turn.isNow else { return nil }
+        // Only their own words, which the voice prepares whole.
+        let start = entries[turn.entries.lowerBound].characterOffset
+        let end = text.index(atUTF16Offset: entries[turn.entries.upperBound].characterEnd)
+        return NarrationSpeech(
+            text: String(text[text.index(atUTF16Offset: start)..<end]), start: start,
+            offset: max(0, cursorInShownText - start), lastPassage: turn.entries.upperBound
+        )
+    }
+
+    /// The recording has stopped where passages follow that nobody recorded
+    /// (FR113), and the voice reads them. False when its chapter has ended
+    /// instead.
+    func readPassagesAfterRecording() -> Bool {
+        guard let time = recordingGivesWayAt.map(Transcript.milliseconds) else { return false }
+        // Without them, after a change of the text, the recording goes on
+        // from the cursor, so that nothing of it is passed over.
+        if let passage = narratedEntries.first(where: { $0.unrecorded == .text && $0.startMilliseconds == time }) {
+            moveCursor(toNarrationAt: passage.characterOffset)
+        }
+        playAudioChapter()
+        return true
+    }
+
+    /// The voice has read the passages at the cursor, up to entry `last` of
+    /// its chapter, and the recording goes on from the moment it stopped at.
+    /// False when the chapter has ended instead: nothing is left of it but
+    /// the tick that the cursor always stays short of the end.
+    func playRecordingAfterPassages(upTo last: Int) -> Bool {
+        let entries = narratedEntries
+        guard let content, content.chapters.indices.contains(currentChapterIndex), entries.indices.contains(last)
+        else { return false }
+        passageCursor = TranscriptPassagePlace(entry: last, offset: entries[last].characterCount)
+        guard last + 1 < entries.count
+            || currentCharacterOffset < content.chapters[currentChapterIndex].text.utf16.count - 1 else { return false }
+        playAudioChapter()
+        return true
+    }
+
+    /// The voice speaks the word at `offset` in what it was given.
     func followNarrationWord(at offset: Int) {
-        guard transcriptPlay == cursorChapterPlay, let content, let transcript = content.transcript,
-              content.chapters.indices.contains(currentChapterIndex) else { return }
-        guard let chapter = transcript.index.chapter(currentChapterIndex) else { return }
+        guard transcriptPlay == cursorChapterPlay else { return }
+        moveCursor(toNarrationAt: narrationVoiceStart + offset)
+    }
+
+    /// Advances the audiobook cursor to the time of the sentence at `offset`
+    /// in the chapter's text. Never rewind within the sentence we joined,
+    /// even if it began minutes ago. Words that this time alone wouldn't
+    /// find again are named beside it.
+    private func moveCursor(toNarrationAt offset: Int) {
+        guard let content, let transcript = content.transcript, content.chapters.indices.contains(currentChapterIndex),
+              let chapter = transcript.index.chapter(currentChapterIndex) else { return }
         let tick = Self.narrationTick(
             at: offset, among: chapter.sentences, from: currentCharacterOffset,
             length: content.chapters[currentChapterIndex].text.utf16.count

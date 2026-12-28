@@ -375,17 +375,22 @@ package final class TranscriptText: Sendable {
     package static func sentence(
         atMilliseconds milliseconds: Int, among sentences: [BookContentSentenceIndex]
     ) -> BookContentSentenceIndex? {
+        entry(atMilliseconds: milliseconds, among: sentences).map { sentences[$0] }
+    }
+
+    /// Which of `sentences` that is.
+    private static func entry(atMilliseconds milliseconds: Int, among sentences: [BookContentSentenceIndex]) -> Int? {
         if milliseconds == 0, let first = sentences.first, first.unrecorded != nil, first.startMilliseconds == 0 {
-            return first
+            return 0
         }
         guard let last = lastIndex(in: sentences, where: { $0.startMilliseconds <= milliseconds }) else {
             return nil
         }
         if milliseconds >= sentences[last].endMilliseconds, last + 1 < sentences.count {
-            return sentences[last + 1]
+            return last + 1
         }
         let unread = sentences[...last].lastIndex { $0.unrecorded == nil }.map { $0 + 1 } ?? 0
-        return sentences[min(unread, last)]
+        return min(unread, last)
     }
 
     /// Where in chapter `chapterIndex`'s text the narration is `seconds`
@@ -501,6 +506,36 @@ package final class TranscriptText: Sendable {
         guard entry > 0, sentences[entry - 1].unrecorded != nil,
               sentence(atAudioOffset: audioOffset, inChapter: chapterIndex) != words else { return nil }
         return TranscriptPassagePlace(entry: entry, offset: 0)
+    }
+
+    /// When the words that `place` names are read, in seconds into chapter
+    /// `chapterIndex`: exactly, where a cursor counts only whole ticks.
+    package func chapterTime(of place: TranscriptPassagePlace, inChapter chapterIndex: Int) -> TimeInterval? {
+        entry(place.entry, inChapter: chapterIndex).map { Transcript.seconds($0.startMilliseconds) }
+    }
+
+    /// The passages that a narrator's recording comes to next, from a
+    /// reader's cursor in chapter `chapterIndex` on; nil when only recorded
+    /// words are left. A heading right over recorded words is left out: the
+    /// narrator says what begins there in other words.
+    package func passageTurn(
+        atAudioOffset audioOffset: Int, passage: TranscriptPassagePlace?, inChapter chapterIndex: Int
+    ) -> TranscriptPassageTurn? {
+        let entries = index.chapter(chapterIndex)?.sentences ?? []
+        let named = passage.flatMap { entries.indices.contains($0.entry) ? $0 : nil }
+        let time = named.map { entries[$0.entry].startMilliseconds }
+            ?? Transcript.milliseconds(AudioBookParser.time(forCharacterOffset: audioOffset))
+        // A passage read to its end is past.
+        let from = named.map { $0.offset < entries[$0.entry].characterCount ? $0.entry : $0.entry + 1 }
+            ?? Self.entry(atMilliseconds: time, among: entries) ?? 0
+        guard let first = entries.indices[from...].first(where: {
+            entries[$0].unrecorded == .text && entries[$0].startMilliseconds >= time
+        }) else { return nil }
+        let start = entries[first].startMilliseconds
+        let count = entries[first...].prefix { $0.unrecorded == .text && $0.startMilliseconds == start }.count
+        return TranscriptPassageTurn(
+            entries: first...(first + count - 1), time: Transcript.seconds(start), isNow: start == time
+        )
     }
 
     /// `place`, in chapter `chapterIndex`, as a record keeps it.

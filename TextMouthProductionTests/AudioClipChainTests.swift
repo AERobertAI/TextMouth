@@ -93,6 +93,28 @@ final class AudioClipChainTests: XCTestCase {
         XCTAssertEqual(chain.startTimes, [0, 5])
     }
 
+    /// A chain cut where a voice goes on with words that nobody recorded
+    /// (FR113) ends at that moment: inside a clip, or with one where the
+    /// next begins, never past the clip's own end, though the moment is a
+    /// whole millisecond and the end may not be.
+    func testAChainIsCutWhereAVoiceGoesOn() throws {
+        let chain = try makeChain([("a.wav", 10, 15), ("b.wav", 0, 2.5), ("c.wav", 3, nil)])
+        XCTAssertFalse(chain.isCut)
+
+        let cuts: [(time: TimeInterval, clips: [(file: String, start: TimeInterval, end: TimeInterval?)])] = [
+            (2, [("a.wav", 10, 12)]),
+            (5, [("a.wav", 10, 15)]),
+            (5.001, [("a.wav", 10, 15)]),
+            (6, [("a.wav", 10, 15), ("b.wav", 0, 1)]),
+            (8, [("a.wav", 10, 15), ("b.wav", 0, 2.5), ("c.wav", 3, 3.5)]),
+        ]
+        for expected in cuts {
+            let cut = chain.cut(at: expected.time)
+            XCTAssertEqual(cut.clips, try makeChain(expected.clips).clips, "cut at \(expected.time)")
+            XCTAssertTrue(cut.isCut)
+        }
+    }
+
     /// A chain always holds a clip.
     func testChainNeedsAClip() {
         XCTAssertNil(AudioClipChain(clips: []))
@@ -143,6 +165,34 @@ final class AudioClipChainTests: XCTestCase {
         XCTAssertTrue(events.reported(0.5), "\(events.times)")
         XCTAssertTrue(events.reported(1.1), "\(events.times)")
         XCTAssertLessThanOrEqual(events.times.max() ?? 0, Self.threeFileTotal + 0.001)
+        XCTAssertFalse(playback.isPlaying)
+    }
+
+    /// A chain cut inside a file finishes there, once, and at once: what
+    /// follows in the file, which a voice comes before (FR113), isn't heard
+    /// until the clock's next tick. Played this slowly, that tick would come
+    /// nearly a second later, half a second into the file.
+    func testACutChainStopsAtTheMomentItIsCutAt() throws {
+        let folder = try writeThreeFiles()
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        let events = ChainEvents(observing: playback)
+        let finish = playback.onPlaybackFinished
+        var stoppedAt: TimeInterval?
+        playback.onPlaybackFinished = { [weak playback] in
+            stoppedAt = playback?._playerItemForTesting.map { CMTimeGetSeconds($0.currentTime()) }
+            finish?()
+        }
+        playback.setSpeed(playback.minimumSpeed)
+
+        XCTAssertTrue(playback.playClips(try threeFileChain(in: folder).cut(at: 0.76), fromChapterTime: 0.4))
+        XCTAssertTrue(eventually(within: 15) { events.finishedCount == 1 }, "The chapter never finished")
+        spinMainRunLoop(for: 0.5)
+
+        XCTAssertEqual(events.finishedCount, 1)
+        XCTAssertEqual(events.filesInOrder, ["a.wav", "b.wav"])
+        XCTAssertLessThan(try XCTUnwrap(stoppedAt), 0.45, "the second file is cut 0.26 seconds in")
+        XCTAssertLessThanOrEqual(events.times.max() ?? 0, 0.76 + 0.001)
         XCTAssertFalse(playback.isPlaying)
     }
 

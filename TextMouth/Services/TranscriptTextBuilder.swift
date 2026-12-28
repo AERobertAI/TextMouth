@@ -135,7 +135,10 @@ enum TranscriptTextBuilder {
             let stretchesByChapter = Dictionary(grouping: stretches, by: \.chapter)
             for (number, passage) in passages.enumerated() {
                 guard let clips = stretchesByChapter[passage.chapter], clips.indices.contains(passage.clip) else { continue }
-                let time = clips[passage.clip].chapterTime(of: passage.atMilliseconds)
+                // Rounded by itself, a clip's end can come out a millisecond
+                // after the start of the next, whose words the passage precedes.
+                let next = clips.indices.contains(passage.clip + 1) ? clips[passage.clip + 1].chapterStart : Int.max
+                let time = min(clips[passage.clip].chapterTime(of: passage.atMilliseconds), next)
                 placed[passage.chapter].append(PlacedSentence(
                     address: .passage(number),
                     sentence: ChapterSentence(

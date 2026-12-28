@@ -435,28 +435,36 @@ final class TranscriptTextTests: XCTestCase {
     /// playing it follows, and one whose clip the chapter doesn't have is
     /// left out.
     func testAPassageStandsAtItsOwnPlayingOfARepeatedClip() throws {
-        let world = try makeIntegrationWorld("Repeated clips")
-        let chorus = AudioClip(file: "a.wav", startTime: 0, endTime: 4)
-        let book = try world.makeSegmentedAudioBook(title: "Rounds", files: ["a.wav": 10], sections: [
-            try XCTUnwrap(AudioSegment(title: "Round", clips: [
-                chorus, chorus, AudioClip(file: "a.wav", startTime: 5, endTime: 8), chorus,
-            ])),
-        ])
-        var transcript = try TranscriptFixtures.transcript(of: book, sentences: ["a.wav": [
-            TranscriptFixtures.sentence("Row to the pier.", from: 0, to: 4_000),
-            TranscriptFixtures.sentence("Rest there.", from: 5_000, to: 8_000),
-        ]])
-        transcript.source = .narration
-        transcript.passages = [
-            TranscriptFixtures.passage("Between the two.", clip: 0, at: 4_000),
-            TranscriptFixtures.passage("After the last.", clip: 3, at: 4_000),
-            TranscriptFixtures.passage("Nowhere.", clip: 4, at: 0),
-        ]
+        let (book, transcript) = try makeBookWithARepeatedClip(in: try makeIntegrationWorld("Repeated clips"))
 
         let chapters = TranscriptTextBuilder.chapters(of: transcript, over: try audioIndex(of: book), bookFileName: "")
 
         XCTAssertEqual(chapters.first?.sentences.map { "\($0.startMilliseconds) \($0.text)" }, [
             "0 Row to the pier.", "4000 Between the two.", "8000 Rest there.", "15000 After the last.",
+        ])
+    }
+
+    /// Clips timed finer than a millisecond: the first one's end, rounded by
+    /// itself, comes out after the start of the second, and the passage
+    /// between the two still stands before the second one's words.
+    func testAPassageStandsBeforeTheNextClipHoweverTheTimesAreRounded() throws {
+        let world = try makeIntegrationWorld("Rounded clips")
+        let book = try world.makeSegmentedAudioBook(title: "Tenders", files: ["a.wav": 3, "b.wav": 2], sections: [
+            try XCTUnwrap(AudioSegment(title: "Tender", clips: [
+                AudioClip(file: "a.wav", startTime: 0.0004, endTime: 2.4006), AudioClip(file: "b.wav", startTime: 0, endTime: 2),
+            ])),
+        ])
+        var transcript = try TranscriptFixtures.transcript(of: book, sentences: [
+            "a.wav": [TranscriptFixtures.sentence("Row to the pier.", from: 0, to: 2_401)],
+            "b.wav": [TranscriptFixtures.sentence("Rest there.", from: 0, to: 2_000)],
+        ])
+        transcript.source = .narration
+        transcript.passages = [TranscriptFixtures.passage("Mind the step.", at: 2_401)]
+
+        let chapters = TranscriptTextBuilder.chapters(of: transcript, over: try audioIndex(of: book), bookFileName: "")
+
+        XCTAssertEqual(chapters.first?.sentences.map { "\($0.startMilliseconds) \($0.text)" }, [
+            "0 Row to the pier.", "2400 Mind the step.", "2400 Rest there.",
         ])
     }
 
@@ -1895,6 +1903,179 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertEqual(reader.cursorPlace, TextPlace(chapter: 0, offset: 24))
     }
 
+    // MARK: - Narrator and the Voice in Turn (FR113)
+
+    /// With Narrator the recording stops where passages follow that nobody
+    /// recorded, the voice reads them, and the recording goes on from that
+    /// moment: at a chapter's beginning, between two sentences, after a
+    /// chapter's last words, and at the end of the book. A heading that the
+    /// narrator words otherwise isn't read.
+    func testTheVoiceReadsWhatTheNarratorLeftOut() throws {
+        let world = try makeIntegrationWorld("Passages between")
+        let (book, transcript) = try makeNarratedBookWithPassages(in: world)
+        try TranscriptStore.install(transcript, for: book)
+        let reader = world.openReader(for: book)
+        waitForReaderToLoad(reader)
+
+        XCTAssertEqual(try turnsPlayed(by: reader), Self.turnsOfTheFirstChapter + [
+            "0.0 to 3.9", "Printed in May.", "3.9 to the end",
+        ])
+        XCTAssertTrue(reader.hasFinishedBook)
+    }
+
+    /// A passage between two playings of one clip is read between them, and
+    /// one where the last clip ends is the last thing heard.
+    func testThePassagesOfARepeatedClipAreReadInTheirTurn() throws {
+        let world = try makeIntegrationWorld("Repeated turns")
+        let (book, transcript) = try makeBookWithARepeatedClip(in: world)
+        try TranscriptStore.install(transcript, for: book)
+        let reader = world.openReader(for: book)
+        waitForReaderToLoad(reader)
+
+        XCTAssertEqual(try turnsPlayed(by: reader), ["0.0 to 4.0", "Between the two.", "4.0 to 15.0", "After the last."])
+        XCTAssertTrue(reader.hasFinishedBook)
+    }
+
+    /// With Text chosen, a chapter whose own words aren't timed plays its
+    /// recording, after the passage before it.
+    func testTextPlaysAnUntimedChapterAfterItsPassage() throws {
+        let world = try makeIntegrationWorld("Untimed chapter")
+        let (book, transcript) = try makeNarratedBookWithPassages(
+            in: world, sentences: Self.sentences.filter { $0.key == "01.wav" },
+            passages: [TranscriptFixtures.passage("Printed in May.", chapter: 1, at: 0)]
+        )
+        let text = try XCTUnwrap(try TranscriptStore.install(transcript, for: book).text.chapterText(0))
+        let reader = world.openReader(for: book)
+        waitForReaderToLoad(reader)
+        reader.chooseNarrationText(true)
+
+        XCTAssertEqual(try turnsPlayed(by: reader), [text, "Printed in May.", "0.0 to the end"])
+    }
+
+    /// A sleep timer set for the end of the heading lets the chapter's last
+    /// passage be read too, and stops at no passage before it.
+    func testTheSleepTimerWaitsForAChaptersLastPassage() throws {
+        let world = try makeIntegrationWorld("Passages at bedtime")
+        let (book, transcript) = try makeNarratedBookWithPassages(in: world)
+        try TranscriptStore.install(transcript, for: book)
+        let reader = world.openReader(for: book)
+        waitForReaderToLoad(reader)
+        reader.startSleepTimer(duration: .endOfHeading)
+
+        XCTAssertEqual(try turnsPlayed(by: reader), Self.turnsOfTheFirstChapter)
+        XCTAssertEqual(reader.cursorPlace, TextPlace(chapter: 1, offset: 0))
+        XCTAssertFalse(reader.hasFinishedBook)
+    }
+
+    /// After a pause in a passage, and a choice of Text and of Narrator
+    /// again, the voice goes on at the word reached. A jump back within the
+    /// chapter has the passages after it read again, and one past them
+    /// leaves them out, as the listener asked.
+    func testAPassageGoesOnAtTheWordReached() throws {
+        let world = try makeIntegrationWorld("Passages interrupted")
+        let (book, transcript) = try makeNarratedBookWithPassages(in: world)
+        let text = try XCTUnwrap(try TranscriptStore.install(transcript, for: book).text.chapterText(0))
+        let reader = world.openReader(for: book)
+        waitForReaderToLoad(reader)
+        defer { reader.stop() }
+        reader.navigateTo(chapterIndex: 0, characterOffset: 10)
+        reader.play()
+        XCTAssertEqual(turn(of: reader), "1.0 to 2.4")
+        try endTurn(of: reader)
+
+        // The voice was given the passages alone, and counts from there.
+        let chart = try start(of: "chart", in: text)
+        let voice = try start(of: "Quillwort is", in: text)
+        reader.speechService.onWordSpoken?(NSRange(location: chart - voice, length: 5), "")
+        let reached = TextPlace(chapter: 0, offset: 24, passage: TranscriptPassagePlace(entry: 3, offset: 8))
+        XCTAssertEqual(reader.cursorPlace, reached)
+        reader.pause(playingPauseSound: false)
+        XCTAssertEqual(turn(of: reader), "nothing")
+        reader.playOrResume()
+        XCTAssertEqual(turn(of: reader), "Quillwort is no wort.\n\nSee the chart.")
+
+        reader.chooseNarrationText(true)
+        XCTAssertEqual(turn(of: reader), text)
+        XCTAssertEqual(reader.narrationSpeech?.offset, chart)
+        reader.chooseNarrationText(false)
+        XCTAssertEqual(turn(of: reader), "See the chart.")
+        XCTAssertEqual(reader.narrationSpeech?.offset, 8)
+        XCTAssertEqual(reader.cursorPlace, reached)
+        try endTurn(of: reader)
+        XCTAssertEqual(turn(of: reader), "2.4 to 6.96")
+
+        reader.navigateTo(chapterIndex: 0, characterOffset: 20)
+        XCTAssertEqual(turn(of: reader), "2.0 to 2.4")
+        reader.navigateTo(chapterIndex: 0, characterOffset: 60)
+        XCTAssertEqual(turn(of: reader), "6.0 to 6.96")
+    }
+
+    /// A text that changes while the recording plays changes where it gives
+    /// way. A stop planned for passages that have gone leaves out nothing:
+    /// the recording goes on from the cursor.
+    func testAChangedTextMovesTheRecordingsNextStop() throws {
+        let world = try makeIntegrationWorld("Passages come and go")
+        var (book, transcript) = try makeNarratedBookWithPassages(in: world)
+        try TranscriptStore.install(transcript, for: book)
+        let reader = world.openReader(for: book)
+        waitForReaderToLoad(reader)
+        defer { reader.stop() }
+        reader.navigateTo(chapterIndex: 0, characterOffset: 10)
+        reader.play()
+
+        transcript.passages = nil
+        reader.showTranscript(try TranscriptStore.install(transcript, for: book).text)
+        XCTAssertEqual(turn(of: reader), "1.0 to the end")
+        transcript.passages = Self.passages
+        reader.showTranscript(try TranscriptStore.install(transcript, for: book).text)
+        XCTAssertEqual(turn(of: reader), "1.0 to 2.4")
+
+        reader.recordingGivesWayAt = 2
+        try endTurn(of: reader)
+        XCTAssertEqual(turn(of: reader), "1.0 to 2.4")
+    }
+
+    /// What the first chapter of `makeNarratedBookWithPassages(in:)` plays
+    /// with Narrator, turn by turn (`turn(of:)`).
+    private static let turnsOfTheFirstChapter = [
+        "For the ferrymen.", "0.0 to 2.4", "Quillwort is no wort.\n\nSee the chart.", "2.4 to 6.96", "Set in Harwich.", "6.96 to the end",
+    ]
+
+    /// What plays in `reader`: the words given to the voice, or from when to
+    /// when in its chapter the recording plays, in seconds.
+    private func turn(of reader: ReaderViewModel) -> String {
+        guard reader.isPlaybackUnderWay else { return "nothing" }
+        if reader.speechService.isSpeaking {
+            return reader.audioPlaybackService.isPlaying ? "both at once" : reader.speechService.currentText
+        }
+        return "\(reader.cursorSeekTime) to \(reader.recordingGivesWayAt.map { "\($0)" } ?? "the end")"
+    }
+
+    /// Ends what plays in `reader`, as if it had played to its end.
+    private func endTurn(of reader: ReaderViewModel, line: UInt = #line) throws {
+        let end: (() -> Void)?
+        if reader.usesAudioPlayer {
+            end = reader.audioPlaybackService.onPlaybackFinished
+            reader.audioPlaybackService.stop()
+        } else {
+            end = reader.speechService.onUtteranceFinished
+            reader.speechService.stop()
+        }
+        try XCTUnwrap(end, line: line)()
+    }
+
+    /// Plays `reader` from its cursor until it stops, and gives each turn of
+    /// the voice and the recording (`turn(of:)`).
+    private func turnsPlayed(by reader: ReaderViewModel, line: UInt = #line) throws -> [String] {
+        var turns: [String] = []
+        reader.play()
+        while reader.isPlaybackUnderWay, turns.count < 20 {
+            turns.append(turn(of: reader))
+            try endTurn(of: reader, line: line)
+        }
+        return turns
+    }
+
     /// A transcribed audiobook opens showing its transcript around the
     /// time its cursor stands for, and still plays its audio from its
     /// files: a move to another chapter shows that chapter's text.
@@ -2060,17 +2241,48 @@ final class TranscriptTextTests: XCTestCase {
         TranscriptFixtures.passage("Printed in May.", chapter: 1, at: 3_900),
     ]
 
-    /// A two-track book of `world` and a narration's transcript of it, not
-    /// installed yet, with `sentences` and `passages`.
+    /// A book of `world` with a file for each of its two chapters, laid out
+    /// as a narrated book's import does, and a narration's transcript of it,
+    /// not installed yet, with `sentences` and `passages`.
     private func makeNarratedBookWithPassages(
-        in world: IntegrationWorld, savedPosition: ReadingPosition? = nil
+        in world: IntegrationWorld, savedPosition: ReadingPosition? = nil,
+        sentences: [String: [TranscriptSentence]] = TranscriptTextTests.sentences,
+        passages: [TranscriptPassage] = TranscriptTextTests.passages
     ) throws -> (book: Book, transcript: Transcript) {
-        let book = try world.makeSilentAudioBook(
-            title: uniqueTitle("Harbor Notes"), trackDurations: [9, 6], savedPosition: savedPosition
+        let book = try world.makeSegmentedAudioBook(
+            title: uniqueTitle("Harbor Notes"), files: ["01.wav": 9, "02.wav": 6],
+            sections: [
+                AudioSegment(title: "01", file: "01.wav", startTime: 0, endTime: 9),
+                AudioSegment(title: "02", file: "02.wav", startTime: 0, endTime: 6),
+            ],
+            savedPosition: savedPosition
         )
-        var transcript = try TranscriptFixtures.transcript(of: book, sentences: Self.sentences)
+        var transcript = try TranscriptFixtures.transcript(of: book, sentences: sentences)
         transcript.source = .narration
-        transcript.passages = Self.passages
+        transcript.passages = passages
+        return (book, transcript)
+    }
+
+    /// A narrated book of `world` whose one chapter plays a clip three times,
+    /// with a passage after its first playing and one after its last, and
+    /// the transcript, not installed yet.
+    private func makeBookWithARepeatedClip(in world: IntegrationWorld) throws -> (book: Book, transcript: Transcript) {
+        let chorus = AudioClip(file: "a.wav", startTime: 0, endTime: 4)
+        let book = try world.makeSegmentedAudioBook(title: "Rounds", files: ["a.wav": 10], sections: [
+            try XCTUnwrap(AudioSegment(title: "Round", clips: [
+                chorus, chorus, AudioClip(file: "a.wav", startTime: 5, endTime: 8), chorus,
+            ])),
+        ])
+        var transcript = try TranscriptFixtures.transcript(of: book, sentences: ["a.wav": [
+            TranscriptFixtures.sentence("Row to the pier.", from: 0, to: 4_000),
+            TranscriptFixtures.sentence("Rest there.", from: 5_000, to: 8_000),
+        ]])
+        transcript.source = .narration
+        transcript.passages = [
+            TranscriptFixtures.passage("Between the two.", clip: 0, at: 4_000),
+            TranscriptFixtures.passage("After the last.", clip: 3, at: 4_000),
+            TranscriptFixtures.passage("Nowhere.", clip: 4, at: 0),
+        ]
         return (book, transcript)
     }
 

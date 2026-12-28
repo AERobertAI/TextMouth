@@ -70,6 +70,18 @@ package struct TranscriptPassageMark: Codable, Hashable, Sendable {
     }
 }
 
+/// Passages in a row, sharing one moment, that a listener's voice reads
+/// between two stretches of their chapter's recording (FR113).
+package struct TranscriptPassageTurn: Equatable, Sendable {
+    /// Which of the chapter's sentences and passages they are.
+    package let entries: ClosedRange<Int>
+    /// When the recording gives way to them, in seconds into the chapter.
+    package let time: TimeInterval
+    /// Whether the cursor asked about is at them already. If not, the
+    /// recording plays up to them.
+    package let isNow: Bool
+}
+
 // MARK: - Placing the Passages
 
 extension TranscriptPassage {

@@ -450,6 +450,13 @@ final class ReaderViewModel: ObservableObject {
     /// A chapter without timed words always uses the recording.
     var prefersNarrationText = false
     var transcriptPlay: ChapterPlay?
+    /// Where the words that the voice speaks begin in their chapter's text
+    /// (`NarrationSpeech.start`).
+    var narrationVoiceStart = 0
+    /// When the recording in play gives way to passages that nobody
+    /// recorded, which the voice reads, in seconds into its chapter; nil
+    /// when it plays to its chapter's end.
+    var recordingGivesWayAt: TimeInterval?
 
     /// The service with the current play. The book itself always counts time.
     var usesAudioPlayer: Bool { isAudioBook && transcriptPlay == nil }

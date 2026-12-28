@@ -781,12 +781,14 @@ extension ReaderViewModel {
 
     /// A jump and a time skip both seek in recording ticks. A live voice
     /// restarts at the destination sentence. A paused one waits for Play.
+    /// A chapter whose passages the voice reads in turn with the recording
+    /// (FR113) starts afresh too: the recording may have to end elsewhere.
     private func moveAudioCursor(to place: TextPlace) {
         let changesChapter = place.chapter != currentChapterIndex
         let wasPlaying = usesAudioPlayer
             ? audioPlaybackService.isPlaying && !audioPlaybackService.isPaused
             : speechService.isSpeaking && !speechService.isPaused
-        if changesChapter || transcriptPlay != nil {
+        if changesChapter || transcriptPlay != nil || takesPassageTurns {
             stopTranscriptPlay()
             audioPlaybackService.stop()
             discardLookAhead()
