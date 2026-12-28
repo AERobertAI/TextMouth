@@ -57,8 +57,7 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertNil(made.editedAt)
     }
 
-    /// A picture nothing could be said of reads "Image, no description.",
-    /// and the model is never asked to describe nothing.
+    /// With no facts and a text-only model, there is still no description.
     func testAPictureWithNothingFoundReadsNoDescription() async throws {
         let writer = ScriptedSentenceWriter(outcome: .sentence("A view of something."))
         let describer = PictureFixtures.describer(reader: ScriptedEvidenceReader.finding(PictureEvidence()), writer: writer)
@@ -246,6 +245,88 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertEqual(sent.request.language, "en")
         XCTAssertEqual(reader.askedCount, 1)
         XCTAssertEqual(writer.requests, [])
+    }
+
+    /// Neither a blank set of labels nor the English vocabulary check
+    /// blocks a writer that can see a photograph or drawing.
+    func testACaptionCanDescribeNewDetailsWithoutAnyLabels() async throws {
+        let picture = try picture(gray: 0.5)
+        let examples = [
+            ("en", "A dog jumps over a fallen branch."),
+            ("es", "Un perro salta sobre una rama caída."),
+            ("de", "Ein Hund springt über einen Ast."),
+            ("ja", "犬が枝を飛び越えています。"),
+            ("zh-Hant", "狗跳過樹枝。"),
+        ]
+        for (language, scene) in examples {
+            let writer = ScriptedSentenceWriter(languages: [language], outcome: .refused, captionOutcome: .sentence(scene))
+            let describer = PictureFixtures.describer(
+                reader: ScriptedEvidenceReader.finding(PictureEvidence()), writer: writer, language: language
+            )
+            let result = try await value { try await describer.description(of: picture) }
+            let made = try XCTUnwrap(result)
+            let mark = InterfaceLanguage.$scopedLanguage.withValue(language) { PictureWording.machineMark }
+            XCTAssertEqual(made.tier, .caption, language)
+            XCTAssertEqual(made.language, language)
+            XCTAssertEqual(made.source, .machine)
+            XCTAssertEqual(made.line, mark + " " + scene)
+            XCTAssertEqual(writer.captionRequests.first?.request.language, language)
+            XCTAssertEqual(writer.requests, [])
+            let line = PictureLine(characterOffset: 0, length: made.line.utf16.count, source: made.source)
+            XCTAssertEqual(PictureNoteMark.places(of: [line], in: made.line, under: .all), [0])
+            XCTAssertEqual(PictureNoteMark.places(of: [line], in: made.line, under: .authorOnly), [])
+        }
+    }
+
+    /// The caption describes the shapes. It cannot replace small print,
+    /// a page's lines, table cells or the contents of a code.
+    func testACaptionKeepsTheFindingsAfterIt() async throws {
+        let picture = try picture(gray: 0.5)
+        let cases: [(PictureEvidence, String)] = [
+            (PictureFixtures.chart, "Dark bars rise and fall across the chart."),
+            (PictureEvidence(kind: .printedPage, textLines: ["The ship", "was late."]), "A page of closely spaced print."),
+            (PictureEvidence(kind: .table, tables: [PictureTable(rows: [["Price", "52"]])]), "A ruled table with a bold header."),
+            (PictureEvidence(kind: .code, codes: [PictureCode(symbology: "QR", payload: "directions")]), "A square of dots."),
+        ]
+        for (evidence, caption) in cases {
+            let writer = ScriptedSentenceWriter(outcome: .refused, captionOutcome: .sentence(caption))
+            let describer = PictureFixtures.describer(reader: ScriptedEvidenceReader.finding(evidence), writer: writer)
+            let result = try await value { try await describer.description(of: picture) }
+            let made = try XCTUnwrap(result)
+            XCTAssertEqual(made.tier, .caption)
+            XCTAssertEqual(made.text, caption + " " + PictureDescriptionText.findings(of: evidence))
+            XCTAssertEqual(made.evidence, evidence)
+            XCTAssertEqual(writer.requests, [])
+        }
+    }
+
+    /// An unsafe answer or a refusal leaves the same choices as a device
+    /// with a text-only writer. No text-only request can invent a scene.
+    func testRejectedCaptionsUseTheOriginalFallbacks() async throws {
+        let picture = try picture(gray: 0.5)
+        let outcomes: [PictureSentenceOutcome] = [
+            .refused, .failed("busy"), .languageUnsupported, .sentence("A chart titled Rainfall."),
+            .sentence("A chart for 2028."), .sentence("A portrait of Ada Lovelace."), .sentence(""),
+        ]
+        for outcome in outcomes {
+            let writer = ScriptedSentenceWriter(outcome: .sentence("A chart."), captionOutcome: outcome)
+            let describer = PictureFixtures.describer(reader: ScriptedEvidenceReader.finding(PictureFixtures.chart), writer: writer)
+            let result = try await value { try await describer.description(of: picture) }
+            XCTAssertEqual(result?.tier, .sentence, "\(outcome)")
+            XCTAssertEqual(writer.captionCount, 1)
+            XCTAssertEqual(writer.requests.count, 1)
+        }
+        let writer = ScriptedSentenceWriter(languages: ["es"], outcome: .sentence("A chart."), captionOutcome: .refused)
+        for language in ["es", "ar"] {
+            let describer = PictureFixtures.describer(
+                reader: ScriptedEvidenceReader.finding(PictureFixtures.chart), writer: writer, language: language
+            )
+            let result = try await value { try await describer.description(of: picture) }
+            XCTAssertEqual(result?.tier, .facts)
+            XCTAssertEqual(result?.language, language)
+        }
+        XCTAssertEqual(writer.captionRequests.map(\.request.language), ["es"], "an unsupported language never reaches the model")
+        XCTAssertEqual(writer.requests, [], "no English sentence in another language")
     }
 
     // MARK: - A Book's Pictures

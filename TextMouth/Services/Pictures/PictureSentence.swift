@@ -199,8 +199,8 @@ enum PicturePrompt {
 
 // MARK: - The Evidence Check
 
-/// Holds the language model's sentence to the facts: it may name nothing
-/// the evidence lacks.
+/// Holds a text-only sentence to the facts. A caption written from the
+/// picture itself has a separate check in `PictureCaptionCheck`.
 ///
 /// The model only ever raises a description's fluency, never its accuracy,
 /// and a wrong word spoken as fact misleads a reader who cannot check it.

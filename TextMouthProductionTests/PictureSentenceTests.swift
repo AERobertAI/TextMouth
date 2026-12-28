@@ -257,6 +257,69 @@ final class PictureSentenceTests: XCTestCase {
         XCTAssertTrue(PictureEvidenceCheck.plainWords.allSatisfy { $0 == $0.lowercased() && !$0.contains(" ") })
     }
 
+    // MARK: - Captions From Pictures
+
+    /// Each literal is one whole finding. A confidence, the classifier's
+    /// guess, a piece of a number, and words spliced together are not print.
+    func testPrintInACaptionMustBeExactlyWhatVisionRead() {
+        let evidence = PictureEvidence(
+            kind: .figure, labels: [PictureLabel(identifier: "bicycle", confidence: 0.91)],
+            textLines: ["Closed today", "Ada Lovelace", "Lane 10", "Gate 2"],
+            tables: [PictureTable(rows: [["Cost", "-12.50"]])],
+            codes: [PictureCode(symbology: "Code128", payload: "T-51")]
+        )
+        let accepted = [
+            "A metal sign reads “Closed today”.", "A plaque reads 'Ada Lovelace'.",
+            "A chart titled Lane 10.", "A cell reads \"-12.50\".", "A label reads «T-51».",
+            "A cyclist's coat hangs on a hook.",
+        ]
+        for text in accepted {
+            XCTAssertEqual(PictureCaptionCheck.checked(text, against: evidence, language: "en"), text, text)
+        }
+        let rejected = [
+            "A sign reads “open”.", "A sign says open.", "A chart titled Closed tomorrow.",
+            "A sign reads “Gate 10”.", "A label reads \"bicycle\".", "A price reads “12.50”.",
+            "A price reads “0.91”.", "A label reads “T-5”.", "A sign reads “Closed today.",
+            "The cyclist is Ada Lovelace.", "A portrait of “Ada Lovelace”.", "A woman named ada.",
+            "A person named “Ada Lovelace” waves.", "A cyclist wearing 51.", "A row of three bicycles.",
+            "A row of ٣ bicycles.", "A red sign says 「入口」.", "A page dated ２０２５.",
+        ]
+        for text in rejected {
+            XCTAssertNil(PictureCaptionCheck.checked(text, against: evidence, language: "en"), text)
+        }
+    }
+
+    /// The same check applies to a language without an English vocabulary
+    /// and to writing systems in which a name has no capital letter.
+    func testTranslationsCannotIntroduceUnverifiedPrintOrDigits() {
+        let evidence = PictureEvidence(textLines: ["Salida"])
+        let sign = "Un letrero dice «Salida»."
+        XCTAssertEqual(PictureCaptionCheck.checked(sign, against: evidence, language: "es"), sign)
+        for (language, text) in [
+            ("es", "Un letrero dice entrada."), ("es", "Un retrato de Ana López."),
+            ("fr", "Le panneau indique «Sortie»."),
+            ("ja", "看板には「出口」と書いてあります。"), ("zh-Hans", "图中有12辆车。"),
+        ] {
+            XCTAssertNil(PictureCaptionCheck.checked(text, against: evidence, language: language), text)
+        }
+    }
+
+    /// A broken or rambling answer never becomes a marker or a second
+    /// sentence of the book, even if Vision had nothing to say.
+    func testCaptionsAreOneShortLineOfProse() {
+        let bad = [
+            "", "   ", "…", "A dog.\nA cat.", "A dog. A cat.", "猫です。犬です。",
+            "A dog\u{FDD0} runs.", "A dog\u{FFFC} runs.", "A dog\u{202E} runs.",
+            String(repeating: "word ", count: PictureEvidenceCheck.maximumWords + 1),
+            String(repeating: "a", count: PictureEvidenceCheck.maximumLength + 1),
+        ]
+        for text in bad {
+            XCTAssertNil(PictureCaptionCheck.checked(text, against: PictureEvidence(), language: "en"), text)
+        }
+        let clean = "A boat is tied to the quay."
+        XCTAssertEqual(PictureCaptionCheck.checked("  " + clean + "\n", against: PictureEvidence(), language: "en"), clean)
+    }
+
     // MARK: - Errors and Refusals
 
     /// A refusal by the model's guardrails, and a language it does not

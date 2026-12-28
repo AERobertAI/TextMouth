@@ -3,11 +3,9 @@ import Foundation
 import TextMouthBase
 import TextMouthParsers
 
-/// Describes a book's pictures: for each one, the facts found in it
-/// (`PictureEvidenceReader`), the language model's sentence where the
-/// device has a model (`PictureSentenceWriter`), held to those facts
-/// (`PictureEvidenceCheck`), and TextMouth's own words for everything else
-/// (`PictureDescriptionText`).
+/// Describes a book's pictures. An opening can come from the picture
+/// (`PictureCaptionCheck`), the facts alone (`PictureEvidenceCheck`), or
+/// TextMouth's own template. Vision's findings always follow it.
 ///
 /// Everything runs on the device. It describes only on request, never at
 /// import: the sentence takes seconds a picture. It is a value whose parts
@@ -158,18 +156,21 @@ struct PictureDescriber: Sendable {
     func description(of picture: BookPicture) async throws -> PictureDescription? {
         guard let (evidence, image) = try await read(picture.bytes) else { return nil }
         let written = await sentence(for: evidence, image: image)
-        let text = PictureDescriptionText.description(of: evidence, opening: written?.sentence)
-        return PictureDescription(
-            digest: picture.digest, chapter: picture.chapter, order: picture.order, source: .machine,
-            mark: text.isEmpty ? PictureWording.noDescription : PictureWording.machineMark,
-            text: text,
-            language: written?.language ?? language,
-            tier: written?.tier ?? .facts,
-            engine: written == nil ? "Vision" : "Vision, FoundationModels", // l10n: no (a record's field)
-            system: system,
-            createdAt: Date(timeIntervalSince1970: now().timeIntervalSince1970.rounded(.down)),
-            evidence: evidence
-        )
+        // The listener may change languages while a long book is being
+        // described. Keep the mark and findings in the requested language.
+        return InterfaceLanguage.$scopedLanguage.withValue(InterfaceLanguage.resolve(language)) {
+            let text = PictureDescriptionText.description(of: evidence, opening: written?.sentence)
+            return PictureDescription(
+                digest: picture.digest, chapter: picture.chapter, order: picture.order, source: .machine,
+                mark: text.isEmpty ? PictureWording.noDescription : PictureWording.machineMark,
+                text: text, language: language,
+                tier: written?.tier ?? .facts,
+                engine: written == nil ? "Vision" : "Vision, FoundationModels", // l10n: no (a record's field)
+                system: system,
+                createdAt: Date(timeIntervalSince1970: now().timeIntervalSince1970.rounded(.down)),
+                evidence: evidence
+            )
+        }
     }
 
     /// Vision's facts and, for a writer that takes one, a small image.
@@ -211,10 +212,9 @@ struct PictureDescriber: Sendable {
         }
     }
 
-    /// A sentence the model wrote and the facts bear out.
-    struct WrittenSentence: Equatable, Sendable {
+    /// The checked opening and how it was made.
+    private struct WrittenSentence {
         var sentence: String
-        var language: String
         var tier: PictureDescriptionTier
     }
 
@@ -228,30 +228,22 @@ struct PictureDescriber: Sendable {
     /// Prefer a caption when its thumbnail is available. If the model
     /// refuses it, the ordinary sentence from the facts can still stand.
     private func sentence(for evidence: PictureEvidence, image: CGImage?) async -> WrittenSentence? {
-        guard !Task.isCancelled, let writer = availableWriter, !evidence.saysNothing,
-              PictureEvidenceCheck.checksWords(in: language) else { return nil }
+        guard !Task.isCancelled, let writer = availableWriter else { return nil }
         let request = PictureSentenceRequest(evidence: evidence, language: language, userInstructions: userInstructions)
-        if let image {
-            let caption = await writer.caption(ofPicture: image, for: request)
-            if let sentence = checked(caption, against: evidence, language: language) {
-                return WrittenSentence(sentence: sentence, language: language, tier: .caption)
-            }
+        // Even if Vision found nothing, the image is evidence in its own
+        // right. The caption check does not require an English word list.
+        if let image, case .sentence(let raw) = await writer.caption(ofPicture: image, for: request),
+           let caption = PictureCaptionCheck.checked(raw, against: evidence, language: language) {
+            return WrittenSentence(sentence: caption, tier: .caption)
         }
-        guard !Task.isCancelled else { return nil }
-        let outcome = await writer.sentence(for: request)
-        return checked(outcome, against: evidence, language: language).map {
-            WrittenSentence(sentence: $0, language: language, tier: .sentence)
-        }
-    }
 
-    /// The sentence `outcome` holds, cleaned, when it passes the evidence
-    /// check; nil for every other outcome.
-    private func checked(
-        _ outcome: PictureSentenceOutcome, against evidence: PictureEvidence, language: String
-    ) -> String? {
-        guard case .sentence(let raw) = outcome else { return nil }
+        // The text-only model must still be held to the vocabulary of the
+        // facts, which TextMouth can do only in English.
+        guard !Task.isCancelled, !evidence.saysNothing, PictureEvidenceCheck.checksWords(in: language),
+              case .sentence(let raw) = await writer.sentence(for: request) else { return nil }
         let sentence = PictureEvidenceCheck.cleaned(raw)
-        return PictureEvidenceCheck.failure(of: sentence, against: evidence, language: language) == nil ? sentence : nil
+        guard PictureEvidenceCheck.failure(of: sentence, against: evidence, language: language) == nil else { return nil }
+        return WrittenSentence(sentence: sentence, tier: .sentence)
     }
 }
 
