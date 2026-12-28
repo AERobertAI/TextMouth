@@ -17,7 +17,7 @@ final class FolderBooksImportTests: XCTestCase {
 
     override func setUpWithError() throws {
         sources = try makeSandboxDirectory("folder-books")
-        let folder = TextMouthPaths.booksDir.appendingPathComponent(folderPath)
+        let folder = TextMouthPaths.libraryDir.appendingPathComponent(folderPath, isDirectory: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
     }
 
