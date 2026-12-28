@@ -26,8 +26,15 @@ package enum HTMLReadingBoundary: Equatable {
     /// Boundaries that separate words without ending a paragraph.
     private static let wordTags: Set<String> = ["br", "td", "th", "ins", "del", "s"]
 
-    /// The boundary `element` makes; `tag` is its lowercase tag name.
-    package static func of(_ element: Element, tag: String) -> HTMLReadingBoundary {
+    /// The boundary `element` makes; `tag` is its lowercase tag name. HTML
+    /// doesn't know most of a DAISY 3 book's elements, such as the line of a
+    /// poem, so there they separate words as in the book's text.
+    package static func of(_ element: Element, tag: String, daisy: DAISYVersion? = nil) -> HTMLReadingBoundary {
+        if daisy == .daisy3, let own = DTBookToMarkdownConverter.boundary(
+            of: tag, isCited: sequence(first: element, next: { $0.parent() }).contains { $0.tagName().lowercased() == "cite" }
+        ) {
+            return own
+        }
         if wordTags.contains(tag) {
             return .word
         }
@@ -190,16 +197,17 @@ package struct HTMLReadingText {
             guard let element = node as? Element else { continue }
             let tag = element.tagName().lowercased()
             guard tag != "script", tag != "style", !flow.excludes(element) else { continue }
-            // DTBook's own rules also apply to the recording. An
-            // absent xml:space leaves the element's default in force.
-            let preservesSpace = daisy == .daisy3 && DTBookToMarkdownConverter.preservesSpace(
+            // DTBook's own rules, not HTML's, which keep the spaces of
+            // a title, apply to its recording. An absent xml:space
+            // leaves the element's default in force.
+            let preservesSpace = daisy == .daisy3 ? DTBookToMarkdownConverter.preservesSpace(
                 tag, xmlSpace: element.hasAttr("xml:space") ? try? element.attr("xml:space") : nil
-            )
-            if tag == "img" || element.tag().preserveWhitespace() || preservesSpace {
+            ) : element.tag().preserveWhitespace()
+            if tag == "img" || preservesSpace {
                 run.finish(write)
                 continue
             }
-            if HTMLReadingBoundary.of(element, tag: tag) != .none {
+            if HTMLReadingBoundary.of(element, tag: tag, daisy: daisy) != .none {
                 run.finish(write)
                 stack.append(nil)
             }
