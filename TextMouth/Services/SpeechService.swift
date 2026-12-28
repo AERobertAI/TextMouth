@@ -947,6 +947,9 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// keep the requested offset here and restart from it on resume
     /// instead of immediately speaking a new utterance.
     private var pendingDirectSeekOffset: Int?
+    /// A final didFinish that reached the main queue after Pause. Like the
+    /// player's end of file it can advance the book only after Resume.
+    private var directEndHeldUntilResume = false
     /// Where direct speech last spoke again from after the system cancelled
     /// its live utterance (`DIRECT_RETRY`), or nil when it has not since
     /// speech was last stopped, or since speech reported a word past it
@@ -2265,6 +2268,8 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     ///   (`sendStop(to:)`).
     @discardableResult
     private func stopDirectSynthesizer() -> Bool {
+        // A stop, seek or replacement abandons even a queued end.
+        directEndHeldUntilResume = false
         #if os(iOS)
         directPace = nil
         #endif
@@ -2786,6 +2791,16 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     @discardableResult
     func resume() -> Bool {
         guard isPaused else { return false }
+        if directEndHeldUntilResume {
+            // Let the caller finish resuming this play before its end can
+            // start another service. A new Pause keeps the end for later.
+            isPaused = false
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.directEndHeldUntilResume else { return }
+                self.finishDirectSpeech()
+            }
+            return true
+        }
         // A voice chosen in this turn leaves paused audio of the old voice
         // first, so the policy below never resumes it.
         settleVoiceChange()
@@ -3762,6 +3777,19 @@ extension SpeechService: AVSpeechSynthesizerDelegate {
         }
     }
 
+    /// Finish the final chunk only while playing. A pause during its last
+    /// word must not start a recording, or a new chapter, behind the listener.
+    private func finishDirectSpeech() {
+        directEndHeldUntilResume = isPaused
+        guard !isPaused else { return }
+        isSpeaking = false
+        currentWordRange = nil
+        directModeChunked = false
+        onUtteranceFinished?()
+    }
+
+    /// Match the report to the utterance still in play, then continue its
+    /// queue, begin the next chunk, or finish the speech.
     func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
         // The utterance itself goes to the main queue, not only its
         // identity, and stays alive until it is compared there. A stop or a
@@ -3797,11 +3825,7 @@ extension SpeechService: AVSpeechSynthesizerDelegate {
                     case .finishChapter:
                         self.stopDirectWatchdogs()
                         self.clearDirectSleepFadeState()
-                        self.isSpeaking = false
-                        self.isPaused = false
-                        self.currentWordRange = nil
-                        self.directModeChunked = false
-                        self.onUtteranceFinished?()
+                        self.finishDirectSpeech()
                     }
                 }
                 // Timer expiry, not natural utterance completion, owns the
@@ -3875,11 +3899,7 @@ extension SpeechService: AVSpeechSynthesizerDelegate {
                 // else: reached end of text, fall through to normal finish
             }
 
-            self.isSpeaking = false
-            self.isPaused = false
-            self.currentWordRange = nil
-            self.directModeChunked = false
-            self.onUtteranceFinished?()
+            self.finishDirectSpeech()
         }
     }
 
