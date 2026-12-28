@@ -506,6 +506,37 @@ final class StoreUpdateTests: XCTestCase {
         XCTAssertEqual(look("Third Edition.txt"), .changed)
     }
 
+    /// So it is with an audiobook whose tracks came in a folder of another name, or as one file. Their old folder stays, and
+    /// the row went on naming it, though it was empty. A folder that still holds a track is the book's.
+    func testARowLeftAtAnEmptiedFolderIsMended() async throws {
+        for name in ["Reels", "tapes.m4b"] {
+            let world = try await makeWorld()
+            /// Gives the first device's book the files `new`, which hold `text`, in the place of `old`, and sends that.
+            func replace(_ old: [String], with new: [String], holding text: String) throws -> StoreBackupResult {
+                try nextVersion(world) { package in
+                    for path in new {
+                        let folder = package.appendingPathComponent(path).deletingLastPathComponent()
+                        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                        try self.write(text, as: path, in: package)
+                    }
+                    try deleteInTextMouth(old, in: package)
+                }
+            }
+            let tracks = ["Tapes/1.mp3", "Tapes/2.mp3"], came = name == "Reels" ? ["Reels/1.mp3", "Reels/2.mp3"] : [name]
+            let first = try replace([Name.book], with: tracks, holding: "A track.")
+            let opened = try await world.fetch.update(package: world.second, to: first.manifestName, takesDerivedText: true, source: Name.book)
+            XCTAssertEqual(opened.contentPath, "Tapes", name)
+            let next = try replace(tracks, with: came, holding: "Another reading.")
+            _ = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: true, source: "Tapes")
+            XCTAssertEqual(look(world.second, world, recorded: next.manifestName, held: next.manifestName, source: "Tapes"), .holdsAnotherVersion, name)
+            let mended = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: true, source: "Tapes")
+            XCTAssertEqual(mended, StoreUpdateOutcome(contentPath: name, changedContent: true))
+
+            try write("A track that the listener added.", as: "Tapes/3.mp3", in: world.second)
+            XCTAssertEqual(look(world.second, world, recorded: next.manifestName, held: next.manifestName, source: "Tapes"), .changed, name)
+        }
+    }
+
     /// A dropped file in a folder that can't be read isn't taken for one already gone: it would stay behind, and go up
     /// as a file added here. The update changes nothing, and a later one, once the folder can be read, removes it.
     func testADroppedFileThatCannotBeLookedAtPutsTheUpdateOff() async throws {

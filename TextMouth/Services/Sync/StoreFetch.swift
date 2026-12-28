@@ -210,11 +210,16 @@ extension StorePointer {
     /// earlier TextMouth named the first of the book's several files: a track, any file of a DAISY book, or a half-written
     /// EPUB (B182). A file this pointer doesn't list yet, as after Replace Existing, is the book's.
     func nameMissed(by source: String?, in package: URL) -> String? {
-        /// Whether the package holds `name`.
-        func isHere(_ name: String) -> Bool { FileManager.default.fileExists(atPath: package.appendingPathComponent(name).path) }
-        guard let source, files.contains(where: { $0.path == source && $0.role == "content" }) || !isHere(source) else { return nil }
+        /// Whether the package holds the file `name`, or a folder of that name with a file in it: an update that takes a
+        /// book's tracks away leaves their folder.
+        func isHere(_ name: String) -> Bool {
+            let item = package.appendingPathComponent(name)
+            return FolderContents.isFolder(item)
+                ? !FolderContents.regularFilePaths(in: item).isEmpty : FileManager.default.fileExists(atPath: item.path)
+        }
         let names = contents.rowNames(in: package)
-        guard !names.contains(where: { PackageFileNames.isSource($0, of: source) }) else { return nil }
+        guard let source, !names.contains(where: { PackageFileNames.isSource($0, of: source) }),
+              files.contains(where: { $0.path == source && $0.role == "content" }) || !isHere(source) else { return nil }
         return names.min().flatMap { isHere($0) ? $0 : nil }
     }
 
