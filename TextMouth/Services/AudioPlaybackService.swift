@@ -386,16 +386,37 @@ struct AudioClipChain: Equatable, Sendable {
         startTimes = starts
     }
 
+    /// Resolve a passage to the same clip boundary on either side of the
+    /// voice. A file's start and end can round independently, giving a
+    /// millisecond of difference from the next clip's chapter time.
+    func timeAtPassage(_ chapterTime: TimeInterval) -> TimeInterval {
+        let time = Transcript.milliseconds(chapterTime)
+        guard time > 0,
+              let index = TranscriptText.lastIndex(in: startTimes, where: { Transcript.milliseconds($0) <= time }) else {
+            return chapterTime
+        }
+        // Prefer an exact match if two short clips are a millisecond apart.
+        if index > 0, Transcript.milliseconds(startTimes[index]) >= time - 1 { return startTimes[index] }
+        if startTimes.indices.contains(index + 1), Transcript.milliseconds(startTimes[index + 1]) == time + 1 {
+            return startTimes[index + 1]
+        }
+        return chapterTime
+    }
+
     /// The chain up to `chapterTime` seconds into the chapter, where a voice
     /// goes on with words that nobody recorded (FR113). The recording's next
     /// words follow there in the file, so the player itself stops there
     /// (`AudioPlaybackService.passageEnd`).
     func cut(at chapterTime: TimeInterval) -> AudioClipChain {
-        // The time is a whole millisecond and a clip's start may not be, so
-        // a clip begun a moment before it is one that comes after it.
-        let last = startTimes.lastIndex { $0 < chapterTime - 0.01 } ?? 0
-        let end = clips[last].start + max(0, chapterTime - startTimes[last])
-        let ending = Clip(url: clips[last].url, start: clips[last].start, end: min(end, clips[last].end ?? end))
+        let time = timeAtPassage(chapterTime)
+        let last = startTimes.lastIndex { $0 < time } ?? 0
+        // At a join keep the clip's original end, without a round trip
+        // through the lengths of all the clips before it.
+        var ending = clips[last]
+        if !startTimes.indices.contains(last + 1) || startTimes[last + 1] != time {
+            let end = ending.start + max(0, time - startTimes[last])
+            ending = Clip(url: ending.url, start: ending.start, end: min(end, ending.end ?? end))
+        }
         var chain = AudioClipChain(nonEmpty: clips[..<last] + [ending])
         chain.isCut = true
         return chain

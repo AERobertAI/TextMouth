@@ -2568,7 +2568,7 @@ extension ReaderViewModel {
             audioPlaybackService.setSpeed(audioSpeed)
             return audioPlaybackService.playClips(
                 recordingGivesWayAt.map(chain.cut(at:)) ?? chain,
-                fromChapterTime: cursorSeekTime
+                fromChapterTime: takesPassageTurns ? chain.timeAtPassage(cursorSeekTime) : cursorSeekTime
             )
         case .file(let url):
             audioURL = url

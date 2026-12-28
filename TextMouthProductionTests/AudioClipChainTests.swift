@@ -115,6 +115,18 @@ final class AudioClipChainTests: XCTestCase {
         }
     }
 
+    /// The passage's time is rounded to the nearest millisecond. A short
+    /// clip before it is real audio, including when it lasts less than 10 ms.
+    func testACutDoesNotDropAShortClipOrRestartTheOneBeforeIt() throws {
+        let chain = try makeChain([("a.wav", 0, 2.4002), ("b.wav", 3, 3.006), ("c.wav", 1, 2)])
+        let cut = chain.cut(at: 2.406)
+        XCTAssertEqual(cut.clips, Array(chain.clips.prefix(2)))
+        XCTAssertEqual(chain.cut(at: 2.400).clips, Array(chain.clips.prefix(1)))
+        assertLocation(chain, at: chain.timeAtPassage(2.400), isClip: 1, fileTime: 3)
+        assertLocation(chain, at: chain.timeAtPassage(2.406), isClip: 2, fileTime: 1)
+        assertLocation(chain, at: chain.timeAtPassage(2.600), isClip: 2, fileTime: 1.1938)
+    }
+
     /// A chain always holds a clip.
     func testChainNeedsAClip() {
         XCTAssertNil(AudioClipChain(clips: []))

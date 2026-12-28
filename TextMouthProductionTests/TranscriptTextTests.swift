@@ -466,6 +466,17 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertEqual(chapters.first?.sentences.map { "\($0.startMilliseconds) \($0.text)" }, [
             "0 Row to the pier.", "2400 Mind the step.", "2400 Rest there.",
         ])
+        // The real boundary is at 2.4002. Seeking to a rounded 2.400
+        // would play the first file again after the passage.
+        try TranscriptStore.install(transcript, for: book)
+        let reader = world.openReader(for: book)
+        waitForReaderToLoad(reader)
+        defer { reader.stop() }
+        reader.play()
+        try endTurn(of: reader)
+        XCTAssertEqual(turn(of: reader), "Mind the step.")
+        try endTurn(of: reader)
+        XCTAssertEqual(reader.audioPlaybackService.loadedURL?.lastPathComponent, "b.wav")
     }
 
     /// A time alone means the words after the passages that share it, as on
