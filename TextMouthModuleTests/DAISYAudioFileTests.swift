@@ -374,10 +374,11 @@ final class DAISYAudioFileTests: XCTestCase {
             <sent id="s1">The ferry left.</sent></p><p>\(page)</p><p>Nobody waved.</p>
             <p><sent id="s2">It rained.</sent></p><p>A note.
             """
+            // Its second chapter begins with the first sentence.
             let book = try timedBook(version, paragraph, reading: ["s1", "s2"], before: "<p>Set in Harwich.</p>")
             XCTAssertEqual(book.phrases, ["枕草子", "The ferry left.", "It rained."], "\(version)")
             XCTAssertEqual(
-                book.unrecorded, ["0.0@0: Set in Harwich. (front)", "0.0@4000: Nobody waved.", "0.0@6000: A note."], "\(version)"
+                book.unrecorded, ["0.0@0: Set in Harwich. (front)", "1.0@4000: Nobody waved.", "1.0@6000: A note."], "\(version)"
             )
             XCTAssertEqual(try timedBook(version, "<sent id=\"s\">All read.</sent>", reading: ["s"]).unrecorded, [])
         }
