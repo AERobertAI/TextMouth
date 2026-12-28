@@ -511,8 +511,9 @@ extension StorePointer {
         return pointer
     }
 
-    /// Lists `file`, which an update brought, as in place.
+    /// Lists `file`, which an update brought, as in place. The line that the version named here has for its own isn't of it.
     mutating func land(_ file: File) {
+        carriedFrom?[file.path] = nil
         if file.role == "content", !files.contains(where: { $0.path == file.path }) {
             let landed = arriving?.landed ?? []
             arriving?.landed = landed + [file.path]
@@ -1024,7 +1025,7 @@ extension StoreFetch {
             // By the file, not its name, whose capitals that version can have changed.
             let numbers = Set(came.files.compactMap { Self.fileNumber($0.path, in: package) })
             mended.files.removeAll { Self.fileNumber($0.path, in: package).map(numbers.contains) == true }
-            mended.files += pointer(for: came).files
+            for file in pointer(for: came).files { mended.land(file) }
         }
         if !here.own.isSubset(of: Self.marks(mended.files.map(\.manifestEntry), own: true)) {
             mended.madeWithout = mended.versionsSoFar.filter { $0 != StoreManifest.beginning }
@@ -1529,7 +1530,7 @@ extension StoreFetch {
         try Self.removeIndex(damaged: damaged, in: package)
         let retired = try retireSource(plan.replacedSource, of: pointer, in: package, replacedBy: manifest)
         // No words of this device wait where others have just come in: somebody had put back the ones they went on from.
-        for item in arriving { pointer.carriedFrom?[item.file.path] = nil }
+        for path in arriving.map(\.file.path) + plan.present.map(\.path) { pointer.carriedFrom?[path] = nil }
         pointer.carriedFrom = pointer.carryingFiles(into: manifest, writtenBeforeTaking: plan.writtenBeforeTaking)
         pointer.files = (plan.entries + here).sorted { $0.path < $1.path }
         if let retired { pointer.files.removeAll { $0.path == retired } }

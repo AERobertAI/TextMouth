@@ -256,13 +256,15 @@ final class SyncBothFilesKeptTests: XCTestCase {
 
     // Only a Debug build tells a test of these moments (`StoreFetch.atStep`).
     #if DEBUG
-    /// `device` as an update to `version` leaves it that is stopped when it first reaches `step`, or, without a step, is put
-    /// off before the files come. It goes on with a copy of the package.
-    private func left(_ device: Device, by version: String, at step: StoreFetch.Step?, source: String? = nil) async throws -> Device {
+    /// `device` as an update to `version` leaves it that is stopped when it first reaches `step`, for the file `path` where one
+    /// is named, or, without a step, is put off before the files come. It goes on with a copy of the package.
+    private func left(
+        _ device: Device, by version: String, at step: StoreFetch.Step?, of path: String? = nil, source: String? = nil
+    ) async throws -> Device {
         let whole = device.package, copy = whole.deletingLastPathComponent().appendingPathComponent("Left.tmb", isDirectory: true)
         var fetch = device.fetch
-        fetch.atStep = { reached, _ in
-            if reached == step { try? FileManager.default.copyItem(at: whole, to: copy) }
+        fetch.atStep = { reached, place in
+            if reached == step, path == nil || path == place.lastPathComponent { try? FileManager.default.copyItem(at: whole, to: copy) }
         }
         do {
             _ = try await fetch.update(
@@ -554,6 +556,84 @@ final class SyncBothFilesKeptTests: XCTestCase {
             XCTAssertFalse(outcome.changedContent)
             XCTAssertEqual(outcome.contentPath, "minutes.m4b")
             XCTAssertEqual(try files(on: devices[0]), ["minutes.m4b": "The minutes, read aloud."])
+        }
+    }
+
+    // MARK: - Files that wait to go up, and others that come (B366, B369)
+
+    #if DEBUG
+    /// The update that brings a file is stopped as the next one's turn comes. The file is in place then, and the line that the
+    /// version of before has for its own isn't this one's. Taken for one that waits, it went up with a version that nobody
+    /// had asked for.
+    func testAFileInPlaceBeforeAStopHasTheLineOfItsOwnVersion() async throws {
+        let words = TextMouthPaths.transcriptFileName, pictures = TextMouthPaths.pictureDescriptionsFileName
+        for (path, next) in [(pictures, words)] {
+            // Both versions have a line for the file, since a third device's version came in between.
+            let devices = try await makeDevices(3, texts: [minutes: "The first minutes.", pictures: "{}"])
+            try write("Second.", as: path, on: devices[0])
+            try send(from: devices[0])
+            try write("At four.", as: words, on: devices[2])
+            try await take(try send(from: devices[2]), on: devices[0])
+            let held = try send(from: devices[0])
+            XCTAssertNotNil(try stored(held, devices[0]).carriedFrom?[path], path)
+            for device in devices.dropFirst() { try await take(held, on: device) }
+            try write("Third.", as: path, on: devices[0])
+            try write("At five.", as: next, on: devices[0])
+            let newest = try send(from: devices[0])
+
+            let phone = try await left(devices[1], by: newest, at: .lookedAt, of: next)
+            XCTAssertEqual(text(of: path, on: phone), "Third.", path)
+            XCTAssertEqual(text(of: next, on: phone), "At four.", path)
+            try await take(newest, on: phone)
+            XCTAssertEqual(text(of: next, on: phone), "At five.", path)
+            XCTAssertEqual(StoreFetch.pointer(in: phone.package)?.carriedFrom, try stored(newest, phone).carriedFrom, path)
+            XCTAssertEqual(try send(from: phone), newest, path)
+        }
+    }
+    #endif
+
+    /// A second wording waits to go up again when a third comes that is in place here already: TextMouth was stopped before the
+    /// pointer followed it, or somebody wrote the same on both devices. Nothing waits any more, and nothing goes up.
+    func testNothingWaitsBehindAFileThatIsInPlaceAlready() async throws {
+        let pictures = TextMouthPaths.pictureDescriptionsFileName
+        for path in [pictures] {
+            let devices = try await makeDevices(3, texts: [minutes: "First.", pictures: "First."])
+            try write("Second.", as: path, on: devices[0])
+            try send(from: devices[0])
+            try write("At four.", as: TextMouthPaths.transcriptFileName, on: devices[2])
+            try await take(try send(from: devices[2]), on: devices[0])
+            for device in [devices[2], devices[0]] { try write("Third.", as: path, on: device) }
+            let latest = try send(from: devices[2])
+            let outcome = try await take(latest, on: devices[0])
+            XCTAssertFalse(outcome.keptBothFiles, path)
+            XCTAssertEqual(StoreFetch.pointer(in: devices[0].package)?.carriedFrom ?? [:], try stored(latest, devices[0]).carriedFrom, path)
+            XCTAssertEqual(try send(from: devices[0]), latest, path)
+        }
+    }
+
+    /// A second wording waits to go up again when it is lost here, and a download brings
+    /// the first one, which the version has. Nobody has put that back, so the device that still has the second goes on with it.
+    func testADownloadInThePlaceOfALostFilePutsNothingBack() async throws {
+        let pictures = TextMouthPaths.pictureDescriptionsFileName
+        for path in [pictures] {
+            let devices = try await makeDevices(3, texts: [minutes: "First.", pictures: "First."])
+            try write("Second.", as: path, on: devices[0])
+            try await take(try send(from: devices[0]), on: devices[1])
+            try write("At four.", as: TextMouthPaths.transcriptFileName, on: devices[2])
+            let latest = try send(from: devices[2])
+            try await take(latest, on: devices[0])
+            try FileManager.default.removeItem(at: devices[0].package.appendingPathComponent(path))
+            try await devices[0].fetch.fetch(package: devices[0].package)
+            XCTAssertEqual(text(of: path, on: devices[0]), "First.", path)
+            XCTAssertEqual(try send(from: devices[0]), latest, path)
+
+            try await take(latest, on: devices[1])
+            let next = try send(from: devices[1])
+            for device in devices {
+                try await take(next, on: device)
+                XCTAssertEqual(text(of: path, on: device), "Second.", path)
+                XCTAssertEqual(try keptFiles(in: device.package), [], path)
+            }
         }
     }
 

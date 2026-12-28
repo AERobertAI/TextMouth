@@ -814,6 +814,8 @@ struct StoreFetch: Sendable {
         pointer.files += unlisted
         // A placeholder made from a row alone doesn't know these yet.
         pointer.madeFrom = manifest.madeFrom
+        // Where what waited to go up is lost, this brings the version's file. Nobody has put that back.
+        for file in pointer.files where !file.onThisDevice && pointer.hasWaiting(file.path) { pointer.carriedFrom?[file.path] = nil }
         pointer.carriedFrom = pointer.carryingFiles(into: manifest)
         // A track changed here stays in use while the missing ones come, so the next version still says what it was made
         // without (FU104).
