@@ -5687,12 +5687,16 @@ enum FileImportService {
         // the record holds included, its text cache's fingerprints too. A
         // package in the Library folder is a library book, whatever feed its
         // record names (FR11).
-        let book = Book(
+        var book = Book(
             record: info,
             filePath: bookFile.path,
             folderPath: folderPath,
             tmbDirectoryName: url.lastPathComponent
         ).placedInLibraryFolder()
+        // A listing can spell the way to the library otherwise, past a link
+        // or as /private/var for /var. Name the file as every other row does,
+        // from the library's own folder.
+        book.filePath = SyncPlaceholder.packageDirectory(of: book, in: libraryDir).appendingPathComponent(fileName).path
         return (book, info.metadata.folderPath)
     }
 
