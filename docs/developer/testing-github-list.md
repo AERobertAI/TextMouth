@@ -206,6 +206,7 @@ Without `--do` it says what every Mac takes next, and changes nothing.
 - After it the sender mails nothing more to that run, and goes on collecting; parts added then wait for the next run.
   The list's folder says so before the letter is pushed, so a sender that is started again agrees, and `status` names what was left out.
 - A new run takes the first 20 parts that are missing, and the rest follow by mail or in the run after it.
+- To get a new run with all its Macs soon, give the run at work a short plan of small parts, and `add` the large ones again under new names.
 
 ## What to put on a list, and in which order
 <!-- id: shared-list-order; keys: merged tree, branch's part, whole suite, pairs, full compile, twin part; src: Scripts/agents/github_run.py, Scripts/ios/typecheck.py -->
@@ -213,6 +214,7 @@ Without `--do` it says what every Mac takes next, and changes nothing.
 - The merged tree comes before the branches: in the work on 0.6.13 it failed 11 tests after every branch had passed its own checks.
 - A branch's own part can fail in tests that another branch has cured since it was sent.
   Look at the merged tree before an agent hunts such a failure.
+- Changed classes that hold tests for GitHub's Macs only (`TestMachine.skipUnlessGitHubRunner`) come first, as a part of their own: on another Mac they skip, and a new one may never have run (TL120).
 - Compile the merged tree whole before its suite is sent, with `typecheck.py --tests` for both platforms.
   A quick check sees only files that a branch changed, and a test that no branch touched can call something that one of them renamed.
   Let the quick check of a version end before you add its part: a part keeps its version, and only [a new plan](#a-new-plan-for-a-run-at-work) takes it back.
@@ -261,6 +263,7 @@ At the end it collects once more and keeps `pending.json` for [another send](#co
 - When no job waits any more, some never got a Mac, and a new run with one Mac fewer than it asks for would finish all that is left 30 minutes sooner, the sender ends the run after the parts at work (TL112).
   It logs both times, mails that run nothing more, and doesn't do it again before a part that began later is done; a run whose scripts are older is left alone.
 - Each run's results are in a folder of their own, `run-1` and so on.
+  Leave them there until the list has ended: a part whose folder has gone counts as missing, and the next run does it again.
 - Called again with the same folder, it goes on where it stopped, and collects a run that is still going, also after a restart of the Mac.
 
 ## The logs and the recording
