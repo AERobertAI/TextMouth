@@ -162,8 +162,6 @@ extension TranscriptPassage {
             start = end
         }
         readings = readings.sortedStably { $0.place < $1.place }
-        guard let firstReading = readings.first else { return [] }
-
         let recordedWords = readings.filter { heard[$0.phrases.lowerBound].readsWords }.map(\.place)
         let heads = headingsOverRecording(unread, recordedWords: recordedWords)
         var placed: [(boundary: Int, passage: TranscriptPassage)] = []
@@ -192,11 +190,15 @@ extension TranscriptPassage {
                 placed.append((boundary, passage(in: later, at: Transcript.milliseconds(later.stretch.startTime))))
             }
         }
-        var next = 0
-        for (index, (place, paragraph)) in unread.enumerated() {
-            while next < readings.count, readings[next].place <= place { next += 1 }
-            let boundary = next == 0 ? firstReading.phrases.lowerBound : readings[next - 1].phrases.upperBound
-            insert(paragraph, before: boundary, place: place, heading: heads[index])
+        // Inferred boundaries need a named reading. Explicit SMIL groups
+        // below need only the clips on either side.
+        if let firstReading = readings.first {
+            var next = 0
+            for (index, (place, paragraph)) in unread.enumerated() {
+                while next < readings.count, readings[next].place <= place { next += 1 }
+                let boundary = next == 0 ? firstReading.phrases.lowerBound : readings[next - 1].phrases.upperBound
+                insert(paragraph, before: boundary, place: place, heading: heads[index])
+            }
         }
         for (boundary, paragraphs) in betweenPhrases where (0...heard.count).contains(boundary) {
             // Only a run of headings immediately above recorded words

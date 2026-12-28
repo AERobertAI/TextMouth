@@ -299,6 +299,30 @@ final class DAISYPackageImportTests: XCTestCase {
         XCTAssertEqual(transcript.passages?.map(\.atMilliseconds), [1000])
     }
 
+    /// The only text paired with this recording is a silent SMIL group.
+    /// It still has an exact boundary. It creates neither a caption nor a
+    /// Reading choice, since no words can replace the recorded chapters.
+    func testTalkingBookCanNameJustTheNoteBetweenRecordings() throws {
+        var entries = try Self.talkingBookEntries()
+        entries["content/timetables.smil"] = Data("""
+        <smil><body><seq>
+        <par id="s1"><audio src="timetables.wav" clipBegin="0s" clipEnd="1s"/></par>
+        <par><text src="timetables.xml#fee"/></par>
+        <par id="s2"><audio src="timetables.wav" clipBegin="1s" clipEnd="2s"/></par>
+        </seq></body></smil>
+        """.utf8)
+        entries["content/timetables.xml"] = Data("""
+        <dtbook><book><bodymatter><level1><p id="fee">Bicycles go free.</p></level1></bodymatter></book></dtbook>
+        """.utf8)
+        let imported = try FileImportService.importDAISYAudioZipWithReport(from: makeArchive(entries), toFolder: folderPath)
+        XCTAssertFalse(imported.mayDeleteOriginal)
+        let lookup = TranscriptStore.read(from: imported.book.tmbDirectory)
+        guard case .found(let transcript) = lookup else { return XCTFail("Missing the note") }
+        XCTAssertEqual(transcript.passages, [TranscriptFixtures.passage("Bicycles go free.", at: 1_000)])
+        XCTAssertTrue(transcript.files.flatMap(\.sentences).isEmpty)
+        XCTAssertFalse(TranscriptBookInfoModel.offersNarration(for: imported.book, lookup: lookup))
+    }
+
     /// A DAISY 2.02 navigation heading also has a timed text target, but
     /// only a target in the book's actual text belongs in the transcript.
     /// Its filename can differ in case from the archive's spelling.

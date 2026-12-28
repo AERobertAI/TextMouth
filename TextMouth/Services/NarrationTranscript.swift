@@ -27,7 +27,7 @@ enum NarrationTranscript {
     /// for a narrated EPUB. Tell the import whether any words were saved,
     /// since a text reference alone doesn't give the book a transcript.
     static func attach(_ conversion: DAISYAudioConversion, to staged: Book, index: BookContentIndex) throws -> Bool {
-        guard !conversion.phrases.isEmpty else { return false }
+        guard !conversion.phrases.isEmpty || !conversion.unrecorded.isEmpty else { return false }
         let phrases = phrases(
             conversion.phrases, from: conversion.manifest.segments ?? [], inFilesOf: index.restoredAudioSegments() ?? []
         )
@@ -37,7 +37,7 @@ enum NarrationTranscript {
     }
 
     /// Build the same timed transcript from either kind of SMIL narration.
-    /// Only a successful write of at least one sentence counts.
+    /// A DAISY book can have only an explicit note between audio clips.
     private static func attach(
         _ phrases: [String?: [EPUBNarration.Phrase]], passages: [TranscriptPassage], source: TranscriptSource,
         to staged: Book, index: BookContentIndex
@@ -50,26 +50,29 @@ enum NarrationTranscript {
         )
         let languageCode = staged.epubLanguage.flatMap { Locale(identifier: $0).language.languageCode?.identifier }
         var sentencesByFile: [String: [TranscriptSentence]] = [:]
+        var lengths: [String: Int] = [:]
         for file in plan.files {
+            if !passages.isEmpty { lengths[file.path] = Transcript.milliseconds(file.duration) }
             sentencesByFile[file.path] = sentences(
                 of: phrases[file.path] ?? [], fileLasting: file.duration, languageCode: languageCode
             )
         }
-        guard sentencesByFile.values.contains(where: { !$0.isEmpty }) else { return false }
-        var transcript = try OutsideTranscript.transcript(sentencesByFile: sentencesByFile, plan: plan, source: source)
-        if !passages.isEmpty {
-            let sections = index.restoredAudioSegments() ?? []
-            transcript.passages = passages.map { passage in
-                // As a sentence, one after a phrase that would end past its
-                // file's end is read there.
-                var held = passage
-                let clips = sections.indices.contains(passage.chapter) ? sections[passage.chapter].clips : []
-                if clips.indices.contains(passage.clip), let file = transcript.file(at: clips[passage.clip].file) {
-                    held.atMilliseconds = min(passage.atMilliseconds, file.durationMilliseconds)
-                }
-                return held
+        guard sentencesByFile.values.contains(where: { !$0.isEmpty })
+            || (source == .daisyNarration && !passages.isEmpty) else { return false }
+        // A passage after a phrase that ends past its file belongs at
+        // the file's end. Look up each duration once, even in a long book.
+        let sections = passages.isEmpty ? [] : index.restoredAudioSegments() ?? []
+        let placed = passages.map { passage in
+            var held = passage
+            let clips = sections.indices.contains(passage.chapter) ? sections[passage.chapter].clips : []
+            if clips.indices.contains(passage.clip), let length = lengths[clips[passage.clip].file] {
+                held.atMilliseconds = min(passage.atMilliseconds, length)
             }
+            return held
         }
+        let transcript = try OutsideTranscript.transcript(
+            sentencesByFile: sentencesByFile, plan: plan, source: source, passages: placed
+        )
         try TranscriptStore.write(transcript, into: staged.tmbDirectory)
         return true
     }

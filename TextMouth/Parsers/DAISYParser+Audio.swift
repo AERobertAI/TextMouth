@@ -922,8 +922,8 @@ package enum DAISYAudioConverter {
             }
         }
 
-        // Without timed words the book has no transcript to attach to.
-        guard !readings.isEmpty else { return ([], []) }
+        // A silent group can be the only text the SMIL names.
+        guard !heard.isEmpty, !readings.isEmpty || !silent.isEmpty else { return ([], []) }
 
         // Parse each document once. A par may have several clips for a single
         // element. Give it one copy of its words, at the first clip, as in an EPUB media overlay.
@@ -1002,7 +1002,11 @@ package enum DAISYAudioConverter {
         for index in silent.indices {
             if let words = sections[index] { extra[silent[index].before, default: []] += words }
         }
-        return (phrases, TranscriptPassage.passages(of: unread, among: recording, openings: openings, betweenPhrases: extra))
+        // With no actual timed words, trust only the explicit SMIL groups.
+        // Broken references alone must not turn a whole DTBook into notes.
+        return (phrases, TranscriptPassage.passages(
+            of: phrases.isEmpty ? [] : unread, among: recording, openings: openings, betweenPhrases: extra
+        ))
     }
 
     /// How far apart, in seconds, the end of one clip and the start of the
