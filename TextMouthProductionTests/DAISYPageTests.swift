@@ -444,6 +444,10 @@ final class DAISYPageTests: XCTestCase {
             ("<em>海</em>\(page)<strong>岸</strong>", "海", "岸"),
             ("海\(page)<span>“</span>岸", "海", "“岸"),
             ("海<span>—</span>\(page)岸", "海—", "岸"),
+            ("春は\(page)<em>“</em>\n曙。", "春は", "“曙。"),
+            ("海\n<span>—</span>\(page)岸", "海—", "岸"),
+            ("海\(page)<span>“</span> 岸", "海 ", "“ 岸"),
+            ("海\(page)<span>“</span>\nBay", "海 ", "“ Bay"),
             ("海 \(page) 岸", "海 ", "岸"), ("海\(page)Bay", "海 ", "Bay"),
             ("Bay\(page)岸", "Bay ", "岸"), ("도서관\(page)앞", "도서관 ", "앞"),
         ] {

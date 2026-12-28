@@ -538,13 +538,15 @@ struct WhiteSpaceRun<Part> {
         /// Take in a tag, a page, or the edge of a text node. Stop looking
         /// as far from a line's end as WordScript does inside one node.
         mutating func include(_ edge: Substring, page: Bool = false) -> Bool {
-            if page {
-                guard beginSpace() else { return false }
-                hasPage = true
-            }
+            // A marker contributes no white space of its own. A wrap
+            // can be on the other side of a quotation mark from it.
+            if page { hasPage = true }
             for scalar in edge.unicodeScalars {
                 if XMLEscaping.isWhitespace(scalar) {
-                    guard beginSpace() else { return false }
+                    // A second stretch beyond a mark puts the letter
+                    // out of reach. Count marks on each side separately.
+                    if hasSpace && marks > 0 { return false }
+                    marks = 0
                     hasSpace = true
                     if scalar == "\n" || scalar == "\r" { endsLine = true }
                 } else {
@@ -552,14 +554,6 @@ struct WhiteSpaceRun<Part> {
                     if marks >= WordScript.wrappedLineLength { return false }
                 }
             }
-            return true
-        }
-
-        /// Count marks on each side separately. A second stretch of
-        /// white space beyond a mark puts the letter out of reach.
-        private mutating func beginSpace() -> Bool {
-            if hasSpace || hasPage { return marks == 0 }
-            marks = 0
             return true
         }
     }
