@@ -2473,6 +2473,28 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertEqual(turn(of: reader), "0.0 to 2.4")
     }
 
+    /// A note just before a chapter ends shares the last cursor tick with
+    /// a note at its end. Keep the intervening sound, even without a caption.
+    func testTheRecordingCanResumeInsideItsLastTick() throws {
+        let world = try makeIntegrationWorld("Near the end of a chapter")
+        let (book, transcript) = try makeNarratedBookWithPassages(
+            in: world, passages: [TranscriptFixtures.passage("Listen.", at: 8_960)]
+        )
+        try TranscriptStore.install(transcript, for: book)
+        let reader = world.openReader(for: book)
+        waitForReaderToLoad(reader)
+        defer { reader.stop() }
+        reader.play()
+        try endTurn(of: reader)
+        XCTAssertEqual(turn(of: reader), "Listen.")
+        XCTAssertEqual(reader.currentCharacterOffset, 89)
+        try endTurn(of: reader)
+        XCTAssertEqual(reader.currentChapterIndex, 0)
+        XCTAssertEqual(turn(of: reader), "8.96 to the end")
+        try endTurn(of: reader)
+        XCTAssertEqual(reader.currentChapterIndex, 1)
+    }
+
     /// A passage between two playings of one clip is read between them, and
     /// one where the last clip ends is the last thing heard.
     func testThePassagesOfARepeatedClipAreReadInTheirTurn() throws {

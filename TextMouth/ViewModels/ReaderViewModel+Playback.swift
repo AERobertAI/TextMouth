@@ -2324,13 +2324,13 @@ extension ReaderViewModel {
     /// The time on the line the audio service reports at which the cursor's
     /// place in its chapter is heard, whichever layout the book has: where
     /// playback starts, and where a move within the chapter seeks. Words
-    /// that the cursor names (`passageCursor`) have their exact time, short
-    /// of the chapter's end by a tick, as the cursor is: so a play from the
-    /// end of a chapter's last passage comes to the chapter's end.
+    /// that the cursor names (`passageCursor`) have their exact time. Only
+    /// a passage at the very end needs the last playable tick on a new Play.
     var cursorSeekTime: TimeInterval {
         let start = chapterStartTime(currentChapterIndex)
         if let content, content.chapters.indices.contains(currentChapterIndex),
            let named = passageCursor.flatMap({ content.transcript?.chapterTime(of: $0, inChapter: currentChapterIndex) }) {
+            if recordingContinues(afterMilliseconds: Transcript.milliseconds(named)) { return start + named }
             let length = content.chapters[currentChapterIndex].text.utf16Length
             return start + min(named, AudioBookParser.time(forCharacterOffset: max(0, length - 1)))
         }

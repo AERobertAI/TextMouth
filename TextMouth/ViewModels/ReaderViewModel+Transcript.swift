@@ -185,10 +185,19 @@ extension ReaderViewModel {
         return true
     }
 
+    /// A passage can end within the last tenth of a second. Test its
+    /// exact time against the indexed duration before giving up the tail
+    /// of the recording. The ordinary cursor cannot tell those times apart.
+    func recordingContinues(afterMilliseconds time: Int) -> Bool {
+        guard let chapters = content?.contentIndex.chapters, chapters.indices.contains(currentChapterIndex) else { return false }
+        let chapter = chapters[currentChapterIndex]
+        let duration = chapter.audio?.duration ?? AudioBookParser.time(forCharacterOffset: chapter.characterCount)
+        return time < Transcript.milliseconds(duration)
+    }
+
     /// The voice has read the passages at the cursor, up to entry `last` of
     /// its chapter, and the recording goes on from the moment it stopped at.
-    /// False when the chapter has ended instead: nothing is left of it but
-    /// the tick that the cursor always stays short of the end.
+    /// False when the chapter has ended instead.
     func playRecordingAfterPassages(upTo last: Int) -> Bool {
         let entries = narratedEntries
         guard let content, content.chapters.indices.contains(currentChapterIndex), entries.indices.contains(last)
@@ -204,8 +213,7 @@ extension ReaderViewModel {
         } else {
             passageCursor = TranscriptPassagePlace(entry: last, offset: entries[last].characterCount)
         }
-        guard last + 1 < entries.count
-            || currentCharacterOffset < content.chapters[currentChapterIndex].text.utf16.count - 1 else { return false }
+        guard last + 1 < entries.count || recordingContinues(afterMilliseconds: entries[last].startMilliseconds) else { return false }
         playAudioChapter()
         return true
     }
