@@ -69,6 +69,18 @@ final class TableColumnNamesTests: XCTestCase {
         XCTAssertEqual(TableColumnNames(header: []).label(over: 0..<1), "")
     }
 
+    /// A title typed into the first cell of a row, or a heading over the rows
+    /// below, is no part of the name of that column. A word there is, where the
+    /// column has no other name, and so is a unit in another column.
+    func testARowWithWordsInItsFirstCellAloneIsATitle() {
+        let title = [("Ferries of 1910", 1), ("", 1), (" ", 1)], header = [("Boat", 1), ("Length", 1), ("Town", 1)]
+        XCTAssertEqual(labels(names(title, header), 3), ["Boat: ", "Length: ", "Town: "])
+        XCTAssertEqual(labels(names(header, title), 3), ["Boat: ", "Length: ", "Town: "])
+        XCTAssertEqual(labels(names([("Boat", 1), ("", 2)], [("", 1), ("Length", 1), ("Town", 1)]), 3), ["Boat: ", "Length: ", "Town: "])
+        XCTAssertEqual(labels(names(header, [("", 1), ("(m)", 1), ("", 1)]), 3), ["Boat: ", "Length (m): ", "Town: "])
+        XCTAssertEqual(labels(names(title), 1), ["Ferries of 1910: "])
+    }
+
     /// A text over a column, and a header as deep as a table, are no names.
     func testAVeryLongNameIsNone() {
         let longest = String(repeating: "a", count: TableColumnNames.maximumLength)

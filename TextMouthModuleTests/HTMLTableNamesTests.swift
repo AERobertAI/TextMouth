@@ -84,6 +84,18 @@ final class HTMLTableNamesTests: XCTestCase {
         )
     }
 
+    /// Such a heading may stand in the first of a row's `th` cells, the others
+    /// being empty, also right below the header.
+    func testAHeadingInTheFirstOfARowsCells() throws {
+        XCTAssertEqual(
+            try rows("""
+            <table><tr><th>Boat</th><th>Oars</th></tr><tr><th>North</th><th></th></tr><tr><td>Tern</td><td>4</td></tr>
+            <tr><th>South</th><th></th></tr><tr><td>Gull</td><td>6</td></tr></table>
+            """),
+            ["Boat, Oars", "North", "Boat: Tern, Oars: 4", "South", "Boat: Gull, Oars: 6"]
+        )
+    }
+
     /// Two header rows are said from the top down, each cell over the columns
     /// it spans, and a cell takes the names of the columns it stands in.
     func testHeaderCellsThatSpanColumnsAndRows() throws {

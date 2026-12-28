@@ -63,6 +63,7 @@ Only a header that the file declares names columns, since many tables of web pag
   A cell over both columns reads "Population: 80".
 - A colon and a space follow it, or only a space after a name that ends in a colon or a question mark.
 - A header cell across the whole table is its title and names nothing, and so does the header of a table of one column.
+  A row of the header with words in its first cell alone is a title too, or a heading over the rows below, where another row names that column and more.
 - A name of more than 200 UTF-16 units isn't said, nor any of a header of more than 8 rows.
 - The header's rows, a row of one `th` cell and a repeated header read as they are.
   A cell without words says no name, nor does one that stands apart, such as a list or an inner table, which has names of its own.
