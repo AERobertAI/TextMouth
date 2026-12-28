@@ -172,6 +172,35 @@ final class EPUBMediaOverlayTests: XCTestCase {
         XCTAssertEqual(passages(of: narration), ["0.0@0: Nine more."])
     }
 
+    /// A visible caption and the note's body are words. Navigation labels,
+    /// hidden copies and the description of the picture do not interrupt
+    /// the recording. The note with its own SMIL target is already heard.
+    func testOnlyVisibleParagraphsAndTheCaptionBecomePassages() throws {
+        let book = try narration("""
+            <p id="a">Start.</p>
+            <div style="color: blue; DISPLAY : none !important"><p>Draft.</p></div>
+            <p style="visibility:hidden">Private.</p><p aria-hidden="true">Copy.</p>
+            <p style="display:none;display:block">Proof.</p>
+            <p>See <span style="display: none">removed </span>figure.</p>
+            <figure><img alt="The crossing"/><figcaption>Le bac.</figcaption></figure>
+            <p><a epub:type="noteref" href="#n">1</a></p>
+            <aside epub:type="footnote" id="n"><p>Only on Sundays.</p><p><a role="doc-backlink" href="#a">Back</a></p></aside>
+            <aside epub:type="footnote"><p id="b">No cars.</p></aside>
+            """, [Par("one.xhtml#a", 0, 1), Par("one.xhtml#b", 1, 2)])
+        XCTAssertEqual(lines(of: book), ["0.0-1.0: Start.", "1.0-2.0: No cars."])
+        XCTAssertEqual(book.unrecorded.map(\.text), ["Proof.", "See figure.", "Le bac.", "Only on Sundays."])
+        XCTAssertEqual(book.unrecorded.map(\.atMilliseconds), [1000, 1000, 1000, 1000])
+
+        // A clip may already cover the link or even begin after it in
+        // this very paragraph. Keep the full timed sentence in both cases.
+        let covered = try narration("""
+            <p id="a">At <a epub:type="noteref" href="#n">2</a>.</p>
+            <p><a role="doc-noteref" href="#n">1</a> <b id="b">Fare.</b></p>
+            """, [Par("one.xhtml#a", 0, 1), Par("one.xhtml#b", 1, 2)])
+        XCTAssertEqual(lines(of: covered), ["0.0-1.0: At 2.", "1.0-2.0: 1 Fare."])
+        XCTAssertEqual(covered.unrecorded, [])
+    }
+
     /// A narration reads the book when it reads half of its letters, or all
     /// but 5,000, which a picture book's copyright page may need; not when it
     /// reads none of them. It leaves much out when that is more than it
