@@ -173,6 +173,49 @@ final class CAFMarkerReaderTests: XCTestCase {
         }
     }
 
+    /// A mono program config element in place of layout 1 made FFmpeg
+    /// return success but all zeros on the very same LD packets. Both
+    /// spellings of AAC must catch it. A channel layout is four bits even
+    /// for ELD, whose field crosses the boundary between bytes 2 and 3.
+    func testLowDelayChannelLayoutsAndExtensions() throws {
+        /// Ask the reader about a 48 kHz cookie independently of the decoder.
+        func accepts(_ codec: String, _ channels: UInt32, _ config: [UInt8]) throws -> Bool {
+            let description = CAF.description(
+                rate: 48_000, bytesPerPacket: 100, framesPerPacket: 512, codec: codec, flags: 0, channels: channels, bits: 0)
+            let cookie = CAF.chunk("kuki", CAF.cookie(config, padded: true))
+            let file = try write(CAF.file(description, cookie, CAF.data(bytes: 100)))
+            return try !XCTUnwrap(CAFMarkerReader.read(at: file)).requiresAppleAAC
+        }
+        let monoPCE: [UInt8] = [0xB9, 0x81, 0x04, 0xC4, 0, 0, 0, 0, 0]
+        for codec in ["aacl", "aac "] {
+            XCTAssertFalse(try accepts(codec, 1, monoPCE))
+            XCTAssertTrue(try accepts(codec, 2, [0xB9, 0x91, 0]))
+            XCTAssertTrue(try accepts(codec, 6, [0xB9, 0xB1, 0]))
+            XCTAssertFalse(try accepts(codec, 1, [0xB9, 0x91, 0]), "channel count disagrees")
+            XCTAssertFalse(try accepts(codec, 1, [0xBA, 0x09, 0]), "rate disagrees")
+            XCTAssertFalse(try accepts(codec, 1, [0xB9, 0x8D, 0]), "480-frame LD")
+        }
+        XCTAssertTrue(try accepts("aace", 6, [0xF8, 0xE6, 0xC0, 0]))
+        XCTAssertTrue(try accepts("aace", 8, [0xF8, 0xE6, 0xE0, 0]))
+        XCTAssertTrue(try accepts("aace", 7, [0xF8, 0xE7, 0x60, 0]))
+        XCTAssertFalse(try accepts("aace", 1, [0xF8, 0xE6, 0, 0]))
+        XCTAssertFalse(try accepts("aace", 8, [0xF8, 0xE7, 0, 0]))
+        XCTAssertFalse(try accepts("aace", 8, [0xF8, 0xE7, 0xC0, 0]))
+
+        // A 14-bit core coder delay, without and with an extension. The
+        // two epConfig bits move with those fields, as in ISO/IEC 14496-3.
+        XCTAssertTrue(try accepts("aacl", 1, [0xB9, 0x8A, 0x03, 0xD8]))
+        XCTAssertTrue(try accepts("aacl", 1, [0xB9, 0x8A, 0x03, 0xDC, 0]))
+        XCTAssertFalse(try accepts("aacl", 1, [0xB9, 0x8A, 0x03, 0xDC, 0x10]))
+        XCTAssertFalse(try accepts("aacl", 1, [0xB9, 0x89, 0x80]), "resilience")
+        XCTAssertFalse(try accepts("aacl", 1, [0xB9, 0x88, 0x40]), "epConfig")
+        XCTAssertFalse(try accepts("aacl", 1, [0xB9, 0x8B, 0]), "short delay")
+        XCTAssertTrue(try accepts("aace", 2, [0xF8, 0xE6, 0x40, 0x11, 1, 0]))
+        XCTAssertFalse(try accepts("aace", 2, [0xF8, 0xE6, 0x40, 0x11]), "short extension")
+        XCTAssertFalse(try accepts("aace", 2, [0xF8, 0xE6, 0x40, 0x1F, 255]), "short extended length")
+        XCTAssertFalse(try accepts("aace", 2, [0xF8, 0xE6, 0x40, 4]), "epConfig")
+    }
+
     // MARK: - The Form of the Samples
 
     /// The `desc` chunk names the form of linear PCM's samples, whichever

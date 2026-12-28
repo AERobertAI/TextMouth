@@ -107,11 +107,12 @@ package enum CAFMarkerReader {
 
     /// The codec of the `desc` chunk that is none: linear PCM.
     private static let linearPCM = fourCharacterCode("lpcm")
-    /// Apple's low-delay AAC names. The last two use spectral band
-    /// replication (SBR) and can also be stored under the plain ELD name.
+    /// A low-delay stream may use the generic AAC name too. The last two
+    /// names use spectral band replication (SBR) and may say ELD instead.
+    private static let aac = fourCharacterCode("aac ")
     private static let aacLD = fourCharacterCode("aacl")
     private static let aacELD = fourCharacterCode("aace")
-    private static let lowDelayFormats: Set<UInt32> = [aacLD, aacELD, fourCharacterCode("aacf"), fourCharacterCode("aacg")]
+    private static let aacFormats: Set<UInt32> = [aac, aacLD, aacELD, fourCharacterCode("aacf"), fourCharacterCode("aacg")]
     /// The cookies afconvert wrote for these profiles took 40 to 49 bytes.
     private static let maxCookieLength: UInt64 = 4_096
 
@@ -138,7 +139,7 @@ package enum CAFMarkerReader {
         var headerChanges: [AudioHeaderChange] = []
         var bytesPerPacket: UInt32 = 0
         var framesPerPacket: UInt32 = 0
-        var lowDelay: (codec: UInt32, offset: UInt64)?
+        var aacDescription: (codec: UInt32, offset: UInt64, channels: UInt32)?
         var cookie: [UInt8]?
         var validFrames: Int64?
         // Where the packet table's count of packets is, and the count it states.
@@ -179,8 +180,8 @@ package enum CAFMarkerReader {
                 bytesPerPacket = BigEndianBytes.uint32(chunk, at: 16)
                 framesPerPacket = BigEndianBytes.uint32(chunk, at: 20)
                 let codec = BigEndianBytes.uint32(chunk, at: 8)
-                lowDelay = lowDelayFormats.contains(codec) ? (codec, body + 8) : nil
-            case ChunkType.cookie where lowDelay != nil:
+                aacDescription = aacFormats.contains(codec) ? (codec, body + 8, BigEndianBytes.uint32(chunk, at: 24)) : nil
+            case ChunkType.cookie where aacDescription != nil:
                 // The descriptors must fit in the prefix. Room left after
                 // them is harmless. Two cookies can contradict one another.
                 if cookie == nil {
@@ -236,15 +237,13 @@ package enum CAFMarkerReader {
             headerChanges.append(AudioHeaderChange(offset: statedPackets.offset, bytes: withUnsafeBytes(of: packets.bigEndian, Array.init)))
         }
         var requiresAppleAAC = false
-        if let lowDelay {
-            if let cookie, canDecodeAAC(lowDelay.codec, frames: framesPerPacket, cookie: cookie) {
-                // FFmpeg 9.0.2 already names aacl in its CAF codec table.
-                // Leave it alone, even on disks where a copy would be cheap.
-                if lowDelay.codec == aacELD {
-                    headerChanges.append(AudioHeaderChange(offset: lowDelay.offset, bytes: Array("aac ".utf8)))
-                }
-            } else {
-                requiresAppleAAC = true
+        if let description = aacDescription {
+            let config = cookie.flatMap { MPEG4SoundTracks.audioSpecificConfig(in: $0) }
+            requiresAppleAAC = !canDecodeAAC(
+                description.codec, rate: sampleRate, channels: description.channels, frames: framesPerPacket, config: config)
+            // FFmpeg 9.0.2 already names aacl in its CAF codec table.
+            if !requiresAppleAAC, description.codec == aacELD {
+                headerChanges.append(AudioHeaderChange(offset: description.offset, bytes: Array("aac ".utf8)))
             }
         }
         return Contents(sampleRate: sampleRate, frames: frames, markers: markers, headerChanges: headerChanges,
@@ -253,25 +252,67 @@ package enum CAFMarkerReader {
 
     // MARK: - Reading the chunks
 
-    /// Check the actual MPEG-4 AudioSpecificConfig before naming the sound
-    /// AAC (B363). Indices 3 through 7 are the low-delay decoder's rates,
-    /// 48 to 22.05 kHz. The next four bits give the channel configuration,
-    /// then frameLengthFlag selects 480 frames instead of 512. A zero
-    /// frame count in desc means pakt gives each packet's frame count.
-    private static func canDecodeAAC(_ codec: UInt32, frames: UInt32, cookie: [UInt8]) -> Bool {
-        guard let config = MPEG4SoundTracks.audioSpecificConfig(in: cookie), config.count >= 3 else { return false }
-        let start = BigEndianBytes.uint16(config, at: 0)
-        if codec == aacLD {
-            // Object 23 uses five bits. The 480-frame variant gave noise
-            // on both mono and stereo sweeps, even with the right delay.
-            return start >> 11 == 23 && (3...7).contains((start >> 7) & 15)
-                && start & 4 == 0 && (frames == 0 || frames == 512)
+    /// The tested low-delay rates and the channel configurations the
+    /// FFmpeg 9.0.2 error-resilient frame decoder reads (ISO/IEC 14496-3).
+    /// Configuration zero puts a program config element in the LD header.
+    /// The decoder reads that header but gives silence for every packet.
+    private static let rates: [Int: Double] = [3: 48_000, 4: 44_100, 5: 32_000, 6: 24_000, 7: 22_050]
+    private static let channelCounts: [Int: UInt32] = [1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 8, 11: 7, 12: 8]
+
+    /// Check only low-delay AudioSpecificConfig records (B363). Leave
+    /// ordinary AAC to the decoder even when its cookie isn't understood.
+    private static func canDecodeAAC(
+        _ codec: UInt32, rate: Double, channels: UInt32, frames: UInt32, config: [UInt8]?
+    ) -> Bool {
+        guard let config else { return codec == aac }
+        var bit = 0
+        /// The next field, most significant bit first. Check the end
+        /// after every variable-length part before indexing the cookie.
+        func take(_ count: Int) -> Int? {
+            guard bit + count <= config.count * 8 else { return nil }
+            var value = 0
+            for _ in 0..<count {
+                value = value << 1 | Int(config[bit / 8] >> (7 - bit % 8) & 1)
+                bit += 1
+            }
+            return value
         }
-        // Object 39 uses the escape (31) and six more bits (39 - 32).
-        // The three resilience flags and ldSbrPresentFlag must all be off.
-        guard codec == aacELD, config.count >= 4, start >> 5 == (31 << 6 | 7),
-              (3...7).contains((start >> 1) & 15), config[2] & 15 == 0 else { return false }
-        return frames == 0 || frames == (config[2] & 0x10 == 0 ? 512 : 480)
+        // LD is object 23. ELD is object 39, escaped as 31 then 39 - 32.
+        let object = take(5)
+        let ld = object == 23
+        guard ld || (object == 31 && take(6) == 7) else { return codec == aac }
+        guard codec == aac || codec == (ld ? aacLD : aacELD),
+              let index = take(4), rates[index] == rate, let layout = take(4), channelCounts[layout] == channels,
+              let short = take(1), frames == 0 || frames == (short == 0 ? 512 : 480) else { return false }
+        if ld {
+            // LD with 480 frames gave noise. GASpecificConfig may put a
+            // core coder delay before its extension and resilience flags.
+            guard short == 0, let depends = take(1) else { return false }
+            if depends == 1 { bit += 14 }
+            guard let extended = take(1) else { return false }
+            if extended == 1 {
+                guard take(3) == 0 else { return false }
+                bit += 1 // extensionFlag3
+            }
+        } else {
+            // ELD puts its three resilience flags and ldSbrPresentFlag
+            // first. Each optional extension states its length in bytes.
+            guard take(4) == 0 else { return false }
+            while take(4) != 0 {
+                guard var length = take(4) else { return false }
+                if length == 15 {
+                    guard let more = take(8) else { return false }
+                    length += more
+                    if more == 255 {
+                        guard let extra = take(16) else { return false }
+                        length += extra
+                    }
+                }
+                bit += length * 8
+            }
+        }
+        // Neither profile's decoder supports error protection.
+        return take(2) == 0
     }
 
     /// The form of the samples `chunk`, a `desc` chunk's `descriptionLength`
