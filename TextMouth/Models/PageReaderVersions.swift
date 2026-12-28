@@ -563,7 +563,9 @@ enum PageReaderVersions {
     /// author typed. Only DAISY 2.02, recognized by its NCC, used that
     /// printer. The launch compares the candidate's bytes to be sure.
     private static func mayHaveSplitWords(_ markdown: String, in file: URL) -> Bool {
-        guard markdown.containsUTF8Byte(32) else { return false }
+        // The previous printer was already off for Chinese and Japanese.
+        // A row read alone could therefore lack even its cell separators.
+        guard markdown.containsUTF8Byte(32) || markdown.unicodeScalars.contains(where: WordScript.joinsAcrossLines) else { return false }
         // A missing source cannot supply new words. If the source exists
         // but cannot be opened, leave the error to the normal read.
         guard let package = try? DAISYParser.makeFileProvider(from: file) else {

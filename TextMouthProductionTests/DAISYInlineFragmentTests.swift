@@ -151,6 +151,29 @@ final class DAISYInlineFragmentTests: XCTestCase {
         }
     }
 
+    /// A row read apart from its table used to rely on the printer's
+    /// line between cells. Preserve its single spaces, even for a row
+    /// group or a copy, without inserting any inside a cell's words.
+    func testAFragmentOfATableKeepsItsCellBoundaries() throws {
+        let html = """
+        <table><thead id="head"><tr><th>Boat</th><th>Pier</th></tr></thead>\
+        <tbody id="body"><tr id="r"><td>Tern</td><td>4</td></tr>\
+        <tr id="next"><td><div>Fer<b>ry</b></div></td><td>8</td></tr></tbody>\
+        <tfoot id="foot"><tr><td>Ships</td><td>2</td></tr></tfoot></table>
+        """
+        let japanese = #"<table><tr id="r"><td>舟</td><td>櫂</td></tr></table>"#
+        XCTAssertEqual(try spokenText(of: extract(["r"], from: html, includesPages: false)), "Tern 4")
+        for tables in [nil, TableExtraction()] {
+            try TableExtraction.$current.withValue(tables) {
+                XCTAssertEqual(try spokenText(of: extract(["r"], from: html)), "Tern 4")
+                XCTAssertEqual(try spokenText(of: extract(["head"], from: html)), "Boat Pier")
+                XCTAssertEqual(try spokenText(of: extract(["foot"], from: html)), "Ships 2")
+                XCTAssertEqual(try spokenText(of: extract(["r"], from: japanese)), "舟 櫂")
+                XCTAssertEqual(try spokenText(of: extract(["next", "body"], from: html)), "Ferry\n\n8\n\nTern 4")
+            }
+        }
+    }
+
     /// A number, a minus sign, a word in angle brackets, and asterisks are
     /// words of their sentence, which Markdown would take for marks of its
     /// own (B201). Without pages, as a book from before pages is compared

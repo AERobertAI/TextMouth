@@ -1158,8 +1158,21 @@ package enum DAISYParser {
         // paragraphs, lists. A block enclosing earlier fragments is
         // converted from a copy without them.
         let source = try ledger.containsRead(element) ? ledger.unreadCopy(of: element) : element
-        return try HTMLToMarkdownConverter.convert(source.outerHtml(), includesPages: includesPages)
+        let html = try includesPages ? fragmentHTML(of: source) : source.outerHtml()
+        return try HTMLToMarkdownConverter.convert(html, includesPages: includesPages)
             .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// A row or row group referenced apart from its table loses its
+    /// table tags when parsed as HTML. The printer used to put its own
+    /// lines between the cells (B365). Supply just those spaces, keeping
+    /// the old reading of a row on its own. A whole table still goes to
+    /// the table reader. The ledger wraps its copies in a document.
+    private static func fragmentHTML(of node: Node) throws -> String {
+        guard let element = node as? SwiftSoup.Element,
+              element is SwiftSoup.Document || ["thead", "tbody", "tfoot", "tr"].contains(element.tagName().lowercased())
+        else { return try node.outerHtml() }
+        return try element.getChildNodes().map(fragmentHTML).joined(separator: " ")
     }
 
     /// Markdown for a whole content file. Until some fragment of it has been
