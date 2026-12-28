@@ -39,6 +39,7 @@ The iPhone shows the same file in TextMouth's editor.
 <!-- id: edited-text-backslashes; keys: punctuation, escapes, V06, RereadJournal, TEXT_EDIT_KEPT; src: TextMouth/ViewModels/LibraryViewModel+TextEdits.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Parsers/MarkdownLiteral.swift, TextMouth/Parsers/ContentMarkdown.swift, TextMouth/Parsers/MarkupScanner.swift, TextMouth/Parsers/PictureMarkdown.swift, TextMouth/Services/TranscriptEdit.swift, TextMouth/Services/RereadJournal.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/HeldTextReading.swift, TextMouth/Services/ReadingTextCache.swift, TextMouth/Services/Sync/EditedTextTravel.swift, TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreUpdate.swift -->
 
 Before reading the baseline on either platform, `LibraryViewModel.textEditBaseline` asks `MarkdownCacheService.shortenForEditing` to remove needless escapes in the book's own `content.md`.
+The write and the baseline read run together on the edit sessions' queue, so another opening cannot take a spelling the first is about to put back.
 Only an unedited text book with no session qualifies, and the file's bytes must match the package record's digest.
 A scan awaiting a choice keeps its digest until the listener answers.
 `MarkdownLiteral.forEditing` compares the two readings chapter by chapter, including the structure and the exact bytes of the reading text.
