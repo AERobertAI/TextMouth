@@ -668,6 +668,12 @@ extension StoreFetch {
     ///   after the fork. A match counts the correction as unsent, as in FU20, without saying that either book was made from
     ///   the other. A version before the fork proves nothing: that wording, too, can have been put back on purpose.
     /// - Else neither did, or a version that would tell can't be read. Then each was written apart (B369).
+    ///
+    /// Somebody can also have put back the words of before the fork, as Undo Cleanup does. FU20 takes those for words left
+    /// alone, so that a third device would bring back the ones they replaced. Their history tells: by the first rule where the
+    /// replaced ones are here, and by the second where they were put back. If the other device has those very words as well,
+    /// no file differs that could go up from here. The pointer then names the replaced ones as though they still waited, and
+    /// the next version says that they are older (`StoreBackup.back`).
     /// - Parameter pointer: `old`, as FU20 left it.
     /// - Returns: The files that were written apart, and whose words here went up already. Whatever goes of them is kept. Words
     ///   still to go up aren't among them, since they stay.
@@ -677,16 +683,16 @@ extension StoreFetch {
         // What both devices have seen. Whoever made an ordinary next version had seen all that this device had.
         let seen = fork.map { [$0.name].compactMap(\.self) + ($0.base?.madeFrom ?? []) } ?? old.versionsSoFar
         var present: Set<String>?, read: [String: [StoreManifest.File]] = [:], apart: Set<String> = []
-        /// The first file with the bytes of `sha256` at `path` in the versions `names`. Only the manifests are read, one at a
+        /// The first file at `path` in the versions `names` whose digest `isWanted`. Only the manifests are read, one at a
         /// time, and only until it is found.
-        func find(_ sha256: String, at path: String, in names: [String]) async throws -> StoreManifest.File? {
+        func find(at path: String, in names: [String], where isWanted: (_ sha256: String) -> Bool) async throws -> StoreManifest.File? {
             for name in names {
                 if read[name] == nil {
                     if present == nil { present = Set(try folder.access.list(folder.bookFolder(old.bookID)).map(\.name)) }
                     let version = present?.contains(name) == true ? try await readableManifest(named: name, of: old.bookID) : nil
                     read[name] = version?.files.filter { StorePointer.correctableFiles.contains($0.path) } ?? []
                 }
-                if let file = read[name]?.first(where: { $0.path == path && $0.sha256 == sha256 }) { return file }
+                if let file = read[name]?.first(where: { $0.path == path && isWanted($0.sha256) }) { return file }
             }
             return nil
         }
@@ -695,38 +701,60 @@ extension StoreFetch {
             let own = old.carriedFrom?[path]
             // Words that wait to go up with another device's book aren't those the pointer lists.
             let waiting = own.flatMap { $0.sha256 == here.sha256 ? nil : $0 }
-            guard waiting != nil || (fork != nil && here.sha256 != fork?.base?.files.first { $0.path == path }?.sha256) else { continue }
             let common = Set(seen + [StoreManifest.beginning] + (fork?.base?.carriedFrom?[path]?.versions ?? []))
             /// Those of a history's versions that only its own device had seen.
             func unshared(_ versions: [String]?) -> [String] { Array((versions ?? []).prefix { !common.contains($0) }) }
+            /// Notes `words` and where they came from in the pointer, for the next version to say.
+            func note(_ words: StoreManifest.CarriedFile) {
+                pointer.carriedFrom = (pointer.carriedFrom ?? [:]).merging([path: words]) { _, new in new }
+            }
 
             let drafts = unshared(own?.versions ?? old.madeFrom)
+            let isChanged = here.sha256 != fork?.base?.files.first { $0.path == path }?.sha256
+            guard waiting != nil || (fork != nil && (isChanged || !drafts.isEmpty)) else { continue }
             // The words' history from here on: the version that had them, and those they went on from.
             let history = waiting ?? .init(sha256: here.sha256, versions: Array(([old.manifest] + drafts).prefix(StoreManifest.mostVersionsNamed)))
-            guard let entry = pointer.files.firstIndex(where: { $0.path == path }), waiting != nil || pointer.files[entry].sha256 == here.sha256 else {
-                // FU20 has already set this file aside to send with the new book.
-                pointer.carriedFrom = (pointer.carriedFrom ?? [:]).merging([path: history]) { _, new in new }
+            let theirs = manifest.files.first { $0.path == path }, entry = pointer.files.firstIndex { $0.path == path }
+            /// The version of this device's that the other's words went on from, if it held the words of `history`.
+            func lastSeen() async throws -> StoreManifest.File? {
+                let known = Set(old.versionsSoFar + history.versions)
+                let last = unshared(manifest.carriedFrom?[path]?.versions ?? manifest.madeFrom).first(where: known.contains)
+                return try await find(at: path, in: [last].compactMap(\.self)) { $0 == history.sha256 }
+            }
+            guard let entry, waiting != nil || pointer.files[entry].sha256 == here.sha256 else {
+                if let entry, try await lastSeen() != nil {
+                    // The other device put its words back over the ones here.
+                    pointer.files[entry] = here
+                } else {
+                    // FU20 has already set this file aside to send with the new book.
+                    note(history)
+                }
                 continue
             }
-            let theirs = manifest.files.first { $0.path == path }
-            guard theirs?.sha256 != here.sha256 else { continue }
+            if theirs?.sha256 == here.sha256 {
+                let told = manifest.carriedFrom?[path]?.versions ?? [], untold = drafts.filter { !told.contains($0) }
+                if waiting == nil, here.onThisDevice, let replaced = try await find(at: path, in: untold, where: { $0 != here.sha256 }) {
+                    // They were put back here over others. With no time, the next backup looks at them.
+                    pointer.files[entry].modified = 0
+                    note(.init(sha256: replaced.sha256, versions: history.versions))
+                }
+                continue
+            }
             if let theirs {
                 // The very words that wait here, from a device that had them too. The plan finds them in place.
                 if theirs.sha256 == waiting?.sha256, try Self.localFile(at: path, in: package) == .holding(sha256: theirs.sha256) { continue }
-                let known = Set(old.versionsSoFar + history.versions)
-                let last = unshared(manifest.carriedFrom?[path]?.versions ?? manifest.madeFrom).first(where: known.contains)
-                if let last, let draft = try await find(history.sha256, at: path, in: [last]) {
+                if let draft = try await lastSeen() {
                     // The correction takes the place of a draft that waits here, unless that has been changed again.
                     if waiting != nil { pointer.files[entry] = draft.pointerEntry(here: true) }
                     continue
                 }
-                if here.onThisDevice, try await find(theirs.sha256, at: path, in: drafts) != nil {
+                if here.onThisDevice, try await find(at: path, in: drafts, where: { $0 == theirs.sha256 }) != nil {
                     pointer.files[entry] = theirs.pointerEntry(here: true)
-                    pointer.carriedFrom = (pointer.carriedFrom ?? [:]).merging([path: history]) { _, new in new }
+                    note(history)
                     continue
                 }
             }
-            if waiting == nil { apart.insert(path) }
+            if waiting == nil, isChanged { apart.insert(path) }
         }
         return apart
     }
@@ -1482,6 +1510,8 @@ extension StoreFetch {
         }
         try Self.removeIndex(damaged: damaged, in: package)
         let retired = try retireSource(plan.replacedSource, of: pointer, in: package, replacedBy: manifest)
+        // No words of this device wait where others have just come in: somebody had put back the ones they went on from.
+        for item in arriving { pointer.carriedFrom?[item.file.path] = nil }
         pointer.carriedFrom = pointer.carryingFiles(into: manifest, writtenBeforeTaking: plan.writtenBeforeTaking)
         pointer.files = (plan.entries + here).sorted { $0.path < $1.path }
         if let retired { pointer.files.removeAll { $0.path == retired } }

@@ -808,17 +808,66 @@ final class SyncBothFilesKeptTests: XCTestCase {
         }
     }
 
+    /// A corrects words and C takes the correction. B, which has seen nothing of it, sends a new book. Then the listener puts
+    /// the words of before back on A, as Undo Cleanup does with a transcript, and those are the very words that B has. They
+    /// are the newest all the same: C doesn't send the correction again as one that B left alone (FU20). That holds whoever
+    /// syncs first, also where both sync before either has the other's version, and where A had sent the old words by then.
+    func testWordsPutBackAreNotTakenForWordsLeftAlone() async throws {
+        for path in corrected {
+            for order in 0..<8 {
+                let isSentBefore = order & 4 != 0, aFirst = order & 2 != 0, atOnce = order & 1 != 0
+                let name = "\(path), \(aFirst ? "A" : "C") first, at once \(atOnce), sent before \(isSentBefore)"
+                let devices = try await makeDevices(3, texts: [minutes: "The first minutes.", path: "Two doors."])
+                let a = devices[0], b = devices[1], c = devices[2]
+                try write("Two open doors.", as: path, on: a)
+                try await take(try send(from: a), on: c)
+                try write("The minutes with an appendix.", as: minutes, on: b)
+                let book = try send(from: b)
+                try write("Two doors.", as: path, on: a)
+                if isSentBefore { try send(from: a) }
+
+                let (first, second) = aFirst ? (a, c) : (c, a)
+                var outcomes = [try await take(book, on: first)]
+                let early = try send(from: first)
+                outcomes.append(try await take(atOnce ? book : early, on: second))
+                outcomes.append(try await take(try send(from: second), on: first))
+                XCTAssertFalse(outcomes.contains(where: \.keptBothFiles), name)
+                try await expectOnly("Two doors.", at: path, sentFrom: a, on: devices, name)
+            }
+        }
+    }
+
+    /// A correction that comes before words put back here have gone up takes their place, and is the newest wording then. So
+    /// is an earlier one that somebody puts in its place on purpose, though this device had replaced that once itself.
+    func testACorrectionThatComesOverWordsPutBackIsAnOrdinaryOne() async throws {
+        for path in corrected {
+            let devices = try await makeDevices(texts: [minutes: "The first minutes.", path: "Two doors."])
+            let a = try XCTUnwrap(devices.first), b = try XCTUnwrap(devices.last)
+            try write("Two open doors.", as: path, on: a)
+            try send(from: a)
+            try write("Two doors.", as: path, on: a)
+            try write("The minutes with an appendix.", as: minutes, on: b)
+            try await take(try send(from: b), on: a)
+            for words in ["Three doors.", "Two open doors."] {
+                try write(words, as: path, on: b)
+                try await expectOnly(words, at: path, sentFrom: b, on: devices, "\(path), \(words)")
+            }
+        }
+    }
+
     /// Sends what `sender` has, and has all of `devices` take it. They then have `words` in use at `path` beside the book
-    /// with its appendix. Nobody has kept a copy or says a word, and nothing is left to send.
-    private func expectOnly(_ words: String, at path: String, sentFrom sender: Device, on devices: [Device]) async throws {
+    /// with its appendix. Nobody has kept a copy or says a word, and nothing is left to send. `order` names what came before.
+    private func expectOnly(
+        _ words: String, at path: String, sentFrom sender: Device, on devices: [Device], _ order: String = ""
+    ) async throws {
         let latest = try send(from: sender)
         for device in devices {
             let last = try await take(latest, on: device)
-            XCTAssertFalse(last.keptBothFiles)
-            XCTAssertEqual(text(of: path, on: device), words)
-            XCTAssertEqual(try files(on: device), [minutes: "The minutes with an appendix."])
-            XCTAssertEqual(try keptFiles(in: device.package), [])
-            XCTAssertFalse(hasChange(device, since: latest))
+            XCTAssertFalse(last.keptBothFiles, order)
+            XCTAssertEqual(text(of: path, on: device), words, order)
+            XCTAssertEqual(try files(on: device), [minutes: "The minutes with an appendix."], order)
+            XCTAssertEqual(try keptFiles(in: device.package), [], order)
+            XCTAssertFalse(hasChange(device, since: latest), order)
         }
     }
 

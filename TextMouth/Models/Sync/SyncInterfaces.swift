@@ -662,7 +662,8 @@ struct StorePointer: Codable, Equatable, Sendable {
     /// Those of the version `manifest` names and the ones before it that the book's own file in use here was made without
     /// (`StoreManifest.madeWithout`), so that the next version says it.
     var madeWithout: [String]?
-    /// As in the manifest, including a correction that stays here while the version with the new book comes in.
+    /// As in the manifest, including a correction that stays here while the version with the new book comes in. Where the
+    /// package has other words than those named, somebody put them back, and the next version says so (`StoreBackup.back`).
     var carriedFrom: [String: StoreManifest.CarriedFile]?
     /// True where this device made that version itself, and nil where it took it from another. So it is the one to keep a
     /// copy of a file that only the sync folder has any more (B161).
