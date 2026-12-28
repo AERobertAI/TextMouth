@@ -163,9 +163,35 @@ package enum PublicationSemantics {
             mayHoldPageBreaks = PublicationSemantics.mayCarryPageBreak(source)
             let hasEntities = source.containsUTF8Byte(38)
             let hasBreak = source.containsUTF8Byte(10) || source.containsUTF8Byte(13) || (hasEntities && source.contains("&NewLine;"))
-            mayJoinLines = (hasBreak && source.unicodeScalars.contains(where: WordScript.joinsAcrossLines))
+            mayJoinLines = (hasBreak && Self.containsJoiningScalar(source))
                 || (hasEntities && source.contains("&#"))
             typeNames = PublicationSemantics.typeAttributeNames(in: source)
+        }
+
+        /// Most chapters have line breaks. Only scalars at or above
+        /// WordScript.lowestValue can join across one, so skip one- and
+        /// two-byte scalars together with all continuation bytes. Ask the
+        /// usual rule about every remaining scalar, even inside a grapheme.
+        private static func containsJoiningScalar(_ source: String) -> Bool {
+            guard WordScript.lowestValue >= 0x800 else {
+                return source.unicodeScalars.contains(where: WordScript.joinsAcrossLines)
+            }
+            var storage = source
+            storage.makeContiguousUTF8()
+            let utf8 = storage.utf8
+            let scalars = storage.unicodeScalars
+            return storage.withUTF8 { bytes in
+                var offset = 0
+                while offset < bytes.count {
+                    // A byte of 0xE0 or more always starts a three- or four-byte scalar.
+                    if bytes[offset] >= 0xE0 {
+                        let index = utf8.index(utf8.startIndex, offsetBy: offset)
+                        if WordScript.joinsAcrossLines(scalars[index]) { return true }
+                    }
+                    offset += 1
+                }
+                return false
+            }
         }
 
         /// The rules for elements whose markup is not known, which check

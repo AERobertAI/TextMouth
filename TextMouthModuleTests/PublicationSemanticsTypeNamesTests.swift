@@ -79,6 +79,20 @@ final class PublicationSemanticsTypeNamesTests: XCTestCase {
         XCTAssertNil(PublicationSemantics.typeAttributeNames(in: markup + "<p é:type='toc'>"))
     }
 
+    /// A three- or four-byte scalar at the end of a long line can still
+    /// require the line-joining walk. Numeric references defer the decision
+    /// to the decoded document, even in entirely ASCII markup.
+    func testLineJoiningChecksTheLastScalarAndDecodedBreaks() {
+        let prefix = String(repeating: "À e\u{301} “—”\r\n", count: 200)
+        XCTAssertFalse(PublicationSemantics.ReadingFlow(source: prefix).mayJoinLines)
+        for suffix in ["。", "あ", "本", "\u{20000}"] {
+            XCTAssertTrue(PublicationSemantics.ReadingFlow(source: prefix + suffix).mayJoinLines)
+        }
+        XCTAssertFalse(PublicationSemantics.ReadingFlow(source: "本").mayJoinLines)
+        XCTAssertTrue(PublicationSemantics.ReadingFlow(source: "&NewLine;本").mayJoinLines)
+        XCTAssertTrue(PublicationSemantics.ReadingFlow(source: "&#x672C;&#10;").mayJoinLines)
+    }
+
     /// The last possible start can be inside a failed match, after bytes
     /// that are neither ASCII nor part of a name. Only ASCII case folds.
     func testReadingFlowFindsTheLastPossibleMatch() {
