@@ -76,8 +76,6 @@ struct PictureDescriber: Sendable {
         var record: PictureDescriptionRecord
         /// How many pictures were described in this run.
         var describedCount: Int
-        /// Whether a caption took the place of earlier machine words.
-        var replacedEarlierDescription: Bool
         /// Digest of the next picture to try, if a batch stopped short.
         var nextPicture: String?
         /// How many pictures were left for another run: past the limit, not
@@ -144,7 +142,6 @@ struct PictureDescriber: Sendable {
         let waiting = candidates[(start ?? candidates.startIndex)...]
         let batch = waiting.prefix(max(0, picturesPerRun))
         var described = 0
-        var replaced = false
         var reached = 0
         var unread = 0
         var firstUnread: String?
@@ -159,7 +156,6 @@ struct PictureDescriber: Sendable {
                    let description = try await description(of: picture, improving: old) {
                     if let index {
                         record.pictures[index] = description
-                        replaced = true
                     } else {
                         record.pictures.append(description)
                     }
@@ -182,7 +178,7 @@ struct PictureDescriber: Sendable {
             reached += 1
         }
         return Outcome(
-            record: record, describedCount: described, replacedEarlierDescription: replaced,
+            record: record, describedCount: described,
             nextPicture: firstUnread ?? waiting.dropFirst(reached).first?.digest,
             leftCount: waiting.count - reached + unread,
             wasCancelled: !stops.isSettled && reached < batch.count, recognitionStop: stops.stop
@@ -379,21 +375,40 @@ extension PictureDescriptionRecord {
     /// The description of a picture that this record hasn't
     /// got is added, unless the run found it there: it left that one out,
     /// since the book no longer holds the picture.
-    func takingChanges(in current: PictureDescriptionRecord, since existing: PictureDescriptionRecord?) -> PictureDescriptionRecord {
-        let found = existing?.descriptionsByDigest ?? [:], now = current.descriptionsByDigest, own = descriptionsByDigest
+    /// - Returns: The merged record, how many of this run's descriptions
+    ///   it adds and whether any of them replaces a description on disk.
+    func takingChanges(
+        in current: PictureDescriptionRecord, since existing: PictureDescriptionRecord?
+    ) -> (record: Self, describedCount: Int, replacedEarlierDescription: Bool) {
+        let found = existing?.descriptionsByDigest ?? [:], now = current.descriptionsByDigest
+        var described = 0
+        var replaced = false
         var merged = self
         merged.pictures = pictures.map { description in
-            guard let current = now[description.digest] else { return description }
-            // An edited caption still has the caption tier. Check who
-            // wrote the words before comparing how they were generated.
-            if current.source != .machine { return current }
-            if description.source != .machine { return description }
-            if current.tier == .caption { return current }
-            if description.tier == .caption { return description }
-            return found[description.digest] == description ? current : description
+            let made = found[description.digest] != description
+            let other = now[description.digest]
+            if let other {
+                // An edited caption still has the caption tier. Check who
+                // wrote the words before comparing how they were generated.
+                if other.source != .machine { return other }
+                if description.source == .machine {
+                    if other.tier == .caption { return other }
+                    if !made && description.tier != .caption { return other }
+                }
+            }
+            // A simultaneous edit can displace a caption. Conversely,
+            // the first description may have arrived during this run.
+            if made && other != description {
+                described += 1
+                if other != nil { replaced = true }
+            }
+            return description
         }
-        merged.pictures += current.pictures.filter { own[$0.digest] == nil && found[$0.digest] == nil }
-        return merged
+        if !current.pictures.isEmpty {
+            let own = Set(pictures.map(\.digest))
+            merged.pictures += current.pictures.filter { !own.contains($0.digest) && found[$0.digest] == nil }
+        }
+        return (merged, described, replaced)
     }
 }
 
@@ -411,7 +426,8 @@ extension PictureDescriptionStore {
     /// the sync's (`StoreFetch.install`).
     /// - Parameter swap: Exchanges two files. A test has a file come in
     ///   just before.
-    /// - Returns: Whether the successful save kept the previous file beside it.
+    /// - Returns: How many new descriptions the save installed, whether
+    ///   it kept any they replaced and how many are now in the record.
     /// - Throws: `LibraryEditFailure` where the descriptions there can't be
     ///   read now, or a later TextMouth wrote them, since those are never
     ///   written over, and where others came each time; else what writing
@@ -420,35 +436,42 @@ extension PictureDescriptionStore {
     static func writeDescribed(
         _ record: PictureDescriptionRecord, since existing: PictureDescriptionRecord?, for book: Book,
         swap: (URL, URL) -> Int32? = SavedFile.swapItems
-    ) throws -> Bool {
+    ) throws -> (describedCount: Int, keptPrevious: Bool, total: Int) {
         let package = book.tmbDirectory, url = TextMouthPaths.pictureDescriptionsPath(in: package)
         // Another file came in each time round, which can't go on for ever.
         for _ in 1...5 {
             // The exchange acts on the name itself. Refuse a link
             // before its target's contents could replace the backup.
             guard let before = try? PackageFileBeforeInstall(checkingTextAt: url) else { break }
-            // A free name takes the record as it is.
-            guard let earlier = before.keptFile else {
-                if try TranscriptStore.installText(encoded(record), replacing: nil, for: book, at: url) != nil { return false }
-                continue
+            let earlier = before.keptFile
+            var current: PictureDescriptionRecord?
+            if let earlier {
+                switch read(from: package, using: { _ in earlier.bytes }) {
+                case .found(let record): current = record
+                case .unsupportedVersion: throw LibraryEditFailure(message: PictureWording.newerVersion)
+                // An unusable one is preserved beside itself by now.
+                case .missing, .inCloud, .unusable: break
+                }
             }
-            var merged = record
-            switch read(from: package, using: { _ in earlier.bytes }) {
-            case .found(let current):
-                merged = record.takingChanges(in: current, since: existing)
-                // If an edit or a caption arrived for every picture we
-                // worked on, a redundant exchange would replace the only
-                // previous copy with a duplicate of the current file.
-                if merged.pictures == current.pictures { return false }
-            case .unsupportedVersion: throw LibraryEditFailure(message: PictureWording.newerVersion)
-            // An unusable one is preserved beside itself by now.
-            case .missing, .inCloud, .unusable: break
+            let merged = record.takingChanges(in: current ?? PictureDescriptionRecord(), since: existing)
+            // If an edit or a caption arrived for every picture we
+            // worked on, a redundant exchange would replace the only
+            // previous copy with a duplicate of the current file.
+            let total = merged.record.pictures.count
+            if merged.record.pictures == current?.pictures { return (0, false, total) }
+            let keptCopy: Bool
+            if earlier != nil, !SavedFile.canSwapItems(at: url) {
+                keptCopy = try writeReportingCopy(merged.record, into: package, keepingPrevious: true).keptPrevious
+            } else {
+                if let earlier {
+                    try SavedFile.write(earlier.bytes, to: TextMouthPaths.pictureDescriptionsBeforeDescribingPath(in: package))
+                }
+                // A free name takes the file only if it is still free.
+                let bytes = try encoded(merged.record)
+                guard try TranscriptStore.installText(bytes, replacing: earlier, for: book, at: url, swap: swap) != nil else { continue }
+                keptCopy = earlier != nil
             }
-            guard SavedFile.canSwapItems(at: url) else {
-                return try writeReportingCopy(merged, into: package, keepingPrevious: true).keptPrevious
-            }
-            try SavedFile.write(earlier.bytes, to: TextMouthPaths.pictureDescriptionsBeforeDescribingPath(in: package))
-            if try TranscriptStore.installText(encoded(merged), replacing: earlier, for: book, at: url, swap: swap) != nil { return true }
+            return (merged.describedCount, merged.replacedEarlierDescription && keptCopy, total)
         }
         throw LibraryEditFailure(message: PictureWording.tryAgain)
     }

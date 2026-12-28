@@ -301,7 +301,7 @@ final class PictureDescriberTests: XCTestCase {
             PictureDescription(digest: picture.digest, text: "A chart.", createdAt: PictureFixtures.date, evidence: PictureFixtures.chart),
         ])
         let improved = try await value { try await describer.describing([picture], beside: earlier) }
-        XCTAssertTrue(improved.replacedEarlierDescription)
+        XCTAssertEqual(improved.record.pictures.first?.tier, .caption)
         XCTAssertEqual(improved.record.pictures.first?.evidence, PictureFixtures.chart)
         XCTAssertEqual(reader.askedCount, 2)
         XCTAssertEqual(writer.captionCount, 2)
@@ -739,12 +739,12 @@ final class PictureDescriberTests: XCTestCase {
         let again = try await value { try await describer.describing(pictures, beside: improved.record) }
 
         XCTAssertEqual(improved.describedCount, 2)
-        XCTAssertTrue(improved.replacedEarlierDescription)
+        XCTAssertTrue(improved.record.takingChanges(in: earlier, since: earlier).replacedEarlierDescription)
         XCTAssertEqual(improved.record.pictures.map(\.digest), pictures.map(\.digest))
         XCTAssertEqual(improved.record.pictures.prefix(2).map(\.tier), [.caption, .caption])
         XCTAssertEqual(improved.record.pictures.dropFirst(2), earlier.pictures.dropFirst(2))
         XCTAssertEqual(again.describedCount, 0)
-        XCTAssertFalse(again.replacedEarlierDescription)
+        XCTAssertFalse(again.record.takingChanges(in: improved.record, since: improved.record).replacedEarlierDescription)
         XCTAssertEqual(again.record, improved.record)
         XCTAssertEqual(writer.captionRequests.map(\.request.evidence), [PictureEvidence(), PictureFixtures.chart])
         XCTAssertEqual(reader.askedCount, 0, "the same opaque pictures already have their findings")
@@ -764,7 +764,7 @@ final class PictureDescriberTests: XCTestCase {
             let result = try await value { try await describer.describing([old], beside: earlier) }
             XCTAssertEqual(result.record.pictures, earlier.pictures)
             XCTAssertEqual(result.describedCount, 0)
-            XCTAssertFalse(result.replacedEarlierDescription)
+            XCTAssertFalse(result.record.takingChanges(in: earlier, since: earlier).replacedEarlierDescription)
             XCTAssertEqual(writer.captionCount, 1)
             XCTAssertTrue(writer.requests.isEmpty)
         }
@@ -857,30 +857,32 @@ final class PictureDescriberTests: XCTestCase {
         describer.picturesPerRun = 1
         let limited = describer
         let first = try await value { try await limited.describing([old, new], beside: earlier) }
-        XCTAssertFalse(first.replacedEarlierDescription)
+        XCTAssertFalse(first.record.takingChanges(in: earlier, since: earlier).replacedEarlierDescription)
         XCTAssertEqual(first.leftCount, 1)
         XCTAssertEqual(first.record.description(forDigest: new.digest)?.tier, .caption)
         let second = try await value { try await limited.describing([old, new], beside: first.record) }
-        XCTAssertTrue(second.replacedEarlierDescription)
+        XCTAssertTrue(second.record.takingChanges(in: first.record, since: first.record).replacedEarlierDescription)
         XCTAssertEqual(second.leftCount, 0)
         XCTAssertEqual(second.record.description(forDigest: old.digest)?.tier, .caption)
 
         let package = book.tmbDirectory
         try PictureDescriptionStore.write(first.record, into: package)
-        XCTAssertTrue(try PictureDescriptionStore.writeDescribed(second.record, since: first.record, for: book))
+        let saved = try PictureDescriptionStore.writeDescribed(second.record, since: first.record, for: book)
+        XCTAssertEqual(saved.describedCount, 1)
+        XCTAssertTrue(saved.keptPrevious)
         let previous = try Data(contentsOf: TextMouthPaths.pictureDescriptionsBeforeDescribingPath(in: package))
         XCTAssertEqual(try PictureDescriptionStore.decoded(previous), first.record)
         XCTAssertEqual(PictureDescriptionStore.read(from: package).record, second.record)
         var edited = first.record
         edited.set(PictureDescription(digest: old.digest, source: .edited, text: "My words.", createdAt: PictureFixtures.date))
-        XCTAssertEqual(second.record.takingChanges(in: edited, since: first.record), edited)
+        XCTAssertEqual(second.record.takingChanges(in: edited, since: first.record).record, edited)
         // An older phone finishes its text-only run after receiving
         // the Mac's new captions, even for a picture new to both.
         let factsOnly = PictureDescriptionRecord(pictures: [
             PictureDescription(digest: old.digest, text: "A chart.", createdAt: PictureFixtures.date),
             PictureDescription(digest: new.digest, text: "A chart.", createdAt: PictureFixtures.date),
         ])
-        XCTAssertEqual(factsOnly.takingChanges(in: second.record, since: nil).pictures, second.record.pictures)
+        XCTAssertEqual(factsOnly.takingChanges(in: second.record, since: nil).record.pictures, second.record.pictures)
     }
 
     /// The file present at the start of a long run may have disappeared
@@ -889,7 +891,9 @@ final class PictureDescriberTests: XCTestCase {
         let book = try makeBook(holding: makeEPUB().url)
         let old = PictureDescriptionRecord(pictures: [PictureFixtures.machine("a1", "A chart.")])
         let new = PictureDescriptionRecord(pictures: [PictureFixtures.machine("a1", "The bars rise.")])
-        XCTAssertFalse(try PictureDescriptionStore.writeDescribed(new, since: old, for: book))
+        let saved = try PictureDescriptionStore.writeDescribed(new, since: old, for: book)
+        XCTAssertEqual(saved.describedCount, 1)
+        XCTAssertFalse(saved.keptPrevious)
         let backup = TextMouthPaths.pictureDescriptionsBeforeDescribingPath(in: book.tmbDirectory)
         XCTAssertFalse(FileManager.default.fileExists(atPath: backup.path))
 
@@ -916,9 +920,20 @@ final class PictureDescriberTests: XCTestCase {
         let current = try PictureDescriptionStore.write(PictureDescriptionRecord(pictures: [edit]), into: package, keepingPrevious: true)
         let run = PictureDescriptionRecord(pictures: [caption])
 
-        XCTAssertFalse(try PictureDescriptionStore.writeDescribed(run, since: initial, for: book))
+        let saved = try PictureDescriptionStore.writeDescribed(run, since: initial, for: book)
+        XCTAssertEqual(saved.describedCount, 0)
+        XCTAssertFalse(saved.keptPrevious)
         XCTAssertEqual(try Data(contentsOf: TextMouthPaths.pictureDescriptionsPath(in: package)), current)
         XCTAssertEqual(try Data(contentsOf: TextMouthPaths.pictureDescriptionsBeforeDescribingPath(in: package)), previous)
+
+        // With a second, new picture the save goes ahead. The only
+        // attempted replacement still lost to the edit.
+        let added = PictureFixtures.machine("b2", "A bird.")
+        let both = PictureDescriptionRecord(pictures: [caption, added])
+        let partial = try PictureDescriptionStore.writeDescribed(both, since: initial, for: book)
+        XCTAssertEqual(partial.describedCount, 1)
+        XCTAssertFalse(partial.keptPrevious)
+        XCTAssertEqual(PictureDescriptionStore.read(from: package).record?.pictures, [edit, added])
     }
 
     // MARK: - Edits
@@ -1013,7 +1028,7 @@ final class PictureDescriberTests: XCTestCase {
         let written = try XCTUnwrap(PictureDescriptionStore.read(from: package).record)
         XCTAssertEqual(written.pictures, [edited, second], "the user's words, the new description, and no picture that is gone")
         XCTAssertEqual(
-            described.takingChanges(in: existing, since: existing), described, "nothing changed meanwhile, so nothing is taken"
+            described.takingChanges(in: existing, since: existing).record, described, "nothing changed meanwhile, so nothing is taken"
         )
         let before = try Data(contentsOf: TextMouthPaths.pictureDescriptionsBeforeDescribingPath(in: package))
         XCTAssertEqual(try PictureDescriptionStore.decoded(before).pictures, [edited, editedGone], "the record replaced is kept")
@@ -1045,12 +1060,12 @@ final class PictureDescriberTests: XCTestCase {
             let run = PictureDescriptionRecord(pictures: [kept, added])
             let older = PictureDescriptionRecord(pictures: [facts])
             let later = PictureDescriptionRecord(pictures: [revision])
-            XCTAssertEqual(run.takingChanges(in: older, since: initial), run)
-            XCTAssertEqual(run.takingChanges(in: later, since: initial).pictures, [revision, added])
+            XCTAssertEqual(run.takingChanges(in: older, since: initial).record, run)
+            XCTAssertEqual(run.takingChanges(in: later, since: initial).record.pictures, [revision, added])
         }
         let initial = PictureDescriptionRecord(pictures: [edited])
         let incoming = PictureDescriptionRecord(pictures: [caption])
-        XCTAssertEqual(initial.takingChanges(in: incoming, since: initial), initial)
+        XCTAssertEqual(initial.takingChanges(in: incoming, since: initial).record, initial)
     }
 
     /// Another device's descriptions come by sync while a run goes on, some
@@ -1079,13 +1094,16 @@ final class PictureDescriberTests: XCTestCase {
                 XCTAssertNoThrow(try PictureDescriptionStore.write(sent, into: package))
             }
             if !comesLast { come() }
-            try PictureDescriptionStore.writeDescribed(
+            let saved = try PictureDescriptionStore.writeDescribed(
                 described, since: PictureDescriptionRecord(pictures: [first]), for: book,
                 swap: { mine, place in
                     come()
                     return SavedFile.swapItems(mine, place)
                 }
             )
+            XCTAssertEqual(saved.describedCount, 1)
+            XCTAssertTrue(saved.keptPrevious)
+            XCTAssertEqual(saved.total, 4)
             let written = try XCTUnwrap(PictureDescriptionStore.read(from: package).record)
             XCTAssertEqual(written.pictures, [theirFirst, second, corrected, theirs], "comes last: \(comesLast)")
             let before = try Data(contentsOf: TextMouthPaths.pictureDescriptionsBeforeDescribingPath(in: package))
@@ -1301,6 +1319,40 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertFalse(LibraryViewModel.canDescribePictures(of: markdown))
         XCTAssertFalse(LibraryViewModel.canDescribePictures(of: loose))
         XCTAssertEqual(PictureWording.unsupportedFormat, "TextMouth describes pictures in EPUB and FictionBook files.")
+    }
+
+    /// Sync supplies the chart's first description while its caption
+    /// is being written. An edit wins. Machine findings are replaced
+    /// and the listener is told where to find their earlier copy.
+    @MainActor
+    func testTheCommandReportsOnlyTheCaptionsItSavedAfterSync() async throws {
+        let epub = try makeEPUB()
+        let digest = BookPicture.digest(of: epub.chart)
+        for edited in [true, false] {
+            var book = try makeBook(holding: epub.url)
+            XCTAssertNotNil(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &book))
+            let library = LibraryViewModel(initializeServices: false)
+            library.library = Library(books: [book])
+            let package = book.tmbDirectory
+            let arrival = PictureDescriptionRecord(pictures: [
+                PictureDescription(
+                    digest: digest, source: edited ? .edited : .machine,
+                    text: edited ? "My chart." : "A chart.", createdAt: PictureFixtures.date
+                ),
+            ])
+            let writer = ScriptedSentenceWriter(outcome: .refused, captionOutcome: .sentence("The bars rise.")) { _ in
+                do { try PictureDescriptionStore.write(arrival, into: package) }
+                catch { XCTFail(error.localizedDescription) }
+            }
+            let describer = PictureFixtures.describer(reader: ScriptedEvidenceReader.finding(PictureFixtures.chart), writer: writer)
+
+            let report = await library.describePictures(of: book, describer: describer)
+            XCTAssertEqual(writer.captionCount, 1)
+            XCTAssertEqual(report, PictureWording.finished(described: edited ? 0 : 1, left: 0, keptPrevious: !edited))
+            let saved = try XCTUnwrap(PictureDescriptionStore.read(from: package).record?.description(forDigest: digest))
+            XCTAssertEqual(saved.source, edited ? .edited : .machine)
+            XCTAssertTrue(saved.text.hasPrefix(edited ? "My chart." : "The bars rise."))
+        }
     }
 
     /// Run the command a listener chooses on a book with descriptions

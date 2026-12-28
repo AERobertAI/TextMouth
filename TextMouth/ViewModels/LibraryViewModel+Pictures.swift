@@ -199,13 +199,13 @@ extension LibraryViewModel {
         // the first result, even if some pictures have since gone away.
         let needsText = !(outcome.wasCancelled && outcome.describedCount == 0) && (changed || !record.pictures.isEmpty)
 
-        var keptPrevious = false
+        var saved = (describedCount: 0, keptPrevious: false, total: 0)
         if changed && needsText {
             // The record is written as storage work, in the package where
             // the book is now, before the text that is written from it,
             // and with what came in there while the run went on.
             do {
-                keptPrevious = try await OffMainWork.runThrowing {
+                saved = try await OffMainWork.runThrowing {
                     let boundary = StorageBoundary.shared
                     return try boundary.perform(.textExtraction) { _ in
                         try PictureDescriptionStore.writeDescribed(
@@ -218,7 +218,7 @@ extension LibraryViewModel {
             }
             DiagnosticLog.event(
                 .storage,
-                "\(Self.picturesDescribedLogTag): \(book.title): \(outcome.describedCount) described, \(outcome.leftCount) left, \(record.pictures.count) in all"
+                "\(Self.picturesDescribedLogTag): \(book.title): \(saved.describedCount) described, \(outcome.leftCount) left, \(saved.total) in all"
             )
         }
 
@@ -252,8 +252,8 @@ extension LibraryViewModel {
         // A run that ended early says how many pictures it left, or the
         // user would take a long book for described.
         return PictureWording.finished(
-            described: outcome.describedCount, left: outcome.leftCount, stop: outcome.recognitionStop,
-            cancelled: outcome.wasCancelled, keptPrevious: outcome.replacedEarlierDescription && keptPrevious
+            described: saved.describedCount, left: outcome.leftCount, stop: outcome.recognitionStop,
+            cancelled: outcome.wasCancelled, keptPrevious: saved.keptPrevious
         )
     }
 
