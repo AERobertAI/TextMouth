@@ -115,10 +115,10 @@ The research page holds the runs and the times.
 ## The formatted text tests
 <!-- id: voiceover-tests-formatted-text; keys: FormattedTextVoiceOverUITests, formatted-hold, formatted-follow, Current location, B58, currentLocationWords, wordsWhereVoiceOverIs, requireSound; src: TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift, TextMouthiOSUITests/VoiceOverProbeRecord.swift, TextMouthiOSUITests/TextMouthUITestCase.swift, Scripts/agents/runner_voiceover_probe.py; status: incomplete; issues: FU46 -->
 
-`FormattedTextVoiceOverUITests` has FR78 phase 2's two tests on the iPhone's formatted text, phase 3's test of its structure, phase 4's test of a web link, B58's pause test, two tests of the way to the text, and three of a long page's cost.
+`FormattedTextVoiceOverUITests` has FR78 phase 2's two tests on the iPhone's formatted text, phase 3's test of its structure, B58's pause test, two tests of the way to the text, and three of a long page's cost.
 They follow the probe's rules above, and the two of phase 2 and the pause test press Play, which sounds, so they also need the runner's leave to sound; a run asks for both by hand: `"classes": ["FormattedTextVoiceOverUITests"]` and `"voiceover_probe": true`, through `github_run.run_remotely`.
-Each test writes its calls on `VOPROBE` lines of `ios-ui.log`, with its own name: `formatted-hold`, `formatted-follow`, `formatted-pause`, `formatted-way`, `formatted-structure`, `formatted-links`, or `formatted-size`.
-The result keeps them whether the test passes, fails, or never ends.
+Each test writes its calls on `VOPROBE` lines of `ios-ui.log`, which the result keeps even where a test never ends, with its own name: `formatted-hold`, `formatted-follow`, `formatted-pause`, `formatted-way`, `formatted-structure`, or `formatted-size`.
+Phase 4's test of a web link is a class of its own, `FormattedTextLinksVoiceOverUITests` (`formatted-links`), which a run can ask for alone and repeat.
 The tests that play fail by name on any "Current location" VoiceOver says while the book plays (`currentLocationLines`).
 The page marks a paragraph only while the book rests, since a mark that went with the speech made VoiceOver say it once a paragraph ([Following the speech](../architecture/formatted-text.md#following-the-speech)).
 
