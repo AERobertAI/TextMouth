@@ -308,7 +308,7 @@ final class PictureSentenceTests: XCTestCase {
         let accepted = [
             "A metal sign reads “Closed today”.", "A plaque reads 'Ada Lovelace'.",
             "A chart titled Lane 10.", "A cell reads \"-12.50\".", "A label reads «T-51».",
-            "A cyclist's coat hangs on a hook.", "A child reading a book.",
+            "A cyclist's coat hangs on a hook.", "A child reading a book.", "Someone sits at a table.",
             "A sign reading “Closed today”.", "A sign displaying Gate 2.",
         ]
         for text in accepted {
@@ -321,6 +321,7 @@ final class PictureSentenceTests: XCTestCase {
             "A sign reads “Gate 10”.", "A label reads \"bicycle\".", "A price reads “12.50”.",
             "A price reads “0.91”.", "A label reads “T-5”.", "A sign reads “Closed today.",
             "The cyclist is Ada Lovelace.", "A portrait of “Ada Lovelace”.", "A woman named ada.",
+            "Anne sits at a table.", "ada is riding a bicycle.",
             "A person named “Ada Lovelace” waves.", "A portrait of a child whose name is robin.",
             "A cyclist wearing 51.", "A row of three bicycles.", "A pair of bicycles.",
             "A row of ٣ bicycles.", "A red sign says 「入口」.", "A page dated ２０２５.",

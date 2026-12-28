@@ -133,6 +133,11 @@ enum PictureCaptionCheck {
             if base != "de", word.dropFirst(index == 0 ? 1 : 0).contains(where: \.isUppercase) { return true }
             let token = word.lowercased()
             if identityCues.contains(token) || (base == "en" && magnitudes.contains(token)) { return true }
+            // At sentence start a name has the same capital as an
+            // ordinary word. Without a name tagger, a bare subject in
+            // "Anne sits at a table" would pass even with no evidence.
+            if base == "en", index == 1, personalVerbs.contains(token),
+               let subject = words.first?.lowercased(), !ordinarySubjects.contains(subject) { return true }
             if !articles.contains(token), counts.number(from: token) != nil { return true }
         }
         let lower = PictureEvidence.collapsingWhitespace(scene.lowercased())
@@ -168,6 +173,17 @@ enum PictureCaptionCheck {
         "named", "called", "identified", "namens", "genannt", "llamado", "llamada", "nommé", "nommée",
         "chiamato", "chiamata", "chamado", "chamada", "genaamd", "bernama", "adında", "imieniem",
     ]
+
+    /// Common English actions with a singular subject. A pronoun or
+    /// determiner can safely introduce one without naming a person.
+    private static let personalVerbs: Set<String> = [
+        "is", "was", "has", "sits", "stands", "kneels", "poses", "smiles", "waves", "laughs",
+        "speaks", "looks", "wears", "holds", "carries", "walks", "runs", "rides", "plays", "sings",
+    ]
+    private static let ordinarySubjects: Set<String> = [
+        "a", "an", "the", "he", "she", "it", "this", "that", "there", "someone", "somebody", "everyone", "nobody",
+    ]
+
     /// Names and inscriptions can be introduced by a phrase or in a
     /// script without spaces. Checked quotations have already been removed.
     private static let unverifiedPhrases = [
