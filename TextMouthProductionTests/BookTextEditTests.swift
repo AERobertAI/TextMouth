@@ -296,6 +296,94 @@ final class BookTextEditTests: XCTestCase {
         XCTAssertEqual(try BookTextEditSessions.textCacheVerification(of: book, access: .live), .stale(.sourceChanged))
     }
 
+    /// Check both what the Mac opens and the baseline it will compare
+    /// against on the next save, including when shortening was refused.
+    private func assertOpensAsIs(_ book: Book, in world: IntegrationWorld, file: StaticString = #filePath, line: UInt = #line) async throws {
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let bytes = try Data(contentsOf: cache)
+        let before = try BookTextEditSessions.baseline(of: book, access: .live).get()
+        let editor = makeEditor()
+        defer { editor.endAll() }
+        let announcements = AnnouncementCapture()
+        defer { announcements.stop() }
+        await editor.editor.edit(book, choosingApp: false, in: world.library, from: nil)
+        XCTAssertEqual(editor.recorder.opened.map(\.file), [cache], file: file, line: line)
+        XCTAssertEqual(editor.sessions.baseline(of: book.id), before, file: file, line: line)
+        XCTAssertEqual(try Data(contentsOf: cache), bytes, file: file, line: line)
+        XCTAssertTrue(keptCopies(of: book).isEmpty, file: file, line: line)
+        XCTAssertTrue(announcements.messages.isEmpty, file: file, line: line)
+    }
+
+    /// A save while TextMouth was closed can preserve size and date.
+    /// Only a digest of the bytes about to be shortened can rule it out.
+    func testShorteningNeverRewritesAnUnrecognizedSaveWithTheSameStamp() async throws {
+        let world = try makeIntegrationWorld("Edit Text Same Stamp")
+        let book = try world.importBook(from: writeSource(named: "Fees.md", Self.escapedChapters))
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let known = try XCTUnwrap(book.textCacheFingerprint?.cache)
+        let changed = Self.escapedChapters.replacingOccurrences(of: "dawn", with: "noon")
+        try Data(changed.utf8).write(to: cache, options: .atomic)
+        try setModificationTime(of: cache, nanoseconds: known.modificationTimeNanoseconds)
+        XCTAssertEqual(known.comparison(with: FileStamp(of: cache)), .same)
+        XCTAssertNotEqual(try FileImportService.md5Hash(of: cache), known.digest)
+        try await assertOpensAsIs(book, in: world)
+        XCTAssertEqual(try recordedBook(like: book).textCacheFingerprint?.cache, known)
+    }
+
+    /// A live session must never mistake our write for a person's save.
+    func testShorteningWaitsUntilNoSessionWatchesTheBook() async throws {
+        let world = try makeIntegrationWorld("Edit Text Session")
+        let book = try world.importBook(from: writeSource(named: "Rules.md", Self.escapedChapters))
+        let sessions = world.library.textEditSessions
+        let before = try BookTextEditSessions.baseline(of: book, access: .live).get()
+        sessions.begin(book.id, .init(baseline: before, report: { _, _ in }))
+        defer { sessions.end(book.id) }
+        let during = try await world.library.textEditBaseline(of: book, access: .live).get()
+        XCTAssertEqual(during, before)
+        sessions.end(book.id)
+        let next = try await world.library.textEditBaseline(of: book, access: .live).get()
+        XCTAssertNotEqual(next.cache.digest, before.cache.digest)
+    }
+
+    /// The record alone can already know of an edit. A row that does
+    /// not know about it must not give us permission to shorten it.
+    func testShorteningRespectsAnEditOnlyTheRecordKnowsAbout() async throws {
+        let world = try makeIntegrationWorld("Edit Text Older Row")
+        let book = try world.importBook(from: writeSource(named: "Receipt.md", Self.escapedChapters))
+        var info = try BookInfo.load(from: book.tmbDirectory)
+        let original = try XCTUnwrap(info.state.textCacheFingerprint)
+        info.state.editedText = EditedText(cacheDigest: original.cache.digest, takenAt: Date())
+        try info.save(to: book.tmbDirectory)
+        XCTAssertNil(world.library.bookByID(book.id)?.editedText)
+        try await assertOpensAsIs(book, in: world)
+        XCTAssertEqual(try recordedBook(like: book).editedText?.cacheDigest, original.cache.digest)
+    }
+
+    /// A parser refusal names the difference in the debug log without
+    /// printing the passage that contained it.
+    func testAChangedReadingOpensTheOriginalAndLogsTheDifference() async throws {
+        let world = try makeIntegrationWorld("Edit Text Entity")
+        let text = #"Please\, keep &amp\; as written\."#
+        let book = try world.importBook(from: writeSource(named: "Example.md", text))
+        try await assertOpensAsIs(book, in: world)
+        let lines = debugLogLines(containing: "TEXT_EDIT_KEPT: \(book.title):")
+        XCTAssertTrue(lines.contains { $0.contains("reading text") && !$0.contains("Please") })
+    }
+
+    /// An exchange acts on a directory entry. It must never move a link,
+    /// even one leading to a byte-for-byte copy of the expected cache.
+    func testShorteningLeavesASymbolicLinkAndItsTargetAlone() async throws {
+        let world = try makeIntegrationWorld("Edit Text Link")
+        let book = try world.importBook(from: writeSource(named: "Agreement.md", Self.escapedChapters))
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let target = try makeSandboxDirectory("Edit Text Target").appendingPathComponent("other.md")
+        try FileManager.default.moveItem(at: cache, to: target)
+        try FileManager.default.createSymbolicLink(at: cache, withDestinationURL: target)
+        try await assertOpensAsIs(book, in: world)
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: cache.path), target.path)
+        XCTAssertEqual(try Data(contentsOf: target), Data(Self.escapedChapters.utf8))
+    }
+
     // MARK: - Taking an Edit
 
     /// An edit saved in the editor is the book's text once TextMouth is
