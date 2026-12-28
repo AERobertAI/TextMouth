@@ -608,6 +608,45 @@ final class DAISYAudioFileTests: XCTestCase {
         return (Dictionary(uniqueKeysWithValues: copies), manifest.segments?.map { "\($0.title): \($0.file)" } ?? [])
     }
 
+    /// A document named only by a silent SMIL group has no timed words
+    /// to find it by. Its place comes from that group, even between two
+    /// clips reading one document. A second reference must not repeat it.
+    func testTextOnlyDocumentsFollowTheSMILBetweenTimedSentences() throws {
+        for version in Self.versions {
+            var files = Self.navigation(version)
+            let suffix = version == .daisy202 ? "html" : "xml"
+            files["livre.smil"] = """
+                <smil><body><seq>
+                <par><text src="start.\(suffix)"/></par>
+                <par id="p1"><text src="main.\(suffix)#a"/><audio src="read.mp3" clipBegin="0s" clipEnd="2s"/></par>
+                <par><text src="notes.\(suffix)#first"/></par><par><text src="notes.\(suffix)#last"/></par>
+                <par><text src="ncc.html"/></par><par><text src="missing.\(suffix)"/></par>
+                <par id="p2"><text src="main.\(suffix)#b"/><audio src="read.mp3" clipBegin="2s" clipEnd="4s"/></par>
+                <par><text src="end.\(suffix)"/></par>
+                </seq></body></smil>
+                """
+            files["read.mp3"] = "first"
+            for (name, words) in [
+                ("main", "<p id='a'>Read.</p><p id='b'>Again.</p>"),
+                ("start", "<p>For Jo.</p>"), ("end", "<p>Printed in May.</p>"),
+                ("notes", "<p id='first'>A note.</p><p id='last'>A second.</p>"), ("unlisted", "<p>Outside.</p>")
+            ] {
+                files[name + "." + suffix] = version == .daisy202
+                    ? "<html><body>\(words)</body></html>"
+                    : "<dtbook><book><bodymatter><level1>\(words)</level1></bodymatter></book></dtbook>"
+            }
+            let zip = try makeTemporaryZip(prefix: "DAISYSilent", entries: files.mapValues { Data($0.utf8) })
+            addTeardownBlock { try? FileManager.default.removeItem(at: zip) }
+            let provider = try ArchiveFileProvider(wholeArchive: Archive(url: zip, accessMode: .read), holdingToDeclaredSizes: true)
+            let book = try DAISYAudioConverter.convert(from: provider, version: version, toDirectory: makeSandboxDirectory("DAISYSilent"))
+            XCTAssertEqual(book.phrases.flatMap(\.passages).map(\.text), ["Read.", "Again."], "\(version)")
+            XCTAssertEqual(book.unrecorded.map(\.text), ["For Jo.", "A note.", "A second.", "Printed in May."], "\(version)")
+            XCTAssertEqual(book.unrecorded.map(\.atMilliseconds), [0, 2000, 2000, 4000], "\(version)")
+            XCTAssertEqual(book.unrecorded.map(\.chapter), [0, 0, 0, 1], "\(version)")
+            XCTAssertEqual(book.unrecorded.map(\.kind), [.front, .text, .text, .text], "\(version)")
+        }
+    }
+
     /// The files of the book besides its tracks. Its SMIL file writes the
     /// first track's name escaped, as many producers do.
     private static func navigation(_ version: DAISYVersion, pageEntries: String = "") -> [String: String] {

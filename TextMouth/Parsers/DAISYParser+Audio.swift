@@ -58,6 +58,10 @@ extension DAISYAudioClip {
 package class DAISYAudioSMILParser: DAISYSAXParser {
     package private(set) var audioClips: [DAISYAudioClip] = []
 
+    /// Text-only groups, by the number of audio clips before them. A
+    /// document that contains timed words too will be read just once.
+    fileprivate private(set) var silent: [(source: String, before: Int)] = []
+
     /// ID of the nearest enclosing <par> (or <seq>) element, used to tag clips
     private var currentParID: String = ""
 
@@ -149,9 +153,13 @@ package class DAISYAudioSMILParser: DAISYSAXParser {
         case "par":
             openPars.append((firstClip: audioClips.count, textSource: "", id: attributes["id"]))
         case "text":
-            if let source = attributes["src"], let par = openPars.indices.last {
+            if let source = attributes["src"], !source.isEmpty {
+                guard let par = openPars.indices.last else {
+                    silent.append((source, audioClips.count))
+                    break
+                }
                 openPars[par].textSource = source
-                if !pageIDs.isEmpty, !source.isEmpty {
+                if !pageIDs.isEmpty {
                     pageReferences.record(source, textID: attributes["id"], parID: openPars[par].id, limitingTo: pageIDs)
                 }
             }
@@ -171,6 +179,9 @@ package class DAISYAudioSMILParser: DAISYSAXParser {
             zeroMarkerIDs.formUnion(element.ids)
         }
         guard element.isPar, let par = openPars.popLast() else { return }
+        if par.firstClip == audioClips.count, !par.textSource.isEmpty {
+            silent.append((par.textSource, par.firstClip))
+        }
         // A clip of a `par` inside this one has its own text already.
         for clip in par.firstClip..<audioClips.count where audioClips[clip].textSource.isEmpty {
             audioClips[clip].textSource = par.textSource
@@ -870,27 +881,44 @@ package enum DAISYAudioConverter {
         played: [Int: (chapter: Int, clip: Int)]
     ) throws -> ([EPUBNarration.Phrase], [TranscriptPassage]) {
         typealias Reading = (id: String, clip: DAISYPlaybackSequence.Clip)
+        /// All text, with or without a recording, follows the same package
+        /// links. An NCC contains the navigation, never the book's text.
+        func target(_ source: String, in path: String) -> (document: String, id: String)? {
+            guard !source.isEmpty,
+                  let target = DAISYPlaybackSequence.textTarget(source, in: path, archive: provider as? ArchiveFileProvider),
+                  members.contains(target.document),
+                  ["xml", "html", "htm", "xhtml"].contains((target.document as NSString).pathExtension.lowercased()),
+                  !DAISYParser.isNCCFileName((target.document as NSString).lastPathComponent) else { return nil }
+            return target
+        }
         var readings: [String: [Reading]] = [:]
         // Every reading that a section plays, in turn, with its document.
         var heard: [(document: String, reading: Reading, place: (chapter: Int, clip: Int))] = []
+        var silentDocuments: [(document: String, before: Int)] = []
+        var named = Set<String>()
         var visited = Set<String>()
         // The sequence numbers the clips of the same files in the same order.
         var number = -1
         for path in order where visited.insert(path).inserted {
             try ImportCancellation.throwIfCancelled()
-            for clip in files[path]?.audioClips ?? [] {
+            guard let file = files[path] else { continue }
+            var boundaries: [Int] = []
+            for clip in file.audioClips {
+                if !file.silent.isEmpty { boundaries.append(heard.count) }
                 number += 1
-                guard !clip.hasNoLength, !clip.textSource.isEmpty,
+                guard !clip.hasNoLength,
                       let track = tracks[resolvedAudioPath(for: clip, smilPath: path)],
-                      let (document, id) = DAISYPlaybackSequence.textTarget(
-                          clip.textSource, in: path, archive: provider as? ArchiveFileProvider
-                      ) else { continue }
-                guard members.contains(document),
-                      ["xml", "html", "htm", "xhtml"].contains((document as NSString).pathExtension.lowercased()),
-                      !DAISYParser.isNCCFileName((document as NSString).lastPathComponent) else { continue }
+                      let (document, id) = target(clip.textSource, in: path) else { continue }
                 let timing = DAISYPlaybackSequence.Clip(audioPath: track, startTime: clip.startTime, endTime: clip.endTime)
                 readings[document, default: []].append((id, timing))
                 if let place = played[number] { heard.append((document, (id, timing), place)) }
+            }
+            // Convert from all the SMIL clips to the ones actually played.
+            // The file itself can be entirely silent.
+            for group in file.silent {
+                guard let document = target(group.source, in: path)?.document, named.insert(document).inserted else { continue }
+                let before = group.before < boundaries.count ? boundaries[group.before] : heard.count
+                silentDocuments.append((document, before))
             }
         }
 
@@ -899,9 +927,13 @@ package enum DAISYAudioConverter {
         var phrases: [EPUBNarration.Phrase] = []
         var texts: [String: EPUBNarratedDocument] = [:]
         var paragraph = 0
-        for path in readings.keys.sorted() {
+        // A silent reference into a timed document already has its place
+        // in the text. Only extra documents need the SMIL boundary.
+        silentDocuments.removeAll { readings[$0.document] != nil }
+        for path in readings.keys.sorted() + silentDocuments.map(\.document) {
             try ImportCancellation.throwIfCancelled()
-            guard let targets = readings[path], let text = try ImportCancellation.attempt({
+            let targets = readings[path] ?? []
+            guard let text = try ImportCancellation.attempt({
                 try EPUBNarratedDocument(
                     html: TextFileDecoder.markupText(provider.readFile(at: path)),
                     narrated: Set(targets.map { $0.id }), firstParagraph: paragraph,
@@ -940,7 +972,11 @@ package enum DAISYAudioConverter {
         }
         // The first phrase reads the heading that opens the first section.
         let openings = recording.first?.place.map { [0: $0] } ?? [:]
-        return (phrases, TranscriptPassage.passages(of: unread, among: recording, openings: openings))
+        var extra: [Int: [EPUBNarratedDocument.UnreadParagraph]] = [:]
+        for (document, before) in silentDocuments {
+            extra[before, default: []] += texts[document]?.unreadParagraphs ?? []
+        }
+        return (phrases, TranscriptPassage.passages(of: unread, among: recording, openings: openings, betweenPhrases: extra))
     }
 
     /// How far apart, in seconds, the end of one clip and the start of the

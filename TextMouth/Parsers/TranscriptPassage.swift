@@ -145,9 +145,11 @@ extension TranscriptPassage {
     /// Between two chapters it ends the earlier one, unless it stands under
     /// the heading that opens the later one, whose place `openings` gives by
     /// the later chapter's number. What stands before the first chapter's
-    /// is front matter.
+    /// is front matter. For a DAISY document without recorded words, the
+    /// SMIL group gives the number of phrases before it directly.
     static func passages(
-        of unread: [Unread], among heard: [Heard], openings: [Int: EPUBNarration.Place] = [:]
+        of unread: [Unread], among heard: [Heard], openings: [Int: EPUBNarration.Place] = [:],
+        betweenPhrases: [Int: [EPUBNarratedDocument.UnreadParagraph]] = [:]
     ) -> [TranscriptPassage] {
         // The first reading of each element, with all of its clips in a row,
         // in the order of the text.
@@ -165,27 +167,44 @@ extension TranscriptPassage {
         let recordedWords = readings.filter { heard[$0.phrases.lowerBound].readsWords }.map(\.place)
         let heads = headingsOverRecording(unread, recordedWords: recordedWords)
         var placed: [(boundary: Int, passage: TranscriptPassage)] = []
-        var next = 0
-        for (index, (place, paragraph)) in unread.enumerated() {
-            while next < readings.count, readings[next].place <= place { next += 1 }
-            // The phrase it comes before, or the number of them all.
-            let boundary = next == 0 ? firstReading.phrases.lowerBound : readings[next - 1].phrases.upperBound
+
+        /// Place one paragraph before phrase number `boundary`, or at
+        /// the end. A separate text-only document precedes the next heading.
+        func insert(
+            _ paragraph: EPUBNarratedDocument.UnreadParagraph, before boundary: Int,
+            place: EPUBNarration.Place?, heading: Bool
+        ) {
             let later = boundary < heard.count ? heard[boundary] : nil
             let earlier = boundary > 0 ? heard[boundary - 1] : nil
-            /// The heading that opens the later phrase's chapter, if it does.
             let opening = later.flatMap { $0.chapter == earlier?.chapter ? nil : openings[$0.chapter] }
+            let precedesOpening = opening.map { start in place.map { $0 < start } ?? true }
             /// The passage, read at `time` in the clip that plays `phrase`.
             func passage(in phrase: Heard, at time: Int) -> TranscriptPassage {
-                let isFront = earlier == nil && opening.map { place < $0 } ?? false
+                let isFront = earlier == nil && (precedesOpening ?? false)
                 return TranscriptPassage(
                     text: paragraph.text.whitespaceCollapsed, chapter: phrase.chapter, clip: phrase.clip,
-                    atMilliseconds: time, kind: heads[index] ? .heading : isFront ? .front : .text
+                    atMilliseconds: time, kind: heading ? .heading : isFront ? .front : .text
                 )
             }
-            if let earlier, opening.map({ place < $0 }) ?? true {
+            if let earlier, precedesOpening ?? true {
                 placed.append((boundary, passage(in: earlier, at: earlier.end(before: later))))
             } else if let later {
                 placed.append((boundary, passage(in: later, at: Transcript.milliseconds(later.stretch.startTime))))
+            }
+        }
+        var next = 0
+        for (index, (place, paragraph)) in unread.enumerated() {
+            while next < readings.count, readings[next].place <= place { next += 1 }
+            let boundary = next == 0 ? firstReading.phrases.lowerBound : readings[next - 1].phrases.upperBound
+            insert(paragraph, before: boundary, place: place, heading: heads[index])
+        }
+        for (boundary, paragraphs) in betweenPhrases where (0...heard.count).contains(boundary) {
+            // Only a run of headings immediately above recorded words
+            // belongs to the recording. Other headings are spoken aloud.
+            let lastText = paragraphs.lastIndex { !$0.isHeading } ?? -1
+            let readsNext = boundary < heard.count && heard[boundary].readsWords
+            for (index, paragraph) in paragraphs.enumerated() {
+                insert(paragraph, before: boundary, place: nil, heading: readsNext && index > lastText)
             }
         }
         return placed.sortedStably { $0.boundary < $1.boundary }.map(\.passage)
