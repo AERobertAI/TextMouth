@@ -578,7 +578,11 @@ final class PictureDescriberTests: XCTestCase {
             return { holds -= 1 }
         }
         jobs.follow(life)
+        life.sceneDidEnterBackground()
+        XCTAssertEqual(holds, 0, "an idle reader needs no time to save")
+        life.sceneDidBecomeActive()
         let writer = ScriptedSentenceWriter(outcome: .sentence("A chart."), captionOutcome: .sentence("A chart.")) { _ in
+            await life.sceneDidEnterBackground()
             await life.sceneDidEnterBackground()
         }
         let describer = PictureFixtures.describer(reader: ScriptedEvidenceReader.finding(PictureFixtures.chart), writer: writer)

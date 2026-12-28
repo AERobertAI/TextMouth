@@ -81,24 +81,20 @@ final class PictureDescriptionJobs: ObservableObject {
         if cancellable[bookID] != nil { cancellable[bookID] = nil }
     }
 
-    /// On leaving the screen give a partial save time to finish. A
-    /// listener returning to the app hears how far the command got.
-    func follow(_ lifeCycle: PhoneLifeCycle) {
-        lifeCycle.onDidEnterBackground { [weak self, weak lifeCycle] in
-            guard let self else { return }
-            inBackground = true
-            if !bookIDs.isEmpty, endHold == nil {
-                endHold = lifeCycle?.beginHold("Describe Pictures") // l10n: no (an iOS background task name)
-            }
-            for task in cancellable.values { task.cancel() }
-        }
-        lifeCycle.onDidBecomeActive { [weak self] in
-            guard let self else { return }
-            inBackground = false
-            let pending = pendingAnnouncements
-            pendingAnnouncements.removeAll()
-            for announce in pending { announce() }
-        }
+    /// Stop recognition and give any partial save time to finish. Even
+    /// if several books are open, one hold covers all of their saves.
+    func enteredBackground(beginHold: () -> (@MainActor () -> Void)) {
+        inBackground = true
+        if !bookIDs.isEmpty, endHold == nil { endHold = beginHold() }
+        for task in cancellable.values { task.cancel() }
+    }
+
+    /// A listener returning to the app hears how far the command got.
+    func becameActive() {
+        inBackground = false
+        let pending = pendingAnnouncements
+        pendingAnnouncements.removeAll()
+        for announce in pending { announce() }
     }
 
     /// Defer only the final answer. Progress that is out of date is

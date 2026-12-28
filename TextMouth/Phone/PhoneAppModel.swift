@@ -276,3 +276,17 @@ final class PhoneAppModel: ObservableObject {
         DiagnosticLog.event(.app, BuildIdentity.current.diagnosticLine)
     }
 }
+
+extension PictureDescriptionJobs {
+    /// Connect a reader's jobs to the phone's background time and its
+    /// return to the screen. The shared reader only needs those events.
+    func follow(_ lifeCycle: PhoneLifeCycle) {
+        lifeCycle.onDidEnterBackground { [weak self, weak lifeCycle] in
+            guard let lifeCycle else { return }
+            self?.enteredBackground {
+                lifeCycle.beginHold("Describe Pictures") // l10n: no (an iOS background task name)
+            }
+        }
+        lifeCycle.onDidBecomeActive { [weak self] in self?.becameActive() }
+    }
+}
