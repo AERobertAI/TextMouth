@@ -865,10 +865,10 @@ final class SpeechExportDialogTests: XCTestCase {
         let file = try XCTUnwrap(outcome.exported.first)
         let bytes = try Data(contentsOf: file)
         let lastID = try XCTUnwrap(bytes.range(of: Data("ch254\0".utf8), options: .backwards))
-        let end = bytes.dropFirst(lastID.upperBound).dropFirst(4).prefix(4).reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
+        let markerEnd = bytes.dropFirst(lastID.upperBound).dropFirst(4).prefix(4).reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
         let units = dialog.synthesizer.written.reduce(0) { $0 + $1.text.utf16.count }
         let seconds = Double(units * 200) / 22_050 + 255 * SpeechExportJob.chapterGap
-        XCTAssertEqual(Double(end), (seconds * 1_000).rounded())
+        XCTAssertEqual(Double(markerEnd), (seconds * 1_000).rounded())
         XCTAssertEqual(
             announcements.messages,
             ["Exported 1 item to \(BookExportWording.folderName(of: dialog.folder)). "
