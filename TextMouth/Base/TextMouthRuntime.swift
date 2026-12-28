@@ -23,7 +23,7 @@ import Foundation
 /// In the app these are the user's real home and `UserDefaults.standard`.
 /// In a process hosting tests they are a sandbox folder in the temporary
 /// directory, named after the process, and a preferences store of its own
-/// (`sandboxedPreferences(named:in:)`), so nothing a test does reaches the
+/// (`processPreferences(named:for:)`), so nothing a test does reaches the
 /// real library, legacy data, or preferences. The sandbox lasts as long as its process: the
 /// hosted tests delete it as they finish, and sweep away the sandboxes of
 /// processes that ended without deleting theirs (see Sandbox Lifetime).
@@ -57,7 +57,7 @@ package struct TextMouthRuntime: @unchecked Sendable {
     package let preferences: UserDefaults
 
     /// Where `preferences` is kept when it is a hosted test's store
-    /// (`sandboxedPreferences(named:in:)`). Nil in the app, whose preferences
+    /// (`processPreferences(named:for:)`). Nil in the app, whose preferences
     /// are the standard ones.
     package let preferencesPlace: PreferencesPlace?
 
@@ -120,12 +120,12 @@ package struct TextMouthRuntime: @unchecked Sendable {
             processIdentifier: process.processIdentifier,
             temporaryDirectory: FileManager.default.temporaryDirectory
         )
+        runtime.ownFolders.forEach(clearEarlierSandbox)
+        #if os(iOS)
         if runtime.isHostedTest {
-            clearEarlierSandbox(at: runtime.homeDirectory)
-            #if os(iOS)
             removePreferencesOfEarlierLaunches(in: containerPreferencesFolder, currentProcess: process.processIdentifier)
-            #endif
         }
+        #endif
         runtime.emptySandboxedPreferences()
         return runtime
     }()
@@ -167,9 +167,9 @@ package struct TextMouthRuntime: @unchecked Sendable {
             "\(sandboxNamePrefix)\(processIdentifier)",
             isDirectory: true
         )
-        let store = sandboxedPreferences(
+        let store = processPreferences(
             named: "com.textmouth.TextMouth.hosted-test-\(processIdentifier)",
-            in: sandbox
+            for: sandbox
         )
         return TextMouthRuntime(
             isHostedTest: true,
@@ -217,7 +217,13 @@ package struct TextMouthRuntime: @unchecked Sendable {
         realHomeDirectory.appendingPathComponent("Library/Preferences", isDirectory: true)
     }
     #else
-    /// The folder in a sandbox that holds its preferences stores.
+    /// The folder that holds the stores of the processes hosting tests, each in a folder with its sandbox's name: the
+    /// user's caches, which macOS and people alike may empty at any time.
+    package static var processPreferencesParent: URL {
+        realHomeDirectory.appendingPathComponent("Library/Caches", isDirectory: true)
+    }
+
+    /// The folder in a sandbox that holds the preferences stores its tests make.
     ///
     /// Not Library/Preferences, where an app's preferences live in a real
     /// home: the preferences system reads a path inside any folder of that
@@ -226,7 +232,26 @@ package struct TextMouthRuntime: @unchecked Sendable {
     package static let sandboxedPreferencesFolder = "SandboxedPreferences"
     #endif
 
-    /// A preferences store for a process hosting tests, `name` among those of its sandbox `home`.
+    /// The store of a process hosting tests itself, `name`, whose sandbox is `home`.
+    ///
+    /// **On the Mac** its name is a path from the folder where the system looks for a store, ~/Library/Preferences, to the
+    /// caches beside it. From the folder of the settings an administrator manages, the same path leads to a file that
+    /// doesn't exist. So this store can't be its own administrator, as one named by a whole path can (see below): an old value
+    /// covered what the menus' tests wrote, for as long as their process lived (Q74). A path to `home` would climb past the
+    /// root from either folder, and end at the same file.
+    package static func processPreferences(
+        named name: String,
+        for home: URL
+    ) -> (defaults: UserDefaults, place: PreferencesPlace) {
+        #if os(iOS)
+        return sandboxedPreferences(named: name, in: home)
+        #else
+        let path = "\(home.lastPathComponent)/\(name)"
+        return store("../\(processPreferencesParent.lastPathComponent)/\(path)", in: processPreferencesParent.appendingPathComponent("\(path).plist"))
+        #endif
+    }
+
+    /// A preferences store for a test, `name` among those of its process's sandbox `home`.
     ///
     /// **On the iPhone** the store has a plain name, which starts with the sandbox's, so no two launches share one, and
     /// `removePreferencesOfEarlierLaunches` knows it. iOS keeps it in the app's own container, beside the app's real
@@ -236,9 +261,9 @@ package struct TextMouthRuntime: @unchecked Sendable {
     /// is then its own administrator, and when the system takes its copy of the managed settings for current, an old
     /// value covers everything written after it.
     ///
-    /// **On the Mac** the store is still named by an absolute path, and so open to the same fault. A plain name is
-    /// kept in the user's real ~/Library/Preferences, and removing its values leaves an empty file there. A store named
-    /// by a path is kept in that file, inside `home`, and leaves nothing outside it.
+    /// **On the Mac** the store is still named by an absolute path, and so open to the same fault, which a test's few writes
+    /// hardly ever meet. A plain name is kept in the user's real ~/Library/Preferences, and removing its values leaves an
+    /// empty file there. A store named by a path is kept in that file, inside `home`, and leaves nothing outside it.
     ///
     /// - Returns: The store, and where it is kept.
     package static func sandboxedPreferences(
@@ -252,13 +277,17 @@ package struct TextMouthRuntime: @unchecked Sendable {
         let folder = home.appendingPathComponent(sandboxedPreferencesFolder, isDirectory: true)
         let domain = folder.appendingPathComponent(name, isDirectory: false).path
         #endif
+        // The domain's last part and not `name`: on the iPhone the two differ.
+        return store(domain, in: folder.appendingPathComponent("\((domain as NSString).lastPathComponent).plist", isDirectory: false))
+    }
+
+    /// The store that the preferences system knows as `domain` and keeps in `file`.
+    private static func store(_ domain: String, in file: URL) -> (defaults: UserDefaults, place: PreferencesPlace) {
         // `UserDefaults(suiteName:)` refuses only the app's own identifier
         // and the global domain, and `domain` is never either.
         guard let defaults = UserDefaults(suiteName: domain) else {
             preconditionFailure("A sandbox's preferences suite is always available: \(domain)")
         }
-        // The domain's last part and not `name`: on the iPhone the two differ.
-        let file = folder.appendingPathComponent("\((domain as NSString).lastPathComponent).plist", isDirectory: false)
         return (defaults, PreferencesPlace(domain: domain, file: file))
     }
 
@@ -413,19 +442,33 @@ package struct TextMouthRuntime: @unchecked Sendable {
             .filter { (try? FileManager.default.removeItem(at: $0)) != nil }
     }
 
-    /// Ends this process's use of its sandbox as the hosted tests finish:
-    /// deletes it, or, when `keepsSandbox`, marks it kept so that later
-    /// sweeps leave it alone. Does nothing in the app, whose home is the
-    /// user's own, nor to a home that is not named as a sandbox is.
+    /// Ends this process's use of its own folders as the hosted tests finish:
+    /// deletes them, or, when `keepsSandbox`, marks them kept so that later
+    /// sweeps leave them alone. Does nothing in the app, whose home is the
+    /// user's own.
     package func finishWithSandbox() {
-        guard isHostedTest, Self.sandboxProcess(named: homeDirectory.lastPathComponent) != nil else { return }
+        ownFolders.forEach(finish)
+    }
+
+    /// The folders that a process hosting tests has to itself: its sandbox
+    /// and, on the Mac, the one of its store, which the system makes with the
+    /// first value written. None in the app, and never one that is not named
+    /// as a sandbox is.
+    private var ownFolders: [URL] {
+        guard isHostedTest else { return [] }
+        return [homeDirectory, preferencesPlace?.file.deletingLastPathComponent()].compactMap { $0 }
+            .filter { Self.sandboxProcess(named: $0.lastPathComponent) != nil }
+    }
+
+    /// Deletes `folder`, one of its own, or marks it kept.
+    private func finish(with folder: URL) {
         if keepsSandbox {
             // A note for the developer, not interface text: a file in a test sandbox.
             let note = "This test sandbox was kept because \(Self.keepSandboxVariable) was 1. " // l10n: no (developer note written into a test sandbox)
                 + "Later test runs leave it alone; delete this folder when you are done with it.\n" // l10n: no (developer note written into a test sandbox)
-            try? note.write(to: homeDirectory.appendingPathComponent(Self.keptSandboxMarker), atomically: true, encoding: .utf8)
+            try? note.write(to: folder.appendingPathComponent(Self.keptSandboxMarker), atomically: true, encoding: .utf8)
         } else {
-            try? FileManager.default.removeItem(at: homeDirectory)
+            try? FileManager.default.removeItem(at: folder)
         }
     }
 

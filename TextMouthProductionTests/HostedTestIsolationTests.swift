@@ -64,8 +64,8 @@ final class HostedTestIsolationTests: XCTestCase {
             FileManager.default.temporaryDirectory.standardizedFileURL.path
         )
         XCTAssertFalse(runtime.preferences === UserDefaults.standard)
-        let file = try XCTUnwrap(runtime.preferencesPlace).file
-        XCTAssertTrue(file.path.hasPrefix(runtime.homeDirectory.path + "/"), file.path)
+        let folder = try XCTUnwrap(runtime.preferencesPlace).file.deletingLastPathComponent()
+        XCTAssertEqual(folder.lastPathComponent, runtime.homeDirectory.lastPathComponent, "the next run's sweep knows it by this name")
     }
 
     /// The report of a lost write names what the store returns, and which part
@@ -120,7 +120,7 @@ final class HostedTestIsolationTests: XCTestCase {
         XCTAssertFalse(runtime.preferences === UserDefaults.standard)
         XCTAssertEqual(
             runtime.preferencesPlace?.file.path,
-            runtime.homeDirectory.path + "/SandboxedPreferences/com.textmouth.TextMouth.hosted-test-4242.plist"
+            RealUserAccount.homeDirectory.path + "/Library/Caches/TextMouthTests-4242/com.textmouth.TextMouth.hosted-test-4242.plist"
         )
     }
 
@@ -142,26 +142,48 @@ final class HostedTestIsolationTests: XCTestCase {
 
     // MARK: - Preferences
 
-    /// The hosted store keeps its values in its own property list inside the
-    /// sandbox; the user's preferences never see them, and nothing appears in
-    /// the user's Preferences folder.
-    func testHostedPreferencesStayInsideTheSandbox() throws {
+    /// The system looks for a store's name in the user's Preferences folder,
+    /// and also where the settings that an administrator manages are kept.
+    /// From there the name of the process's own store leads to another file,
+    /// which isn't there: were it the store's own, an old value of it could
+    /// cover whatever a test writes (Q74).
+    func testTheProcessesStoreIsNotItsOwnAdministrator() throws {
+        let runtime = TextMouthRuntime.current
+        let place = try XCTUnwrap(runtime.preferencesPlace)
+        /// The file that the store's name means in `folder`.
+        func file(in folder: String) -> String {
+            URL(fileURLWithPath: folder, isDirectory: true).appendingPathComponent(place.domain + ".plist").standardizedFileURL.path
+        }
+        XCTAssertEqual(file(in: RealUserAccount.homeDirectory.path + "/Library/Preferences"), place.file.standardizedFileURL.path)
+        for managed in ["/Library/Managed Preferences", "/Library/Managed Preferences/\(NSUserName())"] {
+            XCTAssertNotEqual(file(in: managed), place.file.standardizedFileURL.path)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: file(in: managed)), file(in: managed))
+        }
+        let key = "hostedAdministratorProbe-\(UUID().uuidString)"
+        preservePreferences([key])
+        runtime.preferences.set(1, forKey: key)
+        XCTAssertFalse(runtime.preferences.objectIsForced(forKey: key))
+    }
+
+    /// The hosted store keeps its values in its own property list in the
+    /// user's caches; the user's preferences never see them, and nothing
+    /// appears in the user's Preferences folder.
+    func testHostedPreferencesStayOutOfTheUsersPreferences() throws {
         let runtime = TextMouthRuntime.current
         let key = "hostedIsolationProbe-\(UUID().uuidString)"
         preservePreferences([key])
 
-        runtime.preferences.set("kept in the sandbox", forKey: key)
+        runtime.preferences.set("kept in the caches", forKey: key)
 
         // Another store opened on the same property list sees the value...
         let place = try XCTUnwrap(runtime.preferencesPlace)
         let file = place.file
         let sameFile = try XCTUnwrap(UserDefaults(suiteName: place.domain))
-        XCTAssertEqual(sameFile.string(forKey: key), "kept in the sandbox")
+        XCTAssertEqual(sameFile.string(forKey: key), "kept in the caches")
         // ...the user's preferences do not...
         XCTAssertNil(UserDefaults.standard.object(forKey: key))
-        // ...and the preferences daemon writes the file inside the sandbox,
-        // not under its name in the user's Preferences folder, where a store
-        // in a folder named Library/Preferences would silently end up.
+        // ...and the preferences daemon writes the file there, not under its
+        // name in the user's Preferences folder.
         XCTAssertTrue(waitUntil(timeout: 10) { FileManager.default.fileExists(atPath: file.path) }, file.path)
         let usersPreferences = RealUserAccount.homeDirectory
             .appendingPathComponent("Library/Preferences", isDirectory: true)
@@ -923,17 +945,27 @@ final class HostedTestIsolationTests: XCTestCase {
     }
 
     /// As its tests finish, a hosted process deletes its sandbox, with
-    /// everything the tests wrote there.
+    /// everything the tests wrote there, and the folder of its own store.
     func testFinishedSandboxIsDeleted() throws {
         let temporary = try makeSandboxDirectory("sandbox-finish")
-        let runtime = hostedRuntime(processIdentifier: 4242, in: temporary)
-        XCTAssertFalse(runtime.keepsSandbox)
+        let caches = temporary.appendingPathComponent("Caches/TextMouthTests-4242", isDirectory: true)
+        let runtime = TextMouthRuntime(
+            isHostedTest: true,
+            homeDirectory: temporary.appendingPathComponent("TextMouthTests-4242", isDirectory: true),
+            preferences: makeSandboxedPreferences("finished"),
+            preferencesPlace: .init(domain: "finished", file: caches.appendingPathComponent("finished.plist"))
+        )
         let library = runtime.homeDirectory.appendingPathComponent("Library/Application Support", isDirectory: true)
-        try FileManager.default.createDirectory(at: library, withIntermediateDirectories: true)
+        for folder in [library, caches] {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
 
         runtime.finishWithSandbox()
 
-        XCTAssertFalse(FileManager.default.fileExists(atPath: runtime.homeDirectory.path))
+        for folder in [runtime.homeDirectory, caches] {
+            XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path), folder.path)
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: caches.deletingLastPathComponent().path))
     }
 
     /// TEXTMOUTH_KEEP_SANDBOX=1 keeps the sandbox, marked so that no later
