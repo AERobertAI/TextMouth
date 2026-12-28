@@ -59,3 +59,11 @@ D4 merged db21dd876 on December 12: the iPhone names a talking book's placeholde
 ### 2026-12-26, neon-triage, at efb3a92ad (main), 1 line
 
 Compared with the code on December 26, 2026 (0.6.14 and what has joined for 0.6.15), and not checked by anyone else. Done: D1 (DAISY heading levels and name clips, commit `3394cfaea`), D2 (Mac import chapter naming in `TextMouth/Services/ChapterNaming.swift` and `ChapterNameTranscriber.swift`, commit `a03df4600`, docs `8f859d723`), and D4 (iPhone import chapter naming via `TextMouth/Phone/PhoneChapterNamingLifeCycle.swift`, commit `db21dd876`). Left: D3 (redo and undo of chapter names, plus `fmt63d2check`'s follow-ups: updating `nameClip.file` on track rename, keeping book language in `manifest.json`, naming after conversion for MP2/Ogg, language-word-to-locale).
+
+### 2026-12-28, chapter-names, at cd89d782f (feature/0619-chapter-names), 5 lines
+
+D3 is on feature/0619-chapter-names (compiles for Mac and iPhone; its tests have not run yet).
+
+- Book Settings has Name Chapters from the Speech and Use the Book's Own Chapter Names for a talking book in the library.
+- Audio that the import converts is named after the conversion; a renamed track takes its name clip; the manifest keeps the book's language; a language written in words has a locale.
+- Unverified: the tests, both buttons on a device with VoiceOver, a real recognizer naming afterwards, and two devices syncing the names.
