@@ -28,18 +28,21 @@ final class FolderBooksImportTests: XCTestCase {
 
     /// Looks through `folder` as Import Folder does.
     private func look(through folder: URL) throws -> FileImportService.FolderBooks? {
-        let scratch = try ArchiveExtractionDirectory.make()
-        defer { scratch.remove() }
-        let unpacking = NestedArchiveUnpacking(
-            directory: scratch.nestedDirectory, budget: ArchiveBudget(), depth: 1,
-            isCancelled: { false }, progress: nil
-        )
-        return try FileImportService.folderBooks(in: folder, unpacking: unpacking)
+        try FileImportService.folderBooks(in: folder)
     }
 
-    /// The names of what was found to import, in order.
-    private func names(_ found: FileImportService.FolderBooks) -> [String] {
-        found.candidates.books.map(\.lastPathComponent)
+    /// Imports what `found` holds, the single files too.
+    private func importAll(
+        _ found: FileImportService.FolderBooks, existingHashes: Set<String> = []
+    ) -> ZipImportResult {
+        FileImportService.importFolderBooks(
+            found.batch(includingSingles: true), of: found, toFolder: folderPath, existingHashes: existingHashes
+        )
+    }
+
+    /// The names of `urls`, in order.
+    private func names(_ urls: [URL]) -> [String] {
+        urls.map(\.lastPathComponent).sorted()
     }
 
     /// Every file under `folder`, by its path inside it.
@@ -62,30 +65,40 @@ final class FolderBooksImportTests: XCTestCase {
         let before = try contents(of: shelf)
 
         let found = try XCTUnwrap(look(through: shelf))
-        XCTAssertEqual(names(found), ["Berths.txt", "Rope Splicing", "Tidal Almanac"])
-        XCTAssertEqual(found.candidates.failures, [])
-        XCTAssertEqual(found.candidates.nonBookFiles.total, 1)
+        XCTAssertEqual(names(found.unpacked), ["Rope Splicing", "Tidal Almanac"])
+        XCTAssertEqual(names(found.singles), ["Berths.txt"])
+        XCTAssertEqual(found.failures, [])
+        XCTAssertEqual(found.nonBookFiles.total, 1)
 
-        let result = FileImportService.importFolderBooks(found, toFolder: folderPath)
+        let result = importAll(found)
         XCTAssertEqual(result.failures, [])
-        XCTAssertEqual(result.books.map(\.format.rawValue).sorted(), ["daisy", "epub", "text"])
+        XCTAssertEqual(result.books.map(\.format.rawValue).sorted(), ["daisy", "epub", "txt"])
         XCTAssertEqual(try contents(of: shelf), before)
     }
 
-    /// A book imported from a folder is known again when the same folder is
-    /// chosen a second time.
+    /// Unpacked books and audiobooks imported from a folder are known again
+    /// when the same folder is chosen a second time.
     func testChoosingTheFolderAgainAddsNothing() throws {
         let shelf = try writeFolder(DAISY.entries(Publications.epub(), inFolder: "Tidal Almanac"), named: "Again")
-        let first = FileImportService.importFolderBooks(try XCTUnwrap(look(through: shelf)), toFolder: folderPath)
-        let hashes = Set(first.books.map(\.md5Hash))
+        try writeTracks(["Night Ferry/01.wav"], in: shelf)
+        let first = importAll(try XCTUnwrap(look(through: shelf)))
 
-        let second = FileImportService.importFolderBooks(
-            try XCTUnwrap(look(through: shelf)), toFolder: folderPath, existingHashes: hashes
-        )
+        let second = importAll(try XCTUnwrap(look(through: shelf)), existingHashes: Set(first.books.map(\.md5Hash)))
 
-        XCTAssertEqual(first.books.count, 1)
+        XCTAssertEqual(first.failures, [])
+        XCTAssertEqual(first.books.count, 2)
         XCTAssertEqual(second.books.count, 0)
-        XCTAssertEqual(second.skippedDuplicates, 1)
+        XCTAssertEqual(second.skippedDuplicates, 2)
+    }
+
+    /// Writes a silent WAVE file at each of `paths` in `folder`.
+    private func writeTracks(_ paths: [String], in folder: URL) throws {
+        for path in paths {
+            // Each a different length, so no two tracks are alike.
+            try AudioTestFixtures.writeSilence(
+                to: folder.appendingPathComponent(path), duration: 1 + Double(paths.firstIndex(of: path) ?? 0)
+            )
+        }
     }
 
     // MARK: - A Book Loose Among Other Files
@@ -99,13 +112,14 @@ final class FolderBooksImportTests: XCTestCase {
         )
 
         let found = try XCTUnwrap(look(through: downloads))
-        XCTAssertEqual(names(found), ["Downloads", "Receipt.txt"])
+        XCTAssertEqual(names(found.unpacked), ["Downloads"])
+        XCTAssertEqual(names(found.singles), ["Receipt.txt"])
         let members = try XCTUnwrap(found.loose.values.first?.members)
         XCTAssertFalse(members.contains { $0.localizedCaseInsensitiveContains("receipt") }, "\(members)")
 
-        let result = FileImportService.importFolderBooks(found, toFolder: folderPath)
+        let result = importAll(found)
         XCTAssertEqual(result.failures, [])
-        XCTAssertEqual(result.books.map(\.format.rawValue).sorted(), ["epub", "text"])
+        XCTAssertEqual(result.books.map(\.format.rawValue).sorted(), ["epub", "txt"])
     }
 
     /// A loose book whose own files can't be told is refused in words, and
@@ -118,9 +132,10 @@ final class FolderBooksImportTests: XCTestCase {
 
         let found = try XCTUnwrap(look(through: downloads))
 
-        XCTAssertEqual(names(found), ["Receipt.txt"])
-        XCTAssertEqual(found.candidates.failures.map(\.fileName), ["Office Downloads"])
-        XCTAssertEqual(found.candidates.failures.map(\.message), [ImportProgressWording.looseBookUnsure])
+        XCTAssertEqual(found.unpacked, [])
+        XCTAssertEqual(names(found.singles), ["Receipt.txt"])
+        XCTAssertEqual(found.failures.map(\.fileName), ["Office Downloads"])
+        XCTAssertEqual(found.failures.map(\.message), [ImportProgressWording.looseBookUnsure])
     }
 
     // MARK: - Folders Left as They Were
@@ -134,7 +149,9 @@ final class FolderBooksImportTests: XCTestCase {
             ("a DAISY book", DAISY.silentNavigationBook),
             ("two package files", DAISY.twoBooksFolder),
             ("text files alone", ["One.txt": "One.", "Two.txt": "Two."]),
-            ("no book", ["photo.jpg": "stand-in picture"])
+            ("no book", ["photo.jpg": "stand-in picture"]),
+            ("a DAISY book with a readme", DAISY.files(DAISY.silentNavigationBook, changing: ["readme.txt": "Borrowed."])),
+            ("a Calibre library", Publications.calibreLibrary)
         ]
         for (label, files) in cases {
             let folder = try writeFolder(files, named: "Alone \(label)")
@@ -162,7 +179,195 @@ final class FolderBooksImportTests: XCTestCase {
 
         let found = try XCTUnwrap(look(through: shelf))
 
-        XCTAssertEqual(names(found), ["Harbor.html", "Tidal Almanac"])
+        XCTAssertEqual(names(found.singles), ["Harbor.html"])
+        XCTAssertEqual(names(found.unpacked), ["Tidal Almanac"])
+    }
+
+    /// A folder hidden by its flag alone, as ~/Library is, is passed over.
+    func testAFolderWithTheHiddenFlagIsPassedOver() throws {
+        let shelf = try writeFolder(
+            DAISY.entries(Publications.epub(), inFolder: "Tidal Almanac")
+                .merging(["Quiet/Secret.txt": "Not to be found."]) { first, _ in first },
+            named: "Flagged"
+        )
+        var hidden = shelf.appendingPathComponent("Quiet", isDirectory: true)
+        var values = URLResourceValues()
+        values.isHidden = true
+        try hidden.setResourceValues(values)
+
+        let found = try XCTUnwrap(look(through: shelf))
+
+        XCTAssertEqual(found.singles, [])
+    }
+
+    // MARK: - Calibre, Audiobooks, and Words
+
+    /// A Calibre library's details are no book: beside an unpacked book, its
+    /// book file is a single file and its details are not counted at all.
+    func testACalibreLibraryBesideAnUnpackedBook() throws {
+        let shelf = try writeFolder(
+            DAISY.entries(Publications.calibreLibrary, inFolder: "Calibre")
+                .merging(DAISY.entries(Publications.epub(), inFolder: "Tidal Almanac")) { first, _ in first },
+            named: "Beside Calibre"
+        )
+
+        let found = try XCTUnwrap(look(through: shelf))
+
+        XCTAssertEqual(names(found.unpacked), ["Tidal Almanac"])
+        XCTAssertEqual(names(found.singles), ["The Salt Ledger.epub"])
+        XCTAssertEqual(found.failures, [])
+    }
+
+    /// An audiobook over two discs stays one, with the EPUB kept beneath it
+    /// beside it.
+    func testAMultiDiscAudiobookWithAnEPUBBeneathGivesBoth() throws {
+        let folder = try writeFolder(DAISY.entries(Publications.epub(), inFolder: "Notes"), named: "Night Ferries")
+        try writeTracks(["Disc 1/01.wav", "Disc 2/01.wav"], in: folder)
+
+        let found = try XCTUnwrap(look(through: folder))
+
+        XCTAssertEqual(names(found.unpacked), ["Night Ferries", "Notes"])
+        XCTAssertEqual(found.singles, [])
+        let result = importAll(found)
+        XCTAssertEqual(result.failures, [])
+        XCTAssertEqual(result.books.map(\.format.rawValue).sorted(), ["audio", "epub"])
+    }
+
+    /// A folder's closing words never say that an original was kept.
+    func testAFoldersSummaryNeverSaysAnOriginalWasKept() {
+        var result = ZipImportResult(books: [], failures: [ZipImportFailure(fileName: "A", message: "No.")])
+        result.lacksSound = true
+        XCTAssertEqual(result.failureSummary?.contains(ZipImportResult.originalKeptSentence), true)
+
+        result.isFolder = true
+        XCTAssertEqual(result.failureSummary?.contains(ZipImportResult.originalKeptSentence), false)
+
+        var duplicates = ZipImportResult(books: [], failures: [], skippedDuplicates: 1, skippedUnproven: true)
+        duplicates.isFolder = true
+        XCTAssertFalse(
+            ImportProgressWording.nothingImported(from: "Shelf", result: duplicates)
+                .contains(ZipImportResult.originalKeptUnprovenSentence)
+        )
+    }
+
+    /// The new library folder takes a folder's whole name: "Vol. 1" has no
+    /// extension.
+    func testTheNewFolderTakesAFoldersWholeName() {
+        var batch = ImportDecision.ZipBatch(archiveURL: sources.appendingPathComponent("Vol. 1"), books: [], folderPath: "")
+        batch.isFolder = true
+        XCTAssertEqual(batch.suggestedFolderName, "Vol. 1")
+    }
+
+    /// Open Book on the package document of a loose book brings in the book.
+    func testOpenBookOnALooseBooksPackageDocumentImportsItsFilesAlone() throws {
+        let downloads = try writeFolder(
+            Publications.epub(packageAtTop: true).merging(["Receipt.txt": "Two fenders."]) { first, _ in first },
+            named: "Opened"
+        )
+
+        let imported = try FileImportService.importChosenFile(
+            from: downloads.appendingPathComponent("content.opf"), toFolder: folderPath, observer: nil
+        )
+
+        XCTAssertEqual(imported.book.format, .epub)
+        XCTAssertFalse(imported.mayDeleteOriginal)
+    }
+
+    // MARK: - The Question
+
+    /// A library for the question's tests, its index put back afterwards.
+    @MainActor
+    private func makeLibrary() throws -> LibraryViewModel {
+        let sandbox = try LibraryIndexSandbox.capture()
+        addTeardownBlock { sandbox.restore() }
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library()
+        model.offersTranscription = { _ in false }
+        return model
+    }
+
+    /// A folder of one unpacked book and one single file.
+    private func makeMixedFolder() throws -> URL {
+        try writeFolder(
+            DAISY.entries(Publications.epub(), inFolder: "Tidal Almanac")
+                .merging(["Berths.txt": "Berth three is for visitors."]) { first, _ in first },
+            named: "Mixed \(UUID().uuidString.prefix(6))"
+        )
+    }
+
+    /// "Only the Unpacked Books" leaves the single files; "Import Everything"
+    /// takes them too.
+    @MainActor
+    func testTheQuestionsTwoAnswers() async throws {
+        for (choice, count) in [(FolderChoice.unpackedBooks, 1), (FolderChoice.everything, 2)] {
+            let model = try makeLibrary()
+            model.importDAISYFolders([try makeMixedFolder()], toFolder: folderPath)
+            let asked = await eventually(timeout: 60) { model.collectionQuestion != nil }
+            XCTAssertTrue(asked)
+
+            model.answerFolder(choice)
+
+            let finished = await eventually(timeout: 60) { model.library.books.count == count }
+            XCTAssertTrue(finished, "\(choice)")
+        }
+    }
+
+    /// Cancel adds nothing.
+    @MainActor
+    func testCancellingTheQuestionAddsNothing() async throws {
+        let model = try makeLibrary()
+        model.importDAISYFolders([try makeMixedFolder()], toFolder: folderPath)
+        let asked = await eventually(timeout: 60) { model.collectionQuestion != nil }
+        XCTAssertTrue(asked)
+
+        model.cancelCollectionQuestion()
+        // The next import runs only once the cancelled one has ended.
+        model.importFiles(urls: [try writeFolder(["After.txt": "Afterwards."], named: "After").appendingPathComponent("After.txt")], toFolder: folderPath)
+
+        let finished = await eventually(timeout: 60) { !model.library.books.isEmpty }
+        XCTAssertTrue(finished)
+        XCTAssertEqual(model.library.books.map(\.format.rawValue), ["txt"])
+    }
+
+    /// A folder with no single file is imported without a question.
+    @MainActor
+    func testAFolderWithoutSingleFilesAsksNothing() async throws {
+        let model = try makeLibrary()
+        let shelf = try writeFolder(DAISY.entries(Publications.epub(), inFolder: "Tidal Almanac"), named: "Unpacked Only")
+
+        model.importDAISYFolders([shelf], toFolder: folderPath)
+
+        let finished = await eventually(timeout: 60) { model.library.books.count == 1 }
+        XCTAssertTrue(finished)
+        XCTAssertNil(model.collectionQuestion)
+    }
+
+    /// Each ZIP of tracks comes in as one audiobook, as when chosen alone.
+    @MainActor
+    func testTwoZIPsOfTracksAfterImportEverythingAreTwoAudiobooks() async throws {
+        let model = try makeLibrary()
+        let shelf = try writeFolder(DAISY.entries(Publications.epub(), inFolder: "Tidal Almanac"), named: "Zips")
+        for (name, seconds) in [("Morning", 1.0), ("Evening", 2.0)] {
+            try writeTracks(["\(name)/01.wav"], in: sources)
+            try AudioTestFixtures.writeSilence(
+                to: sources.appendingPathComponent("\(name)/02.wav"), duration: seconds + 1
+            )
+            var entries: [String: Data] = [:]
+            for track in ["01.wav", "02.wav"] {
+                entries[track] = try Data(contentsOf: sources.appendingPathComponent("\(name)/\(track)"))
+            }
+            let archive = try makeTemporaryZip(prefix: name, entries: entries)
+            try FileManager.default.moveItem(at: archive, to: shelf.appendingPathComponent("\(name).zip"))
+        }
+
+        model.importDAISYFolders([shelf], toFolder: folderPath)
+        let asked = await eventually(timeout: 60) { model.collectionQuestion != nil }
+        XCTAssertTrue(asked)
+        model.answerFolder(.everything)
+
+        let finished = await eventually(timeout: 60) { model.library.books.count == 3 }
+        XCTAssertTrue(finished)
+        XCTAssertEqual(model.library.books.map(\.format.rawValue).sorted(), ["audio", "audio", "epub"])
     }
 
     /// Looking through a folder stops when the import is cancelled.

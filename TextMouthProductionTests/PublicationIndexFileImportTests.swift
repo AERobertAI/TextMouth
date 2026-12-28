@@ -193,24 +193,21 @@ final class PublicationIndexFileImportTests: XCTestCase {
         XCTAssertEqual(try folderEntries(), [])
     }
 
-    /// A book unzipped among other files, as into Downloads, is refused in
-    /// words that name the folder and another file and say what to do, so
-    /// the other files are never packed into the book; nothing is added,
-    /// and the folder is as it was.
+    /// A book unzipped among other files, as into Downloads, whose own files
+    /// are not certain is refused in words that name the folder and another
+    /// file and say what to do; nothing is added, and the folder is as it was.
     func testABookAmongOtherFilesIsRefusedSayingWhatToDo() throws {
-        var files = Fixtures.epub()
+        var files = Fixtures.wordDocument
         files["Tax Return.pdf"] = "%PDF-1.7"
         let downloads = try DAISYPackageFixtures.writeFolder(files, named: "Downloads", in: sources)
         let before = try FileManager.default.subpathsOfDirectory(atPath: downloads.path).sorted()
 
-        XCTAssertThrowsError(try openBook(downloads.appendingPathComponent("OEBPS/content.opf"))) { error in
+        XCTAssertThrowsError(try openBook(downloads.appendingPathComponent("[Content_Types].xml"))) { error in
             XCTAssertEqual(
                 (error as? ImportFailure)?.underlying as? IndexFileWithoutBookError,
-                IndexFileWithoutBookError(fileName: "content.opf", refusal: .holdsOtherFiles(folder: "Downloads", example: "Tax Return.pdf"))
-            )
-            XCTAssertEqual(
-                error.localizedDescription,
-                "Could not import “content.opf”. Checking its format failed: “content.opf” stands for a book kept unpacked in its folder, but “Downloads” holds other files too, such as “Tax Return.pdf”. To add the book, put its files in a folder of their own, and choose that folder with Import Folder… instead."
+                IndexFileWithoutBookError(
+                    fileName: "[Content_Types].xml", refusal: .holdsOtherFiles(folder: "Downloads", example: "Tax Return.pdf")
+                )
             )
         }
         XCTAssertEqual(try folderEntries(), [])

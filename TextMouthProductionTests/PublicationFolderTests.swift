@@ -56,7 +56,7 @@ final class PublicationFolderTests: XCTestCase {
             ("an EPUB by its mimetype alone", ["mimetype": "application/epub+zip\n"], .epub, .epub, "epub"),
             ("an EPUB by its container alone", Fixtures.epub().filter { $0.key != "mimetype" }, .epub, .epub, "epub"),
             ("an EPUB whose package document of EPUB's namespace stands alone",
-             ["content.opf": Fixtures.epubPackageDocument()], .epub, .epub, "epub"),
+             ["content.opf": Fixtures.epubPackageDocument(), "ch1.xhtml": Fixtures.epubChapter], .epub, .epub, "epub"),
             ("a Word document", Fixtures.wordDocument, .wordDocument, .docx, "docx"),
             ("a presentation", slide, .presentation, .slides, "pptx"),
             ("a workbook", sheet, .workbook, .spreadsheet, "xlsx"),
@@ -149,6 +149,18 @@ final class PublicationFolderTests: XCTestCase {
         }
     }
 
+    /// A book's details kept beside its file (FR79), a package document of
+    /// EPUB's namespace listing none of the files beside it, make its folder
+    /// no book, neither an EPUB nor a DAISY book.
+    func testABooksDetailsRecordIsNoBook() throws {
+        let calibre = try writeFolder(["metadata.opf": Fixtures.calibreDetails, "cover.jpg": "art"], named: "Salt Ledger")
+
+        XCTAssertTrue(PublicationFolder.isDetailsRecord(calibre.appendingPathComponent("metadata.opf")))
+        XCTAssertNil(PublicationFolder.detect(at: calibre))
+        XCTAssertFalse(DAISYParser.isDAISYDirectory(url: calibre))
+        XCTAssertNil(BookFormat.detect(from: calibre))
+    }
+
     /// The folder's name never decides: a folder named like one format holds
     /// another's files, and a folder named like a book holds none.
     func testTheFoldersNameDoesNotDecideTheKind() throws {
@@ -166,8 +178,8 @@ final class PublicationFolderTests: XCTestCase {
     /// otherwise be a second package document.
     func testHiddenFilesAreNotMarkers() throws {
         let folder = try writeFolder([
-            "content.opf": Fixtures.epubPackageDocument(), "._content.opf": "resource fork", ".DS_Store": "finder",
-            ".#content.opf": "an editor's lock"
+            "content.opf": Fixtures.epubPackageDocument(), "ch1.xhtml": Fixtures.epubChapter,
+            "._content.opf": "resource fork", ".DS_Store": "finder", ".#content.opf": "an editor's lock"
         ])
 
         XCTAssertEqual(PublicationFolder.detect(at: folder)?.kind, .epub)
