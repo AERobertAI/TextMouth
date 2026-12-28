@@ -45,20 +45,30 @@ enum ChapterTrackWriter {
         let title = await AudioPlaybackService.extractMetadata(from: file).title ?? fallbackTitle
         let list = FileChapterReaders.placedChapters(chapters, lasting: duration, leadingTitle: title)
         guard !list.isEmpty else { return false }
+        try await copy(file, with: list.map {
+            AudioRenderChapter(start: $0.startTime, duration: $0.duration, title: $0.title)
+        }, to: destination)
+        return true
+    }
 
-        let asset = AVURLAsset(url: file) // lint-ok: the import's own .m4a, refused above when it is of a converted format or Ogg
+    /// Copy encoded packets under the supplied markers. A speech export
+    /// already knows every duration and keeps even a single heading.
+    static func copy(_ file: URL, with chapters: [AudioRenderChapter], to destination: URL) async throws {
+        let asset = try AudioEditBase.checkedAsset(at: file, name: file.lastPathComponent)
         guard let track = try await asset.loadTracks(withMediaType: .audio).first else {
             throw AudioEditError.unreadableAudio
         }
         let hint = try await track.load(.formatDescriptions).first
         let tags = (try? await asset.load(.metadata)) ?? []
+        // Loading the tracks can take time. Refuse an occupied name
+        // outside the partial copy's cleanup, even for a dangling link.
+        try BookExportService.requireUnusedName(at: destination)
         do {
-            try await copy(track, of: asset, hint: hint, tags: tags, chapters: list, to: destination)
+            try await copy(track, of: asset, hint: hint, tags: tags, chapters: chapters, to: destination)
         } catch {
             try? FileManager.default.removeItem(at: destination)
             throw error
         }
-        return true
     }
 
     /// Writes `track` of `asset`, its samples as they are stored (their
@@ -69,7 +79,7 @@ enum ChapterTrackWriter {
         of asset: AVURLAsset,
         hint: CMFormatDescription?,
         tags: [AVMetadataItem],
-        chapters: [(title: String, startTime: TimeInterval, duration: TimeInterval)],
+        chapters: [AudioRenderChapter],
         to destination: URL
     ) async throws {
         let reader: AVAssetReader
@@ -112,8 +122,8 @@ enum ChapterTrackWriter {
         }
         writer.startSession(atSourceTime: .zero)
         do {
-            for chapter in chapters {
-                let marker = AudioRenderChapter(start: chapter.startTime, duration: chapter.duration, title: chapter.title)
+            for marker in chapters {
+                try Task.checkCancellation()
                 try await AudioEditRenderer.append(try AudioChapterTrack.sample(marker, format: format), to: titles, of: writer)
             }
             titles.markAsFinished()

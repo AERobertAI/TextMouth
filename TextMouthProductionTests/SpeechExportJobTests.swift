@@ -91,6 +91,36 @@ final class SpeechExportJobTests: XCTestCase {
         XCTAssertEqual(lines, ["SPEECH_EXPORT: finished after 4 of 4 chapters (0 kept from an earlier export) in # s"])
     }
 
+    /// Hold the second utterance until the first has produced MP3 frames,
+    /// beyond the small ID3 tag. A job that waits for the book to finish
+    /// cannot get there. Stop must still leave just one whole CAF to resume.
+    func testTheFirstChapterEncodesWhileTheVoiceIsOnTheSecond() async throws {
+        let sandbox = try makeSandbox()
+        let destination = sandbox.destination(.mp3)
+        let progress = RecordedProgress()
+        let cancellation = BookExportCancellation()
+        let bytes = OSAllocatedUnfairLock(initialState: Int64(0))
+        let fake = Self.makeFake(beforeWrite: { utterance in
+            guard Self.chapterIndex(of: utterance) == 1 else { return }
+            let limit = ContinuousClock.now + .seconds(10)
+            while BookExportService.byteCount(of: destination) < 1_024, ContinuousClock.now < limit {
+                Thread.sleep(forTimeInterval: 0.01)
+            }
+            bytes.withLock { $0 = BookExportService.byteCount(of: destination) }
+            cancellation.cancel()
+        })
+        let error = await failure(
+            exporting: Self.request(format: .mp3), in: sandbox, to: destination,
+            context: context(sandbox, synthesizer: fake) { progress.add($0) }, cancellation: cancellation
+        )
+        XCTAssertTrue(error is CancellationError)
+        XCTAssertGreaterThanOrEqual(bytes.withLock { $0 }, 1_024)
+        XCTAssertFalse(progress.values.contains { $0.whileEncoding != nil })
+        XCTAssertEqual(progress.values.last, .ended(kept: 1, total: 4))
+        XCTAssertEqual(try keptChapterNames(in: sandbox), ["0001.caf"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
+    }
+
     /// An M4A and an MP3 have the same chapters as the M4B: the book's title,
     /// then each heading, each starting where the one before it and its gap
     /// end.
@@ -104,6 +134,41 @@ final class SpeechExportJobTests: XCTestCase {
 
             try await assertWholeBook(in: destination, spokenBy: fake, "\(format)")
         }
+    }
+
+    /// The kept chapter is usable after a delivery failure, but only
+    /// with the original speech. Never put its words in the saved note.
+    func testASelectionResumesWithoutSavingItsTextInTheNote() async throws {
+        let sandbox = try makeSandbox()
+        var request = Self.request(format: .caf, range: .selectedText)
+        request.selectedText = "Three ferry tickets"
+        let destination = sandbox.destination(.caf)
+        let failed = await failure(
+            exporting: request, in: sandbox, to: destination, context: context(sandbox, synthesizer: Self.makeFake()),
+            deliver: { throw CocoaError(.fileWriteFileExists) }
+        )
+        XCTAssertEqual((failed as? CocoaError)?.code, .fileWriteFileExists)
+        let kept = try XCTUnwrap(SpeechExportStore.kept(in: sandbox.storeRoot))
+        XCTAssertEqual(kept.note.range, .selectedText)
+        XCTAssertEqual(kept.spoken, 1)
+        let folder = try XCTUnwrap(storeFolders(in: sandbox).first)
+        let note = try Data(contentsOf: folder.appendingPathComponent("Export.json"))
+        XCTAssertFalse(String(decoding: note, as: UTF8.self).contains("ferry tickets"))
+        var changed = request
+        changed.selectedText = "Two ferry tickets"
+        let key = try SpeechExportJob.key(
+            of: changed, markdown: Data(Self.markdown.utf8), source: sandbox.source, lookingUp: { TestVoices.info($0) }
+        )
+        XCTAssertNotEqual(key, kept.key)
+        changed.selectedText = nil
+        let refused = await failure(
+            exporting: changed, in: sandbox, to: destination, context: context(sandbox, synthesizer: Self.makeFake())
+        )
+        XCTAssertEqual(refused as? SpeechExportError, .nothingToSpeak)
+        let voice = Self.makeFake()
+        try await export(request, in: sandbox, to: destination, context: context(sandbox, synthesizer: voice))
+        XCTAssertEqual(voice.written, [])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: destination.path))
     }
 
     /// A range from a heading to the book's end speaks only its headings'
@@ -432,6 +497,7 @@ final class SpeechExportJobTests: XCTestCase {
         )
 
         XCTAssertEqual((failed as? CocoaError)?.code, .fileWriteFileExists, "\(String(describing: failed))")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
         XCTAssertEqual(try keptChapterNames(in: sandbox), ["0001.caf", "0002.caf", "0003.caf", "0004.caf"])
         XCTAssertEqual(firstProgress.values.last, SpeechExportProgress.ended(kept: 4, total: 4))
         XCTAssertEqual(sandbox.power.entries, [Self.holdEntry, Self.releaseEntry])
@@ -460,10 +526,36 @@ final class SpeechExportJobTests: XCTestCase {
         XCTAssertEqual(chapters.map(\.title), Self.chapterTitles)
     }
 
-    /// An export whose Stop was pressed before it began reads the book but
-    /// holds nothing: it throws `CancellationError` before its store is
-    /// opened, speaking nothing and never keeping the Mac awake; it says it
-    /// kept nothing; and its log line counts the chapters it would have had.
+    /// A provider can hold delivery while the cache or the chapter folder
+    /// changes hands. Success cannot give the job the replacement as well.
+    func testDeliveryLeavesAReplacementCacheOrChapterFolderAlone() async throws {
+        let other = Data("Another save".utf8)
+        for replaceRoot in [true, false] {
+            let sandbox = try makeSandbox()
+            let root = sandbox.storeRoot
+            let destination = sandbox.destination(.mp3)
+            let moved = root.deletingLastPathComponent().appendingPathComponent("Earlier")
+            try await export(
+                Self.request(format: .mp3), in: sandbox, to: destination,
+                context: context(sandbox, synthesizer: Self.makeFake()),
+                deliver: {
+                    let kept = try XCTUnwrap(SpeechExportStore.kept(in: root))
+                    let folder = root.appendingPathComponent(kept.key, isDirectory: true)
+                    let replaced = replaceRoot ? root : folder
+                    try FileManager.default.moveItem(at: replaced, to: moved)
+                    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                    try other.write(to: folder.appendingPathComponent("Other"))
+                }
+            )
+            let folders = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+            let replacement = try XCTUnwrap(folders.first)
+            XCTAssertEqual(try Data(contentsOf: replacement.appendingPathComponent("Other")), other)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: destination.path))
+        }
+    }
+
+    /// Stop before the job starts leaves the book unread. There is no
+    /// chapter count yet, no store and no power assertion.
     func testAnExportStoppedBeforeItBeginsHoldsNothing() async throws {
         let sandbox = try makeSandbox()
         let fake = Self.makeFake()
@@ -483,11 +575,11 @@ final class SpeechExportJobTests: XCTestCase {
         }
 
         XCTAssertTrue(error is CancellationError, "\(String(describing: error))")
-        XCTAssertEqual(progress.values, [.ended(kept: 0, total: 4)])
+        XCTAssertEqual(progress.values, [.ended(kept: 0, total: 0)])
         XCTAssertEqual(fake.written, [])
         XCTAssertEqual(sandbox.power.entries, [])
         XCTAssertFalse(FileManager.default.fileExists(atPath: sandbox.storeRoot.path), "the store was opened")
-        XCTAssertEqual(lines, ["SPEECH_EXPORT: stopped after 0 of 4 chapters (0 kept from an earlier export) in # s"])
+        XCTAssertEqual(lines, ["SPEECH_EXPORT: stopped after 0 of 0 chapters (0 kept from an earlier export) in # s"])
     }
 
     // MARK: - Refusals
@@ -538,10 +630,12 @@ final class SpeechExportJobTests: XCTestCase {
     func testTooLittleRoomIsRefusedBeforeAnythingIsSpoken() async throws {
         let sandbox = try makeSandbox()
         let request = Self.request()
-        let words = try exportSections(of: request, in: sandbox).reduce(0) { $0 + $1.wordCount }
-        let seconds = SpeechExportSpace.seconds(wordCount: words, wordsPerMinute: Self.wordsPerMinute)
-        let need = SpeechExportSpace.bytes(forSeconds: seconds, at: SpeechExportSpace.speechBytesPerSecond)
-            + SpeechExportSpace.bytes(forSeconds: seconds, at: SpeechExportSpace.fileBytesPerSecond)
+        let sections = try exportSections(of: request, in: sandbox)
+        let words = sections.reduce(0) { $0 + $1.wordCount }
+        let seconds = SpeechExportSpace.seconds(wordCount: words, wordsPerMinute: Self.wordsPerMinute, chapters: sections.count)
+        let copies: Int64 = AudioEditRenderer.needsChapterCopy(.aacM4B) ? 2 : 1
+        let need = SpeechExportSpace.bytes(forSeconds: seconds, at: SpeechExportSpace.fileBytesPerSecond(.caf))
+            + copies * SpeechExportSpace.bytes(forSeconds: seconds, at: SpeechExportSpace.fileBytesPerSecond(.m4b))
         let enough = need + ArchiveLimits.standard.freeSpaceReserve
         let tooLittleRoom = Self.makeFake()
 
@@ -570,6 +664,67 @@ final class SpeechExportJobTests: XCTestCase {
 
         XCTAssertTrue(stop is CancellationError, "\(String(describing: stop))")
         XCTAssertEqual(roomEnough.written.count, 1, "the export with room enough did not begin to speak")
+    }
+
+    /// The short stand-in speaks these nine words in under a second.
+    /// On a retry the job knows the duration. With room for just one
+    /// second, it can finish the CAF without speaking a word again.
+    func testAFullRetryChecksTheRecordedTimeInsteadOfTheWordEstimate() async throws {
+        let sandbox = try makeSandbox()
+        var request = Self.request(format: .caf, range: .selectedText)
+        request.selectedText = "The next boat leaves the harbour at nine tonight."
+        let destination = sandbox.destination(.caf)
+        let stopped = await failure(
+            exporting: request, in: sandbox, to: destination, context: context(sandbox, synthesizer: Self.makeFake()),
+            deliver: { throw CancellationError() }
+        )
+        XCTAssertTrue(stopped is CancellationError)
+        let idle = Self.makeFake()
+        let available = ArchiveLimits.standard.freeSpaceReserve + 44_100
+        try await export(
+            request, in: sandbox, to: destination, context: context(sandbox, synthesizer: idle, freeSpace: available)
+        )
+        XCTAssertEqual(idle.written, [])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: destination.path))
+    }
+
+    /// Refusing another export at the disk check leaves both the earlier
+    /// chapters and the note the dialog uses to offer them unchanged.
+    func testARefusalForSpaceKeepsTheEarlierExport() async throws {
+        let sandbox = try makeSandbox()
+        let stopped = await stopAtTheThirdChapter(Self.request(), in: sandbox, to: sandbox.destination())
+        XCTAssertTrue(stopped is CancellationError)
+        let earlier = try XCTUnwrap(SpeechExportStore.kept(in: sandbox.storeRoot))
+        let fake = Self.makeFake()
+        let failed = await failure(
+            exporting: Self.request(pitch: 1.25), in: sandbox, to: sandbox.destination(),
+            context: context(sandbox, synthesizer: fake, freeSpace: 0)
+        )
+        XCTAssertTrue(failed is SpeechExportError)
+        XCTAssertEqual(fake.written, [])
+        XCTAssertEqual(try keptChapterNames(in: sandbox), ["0001.caf", "0002.caf"])
+        XCTAssertEqual(SpeechExportStore.kept(in: sandbox.storeRoot), earlier)
+    }
+
+    /// Even a dangling link occupies a scratch name. An unusable destination
+    /// must leave the previous pitch's two chapters ready to resume.
+    func testAnOccupiedScratchNameKeepsTheEarlierExport() async throws {
+        let sandbox = try makeSandbox()
+        let destination = sandbox.destination()
+        let stopped = await stopAtTheThirdChapter(Self.request(), in: sandbox, to: destination)
+        XCTAssertTrue(stopped is CancellationError)
+        let earlier = try XCTUnwrap(SpeechExportStore.kept(in: sandbox.storeRoot))
+        let link = destination.appendingPathExtension("missing")
+        try FileManager.default.createSymbolicLink(at: destination, withDestinationURL: link)
+        let fake = Self.makeFake()
+        let failed = await failure(
+            exporting: Self.request(pitch: 1.25), in: sandbox, to: destination,
+            context: context(sandbox, synthesizer: fake)
+        )
+        XCTAssertEqual((failed as? CocoaError)?.code, .fileWriteFileExists)
+        XCTAssertEqual(fake.written, [])
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: destination.path), link.path)
+        XCTAssertEqual(SpeechExportStore.kept(in: sandbox.storeRoot), earlier)
     }
 
     /// While another export holds the store, an export is refused as busy
@@ -934,7 +1089,7 @@ final class SpeechExportJobTests: XCTestCase {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             DispatchQueue.global(qos: .userInitiated).async {
                 continuation.resume(with: Result {
-                    try SpeechExportJob.run(
+                    _ = try SpeechExportJob.run(
                         request,
                         markdown: markdown,
                         source: source,

@@ -63,10 +63,11 @@ final class PhoneBookTextViewTests: XCTestCase {
         ))
     }
 
-    /// Book content over a stopped audiobook of one chapter, three seconds in, with the transcript and no file to play.
-    private func makeView() -> (view: PhoneBookTextView, reader: ReaderViewModel) {
+    /// Book content over plain text or a stopped audiobook with a transcript.
+    private func makeView(plain: String? = nil) -> (view: PhoneBookTextView, reader: ReaderViewModel) {
         let book = Book(
-            title: "Harbour Survey", format: .audio, filePath: "/Users/reader/Harbour Survey.wav", md5Hash: UUID().uuidString
+            title: "Harbour Survey", format: plain == nil ? .audio : .txt,
+            filePath: plain == nil ? "/Users/reader/Harbour Survey.wav" : "/Users/reader/Harbour Survey.txt", md5Hash: UUID().uuidString
         )
         let library = LibraryViewModel(initializeServices: false)
         library.library = Library(books: [book])
@@ -78,11 +79,11 @@ final class PhoneBookTextViewTests: XCTestCase {
         reader.silenceSpeechForTesting()
         // An audiobook's own chapters hold only spaces, which stand for its time.
         let silence = String(repeating: " ", count: Self.sentenceCount * Self.unitsPerSecond)
-        var content = DocumentContent(title: book.title, author: book.author, chapters: [Chapter(title: book.title, text: silence)])
-        content.transcript = transcript()
+        var content = DocumentContent(title: book.title, author: book.author, chapters: [Chapter(title: book.title, text: plain ?? silence)])
+        if plain == nil { content.transcript = transcript() }
         reader.content = content
         reader.isLoading = false
-        reader.currentCharacterOffset = 3 * Self.unitsPerSecond
+        reader.currentCharacterOffset = plain == nil ? 3 * Self.unitsPerSecond : 0
         let model = PhoneReaderModel(
             currentReader: { reader }, readers: Empty().eraseToAnyPublisher(),
             playOrPause: {}, play: { [weak self] in self?.plays += 1 },
@@ -98,6 +99,37 @@ final class PhoneBookTextViewTests: XCTestCase {
             self?.model = nil
         }
         return (view, reader)
+    }
+
+    /// A real UIKit selection supplies just the highlighted words and a
+    /// caret supplies nothing. Opening Export does not move that selection.
+    func testExportUsesThePlainTextSelection() throws {
+        let passage = "the 8:15 ferry ⛴️"
+        let (view, reader) = makeView(plain: "Take \(passage) home.")
+        XCTAssertNil(view.selectionForExport(of: reader))
+        let range = try XCTUnwrap(view.text.range(of: passage))
+        let selected = NSRange(range, in: view.text)
+        view.selectedRange = selected
+        var snapshot: String?
+        reader.selectionForExport(showing: .plain, plain: { view.selectionForExport(of: reader) }) { snapshot = $0 }
+        XCTAssertEqual(snapshot, passage)
+        XCTAssertEqual(view.selectedRange, selected)
+        view.selectedRange = NSRange(location: selected.location, length: 0)
+        XCTAssertNil(view.selectionForExport(of: reader))
+    }
+
+    /// UIKit counts the selection in its own copy of the text. A combining
+    /// accent there must never shift a selection to the following digit.
+    func testExportUsesTheSpellingInTheTextView() throws {
+        let visible = "Café 12 is open."
+        let (view, reader) = makeView(plain: visible)
+        view.text = visible.decomposedStringWithCanonicalMapping
+        let text = try XCTUnwrap(view.text)
+        view.selectedRange = NSRange(try XCTUnwrap(text.range(of: "1")), in: text)
+        XCTAssertEqual(view.selectionForExport(of: reader), "1")
+        view.text = "Another passage"
+        view.selectedRange = NSRange(location: 0, length: 1)
+        XCTAssertNil(view.selectionForExport(of: reader))
     }
 
     /// Gives `reader` the transcript `text`, or none, and tells `view` as the session does a turn of the main queue

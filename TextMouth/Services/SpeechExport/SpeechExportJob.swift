@@ -30,8 +30,10 @@ struct SpeechExportRequest: Equatable, Sendable {
     var author: String?
     /// The format the file is written in.
     var format: SpeechExportFormat
-    /// The part of the book spoken: all of it, or a range of its headings.
+    /// The part of the book spoken, including a possible reader selection.
     var range: SpeechExportRange
+    /// A snapshot taken when Export opened, only for the selection choice.
+    var selectedText: String? = nil
     /// The voice that speaks, at the speed and pitch of the dialog's
     /// sliders.
     var voice: SpeechExportVoiceSettings
@@ -133,8 +135,8 @@ struct SpeechExportContext: Sendable {
 /// Exports a text book, or a range of its headings, as one spoken audio file
 /// (FMT43): the reader's text of each heading's section is spoken by the
 /// book's voice into a chapter file of its own, kept so that a stopped export
-/// goes on from its next chapter, and the chapters are then encoded into one
-/// M4B, M4A, or MP3 with a chapter marker at the start of each.
+/// goes on from its next chapter. One encoder reads each finished chapter
+/// while the voice speaks the next and marks its start in the audio file.
 ///
 /// A run blocks its thread for as long as the voice speaks, which can be half
 /// an hour: the job runner calls it on its background thread, never the main
@@ -158,17 +160,13 @@ enum SpeechExportJob {
     /// into one audio file at `destination`, telling its progress all along
     /// to `context.progress`.
     ///
-    /// In order, it claims the store, so that one export runs at a time;
-    /// reads the reader's text of the range, a chapter for each heading;
-    /// refuses a voice that cannot speak into a file; opens the store,
-    /// keeping the chapters an earlier export of the same speech finished;
-    /// and checks that the disks have room. Then, keeping the Mac awake, it
-    /// speaks each chapter not kept into a file of its own, encodes them all
-    /// into the file, has `deliver` put the file where it belongs, and only
-    /// then lets the kept chapters go. A Stop or a failure, of `deliver` too,
-    /// leaves every chapter finished so far kept, for the next export of the
-    /// same speech to go on from, in any format: speaking a book can take
-    /// hours, and a file that could not be moved in costs none of them.
+    /// The job claims the store, prepares the chosen range or selection
+    /// and checks the voice. It measures the kept chapters and checks the
+    /// space and scratch name before replacing a different export.
+    /// While it holds the Mac awake, it speaks each missing chapter and
+    /// the encoder joins the finished ones. Only a successful `deliver`
+    /// lets the kept chapters go. After Stop or a failure the same speech
+    /// can resume from them in any format.
     ///
     /// However it ends, it writes one line in the debug log, which tells how
     /// it ended, its chapters, and its seconds, and nothing else, and tells
@@ -179,14 +177,15 @@ enum SpeechExportJob {
     ///   - markdown: The bytes of the book's text cache, its content.md.
     ///   - source: Where those bytes were read from, which an error reading
     ///     them names.
-    ///   - destination: Where the file goes; a file already there is
-    ///     replaced.
+    ///   - destination: Where the file goes, a new scratch name.
     ///   - context: What the export reaches, and where its progress goes.
     ///   - cancellation: The export's Stop.
+    ///   - delivery: The target folder and whether it needs a separate copy.
     ///   - deliver: Runs once the file is whole at `destination`, before the
     ///     kept chapters go, while the store and the Mac are still held: what
     ///     moves a file made in a scratch folder to where it belongs. By
     ///     default nothing, `destination` being that place.
+    /// - Returns: A chapter warning for the delivery report, when needed.
     /// - Throws: A `SpeechExportError` for an export refused before anything
     ///   is spoken; `CancellationError` at Stop; a `SpeechRenderFailure` for a
     ///   chapter that could not be spoken; an `AudioEditError` for chapters
@@ -199,8 +198,9 @@ enum SpeechExportJob {
         to destination: URL,
         context: SpeechExportContext,
         cancellation: BookExportCancellation,
+        delivery: (folder: URL, copies: Bool)? = nil,
         deliver: () throws -> Void = {}
-    ) throws {
+    ) throws -> BookExportChapterLoss? {
         let started = ContinuousClock.now
         // What the export has counted so far, which its log line tells.
         var counts = ChapterCounts()
@@ -212,8 +212,12 @@ enum SpeechExportJob {
 
             // What is spoken, and by which voice: either refused before
             // anything is held or spoken.
-            let sections = try spokenSections(of: request, markdown: markdown, source: source)
+            try cancellation.checkCancelled()
+            let sections = try spokenSections(
+                of: request, markdown: markdown, source: source, checkCancelled: cancellation.checkCancelled
+            )
             counts.total = sections.count
+            try cancellation.checkCancelled()
             let voiceIdentifier = try usableVoice(of: request, lookingUp: context.environment.voiceInfo)
             // Stop pressed while the text was read ends the export before its
             // store is opened, which would let every other export's kept
@@ -222,43 +226,50 @@ enum SpeechExportJob {
 
             // The chapters an earlier export of the same speech finished are
             // kept, and this export goes on after them.
-            let plan = Plan(
+            let plan = try Plan(
                 request: request,
                 sections: sections,
                 voiceIdentifier: voiceIdentifier,
                 environment: context.environment,
                 cancellation: cancellation
             )
-            counts.kept = try min(plan.store.open(), sections.count)
-            counts.done = counts.kept
+            _ = try plan.store.open(upTo: sections.count, cancellation: cancellation) { kept in
+                counts.kept = kept.chapters
+                counts.done = counts.kept
+                try plan.checkSpace(
+                    keeping: kept, destination: destination, delivery: delivery, environment: context.environment
+                )
+                try BookExportService.requireUnusedName(at: destination)
+            }
+            let opened = try plan.store.checkFolders()
             plan.store.write(SpeechExportNote(
                 bookID: request.bookID, bookTitle: request.bookTitle, range: request.range, wordsPerMinute: request.voice.wordsPerMinute,
                 pitch: request.voice.pitch, format: request.format, chapterCount: sections.count
             ))
-            try plan.checkSpace(keeping: counts.kept, destination: destination, environment: context.environment)
 
-            try context.environment.power.whileHeld(reason: powerAssertionReason) {
+            let marked = try context.environment.power.whileHeld(reason: powerAssertionReason) {
                 let reporter = ProgressReporter(listener: context.progress, interval: progressInterval)
-                let shares = plan.shares
-                reporter.report(shares.progress(finished: counts.done), urgent: true)
-                for index in counts.kept..<sections.count {
-                    // The chapter's own progress, between its start and its
-                    // end, comes with its buffers, on the thread the
-                    // synthesizer delivers them on: the main thread, for the
-                    // Mac's synthesizer.
-                    try plan.speakChapter(index) { frames in
-                        reporter.report(shares.progress(speaking: index, framesWritten: frames), urgent: false)
-                    }
-                    counts.done = index + 1
-                    reporter.report(shares.progress(finished: counts.done), urgent: true)
+                let file = try plan.encode(to: destination, in: opened, counts: &counts, reporter: reporter)
+                // A copy leaves the original in scratch. A failed move can
+                // leave one too. Neither owns a replacement at that name.
+                var keepFile = false
+                defer {
+                    if !keepFile { BookExportService.removeItem(at: destination, ifStill: file.made) }
                 }
-                try plan.encode(to: destination, reporter: reporter)
+                try cancellation.checkCancelled()
                 try deliver()
+                keepFile = delivery == nil
                 // Only a file in its place lets the kept chapters go.
-                plan.store.removeAll()
+                plan.store.removeAll(ifStill: opened)
+                return file.markers
             }
             log(.finished, counts, since: started)
             context.progress(.ended(kept: 0, total: counts.total))
+            // The spoken MP3 already has its own, more specific message
+            // in BookExportModel. Other formats share the audiobook report.
+            let kept = marked ? min(counts.total, request.format.mostChapters ?? counts.total) : 0
+            guard request.format != .mp3, kept < counts.total else { return nil }
+            return BookExportChapterLoss(fileName: destination.lastPathComponent, kept: kept, total: counts.total)
         } catch {
             log(error is CancellationError ? .stopped : .failed, counts, since: started)
             context.progress(.ended(kept: counts.done, total: counts.total))
@@ -279,8 +290,17 @@ enum SpeechExportJob {
     private static func spokenSections(
         of request: SpeechExportRequest,
         markdown: Data,
-        source: URL
+        source: URL,
+        checkCancelled: () throws -> Void = {}
     ) throws -> [SpeechExportSection] {
+        if request.range.isSelection == true {
+            // A missing selection must never expand to the whole book.
+            guard let text = request.selectedText,
+                  let section = SpeechExportText.selectedSection(
+                    text, bookTitle: request.bookTitle, settings: request.preparation
+                  ) else { throw SpeechExportError.nothingToSpeak }
+            return [section]
+        }
         let content = try BookExportService.readingContent(
             fromMarkdown: markdown, at: source, title: request.bookTitle, tables: request.tableReading
         )
@@ -291,7 +311,8 @@ enum SpeechExportJob {
                 range: request.range,
                 skippedHeadingIDs: request.skippedHeadingIDs,
                 settings: request.preparation,
-                bookTitle: request.bookTitle
+                bookTitle: request.bookTitle,
+                checkCancelled: checkCancelled
             )
         } catch SpeechExportText.Failure.headingNotFound(_) {
             // The book was read again with other headings after the dialog
@@ -401,12 +422,6 @@ extension SpeechExportJob {
     /// the voice, and the store they are kept in. What the steps that write
     /// files are made from.
     fileprivate struct Plan {
-        /// The frames a second a chapter's speech is estimated in, to tell how
-        /// far through a chapter its voice has come: the rate the system's
-        /// voices speak at, as the disk check assumes
-        /// (`SpeechExportSpace.speechBytesPerSecond`, 16-bit mono).
-        private static let estimatedFramesPerSecond = 22_050.0
-
         /// What was asked for.
         let request: SpeechExportRequest
         /// The file's chapters, in order.
@@ -432,10 +447,13 @@ extension SpeechExportJob {
             voiceIdentifier: String,
             environment: SpeechExportEnvironment,
             cancellation: BookExportCancellation
-        ) {
+        ) throws {
             self.request = request
             self.sections = sections
-            wordCounts = sections.map(\.wordCount)
+            wordCounts = try sections.map { section in
+                try cancellation.checkCancelled()
+                return section.wordCount
+            }
             self.voiceIdentifier = voiceIdentifier
             store = SpeechExportStore(
                 root: environment.storeRoot, key: SpeechExportJob.key(of: request, sections: sections, voiceIdentifier: voiceIdentifier)
@@ -450,22 +468,31 @@ extension SpeechExportJob {
         var shares: Shares {
             Shares(
                 lengths: sections.map(\.utf16Length),
-                estimatedFrames: wordCounts.map { seconds(ofWords: $0) * Self.estimatedFramesPerSecond }
+                estimatedFrames: wordCounts.map { seconds(ofWords: $0) * SpeechExportSpace.estimatedFramesPerSecond }
             )
         }
 
-        /// Checks that the disks have room for the chapters still to speak,
-        /// those after the first `kept`, on the store's volume, and for the
-        /// file of every chapter, on the volume of `destination`'s folder,
-        /// each as long as its words take to speak at the request's speed.
-        /// - Throws: `SpeechExportError.notEnoughSpace` for a disk without
-        ///   room.
-        func checkSpace(keeping kept: Int, destination: URL, environment: SpeechExportEnvironment) throws {
+        /// Allow room for the new speech in the store and every chapter
+        /// in the finished file. Kept chapters include their trailing gaps,
+        /// so estimate only the words and gaps still to come.
+        /// - Throws: A size refusal for the format or the disk.
+        func checkSpace(
+            keeping kept: SpeechExportRecording, destination: URL,
+            delivery: (folder: URL, copies: Bool)?, environment: SpeechExportEnvironment
+        ) throws {
+            let words = wordCounts.dropFirst(kept.chapters)
+            let remaining = SpeechExportSpace.seconds(
+                wordCount: words.reduce(0, +), wordsPerMinute: request.voice.wordsPerMinute, chapters: words.count
+            )
             try SpeechExportSpace.check(
-                speechSeconds: seconds(ofWords: wordCounts[kept...].reduce(0, +)),
-                fileSeconds: seconds(ofWords: wordCounts.reduce(0, +)),
+                speechSeconds: remaining,
+                fileSeconds: kept.seconds + remaining,
                 speechFolder: store.root,
                 fileFolder: destination.deletingLastPathComponent(),
+                format: request.format,
+                recording: kept,
+                targetFolder: delivery?.folder,
+                copies: delivery?.copies ?? false,
                 freeSpace: environment.freeSpace,
                 sameVolume: environment.sameVolume
             )
@@ -480,7 +507,10 @@ extension SpeechExportJob {
         /// - Throws: What the renderer throws, which leaves no part file: a
         ///   `SpeechRenderFailure`, `CancellationError` at Stop, or the file
         ///   system's error; or the file system's error keeping the chapter.
-        func speakChapter(_ index: Int, framesWritten: @escaping (Int64) -> Void) throws {
+        func speakChapter(
+            _ index: Int, in opened: SpeechExportStore.Folders, stop: BookExportCancellation, framesWritten: @escaping (Int64) -> Void
+        ) throws {
+            try store.checkFolders(matching: opened)
             let section = sections[index]
             _ = try SpeechChapterRenderer.render(
                 title: section.title,
@@ -491,25 +521,23 @@ extension SpeechExportJob {
                 trailingSilence: index < sections.count - 1 ? SpeechExportJob.chapterGap : 0,
                 to: store.partURL(index),
                 synthesizer: synthesizer,
-                cancellation: cancellation,
+                cancellation: stop,
                 pictureNote: request.preparation.pictureNote,
                 framesWritten: framesWritten
             )
-            try store.finishChapter(index)
+            try store.finishChapter(index, in: opened)
         }
 
-        /// Encodes every chapter, each finished and kept by now, into one file
-        /// of the request's format at `destination`, with a chapter marker at
-        /// the start of each, tagged with the request's title and author.
-        /// `reporter` hears the encode at 0 as it starts, the encoder's own
-        /// progress at most once every `progressInterval`, and 1 once the file
-        /// is written.
-        /// - Throws: What `SpeechExportEncoder.encode` throws, which leaves
-        ///   nothing at `destination`.
-        func encode(to destination: URL, reporter: ProgressReporter) throws {
+        /// Start with the kept prefix and publish each new chapter only
+        /// after its file is closed and renamed. Only the speaking thread
+        /// owns the counts. Its last report hands progress to the writer.
+        func encode(
+            to destination: URL, in opened: SpeechExportStore.Folders, counts: inout ChapterCounts, reporter: ProgressReporter
+        ) throws -> SpeechExportEncoder.Output {
             let count = sections.count
-            reporter.report(.encoding(chapters: count, fraction: 0), urgent: true)
-            try SpeechExportEncoder.encode(
+            let shares = self.shares
+            reporter.report(shares.progress(finished: counts.done), urgent: true)
+            return try SpeechExportEncoder.encode(
                 sections.enumerated().map { index, section in
                     SpeechExportChapterFile(name: store.chapterName(index), title: section.title)
                 },
@@ -519,10 +547,20 @@ extension SpeechExportJob {
                 to: destination,
                 cancellation: cancellation,
                 progress: { fraction in
-                    reporter.report(.encoding(chapters: count, fraction: fraction), urgent: false)
+                    reporter.report(.encoding(chapters: count, fraction: fraction), urgent: fraction == 1)
                 }
-            )
-            reporter.report(.encoding(chapters: count, fraction: 1), urgent: true)
+            ) { stop, ready in
+                for index in counts.kept..<count {
+                    if index > 0 { ready(index) }
+                    try stop.checkCancelled()
+                    try speakChapter(index, in: opened, stop: stop) { frames in
+                        reporter.report(shares.progress(speaking: index, framesWritten: frames), urgent: false)
+                    }
+                    counts.done = index + 1
+                    reporter.report(shares.progress(finished: counts.done), urgent: true)
+                }
+                reporter.report(.encoding(chapters: count, fraction: 0), urgent: true)
+            }
         }
 
         /// How long `words` words take to speak at the request's speed.

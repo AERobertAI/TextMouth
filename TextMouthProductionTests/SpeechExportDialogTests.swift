@@ -56,12 +56,61 @@ final class SpeechExportDialogTests: XCTestCase {
         XCTAssertEqual(options.headings.map(\.text), ["First", "Second", "Later"])
         XCTAssertEqual(options.format, .m4b)
         XCTAssertEqual(options.choices.range, .wholeBook)
+        let estimate = try XCTUnwrap(options.estimate)
+        XCTAssertTrue(PhoneExportOffer.speechRows(options).contains { $0.label == estimate && $0.control == .estimate })
 
         XCTAssertNil(model.optionsView(for: .spokenAudio), "the options showed before the kind was checked")
         model.setChecked(true, for: .spokenAudio)
         XCTAssertNotNil(model.optionsView(for: .spokenAudio))
         model.setChecked(false, for: .spokenAudio)
         XCTAssertNil(model.optionsView(for: .spokenAudio))
+    }
+
+    /// The selection and range are alternatives. Switching back restores
+    /// the range. Selecting again speaks just the snapshot, with the
+    /// reader's substitution and no heading taken from elsewhere.
+    func testSelectedTextIsOneChapterInBothDialogs() async throws {
+        let service = TextSubstitutionService(rules: [SubstitutionRule(pattern: "Four", replacement: "Quattro")])
+        let dialog = try await makeDialog("Speech Selection", selectedText: "Four five", substitutions: service)
+        let options = try XCTUnwrap(dialog.model.speechOptions)
+        checkOnlySpokenAudio(dialog.model)
+        XCTAssertTrue(options.hasSelection)
+        XCTAssertEqual(options.choices.range, .wholeBook)
+        let first = try XCTUnwrap(options.headings.first)
+        options.setThrough(first.id)
+        let range = options.choices.range
+        options.usesSelection = true
+        let rows = PhoneExportOffer.speechRows(options)
+        let selection = try XCTUnwrap(rows.first { $0.control == .selectedText })
+        XCTAssertEqual(selection.label, SpeechExportWording.selectedText)
+        XCTAssertEqual(selection.hint, SpeechExportWording.selectedTextHint)
+        XCTAssertFalse(rows.contains { $0.control == .choice(.from) || $0.control == .choice(.through) })
+        XCTAssertEqual(options.choices.range, .selectedText)
+        XCTAssertEqual(options.estimate, SpeechExportWording.estimate(seconds: 0.4, bytes: 8_000))
+        options.usesSelection = false
+        XCTAssertEqual(options.choices.range, range)
+        options.usesSelection = true
+        options.format = .flac
+        let outcome = try await end(of: ExportRun(of: dialog.model))
+        let file = try XCTUnwrap(outcome.exported.first)
+        XCTAssertEqual(file.lastPathComponent, "\(BookExportService.fileNameStem(for: dialog.book.title)) - Selected text.flac")
+        XCTAssertEqual(dialog.synthesizer.written.map(\.text).joined(), "Quattro five")
+        // A reader may fold a lone marker into a book title. Check the
+        // FLAC comments themselves for exactly one marker at the start.
+        let bytes = try Data(contentsOf: file)
+        XCTAssertNotNil(bytes.range(of: Data("CHAPTER001=00:00:00.000".utf8)))
+        XCTAssertNotNil(bytes.range(of: Data("CHAPTER001NAME=\(dialog.book.title)".utf8)))
+        XCTAssertNil(bytes.range(of: Data("CHAPTER002=".utf8)))
+    }
+
+    /// A caret or a selection of white space alone leaves all the familiar
+    /// choices in their usual places.
+    func testNoSelectionChoiceForWhiteSpace() async throws {
+        let dialog = try await makeDialog("Speech Blank Selection", selectedText: " \n\t ")
+        let options = try XCTUnwrap(dialog.model.speechOptions)
+        XCTAssertFalse(options.hasSelection)
+        XCTAssertFalse(PhoneExportOffer.speechRows(options).contains { $0.control == .selectedText })
+        XCTAssertEqual(options.choices.range, .wholeBook)
     }
 
     /// Two books have no such checkbox and no options: the range and sliders
@@ -801,7 +850,8 @@ final class SpeechExportDialogTests: XCTestCase {
         let model = dialog.model
         let options = try XCTUnwrap(model.speechOptions)
         options.format = .mp3
-        XCTAssertEqual(options.mp3ChapterNote, SpeechExportWording.mp3ChapterLimit(headings: 256))
+        let warning = "MP3 marks the first 255 chapters out of 256. M4B marks them all."
+        XCTAssertEqual(options.chapterLimitNote, warning)
         checkOnlySpokenAudio(model)
         let announcements = AnnouncementCapture()
         defer { announcements.stop() }
@@ -810,10 +860,20 @@ final class SpeechExportDialogTests: XCTestCase {
 
         let stem = BookExportService.fileNameStem(for: dialog.book.title)
         XCTAssertEqual(outcome.exported.map(\.lastPathComponent), ["\(stem) - Audio.mp3"])
+        // The ID occurs in the contents table and then in CHAP. The
+        // four bytes after the start time are its end in milliseconds.
+        // Chapter 255 must cover the words of the unlisted 256th as well.
+        let file = try XCTUnwrap(outcome.exported.first)
+        let bytes = try Data(contentsOf: file)
+        let lastID = try XCTUnwrap(bytes.range(of: Data("ch254\0".utf8), options: .backwards))
+        let markerEnd = bytes.dropFirst(lastID.upperBound).dropFirst(4).prefix(4).reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
+        let units = dialog.synthesizer.written.reduce(0) { $0 + $1.text.utf16.count }
+        let seconds = Double(units * 200) / 22_050 + 255 * SpeechExportJob.chapterGap
+        XCTAssertEqual(Double(markerEnd), (seconds * 1_000).rounded())
         XCTAssertEqual(
             announcements.messages,
             ["Exported 1 item to \(BookExportWording.folderName(of: dialog.folder)). "
-                + SpeechExportWording.mp3ChaptersKept(of: 256)]
+                + warning]
         )
 
         options.format = .m4b
@@ -965,7 +1025,7 @@ final class SpeechExportDialogTests: XCTestCase {
             }, "the options were not drawn when the kind was checked")
             XCTAssertEqual(
                 self.popUps(in: hosting).first?.itemTitles,
-                SpeechExportFormat.available.map(\.title)
+                SpeechExportFormat.availableForSpeech.map(\.title)
             )
 
             model.setChecked(false, for: .spokenAudio)
@@ -1032,7 +1092,7 @@ final class SpeechExportDialogTests: XCTestCase {
             pitch: Self.bookPitch, format: .m4b, chapterCount: 120
         )
         // With no line about chapters kept, and with its longest.
-        for kept in [nil, SpeechExportKept(key: "kept", note: note, spoken: 119, byteCount: 1_310_000_000)] {
+        for kept in [nil, SpeechExportKept(key: "kept", note: note, recording: .init(chapters: 119), byteCount: 1_310_000_000)] {
             options.keptChapters = kept.map {
                 SpeechExportOptionsState.KeptChapters(kept: $0, areAnotherBooks: false, range: note.range, fit: false)
             }
@@ -1643,6 +1703,7 @@ final class SpeechExportDialogTests: XCTestCase {
     private func makeDialog(
         _ label: String,
         markdown: String = SpeechExportDialogTests.threeHeadings,
+        selectedText: String? = nil,
         synthesizer: FakeSpeechBufferSynthesizer = FakeSpeechBufferSynthesizer(framesPerUnit: 1_000),
         bookVoice: String? = SpeechExportDialogTests.ordinaryVoice,
         bookSpeed: Double? = SpeechExportDialogTests.bookSpeed,
@@ -1658,6 +1719,7 @@ final class SpeechExportDialogTests: XCTestCase {
         let dialog = try makeUnlistedDialog(
             label,
             markdown: markdown,
+            selectedText: selectedText,
             synthesizer: synthesizer,
             bookVoice: bookVoice,
             bookSpeed: bookSpeed,
@@ -1686,6 +1748,7 @@ final class SpeechExportDialogTests: XCTestCase {
     private func makeUnlistedDialog(
         _ label: String,
         markdown: String = SpeechExportDialogTests.threeHeadings,
+        selectedText: String? = nil,
         synthesizer: FakeSpeechBufferSynthesizer = FakeSpeechBufferSynthesizer(framesPerUnit: 1_000),
         bookVoice: String? = SpeechExportDialogTests.ordinaryVoice,
         bookSpeed: Double? = SpeechExportDialogTests.bookSpeed,
@@ -1706,6 +1769,7 @@ final class SpeechExportDialogTests: XCTestCase {
             books: [chosen],
             library: world.library,
             fromReadingList: fromReadingList,
+            selectedText: selectedText,
             destination: folder,
             speechEnvironment: environment,
             speechDefaults: defaults ?? makeSandboxedPreferences(label),

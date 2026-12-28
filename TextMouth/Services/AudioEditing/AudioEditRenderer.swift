@@ -544,6 +544,11 @@ enum AudioChapterTrack {
 /// AIFF, or CAF file gets them as its marker list once its audio is
 /// written (FMT11).
 enum AudioEditRenderer {
+    /// Sends decoded samples to one writer in order. A fixed timeline already
+    /// supplied its markers and returns nil. A growing book returns the times
+    /// it measured as its chapters arrived.
+    typealias SampleFeed = (_ consume: (CMSampleBuffer) async throws -> Void) async throws -> [AudioRenderChapter]?
+
     /// What a render wrote.
     struct Outcome: Equatable, Sendable {
         /// How many frames the file lasts, at the timeline's rate.
@@ -638,6 +643,7 @@ enum AudioEditRenderer {
                 let (reader, output, storedFormat) = try await copyReader(of: made)
                 try await write(.stored(storedFormat), to: destination, settings: settings, chapters: chapters, tags: tags) { consume in
                     try await drain(output, of: reader, made: made, progress: progress, consume: consume)
+                    return nil
                 }
                 let keptMarkers = writeMarkers(markers, to: destination)
                 return Outcome(frames: made.frames, copiedSamples: true, chapterMarkersLeftOut: !keptMarkers)
@@ -654,6 +660,7 @@ enum AudioEditRenderer {
                 pieces, timelineRate: timeline.sampleRate, settings: settings,
                 fillingUpTo: shortfall, progress: progress, consume: consume
             )
+            return nil
         }
         let keptMarkers = writeMarkers(markers, to: destination)
         return Outcome(frames: timeline.length, copiedSamples: false, chapterMarkersLeftOut: !keptMarkers)
@@ -808,18 +815,74 @@ enum AudioEditRenderer {
         case decoded
     }
 
+    /// A growing MPEG-4 file can take the titles after the sound when the
+    /// writer knows not to wait for them while interleaving its audio.
+    private static var sparseTitles: AVAssetWriterInput.MediaDataLocation? {
+        if #available(macOS 26, iOS 26, *) { return .sparselyInterleavedWithMainMediaData }
+        return nil
+    }
+
+    /// Before sparse titles, adding a chapter track needs room for both
+    /// the encoded MPEG-4 audio and the file containing the two tracks.
+    static func needsChapterCopy(_ format: AudioRenderFormat) -> Bool {
+        format.isMPEG4 && sparseTitles == nil
+    }
+
+    /// Writes chapters whose lengths are learned as their samples arrive.
+    /// On older Macs give the import's chapter writer the encoded packets,
+    /// never the decoded sound, so even there the audio is encoded just once.
+    /// Returns false only if a PCM marker list could not be written.
+    static func writeGrowingAudio(
+        to destination: URL, settings: AudioRenderSettings, base: URL, metadata: AudioRenderMetadata,
+        titleLocation: AVAssetWriterInput.MediaDataLocation? = sparseTitles,
+        feed: SampleFeed
+    ) async throws -> Bool {
+        let mpeg = settings.format.isMPEG4
+        let lateTitles = mpeg ? titleLocation : nil
+        let tags = mpeg ? try await metadataItems(from: base, overriding: metadata) : []
+        let needsCopy = mpeg && lateTitles == nil
+        // The native writer, its cancellation and the marker pass all
+        // operate by name. Give them private names for the whole write,
+        // including the older systems' packet copy. Claim the requested
+        // name only once, with the finished file.
+        let folder = destination.deletingLastPathComponent()
+        let complete = folder.appendingPathComponent(".\(UUID().uuidString).\(settings.format.fileExtension)")
+        let audio = needsCopy ? folder.appendingPathComponent(".\(UUID().uuidString).m4a") : complete
+        var moved = false
+        defer {
+            if needsCopy { try? FileManager.default.removeItem(at: audio) }
+            if !moved { try? FileManager.default.removeItem(at: complete) }
+        }
+
+        let measured = try await write(
+            .decoded, to: audio, settings: settings, chapters: [], tags: tags, lateTitles: lateTitles, feed: feed
+        )
+        guard let measured, !measured.isEmpty else { throw AudioEditError.unreadableAudio }
+        try Task.checkCancellation()
+        if needsCopy {
+            try await ChapterTrackWriter.copy(audio, with: measured, to: complete)
+        }
+        let marked = !settings.format.isPCM || writeMarkers(measured, to: complete)
+        try Task.checkCancellation()
+        try BookExportService.moveExclusively(complete, to: destination)
+        moved = true
+        return marked
+    }
+
     /// The pass itself, as the type describes: a writer of `settings` at
     /// `destination`, given the chapter titles first and then, buffer by
     /// buffer, the audio `feed` hands it, of the kind `samples` names.
     /// Nothing is left at `destination` when it throws.
+    @discardableResult
     private static func write(
         _ samples: Samples,
         to destination: URL,
         settings: AudioRenderSettings,
         chapters: [AudioRenderChapter],
         tags: [AVMetadataItem],
-        feed: (_ consume: (CMSampleBuffer) async throws -> Void) async throws -> Void
-    ) async throws {
+        lateTitles: AVAssetWriterInput.MediaDataLocation? = nil,
+        feed: SampleFeed
+    ) async throws -> [AudioRenderChapter]? {
         let writer: AVAssetWriter
         do {
             writer = try AVAssetWriter(outputURL: destination, fileType: settings.format.fileType)
@@ -839,11 +902,11 @@ enum AudioEditRenderer {
 
         var chapterInput: AVAssetWriterInput?
         var chapterFormat: CMFormatDescription?
-        if !chapters.isEmpty {
+        if !chapters.isEmpty || lateTitles != nil {
             let format = try AudioChapterTrack.formatDescription()
             let titles = AVAssetWriterInput(mediaType: .text, outputSettings: nil, sourceFormatHint: format)
             titles.marksOutputTrackAsEnabled = false
-            titles.mediaDataLocation = .beforeMainMediaDataNotInterleaved
+            titles.mediaDataLocation = lateTitles ?? .beforeMainMediaDataNotInterleaved
             guard writer.canAdd(titles) else { throw AudioEditError.renderFailed("the writer refused the chapter list") } // l10n: no (a technical reason for the debug log (AudioEditError.renderFailed); the listener hears its fixed sentence)
             writer.add(titles)
             input.addTrackAssociation(withTrackOf: titles, type: AVAssetTrack.AssociationType.chapterList.rawValue)
@@ -857,25 +920,35 @@ enum AudioEditRenderer {
         guard writer.startWriting() else { throw failure(writer.error) }
         writer.startSession(atSourceTime: .zero)
 
-        do {
-            if let chapterInput, let chapterFormat {
-                for chapter in chapters {
-                    try await append(try AudioChapterTrack.sample(chapter, format: chapterFormat), to: chapterInput, of: writer)
-                }
-                chapterInput.markAsFinished()
+        /// Write the complete track together, before fixed audio or after
+        /// growing audio. Interleaving an ordinary title input can stall both.
+        func writeTitles(_ list: [AudioRenderChapter]) async throws {
+            guard let chapterInput, let chapterFormat else { return }
+            for chapter in list {
+                try Task.checkCancellation()
+                try await append(try AudioChapterTrack.sample(chapter, format: chapterFormat), to: chapterInput, of: writer)
             }
-            try await feed { try await append($0, to: input, of: writer) }
+            chapterInput.markAsFinished()
+        }
+
+        let measured: [AudioRenderChapter]?
+        do {
+            if lateTitles == nil { try await writeTitles(chapters) }
+            measured = try await feed { try await append($0, to: input, of: writer) }
+            try Task.checkCancellation()
+            input.markAsFinished()
+            if lateTitles != nil { try await writeTitles(measured ?? []) }
         } catch {
             writer.cancelWriting()
             try? FileManager.default.removeItem(at: destination)
             throw error
         }
-        input.markAsFinished()
         await writer.finishWriting()
         guard writer.status == .completed else {
             try? FileManager.default.removeItem(at: destination)
             throw failure(writer.error)
         }
+        return measured
     }
 
     /// A reader of `made`'s samples as they are stored, not yet started,
@@ -1053,17 +1126,22 @@ enum AudioEditRenderer {
         _ pieces: RenderInput,
         timelineRate: Double,
         settings: AudioRenderSettings,
+        startingAt firstFrame: Int64 = 0,
         fillingUpTo shortfall: TimeInterval? = nil,
         progress: (@Sendable (Double) -> Void)?,
         consume: (CMSampleBuffer) async throws -> Void
     ) async throws {
         // Frames at the render's rate for each frame of the edits.
         let ratio = settings.sampleRate / timelineRate
-        guard let total = Int(exactly: (Double(pieces.length) * ratio).rounded()), total > 0 else {
+        // A growing book supplies one chapter at a time. Round the absolute
+        // boundaries exactly as for a single timeline, even when resampling.
+        let (lastFrame, overflow) = firstFrame.addingReportingOverflow(pieces.length)
+        guard firstFrame >= 0, !overflow, let first = Int(exactly: (Double(firstFrame) * ratio).rounded()),
+              let total = Int(exactly: (Double(lastFrame) * ratio).rounded()), total > first else {
             throw AudioEditError.unreadableAudio
         }
-        var position: Int64 = 0
-        var written = 0
+        var position = firstFrame
+        var written = first
         var allowance = DecodeShortfall(bookLimit: shortfall)
         // The format the readers decode to, as the last buffer read was:
         // silence making up a piece is made in it.
@@ -1078,7 +1156,7 @@ enum AudioEditRenderer {
                 settings: settings,
                 handingOver: end - written,
                 from: written,
-                of: total,
+                of: first..<total,
                 format: &format,
                 allowance: &allowance,
                 progress: progress,
@@ -1130,7 +1208,7 @@ enum AudioEditRenderer {
     /// `readRunPast` past it, as far as its file goes either way, and hands
     /// `consume` exactly `frames` frames of the piece's own, buffer by
     /// buffer, each timed as following the `start` frames handed over
-    /// before it, telling `progress` how far the render's `total` frames it
+    /// before it, telling `progress` how far through the given extent it
     /// has come. Frames the read comes up short of, within `allowance`,
     /// are made up with silence in `format`, the
     /// format the readers decode to, which each buffer read updates.
@@ -1142,7 +1220,7 @@ enum AudioEditRenderer {
         settings: AudioRenderSettings,
         handingOver frames: Int,
         from start: Int,
-        of total: Int,
+        of extent: Range<Int>,
         format: inout CMFormatDescription?,
         allowance: inout DecodeShortfall,
         progress: (@Sendable (Double) -> Void)?,
@@ -1190,7 +1268,7 @@ enum AudioEditRenderer {
                 guard let sample = placed else { continue }
                 try await consume(sample)
                 handed += CMSampleBufferGetNumSamples(sample)
-                progress?(total > 0 ? min(1, Double(start + handed) / Double(total)) : 1)
+                progress?(min(1, Double(start + handed - extent.lowerBound) / Double(extent.count)))
             }
         } catch {
             reader.cancelReading()
@@ -1206,7 +1284,7 @@ enum AudioEditRenderer {
             throw AudioEditError.renderFailed("the decoded audio has no format") // l10n: no (a technical reason for the debug log (AudioEditError.renderFailed); the listener hears its fixed sentence)
         }
         try await consume(try silence(missing, in: silentFormat, at: start + handed, rate: settings.sampleRate))
-        progress?(total > 0 ? min(1, Double(start + frames) / Double(total)) : 1)
+        progress?(min(1, Double(start + frames - extent.lowerBound) / Double(extent.count)))
     }
 
     /// A started reader of `range` of `piece`'s file, in that file's own

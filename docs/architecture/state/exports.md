@@ -164,40 +164,61 @@ An in-place save of a FLAC book still makes Apple Lossless.
   In that case `verbatimFrame` writes one [FLAC frame](https://www.rfc-editor.org/rfc/rfc9639.html#section-9.1.6) containing exactly the original samples, without adding silence.
 - Core Audio accepts 16 or 24 bits, so floats and deeper samples become 24 bits.
 - `FLACTag` writes the title, artist, narrator, series, and number in a Vorbis comment block, plus a time and title for up to 999 chapters, starting with "CHAPTER001" and "CHAPTER001NAME".
+  For spoken audio the encoder reserves room for the times and a padding block.
+  At close it fills in the times and pads the remaining bytes, leaving the audio packets in place.
   When there is a cover, a [PICTURE block](https://www.rfc-editor.org/rfc/rfc9639.html#section-8.8) follows the comments and ends the metadata.
 
 ## Spoken audio export
-<!-- id: spoken-audio-export; keys: Text as spoken audio, M4B, M4A, MP3, text to speech export, AVSpeechSynthesizer, quit hold, Caches; src: TextMouth/Services/SpeechExport/, TextMouth/Models/SpeechExportWording.swift, TextMouth/Views/Export/BookExportSheet.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Services/BookExportService.swift, TextMouth/App/QuitHold.swift, TextMouth/Platform/macOS/App/AppDelegate.swift -->
+<!-- id: spoken-audio-export; keys: Text as spoken audio, Selected text, playing time, file size, AVSpeechSynthesizer, quit hold, FMT43, FMT44; src: TextMouth/Services/SpeechExport/, TextMouth/Models/SpeechExportWording.swift, TextMouth/Views/Export/BookExportSheet.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/ViewModels/SpeechExportOptionsState.swift, TextMouth/Views/Reader/ReaderBookCommands.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/App/QuitHold.swift, TextMouth/Platform/macOS/App/AppDelegate.swift -->
 
-Spoken audio (FMT43; 0.4.2): a text book, or a range of its headings, spoken by its voice into one M4B, M4A, or MP3 with a chapter for each heading.
+`BookExportKind.spokenAudio` makes [one audio file](../../user/exporting-spoken-audio.md) from a text book, a range of headings or a selection (FMT43, FMT44).
 
-- Owner: BookExportKind.spokenAudio ("Text as spoken audio").
-  On both platforms the sheet waits off the main thread for the voice service to answer about each choice in turn.
-  A timeout here could give an entire file the wrong voice.
-  BookExportModel holds the speech options (SpeechOptionsMaking), which it makes the first time the kind is checked and not when the dialog opens, so the dialog opens without reading the book's text; Export waits for them, and the dialog says "Reading the book's headings…" meanwhile.
-  SpeechExportText.headingPlaces works the range's headings out once, for the text and for the options.
-  SpeechExportStore holds the [kept chapters](#kept-chapters-of-spoken-audio) and allows one export at a time (claim()).
-- Who may write it: SpeechExportJob speaks the chapters one by one through SpeechChapterRenderer, which writes buffers from AVSpeechSynthesizer behind SpeechBufferWriting (AVSpeechBufferWriter in the app, a scripted writer in tests) and so can be tested.
-  A chapter's loudest sample must rise above silenceCeiling, 0.001 (-60 dBFS), or the chapter fails.
-  Waits are bounded by StallLimits: the first buffer gets 2 ms for each UTF-16 unit of the utterance and never less than 3 minutes, and the gap between buffers is 60 seconds.
-  SpeechExportEncoder writes M4B, M4A, and MP3 (MP3Tag.maximumChapters is 255; the range's headings beyond it have no chapter).
-  The file is moved into the chosen folder as the job's last step, so the chapters stay until it is in place. copyExclusively fails, removing what it made, when close() fails.
-- A quit: SpeechExportsUnderWay is a QuitHold.Work (kind "speech exports") in AppDelegate's held work, beside feed downloads and re-reads.
-  The whole quit is in [Launch](../launch.md).
-  - It stops every export as Stop does, with the chapters it finished kept, and waits at most 5 seconds (SpeechExportsUnderWay.longestQuitWait).
-  - A quit the person asks for is cancelled while it does, and TextMouth asks to quit again afterwards (0.4.4).
-    It says "TextMouth is finishing up before it quits: stopping a speech export with the chapters it finished kept.
-    It quits when that is done." in a panel and through VoiceOver.
-    With several exports under way it says "stopping 2 speech exports with the chapters they finished kept", counting them.
-  - A second Command-Q or the Dock's Quit meanwhile is cancelled too and says the same words again, so it no longer quits at once and cuts the export off.
-  - The system ending the session is answered later with the same words, and replied to when the exports have stopped or after 5 seconds.
-- How others observe it: a power assertion (SpeechExportPower) holds the Mac awake while it runs, and holds nothing on iOS, which has no IOKit.
-  The debug log records a SPEECH_EXPORT line when it ends (finished, stopped, or failed), with the chapters done and kept.
-  The model's progress is "Speaking chapter N of M…" and "Encoding the audio file…".
-  Every sentence is in SpeechExportWording.
-- The render coordinator is not used: measured, overlapping writes of different and of the same voices wrote the same samples as each alone.
-  A speech export's writes beside the reader speaking aloud in direct mode were not measured, and a background render of a very long chapter made speak() loop back to text it had spoken (62fc142e).
-- Not done: encoding each chapter while the next is spoken; resuming per heading; WAV, AIFF, CAF, Apple Lossless, FLAC, time ranges, and a selection (FMT44).
+- `ReaderViewModel.selectionForExport` asks the displayed text for a selection before the sheet takes focus.
+  The Mac's paused Plain Text uses the text view's own UTF-16 offsets, an exact text input range or a Services request on a private pasteboard.
+  The [iPhone](exports-iphone.md#spoken-audio-and-the-session) has its own text view.
+  Both ask WebKit for Formatted Text, leave navigation buttons out of the selection and check the page on reply.
+- `BookExportModel` makes the options when the kind is first checked.
+  Export waits while the sheet says "Reading the book's headings…".
+  Both platforms wait off the main thread for each voice lookup, since a timeout could give the whole file the wrong voice.
+- `SpeechExportText.headingPlaces` gives the options and the job the same range.
+  `SpeechExportText.Measure` totals words and chapters after skips and substitutions, counting a spoken introduction and leaving out empty sections.
+  A selection makes one chapter from the displayed words.
+  `SpeechExportSpace` uses the speed, the half second between chapters and the format's byte rate for the estimate.
+  It uses 16-bit mono at 22,050 Hz until a matching recording gives it the rate, channels and length of the chapters already spoken.
+- `SpeechChapterRenderer` takes buffers from `AVSpeechSynthesizer` through `SpeechBufferWriting`.
+  Each chapter must rise above `silenceCeiling`, 0.001 (−60 dBFS).
+  `StallLimits` allows 2 ms per UTF-16 unit for the first buffer, at least 3 minutes, then 60 seconds between buffers.
+  The reader's render coordinator stays out of this path.
+  Overlapping writes gave the same samples as separate writes, but speech beside direct reading was never measured and a long background render made `speak()` repeat words (62fc142e).
+- `SpeechExportPower` holds the Mac awake.
+  `SpeechExportsUnderWay` joins the work held at [quit](../launch.md) and stops every export as Stop does.
+  It waits up to 5 seconds (`longestQuitWait`), then asks to quit again or answers the system's request.
+  Another Command-Q or Quit from the Dock meanwhile repeats the panel and announcement.
+- The debug log's SPEECH_EXPORT line gives the outcome and the chapters finished and kept.
+
+## Encoding the spoken chapters
+<!-- id: speech-export-encoder; keys: SpeechExportEncoder, SpeechExportJob, DR26, markers, MP3, FLAC, packet copy, Stop; src: TextMouth/Services/SpeechExport/SpeechExportJob.swift, TextMouth/Services/SpeechExport/SpeechExportEncoder.swift, TextMouth/Services/SpeechExport/SpeechExportSpace.swift, TextMouth/Services/AudioEditing/AudioEditRenderer.swift, TextMouth/Services/ChapterTrackWriter.swift, TextMouth/Services/MP3/MP3Encoder.swift, TextMouth/Services/FLAC/FLACEncoder.swift, TextMouth/Services/BookExportService.swift -->
+
+`SpeechExportJob` speaks while one `SpeechExportEncoder` task feeds the audio editor's writers (DR26).
+
+- The stream from the speaker keeps only the newest count of complete CAF files, starting with any [kept chapters](#kept-chapters-of-spoken-audio).
+  The speaker advances it after closing and renaming a chapter.
+  The writer reads those files in order and counts frames from the beginning, so rounding a chapter's length never shifts the next one.
+- The speaker owns "Speaking chapter N of M…" until it reports "Encoding the audio file…" and publishes the final count.
+  The writer reports completion after closing the file.
+  Stop cancels both, and the job waits for the writer before giving up the store.
+  A writer failure stops the voice and keeps the writer's error.
+- MP3 and [FLAC](#flac-files-textmouth-writes) fill in chapter times at close.
+  MP3 marks up to 255 chapters and FLAC up to 999.
+  WAV, AIFF and CAF take a marker list.
+  The writer checks actual frames plus space for labels against the WAV and AIFF limits as chapters arrive.
+- M4B, M4A and Apple Lossless take a sparse chapter title track on macOS and iOS 26 or later.
+  Earlier systems copy the encoded packets once to add the track.
+  The space check allows for the extra file.
+- `BookExportService.TaggedFile` creates MP3 and FLAC files exclusively.
+  Native writers finish in a private sibling file, then claim the requested name exclusively.
+  The job checks the closed file's identity again after reporting progress, and removes its kept chapters only after delivery succeeds.
+  If closing a copy fails, `copyExclusively` removes the copy it made.
 
 ## Kept chapters of spoken audio
 <!-- id: speech-export-kept-chapters; keys: resume, quit, a week, Export.json, SpeechExportNote, keptWords, Discard Spoken Chapters, sweep; src: TextMouth/Services/SpeechExport/SpeechExportStore.swift, TextMouth/Services/SpeechExport/SpeechExportJob.swift, TextMouth/ViewModels/SpeechExportOptionsState.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Views/Export/SpeechExportOptionsView.swift -->
@@ -206,13 +227,21 @@ An export that is cut short leaves its chapters for the next one, on the Mac and
 
 - Each is a file in the device's Caches folder, in Speech Export, under a key made from the book, what is spoken of it, the voice, the speed, and the pitch, so a stale chapter is never used.
   The format is not in the key.
+- `SpeechExportStore.claim()` admits one job at a time.
+  The store refuses linked folders and takes only regular recordings in sequence.
+  The writer checks each recording's identity again when its turn comes.
+  Space and the scratch name are checked before an export with another key can clear these chapters.
+  The job checks both directory identities across the space check and while speaking.
+  The renderer checks the folder when the first buffer arrives and the part file before keeping or removing it.
+  After delivery it removes its own chapter folder and the parent only if empty.
 - They stay a week (`launchKeepDuration`), through a quit: `SpeechExportStore.sweep` deletes older ones at launch.
   An export that finishes deletes them, and so does one with another key as it starts.
   Export refuses a destination in this folder, for any kind of export.
 - The key can't be read back, so `SpeechExportJob` writes a note beside them of what it was asked for (`SpeechExportNote`, in `Export.json`).
+  For Selected text it records the choice and leaves the words out of the note.
   Only the dialog reads it: chapters without a readable note are not told of, and an export goes on from them all the same.
 - `BookExportModel.lookAtKeptChapters()` finds the chapters and compares their key with this export's, off the main thread.
-  It looks when the options are made, another range is chosen, a speech export begins or ends in any window (`SpeechExportsUnderWay.changed`), and the Mac dialog's window becomes key.
+  It looks when the options are made, another range or Selected text is chosen, a speech export begins or ends in any window (`SpeechExportsUnderWay.changed`), and the Mac dialog's window becomes key.
   In between, `SpeechExportOptionsState.keptWords` compares only the speed and the pitch with the note's, so a slider never waits for a book.
 - `discardKeptChapters()` deletes them on the main thread, so that an Export pressed next can't meet them half gone.
   Its button goes with them: the Mac's options bring VoiceOver to Format (`VoiceOverLanding.comeBack`) and speak once it is there, and the iPhone's sheet moves its focus to the same row.

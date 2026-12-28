@@ -1,13 +1,14 @@
 import AVFoundation
 import os
+import TextMouthBase
 import XCTest
 @testable import TextMouth
 @testable import TextMouthExport
 @testable import TextMouthParsers
 
 /// A speech export's chapter files joined into one audio file (FMT43): three
-/// spoken chapters, each a 16-bit CAF of its own, become an M4B, an M4A, or
-/// an MP3 through the audio editor's renderer, with a chapter at each file's
+/// spoken chapters, each a 16-bit CAF of its own, become one file through
+/// the audio editor's renderer, with a chapter at each file's
 /// start, read back as the app reads chapters, and the export's title and
 /// artist tags; a chapter with no sound is left out; the progress climbs to
 /// the end; Stop ends an encode before or while it runs, leaving nothing at
@@ -154,6 +155,54 @@ final class SpeechExportEncoderTests: XCTestCase {
         try await assertJoinsTheThreeChapters(into: .mp3, storedAs: kAudioFormatMPEGLayer3)
     }
 
+    /// Each chapter ends half an output frame after an integer number
+    /// of frames. Rounding every length separately would add a frame.
+    /// Compare the complete file with the former single timeline, down
+    /// to the ID3 titles, times, gapless counts and compressed bytes.
+    func testTheMP3MatchesOneTimelineAcrossFractionalFrameBoundaries() async throws {
+        let rate = 96_000.0
+        let frames: Int64 = 96_001
+        let (folder, destination) = try makeFolders(for: .mp3)
+        let files = try Self.chapters.enumerated().map { index, chapter in
+            let name = Self.fileName(index)
+            try writeChapterFile(name, seconds: Double(frames) / rate, in: folder, sampleRate: rate)
+            return SpeechExportChapterFile(name: name, title: chapter.title)
+        }
+        let first = try XCTUnwrap(files.first)
+        let base = try await AudioEditBase.load(folder.appendingPathComponent(first.name), name: first.name)
+        let sources = AudioEditComposition.Sources(base: base, package: folder, scratch: folder)
+        let timeline = AudioEditTimeline(sampleRate: rate, joining: files.map { ($0.name, frames, $0.title) })
+        let reference = destination.deletingLastPathComponent().appendingPathComponent("Reference.mp3")
+        _ = try await AudioEditRenderer.render(timeline, sources: sources, to: reference, format: .mp3, metadata: Self.metadata)
+
+        try await encode(PreparedExport(files: files, folder: folder, destination: destination), as: .mp3)
+        XCTAssertEqual(try Data(contentsOf: destination), try Data(contentsOf: reference))
+    }
+
+    /// The five additional formats hold each sample in order. Read their
+    /// chapter tracks, FLAC comments and PCM markers as a book would.
+    func testLosslessExportsKeepTheSamplesAndChapters() async throws {
+        for format in [SpeechExportFormat.appleLossless, .flac, .wav, .aiff, .caf] {
+            let export = try makeExport(Self.chapters, format: format)
+            let before = try export.files.flatMap {
+                try AudioTestFixtures.int16Samples(of: export.folder.appendingPathComponent($0.name))
+            }
+            try await encode(export, as: format)
+            let after = try AudioTestFixtures.int16Samples(of: export.destination)
+            XCTAssertEqual(before.count, 66_150)
+            XCTAssertEqual(after.count, before.count, format.title)
+            XCTAssertTrue(after.elementsEqual(before), format.title)
+            let chapters = await AudioPlaybackService.extractChapters(from: export.destination)
+            XCTAssertEqual(chapters.map(\.title), Self.chapters.map(\.title), format.title)
+            XCTAssertEqual(chapters.map(\.startTime), [0, 1, 2.5], accuracy: 0.001)
+            if !format.renderFormat.isPCM {
+                let book = try await AudioBookParser.parse(url: export.destination)
+                XCTAssertEqual(book.title, Self.metadata.title, format.title)
+                XCTAssertEqual(book.author, Self.metadata.author, format.title)
+            }
+        }
+    }
+
     /// A chapter whose file holds no sound is left out of the file, its
     /// chapter with it, even the first, which then can't stand for the
     /// audio the others share: the next chapter starts at 0.
@@ -190,6 +239,86 @@ final class SpeechExportEncoderTests: XCTestCase {
 
     // MARK: - Stop
 
+    /// The voice is waiting on chapter two when the writer discovers
+    /// that the first file has disappeared. It must be stopped without
+    /// masking the writer's error or cancelling the caller's whole job.
+    func testAWriterFailureStopsTheVoiceAndKeepsItsOwnError() async throws {
+        let (folder, destination) = try makeFolders(for: .mp3)
+        let export = PreparedExport(files: [
+            SpeechExportChapterFile(name: "missing.caf", title: "Harbour"),
+            SpeechExportChapterFile(name: "next.caf", title: "Market")
+        ], folder: folder, destination: destination)
+        let cancellation = BookExportCancellation()
+        do {
+            try await encode(export, as: .mp3, cancellation: cancellation, speak: { stop, ready in
+                let stopped = DispatchSemaphore(value: 0)
+                try stop.childProcesses.whileRunning({ stopped.signal() }) {
+                    ready(1)
+                    XCTAssertEqual(stopped.wait(timeout: .now() + 5), .success)
+                    try stop.checkCancelled()
+                }
+            })
+            XCTFail("The writer accepted a missing chapter")
+        } catch {
+            XCTAssertEqual(error as? AudioEditError, .unreadableAudio)
+        }
+        XCTAssertFalse(cancellation.isCancelled)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
+    }
+
+    /// A book can take a long time to speak its first chapter. A file that
+    /// arrives in that time belongs to someone else, whether the voice
+    /// stops there or the writer goes on to open its output.
+    func testAnItemArrivingBeforeTheFirstChapterIsLeftAlone() async throws {
+        let other = Data("An earlier recording".utf8)
+        for stop in [true, false] {
+            let export = try makeExport(Self.chapters, format: .mp3)
+            let destination = export.destination
+            do {
+                try await encode(export, as: .mp3, speak: { _, _ in
+                    try other.write(to: destination, options: .withoutOverwriting)
+                    if stop { throw CancellationError() }
+                })
+                XCTFail("The new file was replaced")
+            } catch {
+                if stop { XCTAssertTrue(error is CancellationError) }
+                else { XCTAssertEqual((error as? CocoaError)?.code, .fileWriteFileExists) }
+            }
+            XCTAssertEqual(try Data(contentsOf: destination), other)
+        }
+    }
+
+    /// A writer can keep writing through its open handle after a move.
+    /// Never report the replacement as the book or take it away at Stop.
+    func testATaggedWriterNeverTakesAReplacementAfterItStarts() async throws {
+        let other = Data("Another recording".utf8)
+        for format in [SpeechExportFormat.mp3, .flac] {
+            for stop in [false, true] {
+                let export = try makeExport(Self.chapters, format: format)
+                let destination = export.destination
+                let moved = destination.appendingPathExtension("moved")
+                let cancellation = BookExportCancellation()
+                do {
+                    try await encode(export, as: format, cancellation: cancellation, progress: { _ in
+                        guard !FileManager.default.fileExists(atPath: moved.path) else { return }
+                        do {
+                            try FileManager.default.moveItem(at: destination, to: moved)
+                            try other.write(to: destination, options: .withoutOverwriting)
+                        } catch {
+                            XCTFail("Could not replace the file during encoding: \(error)")
+                        }
+                        if stop { cancellation.cancel() }
+                    })
+                    XCTFail("Delivered a replacement \(format) file")
+                } catch {
+                    XCTAssertEqual(error is CancellationError, stop)
+                }
+                XCTAssertTrue(FileManager.default.fileExists(atPath: moved.path))
+                XCTAssertEqual(try Data(contentsOf: destination), other)
+            }
+        }
+    }
+
     /// An encode whose token is already cancelled throws `CancellationError`
     /// at once: nothing is written, and no progress is told.
     func testAnEncodeStoppedBeforeItStartsWritesNothing() async throws {
@@ -212,7 +341,7 @@ final class SpeechExportEncoderTests: XCTestCase {
     /// Stop while an encode runs ends it, in every format: once the progress
     /// passes a fifth, the token is cancelled, and the render, held there as
     /// a long book's would still be running, is cancelled in turn by the
-    /// encoder's watch. The encode throws `CancellationError`, its progress
+    /// export's Stop handler. The encode throws `CancellationError`, its progress
     /// stops short of the end, and nothing is left at the destination.
     func testStopWhileAnEncodeRunsEndsItAndLeavesNothing() async throws {
         for format in SpeechExportFormat.allCases {
@@ -223,19 +352,19 @@ final class SpeechExportEncoderTests: XCTestCase {
             let renderWasCancelled = OSAllocatedUnfairLock(initialState: false)
 
             do {
-                try await encode(export, as: format, cancellation: cancellation) { value in
+                try await encode(export, as: format, cancellation: cancellation, progress: { value in
                     reports.add(value)
                     guard value > 0.2, !cancellation.isCancelled else { return }
                     cancellation.cancel()
                     let cancelled = holdUntilTheTaskIsCancelled()
                     renderWasCancelled.withLock { $0 = cancelled }
-                }
+                })
                 XCTFail("\(format): the encode ran to its end after Stop")
             } catch is CancellationError {
                 // Stopped, as it should be.
             }
 
-            XCTAssertTrue(renderWasCancelled.withLock { $0 }, "\(format): the encoder's watch never cancelled the render")
+            XCTAssertTrue(renderWasCancelled.withLock { $0 }, "\(format): the Stop handler never cancelled the render")
             XCTAssertLessThan(try XCTUnwrap(reports.values.last, "\(format)"), 1, "\(format): the render ran to its end")
             XCTAssertFalse(FileManager.default.fileExists(atPath: export.destination.path), "\(format): a file was left")
         }
@@ -274,7 +403,7 @@ final class SpeechExportEncoderTests: XCTestCase {
         try writeChapterFile("0001.caf", seconds: 1, in: nested)
         try writeChapterFile("Outside.caf", seconds: 1, in: folder.deletingLastPathComponent())
 
-        for name in ["../Outside.caf", "Nested/0001.caf", "..", ".", ""] {
+        for name in ["../Outside.caf", "Nested/0001.caf", "..", ".", "", "0000.caf\0extra"] {
             let export = PreparedExport(
                 files: [
                     SpeechExportChapterFile(name: "0000.caf", title: "Harbour"),
@@ -285,6 +414,57 @@ final class SpeechExportEncoderTests: XCTestCase {
             )
 
             await assertRefused(export, with: .fileOutsidePackage, "“\(name)”")
+        }
+    }
+
+    /// A link installed after the store counted the chapters still has
+    /// a plain name. It cannot stand for the closed file the writer needs.
+    func testTheEncoderRefusesALinkToAnOutsideRecording() async throws {
+        let (folder, destination) = try makeFolders(for: .m4b)
+        let parent = folder.deletingLastPathComponent()
+        try writeChapterFile("Other.caf", seconds: 1, in: parent)
+        let outside = parent.appendingPathComponent("Other.caf")
+        let chapter = SpeechExportChapterFile(name: "0001.caf", title: "Ticket office")
+        try FileManager.default.createSymbolicLink(at: folder.appendingPathComponent(chapter.name), withDestinationURL: outside)
+        let export = PreparedExport(files: [chapter], folder: folder, destination: destination)
+        await assertRefused(export, with: .unreadableAudio)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: outside.path))
+    }
+
+    /// The first file's samples are going to the writer after all three
+    /// lengths were read. A new recording or link cannot take the third
+    /// file's place, even when its length and rate agree.
+    func testTheEncoderRefusesAChapterReplacedAfterMeasuringIt() async throws {
+        for useLink in [true, false] {
+            let export = try makeExport(Self.chapters, format: .mp3)
+            let last = try XCTUnwrap(export.files.last)
+            let chapter = export.folder.appendingPathComponent(last.name)
+            let moved = chapter.appendingPathExtension("moved")
+            let parent = export.folder.deletingLastPathComponent()
+            let other = parent.appendingPathComponent("Other.caf")
+            let duration = try XCTUnwrap(Self.chapters.last?.seconds)
+            try writeChapterFile(other.lastPathComponent, seconds: duration, in: parent)
+            do {
+                try await encode(export, as: .mp3, progress: { _ in
+                    guard !FileManager.default.fileExists(atPath: moved.path) else { return }
+                    do {
+                        try FileManager.default.moveItem(at: chapter, to: moved)
+                        if useLink {
+                            try FileManager.default.createSymbolicLink(at: chapter, withDestinationURL: other)
+                        } else {
+                            try FileManager.default.copyItem(at: other, to: chapter)
+                        }
+                    } catch {
+                        XCTFail("Could not change the chapter: \(error)")
+                    }
+                })
+                XCTFail("Encoded a different chapter")
+            } catch {
+                XCTAssertEqual(error as? AudioEditError, .unreadableAudio)
+            }
+            XCTAssertTrue(FileManager.default.fileExists(atPath: moved.path))
+            XCTAssertTrue(FileManager.default.fileExists(atPath: other.path))
+            XCTAssertFalse(FileManager.default.fileExists(atPath: export.destination.path))
         }
     }
 
@@ -376,22 +556,32 @@ final class SpeechExportEncoderTests: XCTestCase {
 
     // MARK: - The Formats
 
-    /// The formats the Export dialog offers, in its order, M4B first as its
-    /// default: each named in the audio editor's words, with its file's
-    /// extension, and written by the renderer as the editor's format of the
-    /// same name. All three are offered, as the LAME built into TextMouth
-    /// writes MP3.
+    /// The three familiar choices keep their positions and the names
+    /// stored in earlier notes. The rest are the audiobook formats.
     func testTheFormatsTheDialogOffers() {
-        let formats = SpeechExportFormat.allCases
-
-        XCTAssertEqual(formats, [.m4b, .m4a, .mp3])
-        XCTAssertEqual(formats.map(\.rawValue), ["m4b", "m4a", "mp3"])
-        XCTAssertEqual(formats.map(\.title), ["M4B Audiobook (AAC)", "M4A (AAC)", "MP3"])
-        XCTAssertEqual(formats.map(\.fileExtension), ["m4b", "m4a", "mp3"])
-        XCTAssertEqual(formats.map(\.exportFormat), [.m4b, .m4a, .mp3])
-        XCTAssertEqual(formats.map(\.exportFormat.renderFormat), [.aacM4B, .aacM4A, .mp3])
+        let formats = SpeechExportFormat.availableForSpeech
+        XCTAssertEqual(formats, [.m4b, .m4a, .mp3, .appleLossless, .flac, .wav, .aiff, .caf])
+        XCTAssertEqual(formats.map(\.rawValue), ["m4b", "m4a", "mp3", "appleLossless", "flac", "wav", "aiff", "caf"])
+        XCTAssertEqual(formats.map(\.title), [
+            "M4B Audiobook (AAC)", "M4A (AAC)", "MP3", "Apple Lossless (M4A)", "FLAC", "WAV", "AIFF", "CAF"
+        ])
+        XCTAssertEqual(formats.map(\.fileExtension), ["m4b", "m4a", "mp3", "m4a", "flac", "wav", "aiff", "caf"])
+        XCTAssertEqual(formats.map(\.renderFormat), [.aacM4B, .aacM4A, .mp3, .alacM4A, .flac, .pcmWAV, .pcmAIFF, .pcmCAF])
         XCTAssertTrue(MP3Encoder.isAvailable)
-        XCTAssertEqual(SpeechExportFormat.available, [.m4b, .m4a, .mp3])
+        XCTAssertEqual(Set(formats), Set(AudioExportFormat.available(ffmpeg: nil)))
+    }
+
+    /// A voice's real format can grow past the estimate. The first frame
+    /// that cannot fit beside a WAV header must be refused before writing.
+    func testCheckingTheActualPCMFramesIncludesTheHeader() throws {
+        let settings = AudioRenderSettings(
+            format: .pcmWAV, sampleRate: 48_000, channels: 2, bitRate: nil, bitsPerSample: 16, isFloat: false
+        )
+        let frames = (Int64(UInt32.max) - 4_096) / 4
+        try SpeechExportSpace.checkPCM(frames: frames, settings: settings, overhead: 4_096, format: .wav)
+        XCTAssertThrowsError(try SpeechExportSpace.checkPCM(frames: frames + 1, settings: settings, overhead: 4_096, format: .wav)) {
+            XCTAssertEqual($0 as? AudioExportError, .tooLarge(format: .wav, needed: 4_294_967_296))
+        }
     }
 
     // MARK: - Helpers
@@ -467,20 +657,22 @@ final class SpeechExportEncoderTests: XCTestCase {
         _ export: PreparedExport,
         as format: SpeechExportFormat,
         cancellation: BookExportCancellation = BookExportCancellation(),
+        speak: @escaping @Sendable (BookExportCancellation, (Int) -> Void) throws -> Void = { _, _ in },
         progress: @escaping @Sendable (Double) -> Void = { _ in }
     ) async throws {
         let metadata = Self.metadata
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             DispatchQueue.global(qos: .userInitiated).async {
                 continuation.resume(with: Result {
-                    try SpeechExportEncoder.encode(
+                    _ = try SpeechExportEncoder.encode(
                         export.files,
                         in: export.folder,
                         format: format,
                         metadata: metadata,
                         to: export.destination,
                         cancellation: cancellation,
-                        progress: progress
+                        progress: progress,
+                        speak: speak
                     )
                 })
             }
@@ -571,8 +763,7 @@ final class SpeechExportEncoderTests: XCTestCase {
 /// Holds the task that calls it, a render telling its progress, until the
 /// task is cancelled or five seconds have passed; true when it was
 /// cancelled. A short book's render would otherwise reach its end before the
-/// encoder's watch, which looks at the token every tenth of a second, saw
-/// Stop; a long book's would still be running.
+/// cancellation reached the task. A long book's would still be running.
 private func holdUntilTheTaskIsCancelled() -> Bool {
     let deadline = Date().addingTimeInterval(5)
     while !Task.isCancelled {

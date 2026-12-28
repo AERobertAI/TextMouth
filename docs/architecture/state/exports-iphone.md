@@ -71,18 +71,24 @@ The iPhone's sheet reads the shared `BookExportModel` and gives it these at its 
 - `finishedWords` keeps the end's sentence for the sheet, which stays open after an export; the Mac's dialog closes.
 
 ## Spoken audio and the session
-<!-- id: export-iphone-spoken-audio; keys: PhoneExportSession, PhoneExportBackgroundTask, BGContinuedProcessingTask, PhoneExportTaskMirror, PhoneExportProgressCard, SpeechExportStore, RunningClock, wordsBeforeTheEnd; src: TextMouth/Phone/PhoneExportSession.swift, TextMouth/Phone/PhoneExportTaskMirror.swift, TextMouth/Platform/iOS/Services/PhoneExportBackgroundTask.swift, TextMouth/Platform/iOS/Views/Library/PhoneExportProgressCard.swift, TextMouth/Platform/iOS/Views/Export/PhoneSpeechExportRows.swift, TextMouth/Services/SpeechExport/SpeechBufferSynthesizer.swift, TextMouth/Services/SpeechExport/SpeechExportStore.swift, Scripts/ios/sync-info-plist.py, TextMouthProductionTests/PhoneExportSpeechTests.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift -->
+<!-- id: export-iphone-spoken-audio; keys: PhoneExportSession, PhoneExportBackgroundTask, BGContinuedProcessingTask, PhoneExportTaskMirror, PhoneExportProgressCard, SpeechExportStore, RunningClock, wordsBeforeTheEnd; src: TextMouth/Phone/PhoneExportSession.swift, TextMouth/Phone/PhoneExportTaskMirror.swift, TextMouth/Platform/iOS/Services/PhoneExportBackgroundTask.swift, TextMouth/Platform/iOS/Views/Library/PhoneExportProgressCard.swift, TextMouth/Platform/iOS/Views/Export/PhoneSpeechExportRows.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Platform/iOS/Views/Reader/PhoneBookTextView.swift, TextMouth/Phone/PhoneExportOffer.swift, TextMouth/Services/SpeechExport/SpeechBufferSynthesizer.swift, TextMouth/Services/SpeechExport/SpeechExportStore.swift, Scripts/ios/sync-info-plist.py, TextMouthProductionTests/PhoneExportSpeechTests.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift -->
 
-The speech export is the Mac's code: `SpeechExportJob` speaks with `AVSpeechSynthesizer.write(_:toBufferCallback:)` and encodes through the audio editor's renderer.
-What differs is how it keeps running, who stops it, and what it says.
+The iPhone shares [the Mac's speaker and writer](exports.md#encoding-the-spoken-chapters).
 
-- `SpeechBufferDelivery` times its stall limits by a `RunningClock`, which is `.app` on the iPhone and `.system` on the Mac, so a suspension is no stall; the write holds the clock's heartbeat.
+- The reader menu and keyboard call `PhoneReaderView.presentReaderSheet` before Export takes focus.
+  `PhoneBookTextView` supplies a Plain Text selection only for the same reader and book, and Formatted Text uses the shared WebKit request.
+  The sheet keeps the words with the reader's identity and clears them on dismissal.
+- `PhoneExportOffer.speechRows` replaces From and To or the no-headings line while Selected text is on.
+  The row after Pitch keeps its identifier `speechEstimate` when the size, time or refusal changes.
+- `SpeechBufferDelivery` times its stall limits by a `RunningClock`, which is `.app` on the iPhone and `.system` on the Mac, so a suspension is no stall.
+  The write holds the clock's heartbeat.
 - `PhoneExportSession.shared` runs each export (`export(_:)`), one at a time (`running`, `isBusy(for:)`), so a second export is dimmed in its sheet and refused by the session.
   For a spoken audio export it asks `PhoneExportTasking` for a continued processing task as Export is pressed, the person's action iOS requires.
   `PhoneExportBackgroundTask` registers a handler under `com.textmouth.TextMouth.iOS.export.` and a UUID, which the plist's wildcard permits, then submits with the strategy `fail`.
   When the system takes no task, the export goes on held by the background task every export has.
-- The task's progress is `PhoneExportTaskMirror.update`: the whole export in a thousand units, never going back (`NeverBackwards`), and the progress words as its subtitle.
-  It measures the whole export, not the sheet's bar, which starts again at 0 for the encoding: speaking fills 80% of the spoken file's share and encoding the rest, so the Live Activity keeps moving to the end, and iOS doesn't take a long book's encoding for a stall.
+- `PhoneExportTaskMirror.update` counts the whole export in a thousand units, never going back (`NeverBackwards`), with the progress words as its subtitle.
+  While the writer follows the voice, speaking fills 80% of the spoken file's share.
+  The sheet's bar starts again at 0 for encoding, which fills the remaining share in the Live Activity.
   The session ends the task with the export, a success only when every file was written.
 - The expiration handler, from iOS or from Cancel in the Live Activity, is `stopBySystem(_:)`: it sets `BookExportModel.wordsBeforeTheEnd` and stops, so the end begins "iOS stopped this export." and then says what is kept for a week.
   An export that finished before the stop took effect does not begin so.
@@ -96,12 +102,10 @@ What differs is how it keeps running, who stops it, and what it says.
   `sheetClosed(_:)` then makes the card (`cardModel`, told to the Library by `cardEvents`) and lowers the end's announcement.
   A file of the same book can follow the spoken audio (a transcript, an original), and may ask about a chapter nested too deeply, so `PhoneExportQuestionPrompt` answers Cancel Export at once once the sheet has closed, and the end says so.
   `testAFileCanFollowTheSpokenAudioSoThePromptHasToAnswerForAClosedSheet` pins the order.
-- The chapters an export leaves, the line about them, and the button that discards them are [the Mac's](exports.md#kept-chapters-of-spoken-audio); `PhoneExportOffer.speechRows` puts both rows first.
+- The line about [kept chapters](exports.md#kept-chapters-of-spoken-audio) and the button that discards them come first.
 - The words that name the Mac take the iPhone's through an `onPhone` parameter whose default is `SpeechRefusalWording.runsOnPhone`: the two refusals, the engine's refusal, and the licence line.
-- Tests:
-  - the speech export's suites run on the Mac's host with a fake synthesizer that makes a tone in memory, never aloud;
-  - `PhoneExportSpeechTests` is plain-value tests shared with the iPhone's bundle, and the session's tests are in `SpeechExportDialogTests`;
-  - no test presses Export with spoken audio on the iPhone.
+- [Speech export tests](../../developer/testing-goldens.md#speech-export-tests) cover the Mac host, the iPhone's rows and the session.
+  No test presses Export with spoken audio on the iPhone.
 
 ## Several books and Share…
 <!-- id: export-iphone-several-share; keys: exportFolder, booksInFolderTree, PhoneShareSheet, shareButton, holdAccess, popover, filesToShare, Share or save; src: TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Platform/iOS/Views/PhoneShareSheet.swift, TextMouth/Platform/iOS/Views/Export/PhoneExportSheet.swift, TextMouth/Phone/PhoneExportOffer.swift -->

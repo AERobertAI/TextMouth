@@ -1703,7 +1703,7 @@ enum BookExportService {
                         return answer
                     }
                 }
-                try writeConverted(
+                missingChapters = try writeConverted(
                     url,
                     book: book,
                     pictures: pictures,
@@ -1797,7 +1797,7 @@ enum BookExportService {
         chapterReached: ExportChapterReport?,
         accompanyingTracks: AudioExportSource?,
         audio: ChapterListAudio
-    ) throws {
+    ) throws -> BookExportChapterLoss? {
         // A chapter list is made from the book's audio and its record, never
         // from the audio's bytes, which are not read whole.
         if case .chapterList(let format, let listSource) = conversion {
@@ -1816,7 +1816,7 @@ enum BookExportService {
             try writeThroughScratchFile(to: target, cancellation: cancellation, delivery: delivery) { scratch in
                 try bytes.write(to: scratch, options: .withoutOverwriting)
             }
-            return
+            return nil
         }
         // A text conversion holds the whole text, its document, and the file
         // it makes in memory at once, and captions the whole transcript and
@@ -1831,6 +1831,7 @@ enum BookExportService {
         }
         let bytes = try access.read(source) { try Data(contentsOf: source) }
         try cancellation.checkCancelled()
+        var missingChapters: BookExportChapterLoss?
         switch conversion {
         case .text(let text):
             let input = text.walkOptions.showsTranscriptTimes
@@ -1856,14 +1857,15 @@ enum BookExportService {
             // system makes one there. The file is moved in as the job's last
             // step, so a move that fails, say to a name taken during the hours
             // the book was spoken, leaves every spoken chapter kept.
-            try withScratchFile(for: target, cancellation: cancellation, delivery: delivery) { scratch, deliver in
-                try SpeechExportJob.run(
+            try withScratchFile(for: target, cancellation: cancellation, delivery: delivery, writerCleansUp: true) { scratch, deliver in
+                missingChapters = try SpeechExportJob.run(
                     request,
                     markdown: bytes,
                     source: source,
                     to: scratch,
                     context: speech,
                     cancellation: cancellation,
+                    delivery: (target.deletingLastPathComponent(), delivery.copies),
                     deliver: deliver
                 )
             }
@@ -1877,6 +1879,7 @@ enum BookExportService {
             // Written above, from the audio and the index, and by `writeConvertedAudio`.
             break
         }
+        return missingChapters
     }
 
     /// Makes `target` whole or not at all: `write` makes the file (or folder,
@@ -1885,12 +1888,9 @@ enum BookExportService {
     /// `target` by `moveExclusively`, which fails rather than replace a file
     /// that appeared since the plan, atomically on one volume and by
     /// exclusive creation across volumes. The folder of `target` is made only
-    /// then, so a stopped export leaves none. The scratch folder is removed
-    /// in every case, so a stopped or failed file leaves nothing behind, and
-    /// nothing is ever removed from the folder chosen. Every source kind goes
-    /// through it: a copy and the reading text as well as a conversion, a
-    /// speech export's (FMT43), whose job speaks and encodes its one audio
-    /// file into the scratch URL and moves in itself, as well as a text one's.
+    /// then, so a stopped export leaves none. Copies and text conversions
+    /// use this wrapper. A speech job calls `withScratchFile` directly so
+    /// its chapters stay kept until delivery succeeds.
     static func writeThroughScratchFile(
         to target: URL,
         cancellation: BookExportCancellation,
@@ -1906,15 +1906,28 @@ enum BookExportService {
     /// Gives the writer a new folder for its file and a way to deliver it
     /// once it is whole. A long job can outlive the folder. If another
     /// takes its name, neither deliver its contents nor remove it.
+    /// With `writerCleansUp`, the writer removes its own file and this
+    /// wrapper removes the folder only if it is empty.
     private static func withScratchFile(
         for target: URL,
         cancellation: BookExportCancellation,
         delivery: BookExportDelivery,
+        writerCleansUp: Bool = false,
         _ body: (_ scratch: URL, _ deliver: () throws -> Void) throws -> Void
     ) throws {
         let scratchFolder = try delivery.makeScratchFolder(target)
         guard let made = ItemIdentity(ofItemAt: scratchFolder) else { throw POSIXError(errno: errno) }
-        defer { removeItem(at: scratchFolder, ifStill: made) }
+        defer {
+            if writerCleansUp {
+                // A speech writer removes only its own file. Anything
+                // left in the folder may have arrived while it spoke.
+                if ItemIdentity(ofItemAt: scratchFolder) == made {
+                    FolderContents.removeIfEmpty(scratchFolder)
+                }
+            } else {
+                removeItem(at: scratchFolder, ifStill: made)
+            }
+        }
         let scratch = scratchFolder.appendingPathComponent(target.lastPathComponent)
         try body(scratch) {
             try cancellation.checkCancelled()
@@ -2036,6 +2049,53 @@ enum BookExportService {
         }
     }
 
+    /// Create and open in one step. Neither a copy nor a writer may
+    /// replace a file that took the name after the export was planned.
+    private static func newFileDescriptor(at target: URL) throws -> Int32 {
+        let descriptor = open(target.path, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, S_IRUSR | S_IWUSR)
+        guard descriptor >= 0 else { throw creationError(errno, target: target) }
+        return descriptor
+    }
+
+    /// An MP3 or FLAC writer keeps the file open until it can fill in the
+    /// tags. A name may change hands while a long book is being spoken.
+    /// Always get the file's stamp from the handle that received the bytes.
+    final class TaggedFile {
+        let handle: FileHandle
+        private let url: URL
+        private var closed = false
+
+        /// Leave the handle immediately after the tags for the first packet.
+        init(at url: URL, header: Data) throws {
+            self.url = url
+            handle = FileHandle(fileDescriptor: try newFileDescriptor(at: url), closeOnDealloc: true)
+            try handle.write(contentsOf: header)
+        }
+
+        /// A writer stopped partway owns only its own unfinished file.
+        deinit {
+            guard !closed else { return }
+            let made = ItemIdentity(ofDescriptor: handle.fileDescriptor)
+            try? handle.close()
+            removeItem(at: url, ifStill: made)
+        }
+
+        /// The handle can have received every packet even after its file
+        /// was moved away. Refuse a different file in its place.
+        func finish() throws {
+            guard !closed else { throw POSIXError(.EBADF) }
+            let made = ItemIdentity(ofDescriptor: handle.fileDescriptor)
+            closed = true
+            do {
+                try handle.close()
+                try verifyIdentity(at: url, made: made)
+            } catch {
+                removeItem(at: url, ifStill: made)
+                throw error
+            }
+        }
+    }
+
     /// Make an exclusive file, returning the open file's identity for
     /// cleanup if a later part of the same package fails.
     private static func makeFileCopy(
@@ -2044,8 +2104,7 @@ enum BookExportService {
         closeFile: (_ descriptor: Int32) -> Int32,
         copyContents: CopyContents
     ) throws -> ItemIdentity {
-        let descriptor = open(target.path, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, S_IRUSR | S_IWUSR)
-        guard descriptor >= 0 else { throw creationError(errno, target: target) }
+        let descriptor = try newFileDescriptor(at: target)
         // The descriptor names the file this copy created, whatever later
         // happens to the name `target`.
         var made = ItemIdentity(ofDescriptor: descriptor)
@@ -2074,7 +2133,7 @@ enum BookExportService {
     /// Writing to a descriptor can succeed even after another program moves
     /// the file away or takes its name. The same can happen to a folder.
     @discardableResult
-    private static func verifyIdentity(at target: URL, made: ItemIdentity?) throws -> ItemIdentity {
+    static func verifyIdentity(at target: URL, made: ItemIdentity?) throws -> ItemIdentity {
         guard let found = ItemIdentity(ofItemAt: target) else { throw POSIXError(errno: errno) }
         guard let made else { throw POSIXError(.EIO) }
         guard found == made else { throw targetExistsError(target) }
@@ -2189,9 +2248,15 @@ enum BookExportService {
     /// Removes the item at `target`, a file or a folder with all it holds,
     /// only while it is still the item `made` names. Nothing is removed when
     /// `made` is unknown, or when another item has taken its place.
-    private static func removeItem(at target: URL, ifStill made: ItemIdentity?) {
+    static func removeItem(at target: URL, ifStill made: ItemIdentity?) {
         guard let made, ItemIdentity(ofItemAt: target) == made else { return }
         try? FileManager.default.removeItem(at: target)
+    }
+
+    /// Even a dangling link occupies a name. Check before discarding
+    /// earlier work, then still create the file exclusively at write time.
+    static func requireUnusedName(at target: URL) throws {
+        guard ItemIdentity(ofItemAt: target) == nil else { throw targetExistsError(target) }
     }
 
     /// The error of a failed exclusive creation at `target`, whose `errno`

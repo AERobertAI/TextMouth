@@ -114,3 +114,5 @@ speechExport.kept.chapter
 speechExport.kept.chaptersGo
 speechExport.kept.them
 speechExport.stopHint
+speechExport.mp3ChapterLimit
+speechExport.mp3ChaptersKept

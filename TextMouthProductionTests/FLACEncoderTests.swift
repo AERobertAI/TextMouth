@@ -84,6 +84,30 @@ final class FLACEncoderTests: XCTestCase {
         }
     }
 
+    /// A start after 99 hours needs an extra digit. The padding absorbs
+    /// it without displacing a single sample. Inspect that synthetic time
+    /// in the comment itself, since the test writes only a second of sound.
+    func testChapterTimesCanGrowIntoPaddingWithoutMovingTheAudio() throws {
+        let folder = try makeSandboxDirectory("FLAC chapter times")
+        let url = folder.appendingPathComponent("Timetable.flac")
+        let samples = Self.samples(frames: 8_000, channels: 1, bits: 16)
+        let initial = AudioRenderChapter(start: 0, duration: 0, title: "Terminus 🚋")
+        var tag = FLACTag(title: "Route 14", artist: "Depot", chapters: [initial])
+        let encoder = try FLACEncoder(
+            writingTo: url, sampleRate: 8_000, channels: 1, bitsPerSample: 16, tag: tag, measuringChapters: true
+        )
+        try samples.withUnsafeBytes { try encoder.encode(interleaved: $0) }
+        tag.chapters = [AudioRenderChapter(start: 360_000.25, duration: 1, title: initial.title)]
+        try encoder.finish(chapters: tag.chapters)
+
+        let bytes = try Data(contentsOf: url)
+        let expected = tag.encoded()
+        XCTAssertTrue(bytes.dropFirst(46).starts(with: expected))
+        XCTAssertTrue(bytes.dropFirst(46 + expected.count).starts(with: FLACEncoder.blockHeader(1, size: 5, isLast: true)))
+        let file = try AVAudioFile(forReading: url, commonFormat: .pcmFormatInt32, interleaved: true)
+        XCTAssertEqual(try Self.bytes(of: file, bits: 16), samples)
+    }
+
     /// An encoder that goes before it finishes takes its file with it.
     func testAnUnfinishedFileIsRemoved() throws {
         let folder = try makeSandboxDirectory("FLAC unfinished")

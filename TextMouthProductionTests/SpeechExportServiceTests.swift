@@ -344,6 +344,50 @@ final class SpeechExportServiceTests: XCTestCase {
         XCTAssertEqual(chapters.map(\.title), ["First", "Second", "Later"])
     }
 
+    /// A later save can take the name inside a scratch folder without
+    /// changing the folder itself. Never deliver that save as the book or
+    /// delete it along with the scratch folder, even at Stop.
+    func testAReplacementAtTheEndOfEncodingIsNeverDeliveredOrDeleted() async throws {
+        let world = try makeIntegrationWorld("Spoken file replaced")
+        let book = try world.importBook(from: writeSource(named: "Timetable.md"))
+        let offer = BookExportService.offer(for: book)
+        let request = Self.request(for: book, fileTitle: "Route", format: .mp3)
+        let conversions: [BookExportKind: BookExportConversion] = [.spokenAudio: .speech(request)]
+        let other = Data("Another file".utf8)
+        for stop in [false, true] {
+            let root = try makeSandboxDirectory("Spoken scratch")
+            let scratch = root.appendingPathComponent("Work", isDirectory: true)
+            try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: false)
+            let file = scratch.appendingPathComponent("Route.mp3")
+            let target = root.appendingPathComponent("Out", isDirectory: true)
+            let delivery = BookExportDelivery(makeScratchFolder: { _ in scratch }, deliver: BookExportDelivery.moving.deliver)
+            let cancellation = BookExportCancellation()
+            let voice = FakeSpeechBufferSynthesizer(framesPerUnit: 1_000)
+            let environment = try speechContext(synthesizer: voice).environment
+            let context = SpeechExportContext(environment: environment) { report in
+                guard report == .encoding(chapters: 3, fraction: 1) else { return }
+                do {
+                    try FileManager.default.moveItem(at: file, to: root.appendingPathComponent("Moved.mp3"))
+                    try other.write(to: file, options: .withoutOverwriting)
+                } catch {
+                    XCTFail("Could not replace the finished file: \(error)")
+                }
+                if stop { cancellation.cancel() }
+            }
+            let result = await OffMainWork.run {
+                BookExportService.export(
+                    [offer], kinds: [.spokenAudio], conversions: conversions, to: target,
+                    cancellation: cancellation, speech: context, delivery: delivery
+                )
+            }
+            XCTAssertEqual(result.wasCancelled, stop)
+            XCTAssertTrue(result.exported.isEmpty)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
+            XCTAssertEqual(try Data(contentsOf: file), other)
+            XCTAssertEqual(SpeechExportStore.kept(in: environment.storeRoot)?.spoken, 3)
+        }
+    }
+
     /// Stop pressed while the book is spoken (the fake presses it as the
     /// second chapter begins) ends the export: nothing is left in the folder,
     /// nothing more is spoken or encoded, and the outcome says it was

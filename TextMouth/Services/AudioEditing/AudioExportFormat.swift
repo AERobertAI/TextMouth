@@ -9,7 +9,7 @@ import TextMouthBase
 /// unavailable, through an installed ffmpeg the setting allows
 /// (`MP3Route`). The user's answer of October 4: MP3 is wanted, whatever the
 /// encoder adds to the app.
-enum AudioExportFormat: String, CaseIterable, Sendable {
+enum AudioExportFormat: String, CaseIterable, Codable, Sendable {
     /// AAC in an .m4a file, with chapter markers.
     case m4a
     /// AAC in an .m4b audiobook file, with chapter markers.

@@ -15,10 +15,13 @@ enum FormattedTextScript {
 
     /// Keep the same gestures, wrapping, link menu and focus outline on
     /// every page, even one using the publisher's colors and type.
+    /// Select All leaves out TextMouth's navigation buttons on either
+    /// kind of page. Their names and keyboard behaviour stay the same.
     private static let commonRules = """
     html{-webkit-text-size-adjust:100%;touch-action:manipulation}\
     body{overflow-wrap:break-word}\
     a{-webkit-touch-callout:none}\
+    button#\(previousPartID),button#\(nextPartID){-webkit-user-select:none!important}\
     [tabindex]:focus{outline:2px solid Highlight;outline-offset:2px}
     """ // l10n: no (a style sheet)
 
@@ -46,6 +49,7 @@ enum FormattedTextScript {
     ///   system's body text, which on the iPhone follows Dynamic Type.
     /// - Previous part and Next part, the buttons at the ends of a long
     ///   chapter's window, are the system's own buttons, in the body's font.
+    /// - Page labels added between the book's words stay out of a selection.
     /// - The book's structure (phase 3): code and a table's cells keep their
     ///   white space as every block does; a quotation is set in from a
     ///   rule, a table's cells are ruled, and code is in the system's
@@ -71,7 +75,7 @@ enum FormattedTextScript {
     table{margin:0 0 1em}\
     th,td{text-align:start}\
     [role=doc-pagebreak]{display:inline-block;margin:0 .4em;padding:0 .4em;border:1px solid GrayText;\
-    border-radius:4px;font:-apple-system-footnote;color:GrayText;white-space:nowrap}\
+    border-radius:4px;font:-apple-system-footnote;color:GrayText;white-space:nowrap;-webkit-user-select:none}\
     body>[role=doc-pagebreak]{display:block;width:max-content;margin:0 auto 1em}\
     button{display:block;margin:0 auto 1em;padding:.4em 1em;font:inherit}
     """ + highlightRules // l10n: no (a style sheet)

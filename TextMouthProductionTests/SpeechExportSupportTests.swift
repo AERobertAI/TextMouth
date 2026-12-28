@@ -6,6 +6,7 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthArchives
 @testable import TextMouthBase
+@testable import TextMouthExport
 @testable import TextMouthParsers
 
 /// The parts a speech export (FMT43) stands on, each tested on its own: the
@@ -522,6 +523,91 @@ final class SpeechExportSupportTests: XCTestCase {
         XCTAssertEqual(try names(in: store.root), [store.key])
     }
 
+    /// A link in place of the store or this export's folder must never
+    /// send cleanup into somebody else's folder, even after a space check.
+    func testOpeningRefusesLinkedFoldersBeforeItClearsAnything() throws {
+        let files = FileManager.default
+        for replaceRoot in [true, false] {
+            let store = try makeStore()
+            let outside = try makeSandboxDirectory("Unrelated files")
+            let earlier = SpeechExportStore(root: store.root, key: "earlier")
+            if !replaceRoot { try writeChapter(at: earlier.chapterURL(0)) }
+            let other = outside.appendingPathComponent("0001.partial.caf")
+            let bytes = Data("Another recording".utf8)
+            try bytes.write(to: other)
+            try files.createSymbolicLink(at: replaceRoot ? store.root : store.folder, withDestinationURL: outside)
+
+            XCTAssertThrowsError(try store.open())
+            XCTAssertEqual(try names(in: outside), [other.lastPathComponent])
+            XCTAssertEqual(try Data(contentsOf: other), bytes)
+            if !replaceRoot { XCTAssertTrue(exists(earlier.chapterURL(0))) }
+        }
+    }
+
+    /// The check can take time. Even a folder replaced while it runs
+    /// must leave both the earlier export and the replacement untouched.
+    func testALinkArrivingDuringTheSpaceCheckCannotRedirectCleanup() throws {
+        let store = try makeStore()
+        let earlier = SpeechExportStore(root: store.root, key: "earlier")
+        try writeChapter(at: earlier.chapterURL(0))
+        let outside = try makeSandboxDirectory("Other recording")
+        let other = outside.appendingPathComponent("0001.partial.caf")
+        try Data("Other".utf8).write(to: other)
+        XCTAssertThrowsError(try store.open { _ in
+            try FileManager.default.createSymbolicLink(at: store.folder, withDestinationURL: outside)
+        }) { error in
+            XCTAssertEqual((error as? CocoaError)?.code, .fileWriteFileExists)
+        }
+        XCTAssertTrue(exists(earlier.chapterURL(0)))
+        XCTAssertTrue(exists(other))
+    }
+
+    /// A new directory may take the cache's name while the job asks for
+    /// space. It is a directory too, but its contents are not ours.
+    func testAReplacementCacheDuringTheSpaceCheckIsLeftAlone() throws {
+        let store = try makeStore()
+        try writeChapter(at: store.chapterURL(0))
+        let moved = store.root.deletingLastPathComponent().appendingPathComponent("Earlier")
+        let other = store.root.appendingPathComponent("Other")
+        let bytes = Data("Another save".utf8)
+        XCTAssertThrowsError(try store.open { _ in
+            try FileManager.default.moveItem(at: store.root, to: moved)
+            try FileManager.default.createDirectory(at: store.root, withIntermediateDirectories: false)
+            try bytes.write(to: other)
+        })
+        XCTAssertEqual(try Data(contentsOf: other), bytes)
+        XCTAssertEqual(try names(in: store.root), ["Other"])
+        XCTAssertEqual(try names(in: moved), [store.key])
+    }
+
+    /// A readable link is not a finished chapter. Treat it like a missing
+    /// one, without touching the recording at the other end of the link.
+    func testALinkCannotSupplyKeptSpeech() throws {
+        let store = try makeStore()
+        let outside = store.root.deletingLastPathComponent().appendingPathComponent("Other.caf")
+        try writeChapter(at: outside)
+        XCTAssertEqual(try store.open(), 0)
+        store.write(Self.makeNote())
+        try FileManager.default.createSymbolicLink(at: store.chapterURL(0), withDestinationURL: outside)
+        XCTAssertNil(SpeechExportStore.kept(in: store.root))
+        XCTAssertEqual(try store.open(), 0)
+        XCTAssertTrue(exists(outside))
+        XCTAssertFalse(exists(store.chapterURL(0)))
+    }
+
+    /// Stop while the disk is checked leaves the earlier export untouched.
+    func testStopDuringTheSpaceCheckKeepsTheOtherExport() throws {
+        let store = try makeStore()
+        let other = SpeechExportStore(root: store.root, key: "earlier")
+        try writeChapter(at: other.chapterURL(0))
+        let cancellation = BookExportCancellation()
+        XCTAssertThrowsError(try store.open(cancellation: cancellation) { _ in cancellation.cancel() }) { error in
+            XCTAssertTrue(error is CancellationError)
+        }
+        XCTAssertEqual(try names(in: store.root), [other.key])
+        XCTAssertTrue(exists(other.chapterURL(0)))
+    }
+
     /// Opening removes every other export's folder and anything else in the
     /// root, hidden files too, and every part file, even a readable one;
     /// the whole chapters are counted and kept.
@@ -610,15 +696,16 @@ final class SpeechExportSupportTests: XCTestCase {
     func testFinishingAChapterMovesItsPartIntoPlace() throws {
         let store = try makeStore()
         XCTAssertEqual(try store.open(), 0)
+        let opened = try store.checkFolders()
 
         try writeChapter(at: store.partURL(0))
-        try store.finishChapter(0)
+        try store.finishChapter(0, in: opened)
         XCTAssertTrue(exists(store.chapterURL(0)))
         XCTAssertFalse(exists(store.partURL(0)))
 
         try AudioTestFixtures.writeNonAudioBytes(to: store.chapterURL(1))
         try writeChapter(at: store.partURL(1))
-        try store.finishChapter(1)
+        try store.finishChapter(1, in: opened)
         XCTAssertFalse(exists(store.partURL(1)))
         XCTAssertGreaterThan(try AVAudioFile(forReading: store.chapterURL(1)).length, 0)
 
@@ -630,23 +717,57 @@ final class SpeechExportSupportTests: XCTestCase {
         let store = try makeStore()
         XCTAssertEqual(try store.open(), 0)
 
-        XCTAssertThrowsError(try store.finishChapter(0))
+        let opened = try store.checkFolders()
+        XCTAssertThrowsError(try store.finishChapter(0, in: opened))
 
         XCTAssertEqual(try names(in: store.folder), [])
     }
 
-    /// Removing all removes the root and everything in it; doing it again,
-    /// with nothing there, is harmless.
+    /// If the folder changed while the voice spoke, the new part and the
+    /// new whole chapter belong to the replacement.
+    func testFinishingAChapterInAReplacementFolderLeavesBothFilesAlone() throws {
+        let store = try makeStore()
+        XCTAssertEqual(try store.open(), 0)
+        let opened = try store.checkFolders()
+        try FileManager.default.moveItem(at: store.folder, to: store.root.appendingPathComponent("Earlier"))
+        try FileManager.default.createDirectory(at: store.folder, withIntermediateDirectories: false)
+        let part = Data("Another part".utf8)
+        let whole = Data("Another chapter".utf8)
+        try part.write(to: store.partURL(0))
+        try whole.write(to: store.chapterURL(0))
+        XCTAssertThrowsError(try store.finishChapter(0, in: opened))
+        XCTAssertEqual(try Data(contentsOf: store.partURL(0)), part)
+        XCTAssertEqual(try Data(contentsOf: store.chapterURL(0)), whole)
+    }
+
+    /// Removing this export leaves an empty root, which goes too.
+    /// Doing it again, with nothing there, is harmless.
     func testRemovingAllRemovesTheRoot() throws {
         let store = try makeStore()
         XCTAssertEqual(try store.open(), 0)
         try writeChapter(at: store.chapterURL(0))
 
-        store.removeAll()
+        let opened = try store.checkFolders()
+        store.removeAll(ifStill: opened)
         XCTAssertFalse(exists(store.root))
 
-        store.removeAll()
+        store.removeAll(ifStill: opened)
         XCTAssertFalse(exists(store.root))
+    }
+
+    /// Finishing one job removes only its own chapter folder. If another
+    /// file has arrived alongside, the parent must stay too.
+    func testRemovingChaptersPreservesANewSibling() throws {
+        let store = try makeStore()
+        XCTAssertEqual(try store.open(), 0)
+        let opened = try store.checkFolders()
+        try writeChapter(at: store.chapterURL(0))
+        let other = store.root.appendingPathComponent("Other")
+        let bytes = Data("Another save".utf8)
+        try bytes.write(to: other)
+        store.removeAll(ifStill: opened)
+        XCTAssertFalse(exists(store.folder))
+        XCTAssertEqual(try Data(contentsOf: other), bytes)
     }
 
     /// The chapters kept are found with their note as it was written, to the last digit of the speed and the pitch, which
@@ -664,9 +785,10 @@ final class SpeechExportSupportTests: XCTestCase {
         try writeChapter(at: store.partURL(2))
         let size = try [0, 1].reduce(0) { try $0 + Data(contentsOf: store.chapterURL($1)).count }
 
-        XCTAssertEqual(
-            SpeechExportStore.kept(in: store.root), SpeechExportKept(key: store.key, note: note, spoken: 2, byteCount: Int64(size))
-        )
+        let recording = SpeechExportRecording(chapters: 2, frames: 1_600, sampleRate: 8_000)
+        XCTAssertEqual(SpeechExportStore.kept(in: store.root), SpeechExportKept(
+            key: store.key, note: note, recording: recording, byteCount: Int64(size)
+        ))
         XCTAssertEqual(try names(in: store.folder), ["0001.caf", "0002.caf", "0003.partial.caf", "Export.json"])
     }
 
@@ -798,7 +920,8 @@ final class SpeechExportSupportTests: XCTestCase {
         try FileManager.default.setAttributes(
             [.modificationDate: Date(timeIntervalSinceNow: -SpeechExportStore.launchKeepDuration - 86_400)], ofItemAtPath: live.folder.path
         )
-        addTeardownBlock { live.removeAll() }
+        let opened = try live.checkFolders()
+        addTeardownBlock { live.removeAll(ifStill: opened) }
 
         let hosted = expectation(description: "a hosted sweep ran")
         hosted.isInverted = true
@@ -843,6 +966,7 @@ final class SpeechExportSupportTests: XCTestCase {
             fileSeconds: fileSeconds,
             speechFolder: Self.speechFolder,
             fileFolder: Self.fileFolder,
+            format: .mp3,
             freeSpace: free,
             sameVolume: { _, _ in sameVolume },
             reserve: Self.reserve
@@ -862,10 +986,75 @@ final class SpeechExportSupportTests: XCTestCase {
     /// A second of kept speech takes 44,100 bytes (16-bit mono at
     /// 22,050 Hz), and a second of the file 8,000 (64 kbit/s).
     func testWhatASecondTakes() {
-        XCTAssertEqual(SpeechExportSpace.speechBytesPerSecond, 44_100)
-        XCTAssertEqual(SpeechExportSpace.fileBytesPerSecond, 8_000)
-        XCTAssertEqual(SpeechExportSpace.bytes(forSeconds: 10, at: SpeechExportSpace.speechBytesPerSecond), Self.speechNeed)
-        XCTAssertEqual(SpeechExportSpace.bytes(forSeconds: 10, at: SpeechExportSpace.fileBytesPerSecond), Self.fileNeed)
+        XCTAssertEqual(SpeechExportSpace.fileBytesPerSecond(.caf), 44_100)
+        XCTAssertEqual(SpeechExportSpace.fileBytesPerSecond(.m4b), 8_000)
+        XCTAssertEqual(SpeechExportSpace.bytes(forSeconds: 10, at: SpeechExportSpace.fileBytesPerSecond(.caf)), Self.speechNeed)
+        XCTAssertEqual(SpeechExportSpace.bytes(forSeconds: 10, at: SpeechExportSpace.fileBytesPerSecond(.mp3)), Self.fileNeed)
+    }
+
+    /// Each format uses the editor's estimate. Two gaps count towards both
+    /// the duration shown and the space a three-chapter export needs.
+    func testFormatRatesAndChapterGaps() {
+        XCTAssertEqual(SpeechExportSpace.seconds(wordCount: 400, wordsPerMinute: 200, chapters: 3), 121)
+        for format in [AudioExportFormat.wav, .caf, .aiff] {
+            XCTAssertEqual(SpeechExportSpace.fileBytesPerSecond(format), 44_100)
+        }
+        for format in [AudioExportFormat.appleLossless, .flac] {
+            XCTAssertEqual(SpeechExportSpace.fileBytesPerSecond(format), 30_870)
+        }
+    }
+
+    /// Count the first file the phone writes and its delivered copy. With
+    /// an external scratch disk, the target still shares the speech disk.
+    func testSpeechChecksBothTheScratchAndDeliverySpace() {
+        let target = Self.speechFolder.appendingPathComponent("Export")
+        /// Give the destination a byte too little and the external disk plenty.
+        func check(together: Bool) throws {
+            try SpeechExportSpace.check(
+                speechSeconds: 10, fileSeconds: 10, speechFolder: Self.speechFolder, fileFolder: Self.fileFolder,
+                format: .caf, targetFolder: target, copies: true,
+                freeSpace: { folder in
+                    if folder == Self.fileFolder { return .max }
+                    return Self.reserve + Self.speechNeed * (together ? 3 : 2) - 1
+                },
+                sameVolume: { a, b in together || (a != Self.fileFolder && b != Self.fileFolder) },
+                reserve: Self.reserve
+            )
+        }
+        for together in [true, false] {
+            XCTAssertEqual(
+                refusal { try check(together: together) } as? SpeechExportError,
+                .notEnoughSpace(needed: Self.speechNeed * (together ? 3 : 2))
+            )
+        }
+    }
+
+    /// No large files are made. The limits apply even with plenty of disk
+    /// space, and need no space for speech if all chapters are already kept.
+    func testWaveAndAIFFAreRefusedWhenTooLongForTheirContainers() {
+        for format in [AudioExportFormat.wav, .aiff, .caf] {
+            let problem = refusal {
+                try SpeechExportSpace.check(
+                    speechSeconds: 0, fileSeconds: 100_000, speechFolder: Self.speechFolder, fileFolder: Self.fileFolder,
+                    format: format, freeSpace: { _ in .max }, sameVolume: { _, _ in true }
+                )
+            }
+            if format == .caf { XCTAssertNil(problem) }
+            else { XCTAssertEqual(problem as? AudioExportError, .tooLarge(format: format, needed: 4_410_000_000)) }
+        }
+    }
+
+    /// The 22,050 Hz estimate would fit this recording into a WAV. The
+    /// actual 48 kHz speech needs 7.2 GB. No large file is made.
+    func testTheKeptSampleRateCanPutWAVOverItsLimit() {
+        let kept = SpeechExportRecording(chapters: 1, frames: 3_600_000_000, sampleRate: 48_000)
+        let problem = refusal {
+            try SpeechExportSpace.check(
+                speechSeconds: 0, fileSeconds: kept.seconds, speechFolder: Self.speechFolder, fileFolder: Self.fileFolder,
+                format: .wav, recording: kept, freeSpace: { _ in .max }, sameVolume: { _, _ in true }
+            )
+        }
+        XCTAssertEqual(problem as? AudioExportError, .tooLarge(format: .wav, needed: 7_200_000_000))
     }
 
     /// On one volume the speech's need and the file's add up: free space

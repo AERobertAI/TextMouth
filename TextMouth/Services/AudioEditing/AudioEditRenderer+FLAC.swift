@@ -20,6 +20,25 @@ extension AudioEditRenderer {
         let settings = AudioRenderSettings.make(.flac, for: sources.base)
         let pieces = try await RenderInput(timeline, sources: sources, to: destination, bookLimit: shortfall)
         try? FileManager.default.removeItem(at: destination)
+        try await writeFLAC(
+            to: destination, settings: settings, metadata: metadata,
+            chapters: chapterList(of: timeline, leadingTitle: metadata.title)
+        ) { consume in
+            try await readStretches(
+                pieces, timelineRate: timeline.sampleRate, settings: settings,
+                fillingUpTo: shortfall, progress: progress, consume: consume
+            )
+            return nil
+        }
+        return Outcome(frames: timeline.length, copiedSamples: false)
+    }
+
+    /// Feed the same integer samples to the same FLAC writer for an edit,
+    /// an audiobook or a book whose speech is still being measured.
+    static func writeFLAC(
+        to destination: URL, settings: AudioRenderSettings, metadata: AudioRenderMetadata,
+        chapters: [AudioRenderChapter], measuringChapters: Bool = false, feed: SampleFeed
+    ) async throws {
         let encoder = try FLACEncoder(
             writingTo: destination,
             sampleRate: settings.sampleRate,
@@ -29,19 +48,18 @@ extension AudioEditRenderer {
                 title: metadata.title,
                 artist: metadata.author,
                 details: metadata.details,
-                chapters: chapterList(of: timeline, leadingTitle: metadata.title),
+                chapters: chapters,
                 cover: metadata.cover
-            )
+            ),
+            measuringChapters: measuringChapters
         )
         // The bytes of one buffer, reused for the next.
         var bytes: [UInt8] = []
-        try await readStretches(
-            pieces, timelineRate: timeline.sampleRate, settings: settings, fillingUpTo: shortfall, progress: progress
-        ) { sample in
+        let measured = try await feed { sample in
             let count = try copySamples(of: sample, channels: settings.channels, bytesPerSample: settings.bitsPerSample / 8, into: &bytes, filler: 0)
             try bytes.withUnsafeBytes { try encoder.encode(interleaved: UnsafeRawBufferPointer(rebasing: $0[0..<count])) }
         }
-        try encoder.finish()
-        return Outcome(frames: timeline.length, copiedSamples: false)
+        try Task.checkCancellation()
+        try encoder.finish(chapters: measured)
     }
 }

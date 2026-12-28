@@ -130,9 +130,7 @@ final class MP3Encoder {
     /// LAME's encoder.
     private let flags: OpaquePointer
     /// The file being written.
-    private let file: FileHandle
-    /// Where the file is, to remove it when it is not finished.
-    private let url: URL
+    private let file: BookExportService.TaggedFile
     /// The ID3 tag, as written first.
     private let tag: MP3Tag
     /// The tag's size in bytes: where the audio starts.
@@ -146,13 +144,12 @@ final class MP3Encoder {
     /// Whether `finish()` completed: the file is whole and LAME is closed.
     private var isFinished = false
 
-    /// An encoder writing a new MP3 file at `url`, replacing any there, with
+    /// An encoder writing a new MP3 file at an unused `url`, with
     /// `settings`, and `tag`'s title, author, and chapters; with the iTunes
     /// gapless numbers unless `writesGaplessInfo` is false, as only a test
     /// asks, to show what they do.
     /// - Throws: `MP3EncoderError.unsupportedSettings` for settings no MP3
-    ///   can have, `.unavailable`, or `.writeFailed`; nothing is left at
-    ///   `url` then.
+    ///   can have, `.unavailable`, or `.writeFailed`.
     init(writingTo url: URL, settings requested: MP3EncoderSettings, tag: MP3Tag, writesGaplessInfo: Bool = true) throws {
         if let problem = requested.problem {
             throw MP3EncoderError.unsupportedSettings(problem)
@@ -182,22 +179,14 @@ final class MP3Encoder {
         var firstTag = tag
         firstTag.gapless = writesGaplessInfo ? .unknown : nil
         let tagBytes = firstTag.encoded()
-        guard FileManager.default.createFile(atPath: url.path, contents: tagBytes) else {
-            throw MP3EncoderError.writeFailed("the file could not be created") // l10n: no (a technical reason for the debug log; the listener hears AudioEditError's fixed sentences)
-        }
-        let file: FileHandle
         do {
-            file = try FileHandle(forWritingTo: url)
-            _ = try file.seekToEnd()
+            file = try BookExportService.TaggedFile(at: url, header: tagBytes)
         } catch {
-            try? FileManager.default.removeItem(at: url)
             throw MP3EncoderError.writing(error)
         }
 
         owned = true
         self.flags = flags
-        self.file = file
-        self.url = url
         self.tag = firstTag
         self.tagSize = tagBytes.count
         self.writesGaplessInfo = writesGaplessInfo
@@ -210,11 +199,8 @@ final class MP3Encoder {
     }
 
     deinit {
-        // An encoder that did not finish leaves nothing behind.
-        guard !isFinished else { return }
-        try? file.close()
-        lame_close(flags)
-        try? FileManager.default.removeItem(at: url)
+        // The file removes its own unfinished bytes.
+        if !isFinished { lame_close(flags) }
     }
 
     /// Encodes `samples`: a channel's frames, or two channels' interleaved,
@@ -251,12 +237,14 @@ final class MP3Encoder {
     }
 
     /// Encodes what LAME still holds, puts LAME's own tag in its place, and
-    /// writes the ID3 tag again with the gapless numbers, then closes the
-    /// file, which is complete. Returns the numbers.
+    /// writes the ID3 tag again with the gapless numbers and, for a speech
+    /// export, the measured chapter times. CHAP times take four bytes each,
+    /// so keeping the titles keeps the audio at exactly the same offset.
+    /// Closes the complete file and returns the numbers.
     /// - Throws: `MP3EncoderError.encodingFailed` or `.writeFailed`; the
     ///   file is removed when the encoder goes.
     @discardableResult
-    func finish() throws -> MP3GaplessInfo {
+    func finish(chapters: [AudioRenderChapter]? = nil) throws -> MP3GaplessInfo {
         guard !isFinished else { throw MP3EncoderError.unsupportedSettings("the MP3 is already finished") } // l10n: no (a technical reason for the debug log; the listener hears AudioEditError's fixed sentences)
         let flushed = output.withUnsafeMutableBufferPointer { buffer -> Int32 in
             guard let bytes = buffer.baseAddress else { return -1 }
@@ -276,6 +264,7 @@ final class MP3Encoder {
             return lame_get_lametag_frame(flags, bytes, buffer.count)
         }
         var finalTag = tag
+        if let chapters { finalTag.chapters = chapters }
         finalTag.gapless = writesGaplessInfo ? gapless : nil
         let tagBytes = finalTag.encoded()
         // The numbers are written in fixed widths, so the tag keeps its size
@@ -285,12 +274,12 @@ final class MP3Encoder {
         }
         do {
             if lameTagSize > 0 && lameTagSize <= lameTag.count {
-                try file.seek(toOffset: UInt64(tagSize))
-                try file.write(contentsOf: lameTag[0..<lameTagSize])
+                try file.handle.seek(toOffset: UInt64(tagSize))
+                try file.handle.write(contentsOf: lameTag[0..<lameTagSize])
             }
-            try file.seek(toOffset: 0)
-            try file.write(contentsOf: tagBytes)
-            try file.close()
+            try file.handle.seek(toOffset: 0)
+            try file.handle.write(contentsOf: tagBytes)
+            try file.finish()
         } catch {
             throw MP3EncoderError.writing(error)
         }
@@ -303,7 +292,7 @@ final class MP3Encoder {
     private func write(_ count: Int) throws {
         guard count > 0 else { return }
         do {
-            try file.write(contentsOf: output[0..<count])
+            try file.handle.write(contentsOf: output[0..<count])
         } catch {
             throw MP3EncoderError.writing(error)
         }

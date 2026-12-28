@@ -11,10 +11,29 @@ import TextMouthParsers
 /// the options' view, and their state share it, the words on screen are the
 /// words VoiceOver speaks, and a test pins each one exactly.
 ///
-/// Every text is localized (FR34); a number inside a sentence is that
-/// sentence's own plural string, or, for a limit that never varies (the
-/// MP3's 255 chapters), a written number.
+/// Every text is localized (FR34). Chapter counts after "out of" stand
+/// alone, so only the format's fixed limit needs to agree with "chapters".
 enum SpeechExportWording {
+    /// The duration is the file's playing time. For books long enough
+    /// to count in minutes, leave seconds out of this estimate.
+    static func estimate(seconds: TimeInterval, bytes: Int64) -> String {
+        let length = seconds >= 60 ? (seconds / 60).rounded() * 60 : seconds.rounded(.up)
+        // Translators: In the spoken audio export options, %1$@ is the playing time in words and %2$@ the estimated size of the finished file, such as 50 MB.
+        return InterfaceText.line("speechExport.estimate", "About \(TimeFormatting.spoken(length)) of audio, \(bytes.interfaceFileSize()).")
+    }
+
+    /// A reader with a selection can export just those words.
+    static var selectedText: String {
+        // Translators: A choice in the spoken audio export options. Also used after the title in the name of the exported file.
+        InterfaceText.line("speechExport.selectedText", "Selected text")
+    }
+
+    /// What choosing the selection does to the range.
+    static var selectedTextHint: String {
+        // Translators: Hint for Selected text in the spoken audio export options.
+        InterfaceText.line("speechExport.selectedTextHint", "Exports only the text selected in the reader.")
+    }
+
     // MARK: Chapters Already Spoken
 
     /// How many chapters an earlier export of the book left spoken, and their
@@ -89,22 +108,15 @@ enum SpeechExportWording {
     static var formatHint: String {
         // The limit is a fixed number of the format, written without grouping.
         // Translators: The hint of the Format pop-up in the Export dialog's spoken audio options. M4B, M4A, and MP3 are audio file formats. %@ is the number of chapters an MP3 can have, 255.
-        InterfaceText.line("speechExport.formatHint", "Chooses the file format. M4B is an audiobook; M4A and MP3 play in more apps. M4B and M4A have a chapter for each heading; an MP3, for the first \(String(MP3Tag.maximumChapters)).")
+        InterfaceText.line("speechExport.formatHint", "Chooses the file format. M4B is an audiobook. M4A and MP3 play in more apps. MP3 marks up to \(String(MP3Tag.maximumChapters)) chapters.")
     }
 
-    /// The line under the Format pop-up while MP3 is chosen for a range of
-    /// more headings than an MP3 has chapters for, `headings` of them: what
-    /// is lost, and what keeps it.
-    static func mp3ChapterLimit(headings: Int) -> String {
-        // Translators: The line under the Format pop-up in the Export dialog's spoken audio options while MP3 is chosen for a range with more headings than an MP3 has chapters. %1$lld is the number of headings in the range and %2$@ the number of chapters an MP3 can have, 255. M4B and MP3 are audio file formats.
-        InterfaceText.line("speechExport.mp3ChapterLimit", "This range has \(number: headings) headings, but an MP3 has chapters for the first \(String(MP3Tag.maximumChapters)) only. Choose M4B for a chapter for each.")
-    }
-
-    /// The sentence the Export dialog adds after an MP3 of `chapters`
-    /// chapters is made, more than an MP3 has chapters for.
-    static func mp3ChaptersKept(of chapters: Int) -> String {
-        // Translators: A sentence the Export dialog adds after it made an MP3 of more headings than an MP3 has chapters for. %1$@ is the number of chapters an MP3 can have, 255, and %2$lld the number of headings. M4B and MP3 are audio file formats.
-        InterfaceText.line("speechExport.mp3ChaptersKept", "The MP3 has chapters for the first \(String(MP3Tag.maximumChapters)) of its \(number: chapters) headings; export as M4B for a chapter for each.")
+    /// The warning under Format and at the end of an MP3 export. An
+    /// opening without a heading takes a marker just as a heading does.
+    static func chapterLimit(format: SpeechExportFormat, chapters: Int) -> String? {
+        guard let limit = format.mostChapters, chapters > limit else { return nil }
+        // Translators: Spoken audio export. %1$@ is MP3 or FLAC, %2$@ its fixed limit (255 or 999) and %3$@ the total chapter count. All the sound is included. M4B is a format that marks every chapter.
+        return InterfaceText.line("speechExport.chapterLimit", "\(format.title) marks the first \(limit.interfaceFormatted()) chapters out of \(chapters.interfaceFormatted()). M4B marks them all.")
     }
 
     // MARK: The Range
