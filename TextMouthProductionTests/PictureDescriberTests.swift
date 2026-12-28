@@ -1031,6 +1031,43 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertEqual(PictureWording.unsupportedFormat, "TextMouth describes pictures in EPUB and FictionBook files.")
     }
 
+    /// Run the command a listener chooses on a book with descriptions
+    /// already on disk. Its repeated chart is captioned once, read in
+    /// both chapters and announced with the previous copy's location.
+    @MainActor
+    func testTheReaderCommandImprovesAnAlreadyDescribedEPUB() async throws {
+        let epub = try makeEPUB()
+        var book = try makeBook(holding: epub.url)
+        let digest = BookPicture.digest(of: epub.chart)
+        let old = PictureDescription(
+            digest: digest, mark: PictureWording.machineMark, text: "A chart.", tier: .sentence,
+            createdAt: PictureFixtures.date, evidence: PictureFixtures.chart
+        )
+        let previous = PictureDescriptionRecord(pictures: [old])
+        try PictureDescriptionStore.write(previous, into: book.tmbDirectory)
+        XCTAssertNotNil(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &book))
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [book])
+        let caption = "The trend rises, falls, then rises."
+        let writer = ScriptedSentenceWriter(outcome: .refused, captionOutcome: .sentence(caption))
+        let describer = PictureFixtures.describer(reader: ScriptedEvidenceReader.finding(PictureFixtures.chart), writer: writer)
+
+        let report = await library.describePictures(of: book, describer: describer)
+
+        XCTAssertEqual(report, PictureWording.finished(described: 1, left: 0, keptPrevious: true))
+        XCTAssertEqual(writer.captionCount, 1)
+        XCTAssertTrue(writer.requests.isEmpty)
+        let saved = try XCTUnwrap(PictureDescriptionStore.read(from: book.tmbDirectory).record)
+        let improved = try XCTUnwrap(saved.description(forDigest: digest))
+        XCTAssertEqual(improved.tier, .caption)
+        XCTAssertEqual(improved.line, PictureWording.machineMark + " " + caption + " Text in the image: Quarterly sales, Q1, Q2, Q3, Q4.")
+        let markdown = try cachedMarkdown(of: book)
+        XCTAssertEqual(markdown.components(separatedBy: caption).count - 1, 2)
+        XCTAssertTrue(markdown.contains("![A small boat]"))
+        let backup = try Data(contentsOf: TextMouthPaths.pictureDescriptionsBeforeDescribingPath(in: book.tmbDirectory))
+        XCTAssertEqual(try PictureDescriptionStore.decoded(backup), previous)
+    }
+
     #if os(macOS)
     /// Only the Mac test bundle includes the Remove Download fixture in
     /// CloudMaintenanceTestSupport. While the book's file is away, the
