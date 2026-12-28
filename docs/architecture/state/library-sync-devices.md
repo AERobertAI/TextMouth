@@ -75,6 +75,7 @@ A refusal is a `SyncRemovalRefusal`, with the package unchanged; `SyncWording.re
 `StoreRemoval` refuses, as for a book changed here, while a track that TextMouth deleted has not gone up as a deletion, since nothing could tell the two apart afterwards.
 One that only went missing holds nothing back (B203).
 Another file that TextMouth deleted, such as a transcript, stays deleted through Remove Download and Download Now, and the next backup uploads that (B38).
+One that is away stays listed so, though a person has written another in its place, and the next download keeps both (B369).
 `BookCloudStorage.removeDownloadAsync` is the seam; `StoreBookStorage` answers it, refusing a book being fetched, and with sync off in a local library.
 
 The settings are `SyncPreferences.booksOnThisDevice`, `removeAfterDays`, and `removalsBeganAt`, with `freedOnPurpose`: machine-local keys, never in config.json.
