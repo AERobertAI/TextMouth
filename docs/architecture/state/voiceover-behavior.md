@@ -43,16 +43,18 @@ The iPhone:
 ## A request to go to another element
 <!-- id: voiceover-behavior-requests; keys: lab, layout change, screen changed, second request, same window, own landing, long text, second window; src: TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Services/VoiceOverArrival.swift -->
 
-Measured on the Mac in a small test app of its own (three runs, 520 tries, macOS 27.0.1), with the request TextMouth makes: SwiftUI's notice of a changed screen, which names the element.
+Measured on the Mac in a small test app of its own (four runs, 770 tries, macOS 27.0.1), with the request TextMouth makes: SwiftUI's notice of a changed screen, which names the element.
 
 - In a window that has just opened, VoiceOver follows it: made as VoiceOver lands there by itself 30 of 30, and before that landing 30 of 30.
+  It follows even 2 seconds after that landing, 30 of 30, so what counts is that VoiceOver chose the place itself, not the time.
   TextMouth's own requests before the landing were lost, 0 of 17, so it goes on waiting for the landing.
 - A later request to another control of the same window isn't followed: VoiceOver stayed on a button 219 of 219 times, on a short text 30 of 30, and on a text field with the keyboard 30 of 30.
   It lands on its own element again 0.27 seconds after the request, without a word.
+  It makes no difference whether a request (0 of 20), the keyboard (0 of 30) or the listener's own VO-Right (0 of 20) had brought it to its button.
 - How soon the request comes makes no difference: it was lost 0, 0.1, 0.3, 0.8 and 2 seconds after VoiceOver had come to the button.
-- Out of a text of 2,000 words in a scroll area VoiceOver goes each time, 30 of 30.
-  TextMouth's Plain Text, a text view, kept it 35 of 35 ([Out of Plain Text](voiceover-landing.md#out-of-plain-text-to-play)).
-  What makes the difference is not known yet.
+- Out of a text that is much higher than its scroll area VoiceOver goes each time: 30 of 30 with 200 words in an area of 120 points, and 30 of 30 with 2,000.
+  It stays on what the area shows whole: a text of 60 words, one word and a button there, 0 of 30 each, and a text of 120 words without a scroll area, 0 of 30.
+  TextMouth's Plain Text, an AppKit text view, kept it all the same, 35 of 35 ([Out of Plain Text](voiceover-landing.md#out-of-plain-text-to-play)).
 - The keyboard, moved to a button of the same window, takes VoiceOver along within 0.04 seconds, 30 of 30.
 - A request into a second window that opened 0.1 seconds before is followed, 30 of 30.
 - As a sheet closed, VoiceOver went to the window's first text field and not to the button a request named, 30 of 30.
