@@ -785,15 +785,16 @@ enum FFmpegAudioConverter {
         let container = recipe.container(of: source)
         let kind = FFmpegImportWording.kindName(of: source, container: container)
         guard let container else { throw recipe.unrecognized(fileName: name, kind: kind) }
-        // A protected file is refused before anything runs: no converter
-        // could help.
-        if isCopyProtected(source, container: container) { throw Failure.copyProtected }
+        // A protected file is refused before anything runs. Keep Matroska's
+        // track list for the copy so we don't have to find and read it twice.
+        let matroska = container == .matroska ? MatroskaHeader.soundTracks(fileAt: source) : nil
+        if matroska?.isCopyProtected ?? isCopyProtected(source, container: container) { throw Failure.copyProtected }
         let located = tool.locate()
         guard located.converts else { throw Failure.helperMissing(kind: kind) }
         // A film can take time to copy on a disk without clones. Stop
         // before starting the copy, or remove it before starting the probe.
         try Task.checkCancellation()
-        let copy = try readableCopy(of: source, as: container)
+        let copy = try readableCopy(of: source, as: container, matroska: matroska)
         defer { if let copy { try? FileManager.default.removeItem(at: copy.file) } }
         try Task.checkCancellation()
         let report: FFmpegReport
@@ -913,11 +914,14 @@ enum FFmpegAudioConverter {
     ///
     /// The copy is beside `source` (`ImportAudioConverter.readableCopyURL(beside:)`)
     /// and the caller removes it. The source is never changed.
+    /// Pass `matroska` when the protection check already read this file's tracks.
     /// - Throws: `ImportAudioConverter.Failure.notEnoughSpace` when a film
     ///   would take the disk's reserve, or `unreadable` when the copy
     ///   fails, the reason logged. On the iPhone, the usual
     ///   `undecodedSound` refusal for unsupported low-delay AAC.
-    static func readableCopy(of source: URL, as container: FFmpegContainer) throws -> ReadableCopy? {
+    static func readableCopy(
+        of source: URL, as container: FFmpegContainer, matroska: MatroskaHeader.SoundTracks? = nil
+    ) throws -> ReadableCopy? {
         let changes: [AudioHeaderChange]?, form: AudioSampleForm?
         switch container {
         case .caf:
@@ -939,7 +943,8 @@ enum FFmpegAudioConverter {
             // reports for the one it chooses, which may need no change.
             (changes, form) = (AVIHeader.headerChanges(fileAt: source), nil)
         case .matroska:
-            (changes, form) = (MatroskaHeader.headerChanges(fileAt: source), nil)
+            let tracks = matroska ?? MatroskaHeader.soundTracks(fileAt: source)
+            (changes, form) = (tracks.headerChanges, nil)
         default:
             (changes, form) = (nil, nil)
         }

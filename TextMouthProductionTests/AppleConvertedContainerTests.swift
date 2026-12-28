@@ -441,13 +441,21 @@ final class AppleConvertedContainerTests: XCTestCase {
         let before = try Data(contentsOf: source)
         blocksOnly.codecPrivate = full.codecPrivate
         let expected = try matroskaOfPCM([full] + unchanged + [blocksOnly], named: "Expected.mkv")
-        let copy = try XCTUnwrap(try FFmpegAudioConverter.readableCopy(of: source, as: .matroska))
+        let tracks = MatroskaHeader.soundTracks(fileAt: source)
+        XCTAssertFalse(tracks.isCopyProtected)
+        XCTAssertEqual(tracks.headerChanges.count, 2)
+        XCTAssertEqual(FFmpegContainer.encryptedSound(fileAt: source), "0100000")
+        let copy = try XCTUnwrap(try FFmpegAudioConverter.readableCopy(of: source, as: .matroska, matroska: tracks))
         defer { try? FileManager.default.removeItem(at: copy.file) }
         XCTAssertEqual(copy.container, .matroska)
         XCTAssertNil(copy.bits)
         XCTAssertEqual(try Data(contentsOf: copy.file), try Data(contentsOf: expected))
         XCTAssertEqual(try Data(contentsOf: source), before)
         XCTAssertNil(try FFmpegAudioConverter.readableCopy(of: expected, as: .matroska))
+        let protected = try matroskaOfPCM([encrypted], named: "Locked.mkv")
+        let locked = MatroskaHeader.soundTracks(fileAt: protected)
+        XCTAssertTrue(locked.isCopyProtected)
+        XCTAssertEqual(locked.headerChanges, [])
     }
 
     /// `file` with `changes` made in it.

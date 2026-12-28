@@ -412,6 +412,7 @@ final class AppleConvertedImportTests: XCTestCase {
                 let label = "\(kind): \(bits) bits in \(bytes) bytes"
                 let folder = try makeSandboxDirectory("apple-converted-unfilled")
                 let source = try Samples.pcmFile(kind, bits: bits, bytes: bytes, channels: channels, in: folder)
+                XCTAssertEqual(source.lastPathComponent, kind.name, label)
                 // afinfo names a CAF file's bits, and those of all the bytes in the other two.
                 let isCAF = kind == .caf || kind == .littleEndianCAF
                 try await checkTones(source, bits: isCAF ? bits : bytes * 8, channels: channels, using: tool, label: label)

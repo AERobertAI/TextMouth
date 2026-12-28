@@ -260,7 +260,7 @@ package enum FFmpegContainer: String, CaseIterable, Equatable, Sendable {
     /// them: FFmpeg decodes an encrypted track as it does any other.
     package static func encryptedSound(fileAt url: URL) -> String? {
         // Each header's reader finds no track in a file of another format.
-        let tracks = MatroskaHeader.soundTracksEncrypted(fileAt: url) + RealMediaHeader.soundTracksEncrypted(fileAt: url)
+        let tracks = MatroskaHeader.soundTracks(fileAt: url).encrypted + RealMediaHeader.soundTracksEncrypted(fileAt: url)
         guard tracks.contains(true), tracks.contains(false) else { return nil }
         return tracks.map { $0 ? "1" : "0" }.joined()
     }
@@ -673,53 +673,64 @@ package enum MatroskaHeader {
         var end: Int
     }
 
+    /// Read the two facts needed before conversion together. A late track
+    /// list can take a walk through the index to find.
+    package struct SoundTracks: Sendable {
+        /// One flag per sound track, in the order of the file.
+        fileprivate let encrypted: [Bool]
+        /// The WAVE fields to change in a copy of the file.
+        package let headerChanges: [AudioHeaderChange]
+        /// Only a file whose every sound track is encrypted is refused.
+        package var isCopyProtected: Bool { encrypted.areAllEncrypted }
+        /// The result for another format or a file with no readable tracks.
+        fileprivate static let empty = SoundTracks(encrypted: [], headerChanges: [])
+    }
+
     /// Whether the Matroska or WebM file at `url` is encrypted; false when
     /// it is not such a file or cannot be read. Reads the headers of the
     /// elements before Tracks, and Tracks whole (`maximumTracksBytes`).
     package static func isCopyProtected(fileAt url: URL) -> Bool {
-        soundTracksEncrypted(fileAt: url).areAllEncrypted
+        soundTracks(fileAt: url).isCopyProtected
     }
 
     /// Whether `bytes`, a file's bytes, whole or in part, hold an encrypted
     /// sound: the same walk over bytes at hand (the form the tests use).
     package static func isCopyProtected(bytes: [UInt8]) -> Bool {
-        soundTracksEncrypted(in: OwnAudioBytes(bytes)).areAllEncrypted
+        soundTracks(in: OwnAudioBytes(bytes)).isCopyProtected
     }
 
-    /// Whether each sound track of the Matroska or WebM file at `url` is
-    /// encrypted, in the file's order; none for any other file, and for one
-    /// that lists no tracks or can't be read.
-    fileprivate static func soundTracksEncrypted(fileAt url: URL) -> [Bool] {
-        OwnAudioBytes(localFile: url).map(soundTracksEncrypted(in:)) ?? []
+    /// The sound tracks of the Matroska or WebM file at `url`.
+    package static func soundTracks(fileAt url: URL) -> SoundTracks {
+        OwnAudioBytes(localFile: url).map(soundTracks(in:)) ?? .empty
     }
 
     /// The A_MS/ACM mapping stores the same WAVEFORMATEXTENSIBLE as AVI
     /// inside CodecPrivate. Its valid bits decide the sample width even
     /// when Matroska's own BitDepth says 32 (B362). Leave protected or
     /// transformed private data alone.
-    package static func headerChanges(fileAt url: URL) -> [AudioHeaderChange] {
-        guard let file = OwnAudioBytes(localFile: url) else { return [] }
-        return readSoundTracks(in: file) { fields, tracks, offset in
-            let length = Int(WaveHeader.formatLength)
-            guard let codec = fields.first(where: { $0.id == ID.codecID }),
+    private static func soundTracks(listedIn tracks: [UInt8], at offset: Int) -> SoundTracks {
+        var encrypted: [Bool] = []
+        var changes: [AudioHeaderChange] = []
+        let length = Int(WaveHeader.formatLength)
+        for entry in elements(in: tracks, from: 0, to: tracks.count) where entry.id == ID.trackEntry {
+            let fields = elements(in: tracks, from: entry.start, to: entry.end)
+            let type = fields.first { $0.id == ID.trackType }.flatMap { unsigned(tracks, $0) }
+            guard type == audioTrackType else { continue }
+            let state = encoding(of: fields, in: tracks)
+            encrypted.append(state.encrypted)
+            guard state.plainHeader, let codec = fields.first(where: { $0.id == ID.codecID }),
                   tracks[codec.start..<codec.end].elementsEqual("A_MS/ACM".utf8),
-                  let data = fields.first(where: { $0.id == ID.codecPrivate }), data.end - data.start >= length,
-                  encoding(of: fields, in: tracks).plainHeader else { return nil }
+                  let data = fields.first(where: { $0.id == ID.codecPrivate }), data.end - data.start >= length else { continue }
             let format = Array(tracks[data.start..<(data.start + length)])
-            return WaveHeader.embeddedDepthChange(format, at: offset + data.start)
+            if let change = WaveHeader.embeddedDepthChange(format, at: offset + data.start) {
+                changes.append(change)
+            }
         }
+        return SoundTracks(encrypted: encrypted, headerChanges: changes)
     }
 
-    /// Whether each audio track is encrypted, in the file's order.
-    private static func soundTracksEncrypted(in file: OwnAudioBytes) -> [Bool] {
-        readSoundTracks(in: file) { fields, tracks, _ in encoding(of: fields, in: tracks).encrypted }
-    }
-
-    /// Read each audio track's fields in the bounded Tracks body, with its
-    /// starting file offset. No cluster body is needed for either question.
-    private static func readSoundTracks<Value>(
-        in file: OwnAudioBytes, reading read: ([Element], [UInt8], Int) -> Value?
-    ) -> [Value] {
+    /// Find the bounded Tracks body without reading any cluster body.
+    private static func soundTracks(in file: OwnAudioBytes) -> SoundTracks {
         /// The header of the element that starts at `offset`, nil when the
         /// bytes there are no element's header.
         func headerAt(_ offset: Int) -> Header? {
@@ -727,16 +738,16 @@ package enum MatroskaHeader {
         }
         // The EBML header comes first, then the Segment that holds the rest.
         guard let first = headerAt(0), first.id == ID.ebml, let firstSize = first.size,
-              firstSize < UInt64(maximumTracksBytes) else { return [] }
+              firstSize < UInt64(maximumTracksBytes) else { return .empty }
         let segmentAt = first.bodyStart + Int(firstSize)
-        guard let segment = headerAt(segmentAt), segment.id == ID.segment else { return [] }
+        guard let segment = headerAt(segmentAt), segment.id == ID.segment else { return .empty }
         let start = segmentAt + segment.bodyStart
         let end = start + Int(min(segment.size ?? UInt64.max, UInt64(file.count - start)))
         var position = start
         var indexes: [Range<Int>] = []
         var sawCluster = false
         walk: for _ in 0..<maximumTopLevelElements {
-            guard position < end, let element = headerAt(position), element.bodyStart <= end - position else { return [] }
+            guard position < end, let element = headerAt(position), element.bodyStart <= end - position else { return .empty }
             let bodyAt = position + element.bodyStart
             // Open the index only for a late track list. Check its segment-relative
             // offset before adding it, and the actual ID before following it.
@@ -751,7 +762,7 @@ package enum MatroskaHeader {
                     continue walk
                 }
             }
-            guard let size = element.size, size <= UInt64(end - bodyAt) else { return [] }
+            guard let size = element.size, size <= UInt64(end - bodyAt) else { return .empty }
             position = bodyAt + Int(size)
             // At most two SeekHeads are allowed, even in a very long recording.
             if element.id == ID.seekHead, indexes.count < 2, size <= UInt64(maximumTracksBytes) {
@@ -759,16 +770,11 @@ package enum MatroskaHeader {
             }
             if element.id == ID.tracks {
                 guard size <= UInt64(maximumTracksBytes),
-                      let body = try? file.read(at: bodyAt, count: Int(size)) else { return [] }
-                return elements(in: body, from: 0, to: body.count).compactMap { entry in
-                    guard entry.id == ID.trackEntry else { return nil }
-                    let fields = elements(in: body, from: entry.start, to: entry.end)
-                    let type = fields.first { $0.id == ID.trackType }.flatMap { unsigned(body, $0) }
-                    return type == audioTrackType ? read(fields, body, bodyAt) : nil
-                }
+                      let body = try? file.read(at: bodyAt, count: Int(size)) else { return .empty }
+                return soundTracks(listedIn: body, at: bodyAt)
             }
         }
-        return []
+        return .empty
     }
 
     /// SeekID is the four-byte Tracks identifier. Only its own Seek
