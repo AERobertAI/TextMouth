@@ -200,16 +200,15 @@ final class PictureDescriberTests: XCTestCase {
             let made = try XCTUnwrap(described)
 
             XCTAssertEqual(writer.requests.map(\.language), asked, "\(interface) \(written)")
-            XCTAssertEqual(writer.captionCount, asked.count, "\(interface) \(written)")
+            XCTAssertEqual(writer.captionCount, 0, "a text-only writer has no use for pixels")
             XCTAssertEqual(made.language, interface, "\(interface) \(written)")
             XCTAssertEqual(made.tier, asked.isEmpty ? .facts : .sentence, "\(interface) \(written)")
             XCTAssertEqual(made.engine, asked.isEmpty ? "Vision" : "Vision, FoundationModels", "\(interface) \(written)")
         }
     }
 
-    /// The seam for the caption written from the picture itself: a writer
-    /// that gives one is asked first, with the picture's bytes, and its
-    /// checked caption is used with no sentence asked for.
+    /// A writer that takes pictures is asked first, with the picture and
+    /// its facts. A checked caption needs no second request.
     func testACaptionOfThePictureItselfIsPreferred() async throws {
         let writer = ScriptedSentenceWriter(outcome: .sentence("Quarterly sales."), captionOutcome: .sentence("A chart titled Quarterly sales."))
         let describer = PictureFixtures.describer(reader: ScriptedEvidenceReader.finding(PictureFixtures.chart), writer: writer)
@@ -221,6 +220,31 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertEqual(made.tier, .caption)
         XCTAssertTrue(made.text.hasPrefix("A chart titled Quarterly sales. Text in the image:"))
         XCTAssertEqual(writer.captionCount, 1)
+        let sent = try XCTUnwrap(writer.captionRequests.first)
+        XCTAssertEqual([sent.width, sent.height], [80, 60], "small pictures are never enlarged")
+        XCTAssertEqual(sent.request.evidence, PictureFixtures.chart)
+        XCTAssertEqual(writer.requests, [])
+    }
+
+    /// The model gets the whole picture in proportion. Vision still
+    /// reads small print at the ordinary page resolution.
+    func testOnlyTheCaptionGetsASmallerPicture() async throws {
+        let writer = ScriptedSentenceWriter(outcome: .refused, captionOutcome: .sentence("A chart."))
+        let reader = ScriptedEvidenceReader { width, height in
+            XCTAssertEqual([width, height], [768, 1_536])
+            return PictureFixtures.chart
+        }
+        let describer = PictureFixtures.describer(reader: reader, writer: writer, instructions: "Mention the axes.")
+        let bytes = try DrawnPictures.plainPNG(width: 768, height: 1_536)
+        let picture = BookPicture(digest: BookPicture.digest(of: bytes), bytes: bytes, chapter: 0, order: 0)
+
+        let made = try await value { try await describer.description(of: picture) }
+        XCTAssertEqual(made?.tier, .caption)
+        let sent = try XCTUnwrap(writer.captionRequests.first)
+        XCTAssertEqual([sent.width, sent.height], [512, 1_024])
+        XCTAssertEqual(sent.request.userInstructions, "Mention the axes.")
+        XCTAssertEqual(sent.request.language, "en")
+        XCTAssertEqual(reader.askedCount, 1)
         XCTAssertEqual(writer.requests, [])
     }
 

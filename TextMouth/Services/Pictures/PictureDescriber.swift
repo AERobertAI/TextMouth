@@ -40,6 +40,10 @@ struct PictureDescriber: Sendable {
     /// today and goes on doing so.
     static let smallestDescribedSide = 32
 
+    /// At most four MiB of opaque pixels beside the model. Vision reads
+    /// the larger page first so it can still find small lettering.
+    static let maximumCaptionSide = 1_024
+
     /// The operating system's name and version, as "macOS 26.3.1".
     static var systemName: String {
         let version = ProcessInfo.processInfo.operatingSystemVersion
@@ -152,8 +156,8 @@ struct PictureDescriber: Sendable {
     ///   cannot run on this device at all, `.stopped` when it stopped
     ///   working in this run of the app.
     func description(of picture: BookPicture) async throws -> PictureDescription? {
-        guard let evidence = try await evidence(inPicture: picture.bytes) else { return nil }
-        let written = await sentence(for: evidence, picture: picture)
+        guard let (evidence, image) = try await read(picture.bytes) else { return nil }
+        let written = await sentence(for: evidence, image: image)
         let text = PictureDescriptionText.description(of: evidence, opening: written?.sentence)
         return PictureDescription(
             digest: picture.digest, chapter: picture.chapter, order: picture.order, source: .machine,
@@ -168,7 +172,8 @@ struct PictureDescriber: Sendable {
         )
     }
 
-    /// The facts in the picture `bytes` hold, decoded within the limits
+    /// Vision's facts and, for a writer that takes one, a small image.
+    /// The picture is decoded within the limits
     /// every picture from a book is decoded within (`PageImageDecoding`)
     /// and flattened onto white; read again on black when nothing was found
     /// in a picture with transparency, where white would hide light print.
@@ -176,17 +181,27 @@ struct PictureDescriber: Sendable {
     /// describe, and for one recognition failed on.
     /// - Throws: `PDFTextRecognitionError.unavailable` or `.stopped`, which
     ///   say nothing of this picture.
-    func evidence(inPicture bytes: Data) async throws -> PictureEvidence? {
+    private func read(_ bytes: Data) async throws -> (PictureEvidence, CGImage?)? {
         guard let source = try? PageImageSource(data: bytes), let index = source.pageIndexes.first,
               let decoded = try? source.decodedPage(at: index),
               min(decoded.image.width, decoded.image.height) >= Self.smallestDescribedSide,
               let onWhite = try? decoded.flattened(onto: .white) else { return nil }
         do {
-            let evidence = try await evidenceReader.evidence(in: onWhite)
-            guard evidence.saysNothing, decoded.hasAlpha, let onBlack = try? decoded.flattened(onto: .black) else {
-                return evidence
+            var evidence = try await evidenceReader.evidence(in: onWhite)
+            var background = DecodedPage.Background.white
+            var image = onWhite
+            if evidence.saysNothing, decoded.hasAlpha, !Task.isCancelled, let onBlack = try? decoded.flattened(onto: .black) {
+                evidence = try await evidenceReader.evidence(in: onBlack)
+                background = .black
+                image = onBlack
             }
-            return try await evidenceReader.evidence(in: onBlack)
+            // Let the large buffers go before the model loads. A failed
+            // reduction still leaves the facts for the ordinary description.
+            guard !Task.isCancelled, availableWriter?.canCaption == true else { return (evidence, nil) }
+            if max(image.width, image.height) > Self.maximumCaptionSide {
+                return (evidence, try? decoded.flattened(onto: background, maximumSide: Self.maximumCaptionSide))
+            }
+            return (evidence, image)
         } catch {
             switch error as? PDFTextRecognitionError {
             // No picture would be read now, so this one is not passed over.
@@ -203,35 +218,27 @@ struct PictureDescriber: Sendable {
         var tier: PictureDescriptionTier
     }
 
-    /// The model's sentence about a picture with `evidence`, or nil when
-    /// the template writes the opening instead: there is no writer, the
-    /// model is unavailable, the facts say nothing (the model is never
-    /// asked to describe nothing), it gave no sentence, or its sentence
-    /// fails the evidence check.
-    ///
-    /// The sentence is asked for in the interface language, and only when
-    /// its words can be held to the facts there
-    /// (`PictureEvidenceCheck.checksWords(in:)`, English for now) and the
-    /// model writes that language. In any other language the model is
-    /// never asked: a sentence that cannot be checked could name what the
-    /// picture does not show, to a reader who cannot check it, and an
-    /// English sentence would stand among words of another language.
-    ///
-    /// On a system whose model takes pictures, its caption of the picture
-    /// itself is asked for first (`PictureSentenceWriter.caption`); every
-    /// writer answers unavailable today, so the sentence from the facts
-    /// follows.
-    func sentence(for evidence: PictureEvidence, picture: BookPicture) async -> WrittenSentence? {
-        guard let sentenceWriter, sentenceWriter.unavailability == nil, !evidence.saysNothing,
-              PictureEvidenceCheck.checksWords(in: language), sentenceWriter.writes(language: language) else {
-            return nil
-        }
+    /// Both kinds of request require a ready model that writes the
+    /// interface language. An unsupported language keeps its own template.
+    private var availableWriter: (any PictureSentenceWriter)? {
+        guard let sentenceWriter, sentenceWriter.unavailability == nil, sentenceWriter.writes(language: language) else { return nil }
+        return sentenceWriter
+    }
+
+    /// Prefer a caption when its thumbnail is available. If the model
+    /// refuses it, the ordinary sentence from the facts can still stand.
+    private func sentence(for evidence: PictureEvidence, image: CGImage?) async -> WrittenSentence? {
+        guard !Task.isCancelled, let writer = availableWriter, !evidence.saysNothing,
+              PictureEvidenceCheck.checksWords(in: language) else { return nil }
         let request = PictureSentenceRequest(evidence: evidence, language: language, userInstructions: userInstructions)
-        let caption = await sentenceWriter.caption(ofPicture: picture.bytes, for: request)
-        if let sentence = checked(caption, against: evidence, language: language) {
-            return WrittenSentence(sentence: sentence, language: language, tier: .caption)
+        if let image {
+            let caption = await writer.caption(ofPicture: image, for: request)
+            if let sentence = checked(caption, against: evidence, language: language) {
+                return WrittenSentence(sentence: sentence, language: language, tier: .caption)
+            }
         }
-        let outcome = await sentenceWriter.sentence(for: request)
+        guard !Task.isCancelled else { return nil }
+        let outcome = await writer.sentence(for: request)
         return checked(outcome, against: evidence, language: language).map {
             WrittenSentence(sentence: $0, language: language, tier: .sentence)
         }

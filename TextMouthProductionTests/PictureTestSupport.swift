@@ -196,8 +196,9 @@ final class ScriptedSentenceWriter: PictureSentenceWriter, @unchecked Sendable {
 
     private let lock = NSLock()
     private var kept: [PictureSentenceRequest] = []
-    private var captions = 0
+    private var captions: [(width: Int, height: Int, request: PictureSentenceRequest)] = []
 
+    /// A text-only writer unless the script supplies a caption outcome.
     init(
         unavailability: PictureSentenceUnavailability? = nil,
         languages: Set<String> = ["en"],
@@ -215,22 +216,32 @@ final class ScriptedSentenceWriter: PictureSentenceWriter, @unchecked Sendable {
         lock.withLock { kept }
     }
 
-    /// How many captions were asked for.
-    var captionCount: Int {
+    /// A text-only device can still support the requested language.
+    var canCaption: Bool { captionOutcome != .unavailable(.systemTooOld) }
+
+    /// The dimensions and facts passed to the writer, without retaining
+    /// the pictures across a run.
+    var captionRequests: [(width: Int, height: Int, request: PictureSentenceRequest)] {
         lock.withLock { captions }
     }
 
+    /// How many captions were asked for.
+    var captionCount: Int { lock.withLock { captions.count } }
+
+    /// Whether this script accepts the request's language.
     func writes(language: String) -> Bool {
         languages.contains(language)
     }
 
+    /// Record each text-only request and return the scripted reply.
     func sentence(for request: PictureSentenceRequest) async -> PictureSentenceOutcome {
         lock.withLock { kept.append(request) }
         return outcome
     }
 
-    func caption(ofPicture bytes: Data, for request: PictureSentenceRequest) async -> PictureSentenceOutcome {
-        lock.withLock { captions += 1 }
+    /// Record the image's size with the request for it.
+    func caption(ofPicture image: CGImage, for request: PictureSentenceRequest) async -> PictureSentenceOutcome {
+        lock.withLock { captions.append((image.width, image.height, request)) }
         return captionOutcome
     }
 }
