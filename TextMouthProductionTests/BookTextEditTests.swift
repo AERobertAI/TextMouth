@@ -546,6 +546,81 @@ final class BookTextEditTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: journal.folder.path))
     }
 
+    /// Imports a book whose saved index is an older version's, as at the
+    /// first opening after an update, so that whatever reads the book saves
+    /// a new one. `begin` reads it and returns what ends that work. Edit
+    /// Text shortens the text in between. The record must go on describing
+    /// the file, or the next launch takes our own text for an edit of the
+    /// listener's, and sends it to their other devices.
+    private func assertShorteningOutlastsALoad(
+        _ label: String, begin: (Book, IntegrationWorld) throws -> () throws -> Void
+    ) async throws {
+        let world = try makeIntegrationWorld(label)
+        let book = try world.importBook(from: writeSource(named: "Ferry Times.md", Self.escapedChapters))
+        var info = try BookInfo.load(from: book.tmbDirectory)
+        info.contentIndex?.version = "obsolete"
+        try info.save(to: book.tmbDirectory)
+
+        let end = try begin(book, world)
+        let baseline = try await world.library.textEditBaseline(of: book, access: .live).get()
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        XCTAssertEqual(try Data(contentsOf: cache), Data(Self.twoChapters.utf8))
+        try end()
+
+        XCTAssertEqual(try recordedBook(like: book).textCacheFingerprint?.cache, baseline.cache)
+        XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).contentIndex?.textCacheFingerprint?.cache, baseline.cache)
+        await runLaunchCachePass(of: world.library)
+        let launched = try recordedBook(like: book)
+        XCTAssertNil(launched.editedText)
+        XCTAssertNil(world.library.bookByID(book.id)?.editedText)
+        XCTAssertEqual(launched.textCacheFingerprint?.cache.digest, try FileImportService.md5Hash(of: cache))
+        XCTAssertTrue(keptCopies(of: book).isEmpty)
+    }
+
+    /// Edit Text can be chosen while the reader still shows Loading.
+    func testAReaderThatWasLoadingNeverMakesTheShorterTextAnEdit() async throws {
+        try await assertShorteningOutlastsALoad("Edit Text Reader Loading") { book, world in
+            // Its own load waits. This one's end comes when the test says.
+            let reader = world.openReader(for: book, loadQueue: holdLoads().queue)
+            let loaded = try ReaderViewModel.readContent(of: book, readingTexts: nil)
+            XCTAssertTrue(loaded.shouldPersistContentIndex)
+            return { reader.showLoadedContent(loaded, readFrom: book.filePath) }
+        }
+    }
+
+    /// The statistics pass can be at the very book, too.
+    func testAnAnalysisUnderWayNeverMakesTheShorterTextAnEdit() async throws {
+        try await assertShorteningOutlastsALoad("Edit Text Analysis") { book, _ in
+            let analysis = try BookContentAnalysisService.load(book: book)
+            return {
+                XCTAssertNil(try LibraryPersistenceService.saveContentAnalysis(
+                    for: book, index: analysis.index, cacheFormatVersion: analysis.cacheFormatVersion
+                ))
+            }
+        }
+    }
+
+    /// An edit taken meanwhile stays recorded, with the time it was made at.
+    /// Taken again at the next launch, it would be newer than one made on
+    /// another device in between, and replace it there.
+    func testAReaderThatWasLoadingLeavesAnEditRecorded() async throws {
+        let world = try makeIntegrationWorld("Edit Text Taken While Loading")
+        let book = try world.importBook(from: writeSource(named: "Ferry Times.md", Self.twoChapters))
+        let loaded = try BookContentAnalysisService.load(book: book)
+        let editor = makeEditor()
+        defer { editor.endAll() }
+        await editor.editor.edit(book, choosingApp: false, in: world.library, from: nil)
+        try await saveEdit(Self.paragraphAdded, of: book, through: editor, in: world)
+        let taken = try XCTUnwrap(try recordedBook(like: book).editedText)
+
+        // As a reader whose load needed a new index saves it.
+        world.library.updateContentIndex(bookID: book.id, index: loaded.index, cacheFormatVersion: loaded.cacheFormatVersion)
+
+        let recorded = try recordedBook(like: book)
+        XCTAssertEqual(recorded.editedText, taken)
+        XCTAssertEqual(recorded.textCacheFingerprint?.cache.digest, taken.cacheDigest)
+    }
+
     // MARK: - Taking an Edit
 
     /// An edit saved in the editor is the book's text once TextMouth is
