@@ -137,15 +137,20 @@ The text's index has each among the sentences, at the moment between two phrases
 - So the cursor names its words as well (`passageCursor`): an entry of the chapter, and how far into it.
   Setting `currentChapterIndex` or `currentCharacterOffset` forgets them, so move the cursor with `cursorPlace`.
 - With Narrator, the recording plays up to the next passages (`nextPassageTurn`, `AudioClipChain.cut(at:)`), `readPassagesAfterRecording()` gives them to the voice, and `playRecordingAfterPassages(upTo:)` goes on.
-  Each play stops the other service first, so the two never sound at once.
+  `TranscriptText` indexes the runs of passages once and finds the next by binary search.
+  The player item stops at `forwardPlaybackEndTime` even while the main thread is busy.
+  A following track with passages waits for its own limits before it plays.
+  Each play stops the other service first and continues any sleep timer fade.
+  A final word or clip that ends during a pause waits for Play.
 - In a chapter with passages a jump starts the play afresh instead of seeking, since the recording may have to stop elsewhere (`takesPassageTurns`).
 - A heading right over recorded words (`Kind.heading`) doesn't stop the recording: only Text reads it.
 - Front matter (`Kind.front`) comes before the first heading, which begins the audiobook at the same tick.
   A jump to that heading names the words after it (`headingPlace(inChapter:)`).
 - A skip by seconds takes each passage for about as long as the voice needs (`place(skipping:from:in:ticksPerCharacter:)`).
   Percentages and times count the recording alone.
-- A saved place keeps the recording's time, and beside it a `TranscriptPassageMark` (its key `passage`): the entry, the offset, and a digest of the words, never the words.
-  The mark counts only with the time it was saved with, and where the same words still stand then; otherwise the time alone decides.
+- A saved place keeps the recording's time and a `TranscriptPassageMark` under the key `passage`.
+  The mark holds the entry, the offset and a digest of the recording, the exact boundary, the kind of passage and its words.
+  The reader takes the time alone if the mark no longer matches.
   [Sync](state/library-sync.md#places-in-passages-without-a-recording) carries it beside a bookmark.
 
 ## Pausing and closing the reader

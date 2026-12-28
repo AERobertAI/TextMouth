@@ -41,18 +41,24 @@ Since 0.6.14, on the Mac and the iPhone:
 ### What the narrator left out
 <!-- id: passages-narrator-left-out; keys: dedication, footnote, table, copyright page, title page, unrecorded, own voice, FR113; src: TextMouth/Parsers/TranscriptPassage.swift, TextMouth/ViewModels/ReaderViewModel+Transcript.swift, TextMouth/ViewModels/ReaderViewModel+Navigation.swift, TextMouth/Services/NarrationTranscript.swift -->
 
-Since 0.6.18, on the Mac and the iPhone, your own voice reads the passages of such a book that have no recording, such as a dedication, a footnote, a table, or the copyright page:
+Since 0.6.19, on the Mac and the iPhone, your reading voice fills in whole paragraphs that the narrator left out.
+You might hear a dedication before the recording starts, or a footnote between two sentences.
+
 - With Narrator, the recording stops where the passage stands, your voice reads it, and the recording goes on, so the two never sound at once.
   With Text, your voice reads it in its turn.
-- Only whole paragraphs are read so, not words missing from a sentence, and not a picture's description.
+- This includes a picture's printed caption.
+  A description stored with the picture and individual words missing from a recorded sentence stay out.
 - A heading right above words that the narrator reads is read with Text only, since narrators often say it in other words.
 - What stands before the first heading, such as the title page, is heard as the book begins, and Next Heading goes past it.
 - A skip by seconds goes through these passages too.
   Percentages and times count the recording alone.
 - Your place, and a bookmark, stay at their word in such a passage, on your other devices too.
-  A TextMouth older than 0.6.18 goes to that moment of the recording.
-- A book imported before 0.6.18 has none of these passages: import it again and choose Replace Existing.
-  If you had edited or cleaned up its transcript, that one stays, without them.
+  An older TextMouth, or a device whose copy lacks the passage, goes to that moment of the recording.
+- To get these passages in a book imported before 0.6.19, import the original again and choose Replace Existing.
+  If you edited or cleaned up the old transcript, TextMouth keeps it when it still fits the recording.
+- Clean Up Transcript also corrects the printed passages.
+  Retranscribe Audio replaces the transcript with what can be heard in the recording, so you lose those passages.
+  A bookmark in one still takes you to its time.
 
 ### The language of a transcript
 <!-- id: language-transcript; keys: transcriptionLocale, locale, speech model, download, en-GB; src: TextMouth/Models/TranscriptionLanguage.swift, TextMouth/Services/TranscriptionModelInstaller.swift -->

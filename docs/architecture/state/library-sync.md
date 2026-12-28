@@ -311,8 +311,10 @@ A place saved without a mark still travels by chapter and offset alone.
 
 A place in [a passage that a narrator left out](../reading-a-book.md#passages-without-a-recording) has the key `passage` beside its recording time.
 It travels as `audioPlace` does, in a position's own value and in a companion of a bookmark's (`SyncKey.passageKey`), so an older device neither answers it nor loses it.
-A companion counts while its chapter and offset are the bookmark's, whatever an older device renames.
-Nothing clears one in the store: an app just updated lacks it in its own rows until its first merge, and clearing it would lose the words everywhere.
+A rename on an older device leaves the companion in the store if the bookmark's chapter and offset still agree.
+An updated app can then take it on its first merge.
+When a bookmark moves to a different time, becomes a place in text, or is deleted, `SyncKey.passageChange` clears its known companion.
+That clear still applies if the bookmark has returned to its old time by the next merge.
 A device whose book lacks the words opens at the time alone and keeps the mark.
 
 ### Places of a book that became a recording
