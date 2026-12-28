@@ -2,6 +2,15 @@ import SwiftUI
 import TextMouthExport
 
 extension ReaderViewModel {
+    /// AppKit and UIKit count UTF-16 units in the view's own string.
+    /// The same passage in the reader can spell an accent differently
+    /// and give a different word at that offset.
+    static func selectedPassage(_ selection: NSRange, in text: String?, showing visible: String) -> String? {
+        guard selection.location != NSNotFound, selection.length > 0,
+              let text, text == visible, let range = Range(selection, in: text) else { return nil }
+        return String(text[range])
+    }
+
     /// Snapshot the selection before presenting the sheet. Only the
     /// displayed text can provide it, and a web reply belongs to the
     /// reader and book that requested it.
@@ -23,6 +32,17 @@ extension ReaderViewModel {
 
 #if os(macOS)
 extension ReaderTextArea {
+    /// A text input client may adjust a proposed range. Accept just the
+    /// original extent, or let the Services requestor supply the selection.
+    static func exactInputSelection(of client: NSTextInputClient) -> String? {
+        let selection = client.selectedRange()
+        var actual = selection
+        guard selection.location != NSNotFound, selection.length > 0,
+              let words = client.attributedSubstring(forProposedRange: selection, actualRange: &actual)?.string,
+              actual == selection, words.utf16.count == selection.length else { return nil }
+        return words
+    }
+
     /// The paused SwiftUI text can supply its selection as a text input
     /// client or through AppKit's Services requestor. Use a pasteboard of
     /// this call's own for the latter, leaving the user's clipboard alone.
@@ -30,17 +50,11 @@ extension ReaderTextArea {
     static func selectionForExport(from responder: NSResponder?, showing visible: String) -> String? {
         guard let responder, !visible.isEmpty else { return nil }
         if let view = responder as? NSTextView {
-            guard view.string == visible, view.selectedRanges.count == 1,
-                  let range = Range(view.selectedRange(), in: visible), !range.isEmpty else { return nil }
-            return String(visible[range])
+            guard view.selectedRanges.count == 1 else { return nil }
+            return ReaderViewModel.selectedPassage(view.selectedRange(), in: view.string, showing: visible)
         }
-        if let client = responder as? NSTextInputClient {
-            let range = client.selectedRange()
-            if range.location != NSNotFound, range.length > 0,
-               let words = client.attributedSubstring(forProposedRange: range, actualRange: nil)?.string,
-               !words.isEmpty, visible.contains(words) {
-                return words
-            }
+        if let client = responder as? NSTextInputClient, let words = exactInputSelection(of: client), visible.contains(words) {
+            return words
         }
         // Services checks for the selector. A requestor may implement it
         // without declaring conformance to NSServicesMenuRequestor.

@@ -230,6 +230,37 @@ final class ReaderTextAreaAccessibilityTests: XCTestCase {
         XCTAssertEqual(received, [passage, nil, nil])
     }
 
+    /// A composed accent and a combining accent compare equal but take
+    /// different numbers of UTF-16 units before the selected digit.
+    func testPlainSelectionUsesTheViewsSpellingOfAnAccent() throws {
+        let visible = "Café 12 is open."
+        let view = NSTextView(frame: NSRect(x: 0, y: 0, width: 300, height: 100))
+        view.string = visible.decomposedStringWithCanonicalMapping
+        let digit = try XCTUnwrap(view.string.range(of: "1"))
+        view.setSelectedRange(NSRange(digit, in: view.string))
+        XCTAssertEqual(ReaderTextArea.selectionForExport(from: view, showing: visible), "1")
+    }
+
+    /// An input client can widen the proposed range to include neighbours.
+    /// The additional digit is part of the book but was never selected.
+    private final class WiderReply: NSTextView {
+        /// Simulate a client supplying a larger piece of its storage.
+        override func attributedSubstring(
+            forProposedRange range: NSRange, actualRange: NSRangePointer?
+        ) -> NSAttributedString? {
+            actualRange?.pointee = NSRange(location: range.location, length: 2)
+            return NSAttributedString(string: "12")
+        }
+    }
+
+    /// Do not accept the client's larger substring as the selection.
+    func testAnAdjustedInputReplyCannotAddWordsToTheSelection() {
+        let view = WiderReply(frame: NSRect(x: 0, y: 0, width: 300, height: 100))
+        view.string = "12"
+        view.setSelectedRange(NSRange(location: 0, length: 1))
+        XCTAssertNil(ReaderTextArea.exactInputSelection(of: view))
+    }
+
     /// A long book reopened near its end, paused: the text's value is the
     /// window the reader shows, whole, and as long as its characters, and
     /// the scroll area holding it is the one element named "Book content".

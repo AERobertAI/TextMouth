@@ -105,6 +105,20 @@ final class PhoneBookTextViewTests: XCTestCase {
         XCTAssertNil(view.selectionForExport(of: reader))
     }
 
+    /// UIKit counts the selection in its own copy of the text. A combining
+    /// accent there must never shift a selection to the following digit.
+    func testExportUsesTheSpellingInTheTextView() throws {
+        let visible = "Café 12 is open."
+        let (view, reader) = makeView(plain: visible)
+        view.text = visible.decomposedStringWithCanonicalMapping
+        let text = try XCTUnwrap(view.text)
+        view.selectedRange = NSRange(try XCTUnwrap(text.range(of: "1")), in: text)
+        XCTAssertEqual(view.selectionForExport(of: reader), "1")
+        view.text = "Another passage"
+        view.selectedRange = NSRange(location: 0, length: 1)
+        XCTAssertNil(view.selectionForExport(of: reader))
+    }
+
     /// Gives `reader` the transcript `text`, or none, and tells `view` as the session does a turn of the main queue
     /// later, by when the model has forgotten what the controls said before.
     private func replaceTranscript(of reader: ReaderViewModel, with text: TranscriptText?, in view: PhoneBookTextView) {

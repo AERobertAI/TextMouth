@@ -84,11 +84,10 @@ final class PhoneBookTextView: UITextView {
     /// Snapshot only the selected part of this reader's displayed passage.
     /// A cursor, a loading message or another reader's view cannot supply it.
     func selectionForExport(of reader: ReaderViewModel) -> String? {
-        guard model?.reader === reader, let shown, shown.bookID == reader.book.id, shown.chapter != nil,
-              selectedRange.location != NSNotFound, selectedRange.length > 0,
-              let range = Range(selectedRange, in: shown.text) else { return nil }
-        return String(shown.text[range])
+        guard model?.reader === reader, let shown, shown.bookID == reader.book.id, shown.chapter != nil else { return nil }
+        return ReaderViewModel.selectedPassage(selectedRange, in: text, showing: shown.text)
     }
+
     /// The book's text the passage shown is from, which its places are counted
     /// in: the reader's, or, while VoiceOver is in a passage whose text has
     /// been replaced, the one from before.
