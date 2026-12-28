@@ -45,7 +45,8 @@ A write that failed counts too, since what is recorded after it is newer than th
 - the folders and the Reading List from the baseline (`SyncProjection.restoringArrangement(ofOlder:)`);
 - from the copy only what neither holds: sort settings, folders' listening options, feed items on the list, and [rows this TextMouth can't read](library-index.md#rows-this-textmouth-cannot-read).
 
-An index taken for older by mistake costs only that rebuild.
+An index taken for older by mistake costs that rebuild, and what was changed in the folders and the Reading List since the last recording, normally in the last two seconds.
+No book, place or bookmark is lost.
 `load` doesn't save it: a save before launch's repair would clear the [checkpoint journal](library-index.md#who-may-write-the-library), so `loadLibraryIndex` saves after it.
 Neither a baseline without a number, from before 0.6.19, nor sync that is off, nor a library in a cloud folder makes an index older.
 
