@@ -245,7 +245,43 @@ final class SyncBothFilesKeptTests: XCTestCase {
         }
     }
 
-    /// So does what was changed on a device that has the book's own file away: it was freed, or lost, or the update that
+    /// A sends a change and B corrects it. C has seen neither when it sends a new book file. Whoever syncs with C
+    /// first, every device must end up with B's correction and C's book, with nothing left to send (B366).
+    func testACorrectionSurvivesEitherOrderAfterAThirdDeviceChangesTheBook() async throws {
+        let changes = [
+            (TextMouthPaths.pictureDescriptionsFileName, #"{"pictures":["Two doors."]}"#, #"{"pictures":["Three doors."]}"#),
+            (TextMouthPaths.transcriptFileName, #"{"segments":["at four"]}"#, #"{"segments":["at a quarter to four"]}"#),
+        ]
+        for (path, draft, corrected) in changes {
+            for aFirst in [true, false] {
+                let devices = try await makeDevices(3, texts: [minutes: "The first minutes.", path: "{}"])
+                let a = try XCTUnwrap(devices.first), b = try XCTUnwrap(devices.dropFirst().first), c = try XCTUnwrap(devices.last)
+                let order = "\(path), \(aFirst ? "A" : "B") takes C's version first"
+                try write(draft, as: path, on: a)
+                try await take(try send(from: a), on: b)
+                try write(corrected, as: path, on: b)
+                try send(from: b)
+                try write("The minutes with an appendix.", as: minutes, on: c)
+                var latest = try send(from: c)
+
+                // Each takes the latest version and sends what only it changed, just as the next backup does.
+                for device in aFirst ? [a, b] : [b, a] {
+                    try await take(latest, on: device)
+                    if hasChange(device, since: latest) { latest = try send(from: device) }
+                }
+                for device in devices {
+                    try await take(latest, on: device)
+                    XCTAssertEqual(try String(contentsOf: device.package.appendingPathComponent(path), encoding: .utf8), corrected, order)
+                    XCTAssertEqual(try files(on: device), [minutes: "The minutes with an appendix."], order)
+                    XCTAssertEqual(try keptFiles(in: device.package), [], order)
+                    XCTAssertFalse(StoreFetch.isMissingFiles(device.package), order)
+                    XCTAssertFalse(hasChange(device, since: latest), order)
+                }
+            }
+        }
+    }
+
+    /// A change stays even on a device that has the book's own file away: it was freed, or lost, or the update that
     /// set it aside was stopped and its pointer then damaged (FU80). The transcript corrected here gave way to the older one on
     /// every device, and nobody was told.
     func testWhatTheLaterVersionLeftAloneStaysWhereTheBookIsAway() async throws {
