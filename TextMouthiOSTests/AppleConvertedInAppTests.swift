@@ -595,9 +595,10 @@ final class AppleConvertedInAppTests: XCTestCase {
                 }
             }
             XCTAssertEqual(count, frames * sweep.channels, sweep.sample)
-            // Apple's decode differed from the uncompressed sweeps by
-            // 0.048 to 0.088 RMS. Even one frame of delay spoils the match.
-            XCTAssertLessThan(sqrt(squaredError / Double(max(1, count))), 0.13, sweep.sample)
+            // Compare with Apple's measured loss for this rate. A shift
+            // of one frame either way gave at least 0.237 RMS on every file.
+            let rms = sqrt(squaredError / Double(max(1, count)))
+            XCTAssertEqual(rms, sweep.appleRMS, accuracy: 0.005, sweep.sample)
         }
     }
 

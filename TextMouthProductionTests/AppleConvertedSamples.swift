@@ -19,11 +19,14 @@ enum AppleConvertedSamples {
     // MARK: - CAF
 
     /// The low-delay AAC files made with afconvert from 437 ms sweeps.
-    /// Their packet tables trim 512, 256 and 240 leading frames respectively.
-    static let lowDelaySweeps: [(sample: String, rate: Double, channels: Int)] = [
-        ("format-samples/caf/sweep-aac-ld.caf", 48_000, 1),
-        ("format-samples/caf/sweep-aac-eld.caf", 48_000, 2),
-        ("format-samples/caf/sweep-aac-eld-480.caf", 32_000, 2),
+    /// The last column is the RMS difference between Apple's float decode
+    /// and the original sweep, rounded to the nearest thousandth.
+    static let lowDelaySweeps: [(sample: String, rate: Double, channels: Int, appleRMS: Double)] = [
+        ("format-samples/caf/sweep-aac-ld.caf", 48_000, 1, 0.053),
+        // Priming takes a whole 512-frame packet and 17 frames of the next.
+        ("format-samples/caf/sweep-aac-ld-24.caf", 24_000, 1, 0.167),
+        ("format-samples/caf/sweep-aac-eld.caf", 48_000, 2, 0.048),
+        ("format-samples/caf/sweep-aac-eld-480.caf", 32_000, 2, 0.088),
     ]
 
     /// A CAF chunk: its four-letter type, its size, then `body`.
