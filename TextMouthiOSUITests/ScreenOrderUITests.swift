@@ -259,7 +259,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
             "Book content height", "Hide skip buttons from VoiceOver", "Sounds",
             "Braille code", "Braille file characters", "Guess the braille code of new books",
             "Use print page numbers in braille books",
-            // The Documents section, after Pages (DR16, DR15), then Spreadsheets, before Pictures (FR58).
+            // The Documents section, after Pages (DR16, DR15), then Tables and Spreadsheets, before Pictures (FR58, FR25).
             "Read headers and footers", "Read comments", "Read slide numbers",
             "Say column names before cells",
             // Which descriptions are read, and the sound before each (FR64).

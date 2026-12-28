@@ -622,11 +622,12 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// Only such a reading sets it, and nothing clears it but Replace Existing,
     /// whose new copy brings its own.
     ///
-    /// A spreadsheet's says whether each cell is read after its column's
-    /// name (`.columnNames`, FR58): its import sets it as the Spreadsheets
-    /// switch says, and a change of the switch, here or on another device,
-    /// reads the book again and sets it anew, to `.commas` when the names
-    /// go. Its cells are joined by commas whichever it records, and with
+    /// `.columnNames` has each cell read after its column's name, in a
+    /// spreadsheet (FR58) and in any other book's table that declares a
+    /// header (FR25): an import sets it as "Say column names before cells"
+    /// says, and a change of that switch, here or on another device, reads the
+    /// book again and sets it anew, to `.commas` when the names go. A
+    /// spreadsheet's cells are joined by commas whichever it records, and with
     /// none. A value that cannot be read, as a later TextMouth's may be,
     /// counts as none. Kept in the row and the record.
     var tableReading: TableReading? {

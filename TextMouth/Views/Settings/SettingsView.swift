@@ -592,8 +592,8 @@ struct PlaybackSettingsView: View {
 
             documentsSection
 
-            // Spreadsheets (FR58): whether each cell is read after its
-            // column's name.
+            // Tables and Spreadsheets (FR58, FR25): whether each cell is read
+            // after its column's name.
             Section {
                 hintedToggle(
                     SpreadsheetWording.namesColumns,

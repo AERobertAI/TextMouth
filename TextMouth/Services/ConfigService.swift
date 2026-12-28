@@ -470,8 +470,9 @@ final class ConfigService: ObservableObject {
         /// most 500 characters; longer text is cut. Empty means none. A
         /// file without the key leaves the instructions as they are.
         var pictureDescriptionInstructions: String?
-        /// Whether a spreadsheet's cell is read after its column's name
-        /// (`SpreadsheetPreferences.namesColumns`, FR58).
+        /// Whether a cell of a spreadsheet, or of any other book's table, is
+        /// read after its column's name
+        /// (`SpreadsheetPreferences.namesColumns`, FR58, FR25).
         var namesSpreadsheetColumns: Bool?
         /// Whether a document's headers and footers are read with its text
         /// (`DocumentPreferences.readsHeadersAndFooters`, DR16).
@@ -785,7 +786,7 @@ final class ConfigService: ObservableObject {
                 // Pictures: which descriptions are spoken, and the user's
                 // instructions to the language model (`PicturePreferences`).
                 mirrored += sameNames(PicturePreferences.keys)
-                // Spreadsheets: whether each cell follows its column's name (FR58).
+                // Tables and Spreadsheets: whether each cell follows its column's name (FR58, FR25).
                 mirrored += sameNames([SpreadsheetPreferences.namesColumns.key, LibraryRowPreferences.showsNarrator.key])
                 // Documents: whether their headers and footers (DR16) and their comments (DR15) are read.
                 mirrored += sameNames(MarginReading.switches.map(\.key))
@@ -866,7 +867,7 @@ final class ConfigService: ObservableObject {
             ///   (`AudioOriginalPolicy.olderBooksPreference`): state, not a
             ///   setting.
             /// - `spreadsheetColumnNamesProgress`: how far this device's
-            ///   library has followed the Spreadsheets switch
+            ///   spreadsheets have followed "Say column names before cells"
             ///   (`SpreadsheetPreferences.progress`, FR58): state, not a
             ///   setting.
             /// - `bookColumnNamesProgress`: the same for the tables of its

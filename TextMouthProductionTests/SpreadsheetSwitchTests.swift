@@ -3,11 +3,12 @@ import XCTest
 @testable import TextMouthBase
 @testable import TextMouthParsers
 
-/// "Say column names before cells" (FR58), the switch under Spreadsheets in
-/// Settings: how it is kept and mirrored in config.json, how a spreadsheet
-/// added after it is read, and how the library's follow it, each read again
-/// once and one announcement made for all. What becomes of their places is
-/// `SpreadsheetColumnNamesTests`'.
+/// "Say column names before cells" (FR58), the switch under Tables and
+/// Spreadsheets in Settings: how it is kept and mirrored in config.json, how
+/// a spreadsheet added after it is read, and how the library's follow it, each
+/// read again once and one announcement made for all. What becomes of their
+/// places is `SpreadsheetColumnNamesTests`', and how the library's other books
+/// follow it `BookTableNamesSwitchTests`'.
 @MainActor
 final class SpreadsheetSwitchTests: CloudMaintenanceTestCase {
 
