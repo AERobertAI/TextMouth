@@ -42,12 +42,15 @@ extension ReaderTextArea {
                 return words
             }
         }
-        guard let source = responder.validRequestor(forSendType: .string, returnType: nil) as? NSServicesMenuRequestor else {
+        // Services checks for the selector. A requestor may implement it
+        // without declaring conformance to NSServicesMenuRequestor.
+        guard let source = responder.validRequestor(forSendType: .string, returnType: nil) as? NSObject,
+              source.responds(to: #selector(NSServicesMenuRequestor.writeSelection(to:types:))) else {
             return nil
         }
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
-        guard source.writeSelection?(to: board, types: [.string]) == true,
+        guard (source as AnyObject).writeSelection?(to: board, types: [.string]) == true,
               let words = board.string(forType: .string), !words.isEmpty, visible.contains(words) else { return nil }
         return words
     }
