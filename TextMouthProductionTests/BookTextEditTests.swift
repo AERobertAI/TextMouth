@@ -434,16 +434,19 @@ final class BookTextEditTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: EditedTextTravel.url(in: book.tmbDirectory).path))
     }
 
-    /// Refuse just the record commit, after the shorter file is in place.
+    /// Refuse just the record commit, after the shorter file is in place,
+    /// or let it go on once `afterWrite` returns, with `refusing` false.
     /// Return the earlier access for the caller to restore.
-    private func refuseRecord(of book: Book, afterWrite: @escaping @Sendable (URL) -> Void) -> MaintenanceFileAccess {
+    private func refuseRecord(
+        of book: Book, refusing: Bool = true, afterWrite: @escaping @Sendable (URL) -> Void
+    ) -> MaintenanceFileAccess {
         let record = TextMouthPaths.bookInfoPath(in: book.tmbDirectory)
         let cache = MarkdownCacheService.cacheURL(for: book)
         let shorter = Data(Self.twoChapters.utf8)
         return LibraryPersistenceService._useRecordAccessForTesting(MaintenanceFileAccess(isDataless: { url in
             guard url == record else { return false }
             if (try? Data(contentsOf: cache)) == shorter { afterWrite(cache) }
-            return true
+            return refusing
         }))
     }
 
@@ -544,6 +547,36 @@ final class BookTextEditTests: XCTestCase {
         XCTAssertNil(try recordedBook(like: book).editedText)
         XCTAssertTrue(keptCopies(of: book).isEmpty)
         XCTAssertFalse(FileManager.default.fileExists(atPath: journal.folder.path))
+    }
+
+    /// The launch's pass can come to a book as its shorter text is in place
+    /// and its record isn't yet. That is no edit saved while TextMouth was
+    /// closed either, so nothing is recorded, sent, or kept as one.
+    func testALaunchPassNeverTakesATextStillBeingShortenedForAnEdit() async throws {
+        let world = try makeIntegrationWorld("Edit Text At Launch")
+        let book = try world.importBook(from: writeSource(named: "Moorings.md", Self.escapedChapters))
+        let gate = WorkGate()
+        gate.arm()
+        let original = refuseRecord(of: book, refusing: false) { _ in gate.pass() }
+        defer {
+            gate.release()
+            LibraryPersistenceService._useRecordAccessForTesting(original)
+        }
+
+        let opening = Task { await world.library.textEditBaseline(of: book, access: .live) }
+        let waiting = await eventually(timeout: 5) { gate.wasReached }
+        XCTAssertTrue(waiting)
+        XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([book], access: .live).map(\.id), [book.id])
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) { gate.release() }
+        await runLaunchCachePass(of: world.library)
+        let baseline = try await opening.value.get()
+
+        let recorded = try recordedBook(like: book)
+        XCTAssertNil(recorded.editedText)
+        XCTAssertNil(world.library.bookByID(book.id)?.editedText)
+        XCTAssertEqual(recorded.textCacheFingerprint?.cache, baseline.cache)
+        XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: book)), Data(Self.twoChapters.utf8))
+        XCTAssertTrue(keptCopies(of: book).isEmpty)
     }
 
     /// Imports a book whose saved index is an older version's, as at the
