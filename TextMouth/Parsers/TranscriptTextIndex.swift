@@ -476,7 +476,7 @@ package final class TranscriptText: Sendable {
         guard let passage, let named = entry(passage.entry, inChapter: chapterIndex) else {
             return sentence(atAudioOffset: audioOffset, inChapter: chapterIndex)?.characterOffset ?? 0
         }
-        return named.characterOffset + min(passage.offset, named.characterCount)
+        return named.characterOffset + min(max(0, passage.offset), named.characterCount)
     }
 
     /// The sentence of chapter `chapterIndex` heard at `audioOffset`, a
@@ -554,7 +554,8 @@ package final class TranscriptText: Sendable {
         let entry = min(Self.entry(atTextOffset: offset, among: sentences), sentences.count - 1)
         let words = sentences[entry]
         if words.unrecorded != nil {
-            return TranscriptPassagePlace(entry: entry, offset: min(max(0, offset - words.characterOffset), words.characterCount))
+            let inside = max(offset, words.characterOffset) - words.characterOffset
+            return TranscriptPassagePlace(entry: entry, offset: min(inside, words.characterCount))
         }
         guard entry > 0, sentences[entry - 1].unrecorded != nil,
               sentence(atAudioOffset: audioOffset, inChapter: chapterIndex) != words else { return nil }

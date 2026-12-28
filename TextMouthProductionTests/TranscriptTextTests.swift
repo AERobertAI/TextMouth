@@ -521,6 +521,23 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertNil(Self.timedText.passage(atTextOffset: 20, heardAt: 40, inChapter: 0), "a text without passages")
     }
 
+    /// A selection carried over from another text can be outside the
+    /// current chapter. Clamp before subtracting a positive body start.
+    func testOutOfRangeTextPlacesCannotOverflowInAPassage() throws {
+        try TestMachine.skipUnlessGitHubRunner("Subtracting a paragraph start from Int.min could overflow.")
+        let world = try makeIntegrationWorld("Out of range transcript selection")
+        let (book, transcript) = try makeNarratedBookWithPassages(in: world)
+        let text = try TranscriptStore.install(transcript, for: book).text
+        let reader = world.openReader(for: book)
+        waitForReaderToLoad(reader)
+        defer { reader.stop() }
+        let content = try XCTUnwrap(reader.content)
+        XCTAssertEqual(text.passage(atTextOffset: .min, heardAt: 0, inChapter: 0), .init(entry: 0, offset: 0))
+        XCTAssertEqual(ReaderViewModel.transcriptSentenceStart(in: content, chapterIndex: 0, textOffset: .min), 0)
+        let start = try XCTUnwrap(text.index.chapter(0)?.sentences.first).characterOffset
+        XCTAssertEqual(text.textOffset(atAudioOffset: 0, passage: .init(entry: 0, offset: .min), inChapter: 0), start)
+    }
+
     /// A record keeps a place in a passage by its words and their moment,
     /// beside the place it was saved with. Once any of these is another, the
     /// place is nowhere, and never guessed. The passage's number, which an

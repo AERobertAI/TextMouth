@@ -409,7 +409,8 @@ extension ReaderViewModel {
               let sentences = transcript.index.chapter(chapterIndex)?.sentences, !sentences.isEmpty else { return nil }
         let index = min(TranscriptText.entry(atTextOffset: textOffset, among: sentences), sentences.count - 1)
         let start = sentences[index].characterOffset
-        if sentences[index].unrecorded != nil, let words = transcript.text(of: sentences[index], inChapter: chapterIndex) {
+        if textOffset > start, sentences[index].unrecorded != nil,
+           let words = transcript.text(of: sentences[index], inChapter: chapterIndex) {
             let inside = sentenceStart(in: words, before: textOffset - start)
             if inside > 0 { return start + inside }
         }
