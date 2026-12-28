@@ -583,6 +583,46 @@ final class PlaceRelocatorBookTests: XCTestCase {
         XCTAssertEqual(result.outcome.places.waitingSkippedHeadings, named.skippedHeadings)
     }
 
+    // MARK: - A Table That Says Its Columns' Names (FR25)
+
+    /// Ten rows of the same words, each cell after its column's name when
+    /// `named`, as their text says of itself.
+    private func rowsAlike(named: Bool) -> DocumentContent {
+        var text = "Goods"
+        var names: [Range<Int>] = []
+        for _ in 1...10 {
+            for (index, (name, cell)) in [("Item: ", "Linen"), ("Finish: ", "plain"), ("Amount: ", "40 metres")].enumerated() {
+                text += index == 0 ? "\n\n" : ", "
+                if named {
+                    names.append(text.utf16.count..<(text + name).utf16.count)
+                    text += name
+                }
+                text += cell
+            }
+        }
+        return DocumentContent(title: "Goods", author: "", chapters: [Chapter(title: "Goods", text: text, columnNames: names)])
+    }
+
+    /// Places saved without words around them stay at their characters of
+    /// their own rows when the table begins to say its columns' names, when it
+    /// stops, and when it is read again with them: its text says where each
+    /// name stands, so nothing is searched for among rows that are all alike.
+    func testPlacesWithoutWordsStayInTheirCells() throws {
+        /// Three characters into the last cell of each row.
+        func offsets(in content: DocumentContent) throws -> [Int] {
+            try (0..<10).map { try Phrase.offset(of: "40 metres", in: content.chapters[0].text, occurrence: $0) + 3 }
+        }
+        for (before, after) in [(false, true), (true, false), (true, true)] {
+            let old = rowsAlike(named: before), new = rowsAlike(named: after)
+            let bare = PlaceRelocator.Places(
+                bookmarks: try offsets(in: old).enumerated().map { Bookmark(number: $0 + 1, chapterIndex: 0, characterOffset: $1) }
+            )
+            let outcome = PlaceRelocator.relocate(bare, from: { old }, to: new)
+            XCTAssertEqual(outcome.places.bookmarks.map(\.characterOffset), try offsets(in: new), "names before: \(before), after: \(after)")
+            XCTAssertEqual(outcome.counts.guessed, 0, "names before: \(before), after: \(after)")
+        }
+    }
+
     // MARK: - The Start of the Book
 
     /// A position at the very start of the book (never begun, or begun

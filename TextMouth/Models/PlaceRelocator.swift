@@ -1220,7 +1220,8 @@ extension PlaceRelocator {
             }
             let oldContent = try old()
             if let cells = TableCellMap(to: new, fromNamesIn: oldContent) {
-                return relocate(places, standing: standing, from: { oldContent }, through: cells, to: newWords, headings: newHeadings)
+                // The map's own text is the old one, so each place is where it was, one saved without words too.
+                return relocate(places, standing: standing, from: { cells.former }, through: cells, to: newWords, headings: newHeadings)
             }
             if let alone = TableCellMap.withoutNames(in: oldContent), let named = alone.tableCells?.former {
                 return relocate(places, from: named, without: alone, to: new)
