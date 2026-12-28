@@ -358,7 +358,14 @@ extension TranscriptStore {
         // never a loose file that sync might publish as part of the book.
         let name = url.lastPathComponent + TextMouthPaths.keptTextCopyMarker + UUID().uuidString
         let staged = url.deletingLastPathComponent().appendingPathComponent(name)
-        try write(marked, staged)
+        do {
+            try write(marked, staged)
+        } catch {
+            // A full disk leaves what fit, and Kept Copies would list it.
+            // The name is new, so nobody else's file can be there.
+            try? FileManager.default.removeItem(at: staged)
+            throw error
+        }
         var moved = false
         var disposable: Data? = marked
         defer {
