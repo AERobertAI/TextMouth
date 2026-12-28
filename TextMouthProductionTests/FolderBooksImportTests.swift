@@ -13,11 +13,10 @@ final class FolderBooksImportTests: XCTestCase {
     /// Where this test's folders are written, outside the library.
     private var sources: URL!
     /// The library folder the books go into.
-    private var folderPath: String!
+    private let folderPath = "FolderBooks-\(UUID().uuidString)"
 
     override func setUpWithError() throws {
         sources = try makeSandboxDirectory("folder-books")
-        folderPath = "FolderBooks-\(UUID().uuidString)"
         let folder = TextMouthPaths.booksDir.appendingPathComponent(folderPath)
         addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
     }
@@ -86,7 +85,7 @@ final class FolderBooksImportTests: XCTestCase {
 
         XCTAssertEqual(first.books.count, 1)
         XCTAssertEqual(second.books.count, 0)
-        XCTAssertEqual(second.skippedDuplicates, ["Tidal Almanac"])
+        XCTAssertEqual(second.skippedDuplicates, 1)
     }
 
     // MARK: - A Book Loose Among Other Files
@@ -172,7 +171,8 @@ final class FolderBooksImportTests: XCTestCase {
         let cancellation = ImportCancellation()
         cancellation.cancel()
 
-        ImportCancellation.$current.withValue(cancellation) {
+        // The `try` inside makes the closure one that throws.
+        try ImportCancellation.$current.withValue(cancellation) {
             XCTAssertThrowsError(try look(through: shelf)) { XCTAssertTrue($0 is ImportCancelled, "\($0)") }
         }
     }
