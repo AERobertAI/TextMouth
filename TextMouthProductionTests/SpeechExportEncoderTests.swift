@@ -431,6 +431,43 @@ final class SpeechExportEncoderTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: outside.path))
     }
 
+    /// The first file's samples are going to the writer after all three
+    /// lengths were read. A new recording or link cannot take the third
+    /// file's place, even when its length and rate agree.
+    func testTheEncoderRefusesAChapterReplacedAfterMeasuringIt() async throws {
+        for useLink in [true, false] {
+            let export = try makeExport(Self.chapters, format: .mp3)
+            let last = try XCTUnwrap(export.files.last)
+            let chapter = export.folder.appendingPathComponent(last.name)
+            let moved = chapter.appendingPathExtension("moved")
+            let parent = export.folder.deletingLastPathComponent()
+            let other = parent.appendingPathComponent("Other.caf")
+            let duration = try XCTUnwrap(Self.chapters.last?.seconds)
+            try writeChapterFile(other.lastPathComponent, seconds: duration, in: parent)
+            do {
+                try await encode(export, as: .mp3, progress: { _ in
+                    guard !FileManager.default.fileExists(atPath: moved.path) else { return }
+                    do {
+                        try FileManager.default.moveItem(at: chapter, to: moved)
+                        if useLink {
+                            try FileManager.default.createSymbolicLink(at: chapter, withDestinationURL: other)
+                        } else {
+                            try FileManager.default.copyItem(at: other, to: chapter)
+                        }
+                    } catch {
+                        XCTFail("Could not change the chapter: \(error)")
+                    }
+                })
+                XCTFail("Encoded a different chapter")
+            } catch {
+                XCTAssertEqual(error as? AudioEditError, .unreadableAudio)
+            }
+            XCTAssertTrue(FileManager.default.fileExists(atPath: moved.path))
+            XCTAssertTrue(FileManager.default.fileExists(atPath: other.path))
+            XCTAssertFalse(FileManager.default.fileExists(atPath: export.destination.path))
+        }
+    }
+
     /// No chapters make no file: the encode is refused.
     func testNoChaptersAreRefused() async throws {
         let (folder, destination) = try makeFolders(for: .m4b)

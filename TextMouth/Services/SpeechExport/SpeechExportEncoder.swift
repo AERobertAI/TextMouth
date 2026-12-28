@@ -130,17 +130,32 @@ struct SpeechExportEncoder: Sendable {
     private func join(_ stream: AsyncStream<Int>, progress: @escaping @Sendable (Double) -> Void) async throws -> Bool {
         var counts = stream.makeAsyncIterator()
         guard let ready = await counts.next(), (1...chapters.count).contains(ready) else { throw CancellationError() }
-        let known = try chapters.prefix(ready).map { chapter in
+        guard let head = chapters.first else { throw AudioEditError.unreadableAudio }
+        let first = try ChapterAudio(reading: folder.appendingPathComponent(head.name))
+
+        /// Once the common format is checked, keep only the length and
+        /// file number. The writer may reach a kept chapter much later.
+        func measure(_ index: Int) throws -> (frames: Int64, identity: FileIdentity) {
             try Task.checkCancellation()
-            return try ChapterAudio(reading: folder.appendingPathComponent(chapter.name))
+            let file = try index == 0 ? first : ChapterAudio(reading: folder.appendingPathComponent(chapters[index].name))
+            try file.checkFormat(against: first)
+            return (file.frames, file.identity)
         }
-        guard let first = known.first else { throw AudioEditError.unreadableAudio }
-        for file in known { try file.checkFormat(against: first) }
+
+        /// Check the item itself just before opening it, so a link to
+        /// another file cannot use the measured chapter's plain name.
+        func checkedURL(_ index: Int, identity: FileIdentity) throws -> URL {
+            let url = folder.appendingPathComponent(chapters[index].name)
+            guard FileIdentity(itemAt: url) == identity else { throw AudioEditError.unreadableAudio }
+            return url
+        }
+
+        let known = try (0..<ready).map(measure)
         guard let start = known.firstIndex(where: { $0.frames > 0 }) else {
             throw AudioEditError.renderFailed("the chapters hold no sound") // l10n: no (debug log)
         }
-        let name = chapters[start].name
-        let base = try await AudioEditBase.load(folder.appendingPathComponent(name), name: name, readingChapters: false)
+        let url = try checkedURL(start, identity: known[start].identity)
+        let base = try await AudioEditBase.load(url, name: chapters[start].name, readingChapters: false)
         let sources = AudioEditComposition.Sources(base: base, package: folder, scratch: folder)
         let settings = AudioRenderSettings.make(format.renderFormat, for: base)
 
@@ -173,8 +188,7 @@ struct SpeechExportEncoder: Sendable {
                     guard let count = await counts.next(), count > index else { throw CancellationError() }
                     available = count
                 }
-                let file = try index < known.count ? known[index] : ChapterAudio(reading: folder.appendingPathComponent(chapter.name))
-                try file.checkFormat(against: first)
+                let file = try index < known.count ? known[index] : measure(index)
                 guard file.frames > 0 else {
                     if index < known.count { continue }
                     throw AudioEditError.unreadableAudio
@@ -197,6 +211,7 @@ struct SpeechExportEncoder: Sendable {
                 let canReport = available == chapters.count
                 let segment = AudioEditTimeline.Segment(source: .processed(chapter.name), sourceStart: 0, length: file.frames)
                 var sound = AudioEditStretchSound(sampleRate: first.sampleRate, sources: sources)
+                _ = try checkedURL(index, identity: file.identity)
                 let pieces = try await sound.pieces(of: segment)
                 try await AudioEditRenderer.readStretches(
                     .opened(pieces), timelineRate: first.sampleRate, settings: settings, startingAt: position,
@@ -237,6 +252,8 @@ struct SpeechExportEncoder: Sendable {
 
     /// What the encoder reads of one chapter's file before joining it.
     struct ChapterAudio {
+        /// The regular file whose sound and length we measured.
+        let identity: FileIdentity
         /// How many frames the file holds.
         let frames: Int64
         /// Its frames a second.
@@ -259,7 +276,7 @@ struct SpeechExportEncoder: Sendable {
         init(reading url: URL) throws {
             // A plain chapter name can still be a link to another file.
             guard BookExportService.ItemIdentity(ofItemAt: url.deletingLastPathComponent())?.kind == S_IFDIR,
-                  BookExportService.ItemIdentity(ofItemAt: url)?.kind == S_IFREG,
+                  let item = BookExportService.ItemIdentity(ofItemAt: url), item.kind == S_IFREG,
                   !ImportAudioConverter.isNeverDecodedInApp(url),
                   let file = try? AVAudioFile(forReading: url) else { // lint-ok: isNeverDecodedInApp refuses every format the import converts first
                 throw AudioEditError.unreadableAudio
@@ -275,6 +292,7 @@ struct SpeechExportEncoder: Sendable {
                   Double(file.length) <= format.sampleRate * Self.longestSeconds else {
                 throw AudioEditError.unreadableAudio
             }
+            identity = item.file
             frames = file.length
             sampleRate = format.sampleRate
             channelCount = format.channelCount
