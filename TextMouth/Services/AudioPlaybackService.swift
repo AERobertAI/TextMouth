@@ -351,6 +351,8 @@ struct AudioClipChain: Equatable, Sendable {
     /// Where each clip starts in the chapter, in seconds: the lengths of
     /// the clips before it, together.
     let startTimes: [TimeInterval]
+    /// Whether the chain ends before its chapter does (`cut(at:)`).
+    private(set) var isCut = false
 
     /// A chain of `clips`, or nil when there are none.
     init?(clips: [Clip]) {
@@ -382,6 +384,42 @@ struct AudioClipChain: Equatable, Sendable {
             elapsed += clip.duration
         }
         startTimes = starts
+    }
+
+    /// Resolve a passage to the same clip boundary on either side of the
+    /// voice. A file's start and end can round independently, giving a
+    /// millisecond of difference from the next clip's chapter time.
+    func timeAtPassage(_ chapterTime: TimeInterval) -> TimeInterval {
+        let time = Transcript.milliseconds(chapterTime)
+        guard time > 0,
+              let index = TranscriptText.lastIndex(in: startTimes, where: { Transcript.milliseconds($0) <= time }) else {
+            return chapterTime
+        }
+        // Prefer an exact match if two short clips are a millisecond apart.
+        if index > 0, Transcript.milliseconds(startTimes[index]) >= time - 1 { return startTimes[index] }
+        if startTimes.indices.contains(index + 1), Transcript.milliseconds(startTimes[index + 1]) == time + 1 {
+            return startTimes[index + 1]
+        }
+        return chapterTime
+    }
+
+    /// The chain up to `chapterTime` seconds into the chapter, where a voice
+    /// goes on with words that nobody recorded (FR113). The recording's next
+    /// words follow there in the file, so the player itself stops there
+    /// (`AudioPlaybackService.passageEnd`).
+    func cut(at chapterTime: TimeInterval) -> AudioClipChain {
+        let time = timeAtPassage(chapterTime)
+        let last = startTimes.lastIndex { $0 < time } ?? 0
+        // At a join keep the clip's original end, without a round trip
+        // through the lengths of all the clips before it.
+        var ending = clips[last]
+        if !startTimes.indices.contains(last + 1) || startTimes[last + 1] != time {
+            let end = ending.start + max(0, time - startTimes[last])
+            ending = Clip(url: ending.url, start: ending.start, end: min(end, ending.end ?? end))
+        }
+        var chain = AudioClipChain(nonEmpty: clips[..<last] + [ending])
+        chain.isCut = true
+        return chain
     }
 
     /// The clip playing `chapterTime` seconds into the chapter, and the time
@@ -642,6 +680,18 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// on to the next clip instead, until the last.
     private var clipEndTime: TimeInterval?
 
+    /// The file time where a voice must speak before the next recorded
+    /// words. Stop the player itself there. Waiting for a boundary callback
+    /// on the main thread lets those words play when the thread is busy.
+    /// Clear the limit on reuse, leaving ordinary clips as they were.
+    private var passageEnd: CMTime? {
+        didSet {
+            if passageEnd != oldValue {
+                playerItem?.forwardPlaybackEndTime = passageEnd ?? .invalid
+            }
+        }
+    }
+
     /// The clip chain being played and which of its clips is loaded, or nil
     /// while the service plays a file on its own (`load(url:)`). While a
     /// chain plays, every time the service takes or reports, from
@@ -793,6 +843,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         // not failed and can keep playing the file.
         if reusingLivePlayer, !isMovingOn, let loadedURL, loadedURL == normalizedURL, player != nil {
             clipEndTime = nil
+            passageEnd = nil
             playGeneration.advance()
             return true
         }
@@ -1030,7 +1081,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         let generation = playGeneration.current
         // A seek still on its way decides where playback stands; AVFoundation
         // reports the end itself when it lands there and plays on.
-        let pausedAtTheEnd = !seekGate.isSeeking && Self.isAtEndOfFile(item)
+        let pausedAtTheEnd = !seekGate.isSeeking && (Self.isAtEndOfFile(item) || isAtPassage(item))
         if endHeldUntilResume == generation || pausedAtTheEnd {
             endHeldUntilResume = nil
             DispatchQueue.main.async { [weak self] in
@@ -1093,6 +1144,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         playerItem = nil
         loadedURL = nil
         clipEndTime = nil
+        passageEnd = nil
         itemBecameReady = false
         seekGate.cancelAll()
         // Whatever the released player was playing is over: a notice it
@@ -1170,9 +1222,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
             }
             if let taken {
                 taken.observations.forEach { $0.invalidate() }
-                if let observer = taken.timeObserver {
-                    taken.player.removeTimeObserver(observer)
-                }
+                if let observer = taken.timeObserver { taken.player.removeTimeObserver(observer) }
                 taken.player.pause()
                 // The player has answered, so its items' mixes may be
                 // changed without waiting on it.
@@ -1257,8 +1307,10 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// instead of continuing to the actual end of the audio file.
     /// Pass nil or 0 to clear the clip boundary. A clip end forgets any file
     /// named to follow, since the play no longer ends where the file does.
-    func setClipEndTime(_ time: TimeInterval?) {
+    /// A passage needs the same precise stop in a single file as in a chain.
+    func setClipEndTime(_ time: TimeInterval?, beforePassage: Bool = false) {
         clipEndTime = (time ?? 0) > 0 ? time : nil
+        passageEnd = beforePassage ? clipEndTime.map { CMTime(seconds: $0, preferredTimescale: 48_000) } : nil
         if clipEndTime != nil {
             dropFollowingFile()
         }
@@ -1784,7 +1836,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         let clip = chain.clips[index]
         guard load(url: clip.url) else { return false }
         chained = ChainedPlayback(chain: chain, clipIndex: index)
-        clipEndTime = clip.end
+        setClipEndTime(clip.end, beforePassage: chain.isCut && index == chain.clips.count - 1)
         return true
     }
 
@@ -2161,7 +2213,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
             isPaused: isPaused,
             playhead: notice.playhead,
             playStart: playStartFileTime,
-            fileDuration: loadedFileDuration,
+            fileDuration: passageEnd?.seconds ?? loadedFileDuration,
             restartedFrom: restartedAfterLateEndFrom
         )
         switch outcome {
@@ -2209,6 +2261,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         let start = playStartFileTime
         let chain = chained
         let clipEnd = clipEndTime
+        let limit = passageEnd
         let following = followingFile?.url ?? pendingFollowingURL
         let wasPlaying = isPlaying
         let wasPaused = isPaused
@@ -2216,6 +2269,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         guard loadFile(url, reusingLivePlayer: false) else { return }
         chained = chain
         clipEndTime = clipEnd
+        passageEnd = limit
         continuePlayback(fromFileTime: start, wasPlaying: wasPlaying, wasPaused: wasPaused)
         restartedAfterLateEndFrom = start
         // The new player follows the file with whatever followed it before.
@@ -2447,12 +2501,21 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     ///
     /// Paused or finished playback is not checked: a pause cancels the
     /// check, and a resume, seek, or play starts it again. Neither is a play
-    /// at the end of its file, whose end is on its way.
+    /// at the end of its file, whose end is normally on its way.
     private func checkProgress(of item: AVPlayerItem, judgingStart: Bool) {
         guard item === playerItem, let player, let url = loadedURL else { return }
         // Only the newest check runs; scheduling another cancelled this one.
         progressCheck = nil
         let reachedEndOfFile = Self.isAtEndOfFile(item)
+        // If neither a tick nor the end notice came, a cut chain would
+        // otherwise wait forever at a file's end or report the deliberate
+        // stop before a passage as a stall. A seek may still move away.
+        if isPlaying, !isPaused, !seekGate.isSeeking, player.currentItem === item,
+           passageEnd != nil || chained?.chain.isCut == true,
+           reachedEndOfFile || isAtPassage(item) {
+            reachedEnd()
+            return
+        }
         if judgingStart, AudioStallPolicy.isStalled(
             isPlaying: isPlaying,
             isPaused: isPaused,
@@ -2493,6 +2556,14 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// far as its length is known.
     private static func isAtEndOfFile(_ item: AVPlayerItem) -> Bool {
         item.duration.isNumeric && CMTimeCompare(item.currentTime(), item.duration) >= 0
+    }
+
+    /// A seek or pause at the voice's turn can leave the player here
+    /// without a notification. Only trust a valid clock on this play's item.
+    private func isAtPassage(_ item: AVPlayerItem) -> Bool {
+        guard let passageEnd, item === playerItem else { return false }
+        let now = item.currentTime()
+        return now.isNumeric && CMTimeCompare(now, passageEnd) >= 0
     }
 
     /// Remove every observer of the player and of the loaded file's item.

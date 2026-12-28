@@ -23,7 +23,8 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - A recording that is missing, or can't be used, leaves the book as text too.
   The alert says "“Harbour Pilots” was imported as text, because its recorded narration couldn't be used." and, when there is more to say, why.
 - When the recording is used and leaves out much of the text, the alert says "“Harbour Pilots” was imported as an audiobook of its recorded narration, which leaves out some of the text."
-- The audiobook has no pictures, no page numbers, and nothing that the recording doesn't read.
+  Your own voice reads that text in its place (see [What the narrator left out](reads-transcripts-and-feeds.md#what-the-narrator-left-out)).
+- The audiobook has no pictures and no page numbers.
   They stay in the EPUB file, which is [always kept](adding-books.md#the-original-file-after-an-import).
 - A narrated book already in your library as text stays text until you import it again and choose Replace Existing.
   Your place and your bookmarks then [move into the recording](duplicate-books.md#places-moved-from-a-text-into-its-recording).

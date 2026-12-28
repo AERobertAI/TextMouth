@@ -16,7 +16,7 @@ import ZIPFoundation
 /// such as the comma between two narrated words, still belong to their
 /// paragraph: they go to the narrated element before them there, or to the
 /// first one after them when none is. A paragraph that holds no narrated
-/// element is left out, and its letters are counted.
+/// element is read by nobody: it is kept apart, and its letters are counted.
 struct EPUBNarratedDocument {
     /// Where an element asked about stands in the document.
     struct Position {
@@ -26,6 +26,16 @@ struct EPUBNarratedDocument {
         /// How many runs of words come before it, which tells the elements
         /// inside one narrated element apart.
         var wordsBefore: Int
+    }
+
+    /// A paragraph that holds words and no narrated element (FR113).
+    struct UnreadParagraph {
+        /// Its words, on one line.
+        var text: String
+        /// The number of the element its words begin in, as a `Position`'s.
+        var element: Int
+        /// Whether it is a heading.
+        var isHeading: Bool
     }
 
     /// The words of each narrated element that holds any, by its ID; the
@@ -39,11 +49,18 @@ struct EPUBNarratedDocument {
     /// How many the paragraphs without a narrated element hold, and the
     /// alternative text of the images that nobody reads.
     private(set) var unnarratedLetters = 0
+    /// The paragraphs without a narrated element, in the document's order:
+    /// those with a letter or a digit, since a row of stars says nothing. An
+    /// image's alternative text is no words that everybody sees, so it is
+    /// only counted, and what the book's contents list isn't lost.
+    private(set) var unreadParagraphs: [UnreadParagraph] = []
     /// The number of the paragraph being read, counted on from the
     /// documents before this one; after the read, the next document's first.
     private(set) var nextParagraph: Int
     /// How many runs of words have been read.
     private var runsOfWords = 0
+    /// How many elements have been read, which numbers the one read last.
+    private var elementsRead = 0
 
     // The paragraph being read.
 
@@ -51,6 +68,11 @@ struct EPUBNarratedDocument {
     private var lastReader: String?
     /// Its words before the first that a narrated element holds.
     private var unclaimedWords = ""
+    /// Only needed when a paragraph has hidden or navigational spans. Keep
+    /// the original paragraph intact until we know no clip will claim it.
+    private var visibleWords: String?
+    /// Where its words begin, and whether a heading holds them.
+    private var start = (element: 0, isHeading: false)
     /// Whether it holds any words yet.
     private var holdsWords = false
     /// Whether white space or a boundary follows the words read last.
@@ -134,29 +156,31 @@ struct EPUBNarratedDocument {
             in: document.body() ?? document, flow: readingFlow, daisy: source.daisyVersion, pageNumber: checkPages ? pageNumber : nil
         )
         let placed = narrated.union(alsoPlacing)
-        var elementCount = 0
 
         // The walk keeps its own stack, since imports run on a small one:
         // the nodes still to read, each with the innermost narrated element
         // it lies in, and the ends of the elements being read.
-        var steps: [Step] = [.read(document.body() ?? document, in: narrated.contains("") ? (id: "", place: 0) : nil)]
+        var steps: [Step] = [
+            .read(document.body() ?? document, in: narrated.contains("") ? (id: "", place: 0) : nil, heading: false, visible: true),
+        ]
         while let step = steps.popLast() {
             switch step {
-            case .read(let node, var reader):
+            case .read(let node, var reader, var isInHeading, var visible):
                 if let text = node as? TextNode {
-                    add(text.getWholeText(), to: reader?.id)
+                    add(text.getWholeText(), to: reader?.id, isHeading: isInHeading, visible: visible)
                 }
                 guard let element = node as? Element else { continue }
                 let tag = element.tagName().lowercased()
                 guard tag != "script", tag != "style", !readingFlow.excludes(element) else { continue }
 
-                elementCount += 1
+                elementsRead += 1
+                isInHeading = isInHeading || HTMLReadingText.headingLevel(of: tag) != nil
                 let id = element.id()
-                if !id.isEmpty, narrated.contains(id) { reader = (id: id, place: elementCount) }
+                if !id.isEmpty, narrated.contains(id) { reader = (id: id, place: elementsRead) }
                 // Old books mark a heading's place with a named anchor.
                 for name in [id, tag == "a" ? (try? element.attr("name")) ?? "" : ""]
                 where placed.contains(name) && positions[name] == nil {
-                    positions[name] = Position(element: reader?.place ?? elementCount, wordsBefore: runsOfWords)
+                    positions[name] = Position(element: reader?.place ?? elementsRead, wordsBefore: runsOfWords)
                 }
 
                 let boundary = HTMLReadingBoundary.of(element, tag: tag, daisy: source.daisyVersion)
@@ -173,26 +197,55 @@ struct EPUBNarratedDocument {
                        HTMLReadingText.inlineText(of: element),
                        label: HTMLToMarkdownConverter.attributeText(of: element) ?? ""
                    ) { continue }
+                // Keep visiting named targets even in navigation, since a
+                // clip there still has its own time and words.
+                if reader == nil, visible {
+                    visible = !Self.omittedFromPassages(element, tag: tag, flow: readingFlow)
+                }
                 if tag == "img" {
                     let description = HTMLReadingText.alternativeText(of: element) ?? ""
                     if let reader {
-                        add(description, to: reader.id)
-                    } else {
+                        add(description, to: reader.id, isHeading: isInHeading)
+                    } else if visible {
                         // The book's text gives it, so without a reader it is lost.
                         unnarratedLetters += Self.letterCount(of: description)
                     }
                 }
-                // The book's contents are its headings, so what nobody
-                // reads of them isn't lost.
-                let isContents = PublicationSemantics.isTableOfContents(element)
-                steps.append(.end(boundary, unnarratedLetters: isContents ? unnarratedLetters : nil))
-                steps += element.getChildNodes().reversed().map { Step.read($0, in: reader) }
-            case let .end(boundary, lettersBefore):
+                steps.append(.end(boundary))
+                steps += element.getChildNodes().reversed().map {
+                    Step.read($0, in: reader, heading: isInHeading, visible: visible)
+                }
+            case let .end(boundary):
                 separate(at: boundary)
-                unnarratedLetters = lettersBefore ?? unnarratedLetters
             }
         }
         endParagraph()
+    }
+
+    /// Contents, note links and hidden copies are not extra words. The
+    /// visible note body, like a figure's caption, is read in its own turn.
+    private static func omittedFromPassages(_ element: Element, tag: String, flow: PublicationSemantics.ReadingFlow) -> Bool {
+        if tag == "template" || tag == "noteref" || tag == "annoref" || PublicationSemantics.isTableOfContents(element) {
+            return true
+        }
+        if tag == "a", flow.isNoteLink(element) || PublicationSemantics.hasRole("doc-backlink", element) { return true }
+        if element.hasAttr("aria-hidden"), (try? element.attr("aria-hidden").lowercased()) == "true" { return true }
+        guard element.hasAttr("style"), let style = try? element.attr("style") else { return false }
+
+        // Inline declarations alone. For each property the last declaration
+        // wins among those of the same importance.
+        var rules: [String: (hidden: Bool, important: Bool)] = [:]
+        for declaration in style.lowercased().split(separator: ";") {
+            guard let colon = declaration.firstIndex(of: ":") else { continue }
+            let property = declaration[..<colon].trimmingCharacters(in: .whitespacesAndNewlines)
+            guard property == "display" || property == "visibility" else { continue }
+            var value = declaration[declaration.index(after: colon)...].filter { !$0.isWhitespace }
+            let important = value.hasSuffix("!important")
+            if important { value.removeLast("!important".count) }
+            if !important, rules[property]?.important == true { continue }
+            rules[property] = (property == "display" ? value == "none" : value == "hidden" || value == "collapse", important)
+        }
+        return rules.values.contains { $0.hidden }
     }
 
     /// A faulty NCC link to a heading or caption cannot take its words
@@ -210,28 +263,36 @@ struct EPUBNarratedDocument {
     private enum Step {
         /// A narrated element: its ID, and where it stands in the document.
         typealias Reader = (id: String, place: Int)
-        /// Read a node, which lies in the narrated element given, if any.
-        case read(Node, in: Reader?)
-        /// End an element that makes `boundary`. `unnarratedLetters`, when
-        /// given, is the count to go back to: the element's don't count.
-        case end(HTMLReadingBoundary, unnarratedLetters: Int?)
+        /// Read a node, which lies in the narrated element given, if any,
+        /// and maybe in a heading.
+        case read(Node, in: Reader?, heading: Bool, visible: Bool)
+        /// The end of an element separates words as its start did.
+        case end(HTMLReadingBoundary)
     }
 
     // MARK: Words
 
     /// Adds `text` to the paragraph being read, as words of the narrated
     /// element `reader`, or of the one the paragraph's words went to last.
-    private mutating func add(_ text: String, to reader: String?) {
+    /// `isHeading` says whether a heading holds them.
+    private mutating func add(_ text: String, to reader: String?, isHeading: Bool, visible: Bool = true) {
         let line = HTMLReadingText.collapsingWhitespace(text)
+        if !visible, visibleWords == nil {
+            visibleWords = unclaimedWords + (spaceIsPending ? " " : "")
+        } else if visible {
+            visibleWords?.append(line)
+        }
         spaceIsPending = spaceIsPending || line.utf8.first == 0x20
         let words = line.trimmingCharacters(in: CharacterSet(charactersIn: " "))
         guard !words.isEmpty else { return }
         runsOfWords += 1
+        if !holdsWords { start = (elementsRead, isHeading) }
         unclaimedWords += (spaceIsPending && holdsWords ? " " : "") + words
         holdsWords = true
         spaceIsPending = line.utf8.last == 0x20
 
         guard let reader = reader ?? lastReader else { return }
+        visibleWords = nil
         lastReader = reader
         narratedLetters += Self.letterCount(of: unclaimedWords)
         if let last = passages[reader]?.indices.last, passages[reader]?[last].paragraph == nextParagraph {
@@ -246,7 +307,9 @@ struct EPUBNarratedDocument {
     private mutating func separate(at boundary: HTMLReadingBoundary) {
         switch boundary {
         case .none: break
-        case .word: spaceIsPending = true
+        case .word:
+            spaceIsPending = true
+            visibleWords?.append(" ")
         case .paragraph: endParagraph()
         }
     }
@@ -254,7 +317,13 @@ struct EPUBNarratedDocument {
     /// Ends the paragraph being read. Words still unclaimed are read by
     /// nobody.
     private mutating func endParagraph() {
-        unnarratedLetters += Self.letterCount(of: unclaimedWords)
+        let words = visibleWords ?? unclaimedWords
+        visibleWords = nil
+        let letters = Self.letterCount(of: words)
+        if letters > 0 {
+            unnarratedLetters += letters
+            unreadParagraphs.append(UnreadParagraph(text: words, element: start.element, isHeading: start.isHeading))
+        }
         nextParagraph += holdsWords ? 1 : 0
         (lastReader, unclaimedWords, holdsWords, spaceIsPending) = (nil, "", false, false)
     }

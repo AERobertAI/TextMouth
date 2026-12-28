@@ -131,7 +131,8 @@ Measured on the Mac in a small test app of its own (eight runs, 1,600 tries, mac
   In a stack of SwiftUI's, as all of the app's are, that happens as the page comes to rest, 0.5 to 0.65 seconds after it was chosen (`vo-stacks`, 80 sentences).
   In one that UIKit alone made it happens after 0.1 seconds, with the page still on its way (`vo-pushes`, 47).
   VoiceOver may still be on an element of the old page then, so its place tells nothing.
-  Another page is in front than as the sentence was posted, or none yet (`VoiceOverLanding.pageInFront`).
+  Another page is in front than as the sentence was posted, or one is still on its way (`VoiceOverLanding.pageInFront`).
+  Posted while a page was on its way already, a sentence was cut off as well, 27 of 28 (`vo-app-pages`).
 - The listener's own flick cuts a sentence off at once, and the app is told "said" in 32 of 39 (measured, `vo-movers`, `vo-screens`).
   One that waits behind a name is dropped, and "not said" comes at once in 31 of 34 (`vo-asks`).
 - A request that names the element VoiceOver is on already, or a change without an element, disturbs no sentence, and VoiceOver lands nowhere anew: 64 of 64 (measured, `vo-again`).

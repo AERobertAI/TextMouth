@@ -127,10 +127,7 @@ extension ReaderViewModel {
         let settingsBefore = book.localVoiceSettings
         book.readingState = standing
         bookmarks = libraryViewModel.bookByID(book.id) == nil ? book.bookmarks : libraryViewModel.bookmarksForBook(book.id)
-        if let position = standing.readingPosition {
-            currentChapterIndex = position.chapterIndex
-            currentCharacterOffset = position.characterOffset
-        }
+        if let position = standing.readingPosition { cursorPlace = position.textPlace(in: content?.transcript) }
         if book.localVoiceSettings != settingsBefore {
             applySpeechSettingsOfTheBook()
         }
@@ -219,7 +216,7 @@ extension ReaderViewModel {
         // place until a sync brings a later one): the state can hold this
         // reader's own last save, as when another device added a bookmark,
         // and a newer date at the same place moves nothing and says nothing.
-        let before = TextPlace(chapter: currentChapterIndex, offset: currentCharacterOffset)
+        let before = cursorPlace
         takeNewerRecordedState(synced.state)
         takeMovedPlaces(MovedPlaces(bookID: book.id, original: saved, moved: here, snapshot: nil))
         // As at a load, the place is held within the text, and the book rests
@@ -233,7 +230,7 @@ extension ReaderViewModel {
         // so it never outranks later reading on the other device (as opening
         // a book notes its place, `noteOpenedPlace()`).
         noteOpenedPlace()
-        if before != TextPlace(chapter: currentChapterIndex, offset: currentCharacterOffset) {
+        if before != cursorPlace {
             VoiceOverAnnouncer.announce(SyncWording.announceMovedToPlace(from: synced.device))
         }
         return true
@@ -327,7 +324,7 @@ extension ReaderViewModel {
 
         // The cursor, when it was at the saved place and that place moved.
         if cursorWasAtSavedPlace, let position = moved.position, book.readingPosition == position {
-            moveCursorWithItsText(to: TextPlace(chapter: position.chapterIndex, offset: position.characterOffset))
+            moveCursorWithItsText(to: position.textPlace(in: content?.transcript))
         }
     }
 

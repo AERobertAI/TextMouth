@@ -17,6 +17,10 @@ import TextMouthParsers
 /// sentence's first word, still opens that chapter; and it is timed from the
 /// chapter's start as playback counts it (`AudioClipChain`). A sentence that
 /// no chapter plays, as in audio a book's navigation skips, is left out.
+///
+/// What a book's narrator left out (`Transcript.passages`, FR113) stands
+/// among the sentences, each passage a paragraph of its own, at the moment
+/// where it is read.
 enum TranscriptTextBuilder {
     /// The same sentence and paragraph layout as a standalone caption book.
     typealias ChapterSentence = TranscriptParagraphs.Sentence
@@ -64,20 +68,19 @@ enum TranscriptTextBuilder {
         }
     }
 
-    /// Where a sentence is in its transcript: its file's place among the
-    /// transcript's files, and its own among the file's sentences.
-    struct SentenceAddress: Hashable, Comparable, Sendable {
-        var file: Int
-        var sentence: Int
-
-        static func < (lhs: SentenceAddress, rhs: SentenceAddress) -> Bool {
-            (lhs.file, lhs.sentence) < (rhs.file, rhs.sentence)
-        }
+    /// Where the words of a chapter are in its transcript.
+    enum SentenceAddress: Hashable, Sendable {
+        /// A sentence: its file's place among the transcript's files, and
+        /// its own among the file's sentences.
+        case recorded(file: Int, sentence: Int)
+        /// A passage that no audio reads: its place among those.
+        case passage(Int)
     }
 
-    /// One sentence of a transcript laid over a chapter, with where it is
-    /// in the transcript, so an edit of the chapter's text can be taken back
-    /// into the transcript (`TranscriptEditing`).
+    /// One sentence of a transcript laid over a chapter, or one passage that
+    /// no audio reads, with where it is in the transcript, so an edit of the
+    /// chapter's text can be taken back into the transcript
+    /// (`TranscriptEditing`).
     struct PlacedSentence: Equatable, Sendable {
         /// Where the sentence is in the transcript.
         var address: SentenceAddress
@@ -120,15 +123,37 @@ enum TranscriptTextBuilder {
     /// order the chapter plays them, each with where it is in the
     /// transcript; sentences heard at the same moment keep the transcript's
     /// order. A sentence no chapter plays is left out.
+    ///
+    /// The passages that no audio reads stand among them, each before the
+    /// first sentence that begins no earlier. One whose clip the book
+    /// doesn't have is left out.
     static func placedSentences(of transcript: Transcript, over audio: BookContentIndex, bookFileName: String) -> [[PlacedSentence]] {
-        let stretchesByFile = Dictionary(grouping: stretches(of: audio, bookFileName: bookFileName), by: \.file)
+        let stretches = stretches(of: audio, bookFileName: bookFileName)
         var placed: [[PlacedSentence]] = Array(repeating: [], count: audio.chapters.count)
+        // First, so that sorting keeps each before what begins at its moment.
+        if let passages = transcript.passages {
+            let stretchesByChapter = Dictionary(grouping: stretches, by: \.chapter)
+            for (number, passage) in passages.enumerated() {
+                guard let clips = stretchesByChapter[passage.chapter], clips.indices.contains(passage.clip) else { continue }
+                // Rounded by itself, a clip's end can come out a millisecond
+                // after the start of the next, whose words the passage precedes.
+                let next = clips.indices.contains(passage.clip + 1) ? clips[passage.clip + 1].chapterStart : Int.max
+                let time = min(clips[passage.clip].chapterTime(of: passage.atMilliseconds), next)
+                placed[passage.chapter].append(PlacedSentence(
+                    address: .passage(number),
+                    sentence: ChapterSentence(
+                        text: passage.text, startMilliseconds: time, endMilliseconds: time, unrecorded: passage.kind
+                    )
+                ))
+            }
+        }
+        let stretchesByFile = Dictionary(grouping: stretches, by: \.file)
         for (fileNumber, file) in transcript.files.enumerated() {
             let stretches = stretchesByFile[file.path] ?? []
             for (sentenceNumber, sentence) in file.sentences.enumerated() {
                 guard let stretch = bestStretch(for: sentence, among: stretches) else { continue }
                 placed[stretch.chapter].append(PlacedSentence(
-                    address: SentenceAddress(file: fileNumber, sentence: sentenceNumber),
+                    address: .recorded(file: fileNumber, sentence: sentenceNumber),
                     sentence: ChapterSentence(
                         text: sentence.text,
                         startMilliseconds: stretch.chapterTime(of: sentence.startMilliseconds),
@@ -138,9 +163,7 @@ enum TranscriptTextBuilder {
             }
         }
         return placed.map { sentences in
-            sentences.sortedStably {
-                ($0.sentence.startMilliseconds, $0.address) < ($1.sentence.startMilliseconds, $1.address)
-            }
+            sentences.sortedStably { $0.sentence.startMilliseconds < $1.sentence.startMilliseconds }
         }
     }
 
@@ -224,6 +247,13 @@ enum TranscriptTextBuilder {
         TranscriptParagraphs.paragraphs(of: sentences)
     }
 
+    /// Only an unrecorded opening heading can share the chapter title.
+    /// A recorded sentence of the very same words keeps its own line.
+    static func usesTitle(_ first: ChapterSentence?, title: String) -> Bool {
+        guard let first, first.unrecorded == .heading else { return false }
+        return first.text.utf16.elementsEqual(title.utf16)
+    }
+
     /// content.md for `chapters`: each chapter begins with its chapter
     /// marker and a level-1 heading of its title, then its paragraphs, each
     /// one line of its sentences with a space between them.
@@ -244,7 +274,9 @@ enum TranscriptTextBuilder {
             let title = headingTitle(of: chapter, number: number)
             let opening = MarkdownCacheService.chapterMarker(title: title)
                 + "\n# " + MarkdownLiteral.minimallyEscaped(title, smartPunctuation: true)
-            let paragraphs = paragraphs(of: chapter.sentences).compactMap { paragraph -> String? in
+            // An unrecorded heading always occupies a paragraph of its own.
+            let skip = usesTitle(chapter.sentences.first, title: title) ? 1 : 0
+            let paragraphs = paragraphs(of: chapter.sentences).dropFirst(skip).compactMap { paragraph -> String? in
                 guard let first = paragraph.first else { return nil }
                 let start = chapter.bookStartMilliseconds.clampedPlus(first.startMilliseconds)
                 // Joined first, so a run of dashes or dots across a join is
@@ -363,8 +395,7 @@ enum TranscriptTextBuilder {
         return Text(markdown: markdown, chapters: parsed.chapters, readingIndex: readingIndex, sentences: sentences)
     }
 
-    /// The generated heading has no recording time. Even a sentence
-    /// identical to it belongs in the body below it.
+    /// A recorded sentence always belongs in the body below the heading.
     static func bodyStart(in chapter: Chapter) -> Int {
         TranscriptEditing.headingRanges(in: chapter).first?.upperBound ?? 0
     }
@@ -378,7 +409,8 @@ enum TranscriptTextBuilder {
     static func locate(_ sentences: [ChapterSentence], in chapter: Chapter) -> [BookContentSentenceIndex] {
         let haystack = Array(chapter.text.utf16)
         var located: [BookContentSentenceIndex] = []
-        var cursor = bodyStart(in: chapter)
+        let title = chapter.headings.first?.text ?? ""
+        var cursor = usesTitle(sentences.first, title: title) ? 0 : bodyStart(in: chapter)
         for sentence in sentences {
             let needle = Array(sentence.text.utf16)
             guard !needle.isEmpty, let found = firstOccurrence(of: needle, in: haystack, from: cursor) else { continue }
@@ -386,7 +418,8 @@ enum TranscriptTextBuilder {
                 characterOffset: found,
                 characterCount: needle.count,
                 startMilliseconds: sentence.startMilliseconds,
-                endMilliseconds: max(sentence.endMilliseconds, sentence.startMilliseconds)
+                endMilliseconds: max(sentence.endMilliseconds, sentence.startMilliseconds),
+                unrecorded: sentence.unrecorded
             ))
             cursor = found + needle.count
         }
@@ -407,11 +440,16 @@ enum TranscriptTextBuilder {
     }
 
     /// The index of `text`, written from `transcript`, whose transcript.json
-    /// and content.md `fingerprint` describes.
+    /// and content.md `fingerprint` describes. Its note counts the passages
+    /// that the index has, since an earlier TextMouth that saved an edit
+    /// kept the count and not the passages (`lacksPassages`).
     static func index(of text: Text, from transcript: Transcript, fingerprint: TextCacheFingerprint) -> BookContentTranscriptIndex {
-        BookContentTranscriptIndex(
+        var note = transcript.note
+        let passages = text.sentences.joined().count { $0.unrecorded != nil }
+        note.source?.passages = passages == 0 ? nil : passages
+        return BookContentTranscriptIndex(
             version: BookContentTranscriptIndex.currentVersion,
-            transcript: transcript.note,
+            transcript: note,
             textCacheFingerprint: fingerprint,
             audioFiles: transcript.audioFiles,
             totalWordCount: text.readingIndex.totalWordCount,

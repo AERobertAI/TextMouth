@@ -326,12 +326,12 @@ final class PhoneReaderModel {
         if isSkip {
             reader.soundEffectService?.play(for: forward ? .skipForward : .skipBackward)
         }
-        let before = (reader.currentChapterIndex, reader.currentCharacterOffset)
+        let before = reader.cursorPlace
         let collected = collect {
             // Next and Previous Bookmark leave VoiceOver where it is, as on the Mac; a skip by bookmark takes it along.
             reader.performSkip(unit: unit, forward: forward, takesVoiceOver: isSkip || unit != .bookmark)
         }
-        let after = (reader.currentChapterIndex, reader.currentCharacterOffset)
+        let after = reader.cursorPlace
         // A first move engages the book on screen; the book listened to
         // behind it, which the AirPods move, has played already.
         if reader === currentReader() {
@@ -349,7 +349,7 @@ final class PhoneReaderModel {
             sentenceAtPlace: reader.isAudioBook ? nil : sentenceAtPlace(of: reader),
             voiceOverLandsThere: reader.formattedText?.landsOnAnotherParagraph == true,
             timeAtPlace: reader.isAudioBook
-                ? reader.placeClock?.time(chapterIndex: after.0, characterOffset: after.1)
+                ? reader.placeClock?.time(chapterIndex: after.chapter, characterOffset: after.offset)
                 : nil
         ))
         moveWords = feedback.playValue.map { (bookID: reader.book.id, words: $0) }
@@ -722,11 +722,7 @@ final class PhoneReaderModel {
     /// The bookmark at the place that has a note, which Add bookmark asks
     /// about before removing; nil when there's none, or it has no note.
     var bookmarkToConfirmRemoving: PhoneBookmarkRemoval? {
-        guard let reader,
-              let bookmark = reader.nearbyBookmark(
-                  chapterIndex: reader.currentChapterIndex,
-                  characterOffset: reader.currentCharacterOffset
-              ),
+        guard let reader, let bookmark = reader.bookmarkAtCursor,
               PhoneBookmarksModel.asksBeforeRemoving(bookmark) else { return nil }
         return PhoneBookmarkRemoval(bookID: reader.book.id, bookmark: bookmark)
     }
@@ -870,14 +866,15 @@ final class PhoneReaderModel {
     }
 
     /// Listen from Here: moves the screen's book to `offset` in chapter
-    /// `chapterIndex`, keeping the old place for Return, and plays it. What
-    /// the jump says is collected and dropped: the book, starting there, is
-    /// the answer. Engages the book, as reading it has.
-    func listen(fromChapter chapterIndex: Int, offset: Int) {
+    /// `chapterIndex`, or to the words named there (`TextPlace.passage`),
+    /// keeping the old place for Return, and plays it. What the jump says is
+    /// collected and dropped: the book, starting there, is the answer.
+    /// Engages the book, as reading it has.
+    func listen(fromChapter chapterIndex: Int, offset: Int, passage: TranscriptPassagePlace? = nil) {
         guard let reader, !reader.isLoading, reader.content != nil else { return }
         moveWords = nil
         _ = collect {
-            reader.navigatePreservingReturnPosition(chapterIndex: chapterIndex, characterOffset: offset)
+            reader.navigatePreservingReturnPosition(chapterIndex: chapterIndex, characterOffset: offset, passage: passage)
         }
         noteEngaged()
         play()
@@ -896,14 +893,15 @@ final class PhoneReaderModel {
         noteEngaged()
     }
 
-    /// Moves the screen's paused book to `offset` in chapter `chapterIndex`
-    /// as a page of Book content is turned, keeping the old place for
-    /// Return, and saying nothing: the page's own status says where.
-    func turnPage(toChapter chapterIndex: Int, offset: Int) {
+    /// Moves the screen's paused book to `offset` in chapter `chapterIndex`,
+    /// or to the words named there, as a page of Book content is turned,
+    /// keeping the old place for Return, and saying nothing: the page's own
+    /// status says where.
+    func turnPage(toChapter chapterIndex: Int, offset: Int, passage: TranscriptPassagePlace? = nil) {
         guard let reader, !reader.isLoading, reader.content != nil else { return }
         moveWords = nil
         _ = collect {
-            reader.navigatePreservingReturnPosition(chapterIndex: chapterIndex, characterOffset: offset)
+            reader.navigatePreservingReturnPosition(chapterIndex: chapterIndex, characterOffset: offset, passage: passage)
         }
         noteEngaged()
         invalidate()

@@ -170,6 +170,7 @@ final class ReaderViewModel: ObservableObject {
     }
     @Published var currentChapterIndex = 0 {
         didSet {
+            passageCursor = nil
             letGoOfOpenedPlaceAnchorIfLeft()
             schedulePlaybackUIRefresh()
             scheduleLivePositionPublish()
@@ -182,6 +183,7 @@ final class ReaderViewModel: ObservableObject {
     /// the reader view on every spoken word.
     var currentCharacterOffset = 0 {
         didSet {
+            passageCursor = nil
             letGoOfOpenedPlaceAnchorIfLeft()
             schedulePlaybackUIRefresh()
             scheduleLivePositionPublish()
@@ -189,6 +191,26 @@ final class ReaderViewModel: ObservableObject {
             // chapter's end starts the next chapter's render (audit C11);
             // nothing is asked while no render waits.
             startLookAheadRenderIfDue()
+        }
+    }
+    /// The words that the cursor means in a narrated audiobook (FR113) where
+    /// its time isn't enough: passages that no audio reads share a moment
+    /// with the words after them. Each move of the cursor forgets it, so it
+    /// is set after the cursor, as `cursorPlace` does.
+    var passageCursor: TranscriptPassagePlace? {
+        didSet {
+            guard passageCursor != oldValue else { return }
+            schedulePlaybackUIRefresh()
+            scheduleLivePositionPublish()
+        }
+    }
+    /// The cursor as one place.
+    var cursorPlace: TextPlace {
+        get { TextPlace(chapter: currentChapterIndex, offset: currentCharacterOffset, passage: passageCursor) }
+        set {
+            if currentChapterIndex != newValue.chapter { currentChapterIndex = newValue.chapter }
+            currentCharacterOffset = newValue.offset
+            passageCursor = newValue.passage
         }
     }
     /// Throttled mirror of the current chapter index for SwiftUI/VoiceOver.
@@ -428,6 +450,16 @@ final class ReaderViewModel: ObservableObject {
     /// A chapter without timed words always uses the recording.
     var prefersNarrationText = false
     var transcriptPlay: ChapterPlay?
+    /// Where the words that the voice speaks begin in their chapter's text
+    /// (`NarrationSpeech.start`).
+    var narrationVoiceStart = 0
+    /// When the recording in play gives way to passages that nobody
+    /// recorded, which the voice reads, in seconds into its chapter; nil
+    /// when it plays to its chapter's end.
+    var recordingGivesWayAt: TimeInterval?
+    /// The timer's last step follows the book across a change of voice.
+    /// Either playback service may be released between steps.
+    var narrationFade: (volume: Float, secondsLeft: TimeInterval)?
 
     /// The service with the current play. The book itself always counts time.
     var usesAudioPlayer: Bool { isAudioBook && transcriptPlay == nil }
@@ -494,6 +526,7 @@ final class ReaderViewModel: ObservableObject {
     @Published var hasFormattedLinkReturn = false
     var savedChapterIndex: Int = 0
     var savedCharacterOffset: Int = 0
+    var savedPassage: TranscriptPassagePlace?
 
     /// The NSWindow hosting this reader. Used to check if this is the focused window
     /// before responding to keyboard shortcut notifications (prevents K from activating
@@ -1940,7 +1973,9 @@ final class ReaderViewModel: ObservableObject {
         }
         chapterPauses = loaded.chapterPauses
         // Assigning content also publishes its headings.
+        let earlierTranscript = content?.transcript
         content = parsed
+        carryPassages(from: earlierTranscript)
         transcriptWithheld = loaded.transcriptWithheld
         showEPUBMetadata()
         audioMetadata = loaded.audioTags.map { book.mergingEditableAudioMetadata($0) }
@@ -1979,6 +2014,12 @@ final class ReaderViewModel: ObservableObject {
         // keeps the place and date of this reader's last save.
         let opening = !hasOpened
         if opening {
+            // The passage that the place names can be found only now that
+            // the text is here (FR113).
+            if let saved = book.readingPosition?.textPlace(in: parsed.transcript), saved.passage != nil,
+               (saved.chapter, saved.offset) == (currentChapterIndex, currentCharacterOffset) {
+                cursorPlace = saved
+            }
             noteOpenedPlace()
             hasOpened = true
         }
@@ -2283,8 +2324,12 @@ final class ReaderViewModel: ObservableObject {
 
         // What the text area shows: the chapter's own text, or, for an
         // audiobook with a transcript, the transcript's text at the time
-        // the cursor stands for (FR05).
-        let shown = Self.shownText(of: content, chapterIndex: resolvedChapterIndex, cursorOffset: resolvedOffset)
+        // the cursor stands for (FR05), or at the words it names (FR113).
+        let isAtCursor = resolvedChapterIndex == currentChapterIndex && resolvedOffset == currentCharacterOffset
+        let shown = Self.shownText(
+            of: content, chapterIndex: resolvedChapterIndex, cursorOffset: resolvedOffset,
+            passage: isAtCursor ? passageCursor : nil
+        )
         let shouldRefreshVisibleText = forceVisibleTextRefresh
             || shouldRefreshVisibleTextWindow(
                 chapterIndex: resolvedChapterIndex,
@@ -2334,16 +2379,18 @@ final class ReaderViewModel: ObservableObject {
     /// the chapter's own text and the cursor itself; or, for an audiobook
     /// with a transcript (FR05), whose chapters stand for time, the
     /// chapter's transcript text and the start of the sentence heard at the
-    /// time the cursor stands for (`TranscriptText`). The window shown is
-    /// cut from that text around that place, so it follows the narration
-    /// sentence by sentence.
+    /// time the cursor stands for (`TranscriptText`), or its place in the
+    /// words that it names, as `passage`. The window shown is cut from that
+    /// text around that place, so it follows the narration sentence by
+    /// sentence.
     nonisolated static func shownText(
         of content: DocumentContent,
         chapterIndex: Int,
-        cursorOffset: Int
+        cursorOffset: Int,
+        passage: TranscriptPassagePlace? = nil
     ) -> (text: String, offset: Int) {
         if let transcript = content.transcript, let text = transcript.chapterText(chapterIndex) {
-            return (text, transcript.textOffset(atAudioOffset: cursorOffset, inChapter: chapterIndex))
+            return (text, transcript.textOffset(atAudioOffset: cursorOffset, passage: passage, inChapter: chapterIndex))
         }
         return (content.chapters[chapterIndex].text, cursorOffset)
     }
@@ -2549,14 +2596,14 @@ final class ReaderViewModel: ObservableObject {
     /// Whether the cursor is where its place was last saved, or where the
     /// book opened, with no playback since: nobody has read on or moved it.
     private var restsAtSavedPlace: Bool {
-        !hasPlayedSinceSave && lastSavedPlace == TextPlace(chapter: currentChapterIndex, offset: currentCharacterOffset)
+        !hasPlayedSinceSave && lastSavedPlace == cursorPlace
     }
 
     /// Record that `position` was just saved durably: the place the next
     /// `savePositionIfMoved()` compares with, with its date, and no live
     /// move is waiting.
     private func notePlaceSaved(_ position: ReadingPosition) {
-        lastSavedPlace = TextPlace(chapter: position.chapterIndex, offset: position.characterOffset)
+        lastSavedPlace = TextPlace(chapter: position.chapterIndex, offset: position.characterOffset, passage: passageCursor)
         lastSavedPlaceDate = position.lastUpdated
         hasPlayedSinceSave = false
     }
@@ -2568,7 +2615,7 @@ final class ReaderViewModel: ObservableObject {
     /// now take, under that date, and so do a close and a quit that find
     /// the cursor where it was.
     func noteOpenedPlace() {
-        lastSavedPlace = TextPlace(chapter: currentChapterIndex, offset: currentCharacterOffset)
+        lastSavedPlace = cursorPlace
         lastSavedPlaceDate = book.readingPosition?.lastUpdated
         hasPlayedSinceSave = false
     }
@@ -2580,12 +2627,11 @@ final class ReaderViewModel: ObservableObject {
     /// (`ReadingPosition.dateOnceMoved`).
     func moveCursorWithItsText(to place: TextPlace) {
         let rested = restsAtSavedPlace
-        currentChapterIndex = place.chapter
-        currentCharacterOffset = place.offset
+        cursorPlace = place
         guard rested else { return }
         lastSavedPlace = place
         if let row = libraryViewModel.bookByID(book.id)?.readingPosition,
-           TextPlace(chapter: row.chapterIndex, offset: row.characterOffset) == place {
+           (row.chapterIndex, row.characterOffset) == (place.chapter, place.offset) {
             lastSavedPlaceDate = row.lastUpdated
         }
     }
@@ -2602,13 +2648,15 @@ final class ReaderViewModel: ObservableObject {
     private func durablePosition() -> ReadingPosition {
         var position = makeCurrentReadingPosition()
         position.audioPlace = audioEdition?.mark(at: position.place)
+        position.passage = cursorPlace.passageMark(in: content?.transcript)
         if restsAtSavedPlace, let savedDate = lastSavedPlaceDate {
             position.lastUpdated = savedDate
             // Opening a narration and closing it again is still the same
             // reading. Once the listener plays or moves, the old words go.
-            if let saved = book.readingPosition, saved.lastUpdated == savedDate,
-               let mark = saved.audioPlace, mark.at == position.place, mark.text != nil {
-                position.audioPlace = mark
+            if let saved = book.readingPosition, saved.lastUpdated == savedDate, saved.place == position.place {
+                if let mark = saved.audioPlace, mark.at == position.place, mark.text != nil { position.audioPlace = mark }
+                // Nor does a passage go that the text doesn't have this time.
+                if position.passage == nil { position.passage = saved.passage }
             }
         } else {
             // A moved place is dated by the clock, but never earlier than a
@@ -2685,7 +2733,7 @@ final class ReaderViewModel: ObservableObject {
             // publish while nothing plays and the cursor rests where it was
             // saved, as setting the cursor to the same place asks for, is
             // not, so it never dates that place anew (risk 2).
-            if isActivelyPlaying || lastSavedPlace != TextPlace(chapter: currentChapterIndex, offset: currentCharacterOffset) {
+            if isActivelyPlaying || lastSavedPlace != cursorPlace {
                 hasPlayedSinceSave = true
             }
         }

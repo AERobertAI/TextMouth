@@ -1151,9 +1151,11 @@ extension SyncMergePropertyTests {
             var place = ReadingPosition(characterOffset: 620, globalCharacterOffset: 620)
             place.lastUpdated = Date(timeIntervalSince1970: 1_020)
             place.audioPlace = .init(file: cut.from, at: .init(chapter: 0, offset: 620))
+            place.passage = TranscriptPassageMark(chapter: 0, cursor: 620, entry: 5, offset: 2, words: "old position")
             row.readingPosition = place
             var mark = Bookmark(number: 1, chapterIndex: 0, characterOffset: 160, label: "note", dateCreated: place.lastUpdated)
             mark.audioPlace = .init(file: cut.from, at: .init(chapter: 0, offset: 160))
+            mark.passage = TranscriptPassageMark(chapter: 0, cursor: 160, entry: 2, offset: 7, words: "old note")
             row.bookmarks = [mark]
         }
         try phone.reopen(1_025)
@@ -1171,6 +1173,10 @@ extension SyncMergePropertyTests {
         XCTAssertEqual(moved.readingPosition?.lastUpdated, Date(timeIntervalSince1970: 1_021))
         XCTAssertEqual(moved.bookmarks.first?.characterOffset, 100, "Inside a cut goes to the join")
         XCTAssertEqual(moved.bookmarks.first?.label, "note")
+        XCTAssertNil(moved.readingPosition?.passage)
+        XCTAssertNil(moved.bookmarks.first?.passage)
+        let passage = try XCTUnwrap(mark.key.passageKey)
+        XCTAssertEqual(Fixtures.registers(mac.entries).entries[passage]?.value, .null)
         // The corrected number must wait on the phone while it still plays the old file.
         try await phone.receive(mac.entries, time: 1_040)
         XCTAssertEqual(phone.library.books.first?.readingPosition?.characterOffset, 620)
@@ -1264,6 +1270,88 @@ extension SyncMergePropertyTests {
         XCTAssertEqual(mac.library.books.first?.readingPosition, position)
         try await phone.receive(mac.entries, time: 1_030)
         XCTAssertEqual(Fixtures.registers(phone.entries), sent)
+    }
+
+    /// The listener stops in a passage that nobody recorded (FR113), beside a note on it. Another device takes both word
+    /// for word. An earlier TextMouth there has only their time: it renames the note and listens on, and back on the phone
+    /// the note still names its words. It has them there too, once that TextMouth is updated and syncs.
+    func testANoteInAPassageComesBackFromAnOlderDevice() async throws {
+        let root = try makeSandboxDirectory("sync-passage")
+        var book = Fixtures.book(format: .audio, md5: "novel")
+        var phone = try SyncHistory.Device(1, root: root, library: Fixtures.library(books: [book]), time: 1_000)
+        var mac = try SyncHistory.Device(2, root: root, library: phone.library, time: 1_000)
+        let words = TranscriptPassageMark(chapter: 0, cursor: 24, entry: 2, offset: 7, words: "digest")
+        var position = ReadingPosition(characterOffset: 24)
+        position.lastUpdated = Date(timeIntervalSince1970: 950)
+        position.passage = words
+        var note = Bookmark(number: 1, chapterIndex: 0, characterOffset: 24, label: "Who rows?", dateCreated: position.lastUpdated)
+        note.passage = words
+        book.readingPosition = position
+        book.bookmarks = [note]
+        phone.library.books = [book]
+        try await phone.record()
+        let key = SyncKey.bookmark(book: book.id, id: note.id), beside = try XCTUnwrap(key.passageKey)
+        let sent = Fixtures.registers(phone.entries)
+        XCTAssertNil(sent.entries[key]?.value["passage"])
+        XCTAssertEqual(sent.entries[beside]?.value, SyncValueCoding.json(words))
+        XCTAssertEqual(sent.entries[beside]?.stamp, sent.entries[key]?.stamp)
+        try await mac.receive(phone.entries, time: 1_010)
+        XCTAssertEqual(mac.library.books.first?.readingPosition, position)
+        XCTAssertEqual(mac.library.books.first?.bookmarks, [note])
+        XCTAssertEqual(Fixtures.registers(mac.entries), sent, "Nothing to answer")
+
+        // The earlier version has the note without its words.
+        mac.library.edit(book.id) { row in
+            note.passage = nil
+            note.label = "Who is rowing?"
+            row.bookmarks = [note]
+            row.readingPosition = ReadingPosition(characterOffset: 300)
+            row.readingPosition?.lastUpdated = Date(timeIntervalSince1970: 1_020)
+        }
+        try mac.reopen(1_025)
+        try await mac.record()
+        let answer = Fixtures.registers(mac.entries)
+        XCTAssertEqual(answer.entries[beside], sent.entries[beside], "The words stay as the phone sent them")
+        try await phone.receive(mac.entries, time: 1_030)
+        try await mac.receive(phone.entries, time: 1_040)
+        for device in [phone, mac] {
+            let row = try XCTUnwrap(device.library.books.first)
+            XCTAssertEqual(row.bookmarks.map(\.label), ["Who is rowing?"])
+            XCTAssertEqual(row.bookmarks.first?.passage, words)
+            XCTAssertEqual(row.readingPosition?.characterOffset, 300)
+            XCTAssertNil(row.readingPosition?.passage)
+            XCTAssertEqual(Fixtures.registers(device.entries), answer, "Neither has anything to answer")
+        }
+    }
+
+    /// The other device misses a move and sees the bookmark only on
+    /// returning to its old tick. Its original passage is no longer
+    /// valid, even though the regular bookmark fields are identical.
+    func testSyncDoesNotRestoreAPassageAfterMovingAwayAndBack() async throws {
+        let root = try makeSandboxDirectory("sync-retired-passage")
+        var book = Fixtures.book(format: .audio, md5: "novel")
+        var phone = try SyncHistory.Device(1, root: root, library: Fixtures.library(books: [book]), time: 1_000)
+        var mac = try SyncHistory.Device(2, root: root, library: phone.library, time: 1_000)
+        var note = Bookmark(number: 1, chapterIndex: 0, characterOffset: 24, label: "Fare", dateCreated: Date(timeIntervalSince1970: 950))
+        note.passage = TranscriptPassageMark(chapter: 0, cursor: 24, entry: 2, offset: 7, words: "digest")
+        book.bookmarks = [note]
+        phone.library.books = [book]
+        try await phone.record()
+        try await mac.receive(phone.entries, time: 1_010)
+        XCTAssertEqual(mac.library.books.first?.bookmarks, [note])
+        for tick in [25, 24] {
+            note.characterOffset = tick
+            phone.library.edit(book.id) { $0.bookmarks = [note] }
+            try await phone.record()
+        }
+        let beside = try XCTUnwrap(SyncKey.bookmark(book: book.id, id: note.id).passageKey)
+        XCTAssertEqual(Fixtures.registers(phone.entries).entries[beside]?.value, .null)
+        try await mac.receive(phone.entries, time: 1_020)
+        XCTAssertNil(note.passage)
+        XCTAssertEqual(mac.library.books.first?.bookmarks, [note])
+        try await phone.receive(mac.entries, time: 1_030)
+        XCTAssertEqual(phone.library.books.first?.bookmarks, [note])
+        XCTAssertEqual(Fixtures.registers(mac.entries), Fixtures.registers(phone.entries))
     }
 
     /// Two devices can play the very same track under different chapter

@@ -921,7 +921,10 @@ extension ReaderViewModel {
     /// Take the end the audio service reports next as the end of `play`.
     func listenForAudioEnd(of play: ChapterPlay) {
         audioPlaybackService.onPlaybackFinished = { [weak self] in
-            self?.audioDidFinish(play)
+            // The player holds an end during a pause and delivers it on
+            // resume. A second report cannot take playback back meanwhile.
+            guard let self, !self.audioPlaybackService.isPaused else { return }
+            self.audioDidFinish(play)
         }
     }
 
@@ -969,8 +972,12 @@ extension ReaderViewModel {
     /// (`chapterPauses`), the cursor moves to the next chapter's start at
     /// once, and the chapter starts once the pause has passed
     /// (`waitOutPauseBeforeCursorChapter(_:)`).
+    ///
+    /// A narrator's recording also ends where passages follow that nobody
+    /// recorded (FR113), which the voice then reads.
     private func audioDidFinish(_ play: ChapterPlay) {
         guard endsPlayUnderWay(play, reportedBy: "audio") else { return }
+        if readPassagesAfterRecording() { return }
         savePosition()
         guard let content else { return }
         let nextIndex = play.chapterIndex + 1
@@ -1026,7 +1033,7 @@ extension ReaderViewModel {
     /// heard for a heading's end within a chapter.
     ///
     /// The chapter has already played to its end, so there is nothing left
-    /// to pause or fade (`stopPlaybackForSleepTimer(waitingAt:characterOffset:)`).
+    /// to pause or fade (`stopPlaybackForSleepTimer(waitingAt:)`).
     /// An audiobook's fade toward this end (`fadeOutBeforeSleepTimerStop()`)
     /// ends with it, so the next chapter plays at full volume.
     ///
@@ -1039,15 +1046,14 @@ extension ReaderViewModel {
             .playback,
             "sleep timer: the heading ended with chapter \(play.chapterIndex); chapter \(nextChapterIndex) waits"
         )
-        stopPlaybackForSleepTimer(waitingAt: nextChapterIndex, characterOffset: 0)
+        stopPlaybackForSleepTimer(waitingAt: TextPlace(chapter: nextChapterIndex, offset: 0))
         announceToVoiceOver(Self.sleepTimerStoppedAtHeadingEndAnnouncement)
     }
 
     /// Stops playback where this reader's sleep timer, which has just ended,
     /// stops it (TODO P01): where the heading it waits for ends, within a
     /// chapter or with one (finding #787). Nothing more plays: the cursor
-    /// waits at `chapterIndex`, `characterOffset`, saved, so that Play
-    /// starts there.
+    /// waits at `place`, saved, so that Play starts there.
     ///
     /// A text book stops waiting for its chapter's speech, so that chapter
     /// does not start once the speech is ready, stops its speech, and lets
@@ -1059,7 +1065,7 @@ extension ReaderViewModel {
     /// into, one named to follow before the timer was set. Either way the
     /// reader shows playback stopped, ends its listening session, and tells
     /// Now Playing, as a pause does. The caller tells the listener why.
-    private func stopPlaybackForSleepTimer(waitingAt chapterIndex: Int, characterOffset: Int) {
+    private func stopPlaybackForSleepTimer(waitingAt place: TextPlace) {
         if isAudioBook {
             stopAudioWaitingToPlay(because: "the sleep timer stopped playback") // l10n: no (debug-log reason)
             stopTranscriptPlay()
@@ -1076,8 +1082,7 @@ extension ReaderViewModel {
         // chapter does, so the end of what played until now, were it
         // reported after all, could not move on from it.
         chapterPlaybackGeneration += 1
-        currentChapterIndex = chapterIndex
-        currentCharacterOffset = characterOffset
+        cursorPlace = place
         readingStatsService.endSession(bookID: book.id)
         nowPlayingService.updateNowPlayingInfo(
             title: book.title, author: book.author, isPlaying: false
@@ -1304,9 +1309,9 @@ extension ReaderViewModel {
         )
         if isPlaybackUnderWay {
             if movedByListener {
-                stopPlaybackForSleepTimer(waitingAt: currentChapterIndex, characterOffset: currentCharacterOffset)
+                stopPlaybackForSleepTimer(waitingAt: cursorPlace)
             } else {
-                stopPlaybackForSleepTimer(waitingAt: nextHeading.chapterIndex, characterOffset: nextHeading.characterOffset)
+                stopPlaybackForSleepTimer(waitingAt: TextPlace(chapter: nextHeading.chapterIndex, offset: nextHeading.characterOffset))
             }
         }
         guard movedByListener else {
@@ -1354,7 +1359,7 @@ extension ReaderViewModel {
     /// the fade-out time is left.
     private var sleepTimerFadeVolumeBeforeStop: Float? {
         let fadeSeconds = sleepTimerService.fadeOutDuration
-        guard fadeSeconds > 0,
+        guard fadeSeconds > 0, recordingGivesWayAt == nil,
               sleepTimerStopsPlaybackAtChapterEnd(beforeChapter: currentChapterIndex + 1),
               let mediaSecondsLeft = audioPlaybackService.timeLeftToPlay,
               audioPlaybackService.playbackSpeed > 0 else { return nil }
@@ -2310,16 +2315,26 @@ extension ReaderViewModel {
     /// preceding chapter placeholder lengths converted from chars to
     /// seconds.
     func chapterStartTime(_ chapterIndex: Int) -> TimeInterval {
-        audioLayout.chapterStartTime(chapterIndex: chapterIndex, chapterUTF16Lengths: chapterUTF16Lengths)
+        // The content already indexes each chapter's start. A segmented
+        // book needs no array of all the other chapters' lengths for a seek.
+        guard audioLayout == .chaptersInOneFile, let content, content.chapters.indices.contains(chapterIndex) else { return 0 }
+        return AudioBookParser.time(forCharacterOffset: content.chapterStartOffset(chapterIndex))
     }
 
     /// The time on the line the audio service reports at which the cursor's
     /// place in its chapter is heard, whichever layout the book has: where
-    /// playback starts, and where a move within the chapter seeks.
+    /// playback starts, and where a move within the chapter seeks. Words
+    /// that the cursor names (`passageCursor`) have their exact time. Only
+    /// a passage at the very end needs the last playable tick on a new Play.
     var cursorSeekTime: TimeInterval {
-        audioLayout.absoluteSeekTime(
-            characterOffset: currentCharacterOffset, chapterStartTime: chapterStartTime(currentChapterIndex)
-        )
+        let start = chapterStartTime(currentChapterIndex)
+        if let content, content.chapters.indices.contains(currentChapterIndex),
+           let named = passageCursor.flatMap({ content.transcript?.chapterTime(of: $0, inChapter: currentChapterIndex) }) {
+            if recordingContinues(afterMilliseconds: Transcript.milliseconds(named)) { return start + named }
+            let length = content.chapters[currentChapterIndex].text.utf16Length
+            return start + min(named, AudioBookParser.time(forCharacterOffset: max(0, length - 1)))
+        }
+        return audioLayout.absoluteSeekTime(characterOffset: currentCharacterOffset, chapterStartTime: start)
     }
 
     /// Each chapter's length in UTF-16 units, in order, which for an
@@ -2396,7 +2411,7 @@ extension ReaderViewModel {
                 // Player time is chapter-relative directly: a DAISY
                 // segment's clips play as one chain, timed from the
                 // chapter's start whichever clip and file is playing.
-                self.currentCharacterOffset = Int(time * Self.audioCharsPerSecond)
+                self.followRecording(to: Int(time * Self.audioCharsPerSecond))
             case .chaptersInOneFile:
                 // m4b-style: convert absolute time to a global character
                 // offset, then look up which chapter contains it. This
@@ -2468,13 +2483,15 @@ extension ReaderViewModel {
             audioPlaybackService.stop()
             let play = beginChapterPlay()
             transcriptPlay = play
-            speechService.onUtteranceFinished = { [weak self] in
-                guard let self, self.transcriptPlay == play else { return }
+            narrationVoiceStart = speech.start
+            speechService.onUtteranceFinished = { [weak self, last = speech.lastPassage] in
+                guard let self, self.transcriptPlay == play, !self.speechService.isPaused else { return }
                 self.releaseNarrationVoice()
+                if let last, self.playRecordingAfterPassages(upTo: last) { return }
                 self.audioDidFinish(play)
             }
             applyNarrationVoiceSettings()
-            speechService.speak(speech.text, fromCharOffset: speech.offset)
+            speechService.speak(speech.text, fromCharOffset: speech.offset, duringFade: narrationFade)
             guard transcriptPlay == play, speechService.isSpeaking else { return }
             isCurrentlyPlaying = true
             isCurrentlyPaused = false
@@ -2530,13 +2547,18 @@ extension ReaderViewModel {
 
     /// Load the current chapter's audio and play it from the cursor, then
     /// name the next chapter's file to follow it with no gap, where one may
-    /// (`nameFileAfterCurrentChapter()`, TODO PERF09).
+    /// (`nameFileAfterCurrentChapter()`, TODO PERF09). Where passages follow
+    /// that nobody recorded (FR113), it plays only up to them.
     ///
     /// - Returns: Whether playback started. A missing or unreadable file is
     ///   refused before playing, after its failure handler has already
     ///   stopped the reader and told the listener, and an item that has
     ///   already failed is reported through the same handler.
     private func startCurrentChapterAudio() -> Bool {
+        recordingGivesWayAt = nextPassageTurn?.time
+        // Loading a file takes the service's volume as the player's
+        // starting volume, before the next timer tick can reach it.
+        if let narrationFade { audioPlaybackService.setVolume(narrationFade.volume) }
         let audioURL: URL
         switch chapterAudioSource(forChapterAt: currentChapterIndex) {
         case .clips(let chain):
@@ -2545,8 +2567,8 @@ extension ReaderViewModel {
             // offset is the time to play from, whichever clip holds it.
             audioPlaybackService.setSpeed(audioSpeed)
             return audioPlaybackService.playClips(
-                chain,
-                fromChapterTime: AudioBookParser.time(forCharacterOffset: currentCharacterOffset)
+                recordingGivesWayAt.map(chain.cut(at:)) ?? chain,
+                fromChapterTime: takesPassageTurns ? chain.timeAtPassage(cursorSeekTime) : cursorSeekTime
             )
         case .file(let url):
             audioURL = url
@@ -2571,7 +2593,9 @@ extension ReaderViewModel {
         // call so it doesn't stale-trigger. A segmented book reaches here
         // only for a chapter without a segment, which plays its file whole.
         audioPlaybackService.setClipEndTime(
-            audioLayout.clipEnd(ofChapter: currentChapterIndex, chapterUTF16Lengths: chapterUTF16Lengths)
+            recordingGivesWayAt.map { chapterStartTime(currentChapterIndex) + $0 }
+                ?? audioLayout.clipEnd(ofChapter: currentChapterIndex, chapterUTF16Lengths: chapterUTF16Lengths),
+            beforePassage: recordingGivesWayAt != nil
         )
 
         // Play refuses an item it finds has already failed, and reports it
@@ -2619,13 +2643,16 @@ extension ReaderViewModel {
     ///   would wait on the network, so the chapter downloads first instead
     ///   (`chapterHasFileOnlyInCloud(_:)`);
     /// - when a pause follows the chapter (`pauseAfterChapter(_:)`), which
-    ///   the reader waits out before it starts the next one itself.
+    ///   the reader waits out before it starts the next one itself;
+    /// - when the following track needs a stop for the voice (FR113). A
+    ///   queued track can play past that stop before the reader takes it.
     /// None either in any other layout, whose chapters play a chain of clips
     /// or a stretch of one file, ending where no file ends.
     private var fileAfterCurrentChapter: URL? {
-        guard audioLayout == .multiFile, let content else { return nil }
+        guard audioLayout == .multiFile, recordingGivesWayAt == nil, let content else { return nil }
         let nextIndex = currentChapterIndex + 1
         guard nextIndex < content.chapters.count, nextIndex < audioChapterFiles.count,
+              !takesPassageTurns(inChapter: nextIndex),
               pauseAfterChapter(currentChapterIndex) == 0,
               !sleepTimerStopsPlaybackAtChapterEnd(beforeChapter: nextIndex),
               case .file(let nextFile) = chapterAudioSource(forChapterAt: nextIndex),
@@ -2763,6 +2790,7 @@ extension ReaderViewModel {
         // failure only ever comes from a file the reader loaded to play,
         // so playback was active and its stop is recorded; the sleep
         // timer's countdown halts with it, as with every stop.
+        stopTranscriptPlay()
         finishStopping(wasActive: true, wasSleepTimerFading: sleepTimerIsFadingOutHere)
         // A Where Am I announcement ends with the book, as `stop()` ends it:
         // it has nothing left to resume.
@@ -3657,10 +3685,14 @@ extension ReaderViewModel {
     func makeSleepTimerHandlers(fadeOutDuration: TimeInterval)
         -> (onExpire: () -> Void, onFadeStep: (Float) -> Void, onFadeCancelled: () -> Void) {
         let onExpire: () -> Void = { [weak self] in
+            self?.narrationFade = nil
             Self.sleepTimerRanOut(for: self)
         }
         let onFadeStep: (Float) -> Void = { [weak self] volume in
             guard let self = self else { return }
+            if self.content?.transcript?.index.transcript.source?.passages != nil {
+                self.narrationFade = (volume, fadeOutDuration * Double(volume))
+            }
             if self.usesAudioPlayer {
                 self.audioPlaybackService.setVolume(volume)
             } else {
@@ -3672,6 +3704,7 @@ extension ReaderViewModel {
         }
         let onFadeCancelled: () -> Void = { [weak self] in
             guard let self else { return }
+            self.narrationFade = nil
             if self.usesAudioPlayer {
                 self.audioPlaybackService.restoreVolume()
             } else {

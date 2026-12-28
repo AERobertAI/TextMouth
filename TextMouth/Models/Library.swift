@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthBase
+import TextMouthParsers
 
 /// Per-folder sort configuration. Stored in library.json keyed by folder
 /// path, or by a category's reserved key (see `LibraryLocation`). A window
@@ -668,14 +669,16 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
     /// `characterOffset`, numbered after its others, with `label` and
     /// `anchor`, the words around its place (T06): nil for an audiobook's
     /// bookmark, whose place counts time, and for one made before the
-    /// book's text loaded.
+    /// book's text loaded. `passage` is the one a narrator left out that
+    /// such a place is in (FR113).
     mutating func addBookmark(
         bookID: UUID,
         chapterIndex: Int,
         characterOffset: Int,
         label: String = "",
         anchor: TextAnchor? = nil,
-        audioPlace: AudioEditPlaces.Mark? = nil
+        audioPlace: AudioEditPlaces.Mark? = nil,
+        passage: TranscriptPassageMark? = nil
     ) {
         guard let index = books.firstIndex(where: { $0.id == bookID }) else { return }
         let nextNumber = (books[index].bookmarks.map { $0.number }.max() ?? 0) + 1
@@ -687,6 +690,7 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
             anchor: anchor
         )
         bookmark.audioPlace = audioPlace
+        bookmark.passage = passage
         books[index].bookmarks.append(bookmark)
     }
 

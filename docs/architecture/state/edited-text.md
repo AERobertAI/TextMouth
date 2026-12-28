@@ -40,7 +40,7 @@ The user edits it in an editor of their own (Edit Text in Default Editor and Edi
   Checks run on the sessions' serial queue, as storage work (StorageBoundary.perform(.contentAnalysis)): when content.md settles, when TextMouth becomes active, and before a reader reads the book.
   A check takes an edit when content.md changed and the source did not: it parses it, saves the new index with new fingerprints at the current cache format (LibraryPersistenceService.saveContentAnalysis), and drops the book's kept reading text.
   A transcribed audiobook's edit is taken into its transcript instead (TranscriptStore.takeEdit): TranscriptEditing.apply lays the parsed chapters over the transcript's sentences (TranscriptEditAlignment).
-  Each sentence takes the words that stand for it and keeps its time, a changed one drops its words' timings (TranscriptSentence.rewrite(as:)), and one whose every word went is removed.
+  Each sentence, and each [passage nobody recorded](imports-daisy.md#paragraphs-that-no-clip-reads), takes the words that stand for it and keeps its time, a changed one drops its words' timings (TranscriptSentence.rewrite(as:)), and one whose every word went is removed.
   The file transcript.json is written with editedAt, and the audio index's layer is saved with that transcript.json as its source and the user's content.md, with only its time lines refreshed, as its cache, so no load writes the text again over the edit.
   A transcript.json that changed meanwhile refuses the edit (`.transcriptChanged`), a save that lands during the exchange is kept (`installText`), and a layer the index or the record refuses undoes only the edit's own writes.
   Before any sentence is aligned, TranscriptEditing.checkOutsideSentences refuses what the transcript has nowhere to keep.
@@ -127,6 +127,7 @@ The iPhone edits content.md, manifest.json, interface_text.json, and the [transc
 Both apps' lists stand on `KeptCopiesModel`.
 Book Settings opens either list (`BookSettingsSheet`) and counts the copies again once it closes.
 On the Mac, `KeptCopiesSheet` asks to return VoiceOver on close (`VoiceOverFocus(returnsVoiceOverOnClose: true)`) and asks nothing as it opens.
+After a deletion it marks the next copy's row, the one before, or Done (`KeptCopiesModel.returnRow`), and says the deletion once VoiceOver is there (B326).
 On the Mac, Put Back pauses an Edit Text session open in another app and resumes it (`BookTextEditor.pauseEditing`).
 On the iPhone, on return from a share or a completed change, the refreshed list asks for the same copy, a neighbor if that copy has gone, or the title if the list is empty.
 Closing the list returns to Kept Copies in Book Settings if that row remains.

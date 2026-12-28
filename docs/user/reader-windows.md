@@ -117,7 +117,9 @@ That is where VoiceOver is only while "Synchronize keyboard focus and VoiceOver 
 With it off and VoiceOver moved away by its own keys, Move VoiceOver may pull it back, and Play / Pause may play from a paragraph VoiceOver has left.
 
 Whatever the settings, some of your own commands take VoiceOver along while it is in the text, playing or paused:
-- Skip Forward and Skip Backward by any unit, and Next and Previous Heading, take it to the paragraph they move the speech to, half a second after your last press, so several quick presses move it once.
+- Skip Forward and Skip Backward by any unit take it to the paragraph they move the speech to, half a second after your last press, so several quick presses move it once.
+- Next and Previous Heading take it to the heading at once, and VoiceOver reads it.
+  Quick presses that go on into another chapter move it once, half a second after the last.
 - Go to Page… asked for from the text returns there after Jump, to the page's first paragraph.
 - Go Back, Next and Previous Bookmark, and a choice in a list don't take it along, and neither does a skip button you press with VoiceOver.
 - Known limit: where VoiceOver's own keys took it to a chapter's heading, or back into the text from something that isn't a control, such as the total time, TextMouth may take you to have left the text, and these commands leave VoiceOver there.

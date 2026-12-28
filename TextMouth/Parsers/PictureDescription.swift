@@ -29,8 +29,8 @@ package enum PictureDescriptionTier: String, Codable, Sendable, CaseIterable {
     /// The language model's sentence, written from Vision's facts and
     /// checked against them.
     case sentence
-    /// The language model's caption of the picture itself (iOS and macOS
-    /// 27; not built yet, `PictureSentenceWriter.caption(of:)`).
+    /// The on-device model's caption of the picture itself, alongside
+    /// Vision's findings (iOS and macOS 27 and later).
     case caption
 }
 

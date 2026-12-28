@@ -630,6 +630,9 @@ extension FocusedValues {
     /// as a scene value (`ReaderBookCommandsSupport`).
     @Entry var canDescribeBookPictures: Bool?
 
+    /// The job that Cancel in the front reader's Book menu can stop.
+    @Entry var describingBookPictures: Task<String, Never>?
+
     /// Whether the book of the reader whose window is key is an audiobook that
     /// Transcribe Audio… can transcribe (FR05). The reader publishes it as a
     /// scene value (`ReaderBookCommandsSupport`).
@@ -678,6 +681,7 @@ struct BookCommands: Commands {
     @FocusedValue(\.canEditBookAudio) var canEditBookAudio
     @FocusedValue(\.canMoveBookToLibrary) var canMoveBookToLibrary
     @FocusedValue(\.canDescribeBookPictures) var canDescribeBookPictures
+    @FocusedValue(\.describingBookPictures) var describingBookPictures
     @FocusedValue(\.canReloadBookFromWeb) var canReloadBookFromWeb
     @FocusedValue(\.canRemoveBookPassword) var canRemoveBookPassword
 
@@ -729,11 +733,16 @@ struct BookCommands: Commands {
 
             Divider()
 
-            // The book's pictures that have no description, described on
-            // this device; unavailable for a book whose pictures TextMouth
-            // cannot find yet (any but an EPUB).
-            Button(PictureWording.describeCommand, posting: .describeBookPictures)
-                .disabled(canDescribeBookPictures != true)
+            // Keep Cancel in the same place as Describe Pictures. It
+            // acts only on the job this reader offered to stop.
+            if let describingBookPictures {
+                Button(PictureWording.cancelCommand) {
+                    describingBookPictures.cancel()
+                }
+            } else {
+                Button(PictureWording.describeCommand, posting: .describeBookPictures)
+                    .disabled(canDescribeBookPictures != true)
+            }
 
             Divider()
 

@@ -1195,28 +1195,32 @@ final class DuplicateReplacementTests: XCTestCase {
     /// edited are kept when the same EPUB is imported again.
     func testANarratedEPUBsTextIsNoTranscriptFile() throws {
         let scene = try makeScene()
-        /// An EPUB whose narration reads `words` in one second.
-        func epub(reading words: String) throws -> URL {
+        /// An EPUB whose narration reads only `words` in one second.
+        func epub(reading words: String, note: String = "") throws -> URL {
             var book = NarratedEPUBFixture(documents: [
-                .init("one", "<p id=\"a\">\(words)</p>", pars: [.init("one.xhtml#a", 0, 1)]),
+                .init("one", "<p id=\"a\">\(words)</p>\(note)", pars: [.init("one.xhtml#a", 0, 1)]),
             ])
             book.audio = [NarratedEPUBFixture.voice: ToneWriting.wave([.silence(1)], sampleRate: 8_000)]
             return try book.write(in: self)
         }
         /// Imports the EPUB at `url` to replace `existing`: the words the
         /// new package holds then.
-        func words(replacing existing: Book, with url: URL) throws -> [String] {
+        func words(replacing existing: Book, with url: URL, expecting passages: [String]) throws -> [String] {
             let copy = try FileImportService.importFileWithReport(from: url, toFolder: scene.imports.path).book
             XCTAssertEqual(DuplicateReplacement.transcriptOutcome(replacing: existing, with: copy), .asBefore)
             let preparation = try DuplicateReplacement.prepare(replacing: existing, with: copy)
             XCTAssertNil(preparation.broughtTranscriptNotUsed)
             guard case .found(let held) = TranscriptStore.read(from: preparation.movedTo) else { return [] }
+            XCTAssertEqual(held.passages?.map(\.text), passages)
+            XCTAssertEqual(held.source?.passages, passages.count)
             return held.files.flatMap(\.sentences).map(\.text)
         }
         let first = try epub(reading: "The ferry wait at the slip.")
         let existing = try FileImportService.importFileWithReport(from: first, toFolder: scene.shelf.path).book
 
-        let corrected = try words(replacing: existing, with: epub(reading: "The ferry waits at the slip."))
+        // A book imported before FR113 can acquire the missing paragraph.
+        let revised = try epub(reading: "The ferry waits at the slip.", note: "<p>At low tide.</p>")
+        let corrected = try words(replacing: existing, with: revised, expecting: ["At low tide."])
         XCTAssertEqual(corrected, ["The ferry waits at the slip."])
 
         guard case .found(var edited) = TranscriptStore.read(from: existing.tmbDirectory),
@@ -1224,9 +1228,10 @@ final class DuplicateReplacementTests: XCTestCase {
             return XCTFail("the narrated EPUB's transcript isn't its one sentence")
         }
         edited.files[0].sentences[0].rewrite(as: "The ferry waited.")
+        edited.passages = [TranscriptFixtures.passage("At high tide.", at: 1_000)]
         edited.editedAt = TranscriptFixtures.date
         try TranscriptStore.write(edited, into: existing.tmbDirectory)
-        XCTAssertEqual(try words(replacing: existing, with: first), ["The ferry waited."])
+        XCTAssertEqual(try words(replacing: existing, with: first, expecting: ["At high tide."]), ["The ferry waited."])
     }
 
     // MARK: - Analyses on Their Way

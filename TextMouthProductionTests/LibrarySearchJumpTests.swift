@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 @testable import TextMouthSearch
 
 /// The reader's side of Search Library: when the Search Library window opens
@@ -838,6 +839,30 @@ final class LibrarySearchJumpTests: XCTestCase {
             location: location
         )
         XCTAssertTrue(hears(words, from: reader), "what VoiceOver was told: \(reader.lastAnnouncement ?? "nothing")")
+    }
+
+    /// A Search Library request names a sentence in the second of two
+    /// passages. Go Back restores the first, at the same recording tick.
+    func testALibraryMatchKeepsThePassageBesideTheTime() throws {
+        let world = try makeIntegrationWorld("Library jump to notes")
+        var (book, transcript) = try TranscriptCleanupFixtures.transcribedBook(in: world)
+        transcript.source = .narration
+        transcript.passages = [
+            TranscriptFixtures.passage("Ship's time.", at: 1_500),
+            TranscriptFixtures.passage("Local time. Check the clock.", at: 1_500)
+        ]
+        try TranscriptStore.install(transcript, for: book)
+        let requests = LibrarySearchJumpRequests()
+        let reader = makeReader(for: book, in: world, requests: requests)
+        waitForReaderToLoad(reader)
+        let first = TranscriptPassagePlace(entry: 1, offset: 4)
+        reader.navigateTo(chapterIndex: 0, characterOffset: 15, passage: first)
+        requests.request(bookID: book.id, match: try match("clock", in: reader), query: "clock", options: TextSearchOptions())
+        XCTAssertEqual(reader.currentCharacterOffset, 15)
+        XCTAssertEqual(reader.passageCursor, TranscriptPassagePlace(entry: 2, offset: "Local time. ".utf16.count))
+        reader.goBack()
+        XCTAssertEqual(reader.currentCharacterOffset, 15)
+        XCTAssertEqual(reader.passageCursor, first)
     }
 
     // MARK: - The Cost of Finding the Place

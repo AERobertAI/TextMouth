@@ -119,6 +119,16 @@ A `voiceover` part's request names the versions of the app to measure, and they 
   `send` and `add` ask the version's runner whether each piece fits, refuse a part whose interface, total, or unit tests would be cut off, and say how many pieces fit (older versions without the limits pass with a warning).
   They count the recorded times 1.1 times over (`ESTIMATE_MARGIN` in `dealt_classes.py`), since the 40 minutes hold the run's start too.
 
+## Time limits and logs of a part
+<!-- id: shared-list-part-limits; keys: minutes, STOPPED, first build, TEST_SECONDS, run.log, ios-ui.log, ios.log, sandbox; src: Scripts/agents/run-on-runner.py, Scripts/agents/run-ios-ui-tests.py -->
+
+- A part is stopped at its own `minutes`, builds included.
+  Give one that is the first to compile the iPhone app on its Mac 40 minutes more than its tests take.
+- One test may take 2 minutes in a `mac-tests` part and 5 in an `iphone-tests` part, with all its loops (`TEST_SECONDS`).
+  So split a test that measures many rounds into several.
+- What the tests print is in a Mac part's `run.log` and an iPhone part's `ios-ui.log`, which holds the unit tests' lines too; `ios.log` is the build.
+- An interface test's own process on the Mac runs in a sandbox and can't write into a folder of the app under test: print the result, or let the app write it.
+
 ## How the jobs share a list
 <!-- id: shared-list-marks; keys: mark, artifact name, same name, claim, race, turn, done twice, 330 minutes; src: .github/actions/next-part/action.yml, Scripts/agents/shared_list.py, Scripts/agents/runner_list.py -->
 

@@ -125,6 +125,8 @@ struct InitialVoiceOverFocusModifier: ViewModifier {
     var request = 0
     /// Gives the control the keyboard. With VoiceOver on it waits for VoiceOver (`VoiceOverLanding.keyboards`).
     var takesKeyboard: (@MainActor () -> Void)?
+    /// What waits until VoiceOver has come to the control, such as a sentence (`VoiceOverLanding.markedElementAppeared`).
+    var afterArrival: (@MainActor () -> Void)?
 
     func body(content: Content) -> some View {
         // The mark `VoiceOverLanding` finds the element by, and the hidden view that tells it the element has come. An
@@ -135,7 +137,8 @@ struct InitialVoiceOverFocusModifier: ViewModifier {
             .background {
                 if isTarget {
                     VoiceOverFocus(
-                        returnsVoiceOverOnClose: returnsVoiceOverOnClose, windowRemembers: windowRemembers, takesKeyboard: takesKeyboard
+                        returnsVoiceOverOnClose: returnsVoiceOverOnClose, windowRemembers: windowRemembers, takesKeyboard: takesKeyboard,
+                        afterArrival: afterArrival
                     )
                     .id(request)
                 }
@@ -152,12 +155,15 @@ struct VoiceOverFocus: NSViewRepresentable {
     var windowRemembers = false
     /// Gives the control the keyboard.
     var takesKeyboard: (@MainActor () -> Void)?
+    /// What waits until VoiceOver has come to the control.
+    var afterArrival: (@MainActor () -> Void)?
 
     func makeNSView(context: Context) -> VoiceOverFocusTriggerView {
         let view = VoiceOverFocusTriggerView()
         view.returnsVoiceOverOnClose = returnsVoiceOverOnClose
         view.windowRemembers = windowRemembers
         view.takesKeyboard = takesKeyboard
+        view.afterArrival = afterArrival
         return view
     }
 
@@ -172,6 +178,8 @@ final class VoiceOverFocusTriggerView: NSView {
     var windowRemembers = false
     /// Gives the control the keyboard.
     var takesKeyboard: (@MainActor () -> Void)?
+    /// What waits until VoiceOver has come to the control.
+    var afterArrival: (@MainActor () -> Void)?
     /// Whether this view has started an arrival: SwiftUI can move a view between windows, and VoiceOver is sent once.
     private var hasFired = false
 
@@ -181,10 +189,14 @@ final class VoiceOverFocusTriggerView: NSView {
         hasFired = true
         // A turn later: SwiftUI publishes the marked element after its views have reached the window. The window is held
         // weakly, so one that closes meanwhile is neither kept alive nor searched (PERF33).
-        DispatchQueue.main.async { [weak window, returnsVoiceOverOnClose, windowRemembers, takesKeyboard] in
-            guard let window, window.hasContentForVoiceOverFocus else { return }
+        DispatchQueue.main.async { [weak window, returnsVoiceOverOnClose, windowRemembers, takesKeyboard, afterArrival] in
+            guard let window, window.hasContentForVoiceOverFocus else {
+                afterArrival?()
+                return
+            }
             VoiceOverLanding.shared.markedElementAppeared(
-                in: window, returnsVoiceOverOnClose: returnsVoiceOverOnClose, windowRemembers: windowRemembers, takesKeyboard: takesKeyboard
+                in: window, returnsVoiceOverOnClose: returnsVoiceOverOnClose, windowRemembers: windowRemembers, takesKeyboard: takesKeyboard,
+                afterArrival: afterArrival
             )
         }
     }
@@ -288,6 +300,8 @@ final class VoiceOverLanding: NSObject {
         let inside: String?
         /// What waits for its end (`whenArrived(in:_:)`).
         var arrived: (@MainActor (_ isThere: Bool) -> Void)?
+        /// Whether `arrived` is about the place alone, and goes with its window. The words about a deletion are said all the same.
+        var goesWithWindow = true
     }
 
     /// An element held without keeping it.
@@ -426,7 +440,7 @@ final class VoiceOverLanding: NSObject {
     @objc private func heardClose(_ notification: Notification) {
         guard let window = notification.object as? NSWindow else { return }
         // Nobody needs words about a place that has gone.
-        courses[ObjectIdentifier(window)]?.arrived = nil
+        if courses[ObjectIdentifier(window)]?.goesWithWindow == true { courses[ObjectIdentifier(window)]?.arrived = nil }
         end(window)
         returnPoints[ObjectIdentifier(window)] = nil
         arrivalCounts[ObjectIdentifier(window)] = nil
@@ -458,9 +472,12 @@ final class VoiceOverLanding: NSObject {
     /// is brought there (`keyboardMayLead(to:in:)`), or with the listener's first key or click; with VoiceOver off, 0.15 seconds
     /// after it came. VoiceOver drops what it was about to say when the keyboard moves while it arrives (B104's focus bench,
     /// December 20: Bookmarks and Search in Book, opened 80 times).
+    ///
+    /// `afterArrival` runs once, a moment after the arrival is over (`whenArrived(in:_:)`): VoiceOver is on the control, the
+    /// listener has gone elsewhere, or VoiceOver hasn't followed. It runs at once where there is nothing to wait for.
     func markedElementAppeared(
         in window: NSWindow, returnsVoiceOverOnClose: Bool = false, windowRemembers: Bool = false,
-        takesKeyboard: (@MainActor () -> Void)? = nil
+        takesKeyboard: (@MainActor () -> Void)? = nil, afterArrival: (@MainActor () -> Void)? = nil
     ) {
         let key = ObjectIdentifier(window)
         arrivalCounts[key, default: 0] += 1
@@ -479,7 +496,12 @@ final class VoiceOverLanding: NSObject {
         // Without VoiceOver, or with VoiceOver on the control, as it always did.
         if courses[key] == nil {
             keyboardComes(to: window, after: 0.15)
-            if !windowRemembers, arrivalCount(of: window) > 1 { sayMarkedElementAgain(in: window) }
+            // What waited tells the listener more than the control's name, which VoiceOver may still be saying.
+            if let afterArrival { afterArrival() }
+            else if !windowRemembers, arrivalCount(of: window) > 1 { sayMarkedElementAgain(in: window) }
+        } else if let afterArrival {
+            courses[key]?.arrived = { _ in afterArrival() }
+            courses[key]?.goesWithWindow = false
         }
     }
 

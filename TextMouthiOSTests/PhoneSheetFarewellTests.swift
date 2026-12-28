@@ -563,30 +563,36 @@ final class PhoneSheetFarewellTests: XCTestCase {
     /// well, and iOS tells that it was said while VoiceOver is still on the old
     /// page (B372). The result is said again: if another page is there by then,
     /// or is on its way, and also if the result was posted as one was on its
-    /// way. With the same page in front it was said.
+    /// way. With the same page in front it was said, as where no window tells.
     func testAResultThatANewPageCutsOffIsSaidAgain() {
         let (place, pageInFront) = (VoiceOverAnnouncer.place, VoiceOverAnnouncer.pageInFront)
         defer { (VoiceOverAnnouncer.place, VoiceOverAnnouncer.pageInFront) = (place, pageInFront) }
         VoiceOverAnnouncer.place = { .element(ObjectIdentifier(UIButton.self)) }
-        let (library, reader) = (ObjectIdentifier(UITableView.self), ObjectIdentifier(UITextView.self))
-        let tries: [(before: ObjectIdentifier?, after: ObjectIdentifier?, expected: Int)] = [
-            (library, reader, 2), (library, nil, 2), (nil, reader, 2), (library, library, 1), (nil, nil, 1),
+        let library = VoiceOverAnnouncer.Page.atRest(ObjectIdentifier(UITableView.self))
+        let reader = VoiceOverAnnouncer.Page.atRest(ObjectIdentifier(UITextView.self))
+        let tries: [(before: VoiceOverAnnouncer.Page, after: VoiceOverAnnouncer.Page, expected: Int)] = [
+            (library, reader, 2), (library, .changing, 2), (.changing, reader, 2), (.changing, .changing, 2),
+            (library, library, 1), (.unknown, .unknown, 1),
         ]
         for (before, after, expected) in tries {
             VoiceOverAnnouncer.pageInFront = { before }
-            var posts = 0
+            var posts = 0, sayAgain: (@MainActor () -> Void)?
             let queue = AnnouncementResults(
                 reports: { true }, playing: { false },
                 wait: { [center] words, done in
                     PhoneAnnouncementWait.run(done, after: words, atMost: 60, isPosted: true, notificationCenter: center)
                     return true
                 },
-                settle: { $0() }
+                settle: { sayAgain = $0 }
             )
             queue.say("Bookmark added.", post: { _ in posts += 1 })
             VoiceOverAnnouncer.pageInFront = { after }
             postFinished("Bookmark added.")
-            XCTAssertEqual(posts, expected, "before: \(String(describing: before)), after: \(String(describing: after))")
+            XCTAssertEqual(sayAgain != nil, expected == 2, "before: \(before), after: \(after)")
+            // By the time it is said again the new page has come to rest.
+            VoiceOverAnnouncer.pageInFront = { reader }
+            sayAgain?()
+            XCTAssertEqual(posts, expected)
             postFinished("Bookmark added.")
             XCTAssertEqual(posts, expected)
             XCTAssertFalse(queue.waitForResults {}, "The result was said, and still holds its place")
@@ -625,8 +631,8 @@ final class PhoneSheetFarewellTests: XCTestCase {
         var inFront = [VoiceOverLanding.pageInFront()]
         for shown in [[], [2], []] {
             pages.shown = shown
-            XCTAssertTrue(runMainLoop(for: 10) { VoiceOverLanding.pageInFront() == nil }, "Nothing told of the page: \(shown)")
-            XCTAssertTrue(runMainLoop(for: 10) { VoiceOverLanding.pageInFront() != nil }, "The page never came to rest: \(shown)")
+            XCTAssertTrue(runMainLoop(for: 10) { VoiceOverLanding.pageInFront() == .changing }, "Nothing told of the page: \(shown)")
+            XCTAssertTrue(runMainLoop(for: 10) { VoiceOverLanding.pageInFront() != .changing }, "The page never came to rest: \(shown)")
             inFront.append(VoiceOverLanding.pageInFront())
         }
         XCTAssertEqual(inFront[1], inFront[3], "After Back another page than the first was in front")

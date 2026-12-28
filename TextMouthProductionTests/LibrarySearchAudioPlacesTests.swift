@@ -260,6 +260,24 @@ final class LibrarySearchAudioPlacesTests: XCTestCase {
         XCTAssertEqual(ferry.time ?? -1, 3, accuracy: 0.11)
         XCTAssertEqual(ferry.locationTitle, audioTitles.last)
         XCTAssertEqual(audioTitles.count, 2)
+
+        // The package gains two separate notes at the very same time.
+        // A cached search still has to find each in its own paragraph.
+        guard case .found(var transcript) = TranscriptStore.read(from: book.tmbDirectory) else {
+            return XCTFail("Missing original transcript")
+        }
+        transcript.source = .narration
+        transcript.passages = [
+            TranscriptFixtures.passage("Barometer.", at: 1_500),
+            TranscriptFixtures.passage("Chronometer.", at: 1_500)
+        ]
+        let installed = try TranscriptStore.install(transcript, for: book)
+        for term in ["Barometer", "Chronometer"] {
+            let note = try firstMatch(of: term)
+            let text = try XCTUnwrap(installed.text.chapterText(0))
+            XCTAssertEqual(note.characterOffset, (text as NSString).range(of: term).location)
+            XCTAssertEqual(note.time, 1.5)
+        }
     }
 
     /// Even a perfectly current package cannot time offsets that came

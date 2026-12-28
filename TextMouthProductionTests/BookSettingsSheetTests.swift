@@ -153,7 +153,7 @@ final class BookSettingsSheetTests: XCTestCase {
         let saved = (VoiceOverLanding.mover, VoiceOverLanding.keyboardMover, VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront)
         defer { (VoiceOverLanding.mover, VoiceOverLanding.keyboardMover, VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront) = saved }
         let record: VoiceOverLanding.Mover = { [weak self] target, _ in
-            self?.asked.append((target as AnyObject).accessibilityLabel?() ?? "no label")
+            self?.asked.append(self?.appName(of: target as AnyObject) ?? "no name")
         }
         (VoiceOverLanding.mover, VoiceOverLanding.keyboardMover) = (record, record)
         VoiceOverLanding.voiceOverRuns = { true }
@@ -163,7 +163,7 @@ final class BookSettingsSheetTests: XCTestCase {
         /// VoiceOver lands on what `view` calls `name`.
         func land(on name: String, in view: NSView) throws {
             XCTAssertFalse(accessibilityElements(labelled: name, in: view).isEmpty, name)
-            let element = appElement(under: view) { $0.accessibilityLabel?() == name }
+            let element = appElement(called: name, under: view)
             VoiceOverLanding.shared.voiceOverLanded(on: try XCTUnwrap(element, name))
         }
         let opener = Opener(model: try bookSettings(of: textBook()))

@@ -105,7 +105,7 @@ struct PhoneKeptCopies: View {
     /// list a turn to lay out before scrolling, then queue the result after
     /// VoiceOver has had time to land on the new row.
     private func focusRow(for id: URL, before: [PhoneKeptCopy], saying result: String? = nil) async {
-        let row = PhoneKeptCopy.returnRow(for: id, before: before, after: model.copies)
+        let row = model.returnRow(for: id, before: before)
         try? await Task.sleep(for: .milliseconds(100))
         guard !Task.isCancelled else { return }
         if let row, let scroller {

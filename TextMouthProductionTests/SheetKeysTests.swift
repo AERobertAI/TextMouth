@@ -355,8 +355,8 @@ final class SheetKeysTests: XCTestCase {
         defer { window.contentView = nil }
         /// Presses Space with VoiceOver on the button `name`; returns whether TextMouth took it.
         @MainActor func space(on name: String) throws -> Bool {
-            XCTAssertTrue(waitUntil(timeout: 10) { !clientElements(in: hosting).isEmpty && self.element(named: name, under: hosting) != nil }, name)
-            VoiceOverLanding.shared.voiceOverLanded(on: try XCTUnwrap(element(named: name, under: hosting)))
+            XCTAssertTrue(waitUntil(timeout: 10) { !clientElements(in: hosting).isEmpty && self.appElement(called: name, under: hosting) != nil }, name)
+            VoiceOverLanding.shared.voiceOverLanded(on: try XCTUnwrap(appElement(called: name, under: hosting)))
             return manager.handleKeyEvent(try ShortcutKeyPresses.keyPress(of: .space), keyWindow: window, firstResponder: nil)
         }
 
@@ -584,11 +584,6 @@ final class SheetKeysTests: XCTestCase {
         return hosting
     }
 
-    /// The first element named `name` at or under `root`, as VoiceOver's landings hand it to the app.
-    private func element(named name: String, under root: NSObject) -> NSObject? {
-        appElement(under: root) { $0.accessibilityLabel?() == name }
-    }
-
     /// The name of the element in `sheet` that VoiceOver is brought to.
     private func markedLabel(in sheet: NSWindow) -> String? {
         (VoiceOverLanding.markedElement(in: sheet) as AnyObject?)?.accessibilityLabel?()
@@ -614,7 +609,8 @@ private final class CountingButton: NSButton {
     @objc private func press() { presses += 1 }
 }
 
-/// Stands for AppKit's view of another process, which a test cannot make.
-private final class StandInRemoteView: NSView {
+/// Stands for AppKit's view of another process, which a test cannot make. Not private: a release build keeps no record of a
+/// private class that nothing looks for, and then its name finds no class.
+final class StandInRemoteView: NSView {
     override var acceptsFirstResponder: Bool { true }
 }

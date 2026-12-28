@@ -14,6 +14,37 @@ final class TranscriptCleanupStoreTests: XCTestCase {
 
     // MARK: - Cleaning Up
 
+    /// A rule found only in the printed notes must offer Apply. A rule
+    /// shared with the recording changes each occurrence once. Undo brings
+    /// back the original words, their times and the passage boundaries.
+    func testCleanupAndUndoIncludeWhatTheNarratorLeftOut() throws {
+        let world = try makeIntegrationWorld("Cleanup with printed notes")
+        var (book, transcript) = try TranscriptCleanupFixtures.transcribedBook(in: world)
+        transcript.source = .narration
+        transcript.passages = [
+            TranscriptFixtures.passage("At the pier.", at: 0, kind: .front),
+            TranscriptFixtures.passage("Ask for quillwort.", at: 1_500),
+        ]
+        try TranscriptStore.install(transcript, for: book)
+        let note = rule("quillwort", "isoetes")
+        let preview = TranscriptCleanup(rules: [note]).preview(of: transcript)
+        XCTAssertEqual(preview.corrections, 1)
+        XCTAssertEqual(preview.changes.first?.examples.first?.after, "Ask for isoetes.")
+        XCTAssertEqual(preview.cleaned.files, transcript.files)
+        let rules = TranscriptCleanupRuleSet(version: 1, date: "2026-10-04", rules: [note, rule("pier", "jetty")])
+        let result = try TranscriptStore.cleanUp(book, expecting: transcript, with: rules, from: .user)
+        XCTAssertEqual(result.corrections, 3)
+        XCTAssertEqual(result.changedSentences, 3)
+        XCTAssertEqual(try storedTranscript(of: book).passages, [
+            TranscriptFixtures.passage("At the jetty.", at: 0, kind: .front),
+            TranscriptFixtures.passage("Ask for isoetes.", at: 1_500),
+        ])
+        XCTAssertEqual(result.installation.text.chapterText(0)?.contains("Ask for isoetes."), true)
+        let restored = try undoCleanup(of: book)
+        XCTAssertEqual(try storedTranscript(of: book), transcript)
+        XCTAssertEqual(restored.text.chapterText(0)?.contains("Ask for quillwort."), true)
+    }
+
     /// A cleanup rewrites transcript.json's sentences and records itself in
     /// it, keeps the transcript from before beside it byte for byte, writes
     /// content.md and the index's transcript layer again, and leaves the

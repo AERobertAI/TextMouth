@@ -67,6 +67,8 @@ struct ReaderBookCommandsSupport: ViewModifier {
     /// Which audiobooks a transcript is being attached to (FMT23), observed
     /// so Attach Transcript… is dimmed for the reader's book while one is.
     @ObservedObject private var attachments = TranscriptAttachments.shared
+    /// Observe a run starting or finishing, never its per-picture progress.
+    @ObservedObject private var pictureJobs = PictureDescriptionJobs.shared
 
     /// The commands of `viewModel`'s book, opening the Export dialog through
     /// `exportModel`, Move to Library…'s sheet through `moveToLibrary`
@@ -165,6 +167,7 @@ struct ReaderBookCommandsSupport: ViewModifier {
             .focusedSceneValue(\.canDeleteBookTranscript, hasTranscript)
             .focusedSceneValue(\.canEditBookAudio, AudioEditorLauncher.canEdit(viewModel.book))
             .focusedSceneValue(\.canDescribeBookPictures, LibraryViewModel.canDescribePictures(of: viewModel.book))
+            .focusedSceneValue(\.describingBookPictures, pictureJobs.cancellable[viewModel.book.id])
             // An episode or article in its feed moves into the library
             // (FR11, branch D); once it has, it is the library's own.
             .focusedSceneValue(\.canMoveBookToLibrary, viewModel.book.isFeedItem)

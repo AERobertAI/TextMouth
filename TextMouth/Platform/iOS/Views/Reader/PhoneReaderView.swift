@@ -353,7 +353,12 @@ struct PhoneReaderView: View {
             // Which transcript commands the menu offers follows whether the book has a transcript now.
             let isTranscribed = TranscribedBooks.shared.contains(reader.book.id)
             items += PhoneBookActionCommand.commands(for: reader.book, isTranscribed: isTranscribed).map { command in
-                UIAction(title: command.title, subtitle: keys.words(for: PhoneShortcuts.shortcut(for: command))) { _ in
+                // Capture this run as the menu opens. If it finishes
+                // meanwhile the old Cancel cannot start another run.
+                if command == .describePictures, let job = PictureDescriptionJobs.shared.cancellable[reader.book.id] {
+                    return UIAction(title: PictureWording.cancelCommand) { _ in job.cancel() }
+                }
+                return UIAction(title: command.title, subtitle: keys.words(for: PhoneShortcuts.shortcut(for: command))) { _ in
                     // On the next turn, once the menu has begun to close.
                     Task { @MainActor in await Self.perform(command, in: reader, model: model) }
                 }
@@ -413,7 +418,7 @@ struct PhoneReaderView: View {
                 // At low priority: it waits for whatever VoiceOver reads.
                 VoiceOverAnnouncer.announce(progress, priority: .low)
             }
-            VoiceOverAnnouncer.announce(said)
+            PictureDescriptionJobs.shared.whenActive { VoiceOverAnnouncer.announce(said) }
         case .moveToLibrary:
             PhoneFeedsHub.shared.moveFromReader(book, in: library)
         case .reloadFromWeb:
