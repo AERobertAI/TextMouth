@@ -415,6 +415,34 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
         XCTAssertEqual(shown.switches.linkReturns, [true, false])
     }
 
+    /// WebKit may ask about a link to a place in the same document before
+    /// the page's own message says which link was pressed (B375). Go Back
+    /// returns to the link all the same.
+    func testGoBackReturnsToALinkWhoseNumberCameAfterItsNavigation() async throws {
+        let host = try makeShown().host
+        defer { host.takeDown() }
+        guard await host.load(place(0)) else { return }
+        let target = await answer(host, "return document.getElementById('ref1').href")
+
+        // The press starts on its way first, with no navigation of its own,
+        // and the question about the link is answered before it arrives.
+        host.coordinator.webView.callAsyncJavaScript(
+            """
+            document.addEventListener('click', (event) => event.preventDefault(), { once: true });
+            document.getElementById('ref1').click();
+            """,
+            arguments: [:], in: nil, in: FormattedTextLockdown.world
+        )
+        host.coordinator.linkPressed(URL(string: target))
+
+        let kept = await host.wait { host.coordinator.linkReturn != nil }
+        XCTAssertTrue(kept, "the link to \(target) was not followed")
+        XCTAssertEqual(host.coordinator.linkReturn?.link, 0, "Go Back must remember the link itself")
+        XCTAssertTrue(host.coordinator.returnToLink())
+        let onLink = await pageComesTo(host, "return document.activeElement?.id === 'ref1'")
+        XCTAssertTrue(onLink, "Go Back did not put focus on the link")
+    }
+
     /// A link to a file of the book that is no chapter's goes nowhere, and
     /// VoiceOver says so (B351); so does a link out of the book's folder,
     /// with nothing said; a web link still asks first.

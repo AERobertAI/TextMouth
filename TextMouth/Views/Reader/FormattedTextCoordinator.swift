@@ -1554,6 +1554,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         call("return textmouth.goToAnchor(name)", ["name": name ?? ""]) { [weak self] result in // l10n: no (script)
             guard let self, generation == self.generation, let shown = self.shown,
                   let answer = (try? result.get()) as? [String: Any] else { return }
+            let origin = origin.map(self.numbered)
             // A page always has a start, which may not be the document's.
             let isFound = answer["found"] as? Bool == true // l10n: no (the script's answer)
             let at = name == nil ? 0 : answer["at"] as? Int // l10n: no (the script's answer)
@@ -1958,6 +1959,15 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
                 chapterIndex: $0.chapterIndex, offset: focusedBlockRange?.lowerBound ?? $0.window.lowerBound, link: pressed
             )
         }
+    }
+
+    /// `origin` with its link's number, where that has come only since.
+    /// WebKit waits for the app's answer about a link to a place in the
+    /// same document, and such a question may overtake the page's messages,
+    /// the press among them. By the page's own next answer it has come.
+    private func numbered(_ origin: LinkReturn) -> LinkReturn {
+        guard origin.link == nil, let link = takePressedLink()?.link else { return origin }
+        return LinkReturn(chapterIndex: origin.chapterIndex, offset: origin.offset, link: link)
     }
 
     /// The person answered Cancel to the question about a web link, on the
