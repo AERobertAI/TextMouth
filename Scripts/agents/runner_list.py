@@ -203,11 +203,11 @@ def commands_of(part, root, folder, request_file):
         # A failed download doesn't stop the tests, since the image has the platform: the script then ends well. It fails only
         # when the simulator doesn't answer.
         platform = ["bash", str(agents / PLATFORM_SCRIPT)]
-        # The candidate builds the units in Release, apart from the Debug interface runs. Leave an hour
+        # The candidate builds the units in Release, apart from the Debug interface runs. Leave UNIT_REST_MINUTES
         # of the part for platform setup and the test step with its existing time limit (TL22).
         units = part.request == {"candidate": "unit"}
         folder_args = ["--derived-data", "build/remote-DerivedData-ios-release"] if units else []
-        build = ["--release-units", "--limit-minutes", str(max(1, part.minutes - 60))] if units else ["--no-size"]
+        build = ["--release-units", "--limit-minutes", str(max(1, part.minutes - shared_list.UNIT_REST_MINUTES))] if units else ["--no-size"]
         return [*own_files, generate, platform, script("run-ios-build.py", *build, *folder_args),
                 script("run-ios-ui-tests.py", *share, *folder_args)]
     tests = script("run-on-runner.py", *share, "--limit-minutes", str(max(1, part.minutes - CLOSING_MINUTES)))
