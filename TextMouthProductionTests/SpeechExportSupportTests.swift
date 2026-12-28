@@ -340,28 +340,6 @@ final class SpeechExportSupportTests: XCTestCase {
         XCTAssertEqual(SpeechExportWording.voiceLine(nil, onPhone: false), SpeechExportError.noVoice.description(onPhone: false))
     }
 
-    /// The iPhone keeps a stopped export's chapters for a week, so Stop's hint and what the end says name the week
-    /// where the Mac's name TextMouth quitting; the Mac's words are as they were.
-    func testTheIPhoneKeepsChaptersForAWeekInItsWords() {
-        XCTAssertTrue(SpeechExportWording.stopHint(onPhone: true).contains("for a week"))
-        XCTAssertFalse(SpeechExportWording.stopHint(onPhone: true).contains("quits"))
-        XCTAssertTrue(SpeechExportWording.stopHint(onPhone: false).contains("until TextMouth quits"))
-
-        for (done, total) in [(2, 5), (1, 1), (4, 4)] {
-            let phone = SpeechExportWording.kept(done: done, total: total, onPhone: true) ?? ""
-            let mac = SpeechExportWording.kept(done: done, total: total, onPhone: false) ?? ""
-            XCTAssertTrue(phone.contains("for a week"), "\(done) of \(total): \(phone)")
-            XCTAssertFalse(phone.contains("quits"), "\(done) of \(total): \(phone)")
-            XCTAssertTrue(mac.contains("until TextMouth quits"), "\(done) of \(total): \(mac)")
-        }
-        XCTAssertNil(SpeechExportWording.kept(done: 0, total: 5, onPhone: true), "nothing kept says nothing")
-        XCTAssertEqual(
-            SpeechExportWording.kept(done: 2, total: 5, onPhone: true),
-            "Chapters kept for a week: 2 of 5. They stay until a different spoken audio export starts, or until the book's "
-                + "voice, text, substitutions, or pauses change. To go on from chapter 3, export the same range at the same speed and pitch."
-        )
-    }
-
     /// The words for too little room give the room needed and the room
     /// TextMouth keeps free (1 GB), each as the Finder gives a size.
     func testTheWordsForTooLittleRoomGiveBothSizes() {
@@ -685,36 +663,37 @@ final class SpeechExportSupportTests: XCTestCase {
         XCTAssertTrue(SpeechExportStore.claim())
     }
 
-    /// The launch sweep removes every export's kept chapters, but not while
-    /// an export holds the store, and never lets go of a claim it did not
-    /// make.
-    func testTheSweepRemovesTheRootUnlessAnExportHoldsTheStore() throws {
+    /// The launch sweep removes the chapters a week has passed over, but not
+    /// while an export holds the store, and never lets go of a claim it did
+    /// not make.
+    func testTheSweepRemovesOldChaptersUnlessAnExportHoldsTheStore() throws {
         let store = try makeStore()
         XCTAssertEqual(try store.open(), 0)
         try writeChapter(at: store.chapterURL(0))
+        let later = Date(timeIntervalSinceNow: SpeechExportStore.launchKeepDuration + 86_400)
 
         guard SpeechExportStore.claim() else {
             return XCTFail("The store was already claimed")
         }
-        SpeechExportStore.sweep(root: store.root)
+        SpeechExportStore.sweep(root: store.root, now: later)
         let stillClaimed = !SpeechExportStore.claim()
         SpeechExportStore.release()
         XCTAssertTrue(exists(store.chapterURL(0)), "The sweep removed the chapters of an export that holds the store")
         XCTAssertTrue(stillClaimed, "The sweep let go of a claim it did not make")
 
-        SpeechExportStore.sweep(root: store.root)
+        SpeechExportStore.sweep(root: store.root, now: later)
         let claimedAfterSweep = SpeechExportStore.claim()
         if claimedAfterSweep {
             SpeechExportStore.release()
         }
-        XCTAssertFalse(exists(store.root))
+        XCTAssertFalse(exists(store.folder))
         XCTAssertTrue(claimedAfterSweep, "The sweep kept the store claimed")
     }
 
-    /// With a time to keep (the iPhone's week), the launch sweep keeps an export's folder that changed within it, for the
-    /// export that may go on from it, removes one older, and removes a stray file; the Mac, which keeps nothing, removes
-    /// the root whole.
-    func testTheSweepKeepsAWeeksChaptersWhenToldTo() throws {
+    /// The launch sweep keeps an export's folder that changed within the last week, on the Mac and the iPhone, for the
+    /// export that may go on from it, and removes one older, and a stray file as old.
+    func testTheSweepKeepsAWeeksChapters() throws {
+        XCTAssertEqual(SpeechExportStore.launchKeepDuration, 7 * 24 * 60 * 60)
         let store = try makeStore()
         XCTAssertEqual(try store.open(), 0)
         try writeChapter(at: store.chapterURL(0))
@@ -725,33 +704,19 @@ final class SpeechExportSupportTests: XCTestCase {
         try FileManager.default.setAttributes([.modificationDate: now.addingTimeInterval(-3 * 86_400)], ofItemAtPath: store.folder.path)
         try FileManager.default.setAttributes([.modificationDate: now.addingTimeInterval(-9 * 86_400)], ofItemAtPath: stray.path)
 
-        SpeechExportStore.sweep(root: store.root, keeping: SpeechExportStore.keptOnPhone, now: now)
+        SpeechExportStore.sweep(root: store.root, now: now)
 
         XCTAssertTrue(exists(store.chapterURL(0)), "A chapter of three days ago was swept")
         XCTAssertFalse(exists(stray), "A stray file older than the week was kept")
 
         // Eight days on, the folder is a day too old.
-        SpeechExportStore.sweep(root: store.root, keeping: SpeechExportStore.keptOnPhone, now: now.addingTimeInterval(5 * 86_400))
-        XCTAssertFalse(exists(store.chapterURL(0)), "A chapter older than a week was kept")
-        XCTAssertFalse(exists(store.folder))
-    }
-
-    /// The week is the iPhone's, and the Mac keeps nothing past a launch; a sweep that keeps nothing removes everything,
-    /// as it always did.
-    func testTheWeekIsTheIPhonesAndTheMacKeepsNothing() throws {
-        XCTAssertEqual(SpeechExportStore.keptOnPhone, 7 * 24 * 60 * 60)
-        XCTAssertEqual(SpeechExportStore.launchKeepDuration, SpeechRefusalWording.runsOnPhone ? SpeechExportStore.keptOnPhone : 0)
-        let store = try makeStore()
-        XCTAssertEqual(try store.open(), 0)
-        try writeChapter(at: store.chapterURL(0))
-
-        SpeechExportStore.sweep(root: store.root)
-
-        XCTAssertFalse(exists(store.root))
+        SpeechExportStore.sweep(root: store.root, now: now.addingTimeInterval(5 * 86_400))
+        XCTAssertFalse(exists(store.folder), "A chapter older than a week was kept")
     }
 
     /// At launch the sweep does nothing under a hosted test, and otherwise
-    /// removes the live root off the main thread (in the sandbox here).
+    /// removes old chapters from the live root (in the sandbox here) off the
+    /// main thread.
     func testTheBackgroundSweepRunsOnlyOutsideHostedTests() throws {
         let live = SpeechExportStore(root: SpeechExportStore.liveRoot, key: "launch-sweep")
         guard live.root.path.hasPrefix(HostedTestSandbox.home.path) else {
@@ -759,6 +724,9 @@ final class SpeechExportSupportTests: XCTestCase {
         }
         XCTAssertEqual(try live.open(), 0)
         try writeChapter(at: live.chapterURL(0))
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSinceNow: -SpeechExportStore.launchKeepDuration - 86_400)], ofItemAtPath: live.folder.path
+        )
         addTeardownBlock { live.removeAll() }
 
         let hosted = expectation(description: "a hosted sweep ran")
@@ -772,7 +740,7 @@ final class SpeechExportSupportTests: XCTestCase {
         ran.assertForOverFulfill = false
         SpeechExportStore.sweepInBackground(isHostedTest: false) { ran.fulfill() }
         wait(for: [ran], timeout: 10)
-        XCTAssertFalse(exists(live.root))
+        XCTAssertFalse(exists(live.folder))
     }
 
     // MARK: - The Disk Check

@@ -468,8 +468,7 @@ final class SpeechExportDialogTests: XCTestCase {
         gate.open()
         let outcome = try await end(of: stopped)
 
-        let words = "Export stopped. Nothing was exported. Kept 2 of 3 chapters " + Self.keptUntil
-            + ". To go on from chapter 3, export the same range at the same speed and pitch."
+        let words = "Export stopped. Nothing was exported. " + Self.keptWords(2, of: 3)
         XCTAssertTrue(outcome.wasCancelled)
         XCTAssertEqual(outcome.exported, [])
         XCTAssertEqual(model.summary, words)
@@ -526,8 +525,7 @@ final class SpeechExportDialogTests: XCTestCase {
 
         let stem = BookExportService.fileNameStem(for: dialog.book.title)
         let words = "Couldn't export \(stem) - Audio.m4b: The Mac's speech engine refused to speak part of “Later”, "
-            + "even with its brackets made silent. Kept 2 of 3 chapters " + Self.keptUntil
-            + ". To go on from chapter 3, export the same range at the same speed and pitch."
+            + "even with its brackets made silent. " + Self.keptWords(2, of: 3)
         XCTAssertEqual(outcome.exported, [])
         XCTAssertEqual(model.summary, words)
         XCTAssertEqual(announcements.messages, [words])
@@ -848,28 +846,20 @@ final class SpeechExportDialogTests: XCTestCase {
         XCTAssertNil(SpeechExportWording.progress(.ended(kept: 3, total: 12)))
         XCTAssertEqual(
             SpeechExportWording.stopHint,
-            "Stops the export and keeps the chapters already spoken " + Self.keptUntil
+            "Stops the export and keeps the chapters already spoken for a week, " + Self.keptUntil
                 + ". Exporting the same range at the same speed and pitch goes on from them."
         )
         XCTAssertNil(SpeechExportWording.kept(done: 0, total: 12))
-        XCTAssertEqual(
-            SpeechExportWording.kept(done: 1, total: 12),
-            "Kept 1 of 12 chapters " + Self.keptUntil
-                + ". To go on from chapter 2, export the same range at the same speed and pitch."
-        )
-        XCTAssertEqual(
-            SpeechExportWording.kept(done: 11, total: 12),
-            "Kept 11 of 12 chapters " + Self.keptUntil
-                + ". To go on from chapter 12, export the same range at the same speed and pitch."
-        )
+        XCTAssertEqual(SpeechExportWording.kept(done: 1, total: 12), Self.keptWords(1, of: 12))
+        XCTAssertEqual(SpeechExportWording.kept(done: 11, total: 12), Self.keptWords(11, of: 12))
         XCTAssertEqual(
             SpeechExportWording.kept(done: 1, total: 1),
-            "Kept the spoken chapter " + Self.keptUntil
+            "The spoken chapter is kept for a week, " + Self.keptUntil
                 + ". To make the audio file from it, export the same range at the same speed and pitch."
         )
         XCTAssertEqual(
             SpeechExportWording.kept(done: 12, total: 12),
-            "Kept all 12 spoken chapters " + Self.keptUntil
+            "Chapters kept for a week: all 12. They stay " + Self.keptUntil
                 + ". To make the audio file from them, export the same range at the same speed and pitch."
         )
     }
@@ -1040,7 +1030,7 @@ final class SpeechExportDialogTests: XCTestCase {
         XCTAssertNil(model.wordsBeforeTheEnd, "the note outlived the export it was for")
         let ended = await eventually { tasks.task.finishes == [false] }
         XCTAssertTrue(ended, "the task's ends were \(tasks.task.finishes)")
-        XCTAssertTrue(model.summary?.contains("Kept 2 of 3 chapters") == true, "\(String(describing: model.summary))")
+        XCTAssertTrue(model.summary?.contains(Self.keptWords(2, of: 3)) == true, "\(String(describing: model.summary))")
     }
 
     /// An export of no spoken audio asks for no task: it takes seconds, and the background task every export holds
@@ -1361,8 +1351,15 @@ final class SpeechExportDialogTests: XCTestCase {
 
     /// The words that say until when spoken chapters are kept, written out
     /// here so that the tests pin them, word for word.
-    private static let keptUntil = "until TextMouth quits, a different spoken audio export starts, "
-        + "or the book's voice, text, substitutions, or pauses change"
+    private static let keptUntil = "until a different spoken audio export starts, "
+        + "or until the book's voice, text, substitutions, or pauses change"
+
+    /// What an export adds to its end when it made no file and kept `done`,
+    /// not all, of its `total` chapters, written out here too.
+    private static func keptWords(_ done: Int, of total: Int) -> String {
+        "Chapters kept for a week: \(done) of \(total). They stay " + keptUntil
+            + ". To go on from chapter \(done + 1), export the same range at the same speed and pitch."
+    }
 
     /// The identifier of the tests' voice, which no Mac has: only the test's
     /// own lookup knows it.

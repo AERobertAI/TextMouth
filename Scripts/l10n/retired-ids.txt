@@ -110,3 +110,7 @@ webSource.askInBookInformation
 phoneImport.conflictingWordVersionsRefusal
 phoneImport.wordOlderThanSixRefusal
 failure.stopped.document
+speechExport.kept.chapter
+speechExport.kept.chaptersGo
+speechExport.kept.them
+speechExport.stopHint

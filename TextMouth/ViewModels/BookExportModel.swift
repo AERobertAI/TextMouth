@@ -1146,8 +1146,8 @@ final class BookExportModel: ObservableObject, Identifiable {
             return nil
         }
         // The folder speech exports keep their chapters in is emptied when a
-        // speech export finishes, and at the next launch, so nothing is
-        // exported into it.
+        // speech export finishes, and of what a week left behind at a launch,
+        // so nothing is exported into it.
         guard staged != nil || !Self.isFolder(folder, inside: speechEnvironment.storeRoot) else {
             self.cancellation = nil
             phase = earlier.phase
