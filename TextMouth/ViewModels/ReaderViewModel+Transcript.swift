@@ -51,6 +51,11 @@ extension ReaderViewModel {
         // Where Am I? would otherwise have nothing to resume after its sound.
         if transcriptPlay != nil || nextPassageTurn?.time != recordingGivesWayAt {
             startPlayAfresh()
+        } else if audioLayout == .multiFile,
+                  earlier?.index.transcript.source?.passages != nil || text?.index.transcript.source?.passages != nil {
+            // The track playing is unchanged, but a track already queued
+            // behind it can have acquired or lost its own passages.
+            nameFileAfterCurrentChapter()
         }
         // Text now shown has nothing withheld, and a transcript deleted has
         // no text to withhold: either way the reason it was not shown, from
@@ -131,7 +136,13 @@ extension ReaderViewModel {
     /// Whether the voice and the recording take turns in the cursor's
     /// chapter, so that the recording can't be played on across its passages.
     var takesPassageTurns: Bool {
-        narratedTranscript?.passageRanges(inChapter: currentChapterIndex).isEmpty == false
+        takesPassageTurns(inChapter: currentChapterIndex)
+    }
+
+    /// A file with stops for the voice needs its own play limits set
+    /// before the first sound, including when it follows another file.
+    func takesPassageTurns(inChapter chapter: Int) -> Bool {
+        narratedTranscript?.passageRanges(inChapter: chapter).isEmpty == false
     }
 
     /// What the voice speaks from the cursor on, or nil when the recording

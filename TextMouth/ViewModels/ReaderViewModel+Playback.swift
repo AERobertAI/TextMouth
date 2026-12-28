@@ -2644,13 +2644,15 @@ extension ReaderViewModel {
     ///   (`chapterHasFileOnlyInCloud(_:)`);
     /// - when a pause follows the chapter (`pauseAfterChapter(_:)`), which
     ///   the reader waits out before it starts the next one itself;
-    /// - when the voice reads passages first that nobody recorded (FR113).
+    /// - when the following track needs a stop for the voice (FR113). A
+    ///   queued track can play past that stop before the reader takes it.
     /// None either in any other layout, whose chapters play a chain of clips
     /// or a stretch of one file, ending where no file ends.
     private var fileAfterCurrentChapter: URL? {
         guard audioLayout == .multiFile, recordingGivesWayAt == nil, let content else { return nil }
         let nextIndex = currentChapterIndex + 1
         guard nextIndex < content.chapters.count, nextIndex < audioChapterFiles.count,
+              !takesPassageTurns(inChapter: nextIndex),
               pauseAfterChapter(currentChapterIndex) == 0,
               !sleepTimerStopsPlaybackAtChapterEnd(beforeChapter: nextIndex),
               case .file(let nextFile) = chapterAudioSource(forChapterAt: nextIndex),

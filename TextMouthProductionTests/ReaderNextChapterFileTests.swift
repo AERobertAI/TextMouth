@@ -2,6 +2,7 @@ import AVFoundation
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A multi-file audiobook rolls straight on from each chapter's file into the
 /// next (TODO PERF09). As each chapter starts, the reader names the next
@@ -68,6 +69,36 @@ final class ReaderNextChapterFileTests: XCTestCase {
     }
 
     // MARK: - Where Nothing Follows
+
+    /// The next track cannot roll on by itself ahead of its opening words.
+    /// Adding or removing those words during the first track must change
+    /// the player's queue without restarting that track.
+    func testTheNextFileWaitsForItsOpeningPassage() throws {
+        let world = try makeIntegrationWorld("Opening passage of track two")
+        let book = try world.makeSilentAudioBook(title: "Pilot Log", trackDurations: [9, 6])
+        var transcript = try TranscriptFixtures.transcript(of: book, sentences: [
+            "01.wav": [TranscriptFixtures.sentence("Departed.", from: 0, to: 9_000)],
+            "02.wav": [TranscriptFixtures.sentence("Arrived.", from: 0, to: 6_000)]
+        ])
+        transcript.source = .narration
+        transcript.passages = [TranscriptFixtures.passage("By the east gate.", chapter: 1, at: 0)]
+        let text = try TranscriptStore.install(transcript, for: book).text
+        let reader = world.openReader(for: book)
+        waitForReaderToLoad(reader)
+        defer { reader.stop() }
+        let files = reader.audioChapterFiles.map(resolvedPath)
+        XCTAssertEqual(files.count, 2)
+        let service = reader.audioPlaybackService
+        reader.play()
+        XCTAssertTrue(eventually { service.duration > 0 })
+        let player = try XCTUnwrap(service._playerForTesting)
+        XCTAssertEqual(service.queuedFilePaths, Array(files.prefix(1)))
+        reader.showTranscript(nil)
+        XCTAssertEqual(service.queuedFilePaths, files)
+        reader.showTranscript(text)
+        XCTAssertEqual(service.queuedFilePaths, Array(files.prefix(1)))
+        XCTAssertTrue(service._playerForTesting === player)
+    }
 
     /// At the last chapter no file is named to follow: the book's end-of-book
     /// behavior decides what comes next, and the player stops at the last
