@@ -2568,6 +2568,62 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertEqual(turn(of: reader), "6.0 to 6.96")
     }
 
+    /// Retranscribing replaces the printed text with the recording's words.
+    /// The time survives in a bookmark and in the reader. Where Am I? still
+    /// owes the book a resume, after its end sound and only then.
+    func testRetranscribingWhileWhereAmIHoldsAPassage() throws {
+        let world = try makeIntegrationWorld("Retranscribe during Where Am I")
+        let (book, transcript) = try makeNarratedBookWithPassages(in: world)
+        try TranscriptStore.install(transcript, for: book)
+        let reader = world.openReader(for: book)
+        waitForReaderToLoad(reader)
+        defer { reader.stop() }
+        reader._whereAmIUtteranceRecorderForTesting = { _ in }
+        let sound = WhereAmIEndSoundClock(holdingFor: reader)
+        reader.navigateTo(chapterIndex: 0, characterOffset: 24, passage: .init(entry: 3, offset: 4))
+        reader.play()
+        let mark = try XCTUnwrap(reader.addBookmarkAtCurrentPosition(label: "My chart."))
+        XCTAssertNotNil(mark.passage)
+        let finished = try XCTUnwrap(reader.speechService.onUtteranceFinished)
+        reader.whereAmI()
+        XCTAssertTrue(reader.playbackBackendPaused)
+        let again = try TranscriptFixtures.transcript(of: book, sentences: Self.sentences)
+        let words = try TranscriptStore.install(again, for: book).text
+        reader.showTranscript(words)
+        reader.speechService.onWordSpoken?(NSRange(location: 8, length: 5), "")
+        finished()
+        let time = TextPlace(chapter: 0, offset: 24)
+        XCTAssertEqual(reader.cursorPlace, time)
+        XCTAssertEqual(mark.textPlace(in: words), time)
+        reader.whereAmIAnnouncementFinished()
+        XCTAssertEqual(turn(of: reader), "nothing")
+        sound.passEndSound()
+        XCTAssertEqual(turn(of: reader), "2.4 to the end")
+        finished()
+        XCTAssertEqual(turn(of: reader), "2.4 to the end")
+        reader.navigateTo(chapterIndex: 0, characterOffset: 60)
+        reader.navigateToBookmark(mark)
+        XCTAssertEqual(reader.cursorPlace, time)
+    }
+
+    /// A manual pause stands when the transcript is deleted. Play starts
+    /// the recording where the missing passage used to be.
+    func testDeletingTheTranscriptKeepsAPausedPassagePaused() throws {
+        let world = try makeIntegrationWorld("Delete during a pause")
+        let (book, transcript) = try makeNarratedBookWithPassages(in: world)
+        try TranscriptStore.install(transcript, for: book)
+        let reader = world.openReader(for: book)
+        waitForReaderToLoad(reader)
+        defer { reader.stop() }
+        reader.play()
+        reader.pause(playingPauseSound: false)
+        reader.showTranscript(nil)
+        XCTAssertTrue(reader.playbackBackendPaused)
+        XCTAssertEqual(turn(of: reader), "nothing")
+        reader.playOrResume()
+        XCTAssertEqual(turn(of: reader), "0.0 to the end")
+    }
+
     /// A text that changes while the recording plays changes where it gives
     /// way. A stop planned for passages that have gone leaves out nothing:
     /// the recording goes on from the cursor.

@@ -43,17 +43,13 @@ extension ReaderViewModel {
             transcriptWaitingForLoad = TranscriptTextChange(text: text)
             return
         }
-        // Speech owns offsets into the old text. Stop it before replacing
-        // its map, then start the new sentence (or recording) at the same time.
-        let resume = transcriptPlay != nil && isPlaybackUnderWay
-        if transcriptPlay != nil { stopTranscriptPlay() }
         let earlier = content?.transcript
         content?.transcript = text
         carryPassages(from: earlier)
-        if resume {
-            playAudioChapter()
-        } else if usesAudioPlayer, nextPassageTurn?.time != recordingGivesWayAt {
-            // The recording has passages of the new text to give way to.
+        // Refetch the words a voice was reading, or a recording whose next
+        // stop changed. Keep a paused backend until its owner resumes it.
+        // Where Am I? would otherwise have nothing to resume after its sound.
+        if transcriptPlay != nil || nextPassageTurn?.time != recordingGivesWayAt {
             startPlayAfresh()
         }
         // Text now shown has nothing withheld, and a transcript deleted has
@@ -205,7 +201,8 @@ extension ReaderViewModel {
 
     /// The voice speaks the word at `offset` in what it was given.
     func followNarrationWord(at offset: Int) {
-        guard transcriptPlay == cursorChapterPlay else { return }
+        // A paused voice awaiting a fresh start still has the old text.
+        guard transcriptPlay == cursorChapterPlay, !(restartPlaybackBackendOnNextResume && speechService.isPaused) else { return }
         moveCursor(toNarrationAt: narrationVoiceStart + offset)
     }
 
