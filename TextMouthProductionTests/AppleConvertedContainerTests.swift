@@ -462,10 +462,33 @@ final class AppleConvertedContainerTests: XCTestCase {
     private func changed(_ file: Data, by changes: [AudioHeaderChange]) -> Data {
         var file = file
         for change in changes {
-            let start = Int(change.offset)
+            // A bad offset from a reader should fail the test, not trap in Data.
+            guard let start = Int(exactly: change.offset), start <= file.count, change.bytes.count <= file.count - start else {
+                XCTFail("Header change at \(change.offset) of \(change.bytes.count) bytes outside \(file.count) bytes")
+                return file
+            }
             file.replaceSubrange(start..<start + change.bytes.count, with: change.bytes)
         }
         return file
+    }
+
+    /// Check the actual cookies on both platforms. A change to any byte
+    /// besides the format name can alter the delay, padding or sound (B363).
+    func testLowDelayCAFChangesOnlyTheFormatName() throws {
+        let name = AudioHeaderChange(offset: 28, bytes: Array("aac ".utf8))
+        for sweep in AppleConvertedSamples.lowDelaySweeps {
+            let folder = try makeSandboxDirectory("caf-low-delay")
+            let source = folder.appendingPathComponent((sweep.sample as NSString).lastPathComponent)
+            let before = try Data(contentsOf: requireFile(sweep.sample))
+            try before.write(to: source)
+            let copy = try XCTUnwrap(try FFmpegAudioConverter.readableCopy(of: source, as: .caf), sweep.sample)
+            defer { try? FileManager.default.removeItem(at: copy.file) }
+            XCTAssertEqual(copy.container, .caf, sweep.sample)
+            XCTAssertNil(copy.bits, sweep.sample)
+            XCTAssertEqual(try Data(contentsOf: copy.file), changed(before, by: [name]), sweep.sample)
+            XCTAssertEqual(try Data(contentsOf: source), before, sweep.sample)
+            XCTAssertNil(try FFmpegAudioConverter.readableCopy(of: copy.file, as: .caf), sweep.sample)
+        }
     }
 
     /// An afconvert CAF of IMA4 or of iLBC, whose packet table states no

@@ -601,25 +601,34 @@ final class AppleConvertedInAppTests: XCTestCase {
         }
     }
 
-    /// SBR can have the very same description as plain ELD. Switch on
-    /// ldSbrPresentFlag in its cookie and make sure the listener still gets
-    /// the Mac advice before the session is asked for any sound.
-    func testLowDelaySBRKeepsTheMacAdvice() async throws {
-        let source = try copy(of: "format-samples/caf/sweep-aac-eld.caf")
-        var bytes = try Data(contentsOf: source)
-        let config = try XCTUnwrap(bytes.range(of: Data([0xF8, 0xE6, 0x40, 0])))
-        bytes.replaceSubrange(config, with: [0xF8, 0xE6, 0x41, 0])
-        try bytes.write(to: source)
-        let (helper, log) = try ffmpegHelperStandIn()
-        do {
-            _ = try await ImportAudioConverter.convert(source, using: converter(ffmpegTool(helper: helper)))
-            XCTFail("Low-delay SBR was converted")
-        } catch {
-            XCTAssertEqual(error as? PhoneImportRefusal, .undecodedSound(fileName: source.lastPathComponent))
+    /// Give the files the headers of 480-frame LD (frameLengthFlag) and
+    /// ELD with SBR (ldSbrPresentFlag). Even a decoder willing to read the
+    /// packets must never be started for these variants.
+    func testShortLDAndLowDelaySBRKeepTheMacAdvice() async throws {
+        let cases: [(name: String, config: [UInt8], unsupported: [UInt8], frames: UInt32)] = [
+            ("sweep-aac-ld.caf", [0xB9, 0x89, 0], [0xB9, 0x8D, 0], 480),
+            ("sweep-aac-eld.caf", [0xF8, 0xE6, 0x40, 0], [0xF8, 0xE6, 0x41, 0], 512),
+        ]
+        for file in cases {
+            let source = try copy(of: "format-samples/caf/" + file.name)
+            var bytes = try Data(contentsOf: source)
+            let config = try XCTUnwrap(bytes.range(of: Data(file.config)), file.name)
+            bytes.replaceSubrange(config, with: file.unsupported)
+            // The four bytes at 40 in desc are the number of frames in a packet.
+            guard bytes.count >= 44 else { return XCTFail("Missing CAF description in \(file.name)") }
+            bytes.replaceSubrange(40..<44, with: AppleConvertedSamples.big(file.frames))
+            try bytes.write(to: source)
+            let (helper, log) = try ffmpegHelperStandIn()
+            do {
+                _ = try await ImportAudioConverter.convert(source, using: converter(ffmpegTool(helper: helper)))
+                XCTFail("Converted unsupported sound in \(file.name)")
+            } catch {
+                XCTAssertEqual(error as? PhoneImportRefusal, .undecodedSound(fileName: file.name))
+            }
+            XCTAssertEqual(try standInCalls(log), [], file.name)
+            XCTAssertEqual(try Data(contentsOf: source), bytes, file.name)
+            XCTAssertEqual(namesOfFiles(in: source.deletingLastPathComponent()), [file.name])
         }
-        XCTAssertEqual(try standInCalls(log), [])
-        XCTAssertEqual(try Data(contentsOf: source), bytes)
-        XCTAssertEqual(namesOfFiles(in: source.deletingLastPathComponent()), [source.lastPathComponent])
     }
 
     // MARK: - Sound Only a Mac Decodes
