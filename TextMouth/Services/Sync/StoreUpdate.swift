@@ -396,21 +396,23 @@ extension StorePointer {
     /// was made without it, and not against it. A file that both changed is still the later one's (B161).
     ///
     /// Of a book's own files, those with a new name stay only where the other device changed none, or the package would
-    /// hold two books. A book with a file away, or with a content.md.* source, is left to the other rules.
+    /// hold two books. A file that is away has nothing here to send, and says nothing of the others. Only where it is a new
+    /// one of the book's own does the whole version give way, since the book it went on from comes back with what belongs
+    /// to that, and this one as a copy. A book with a content.md.* source is left to the other rules.
     func countingAsUnsent(since base: StoreManifest, wonBy manifest: StoreManifest) -> StorePointer {
         func byPath(_ files: [StoreManifest.File]) -> [String: StoreManifest.File] {
             Dictionary(files.filter(\.travels).map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
         }
         let before = byPath(base.files), theirs = byPath(manifest.files), here = Set(files.map(\.path))
-        guard files.allSatisfy(\.onThisDevice),
-              !here.union(before.keys).union(theirs.keys).contains(where: StoreBackup.couldBeCacheNamedSource) else { return self }
+        guard !here.union(before.keys).union(theirs.keys).contains(where: StoreBackup.couldBeCacheNamedSource) else { return self }
         /// Whether the other device left the file at `path` as it was, or without one.
         func isLeftAlone(_ path: String) -> Bool { theirs[path]?.sha256 == before[path]?.sha256 }
         let leftBook = theirs.values.allSatisfy { !$0.isBookFile || isLeftAlone($0.path) }
+        guard !leftBook || files.allSatisfy({ $0.onThisDevice || $0.role != "content" || $0.sha256 == before[$0.path]?.sha256 }) else { return self }
 
         var pointer = self
         pointer.files = files.compactMap { file -> File? in
-            guard file.travels, isLeftAlone(file.path), file.sha256 != before[file.path]?.sha256 else { return file }
+            guard file.onThisDevice, file.travels, isLeftAlone(file.path), file.sha256 != before[file.path]?.sha256 else { return file }
             // With no time, it is read by the next backup. One added here isn't listed, and is found by that.
             return before[file.path]?.pointerEntry(here: true) ?? (file.role == "content" && !leftBook ? file : nil)
         }
@@ -420,6 +422,17 @@ extension StorePointer {
         }
         pointer.files.sort { $0.path < $1.path }
         return pointer
+    }
+
+    /// Lists `file`, which an update brought, as in place.
+    mutating func land(_ file: File) {
+        if file.role == "content", !files.contains(where: { $0.path == file.path }) {
+            let landed = arriving?.landed ?? []
+            arriving?.landed = landed + [file.path]
+        }
+        files.removeAll { $0.path == file.path }
+        files.append(file)
+        arriving?.files.removeAll { $0.path == file.path }
     }
 
     /// This pointer with each file `names` has a new name for listed under it.
@@ -446,6 +459,9 @@ extension StoreFetch {
     static func carryPointer(_ pointer: StorePointer?, to new: URL) throws {
         guard var carried = pointer else { return }
         carried.recording?.isReplaced = true
+        // What a stopped update brought is another device's, which nobody here has seen, and comes as that.
+        let landed = carried.arriving?.landed ?? []
+        carried.files.removeAll { landed.contains($0.path) }
         carried.arriving = nil
         carried.keptBothUsingOwnFile = nil
         carried.readingFilesChanged = nil
@@ -454,7 +470,6 @@ extension StoreFetch {
             + carried.files.filter { !isReplaced($0) && $0.travels && isSafePackagePath($0.path) }.map(\.manifestEntry)
         carried.unheld = waiting.isEmpty ? nil : waiting
         if carried.files.isEmpty || !waiting.isEmpty { carried.formatVersion = StorePointer.replacementVersion }
-        let partial = carried.files.contains { !$0.onThisDevice }
         carried.files = carried.files.compactMap { file in
             // A replacement can have a different name. Claiming the old
             // source was still here let a racing update reinstall it and
@@ -463,20 +478,15 @@ extension StoreFetch {
                !Self.isSafePackagePath(file.path) || !FileManager.default.fileExists(atPath: new.appendingPathComponent(file.path).path) {
                 return nil
             }
-            var entry = file
             guard isReplaced(file) else { return nil }
-            if partial, file.role == "content" {
-                // A source with a reserved name goes (B135): once a version
-                // left it out, its entry would be kept as a kept copy's.
-                guard file.reservedContent != true else { return nil }
-                // After Remove Download, or a stopped fetch, the new copy
-                // stands in for the book's own files, and each keeps its
-                // entry, here now. Without it, another device's version taken
-                // before the first backup would mark the old file away again,
-                // and the library row would name it as the book's file once
-                // more (FU76).
-                entry.onThisDevice = true
-            }
+            var entry = file
+            // After Remove Download, or a stopped fetch, the new copy stands
+            // in for the book's own files, and each keeps its entry, here
+            // now. Without it, another device's version taken before the
+            // first backup would bring the old file back: marked away, as the
+            // book's file once more (FU76), or as a copy kept beside the new
+            // one, as though both devices had changed the book (FU80).
+            entry.onThisDevice = true
             entry.modified = 0
             return entry
         }
@@ -486,14 +496,14 @@ extension StoreFetch {
         try Self.write(carried, in: new)
     }
 
-    /// Whether a replacement of the book `bookID` can carry `pointer`, which its package held, without taking a file from
-    /// the other devices that the new copy doesn't replace.
+    /// Whether a replacement can carry `pointer`, which the old package held, without taking a file from the other devices
+    /// that the new copy doesn't replace.
     ///
     /// Remove Download leaves the book's own file or tracks away. The new copy supplies those, but its first backup would
     /// drop any other missing file from every device, even a whole originals folder that the package's listing cannot show
     /// (B125, FU76). A placeholder whose manifest hasn't supplied its files yet proves nothing of them either.
-    static func canCarry(_ pointer: StorePointer, of bookID: UUID) -> Bool {
-        pointer.bookID == bookID && !pointer.manifest.isEmpty && !pointer.files.isEmpty && pointer.files.allSatisfy(isReplaced)
+    static func canCarry(_ pointer: StorePointer) -> Bool {
+        !pointer.manifest.isEmpty && !pointer.files.isEmpty && pointer.files.allSatisfy(isReplaced)
     }
 
     /// Whether a replacement stands in for `file` of the old copy: one that was here, or one of the book's own that is away.
@@ -590,8 +600,7 @@ extension StoreFetch {
         if let arrival = pointer.arriving, !arrival.files.isEmpty {
             for file in arrival.files where try Self.localFile(at: file.path, in: package) == .holding(sha256: file.sha256) {
                 guard pointer.files.first(where: { $0.path == file.path })?.sha256 != file.sha256 else { continue }
-                pointer.files.removeAll { $0.path == file.path }
-                pointer.files.append(file)
+                pointer.land(file)
             }
             pointer.arriving?.files = []
             try Self.write(pointer, in: package)
@@ -610,6 +619,33 @@ extension StoreFetch {
             try backup.markUploaded(package: package, bookID: pointer.bookID, result: result)
         }
         return Self.pointer(in: package) ?? pointer
+    }
+
+    /// `pointer` as it was before an update that was stopped, or put off, brought some of the book's own files under new
+    /// names, where a file that the book had before is changed here. With both, the package would hold two books, of which
+    /// only one opens. So what came goes again, and the two versions meet as though none of it had come
+    /// (`StoreUpdatePlan.withoutRivals`).
+    /// - Throws: `UpdateDeferred` while the book is in use.
+    private func takingBackLanded(
+        _ pointer: StorePointer, in package: URL, mayReplace: @Sendable () async -> Bool
+    ) async throws -> StorePointer {
+        guard let names = pointer.arriving?.landed else { return pointer }
+        let landed = pointer.files.filter { names.contains($0.path) }
+        var before = pointer
+        before.files.removeAll(where: landed.contains)
+        guard try !Self.changedBookFiles(before, in: package).isEmpty else { return pointer }
+        guard await mayReplace() else { throw UpdateDeferred() }
+        try Self.requirePackage(package, holding: pointer)
+        // They are to come once more. So those that a stop leaves here are found again (`afterStop`).
+        before.arriving?.files = landed
+        before.arriving?.landed = nil
+        try Self.write(before, in: package)
+        for file in landed {
+            let date = Self.modified(package.appendingPathComponent(file.path))
+            guard try Self.localFile(at: file.path, in: package) == .holding(sha256: file.sha256) else { continue }
+            try remove(file.path, dated: date, of: pointer.manifest, from: package)
+        }
+        return before
     }
 
     /// Makes the package at `package` the book `bookID`'s, which uses it too, where its pointer names a book that has left it
@@ -641,7 +677,8 @@ extension StoreFetch {
         try await restoreRemnants(in: package, mayFetch: mayFetch, mayReplace: mayReplace)
         guard let former = Self.pointer(in: package) else { throw PackageGone() }
         let known = Dictionary(former.files.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
-        let version = try await held == newest ? newest : versionHere(of: bookID, newest: newest, in: package, listed: known)
+        let version = try await held == newest ? newest
+            : versionHere(of: bookID, newest: newest, holding: Self.marksHere(in: package, listed: known), isListed: true)
         let (manifest, unheld) = try await storedManifest(named: version, of: bookID).split(forVolumeOf: package, holding: former)
         let digests = Dictionary(manifest.files.map { ($0.path, $0.sha256) }, uniquingKeysWith: { first, _ in first })
         guard former.files.allSatisfy({ $0.onThisDevice || !$0.travels || $0.sha256 == digests[$0.path] }) else { throw UpdateDeferred() }
@@ -691,6 +728,65 @@ extension StoreFetch {
         DiagnosticLog.event(.storage, "SYNC_RUN: a package whose pointer named a book that has left it is the other book's now") // l10n: no (debug log text)
     }
 
+    /// Writes the damaged pointer of the package at `package`, the book `bookID`'s, anew (FU80). The sync passed a book
+    /// without a pointer by, so no change of it went up from here, or came in, any more.
+    ///
+    /// The files tell which version the package holds (`versionHere`), and the update to the `newest` goes on from that, as
+    /// for any book. No file changes here. One with other bytes counts as changed on this device, and goes up. One that is
+    /// gone counts as away, and is deleted nowhere, unless it is the book's own and the book's record opens a new one in its
+    /// place (`StorePointer.replacedUnnoted`).
+    ///
+    /// Nothing tells what a changed file of the book's own was made from. So the book goes on without any of its versions so
+    /// far, and each device that holds one keeps its files beside the new ones (FU104).
+    /// - Throws: `UpdateDeferred` where the book came into use meanwhile.
+    func mendPointer(
+        in package: URL, of bookID: UUID, newest: String, mayReplace: @Sendable () async -> Bool = { true }
+    ) async throws {
+        // While this can't be read, nothing can be mended, and no sync is to read the whole book in vain.
+        let line = try await [newest] + (storedManifest(named: newest, of: bookID).madeFrom ?? [])
+        // From before the files are read, so that a save made meanwhile is found.
+        let dates = try Dictionary(StoreBackup.files(of: package).map { ($0.path, Self.modified($0.url)) }, uniquingKeysWith: { first, _ in first })
+        let here = try Self.marksHere(in: package, listed: [:]), all = here.own.union(here.others)
+        let version = try await versionHere(of: bookID, newest: newest, holding: here, isListed: false)
+        let whole = try await storedManifest(named: version, of: bookID)
+        /// The pointer for the files of `manifest`, whoever made that version (B161).
+        func pointer(for manifest: StoreManifest) -> StorePointer {
+            var pointer = Self.placeholderPointer(storeID: storeID, manifestName: version, manifest: manifest)
+            for (index, file) in pointer.files.enumerated() {
+                pointer.files[index].onThisDevice = file.role == "content" || !Self.isGone(file.path, in: package)
+                // A file as this version has it has just been read. Any other gets no time of its own, so the next backup
+                // reads it, but a little later one, so that what the same power cut left of it can be told from a change
+                // (`StoreBackup.canBeRemnant`).
+                let isWhole = !all.isDisjoint(with: StoreBackup.travelingVersion([file.manifestEntry]))
+                pointer.files[index].modified = isWhole ? dates[file.path] ?? 0 : Self.modified(package.appendingPathComponent(file.path)) + 1
+            }
+            pointer.madeHere = true
+            return pointer
+        }
+        let (manifest, unheld) = whole.split(forVolumeOf: package, holding: pointer(for: whole))
+        var mended = pointer(for: manifest)
+        mended.unheld = unheld.isEmpty ? nil : unheld
+        // TextMouth can also have been stopped as files of another version came in. Each is listed as what it is, as the
+        // update does itself. Else it would go up as a change made here, over the versions that followed that one.
+        var strays = all.subtracting(StoreBackup.travelingVersion(whole.files))
+        if !strays.isEmpty {
+            var came = whole
+            came.files = try await readableManifests(named: line, of: bookID).flatMap(\.files).filter { file in
+                StoreBackup.travelingVersion([file]).contains { strays.remove($0) != nil }
+            }
+            // By the file, not its name, whose capitals that version can have changed.
+            let numbers = Set(came.files.compactMap { Self.fileNumber($0.path, in: package) })
+            mended.files.removeAll { Self.fileNumber($0.path, in: package).map(numbers.contains) == true }
+            mended.files += pointer(for: came).files
+        }
+        if !here.own.isSubset(of: Self.marks(mended.files.map(\.manifestEntry), own: true)) {
+            mended.madeWithout = mended.versionsSoFar.filter { $0 != StoreManifest.beginning }
+        }
+        guard await mayReplace(), Self.isPointerDamaged(in: package) else { throw UpdateDeferred() }
+        try Self.write(mended, in: package, knowsDeletions: false)
+        DiagnosticLog.event(.storage, "SYNC_RUN: the damaged pointer of a package was written anew from its files") // l10n: no (debug log text)
+    }
+
     /// Whether what the package whose pointer is `former` holds of the book's own files was surely made on this device, and
     /// from the ones that `version` of the other book has. It was where the former book's version has those as well, or
     /// where this device made that version from one that has them. Who made any version before that, nothing tells.
@@ -710,40 +806,54 @@ extension StoreFetch {
         Set(StoreBackup.travelingVersion(files.filter { $0.isBookFile == own }))
     }
 
-    /// The version of the book `bookID` that the package at `package` holds, as its files tell: the one they differ from
-    /// least, first in the book's own files, then in the others that travel. Of two as near it isn't the later one, so that
-    /// what that one changed still counts as another device's change. Nor is it one that lost to another device's: the
-    /// device that made that has sent its files again since, and they would count as known here. `listed` are the files of
-    /// the package's pointer, by path, and those that are away count as here.
-    ///
-    /// The version noted as held can't decide it. One is noted, too, when it comes for a package without a pointer, and none
-    /// of its files does. The older ones there would then go up over the newer.
-    private func versionHere(
-        of bookID: UUID, newest: String, in package: URL, listed: [String: StorePointer.File]
-    ) async throws -> String {
+    /// The traveling files of the package at `package`, by their paths and their bytes: the book's own, and the others.
+    /// `listed` are the files of the package's pointer, by path. One that is as listed isn't read, and those that are away
+    /// count as here.
+    private static func marksHere(
+        in package: URL, listed: [String: StorePointer.File]
+    ) throws -> (own: Set<String>, others: Set<String>) {
         var files = listed.values.filter { !$0.onThisDevice }.map(\.manifestEntry)
         for file in try StoreBackup.files(of: package) where file.travels {
-            // One that is as the pointer lists it isn't read.
             let digest = listed[file.path].flatMap { StoreBackup.isAsRecorded(file.url, by: $0) ? $0.sha256 : nil }
             files.append(file.entry(digest: try digest ?? FileDigest.sha256(of: file.url), blob: "", size: 0))
         }
-        let own = Self.marks(files, own: true), others = Self.marks(files, own: false)
+        return (marks(files, own: true), marks(files, own: false))
+    }
 
+    /// The version of the book `bookID` that a package with the files `here` holds, as they tell: the one they differ from
+    /// least, first in the book's own files, then in the others that travel. Of two as near it isn't the later one, so that
+    /// what that one changed still counts as another device's change. Nor is it one that lost to another device's: the
+    /// device that made that has sent its files again since, and they would count as known here. Nor one made from the
+    /// `newest`: TextMouth was stopped before it recorded that, and what it changed is still to be sent.
+    ///
+    /// The version noted as held can't decide it. One is noted, too, when it comes for a package without a pointer, and none
+    /// of its files does. The older ones there would then go up over the newer.
+    ///
+    /// Where no pointer lists the files (`isListed`), one of them can be left from an update that was stopped: the newest
+    /// version lacks it, and another has it. Taken for the newest, the package would never get the rest. So a version that
+    /// has such a file comes first, and from that one the update goes on. And of two as near it is the later one, where the
+    /// book's own files are those of both: a file that a power cut damaged is most likely one that has just gone up (FU80).
+    private func versionHere(
+        of bookID: UUID, newest: String, holding here: (own: Set<String>, others: Set<String>), isListed: Bool
+    ) async throws -> String {
         // The newest first, then what it was made from, then any that lost to another device's.
-        let line = [newest] + (try await storedManifest(named: newest, of: bookID).madeFrom ?? [])
+        let latest = try await storedManifest(named: newest, of: bookID), line = [newest] + (latest.madeFrom ?? [])
+        let files = here.own.union(here.others)
+        let lacked = isListed ? [] : files.subtracting(StoreBackup.travelingVersion(latest.files))
         let stored = Set(try folder.access.list(folder.bookFolder(bookID)).map(\.name))
             .filter { $0.hasSuffix(SyncNames.manifestName(sha256: "")) }
-        var nearest = (name: newest, distance: (Int.max, Int.max))
+        var nearest = (name: newest, distance: (Int.max, Int.max, Int.max))
         for name in line.filter(stored.contains) + stored.subtracting(line).sorted() {
-            guard let version = try await readableManifest(named: name, of: bookID) else { continue }
+            guard let version = try await readableManifest(named: name, of: bookID), version.madeFrom?.contains(newest) != true else { continue }
+            let own = Self.marks(version.files, own: true), others = Self.marks(version.files, own: false)
             let distance = (
-                own.symmetricDifference(Self.marks(version.files, own: true)).count,
-                others.symmetricDifference(Self.marks(version.files, own: false)).count
+                lacked.isDisjoint(with: own.union(others)) ? 1 : 0,
+                here.own.symmetricDifference(own).count, here.others.symmetricDifference(others).count
             )
             // As near is enough for an older version that led to the newest, but not for one that lost.
-            let isNearer = line.contains(name) ? distance <= nearest.distance : distance < nearest.distance
+            let isNearer = line.contains(name) && (isListed || distance.1 > 0) ? distance <= nearest.distance : distance < nearest.distance
             if isNearer { nearest = (name, distance) }
-            if distance == (0, 0) { break }
+            if distance.1 == 0, distance.2 == 0 { break }
         }
         return nearest.name
     }
@@ -765,6 +875,13 @@ extension StoreFetch {
         let url = package.appendingPathComponent(path)
         if MaintenanceFileAccess.live.isGone(url) { return .missing }
         return .holding(sha256: try FileDigest.sha256(of: url))
+    }
+
+    /// Which file of its volume `path` in `package` leads to, or nil where there is none. On a volume that ignores capitals
+    /// two spellings lead to one.
+    private static func fileNumber(_ path: String, in package: URL) -> UInt64? {
+        let attributes = try? FileManager.default.attributesOfItem(atPath: package.appendingPathComponent(path).path)
+        return (attributes?[.systemFileNumber] as? NSNumber)?.uint64Value
     }
 
     /// Gives the file at `old` in `package` the name `new`, which differs in capitals only, and so each folder on its
@@ -800,15 +917,78 @@ extension StoreFetch {
         guard let source, let name = manifest.contentPath,
               let new = manifest.files.first(where: { $0.path == name }),
               try Self.localFile(at: name, in: package) == .holding(sha256: new.sha256) else { return nil }
+        let old = package.appendingPathComponent(source), date = Self.modified(old)
         guard case .holding(let digest) = try Self.localFile(at: source, in: package) else { return source }
-        let old = package.appendingPathComponent(source)
         let checked = pointer.files.first { $0.path == source && $0.isCacheNamedSource }
         if digest != checked?.sha256, digest != new.sha256 {
             try keep(old, digest: digest, as: KeptCopyNote(path: source, version: pointer.manifest), in: package)
         }
         guard try FileDigest.sha256(of: old) == digest else { throw UpdateDeferred() }
-        try FileManager.default.removeItem(at: old)
+        try remove(source, dated: date, of: pointer.manifest, from: package)
         return source
+    }
+
+    /// Moves the checked file `staged` in as `file`, as `moveIn` does, over the one there.
+    ///
+    /// Any program can save over that one until the very moment it goes (B350). So the two are exchanged in one step, and
+    /// only then does the date of the old one, which has a private name by now, say whether it may go. One that was saved
+    /// meanwhile gets its place back, and the update waits.
+    /// - Parameters:
+    ///   - date: the old file's date from before its bytes were read for the plan; nil where that asks for none.
+    ///   - version: the version that the package holds.
+    /// - Returns: The new file's date from before it had its place, so that the next backup finds a save that comes later.
+    private func install(
+        _ staged: URL, as file: StoreManifest.File, over date: Int64?, of version: String, in package: URL
+    ) throws -> Int64 {
+        let place = package.appendingPathComponent(file.path)
+        // Nothing takes the place of a locked file, and `moveIn` says so. Where a volume can't exchange files, the new one
+        // takes the other's place unasked, as it always did.
+        guard let date, try Self.localDestination(file.path, in: package).file != nil,
+              !SavedFile.isLocked(place), SavedFile.canSwapItems(at: place) else {
+            try Self.moveIn(staged, to: file.path, in: package)
+            return Self.modified(place)
+        }
+        try SavedFile.flushAllToDisk(at: staged)
+        let beside = try Self.readied(staged, for: place), arrived = Self.modified(beside)
+        reached(.lookedAt, place)
+        if let failure = SavedFile.swapItems(beside, place) {
+            try? FileManager.default.removeItem(at: beside)
+            // The next update finds out what became of a file that is gone.
+            throw failure == ENOENT ? UpdateDeferred() as Error : POSIXError(errno: failure)
+        }
+        reached(.setAside, place)
+        guard Self.modified(beside) == date else { try putBack(beside, to: file.path, of: version, for: file.sha256, in: package) }
+        try FileManager.default.removeItem(at: beside)
+        return arrived
+    }
+
+    /// Removes the file at `path` from `package`, unless another program has saved it since its date was `date` (B350): as in
+    /// `install`, it is looked at once more when it has a private name.
+    private func remove(_ path: String, dated date: Int64?, of version: String, from package: URL) throws {
+        let place = package.appendingPathComponent(path)
+        let beside = place.deletingLastPathComponent().appendingPathComponent(SavedFile.temporaryName())
+        reached(.lookedAt, place)
+        try FileManager.default.moveItem(at: place, to: beside)
+        reached(.setAside, place)
+        guard date == nil || Self.modified(beside) == date else { try putBack(beside, to: path, of: version, in: package) }
+        try FileManager.default.removeItem(at: beside)
+    }
+
+    /// Gives the file at `beside`, which another program saved just before it got that private name, its place at `path` back,
+    /// and puts the update off. If someone has saved there again, one of the two has the place, and the other becomes a kept
+    /// copy.
+    /// - Parameter digest: the SHA-256 of the new file, where that has taken the place.
+    private func putBack(_ beside: URL, to path: String, of version: String, for digest: String? = nil, in package: URL) throws -> Never {
+        let place = package.appendingPathComponent(path)
+        reached(.puttingBack, place)
+        // This replaces nothing.
+        if (try? FileManager.default.moveItem(at: beside, to: place)) != nil { throw UpdateDeferred() }
+        if digest != nil { _ = SavedFile.swapItems(beside, place) }
+        // The private name is now that of the new file, which the store has too, or of one of the two saves.
+        let found = try FileDigest.sha256(of: beside)
+        if found != digest { try keep(beside, digest: found, as: KeptCopyNote(path: path, version: version), in: package) }
+        try FileManager.default.removeItem(at: beside)
+        throw UpdateDeferred()
     }
 
     /// Brings the book at `package`, which this device holds in whole or in part, to the version the
@@ -826,6 +1006,7 @@ extension StoreFetch {
     /// dropped ones go, and the pointer is written last naming the new manifest. A stop in between leaves a
     /// pointer that still names the old manifest and says what each file holds, so the next call goes on
     /// from there, whichever version it brings; the pointer never names a version the package does not hold.
+    /// Only where the book was changed here since does it begin again (`takingBackLanded`).
     ///
     /// - Parameters:
     ///   - takesDerivedText: true for an audiobook, whose index comes with its files; false for a text
@@ -854,6 +1035,7 @@ extension StoreFetch {
         guard var pointer = Self.pointer(in: package) else { throw SyncProblem.notASyncFolder }
         if pointer.storeID != storeID { throw SyncProblem.anotherStore }
         pointer = try await afterStop(learningFiles(of: pointer, in: package), in: package, for: manifestName)
+        pointer = try await takingBackLanded(pointer, in: package, mayReplace: mayReplace)
         // The package is this version already: a placeholder made for it, an update that ended before its key
         // landed, or a book of a library restored from a backup, which knows no version of its books and is asked
         // about every one. Nothing is read, since reading a manifest can download it.
@@ -941,10 +1123,7 @@ extension StoreFetch {
                 mayBeOlder: { path, digest in
                     try mayBeOlderDownload(package.appendingPathComponent(path), digest: digest, in: bookFolder)
                 },
-                fileNumber: { path in
-                    let attributes = try? FileManager.default.attributesOfItem(atPath: package.appendingPathComponent(path).path)
-                    return (attributes?[.systemFileNumber] as? NSNumber)?.uint64Value
-                },
+                fileNumber: { Self.fileNumber($0, in: package) },
                 shared: shared, told: told, added: { try Self.contentPaths(of: package, source: original) }
             ) { path in
                 if let found = looked[path] { return found }
@@ -1047,20 +1226,18 @@ extension StoreFetch {
         let keepsBothFiles = plan.keepsBothFiles || pointer.arriving?.keptBothFiles == true
         if !plan.fetch.isEmpty || keepsBothFiles {
             following.arriving = StorePointer.Arrival(
-                files: arriving.map { $0.file.pointerEntry(here: true) }, keptBothFiles: keepsBothFiles ? true : nil
+                files: arriving.map { $0.file.pointerEntry(here: true) }, keptBothFiles: keepsBothFiles ? true : nil,
+                landed: following.arriving?.landed
             )
             try Self.write(following, in: package)
         }
         var here = plan.present.map { $0.pointerEntry(here: true, modified: seen[$0.path] ?? 0) }
         for item in arriving {
-            let destination = package.appendingPathComponent(item.file.path)
             try requireUnchanged(item.file.path)
-            try Self.moveIn(item.url, to: item.file.path, in: package)
-            let entry = item.file.pointerEntry(here: true, modified: Self.modified(destination))
+            let arrived = try install(item.url, as: item.file, over: seen[item.file.path], of: pointer.manifest, in: package)
+            let entry = item.file.pointerEntry(here: true, modified: arrived)
             here.append(entry)
-            following.files.removeAll { $0.path == entry.path }
-            following.files.append(entry)
-            following.arriving?.files.removeAll { $0.path == entry.path }
+            following.land(entry)
             try Self.write(following, in: package)
         }
         // Then the dropped ones go, and the pointer names the new version last.
@@ -1068,7 +1245,7 @@ extension StoreFetch {
         // look like a new local addition on the next backup.
         for path in plan.remove {
             try requireUnchanged(path)
-            try FileManager.default.removeItem(at: package.appendingPathComponent(path))
+            try remove(path, dated: seen[path], of: pointer.manifest, from: package)
         }
         try Self.removeIndex(damaged: damaged, in: package)
         let retired = try retireSource(plan.replacedSource, of: pointer, in: package, replacedBy: manifest)

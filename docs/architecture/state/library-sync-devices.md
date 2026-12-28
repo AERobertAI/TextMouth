@@ -117,6 +117,7 @@ Uploaded or not, what only this device's version changed stays, too (FU20).
 `StorePointer.countingAsUnsent(since:wonBy:)` compares three lists: the version both were made from, the one here, and the later one.
 A file the later version left as it was, and this one changed, added or deleted, counts as a change yet to go up, so the next version has both devices' work.
 A file both changed goes to the later version, and the other is kept as above.
+A file that is away says nothing of the others, unless it is a new one of the book's own: then the later version wins whole.
 Without the version both were made from, the later one wins whole.
 Where both versions still share a track of an audiobook, each side's new tracks join as before.
 
@@ -129,12 +130,13 @@ TextMouth 0.6.10 and earlier pass over both keys, and leave them out of what the
 So a version from them is taken as an ordinary one, and a file it displaces is kept only where the change here wasn't uploaded yet.
 
 ### Versions made without another device's file
-<!-- id: library-sync-made-without; keys: FU104, madeWithout, filesBeforeSetAside, newestSeen, usesOwnFile, KeptCopyNote; src: TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/KeptCopyNote.swift, TextMouth/Models/Sync/SyncInterfaces.swift, TextMouthProductionTests/SyncBothFilesKeptTests.swift -->
+<!-- id: library-sync-made-without; keys: FU104, madeWithout, filesBeforeSetAside, leavingOutFilesSetAside, newestSeen, usesOwnFile, KeptCopyNote; src: TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/KeptCopyNote.swift, TextMouth/Models/Sync/SyncInterfaces.swift, TextMouthProductionTests/SyncBothFilesKeptTests.swift -->
 
 A version made while a file of this device stayed in another's place names the versions it was made without (`madeWithout`, a part of `madeFrom`, on both pointer and manifest).
 `filesBeforeSetAside` answers for a device that holds one of those as `beforeFork` does for a fork, so the plan keeps its file and tells it.
 `madeWithout` is handed on by every later version until `madeFrom` no longer reaches it; TextMouth 0.6.12 and earlier drop the key.
 The list is kept up while the file made here has yet to go up, over every version taken meanwhile, including one that won against the version that set the file aside, and the word is said with the first of them alone.
 A backup that finds the version's own file here again trims `madeWithout` back to `madeFrom`.
+A download leaves out what was set aside, with the text and index read from it, while the file made here is in the package (`leavingOutFilesSetAside`).
 Where both devices went on from the version that was set aside, what both had seen is the newest version before the list, for a fork as for a next version (`StoreManifest.newestSeen(from:)`).
 `keep` notes the old path and the version in the extended attribute `com.textmouth.keptCopy` (`KeptCopyNote`), and files of one version appear as one row.

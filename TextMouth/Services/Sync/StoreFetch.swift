@@ -210,11 +210,16 @@ extension StorePointer {
     /// earlier TextMouth named the first of the book's several files: a track, any file of a DAISY book, or a half-written
     /// EPUB (B182). A file this pointer doesn't list yet, as after Replace Existing, is the book's.
     func nameMissed(by source: String?, in package: URL) -> String? {
-        /// Whether the package holds `name`.
-        func isHere(_ name: String) -> Bool { FileManager.default.fileExists(atPath: package.appendingPathComponent(name).path) }
-        guard let source, files.contains(where: { $0.path == source && $0.role == "content" }) || !isHere(source) else { return nil }
+        /// Whether the package holds the file `name`, or a folder of that name with a file in it: an update that takes a
+        /// book's tracks away leaves their folder.
+        func isHere(_ name: String) -> Bool {
+            let item = package.appendingPathComponent(name)
+            return FolderContents.isFolder(item)
+                ? !FolderContents.regularFilePaths(in: item).isEmpty : FileManager.default.fileExists(atPath: item.path)
+        }
         let names = contents.rowNames(in: package)
-        guard !names.contains(where: { PackageFileNames.isSource($0, of: source) }) else { return nil }
+        guard let source, !names.contains(where: { PackageFileNames.isSource($0, of: source) }),
+              files.contains(where: { $0.path == source && $0.role == "content" }) || !isHere(source) else { return nil }
         return names.min().flatMap { isHere($0) ? $0 : nil }
     }
 
@@ -249,6 +254,31 @@ extension StorePointer {
             } else { return nil }
             return entry
         }
+    }
+
+    /// `version`, which this pointer names, as a download brings it. Where a file made here stays in the place of that
+    /// version's (`madeWithout`, FU104), the update left the version's out, and kept it as a copy. Brought in now, it would be
+    /// a second book in the package, and the one that the row opens; and the text or index read from it would be of a book
+    /// that isn't in use. So they stay out, and what this device's book is made from stays listed for the next version. A
+    /// track of that which is lost is what the download brings.
+    ///
+    /// An update lists each file that it takes, also one that stays away. So a file was left out if it isn't listed, or if
+    /// another version's is, as here.
+    func leavingOutFilesSetAside(of version: StoreManifest) -> StoreManifest {
+        // Once the file made here is lost, all that it replaced counts as away, and the version's own comes after all.
+        guard madeWithout?.contains(manifest) == true, files.contains(where: { $0.onThisDevice && $0.role == "content" }) else { return version }
+        /// Whether `file` is the book's own, or was read from that.
+        func isOfBook(_ file: StoreManifest.File) -> Bool {
+            file.isBookFile ? !StoreBackup.couldBeCacheNamedSource(file.path) : StoreBackup.isReadFromContent(file.path)
+        }
+        let listed = Dictionary(files.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+        var version = version
+        version.files.removeAll { file in
+            isOfBook(file) && (listed[file.path].map { $0.onThisDevice && $0.sha256 != file.sha256 } ?? true)
+        }
+        let named = Set(version.files.map(\.path))
+        version.files += files.map(\.manifestEntry).filter { isOfBook($0) && !named.contains($0.path) }
+        return version
     }
 }
 
@@ -344,6 +374,20 @@ struct StoreFetch: Sendable {
     /// file here, after it was read.
     var digestOfLeftover: @Sendable (URL) throws -> String = { try FileDigest.sha256(of: $0) }
 
+    /// The moments at which another program can save a file that an update replaces or removes, or a stop can come (B350):
+    /// after the last look at it, once it has a private name, and before it gets its own back.
+    enum Step { case lookedAt, setAside, puttingBack }
+    #if DEBUG
+    /// What a test does at such a moment, with the file's place in the package.
+    var atStep: @Sendable (Step, URL) -> Void = { _, _ in }
+    #endif
+    /// Tells a test that `step` is reached for the file at `place`. In a release build this does nothing.
+    func reached(_ step: Step, _ place: URL) {
+        #if DEBUG
+        atStep(step, place)
+        #endif
+    }
+
     // MARK: Placeholders
 
     /// A pointer for a book none of whose files are on this device: what a
@@ -356,11 +400,23 @@ struct StoreFetch: Sendable {
         )
     }
 
+    /// The bytes of the pointer in the package at `package`, or nil where it has none, or none that can be read now. A
+    /// folder that is dataless is not downloaded to look for it.
+    private static func pointerData(in package: URL) -> Data? {
+        DatalessFiles.withoutDownloading { try? Data(contentsOf: package.appendingPathComponent(StorePointer.fileName)) }
+    }
+
     /// The pointer as the file in the package at `package` has it, or nil for a book that has none.
     static func storedPointer(in package: URL) -> StorePointer? {
-        // A folder that is dataless is not downloaded to look for the pointer.
-        let data = DatalessFiles.withoutDownloading { try? Data(contentsOf: package.appendingPathComponent(StorePointer.fileName)) }
-        return data.flatMap { try? SyncFormats.decodePointer($0) }
+        pointerData(in: package).flatMap { try? SyncFormats.decodePointer($0) }
+    }
+
+    /// Whether the package at `package` has a pointer that is damaged, as a power cut can leave it (FU80). One that a later
+    /// TextMouth wrote isn't.
+    static func isPointerDamaged(in package: URL) -> Bool {
+        guard let data = pointerData(in: package) else { return false }
+        do { _ = try SyncFormats.decodePointer(data) } catch SyncProblem.damaged { return true } catch {}
+        return false
     }
 
     /// The pointer in the package at `package`, or nil for a book that has none, corrected for what is there: a kept
@@ -476,9 +532,10 @@ struct StoreFetch: Sendable {
     /// what is there now, or was read by `pointer(in:)`, which has noted what an older TextMouth replaced: from here on a
     /// file that goes without a note is lost (`StorePointer.notesDeletions`). A pointer written again as it was stored,
     /// for a new note alone, says no more than it did.
-    static func write(_ pointer: StorePointer, in package: URL) throws {
+    /// - Parameter knowsDeletions: false for a pointer that takes the place of a damaged one, with which the notes went.
+    static func write(_ pointer: StorePointer, in package: URL, knowsDeletions: Bool = true) throws {
         var pointer = pointer
-        pointer.notesDeletions = true
+        pointer.notesDeletions = knowsDeletions ? true : nil
         try justDeleted.withLock { [pointer] in try write(pointer, in: package, noting: &$0) }
     }
 
@@ -558,7 +615,7 @@ struct StoreFetch: Sendable {
     /// Inspect the package and every existing component without following
     /// links. Only the final installation can make a missing subfolder.
     /// A missing package stays gone, even after a download has started.
-    private static func localDestination(
+    static func localDestination(
         _ path: String, in package: URL, creatingFolders: Bool = false
     ) throws -> (url: URL, file: stat?) {
         let url = package.appendingPathComponent(path)
@@ -697,7 +754,7 @@ struct StoreFetch: Sendable {
         if pointer.storeID != storeID { throw SyncProblem.anotherStore }
         let bookFolder = folder.bookFolder(pointer.bookID)
         let incoming = try await readManifest(named: pointer.manifest, for: pointer, in: package)
-        let manifest = incoming.manifest
+        let manifest = pointer.leavingOutFilesSetAside(of: incoming.manifest)
         try Self.requirePackage(package, holding: pointer)
         // A failed download or copy must leave the old pointer in
         // charge. It is what tells a retry that the two versions differ.
@@ -713,7 +770,9 @@ struct StoreFetch: Sendable {
             entry.onThisDevice && !(entry.modified == 0 && entry.cacheNamedSource == nil && StoreBackup.couldBeCacheNamedSource(entry.path))
                 && manifest.files.contains { $0.path == entry.path && $0.sha256 == entry.sha256 }
         }.map(\.path))
-        let unlisted = pointer.entriesToKeep(besides: Set(manifest.files.map(\.path)))
+        // What a stopped update has brought already stays listed for the one that goes on (B350).
+        let named = Set(manifest.files.map(\.path)), landed = Set(pointer.arriving?.landed ?? []).subtracting(named)
+        let unlisted = pointer.entriesToKeep(besides: named.union(landed)) + pointer.files.filter { $0.onThisDevice && landed.contains($0.path) }
         pointer.files = manifest.files.map { file in
             let here = hereAlready.contains(file.path)
             let known = pointer.files.first { $0.path == file.path }
@@ -1153,14 +1212,26 @@ struct StoreFetch: Sendable {
         guard let item, item.st_nlink > 1 else { return try SavedFile.moveReplacing(staged, destination) }
 
         // moveReplacing makes the old file writable. With another hard link,
-        // let it take the tags and creation date from a private copy of the
-        // metadata, then replace just this name in the package.
-        let temporary = destination.deletingLastPathComponent().appendingPathComponent(SavedFile.temporaryName())
+        // replace just this name in the package.
+        let ready = try readied(staged, for: destination)
+        defer { try? FileManager.default.removeItem(at: ready) }
+        try SavedFile.renameReplacing(ready, destination)
+    }
+
+    /// Moves `staged` to a private name beside the file at `destination`, whose tags and creation date it takes from a copy of
+    /// the metadata: that file itself isn't touched. A backup, a sync, and a move of the library leave such a name out
+    /// (`SaveTemporaryNames`), so what a stop leaves there is no file of the book's.
+    static func readied(_ staged: URL, for destination: URL) throws -> URL {
+        let ready = destination.deletingLastPathComponent().appendingPathComponent(SavedFile.temporaryName())
         let flags = copyfile_flags_t(COPYFILE_METADATA | COPYFILE_EXCL | COPYFILE_NOFOLLOW)
-        guard copyfile(destination.path, temporary.path, nil, flags) == 0 else { throw POSIXError(errno: errno) }
-        defer { try? FileManager.default.removeItem(at: temporary) }
-        try SavedFile.moveReplacing(staged, temporary)
-        try SavedFile.renameReplacing(temporary, destination)
+        do {
+            guard copyfile(destination.path, ready.path, nil, flags) == 0 else { throw POSIXError(errno: errno) }
+            try SavedFile.moveReplacing(staged, ready)
+            return ready
+        } catch {
+            try? FileManager.default.removeItem(at: ready)
+            throw error
+        }
     }
 
     /// A file's modification time in milliseconds, as a pointer records it; 0 when it can't be told.

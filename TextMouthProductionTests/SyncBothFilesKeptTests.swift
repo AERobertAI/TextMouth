@@ -245,6 +245,34 @@ final class SyncBothFilesKeptTests: XCTestCase {
         }
     }
 
+    /// So does what was changed on a device that has the book's own file away: it was freed, or lost, or the update that
+    /// set it aside was stopped and its pointer then damaged (FU80). The transcript corrected here gave way to the older one on
+    /// every device, and nobody was told.
+    func testWhatTheLaterVersionLeftAloneStaysWhereTheBookIsAway() async throws {
+        let words = TextMouthPaths.transcriptFileName, old = "{\"segments\":[]}", corrected = "{\"segments\":[\"corrected\"]}"
+        for (own, replacesThere) in [(minutes, false), (minutes, true), ("report.txt", true)] {
+            let devices = try await makeDevices(texts: [minutes: "The first minutes.", words: old]), told = "\(own), \(replacesThere)"
+            try write(corrected, as: words, on: devices[0])
+            if own != minutes { try replace(minutes, with: "The minutes, from the Mac.", as: own, on: devices[0]) }
+            try send(from: devices[0], source: own)
+            try write("From the iPhone.", as: replacesThere ? minutes : TextMouthPaths.podcastChaptersFileName, on: devices[1])
+            let later = try send(from: devices[1])
+            try FileManager.default.removeItem(at: devices[0].package.appendingPathComponent(own))
+
+            let outcome = try await take(later, on: devices[0], source: own)
+            XCTAssertEqual(outcome.keptBothFiles, own != minutes, told)
+            XCTAssertEqual(try keptFiles(in: devices[0].package), own == minutes ? [] : ["The minutes, from the Mac."], told)
+            try await devices[0].fetch.fetch(package: devices[0].package)
+            XCTAssertTrue(hasChange(devices[0], since: later), told)
+            let next = try send(from: devices[0])
+            try await take(next, on: devices[1])
+            for device in devices {
+                XCTAssertEqual(try String(contentsOf: device.package.appendingPathComponent(words), encoding: .utf8), corrected, told)
+                XCTAssertEqual(try files(on: device), [minutes: replacesThere ? "From the iPhone." : "The first minutes."], told)
+            }
+        }
+    }
+
     /// The version that wins is the very one that this device's was made from, recorded late. What this device has changed
     /// since stays (FU20).
     func testAVersionAlreadyLeftDoesNotComeBack() async throws {
@@ -590,6 +618,71 @@ final class SyncBothFilesKeptTests: XCTestCase {
         XCTAssertEqual(try keptFiles(in: devices[0].package), ["Track 2, from the Mac."])
     }
 
+    /// The iPhone's new file, which has another name, stayed in the place of the Mac's while the picture descriptions were
+    /// away. Their download doesn't bring the Mac's file into the package, where the row would then open it, nor its text.
+    /// Those come only once the iPhone's own is lost.
+    func testADownloadLeavesThisDevicesNewFileInUse() async throws {
+        let pictures = TextMouthPaths.pictureDescriptionsFileName, text = TextMouthPaths.contentMarkdownFileName, here = "report.txt"
+        for there in [minutes, "agenda.txt"] {
+            for isOwnLost in [false, true] {
+                let devices = try await makeDevices(texts: [minutes: "The first minutes.", pictures: "{\"pictures\":1}", text: "The first text."])
+                try replace(minutes, with: "The minutes, from the Mac.", as: there, on: devices[0])
+                try write("The Mac's text.", as: text, on: devices[0])
+                let first = try send(from: devices[0])
+                try replace(minutes, with: "The minutes, from the iPhone.", as: here, on: devices[1])
+                try FileManager.default.removeItem(at: devices[1].package.appendingPathComponent(pictures))
+                let own = try await take(first, on: devices[1], source: here)
+                XCTAssertTrue(own.usesOwnFile, there)
+                if isOwnLost { try FileManager.default.removeItem(at: devices[1].package.appendingPathComponent(here)) }
+
+                XCTAssertTrue(StoreFetch.isMissingFiles(devices[1].package))
+                let opened = try await devices[1].fetch.fetch(package: devices[1].package)
+                XCTAssertFalse(StoreFetch.isMissingFiles(devices[1].package))
+                let read = try String(contentsOf: devices[1].package.appendingPathComponent(text), encoding: .utf8)
+                XCTAssertEqual(read, isOwnLost ? "The Mac's text." : "The first text.")
+                guard !isOwnLost else {
+                    XCTAssertEqual(opened, there)
+                    XCTAssertEqual(try files(on: devices[1]), [there: "The minutes, from the Mac."])
+                    continue
+                }
+                XCTAssertNil(opened, "the row goes on naming \(here), not \(there)")
+                XCTAssertEqual(try files(on: devices[1]), [here: "The minutes, from the iPhone."])
+
+                let next = try send(from: devices[1], source: here), version = try stored(next, devices[1])
+                XCTAssertEqual(version.madeWithout, [first])
+                XCTAssertTrue(version.files.contains { $0.path == pictures })
+                let told = try await take(next, on: devices[0], source: there)
+                XCTAssertTrue(told.keptBothFiles)
+                XCTAssertEqual(try files(on: devices[0]), [here: "The minutes, from the iPhone."])
+            }
+        }
+    }
+
+    /// Both devices edited the tracks of an audiobook, and the iPhone's stay in use there. One of them that is then lost comes
+    /// back with the next download. None of the Mac's comes in its place, nor the index that names them.
+    func testADownloadBringsALostTrackOfTheBookInUse() async throws {
+        let index = TextMouthPaths.contentIndexFileName
+        let devices = try await makeDevices(texts: ["Tapes/1.mp3": "Track 1.", "Tapes/2.mp3": "Track 2.", index: "The index."], source: "Tapes")
+        for number in 1...2 { try replace("Tapes/\(number).mp3", with: "Track \(number), from the Mac.", as: "Tapes/\(number).m4a", on: devices[0]) }
+        try write("The Mac's index.", as: index, on: devices[0])
+        let first = try send(from: devices[0], source: "Tapes")
+        try replace("Tapes/2.mp3", with: "Track 2, from the iPhone.", as: "Tapes/2.m4a", on: devices[1])
+        let own = try await take(first, on: devices[1], source: "Tapes")
+        XCTAssertTrue(own.usesOwnFile)
+        let whole = ["Tapes/1.mp3": "Track 1.", "Tapes/2.m4a": "Track 2, from the iPhone."]
+        XCTAssertEqual(try files(on: devices[1]), whole)
+
+        try FileManager.default.removeItem(at: devices[1].package.appendingPathComponent("Tapes/1.mp3"))
+        XCTAssertTrue(StoreFetch.isMissingFiles(devices[1].package))
+        try await devices[1].fetch.fetch(package: devices[1].package)
+        XCTAssertEqual(try files(on: devices[1]), whole)
+        XCTAssertEqual(try String(contentsOf: devices[1].package.appendingPathComponent(index), encoding: .utf8), "The index.")
+        let next = try send(from: devices[1], source: "Tapes")
+        XCTAssertEqual(try stored(next, devices[1]).madeWithout, [first])
+        try await take(next, on: devices[0], source: "Tapes")
+        XCTAssertEqual(try files(on: devices[0]), whole)
+    }
+
     /// Of a book's two tracks, the Mac's first goes from use for the iPhone's, and its second, changed since and not sent,
     /// stays in the place of the iPhone's. The Mac is told where its own track is.
     func testATrackOfEachDeviceGoesFromUse() async throws {
@@ -792,6 +885,30 @@ final class SyncBothFilesKeptTests: XCTestCase {
         XCTAssertEqual(try files(on: devices[0]), ["Reels/1.mp3": "Another reading."])
         XCTAssertFalse(hasChange(devices[0], since: next))
         XCTAssertFalse(hasChange(devices[1], since: next))
+    }
+
+    /// One device replaced a whole audiobook by another, while the other one gave a track of the old audiobook new sound,
+    /// under its old name or another. Whichever version a device takes, and whether or not its own has gone up, its row names
+    /// the audiobook that the package then holds, and that alone: once it could name an old track that was gone (FU80).
+    func testTheRowNamesTheAudiobookThatThePackageHolds() async throws {
+        let tracks = Dictionary(uniqueKeysWithValues: (1...3).map { ("Tapes/\($0).mp3", "Track \($0).") })
+        for track in ["Tapes/1.mp3", "Tapes/1.m4a"] {
+            for (takesReplacement, isSent) in [(false, false), (false, true), (true, false), (true, true)] {
+                let devices = try await makeDevices(texts: tracks), told = "\(track), \(takesReplacement), \(isSent)"
+                try replace("Tapes/1.mp3", with: "Track 1, from the Mac.", as: track, on: devices[0])
+                try deleteInTextMouth(tracks.keys.sorted(), replacedBy: "Reels/1.mp3", in: devices[1].package)
+                try write("Another reading.", as: "Reels/1.mp3", on: devices[1])
+                let giver = devices[takesReplacement ? 1 : 0], taker = devices[takesReplacement ? 0 : 1]
+                let version = try send(from: giver)
+                if isSent { try send(from: taker) }
+
+                let outcome = try await take(version, on: taker, source: takesReplacement ? "Tapes" : "Reels")
+                XCTAssertTrue(outcome.keptBothFiles, told)
+                // Of two that were sent the later one wins, and one that wasn't sent stays.
+                XCTAssertEqual(outcome.contentPath, takesReplacement == isSent ? "Reels" : "Tapes", told)
+                XCTAssertEqual(Set(try files(on: taker).keys.map(PackageFileNames.topLevelName)), [outcome.contentPath], told)
+            }
+        }
     }
 
     // MARK: - No conflict

@@ -366,6 +366,11 @@ final class DuplicateReplacementTests: XCTestCase {
                 + "Download the book, then choose Replace Existing again."
         )
         XCTAssertEqual(
+            Refusal.fileListDamaged(title: "Atlas of Tides").sentence,
+            "TextMouth can't tell whether all files of “Atlas of Tides” are on this device, since its list of them for syncing "
+                + "is damaged. Choose Sync Now to repair the list, then try again."
+        )
+        XCTAssertEqual(
             FeedBookUse.transcribing.refusal(of: "“Ep. 368”"),
             "“Ep. 368” is being transcribed, and deleting its download now would lose the transcript. "
                 + "Wait until the transcription ends, or cancel it, then try again."
@@ -598,15 +603,136 @@ final class DuplicateReplacementTests: XCTestCase {
         pointer.files = [transcript]
         try StoreFetch.write(pointer, in: existing.tmbDirectory)
         try assertRefused("a marked safety copy")
-
-        pointer.files = [content]
+        // The other book of a shared package can have files away too.
         pointer.bookID = copy.id
         try StoreFetch.write(pointer, in: existing.tmbDirectory)
-        try assertRefused("another book's pointer")
+        try assertRefused("the other book's safety copy")
+    }
 
-        let url = existing.tmbDirectory.appendingPathComponent(StorePointer.fileName)
-        try Data("{".utf8).write(to: url)
-        try assertRefused("a damaged pointer")
+    /// Two books can share a package, whose pointer names one of them. A new copy of the other takes that pointer along,
+    /// as the copy that the launch makes to separate the two does, and the next sync makes it that book's
+    /// (`StoreUpdateTests/testACopyThatReplacesOneBookOfASharedPackageGoesUpAsItsNextVersion`). The replacement was refused
+    /// for files in the cloud, though each was here; and with sync off the new copy never went up (FU80).
+    func testReplacementHandsOnAPointerThatNamesAnotherBook() throws {
+        let scene = try makeScene()
+        let existing = try scene.importText(Self.oldWords, named: "Earlier Atlas", into: scene.shelf)
+        let copy = try scene.importText(Self.newWords, named: "Revised Atlas", into: scene.imports)
+        let wasOn = SyncActivity.isOn
+        defer { SyncActivity.set(wasOn) }
+        let old = existing.bookFileURL.lastPathComponent
+        try existing.writeSyncPointer(away: [], here: [old])
+        var pointer = try XCTUnwrap(StoreFetch.pointer(in: existing.tmbDirectory))
+        pointer.bookID = UUID()
+        try StoreFetch.write(pointer, in: existing.tmbDirectory)
+
+        for isOn in [true, false] {
+            SyncActivity.set(isOn)
+            let prepared = try DuplicateReplacement.prepare(replacing: existing, with: copy)
+            let carried = try XCTUnwrap(StoreFetch.pointer(in: prepared.movedTo), "the new copy would never go up")
+            XCTAssertEqual(carried.bookID, pointer.bookID)
+            XCTAssertEqual(carried.manifest, pointer.manifest)
+            XCTAssertEqual(carried.deleted, [old: ""])
+            XCTAssertFalse(StoreFetch.isMissingFiles(prepared.movedTo))
+            XCTAssertTrue(prepared.isCurrent(for: existing))
+            prepared.undo()
+            XCTAssertEqual(StoreFetch.pointer(in: existing.tmbDirectory), pointer)
+        }
+    }
+
+    /// A pointer that can't be read tells nothing of the book's files, so the replacement waits while sync is on: the next
+    /// sync writes it anew. The refusal asked the listener to download the book, which was here. A web page's reload has the
+    /// same reason, so it doesn't name Replace Existing (FU80).
+    func testReplacementOverADamagedPointerAsksForNoDownload() throws {
+        let scene = try makeScene()
+        let existing = try scene.importText(Self.oldWords, named: "Earlier Atlas", into: scene.shelf)
+        let copy = try scene.importText(Self.newWords, named: "Revised Atlas", into: scene.imports)
+        let wasOn = SyncActivity.isOn
+        SyncActivity.set(true)
+        defer { SyncActivity.set(wasOn) }
+        let published = try entries(of: copy.tmbDirectory)
+
+        for rest in ["", "{"] {
+            try Data(rest.utf8).write(to: existing.tmbDirectory.appendingPathComponent(StorePointer.fileName))
+            XCTAssertThrowsError(try DuplicateReplacement.prepare(replacing: existing, with: copy)) { error in
+                let sentence = (error as? DuplicateReplacement.Refusal)?.sentence ?? ""
+                XCTAssertTrue(sentence.contains("“\(existing.title)”"), sentence)
+                XCTAssertTrue(sentence.contains(SyncWording.syncNowTitle), sentence)
+                XCTAssertFalse(sentence.contains("Download"), sentence)
+                XCTAssertFalse(sentence.contains(DuplicateReplacement.replaceExistingName), sentence)
+            }
+            XCTAssertEqual(try entries(of: copy.tmbDirectory), published)
+        }
+    }
+
+    /// No sync writes a damaged pointer anew while sync is off, nor that of a web page reloaded on a schedule, which every
+    /// sync passes by. Each reload of such a page was refused, for good, and asked for a sync that changed nothing. Now the
+    /// damaged pointer goes along as it is, for the sync that next asks about the book. Without one the new copy would
+    /// never go up (FU80).
+    func testADamagedPointerThatNoSyncMendsGoesAlong() throws {
+        let wasOn = SyncActivity.isOn
+        defer { SyncActivity.set(wasOn) }
+        for isScheduled in [false, true] {
+            let scene = try makeScene()
+            var existing = try scene.importText(Self.oldWords, named: "Earlier Atlas", into: scene.shelf)
+            let copy = try scene.importText(Self.newWords, named: "Revised Atlas", into: scene.imports)
+            var source = WebSource(address: WebTestPages.address)
+            source.reloadHours = 24
+            existing.webSource = isScheduled ? source : nil
+            SyncActivity.set(isScheduled)
+            let rest = Data("{".utf8), published = try entries(of: copy.tmbDirectory)
+            try rest.write(to: existing.tmbDirectory.appendingPathComponent(StorePointer.fileName))
+
+            let prepared = try DuplicateReplacement.prepare(replacing: existing, with: copy)
+            XCTAssertEqual(try Data(contentsOf: prepared.movedTo.appendingPathComponent(StorePointer.fileName)), rest)
+            XCTAssertTrue(prepared.isCurrent(for: existing))
+            prepared.undo()
+            XCTAssertEqual(try entries(of: copy.tmbDirectory), published)
+        }
+    }
+
+    /// The backup writes the old package's pointer again while the originals are copied. As long as it lists the same files
+    /// of the same version the replacement goes on, and hands it on as it is by then; it was refused for files in the cloud
+    /// (FU80). Else another version has come, or is coming in. The preparation is out of date then, which the library says,
+    /// and asks for another try.
+    func testAPointerRefreshedMeanwhileStopsNoReplacement() throws {
+        let scene = try makeScene()
+        let existing = try scene.importText(Self.oldWords, named: "Earlier Atlas", into: scene.shelf)
+        let copy = try scene.importText(Self.newWords, named: "Revised Atlas", into: scene.imports)
+        try writeOriginals(["Disc/01.flac"], in: existing)
+        let package = existing.tmbDirectory
+        let wasOn = SyncActivity.isOn
+        SyncActivity.set(true)
+        defer { SyncActivity.set(wasOn) }
+        try existing.writeSyncPointer(away: [], here: [existing.bookFileURL.lastPathComponent])
+        let checked = try XCTUnwrap(StoreFetch.storedPointer(in: package))
+        /// Makes the replacement while `backup` writes to the pointer, after it was first looked at.
+        func prepare(during backup: @escaping @Sendable () throws -> Void) throws -> DuplicateReplacement.Preparation {
+            try DuplicateReplacement.prepare(replacing: existing, with: copy, access: MaintenanceFileAccess(isDataless: { _ in false }, refusesRead: { url in
+                if url.lastPathComponent == ImportAudioConverter.keptOriginalsFolderName { try? backup() }
+                return false
+            }))
+        }
+
+        let refreshed = try prepare { try StoreFetch.noteRecording("next.json", in: package) }
+        XCTAssertTrue(refreshed.isCurrent(for: existing))
+        let carried = try XCTUnwrap(StoreFetch.storedPointer(in: refreshed.movedTo))
+        XCTAssertEqual(carried.manifest, checked.manifest)
+        XCTAssertEqual(carried.recording?.manifest, "next.json", "the old files would come back with that version")
+        refreshed.undo()
+
+        for hasCome in [true, false] {
+            try StoreFetch.write(checked, in: package)
+            let outOfDate = try prepare {
+                var newer = checked
+                let first = try XCTUnwrap(newer.files.indices.first)
+                newer.files[first].sha256 = String(repeating: "7", count: 64)
+                if hasCome { newer.manifest = "newer.json" }
+                try StoreFetch.write(newer, in: package)
+            }
+            XCTAssertFalse(outOfDate.isCurrent(for: existing), hasCome ? "it has come" : "it is coming in")
+            outOfDate.undo()
+            XCTAssertEqual(try scene.shelf.entries(), [existing.tmbDirectoryName])
+        }
     }
 
     /// With sync off nothing can bring those files, and the book is replaced all the same. The new copy names the version it
@@ -641,7 +767,9 @@ final class DuplicateReplacementTests: XCTestCase {
 
     /// A legacy book can really be named like a kept copy. The manifest's
     /// content marker survives Remove Download and allows the replacement
-    /// even when the pointer lists nothing else (B135, FU76).
+    /// even when the pointer lists nothing else (B135, FU76). The new
+    /// copy's pointer names the replaced file, as with any other name, and
+    /// as deleted, so another device's version can't bring it back (FU80).
     func testReplacementAcceptsAReservedSourceMarkedAsContent() throws {
         let scene = try makeScene()
         var existing = try scene.importText(Self.oldWords, named: "Earlier Atlas", into: scene.shelf)
@@ -663,7 +791,9 @@ final class DuplicateReplacementTests: XCTestCase {
         let prepared = try DuplicateReplacement.prepare(replacing: existing, with: copy)
         let carried = try XCTUnwrap(StoreFetch.pointer(in: prepared.movedTo))
         XCTAssertEqual(carried.manifest, pointer.manifest)
-        XCTAssertEqual(carried.files.map(\.path), [TextMouthPaths.bookInfoFileName])
+        XCTAssertEqual(carried.files.map(\.path), [name, TextMouthPaths.bookInfoFileName])
+        XCTAssertEqual(carried.files.first?.reservedContent, true)
+        XCTAssertEqual(carried.deleted, [name: ""])
         XCTAssertFalse(StoreFetch.isMissingFiles(prepared.movedTo))
         prepared.undo()
         XCTAssertNil(StoreFetch.pointer(in: copy.tmbDirectory))

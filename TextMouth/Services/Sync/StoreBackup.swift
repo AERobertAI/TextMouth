@@ -40,7 +40,8 @@ enum StoreBackupLook: Equatable, Sendable {
     case changed
     /// The package holds another version than the one recorded, though this device is known to hold that one,
     /// as an older TextMouth leaves it, or its row doesn't name what opens it (`StorePointer.nameMissed`): it takes
-    /// the recorded version (`StoreFetch.update`), and uploads nothing.
+    /// the recorded version (`StoreFetch.update`), and uploads nothing. So does one whose damaged pointer doesn't say which
+    /// it holds, once its files have told that (`StoreFetch.mendPointer`, FU80).
     case holdsAnotherVersion
     /// The package's pointer names this book of the same store: the two share the package, or that one has left it, and
     /// then the pointer is this book's to have (`StoreFetch.handOver`, B328).
@@ -63,7 +64,7 @@ struct StoreBackupBudget: Equatable, Sendable {
 /// Copies a book's files into the store as blobs named by their SHA-256,
 /// and writes the manifest and the pointer (section 3). A blob already
 /// there isn't copied again, a file is hashed once, and nothing is ever
-/// written over a file (R4) but a damaged blob (`sendDamagedFilesAgain`,
+/// written over a file (R4) but a damaged copy (`sendDamagedFilesAgain`,
 /// B259). A package holding a symbolic link isn't backed up.
 struct StoreBackup: Sendable {
     /// The folder backed up into.
@@ -616,7 +617,7 @@ struct StoreBackup: Sendable {
     /// - While `held` is not `recorded`, another device's version waits for the apply to take it
     ///   (`SyncApplication.contentUpdates`), so nothing is uploaded over it.
     /// - A book with no pointer, or a pointer of another store, is left alone: what is here is not a copy this
-    ///   store tracks. One whose pointer names another book is only told of (B328).
+    ///   store tracks. One whose pointer names another book is only told of (B328), and a damaged pointer is written anew.
     /// - An older TextMouth could leave the package on another version or take the manifest's name
     ///   without the source it mistook for derived text. Check that version before uploading either.
     /// - A placeholder, or a book with a file away, is not whole here, and has nothing to upload.
@@ -629,7 +630,10 @@ struct StoreBackup: Sendable {
     static func look(
         at package: URL, bookID: UUID, storeID: UUID, recorded: String, held: String?, source: String? = nil, rowIsAudio: Bool? = nil
     ) -> StoreBackupLook {
-        guard held == recorded, let pointer = StoreFetch.pointer(in: package), pointer.storeID == storeID else { return .unchanged }
+        guard held == recorded else { return .unchanged }
+        guard let pointer = StoreFetch.pointer(in: package), pointer.storeID == storeID else {
+            return StoreFetch.isPointerDamaged(in: package) ? .holdsAnotherVersion : .unchanged
+        }
         guard pointer.bookID == bookID else { return .namesAnotherBook(pointer.bookID) }
         guard pointer.manifest == recorded, !pointer.needsSourceCheck(in: package, source: source) else { return .holdsAnotherVersion }
         guard !pointer.files.isEmpty, pointer.files.allSatisfy(\.onThisDevice) else { return .unchanged }
@@ -772,49 +776,84 @@ struct StoreBackup: Sendable {
 
 extension StoreBackup {
     /// Sends each file of the book at `package` again whose copy in the sync folder is damaged, as one is that was cut
-    /// short. Nothing else does: a book that didn't change isn't copied, and a copy leaves out each blob whose name is
-    /// there. So every other device would find the book damaged for good.
+    /// short, and the manifest with them (FU128). Nothing else does: a book that didn't change isn't copied, and a copy
+    /// leaves out each blob whose name is there. So every other device would find the book damaged for good.
     ///
-    /// A blob that isn't damaged is never written over:
-    /// - Only a listed size that isn't the file's raises a doubt. A blob that isn't listed, or whose size can't be told, can
+    /// A copy that isn't damaged is never written over:
+    /// - Only a listed size that isn't the file's raises a doubt. A copy that isn't listed, or whose size can't be told, can
     ///   be on its way here from another device, and one that is uploading is on its way from this one.
-    /// - The blob's own bytes decide, read once all of them are here (`StoreFetch.stage`). After its upload only iCloud
+    /// - The copy's own bytes decide, read once all of them are here (`StoreFetch.stage`). After its upload only iCloud
     ///   Drive has them, so most have to be downloaded. One that can't be read now isn't called damaged.
-    /// - What takes its place has the checksum that the blob is named by, and so has every manifest that lists the blob.
+    /// - What takes its place has the checksum that the copy is named by, and so has every manifest that lists the blob.
     ///   Another device's good copy, come meanwhile, would hold the same bytes.
     ///
-    /// The folder's names stay as they are, so another device needs no newer TextMouth to find the file whole. A blob that
+    /// The folder's names stay as they are, so another device needs no newer TextMouth to find the file whole. A copy that
     /// was altered and has its full length isn't found: every one would have to be downloaded to look.
-    /// - Parameter mayFetch: asked before a doubtful blob is downloaded, with the most bytes it can have.
-    /// - Returns: Whether the listed sizes can be relied on: false once a doubtful blob was whole after all. Each further
+    /// - Parameter mayFetch: asked before a doubtful copy is downloaded, with the most bytes it can have.
+    /// - Returns: Whether the listed sizes can be relied on: false once a doubtful copy was whole after all. Each further
     ///   doubt could then cost a download, up to the whole library's, so the look ends there.
-    /// - Throws: why a doubtful blob can't be read or replaced now. A later look tries again.
+    /// - Throws: why a doubtful copy can't be read or replaced now. A later look tries again.
     func sendDamagedFilesAgain(of package: URL, bookID: UUID, mayFetch: @Sendable (_ bytes: Int64) -> Bool) async throws -> Bool {
         let bookFolder = folder.bookFolder(bookID)
+        // What a listing leaves behind goes at once: a look over 1,000 books of 20 files held 130 MB more by its end (FU128).
         guard let pointer = StoreFetch.pointer(in: package), pointer.storeID == storeID, pointer.bookID == bookID,
-              let listing = try? folder.access.list(bookFolder) else { return true }
+              let listing = try? autoreleasepool(invoking: { try folder.access.list(bookFolder) }) else { return true }
         let listed = Dictionary(listing.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
-        let fetch = StoreFetch(folder: folder, storeID: storeID, staging: staging)
+        /// Whether the copy of `entry` may be damaged, and can be read now.
+        func isDoubtful(_ entry: StoreManifest.File) -> Bool {
+            guard let there = listed[entry.blob], let size = there.size, size != entry.size else { return false }
+            return folder.access.uploadState(of: bookFolder.appendingPathComponent(entry.blob)) != .uploading
+                && (there.isOnThisDevice || mayFetch(max(size, entry.size)))
+        }
+        // The manifest first: without it, no other device finds any of the files.
+        if let (entry, data) = Self.manifestAgain(of: pointer, in: package), isDoubtful(entry),
+           try await !sendAgainIfDamaged(entry, in: bookFolder, makeWhole: { try data.write(to: $0) }) { return false }
         for file in pointer.files {
             let entry = file.manifestEntry, own = package.appendingPathComponent(file.path)
-            let blob = bookFolder.appendingPathComponent(entry.blob)
-            guard let there = listed[entry.blob], let size = there.size, size != file.size, Self.isAsRecorded(own, by: file),
-                  folder.access.uploadState(of: blob) != .uploading, there.isOnThisDevice || mayFetch(max(size, file.size)) else { continue }
-            try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
-            // A copy is checked and sent, not the file itself, which can change meanwhile.
-            let whole = staging.appendingPathComponent(UUID().uuidString.lowercased())
-            defer { try? FileManager.default.removeItem(at: whole) }
-            try FileManager.default.copyItem(at: own, to: whole)
-            SavedFile.unlock(whole)
-            guard try FileDigest.sha256(of: whole) == file.sha256 else { continue }
-            do {
-                try await FileManager.default.removeItem(at: fetch.stage(entry, from: bookFolder))
-                return false
-            } catch SyncProblem.damaged {
-                try folder.access.copyIn(whole, to: blob, replacing: true)
-                DiagnosticLog.event(.storage, "SYNC_BACKUP: the copy of a book's file was damaged, and is sent again") // l10n: no (debug log text)
-            }
+            guard isDoubtful(entry), Self.isAsRecorded(own, by: file) else { continue }
+            guard try await sendAgainIfDamaged(entry, in: bookFolder, makeWhole: { whole in
+                try FileManager.default.copyItem(at: own, to: whole)
+                SavedFile.unlock(whole)
+            }) else { return false }
         }
         return true
+    }
+
+    /// Puts a whole copy of `entry` in the place of the one in `bookFolder` if that one is damaged. `makeWhole` makes it in
+    /// staging: a copy is checked and sent, not the package's file itself, which can change meanwhile.
+    /// - Returns: False where the copy in the folder was whole after all.
+    private func sendAgainIfDamaged(_ entry: StoreManifest.File, in bookFolder: URL, makeWhole: (URL) throws -> Void) async throws -> Bool {
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+        let whole = staging.appendingPathComponent(UUID().uuidString.lowercased())
+        defer { try? FileManager.default.removeItem(at: whole) }
+        try makeWhole(whole)
+        guard try FileDigest.sha256(of: whole) == entry.sha256 else { return true }
+        do {
+            let fetch = StoreFetch(folder: folder, storeID: storeID, staging: staging)
+            try await FileManager.default.removeItem(at: fetch.stage(entry, from: bookFolder))
+            return false
+        } catch SyncProblem.damaged {
+            try folder.access.copyIn(whole, to: bookFolder.appendingPathComponent(entry.blob), replacing: true)
+            DiagnosticLog.event(.storage, "SYNC_BACKUP: the copy of a book's file was damaged, and is sent again") // l10n: no (debug log text)
+            return true
+        }
+    }
+
+    /// The manifest that `pointer`, the one of `package`, names, made again from what the pointer knows of it, with an entry
+    /// as a file of the book has one. Nil where these bytes aren't the ones that its name is the checksum of, as of a
+    /// manifest in which a later TextMouth said more.
+    private static func manifestAgain(of pointer: StorePointer, in package: URL) -> (entry: StoreManifest.File, data: Data)? {
+        var version = pointer.contents
+        version.files = (version.files + (pointer.unheld ?? [])).sorted { $0.path < $1.path }
+        // Where several files could open the book, the manifest can say which one does, and the pointer doesn't.
+        for opens in [nil] + version.rowNames(in: package).sorted().map(Optional.some) {
+            version.opens = opens
+            guard let data = try? SyncFormats.encode(version) else { return nil }
+            let digest = SHA256.hash(data: data).lowercaseHex, name = SyncNames.manifestName(sha256: digest)
+            if name == pointer.manifest {
+                return (StoreManifest.File(path: name, sha256: digest, blob: name, role: "manifest", size: Int64(data.count)), data)
+            }
+        }
+        return nil
     }
 }

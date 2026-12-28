@@ -2176,7 +2176,8 @@ final class StoreFetchTests: XCTestCase {
     /// A file that is gone, and that nothing in the book itself says TextMouth replaced, is away: a loose file of the right
     /// kind in its package proves nothing. Nor does a new file that is gone as well, one that the index names where it
     /// names the lost one too, an index that only no longer names the lost one, also where it names one added in Finder, a
-    /// folder whose index can't be read, or a name written with other capitals (B203, B235).
+    /// folder whose index can't be read, or a name written with other capitals (B203, B235). The pointer written anew in the
+    /// place of a damaged one can't tell either, and goes by the same signs (FU80).
     func testALostFileIsNeverTakenForAReplacedOne() async throws {
         let cases: [(before: [String], lost: String, loose: String, source: String, tracks: [String])] = [
             (["minutes.txt"], "minutes.txt", "alpha.txt", "minutes.txt", []),
@@ -2191,15 +2192,24 @@ final class StoreFetchTests: XCTestCase {
             (["Minutes.rtfd/TXT.rtf", "appendix.txt"], "appendix.txt", "notes.txt", "Minutes.rtfd", []),
         ]
         for (before, lost, loose, source, tracks) in cases {
-            let (package, backup, sent, _) = try makeBook(of: before, isOlder: true)
-            try writeRecord(naming: source, playing: tracks, in: package)
-            try Data("Loose.".utf8).write(to: package.appendingPathComponent(loose))
-            try FileManager.default.removeItem(at: package.appendingPathComponent(lost))
-            XCTAssertEqual(StoreFetch.pointer(in: package)?.files.filter { !$0.onThisDevice }.map(\.path), [lost], "\(tracks)")
-            XCTAssertThrowsError(try backup.back(up: package, bookID: bookID, source: source)) { XCTAssertTrue($0 is StoreBackup.FilesAreAway) }
-            try await StoreFetch(folder: backup.folder, storeID: backup.storeID, staging: backup.staging).fetch(package: package)
-            XCTAssertEqual(try? Data(contentsOf: package.appendingPathComponent(lost)), Data("The words of \(lost)".utf8))
-            XCTAssertEqual(StoreFetch.pointer(in: package)?.manifest, sent.manifestName)
+            for isPointerDamaged in [false, true] {
+                let (package, backup, sent, _) = try makeBook(of: before, isOlder: true), told = "\(tracks), damaged: \(isPointerDamaged)"
+                let fetch = StoreFetch(folder: backup.folder, storeID: backup.storeID, staging: backup.staging)
+                try writeRecord(naming: source, playing: tracks, in: package)
+                try Data("Loose.".utf8).write(to: package.appendingPathComponent(loose))
+                try FileManager.default.removeItem(at: package.appendingPathComponent(lost))
+                if isPointerDamaged {
+                    try Data().write(to: package.appendingPathComponent(StorePointer.fileName))
+                    try await fetch.mendPointer(in: package, of: bookID, newest: sent.manifestName)
+                }
+                XCTAssertEqual(StoreFetch.pointer(in: package)?.files.filter { !$0.onThisDevice }.map(\.path), [lost], told)
+                XCTAssertThrowsError(try backup.back(up: package, bookID: bookID, source: source), told) {
+                    XCTAssertTrue($0 is StoreBackup.FilesAreAway, told)
+                }
+                try await fetch.fetch(package: package)
+                XCTAssertEqual(try? Data(contentsOf: package.appendingPathComponent(lost)), Data("The words of \(lost)".utf8), told)
+                XCTAssertEqual(StoreFetch.pointer(in: package)?.manifest, sent.manifestName)
+            }
         }
 
         // Of two edited tracks, the new file of one is gone too: both old ones are away, since no device may have the other.

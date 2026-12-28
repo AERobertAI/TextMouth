@@ -32,6 +32,11 @@ extension SavedFile {
         }
     }
 
+    /// Whether the volume of the file at `url` can do that. Not every one can: exFAT doesn't.
+    static func canSwapItems(at url: URL) -> Bool {
+        (try? url.resourceValues(forKeys: [.volumeSupportsSwapRenamingKey]))?.volumeSupportsSwapRenaming == true
+    }
+
     /// What one read of a saved file found.
     enum Read: Equatable {
         /// No file: a first launch, or the file was removed.

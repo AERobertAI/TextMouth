@@ -706069,6 +706069,162 @@
         }
       }
     },
+    "refusal.sentence.fileListDamaged" : {
+      "comment" : "Why Replace Existing or Reload from Web waits: the list of a book's files that TextMouth keeps for syncing is damaged, and a sync repairs it. %1$@ is the book's title. %2$@ is the name of the Sync Now button.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يتعذّر على TextMouth معرفة ما إذا كانت كل ملفات “%1$@” موجودة على هذا الجهاز، لأن قائمة الملفات التي يحتفظ بها للمزامنة تالفة. اختر %2$@ لإصلاح القائمة، ثم حاول مرة أخرى."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%1$@”-এর সব ফাইল এই ডিভাইসে আছে কি না, তা TextMouth বুঝতে পারছে না, কারণ সিঙ্কের জন্য রাখা ফাইলের তালিকাটি ক্ষতিগ্রস্ত। তালিকাটি ঠিক করতে “%2$@” বেছে নিন, তারপর আবার চেষ্টা করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kann nicht feststellen, ob alle Dateien von „%1$@“ auf diesem Gerät sind, weil die Dateiliste für die Synchronisierung beschädigt ist. Wähle „%2$@“, um die Liste zu reparieren, und versuche es dann erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth can't tell whether all files of “%@” are on this device, since its list of them for syncing is damaged. Choose %@ to repair the list, then try again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth no puede saber si todos los archivos de “%1$@” están en este dispositivo, porque la lista de archivos que guarda para sincronizar está dañada. Elige %2$@ para reparar la lista e inténtalo de nuevo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "‏TextMouth نمی‌تواند تشخیص دهد که همهٔ فایل‌های «%1$@» در این دستگاه هستند یا نه، چون فهرست فایل‌هایی که برای همگام‌سازی نگه می‌دارد آسیب دیده است. برای تعمیر فهرست، «%2$@» را انتخاب کنید و دوباره امتحان کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ne peut pas déterminer si tous les fichiers de « %1$@ » sont sur cet appareil, car la liste de fichiers qu’il conserve pour la synchronisation est endommagée. Choisissez %2$@ pour réparer la liste, puis réessayez."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "‏TextMouth לא יכול לדעת אם כל הקבצים של “%1$@” נמצאים במכשיר הזה, כי רשימת הקבצים שהוא שומר לסנכרון פגומה. בחר “%2$@” כדי לתקן את הרשימה ואז נסה שוב."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth यह नहीं बता सकता कि “%1$@” की सभी फ़ाइलें इस डिवाइस पर हैं या नहीं, क्योंकि सिंक के लिए रखी गई फ़ाइलों की सूची क्षतिग्रस्त है। सूची ठीक करने के लिए “%2$@” चुनें, फिर दोबारा कोशिश करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth tidak dapat memastikan apakah semua file “%1$@” ada di perangkat ini, karena daftar file yang disimpannya untuk sinkronisasi rusak. Pilih %2$@ untuk memperbaiki daftar itu, lalu coba lagi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth non può stabilire se tutti i file di “%1$@” sono su questo dispositivo, perché l’elenco dei file che conserva per la sincronizzazione è danneggiato. Scegli %2$@ per riparare l’elenco, poi riprova."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "同期用のファイルリストが壊れているため、TextMouth は「%1$@」のすべてのファイルがこのデバイスにあるかどうかを判断できません。「%2$@」を選択してリストを修復してから、もう一度お試しください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "동기화용 파일 목록이 손상되어 “%1$@”의 모든 파일이 이 기기에 있는지 TextMouth가 확인할 수 없습니다. ‘%2$@’를 선택하여 목록을 복구한 다음 다시 시도하십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kan niet vaststellen of alle bestanden van “%1$@” op dit apparaat staan, omdat de lijst met bestanden die het voor het synchroniseren bijhoudt beschadigd is. Kies %2$@ om de lijst te herstellen en probeer het dan opnieuw."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth nie może ustalić, czy wszystkie pliki książki „%1$@” są na tym urządzeniu, ponieważ lista plików, którą przechowuje na potrzeby synchronizacji, jest uszkodzona. Wybierz „%2$@”, aby naprawić listę, a potem spróbuj ponownie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O TextMouth não consegue saber se todos os arquivos de “%1$@” estão neste dispositivo, pois a lista de arquivos que ele mantém para a sincronização está danificada. Escolha %2$@ para reparar a lista e tente novamente."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth не может определить, все ли файлы книги «%1$@» есть на этом устройстве: список файлов, который он хранит для синхронизации, повреждён. Выберите «%2$@», чтобы исправить список, и повторите попытку."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kan inte avgöra om alla filer i ”%1$@” finns på den här enheten, eftersom listan över filer som används för synkronisering är skadad. Välj %2$@ för att reparera listan och försök sedan igen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ไม่สามารถบอกได้ว่าไฟล์ทั้งหมดของ “%1$@” อยู่บนอุปกรณ์นี้หรือไม่ เพราะรายการไฟล์ที่เก็บไว้สำหรับการซิงค์เสียหาย เลือก “%2$@” เพื่อซ่อมแซมรายการ แล้วลองอีกครั้ง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth, “%1$@” kitabının tüm dosyalarının bu aygıtta olup olmadığını belirleyemiyor, çünkü eşzamanlama için tuttuğu dosya listesi hasarlı. Listeyi onarmak için “%2$@” komutunu seçin, sonra yeniden deneyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth не може визначити, чи всі файли книги «%1$@» є на цьому пристрої: список файлів, який він зберігає для синхронізації, пошкоджено. Виберіть «%2$@», щоб виправити список, і повторіть спробу."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "‏TextMouth یہ نہیں بتا سکتا کہ “%1$@” کی تمام فائلیں اس ڈیوائس پر ہیں یا نہیں، کیونکہ سنک کے لیے رکھی گئی فائلوں کی فہرست خراب ہے۔ فہرست ٹھیک کرنے کے لیے “%2$@” منتخب کریں، پھر دوبارہ کوشش کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth không thể biết mọi tệp của “%1$@” có trên thiết bị này hay không, vì danh sách tệp dùng để đồng bộ đã bị hỏng. Hãy chọn %2$@ để sửa danh sách, rồi thử lại."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 无法确定“%1$@”的所有文件是否都在此设备上，因为用于同步的文件列表已损坏。请选取“%2$@”来修复列表，然后重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 無法確定「%1$@」的所有檔案是否都在此裝置上，因為用於同步的檔案列表已損毀。請選擇「%2$@」來修復列表，然後再試一次。"
+          }
+        }
+      }
+    },
     "refusal.sentence.filesInCloud" : {
       "comment" : "Why Replace Existing waits: some files of the library's copy are only in the cloud. %1$@ is the book's title. %2$@ is the name of the Replace Existing button, which the sentence asks the user to choose again.",
       "extractionState" : "manual",
