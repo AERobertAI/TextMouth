@@ -16,8 +16,7 @@ Usage:
       Gives the run at work of FOLDER a new plan: other order, parts left out, more than 20 waiting. PLAN.json is {"list": [...]} with
       the parts that the run shall still do, in this order; an entry is a part, or the name of one that the list has. Parts that are
       done or at work stay by themselves, and a part that has to move gets a new name, such as NAME-r2. Without --do it says what every
-      Mac would do next and changes nothing. After it the sender mails nothing more to that run, and goes on collecting. A new
-      voiceover part has to come from a checkout of its own version (TL115).
+      Mac would do next and changes nothing. After it the sender mails nothing more to that run, and goes on collecting (TL115).
   python3 -I -B Scripts/agents/mac-list.py status FOLDER
       Says what each Mac does, which parts are done, and what is left, a sentence a line.
   python3 -I -B Scripts/agents/mac-list.py logs FOLDER PART

@@ -573,25 +573,35 @@ class RehearsalTests(remote_case.RemoteTestCase):
         with self.assertRaisesRegex(github_run.RemoteFailure, "^phone: no area named 'fone'"):
             self.add(phone)
 
-    def test_a_voiceover_part_is_refused_unless_what_it_is_done_with_has_the_bench_that_was_asked(self):
+    def bench(self, jobs):
+        """Commits a stand-in for a VoiceOver bench that plans `jobs` Mac jobs for a request with "a_place"; returns the commit."""
+        return self.commit("Scripts/agents/runner_voiceover_focus.py", f"""import types
+REQUEST_KEY = "a_place"
+def asked(request):
+    return types.SimpleNamespace(jobs=lambda platform: {jobs}) if REQUEST_KEY in request else None""")
+
+    def test_a_voiceover_part_is_judged_by_the_bench_of_its_own_version(self):
+        self.commit("Scripts/agents/shared_list.py", (remote_case.AGENTS / "shared_list.py").read_text(encoding="utf-8"))
+        one, two = self.bench(1), self.bench(2)
         folder = self.folder / "results"
         folder.mkdir()
+        # The list's own commit has no bench at all, and the checkout's last one plans two jobs.
         github_run.write_list(folder, github_run.request_key(self.repo, self.head, {"list": [{"name": "speed", "kind": "speed"}]}))
-        bench = types.SimpleNamespace(REQUEST_KEY="a_place", asked=lambda request: types.SimpleNamespace(jobs=lambda platform: 1))
         part = {"name": "sheets", "kind": "voiceover", "request": {"a_place": {}}}
-        older, version = self.commit(github_run.BENCH, "older"), self.commit(github_run.BENCH, "this checkout's")
-        with unittest.mock.patch.dict(sys.modules, {"runner_voiceover_focus": bench}):
-            for more in ({}, {"version": older}):
-                with self.subTest(more=more), self.assertRaisesRegex(github_run.RemoteFailure, "another VoiceOver bench"):
-                    self.add(part, **more)
-            # The first list, and an added part that has its version in the file, are held against the same bench.
-            for refused in (lambda: self.send({**part, "version": older}), lambda: self.add({**part, "version": older})):
-                with self.assertRaisesRegex(github_run.RemoteFailure, "another VoiceOver bench"):
-                    refused()
-            github_run.check_list(self.repo, self.head, {"list": [{**part, "version": version}]})
-            self.assertIs(self.add(part, version=version), False)
-            self.assertIs(self.add({**part, "name": "books", "version": version}), False)
+        with self.assertRaisesRegex(github_run.RemoteFailure, "sheets: this commit has no VoiceOver bench"):
+            self.add(part)
+        with self.assertRaisesRegex(github_run.RemoteFailure, "sheets: .*slice"):
+            self.add(part, version=two)
+        with self.assertRaisesRegex(github_run.RemoteFailure, "sheets: .*slice"):
+            self.send({**part, "version": two})
+        # Parts of two benches go along from the one checkout.
+        self.assertIs(self.add(part, version=one), False)
+        self.assertIs(self.add({**part, "name": "books", "slice": [2, 2]}, version=two), False)
         self.assertEqual([entry["name"] for entry in github_run.read_list(folder)["request"]["list"]], ["speed", "sheets", "books"])
+        # A part without a version is judged by the list's own commit.
+        github_run.check_list(self.repo, one, {"list": [part]})
+        with self.assertRaisesRegex(github_run.RemoteFailure, "slice"):
+            github_run.check_list(self.repo, two, {"list": [part]})
 
     def test_two_who_add_at_once_both_get_their_parts_in(self):
         folder = self.folder / "results"

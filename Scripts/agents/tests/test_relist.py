@@ -122,6 +122,13 @@ class PlanTests(RelistCase):
         self.assertEqual((self.heard(self.listed), self.heard(later)), (wanted, wanted))
         self.assertEqual(wanted, ["x", "b-r2"])
 
+    def test_a_part_that_only_gets_a_new_name_is_not_checked_again(self):
+        checked = []
+        self.patch_github(check_added=lambda cwd, tree, request, added: checked.append([each.name for each in added]))
+        self.assertEqual(self.relist("c", "b", part("new", 20), do=True)[0], 0)
+        self.assertEqual(names(self.tip()["list"]), ["a", "c", "b-r2", "new"])
+        self.assertEqual(checked, [["new"]])
+
     def test_a_second_plan_takes_the_next_free_number(self):
         self.assertEqual(self.relist("c", "b", do=True)[0], 0)
         status, said = self.relist("b-r2", "c", do=True)
