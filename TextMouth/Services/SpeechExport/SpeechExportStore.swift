@@ -5,11 +5,45 @@ import os
 import TextMouthBase
 import TextMouthParsers
 
+/// What a speech export was asked for, noted beside the chapters it keeps
+/// (`SpeechExportStore.write(_:)`), so that the Export dialog can offer to go
+/// on with it (FR29). The key of the chapters can't be read back.
+struct SpeechExportNote: Codable, Equatable, Sendable {
+    /// The book.
+    var bookID: UUID
+    /// Its title, by which the dialog of another book names it.
+    var bookTitle: String
+    /// The part of the book spoken.
+    var range: SpeechExportRange
+    /// The speed, in words per minute.
+    var wordsPerMinute: Double
+    /// The pitch multiplier.
+    var pitch: Double
+    /// The format of the audio file.
+    var format: SpeechExportFormat
+    /// How many chapters the file is to have, spoken or not.
+    var chapterCount: Int
+}
+
+/// The chapters that an export left in the store, and the note of what they
+/// are of (`SpeechExportStore.kept(in:)`).
+struct SpeechExportKept: Equatable, Sendable {
+    /// The key they are kept under.
+    let key: String
+    /// What the export was asked for.
+    let note: SpeechExportNote
+    /// How many chapters are spoken, from the first; at least one.
+    let spoken: Int
+    /// The size of their files together.
+    let byteCount: Int64
+}
+
 /// The chapters one speech export (FMT43) has spoken, each kept in an audio
-/// file of its own in this Mac's Caches folder (never the library) until
-/// that export finishes, another export replaces them, or TextMouth next
-/// launches, so that an export stopped partway goes on from its next chapter
-/// (the user's answer to question 19).
+/// file of its own in this Mac's or iPhone's Caches folder (never the
+/// library) until that export finishes, another export replaces them, or a
+/// week passes (`launchKeepDuration`), so that an export stopped partway, by
+/// a quit too, goes on from its next chapter (the user's answer to question
+/// 19, and FR29).
 ///
 /// One export's chapters are kept in a folder named by its `key`, which
 /// changes with anything that changes how they sound, so kept chapters are
@@ -140,9 +174,9 @@ struct SpeechExportStore: Sendable {
     /// kept are exactly the first `count`, and the next to speak is chapter
     /// `count`.
     ///
-    /// Removing is done as far as it can be: what cannot be removed is left,
-    /// for the sweep at the next launch, and a chapter's file left where the
-    /// next chapter goes is replaced by `finishChapter(_:)`.
+    /// Removing is done as far as it can be: what cannot be removed is left
+    /// for a launch's sweep, and a chapter's file left where the next chapter
+    /// goes is replaced by `finishChapter(_:)`.
     /// - Returns: How many chapters are kept, from the first.
     /// - Throws: The file system's error when a folder can't be made or read.
     func open() throws -> Int {
@@ -163,19 +197,23 @@ struct SpeechExportStore: Sendable {
             try? files.removeItem(at: folder.appendingPathComponent(name, isDirectory: false))
         }
 
-        // The chapters kept run from the first up to the first that is
-        // missing or not whole.
-        var count = 0
-        while Self.isWholeChapter(at: chapterURL(count)) {
-            count += 1
-        }
-
-        // That one and every chapter after it are spoken again, so none is
-        // ever taken up out of order.
+        // The first chapter that is missing or not whole, and every one after
+        // it, are spoken again, so none is ever taken up out of order.
+        let count = wholeChapterCount
         for name in names {
             if let index = chapterIndex(ofName: name), index >= count {
                 try? files.removeItem(at: chapterURL(index))
             }
+        }
+        return count
+    }
+
+    /// How many whole chapters the folder holds, from the first up to one that
+    /// is missing or not whole.
+    private var wholeChapterCount: Int {
+        var count = 0
+        while Self.isWholeChapter(at: chapterURL(count)) {
+            count += 1
         }
         return count
     }
@@ -206,10 +244,52 @@ struct SpeechExportStore: Sendable {
     }
 
     /// Removes `root` and every export's chapters in it, once an export has
-    /// finished. Nothing is reported: what can't be removed now goes at the
-    /// next launch.
+    /// finished. Nothing is reported: what can't be removed now goes in a
+    /// launch's sweep.
     func removeAll() {
         try? FileManager.default.removeItem(at: root)
+    }
+
+    /// Removes the chapters kept under `root`, as the listener asks in the
+    /// Export dialog (FR29). None, where macOS has cleared them away, is as good.
+    /// - Throws: `SpeechExportError.busy` while an export uses them, or the file
+    ///   system's error.
+    static func discard(in root: URL) throws {
+        guard claim() else { throw SpeechExportError.busy }
+        defer { release() }
+        do { try FileManager.default.removeItem(at: root) } catch CocoaError.fileNoSuchFile {}
+    }
+
+    // MARK: - The Note Beside the Chapters
+
+    /// The file that holds this export's note, among its chapters.
+    private var noteURL: URL {
+        folder.appendingPathComponent("Export.json", isDirectory: false)
+    }
+
+    /// Notes beside the chapters what they are of. Without the note the next
+    /// export goes on from them all the same, and only the dialog can't tell of
+    /// them, so an export goes on when it can't be written.
+    func write(_ note: SpeechExportNote) {
+        try? JSONEncoder().encode(note).write(to: noteURL, options: .atomic)
+    }
+
+    /// The chapters kept under `root`, for the Export dialog to tell of; nil
+    /// when none is whole, or their note is missing or can't be read. It changes
+    /// nothing and claims nothing, so an export may begin meanwhile.
+    static func kept(in root: URL) -> SpeechExportKept? {
+        let keys = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
+        return keys.compactMap { SpeechExportStore(root: root, key: $0).kept }.first
+    }
+
+    /// This export's chapters with their note, as `kept(in:)` says.
+    private var kept: SpeechExportKept? {
+        guard let bytes = try? Data(contentsOf: noteURL),
+              let note = try? JSONDecoder().decode(SpeechExportNote.self, from: bytes) else { return nil }
+        let spoken = min(wholeChapterCount, note.chapterCount)
+        guard spoken > 0 else { return nil }
+        let byteCount = (0..<spoken).reduce(0) { $0 + BookExportService.byteCount(of: chapterURL($1)) }
+        return SpeechExportKept(key: key, note: note, spoken: spoken, byteCount: byteCount)
     }
 
     // MARK: - One Export at a Time
@@ -236,35 +316,22 @@ struct SpeechExportStore: Sendable {
 
     // MARK: - The Launch Sweep
 
-    /// How long the iPhone keeps an export's spoken chapters, through a close of the app: a week (the design's
-    /// question 6). iOS may end the app, or the person close it, in the middle of a ten-hour book, and the export then
-    /// goes on from its chapters at the next launch. The Mac keeps them until TextMouth quits (0).
-    static let keptOnPhone: TimeInterval = 7 * 24 * 60 * 60
+    /// How long the launch sweep keeps an export's spoken chapters, on the Mac and the iPhone: a week since the last of
+    /// them was begun or finished. A quit, a crash, or iOS may end TextMouth in the middle of a ten-hour book, and the
+    /// next export of the same goes on from its chapters.
+    static let launchKeepDuration: TimeInterval = 7 * 24 * 60 * 60
 
-    /// How long the launch sweep keeps chapters on this device: `keptOnPhone` on the iPhone, none on the Mac.
-    static var launchKeepDuration: TimeInterval {
-        SpeechRefusalWording.runsOnPhone ? keptOnPhone : 0
-    }
-
-    /// Removes the chapters every export kept at `root`, unless an export
-    /// holds the store and is using them: a quit or a crash leaves kept
-    /// chapters behind, which outlive only the session that spoke them.
-    ///
-    /// With `keeping` above 0 (the iPhone), an export's folder last changed within that many seconds of `now` is left
-    /// for the export that may go on from it, and any older is removed, as is any other file in `root`.
-    static func sweep(root: URL = liveRoot, keeping: TimeInterval = 0, now: Date = Date()) {
+    /// Removes from `root` every export's folder, and any other file, that last changed longer than
+    /// `launchKeepDuration` before `now`, unless an export holds the store and is using it. A chapter begun or finished
+    /// changes its export's folder.
+    static func sweep(root: URL = liveRoot, now: Date = Date()) {
         guard claim() else { return }
         defer { release() }
         let files = FileManager.default
-        guard keeping > 0 else {
-            try? files.removeItem(at: root)
-            return
-        }
-        // Each entry is kept or removed by when it last changed: a chapter made, or finished, changes its folder.
         let entries = (try? files.contentsOfDirectory(at: root, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
         for entry in entries {
             let changed = (try? entry.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
-            if let changed, now.timeIntervalSince(changed) <= keeping { continue }
+            if let changed, now.timeIntervalSince(changed) <= launchKeepDuration { continue }
             try? files.removeItem(at: entry)
         }
     }
@@ -282,7 +349,7 @@ struct SpeechExportStore: Sendable {
     ) {
         guard !isHostedTest else { return }
         DispatchQueue.global(qos: .utility).async {
-            sweep(keeping: launchKeepDuration)
+            sweep()
             completion?()
         }
     }

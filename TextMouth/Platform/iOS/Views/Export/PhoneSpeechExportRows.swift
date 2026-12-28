@@ -1,8 +1,9 @@
 import SwiftUI
 
 /// The spoken audio rows of the iPhone's Export sheet (FR31, phase 2), shown after Text as spoken audio while it is on,
-/// as the Mac's options follow its checkbox (`SpeechExportOptionsView`), in the Mac's order and its words: the format,
-/// where the audio begins and ends, the speed and the pitch, the voice, and the licence line in the iPhone's words.
+/// as the Mac's options follow its checkbox (`SpeechExportOptionsView`), in the Mac's order and its words: the chapters an
+/// earlier export left and the button that deletes them, the format, where the audio begins and ends, the speed and the pitch,
+/// the voice, and the licence line in the iPhone's words.
 /// What each row says, its label, its value, and its hint, is decided by `PhoneExportOffer.speechRows`, which the Mac's
 /// test host reads; this draws what it decides.
 ///
@@ -19,6 +20,8 @@ struct PhoneSpeechExportRows: View {
     let focus: AccessibilityFocusState<PhoneExportSheet.Focus?>.Binding
     /// Asks the Export sheet to show a choice sheet.
     let open: (PhoneExportOffer.SpeechChoice) -> Void
+    /// Has the Export sheet delete the chapters an earlier export left.
+    let discard: @MainActor () -> Void
 
     var body: some View {
         switch making {
@@ -30,7 +33,7 @@ struct PhoneSpeechExportRows: View {
         case .unreadable:
             Text(SpeechExportWording.unreadableText)
         case .made(let state):
-            MadeRows(state: state, isExporting: isExporting, focus: focus, open: open)
+            MadeRows(state: state, isExporting: isExporting, focus: focus, open: open, discard: discard)
         }
     }
 
@@ -41,9 +44,10 @@ struct PhoneSpeechExportRows: View {
         let isExporting: Bool
         let focus: AccessibilityFocusState<PhoneExportSheet.Focus?>.Binding
         let open: (PhoneExportOffer.SpeechChoice) -> Void
+        let discard: @MainActor () -> Void
 
         var body: some View {
-            ForEach(PhoneExportOffer.speechRows(state), id: \.label) { row in
+            ForEach(PhoneExportOffer.speechRows(state), id: \.id) { row in
                 draw(row)
             }
         }
@@ -63,9 +67,13 @@ struct PhoneSpeechExportRows: View {
                 )
             case .pitch:
                 slider(row, value: $state.pitch, range: SettingsPolicy.pitchMultiplier.range, step: PhoneExportOffer.pitchStep)
-            case .note:
+            case .note, .keptChapters:
                 Text(row.label)
                     .fixedSize(horizontal: false, vertical: true)
+            case .discard:
+                PhoneActionButton(title: row.label, role: .destructive, action: discard)
+                    .disabled(isExporting)
+                    .accessibilityHint(row.hint)
             }
         }
 

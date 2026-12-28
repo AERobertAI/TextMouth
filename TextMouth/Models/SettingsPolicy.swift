@@ -393,6 +393,10 @@ enum SettingsPolicy {
     )
     /// How far a voice pitch slider moves in one step.
     static let pitchStep: Double = 0.1
+    /// `value` to nine places: 0.5 and seven steps of 0.1 make 1.2, not 1.2000000000000002.
+    static func toNinePlaces(_ value: Double) -> Double {
+        (value * 1e9).rounded() / 1e9
+    }
     /// The playback speed of every audiobook that keeps no speed of its own,
     /// as a multiple of the recording's own speed (FR71). It is set by
     /// saving an audiobook's speed as the global default (`BookGlobalDefaults`)

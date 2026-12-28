@@ -4,6 +4,7 @@ import os
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthExport
 @testable import TextMouthParsers
 
@@ -468,8 +469,7 @@ final class SpeechExportDialogTests: XCTestCase {
         gate.open()
         let outcome = try await end(of: stopped)
 
-        let words = "Export stopped. Nothing was exported. Kept 2 of 3 chapters " + Self.keptUntil
-            + ". To go on from chapter 3, export the same range at the same speed and pitch."
+        let words = "Export stopped. Nothing was exported. " + Self.keptWords(2, of: 3)
         XCTAssertTrue(outcome.wasCancelled)
         XCTAssertEqual(outcome.exported, [])
         XCTAssertEqual(model.summary, words)
@@ -490,6 +490,216 @@ final class SpeechExportDialogTests: XCTestCase {
         XCTAssertNil(model.summary, "the last export's words were left")
         let chapters = await AudioPlaybackService.extractChapters(from: file)
         XCTAssertEqual(chapters.map(\.title), ["First", "Second", "Later"])
+    }
+
+    // MARK: - Chapters Already Spoken
+
+    /// An export cut short as it speaks "Later" is told of at once in its own dialog. The dialog opened again, as after a
+    /// quit, starts as that export was asked for and says so as its options show: Export then speaks only the rest. Once the
+    /// file is made there is nothing to tell, and the next dialog starts as the book is spoken (FR29).
+    func testTheDialogGoesOnAsTheExportCutShortWasAskedFor() async throws {
+        var dialog = try await makeDialogCutShort("Speech Dialog Goes On") { options in
+            options.format = .m4a
+            options.wordsPerMinute = 250
+            options.pitch = 0.9
+            options.setFrom(options.headings.first { $0.text == "Second" }?.id ?? "")
+        }
+        let asked = try XCTUnwrap(dialog.model.speechOptions?.choices)
+        XCTAssertNotNil(asked.range.fromHeadingID)
+        let line = try spokenCount(1, of: 2, in: dialog) + " With these options, the export goes on from chapter 2."
+        let told = await eventually { dialog.model.speechOptions?.keptWords == line }
+        XCTAssertTrue(told, "the dialog says \(String(describing: dialog.model.speechOptions?.keptWords))")
+
+        let synthesizer = FakeSpeechBufferSynthesizer(framesPerUnit: 1_000)
+        dialog.environment.synthesizer = synthesizer
+        let model = try await reopen(dialog)
+        let options = try XCTUnwrap(model.speechOptions)
+        XCTAssertEqual(options.keptWords, line, "the line was not there as the options showed")
+        XCTAssertEqual(options.choices, asked)
+        XCTAssertEqual(PhoneExportOffer.speechRows(options).first?.label, line, "the iPhone's rows don't begin with the line")
+
+        let outcome = try await end(of: ExportRun(of: model))
+
+        XCTAssertTrue(BookExportModel.didEverything(outcome), "the export did not finish")
+        XCTAssertEqual(synthesizer.written.count, 1, "the export spoke \(synthesizer.written.map(\.text))")
+        XCTAssertEqual(synthesizer.written.first?.text.contains("Six seven eight."), true)
+        let isGone = await eventually { options.keptWords == nil }
+        XCTAssertTrue(isGone, "the line stayed after the file was made")
+        let next = try await reopen(dialog)
+        XCTAssertNil(next.speechOptions?.keptWords)
+        XCTAssertEqual(next.speechOptions?.choices, SpeechExportOptionsState.Choices(
+            format: .m4b, range: .wholeBook, wordsPerMinute: Self.bookSpeed, pitch: Self.bookPitch
+        ))
+    }
+
+    /// Chapters that the book would sound different from now are not promised: after a new substitution rule, voice, or
+    /// text, or a new pause level set while the dialog is open, the line says that the export starts over. A voice that can't
+    /// speak into a file refuses before anything is deleted, so then the line only counts them (FR29).
+    func testChaptersOfABookThatChangedAreNotPromised() async throws {
+        var dialog = try await makeDialogCutShort("Speech Dialog Changed")
+        let count = try spokenCount(2, of: 3, in: dialog)
+        let goesOn = count + " With these options, the export goes on from chapter 3."
+        let changed = count + " The book's text or the way it is spoken has changed, so the export deletes them and starts over."
+        let personal = Self.personalVoice
+        dialog.environment.voiceInfo = { SpeechExportVoiceInfo(identifier: $0, name: "Another Voice", isPersonalVoice: $0 == personal) }
+
+        let defaults = makeSandboxedPreferences("Speech Dialog Changed Pauses")
+        let open = try await reopen(dialog, defaults: defaults)
+        XCTAssertEqual(open.speechOptions?.keptWords, goesOn)
+        defaults.set(2.0, forKey: SettingsPolicy.punctuationPauseLevel.key)
+        open.lookAtKeptChapters()
+        let isSeen = await eventually { open.speechOptions?.keptWords == changed }
+        XCTAssertTrue(isSeen, "new pauses: \(String(describing: open.speechOptions?.keptWords))")
+
+        let rules = TextSubstitutionService(rules: [SubstitutionRule(pattern: "Four", replacement: "Quattro")])
+        let ruled = try await reopen(dialog, substitutions: rules)
+        XCTAssertEqual(ruled.speechOptions?.keptWords, changed, "a new rule")
+        for (voice, words) in [("another", changed), (personal, count), (Self.ordinaryVoice, goesOn)] {
+            dialog.world.library.updateLocalVoiceAndSpeed(bookID: dialog.book.id, voiceID: voice, wpm: Self.bookSpeed, pitch: Self.bookPitch)
+            let revoiced = try await reopen(dialog)
+            XCTAssertEqual(revoiced.speechOptions?.keptWords, words, voice)
+        }
+        let text = Self.threeHeadings.replacingOccurrences(of: "Four five.", with: "Four five nine.")
+        try Data(text.utf8).write(to: MarkdownCacheService.cacheURL(for: dialog.book))
+        let reread = try await reopen(dialog)
+        XCTAssertEqual(reread.speechOptions?.keptWords, changed, "a new text")
+    }
+
+    /// Another book's dialog starts as that book is spoken, and says that its export deletes the chapters kept; without a
+    /// voice, where the export refuses, it says nothing of them (FR29).
+    func testAnotherBooksDialogSaysThatItsExportDeletesTheChapters() async throws {
+        let dialog = try await makeDialogCutShort("Speech Dialog Another Book")
+        let kept = try XCTUnwrap(SpeechExportStore.kept(in: dialog.environment.storeRoot))
+        let text = "# Rates\n\nA berth is two shillings."
+        let other = try dialog.world.importBook(from: writeSource(named: "The Quayside Almanac.md", markdown: text))
+        dialog.world.library.updateLocalVoiceAndSpeed(bookID: other.id, voiceID: Self.ordinaryVoice, wpm: 175, pitch: 1)
+
+        let model = try await reopen(dialog, book: other)
+
+        XCTAssertEqual(model.speechOptions?.keptWords, "Exporting this book deletes the chapters already spoken of "
+            + "“\(dialog.book.title)”: 2 of 3, \(kept.byteCount.interfaceFileSize()).")
+        XCTAssertEqual(model.speechOptions?.choices.wordsPerMinute, 175, "the options are the other book's")
+        XCTAssertEqual(model.speechOptions?.canDiscardChapters, false)
+        var voiceless = dialog
+        voiceless.environment.voiceInfo = { _ in nil }
+        let refused = try await reopen(voiceless, book: other)
+        XCTAssertNil(refused.speechOptions?.keptWords)
+        XCTAssertEqual(SpeechExportStore.kept(in: dialog.environment.storeRoot), kept, "looking changed the chapters")
+    }
+
+    /// While an export runs in any window the chapters are its own: the line goes, and comes back once it has ended with
+    /// chapters kept. Options made meanwhile are the book's own. Chapters that macOS cleared away are told of no more at the
+    /// next look (FR29).
+    func testTheLineIsGoneWhileAnExportRunsAndOnceTheChaptersAre() async throws {
+        let dialog = try await makeDialogCutShort("Speech Dialog Under Way") { $0.wordsPerMinute = 250 }
+        let underWay = SpeechExportsUnderWay()
+        let model = try await reopen(dialog, speechExportsUnderWay: underWay)
+        let line = try spokenCount(2, of: 3, in: dialog) + " With these options, the export goes on from chapter 3."
+        let options = try XCTUnwrap(model.speechOptions)
+        XCTAssertEqual(options.keptWords, line)
+
+        let another = underWay.begin(BookExportCancellation())
+        let isGone = await eventually { options.keptWords == nil }
+        XCTAssertTrue(isGone, "the line told of the chapters of an export under way")
+        let meanwhile = try await reopen(dialog, speechExportsUnderWay: underWay)
+        XCTAssertNil(meanwhile.speechOptions?.keptWords)
+        XCTAssertEqual(meanwhile.speechOptions?.wordsPerMinute, Self.bookSpeed)
+        underWay.ended(another)
+        let isBack = await eventually { options.keptWords == line && meanwhile.speechOptions?.keptWords != nil }
+        XCTAssertTrue(isBack, "the line did not come back")
+
+        try FileManager.default.removeItem(at: dialog.environment.storeRoot)
+        model.lookAtKeptChapters()
+        let isCleared = await eventually { options.keptWords == nil }
+        XCTAssertTrue(isCleared, "the line told of chapters that are gone")
+    }
+
+    /// Chapters whose note is missing, as those an earlier TextMouth left, or damaged are not told of: the dialog starts as the
+    /// book is spoken. Export goes on from them all the same, and notes them again (FR29).
+    func testChaptersWithoutAReadableNoteAreUsedButNotToldOf() async throws {
+        var dialog = try await makeDialogCutShort("Speech Dialog Note")
+        let kept = try XCTUnwrap(SpeechExportStore.kept(in: dialog.storeRoot))
+        let note = dialog.storeRoot.appendingPathComponent(kept.key).appendingPathComponent("Export.json")
+        let synthesizer = FakeSpeechBufferSynthesizer(framesPerUnit: 1_000, refuses: { $0.text.contains("Six") })
+        dialog.environment.synthesizer = synthesizer
+        for damage in [nil, Data("{".utf8)] {
+            let name = damage == nil ? "missing" : "damaged"
+            try FileManager.default.removeItem(at: note)
+            try damage?.write(to: note)
+
+            let model = try await reopen(dialog)
+
+            let options = try XCTUnwrap(model.speechOptions, name)
+            XCTAssertNil(options.keptWords, name)
+            XCTAssertFalse(options.canDiscardChapters, name)
+            XCTAssertEqual(options.wordsPerMinute, Self.bookSpeed, name)
+            _ = try await end(of: ExportRun(of: model))
+            XCTAssertEqual(SpeechExportStore.kept(in: dialog.storeRoot), kept, "\(name): the chapters were lost, or not noted again")
+        }
+        let spoken = synthesizer.written.map(\.text)
+        XCTAssertFalse(spoken.isEmpty, "the exports never came to the last chapter")
+        XCTAssertTrue(spoken.allSatisfy { $0.contains("Six seven eight.") }, "chapters kept were spoken again: \(spoken)")
+    }
+
+    /// Discard Spoken Chapters deletes them at once. The line goes, also one that a look had just found the chapters for, and
+    /// the dialog says so in place of how the export ended, which told that they are kept. The next export begins with the
+    /// first. While they are in use they stay, and the reason is said (FR29).
+    func testDiscardDeletesTheChaptersAndTheNextExportStartsOver() async throws {
+        let dialog = try await makeDialogCutShort("Speech Dialog Discard")
+        let options = try XCTUnwrap(dialog.model.speechOptions)
+        let isTold = await eventually { options.canDiscardChapters }
+        XCTAssertTrue(isTold, "the chapters kept were not told of")
+        XCTAssertEqual(dialog.model.summary?.contains("Chapters kept for a week: 2 of 3."), true)
+
+        XCTAssertTrue(SpeechExportStore.claim(), "the store was already claimed")
+        let refusal = dialog.model.discardKeptChapters()
+        SpeechExportStore.release()
+        XCTAssertEqual(refusal, SpeechExportError.busy.errorDescription)
+        XCTAssertEqual(dialog.model.summary, refusal)
+        XCTAssertEqual(SpeechExportStore.kept(in: dialog.storeRoot)?.spoken, 2)
+        XCTAssertTrue(options.canDiscardChapters, "the button went without the chapters")
+
+        // The look that the refusal began has the main actor once, to begin with.
+        await Task.yield()
+        XCTAssertEqual(dialog.model.discardKeptChapters(), "Spoken chapters discarded.")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dialog.storeRoot.path), "the chapters are still there")
+        XCTAssertNil(options.keptWords)
+        XCTAssertEqual(dialog.model.summary, "Spoken chapters discarded.")
+        XCTAssertNil(dialog.model.finishedWords)
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertNil(options.keptWords, "a look that had found the chapters told of them")
+
+        let spokenBefore = dialog.synthesizer.written.count
+        _ = try await end(of: ExportRun(of: dialog.model))
+        let spokenAgain = dialog.synthesizer.written.dropFirst(spokenBefore).map(\.text)
+        XCTAssertEqual(spokenAgain.first?.contains("One two three."), true, "the next export began with \(spokenAgain)")
+    }
+
+    /// A slider's step says at once what it means for the chapters, and reads nothing of the book. A new range does, off the
+    /// main thread, and until then the line only counts them (FR29).
+    func testOnlyANewRangeReadsTheBookAgain() async throws {
+        let dialog = try await makeDialogCutShort("Speech Dialog Sliders")
+        let cache = MarkdownCacheService.cacheURL(for: dialog.book)
+        let cloud = FakeCloudFiles()
+        let model = try await reopen(dialog, access: cloud.access)
+        let options = try XCTUnwrap(model.speechOptions)
+        let count = try spokenCount(2, of: 3, in: dialog)
+        XCTAssertEqual(options.keptWords, count + " With these options, the export goes on from chapter 3.")
+        cloud.refuseReads(of: cache)
+
+        options.wordsPerMinute += ReaderViewModel.speechSpeedStep
+        XCTAssertEqual(options.keptWords, count + " With these options, the export deletes them and starts over.")
+        options.wordsPerMinute -= ReaderViewModel.speechSpeedStep
+        XCTAssertEqual(options.keptWords, count + " With these options, the export goes on from chapter 3.")
+        // A look that a step began would read the text a moment later: give it the time to show.
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(cloud.refusedReads, [], "a slider's step read the book")
+
+        options.setFrom(try XCTUnwrap(options.headings.first).id)
+        XCTAssertEqual(options.keptWords, count)
+        let isRead = await eventually { !cloud.refusedReads.isEmpty }
+        XCTAssertTrue(isRead, "a new range was not compared")
+        XCTAssertEqual(options.keptWords, count, "a text that can't be read was promised")
     }
 
     /// Stop before a word is spoken keeps nothing, and says only that the
@@ -526,8 +736,7 @@ final class SpeechExportDialogTests: XCTestCase {
 
         let stem = BookExportService.fileNameStem(for: dialog.book.title)
         let words = "Couldn't export \(stem) - Audio.m4b: The Mac's speech engine refused to speak part of “Later”, "
-            + "even with its brackets made silent. Kept 2 of 3 chapters " + Self.keptUntil
-            + ". To go on from chapter 3, export the same range at the same speed and pitch."
+            + "even with its brackets made silent. " + Self.keptWords(2, of: 3)
         XCTAssertEqual(outcome.exported, [])
         XCTAssertEqual(model.summary, words)
         XCTAssertEqual(announcements.messages, [words])
@@ -817,13 +1026,24 @@ final class SpeechExportDialogTests: XCTestCase {
         let longHeading = try XCTUnwrap(options.headings.first { $0.text == long }, "the long heading was not read")
         options.setFrom(longHeading.id)
         checkOnlySpokenAudio(model)
+        let note = SpeechExportNote(
+            bookID: dialog.book.id, bookTitle: dialog.book.title, range: options.choices.range, wordsPerMinute: Self.bookSpeed,
+            pitch: Self.bookPitch, format: .m4b, chapterCount: 120
+        )
+        // With no line about chapters kept, and with its longest.
+        for kept in [nil, SpeechExportKept(key: "kept", note: note, spoken: 119, byteCount: 1_310_000_000)] {
+            options.keptChapters = kept.map {
+                SpeechExportOptionsState.KeptChapters(kept: $0, areAnotherBooks: false, range: note.range, fit: false)
+            }
+            XCTAssertEqual(options.keptWords == nil, kept == nil)
 
-        let size = NSHostingView(rootView: BookExportSheet(model: model, close: {})).fittingSize
+            let size = NSHostingView(rootView: BookExportSheet(model: model, close: {})).fittingSize
 
-        XCTAssertGreaterThan(size.width, 0)
-        XCTAssertLessThanOrEqual(size.width, 560)
-        XCTAssertGreaterThan(size.height, 0)
-        XCTAssertLessThanOrEqual(size.height, 700)
+            XCTAssertGreaterThan(size.width, 0)
+            XCTAssertLessThanOrEqual(size.width, 560)
+            XCTAssertGreaterThan(size.height, 0)
+            XCTAssertLessThanOrEqual(size.height, 700)
+        }
     }
 
     // MARK: - The Words
@@ -848,28 +1068,20 @@ final class SpeechExportDialogTests: XCTestCase {
         XCTAssertNil(SpeechExportWording.progress(.ended(kept: 3, total: 12)))
         XCTAssertEqual(
             SpeechExportWording.stopHint,
-            "Stops the export and keeps the chapters already spoken " + Self.keptUntil
+            "Stops the export and keeps the chapters already spoken for a week, " + Self.keptUntil
                 + ". Exporting the same range at the same speed and pitch goes on from them."
         )
         XCTAssertNil(SpeechExportWording.kept(done: 0, total: 12))
-        XCTAssertEqual(
-            SpeechExportWording.kept(done: 1, total: 12),
-            "Kept 1 of 12 chapters " + Self.keptUntil
-                + ". To go on from chapter 2, export the same range at the same speed and pitch."
-        )
-        XCTAssertEqual(
-            SpeechExportWording.kept(done: 11, total: 12),
-            "Kept 11 of 12 chapters " + Self.keptUntil
-                + ". To go on from chapter 12, export the same range at the same speed and pitch."
-        )
+        XCTAssertEqual(SpeechExportWording.kept(done: 1, total: 12), Self.keptWords(1, of: 12))
+        XCTAssertEqual(SpeechExportWording.kept(done: 11, total: 12), Self.keptWords(11, of: 12))
         XCTAssertEqual(
             SpeechExportWording.kept(done: 1, total: 1),
-            "Kept the spoken chapter " + Self.keptUntil
+            "The spoken chapter is kept for a week, " + Self.keptUntil
                 + ". To make the audio file from it, export the same range at the same speed and pitch."
         )
         XCTAssertEqual(
             SpeechExportWording.kept(done: 12, total: 12),
-            "Kept all 12 spoken chapters " + Self.keptUntil
+            "Chapters kept for a week: all 12. They stay " + Self.keptUntil
                 + ". To make the audio file from them, export the same range at the same speed and pitch."
         )
     }
@@ -1040,7 +1252,7 @@ final class SpeechExportDialogTests: XCTestCase {
         XCTAssertNil(model.wordsBeforeTheEnd, "the note outlived the export it was for")
         let ended = await eventually { tasks.task.finishes == [false] }
         XCTAssertTrue(ended, "the task's ends were \(tasks.task.finishes)")
-        XCTAssertTrue(model.summary?.contains("Kept 2 of 3 chapters") == true, "\(String(describing: model.summary))")
+        XCTAssertTrue(model.summary?.contains(Self.keptWords(2, of: 3)) == true, "\(String(describing: model.summary))")
     }
 
     /// An export of no spoken audio asks for no task: it takes seconds, and the background task every export holds
@@ -1361,8 +1573,15 @@ final class SpeechExportDialogTests: XCTestCase {
 
     /// The words that say until when spoken chapters are kept, written out
     /// here so that the tests pin them, word for word.
-    private static let keptUntil = "until TextMouth quits, a different spoken audio export starts, "
-        + "or the book's voice, text, substitutions, or pauses change"
+    private static let keptUntil = "until a different spoken audio export starts, "
+        + "or until the book's voice, text, substitutions, or pauses change"
+
+    /// What an export adds to its end when it made no file and kept `done`,
+    /// not all, of its `total` chapters, written out here too.
+    private static func keptWords(_ done: Int, of total: Int) -> String {
+        "Chapters kept for a week: \(done) of \(total). They stay " + keptUntil
+            + ". To go on from chapter \(done + 1), export the same range at the same speed and pitch."
+    }
 
     /// The identifier of the tests' voice, which no Mac has: only the test's
     /// own lookup knows it.
@@ -1409,8 +1628,10 @@ final class SpeechExportDialogTests: XCTestCase {
         let model: BookExportModel
         /// What speaks.
         let synthesizer: FakeSpeechBufferSynthesizer
+        /// What the dialog's speech exports reach, which a test may change for a dialog opened after it (`reopen`).
+        var environment: SpeechExportEnvironment
         /// The folder the dialog's speech exports keep their chapters in.
-        let storeRoot: URL
+        var storeRoot: URL { environment.storeRoot }
     }
 
     /// Imports a book from `markdown`, gives it in the library the voice,
@@ -1491,7 +1712,54 @@ final class SpeechExportDialogTests: XCTestCase {
             speechExportsUnderWay: speechExportsUnderWay,
             sharing: sharing
         )
-        return Dialog(world: world, book: chosen, folder: folder, model: model, synthesizer: synthesizer, storeRoot: environment.storeRoot)
+        return Dialog(world: world, book: chosen, folder: folder, model: model, synthesizer: synthesizer, environment: environment)
+    }
+
+    /// A dialog whose export, asked for as `choose` sets its options, was cut short as it spoke "Later", the book's last
+    /// heading, so that the chapters before it are kept.
+    private func makeDialogCutShort(
+        _ label: String, choosing choose: (SpeechExportOptionsState) -> Void = { _ in }
+    ) async throws -> Dialog {
+        let synthesizer = FakeSpeechBufferSynthesizer(framesPerUnit: 1_000, refuses: { $0.text.contains("Six") })
+        let dialog = try await makeDialog(label, synthesizer: synthesizer)
+        choose(try XCTUnwrap(dialog.model.speechOptions))
+        checkOnlySpokenAudio(dialog.model)
+        let outcome = try await end(of: ExportRun(of: dialog.model))
+        XCTAssertEqual(outcome.exported, [], "the export was not cut short")
+        return dialog
+    }
+
+    /// The model of `dialog` opened again, as after a quit, on its book or on `book`, over the same kept chapters, with only
+    /// spoken audio checked and its options made.
+    private func reopen(
+        _ dialog: Dialog,
+        book: Book? = nil,
+        access: MaintenanceFileAccess = .live,
+        defaults: UserDefaults? = nil,
+        substitutions: TextSubstitutionService = TextSubstitutionService(rules: []),
+        speechExportsUnderWay: SpeechExportsUnderWay = SpeechExportsUnderWay()
+    ) async throws -> BookExportModel {
+        let model = BookExportModel(
+            books: [book ?? dialog.book],
+            library: dialog.world.library,
+            destination: dialog.folder,
+            access: access,
+            speechEnvironment: dialog.environment,
+            speechDefaults: defaults ?? makeSandboxedPreferences("Speech Dialog Again"),
+            substitutionService: substitutions,
+            speechExportsUnderWay: speechExportsUnderWay
+        )
+        await model.load()
+        checkOnlySpokenAudio(model)
+        let isMade = await eventually { model.speechOptions != nil }
+        XCTAssertTrue(isMade, "the spoken audio options were not made")
+        return model
+    }
+
+    /// The first sentence about the chapters that `dialog`'s export left: `spoken` of `total`, and the size of their files.
+    private func spokenCount(_ spoken: Int, of total: Int, in dialog: Dialog) throws -> String {
+        let kept = try XCTUnwrap(SpeechExportStore.kept(in: dialog.storeRoot), "nothing was kept")
+        return "Chapters already spoken: \(spoken) of \(total), \(kept.byteCount.interfaceFileSize())."
     }
 
     /// Writes `markdown`, by default the three-heading book, as a file named

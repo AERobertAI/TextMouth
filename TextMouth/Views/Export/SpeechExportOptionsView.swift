@@ -1,11 +1,12 @@
 import SwiftUI
 
 /// The spoken audio options of the Export dialog (FMT43), shown under its
-/// "Text as spoken audio" checkbox while it is checked: the Format pop-up;
-/// the From and To pop-ups choosing the range of headings, or, for a book
-/// without headings, a line saying the whole book is exported; the Rate and
-/// Pitch sliders, which start at the book's own speed and pitch; the line
-/// naming the voice; and the line about Apple's licence.
+/// "Text as spoken audio" checkbox while it is checked: the line about chapters
+/// an earlier export left, if there are any, and the button that discards them
+/// (FR29); the Format pop-up; the From and To pop-ups choosing the range of
+/// headings, or, for a book without headings, a line saying the whole book is
+/// exported; the Rate and Pitch sliders; the line naming the voice; and the line
+/// about Apple's licence.
 ///
 /// The options are not a group of their own. They follow their checkbox in
 /// the dialog's list of choices, as the braille options do, so VoiceOver
@@ -18,6 +19,16 @@ import SwiftUI
 struct SpeechExportOptionsView: View {
     /// The options the view shows and sets.
     @ObservedObject var state: SpeechExportOptionsState
+    /// Deletes the chapters an earlier export left, and returns what has come of
+    /// it (`BookExportModel.discardKeptChapters()`).
+    let discard: @MainActor () -> String
+    /// The dialog's window, in which VoiceOver is brought on.
+    @State private var window: PlatformWindow?
+
+    /// By which VoiceOver is known to be on the button that discards chapters.
+    static let discardID = "discard-spoken-chapters"
+    /// By which VoiceOver is brought to the Format pop-up.
+    static let formatID = "speech-export-format"
 
     /// The widest the From and To pop-ups grow, so a long heading never
     /// widens the dialog: the pop-up shortens the heading it shows, and its
@@ -33,6 +44,15 @@ struct SpeechExportOptionsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if let words = state.keptWords {
+                Text(words)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if state.canDiscardChapters {
+                Button(SpeechExportWording.discard, action: discardChapters)
+                    .accessibilityHint(SpeechExportWording.discardHint)
+                    .accessibilityIdentifier(Self.discardID)
+            }
             formatPicker
             // Right after the pop-up, so VoiceOver reads it next.
             if let note = state.mp3ChapterNote {
@@ -85,6 +105,24 @@ struct SpeechExportOptionsView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(idealWidth: Self.idealWidth, alignment: .leading)
+        .background(WindowAccessor(onWindowFound: { window = $0 }))
+    }
+
+    /// Discards the chapters and says what has come of it. The button goes with
+    /// them, so VoiceOver is brought to the pop-up after it, and hears that once
+    /// it has named the pop-up.
+    private func discardChapters() {
+        let words = discard()
+        #if os(macOS)
+        if let window, !state.canDiscardChapters {
+            VoiceOverLanding.shared.comeBack(from: Self.discardID, into: Self.formatID, in: window)
+            let isComing = VoiceOverLanding.shared.whenArrived(in: window) { _ in
+                VoiceOverAnnouncer.announce(words, from: window, priority: .medium)
+            }
+            if isComing { return }
+        }
+        #endif
+        VoiceOverAnnouncer.announce(words, from: window)
     }
 
     // MARK: Parts
@@ -101,6 +139,7 @@ struct SpeechExportOptionsView: View {
         .fixedSize()
         .accessibilityLabel(SpeechExportWording.formatLabel)
         .accessibilityHint(SpeechExportWording.formatHint)
+        .accessibilityIdentifier(Self.formatID)
     }
 
     /// A slider labelled `label`, setting `value` within `range` by `step`,
