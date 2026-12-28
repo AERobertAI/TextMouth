@@ -150,14 +150,24 @@ enum PictureDescriptionStore {
     static func write(
         _ record: PictureDescriptionRecord, into tmbDir: URL, keepingPrevious: Bool = false
     ) throws -> Data {
+        try writeReportingCopy(record, into: tmbDir, keepingPrevious: keepingPrevious).bytes
+    }
+
+    /// Report whether this write actually kept a copy. A caller cannot
+    /// infer that from the record it read at the start of a long run.
+    static func writeReportingCopy(
+        _ record: PictureDescriptionRecord, into tmbDir: URL, keepingPrevious: Bool
+    ) throws -> (bytes: Data, keptPrevious: Bool) {
         let bytes = try encoded(record)
         let url = TextMouthPaths.pictureDescriptionsPath(in: tmbDir)
+        var keptPrevious = false
         if keepingPrevious, case .contents(let previous) = SavedFile.read(url, using: SavedFile.readWithoutDownloading),
            previous != bytes {
             try SavedFile.write(previous, to: TextMouthPaths.pictureDescriptionsBeforeDescribingPath(in: tmbDir))
+            keptPrevious = true
         }
         try SavedFile.write(bytes, to: url)
-        return bytes
+        return (bytes, keptPrevious)
     }
 
     // MARK: Damage

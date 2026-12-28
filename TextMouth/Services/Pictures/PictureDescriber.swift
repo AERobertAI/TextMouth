@@ -397,14 +397,16 @@ extension PictureDescriptionStore {
     /// the sync's (`StoreFetch.install`).
     /// - Parameter swap: Exchanges two files. A test has a file come in
     ///   just before.
+    /// - Returns: Whether the successful save kept the previous file beside it.
     /// - Throws: `LibraryEditFailure` where the descriptions there can't be
     ///   read now, or a later TextMouth wrote them, since those are never
     ///   written over, and where others came each time; else what writing
     ///   throws.
+    @discardableResult
     static func writeDescribed(
         _ record: PictureDescriptionRecord, since existing: PictureDescriptionRecord?, for book: Book,
         swap: (URL, URL) -> Int32? = SavedFile.swapItems
-    ) throws {
+    ) throws -> Bool {
         let package = book.tmbDirectory, url = TextMouthPaths.pictureDescriptionsPath(in: package)
         // Another file came in each time round, which can't go on for ever.
         for _ in 1...5 {
@@ -412,7 +414,7 @@ extension PictureDescriptionStore {
             guard before.isKept else { break }
             // A free name takes the record as it is.
             guard let earlier = before.keptFile else {
-                if try TranscriptStore.installText(encoded(record), replacing: nil, for: book, at: url) != nil { return }
+                if try TranscriptStore.installText(encoded(record), replacing: nil, for: book, at: url) != nil { return false }
                 continue
             }
             var merged = record
@@ -423,11 +425,10 @@ extension PictureDescriptionStore {
             case .missing, .inCloud, .unusable: break
             }
             guard SavedFile.canSwapItems(at: url) else {
-                try write(merged, into: package, keepingPrevious: true)
-                return
+                return try writeReportingCopy(merged, into: package, keepingPrevious: true).keptPrevious
             }
             try SavedFile.write(earlier.bytes, to: TextMouthPaths.pictureDescriptionsBeforeDescribingPath(in: package))
-            if try TranscriptStore.installText(encoded(merged), replacing: earlier, for: book, at: url, swap: swap) != nil { return }
+            if try TranscriptStore.installText(encoded(merged), replacing: earlier, for: book, at: url, swap: swap) != nil { return true }
         }
         throw LibraryEditFailure(message: PictureWording.tryAgain)
     }

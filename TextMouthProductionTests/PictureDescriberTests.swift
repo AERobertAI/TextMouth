@@ -755,7 +755,7 @@ final class PictureDescriberTests: XCTestCase {
 
         let package = book.tmbDirectory
         try PictureDescriptionStore.write(first.record, into: package)
-        try PictureDescriptionStore.writeDescribed(second.record, since: first.record, for: book)
+        XCTAssertTrue(try PictureDescriptionStore.writeDescribed(second.record, since: first.record, for: book))
         let previous = try Data(contentsOf: TextMouthPaths.pictureDescriptionsBeforeDescribingPath(in: package))
         XCTAssertEqual(try PictureDescriptionStore.decoded(previous), first.record)
         XCTAssertEqual(PictureDescriptionStore.read(from: package).record, second.record)
@@ -769,6 +769,23 @@ final class PictureDescriberTests: XCTestCase {
             PictureDescription(digest: new.digest, text: "A chart.", createdAt: PictureFixtures.date),
         ])
         XCTAssertEqual(factsOnly.takingChanges(in: second.record, since: nil).pictures, second.record.pictures)
+    }
+
+    /// The file present at the start of a long run may have disappeared
+    /// before the save. The result must never promise a missing backup.
+    func testTheReportFollowsTheFileActuallyReplaced() throws {
+        let book = try makeBook(holding: makeEPUB().url)
+        let old = PictureDescriptionRecord(pictures: [PictureFixtures.machine("a1", "A chart.")])
+        let new = PictureDescriptionRecord(pictures: [PictureFixtures.machine("a1", "The bars rise.")])
+        XCTAssertFalse(try PictureDescriptionStore.writeDescribed(new, since: old, for: book))
+        let backup = TextMouthPaths.pictureDescriptionsBeforeDescribingPath(in: book.tmbDirectory)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: backup.path))
+
+        // On a volume without file exchange, writing the same bytes
+        // leaves the previous copy alone. Only a change creates one.
+        XCTAssertFalse(try PictureDescriptionStore.writeReportingCopy(new, into: book.tmbDirectory, keepingPrevious: true).keptPrevious)
+        XCTAssertTrue(try PictureDescriptionStore.writeReportingCopy(old, into: book.tmbDirectory, keepingPrevious: true).keptPrevious)
+        XCTAssertEqual(try PictureDescriptionStore.decoded(Data(contentsOf: backup)), new)
     }
 
     // MARK: - Edits

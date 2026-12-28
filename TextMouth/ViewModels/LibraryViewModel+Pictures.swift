@@ -207,14 +207,15 @@ extension LibraryViewModel {
             )
         }
 
+        var keptPrevious = false
         if changed {
             // The record is written as storage work, in the package where
             // the book is now, before the text that is written from it,
             // and with what came in there while the run went on.
             do {
-                try await OffMainWork.runThrowing {
+                keptPrevious = try await OffMainWork.runThrowing {
                     let boundary = StorageBoundary.shared
-                    try boundary.perform(.textExtraction) { _ in
+                    return try boundary.perform(.textExtraction) { _ in
                         try PictureDescriptionStore.writeDescribed(
                             record, since: existing, for: boundary.rebasedToCurrent(book)
                         )
@@ -254,7 +255,7 @@ extension LibraryViewModel {
         // user would take a long book for described.
         return PictureWording.finished(
             described: outcome.describedCount, left: outcome.leftCount, stop: outcome.recognitionStop,
-            cancelled: outcome.wasCancelled, keptPrevious: outcome.replacedEarlierDescription
+            cancelled: outcome.wasCancelled, keptPrevious: outcome.replacedEarlierDescription && keptPrevious
         )
     }
 
