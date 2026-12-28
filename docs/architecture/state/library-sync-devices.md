@@ -118,7 +118,7 @@ Uploaded or not, what only this device's version changed stays, too (FU20).
 `StorePointer.countingAsUnsent(since:wonBy:)` compares three lists: the version both were made from, the one here, and the later one.
 A file the later version left as it was, and this one changed, added or deleted, counts as a change yet to go up, so the next version has both devices' work.
 The package's pointer says so only once the update has ended: if it is put off or stopped, the next to come can be a version made with this one seen.
-A file both changed goes to the later version, and the other is kept as above.
+A file both changed goes to the later version, and the other is kept as above, unless [one of the two went on from the other](#an-earlier-file-of-the-book-that-comes-back).
 A file that is away says nothing of the others, unless it is a new one of the book's own that the later version didn't drop: then that version wins whole.
 Without the version both were made from, the later one wins unless the device can still identify [an earlier draft](#a-draft-that-returns-with-another-devices-book).
 Where both versions still share a track of an audiobook, each side's new tracks join as before.
@@ -177,6 +177,33 @@ Undo Cleanup puts back the words of before the fork, which FU20 alone would take
 A device that has the replaced words sees in the history that they were replaced, and doesn't send them again.
 The device that put the others back notes the replaced ones in its pointer's `carriedFrom`.
 Its next version says so, even if no file differs (`StoreBackup.back`).
+
+### An earlier file of the book that comes back
+<!-- id: library-sync-earlier-book; keys: B370, earlierBook, bookLine, hasWaiting, carriedFrom, older edition, put back, three devices; src: TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreBackup.swift, TextMouthProductionTests/SyncBothFilesKeptTests.swift -->
+
+A device can hold an earlier file of the book when a third device's version comes, made before that file.
+It goes on with its file (FU20) and sends the two together, as the book's latest version.
+The device that had replaced that file since took it back, as though both had changed the book (B370).
+
+So a file that stays as another device's version comes keeps its own line of versions, in `carriedFrom`, as words do.
+`StoreManifest.bookLine` gives that line, or else the version's own without those that `madeWithout` names.
+Of the two files, one can have gone on from the other, and then both devices began with that other one:
+- This device's did where its line names a version of the other's, and each version since, that one included, has the very file that comes (`StoreFetch.earlierBook`).
+- The other's did where its line names the version held here: somebody changed this file there, or put an earlier one back.
+
+In the first case this device's file stays, as one not sent yet does, and the next version brings it to every device.
+The file passed over becomes a kept copy without an announcement, so that a mistake here would lose nothing.
+In the second the later version wins, and this device's file is kept and told of, as above.
+Where somebody put back the very file that the version held here has, the next version says so with the same files (`StoreBackup.back`).
+
+In any doubt the later version wins, as above: where one of those versions can't be read or has another file, where this device's file is away, and for a book of several files.
+So it does where one of them was made without the version before it (`madeWithout`).
+Mostly a changed file alone stays in the place of another device's, so somebody can have gone back to this one on purpose, even if no version tells of the change.
+For that, the line names each version with the file, also where nobody had changed it (`StorePointer.textChanged`).
+TextMouth 0.6.17 and earlier drop the line, so what they bring back wins too.
+
+In a pointer, a line is of the file that the version named has, or of the one here that waits to go up (`StorePointer.hasWaiting`).
+So it goes when an update or a download brings another file in, and where nothing tells what the book's file here was made from (`setAllVersionsAside`).
 
 ### Versions made without another device's file
 <!-- id: library-sync-made-without; keys: FU104, madeWithout, filesBeforeSetAside, leavingOutFilesSetAside, newestSeen, usesOwnFile, KeptCopyNote; src: TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/KeptCopyNote.swift, TextMouth/Models/Sync/SyncInterfaces.swift, TextMouthProductionTests/SyncBothFilesKeptTests.swift -->
