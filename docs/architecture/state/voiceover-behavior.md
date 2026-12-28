@@ -76,10 +76,8 @@ Measured on the Mac in a small test app of its own (four runs, 770 tries, macOS 
 - A press through accessibility reaches a page as a click of the first mouse button with a count of 1 from WebKit 322978@main on, and with a count of 0 and no pointer events before (read in public code: WebKit, SimulatedClick.cpp).
   TextMouth's page takes either as a press while VoiceOver runs (`FormattedTextFollowPolicy.clickActivates`).
 
-## Speech: announcements
-<!-- id: voiceover-behavior-announcements; keys: announcementRequested, priority, interrupt, queue, application element, inactive window, announcementDidFinish, dropped announcement; src: TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/ViewModels/FeedDownloadProgress.swift -->
-
-The Mac:
+## Speech: announcements on the Mac
+<!-- id: voiceover-behavior-announcements; keys: announcementRequested, priority, interrupt, queue, application element, inactive window; src: TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/ViewModels/FeedDownloadProgress.swift -->
 
 - An announcement "should be posted for the application element", and its priority is required: with it VoiceOver decides to speak "immediately or after the current speech is completed" (Apple says: NSAccessibilityConstants.h).
   WebKit and Firefox post on the application, and Chrome on a window.
@@ -104,17 +102,30 @@ The Mac:
 - The Mac sends no notice of an announcement's end.
 - `VoiceOverAnnouncer.audioIsBusy` is always false on the Mac, so what `announceProgress` holds back on the iPhone while a book plays is said on the Mac.
 
-The iPhone:
+## Speech: announcements on the iPhone
+<!-- id: voiceover-behavior-announcements-iphone; keys: announcementDidFinish, announcementWasSuccessful, dropped announcement, cut off, sheet opens, flick, empty announcement; src: TextMouth/Services/VoiceOverAnnouncer.swift -->
 
 - High priority interrupts and "cannot be interrupted once started"; default interrupts and can be interrupted by the next thing said; low waits until other speech has ended (Apple says: UIAccessibilityConstants.h).
-- VoiceOver's landing on a new screen cuts off what is being said and drops what waits, without a word to the app (measured, iOS 27.2, B232: `VoiceOverAnnouncer.onceLanded`).
-- What becomes of a sentence when the app moves VoiceOver to the button beside it, at once or up to 0.3 seconds after the post (measured, iOS 27.2, `vo-beside`, 135 sentences):
-  - Of low or default priority and already begun: broken off by the landing in 55 of 55, and the app was told so then, half a second later at the most.
-  - Of low priority and still behind a button's name: dropped, never said, 17 of 17.
-    The app hears "not said" only with something that VoiceOver says later, so a missing notice doesn't mean that a sentence was said (B372; reported too: 337128, on iOS 27 and not on iOS 26).
-  - Of high priority: it goes on through the landing, whole in 25 of 27, and the button's name follows whole.
-  - With nobody moving VoiceOver: whole in 35 of 36; behind a button's name it began 1.4 seconds after the post.
-- The app is told when an announcement ended, with its words and whether it was said to its end (Apple says); TextMouth says an interrupted result again, three times at most (`AnnouncementResults`).
+- What becomes of a sentence when the app moves VoiceOver to the button beside it, at once or up to 0.3 seconds after the post (measured, iOS 27.2, `vo-beside`, 266 sentences):
+  - Of low or default priority and already begun: broken off by the landing in 109 of 109, and the app was told "not said" then, half a second later at the most.
+  - Of low priority and still behind a button's name: dropped, never said, 33 of 33.
+    The app hears "not said" only with the next announcement, so a missing notice doesn't mean that a sentence was said (B372; reported too: 337128, on iOS 27 and not on iOS 26).
+  - Of high priority: it goes on through the landing, 53 of 53, and the button's name follows whole.
+  - With nobody moving VoiceOver: whole in 71 of 71; behind a button's name it began 1.3 seconds after the post.
+- As a sheet opens or closes, VoiceOver leaves the old screen about 0.1 seconds later, and lands in the new one 1.3 seconds after that (measured, iOS 27.2, `vo-screens`, 86 sentences).
+  - A sentence that has begun falls silent half a second after VoiceOver left, and the app is told then that it was said, 72 of 72.
+    In 42 of them half of it was missing.
+    VoiceOver is on nothing in that moment (`VoiceOverAnnouncer.place`), and it was on an element at the end of 14 of 14 that nothing disturbed.
+  - One that waits behind a name is dropped, 14 of 14, and "not said" comes as VoiceOver lands.
+  - `VoiceOverAnnouncer.onceLanded` holds back words that come between the two moments (B232).
+- The listener's own flick cuts a sentence off at once, and the app is told "said" in 32 of 39 (measured, `vo-movers`, `vo-screens`).
+  One that waits behind a name is dropped, and "not said" comes at once in 31 of 34 (`vo-asks`).
+- A request that names the element VoiceOver is on already, or a change without an element, disturbs no sentence, and VoiceOver lands nowhere anew: 64 of 64 (measured, `vo-again`).
+- A second announcement of low priority waits for the first.
+  The app is told "not said" of the first in that moment, though it is said whole: 53 of 53 (measured with a blank one, `vo-asks`).
+- An empty announcement cuts off what VoiceOver is saying, a sentence in 11 of 11 and a button's name in 15 of 15 (measured, `vo-asks`), so `VoiceOverAnnouncer.announce` drops it.
+- So the app can't go by iOS's word alone (Apple says that it tells whether an announcement was said to its end).
+  `PhoneAnnouncementWait` weighs it with VoiceOver's landings, and TextMouth posts a lost result again, three times at most (`AnnouncementResults`).
 - A control with the trait `startsMediaSession` starts sound "that should not be interrupted by output" of VoiceOver's (Apple says); the iPhone's Play has it.
 
 ## What VoiceOver says by itself
