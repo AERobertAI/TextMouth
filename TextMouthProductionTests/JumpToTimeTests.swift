@@ -411,7 +411,7 @@ final class JumpToTimeTests: XCTestCase {
         reader.content = try Fixtures.audioContent(.oneFile)
         reader.audioSpeed = 2
         reader.currentCharacterOffset = 79_850
-        let panel = JumpToTimePanel(viewModel: reader, onJump: {}, onCancel: {})
+        let panel = JumpToTimePanel(viewModel: reader, onJump: { _ in }, onCancel: {})
 
         try withHostedField(panel, holding: "2:13:05") { field, controls in
             XCTAssertEqual(field.role, .textField)
@@ -430,7 +430,7 @@ final class JumpToTimeTests: XCTestCase {
         defer { reader.close() }
         reader.content = Fixtures.textContent()
         reader.speechService.wordsPerMinute = 500
-        let panel = JumpToTimePanel(viewModel: reader, onJump: {}, onCancel: {})
+        let panel = JumpToTimePanel(viewModel: reader, onJump: { _ in }, onCancel: {})
 
         try withHostedField(panel, holding: "0:00") { field, _ in
             XCTAssertEqual(field.role, .textField)
@@ -448,7 +448,7 @@ final class JumpToTimeTests: XCTestCase {
         defer { reader.close() }
         reader.content = Fixtures.textContent()
         let starting = reader.goToPercentStartingText
-        let panel = JumpToPercentPanel(viewModel: reader, onJump: {}, onCancel: {})
+        let panel = JumpToPercentPanel(viewModel: reader, onJump: { _ in }, onCancel: {})
 
         try withHostedField(panel, holding: starting) { field, controls in
             XCTAssertEqual(field.role, .textField)
@@ -466,7 +466,7 @@ final class JumpToTimeTests: XCTestCase {
         let reader = Fixtures.makeReader(format: .txt)
         defer { reader.close() }
         reader.content = Fixtures.textContent()
-        let panel = JumpToPercentPanel(viewModel: reader, onJump: {}, onCancel: {})
+        let panel = JumpToPercentPanel(viewModel: reader, onJump: { _ in }, onCancel: {})
 
         try withHostedView(panel, until: { !self.descendants(of: $0, as: KeptWindowKeysView.self).isEmpty }) { hosting in
             try assertWindow(of: hosting, keeps: KeyBinding.buttonKeys)
@@ -481,7 +481,7 @@ final class JumpToTimeTests: XCTestCase {
         reader.content = try Fixtures.audioContent(.oneFile)
         let place = reader.currentCharacterOffset
         var cancels = 0
-        let panel = JumpToTimePanel(viewModel: reader, onJump: { XCTFail("Escape jumped") }, onCancel: { cancels += 1 })
+        let panel = JumpToTimePanel(viewModel: reader, onJump: { _ in XCTFail("Escape jumped") }, onCancel: { cancels += 1 })
 
         try withHostedView(panel, until: { !self.editableTextFields(in: $0).isEmpty }) { hosting in
             try typeReplacingText("1:02:03", in: try XCTUnwrap(editableTextFields(in: hosting).first), of: hosting)
@@ -499,7 +499,7 @@ final class JumpToTimeTests: XCTestCase {
         defer { reader.close() }
         reader.content = try Fixtures.audioContent(.oneFile)
         var closed = false
-        let panel = JumpToTimePanel(viewModel: reader, onJump: { closed = true }, onCancel: {})
+        let panel = JumpToTimePanel(viewModel: reader, onJump: { _ in closed = true }, onCancel: {})
 
         try withHostedField(panel, holding: "0:00") { field, _ in
             let hostingView = field.hostingView
@@ -530,7 +530,7 @@ final class JumpToTimeTests: XCTestCase {
         reader.currentCharacterOffset = 79_857
         var jumped = false
         var cancelled = false
-        let panel = JumpToTimePanel(viewModel: reader, onJump: { jumped = true }, onCancel: { cancelled = true })
+        let panel = JumpToTimePanel(viewModel: reader, onJump: { _ in jumped = true }, onCancel: { cancelled = true })
 
         try withHostedField(panel, holding: "2:13:05") { field, _ in
             let hostingView = field.hostingView
