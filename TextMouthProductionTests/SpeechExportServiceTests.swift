@@ -156,7 +156,8 @@ final class SpeechExportServiceTests: XCTestCase {
                     path: "Harbour Pilots - Read Aloud.m4b",
                     byteCount: 0
                 ),
-                target: folder.appendingPathComponent("Harbour Pilots - Read Aloud.m4b")
+                target: folder.appendingPathComponent("Harbour Pilots - Read Aloud.m4b"),
+                pictureSource: BookExportPictureSource(book)
             ),
         ])
         XCTAssertEqual(planned.booksInCloud, [])
