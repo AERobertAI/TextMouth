@@ -29,6 +29,16 @@ final class VoiceOverAnnouncerTests: XCTestCase {
         XCTAssertEqual(heard.messages, ["Folder created", "Failed", "Removed", "New reset"])
     }
 
+    /// An announcement is posted on the window it is meant for. Where the app
+    /// has none in front, as with all of them in the Dock, it goes to the app
+    /// itself, which VoiceOver hears as well, and isn't lost (B359).
+    func testAnAnnouncementAlwaysHasSomethingToBePostedOn() throws {
+        let window = NSWindow()
+        XCTAssertIdentical(VoiceOverAnnouncer.postingElement(for: window), window)
+        let standIn = try XCTUnwrap(VoiceOverAnnouncer.postingElement(for: nil))
+        XCTAssertIdentical(standIn, NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp as NSObject)
+    }
+
     /// With no window or priority, an announcement is high priority and the
     /// poster is left to choose the key window, then the main window.
     func testAnnounceDefaultsToHighPriorityWithoutPreferredWindow() throws {

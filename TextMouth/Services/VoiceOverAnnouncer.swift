@@ -274,12 +274,23 @@ enum VoiceOverAnnouncer {
         }
     }
 
-    /// The app's poster. It requests the announcement from `window`, falling
-    /// back to the key window and then the main window, and does nothing when
-    /// the app has no window to post from.
+    #if os(macOS)
+    /// What an announcement is posted on: `window`, or else the key window, the
+    /// main window, or, while every window is closed or in the Dock, the app.
+    ///
+    /// While TextMouth is in front, VoiceOver says it from each of them, from a
+    /// window behind the front one too, 24 of 24. While another app is in front
+    /// it says none, 0 of 72 (B359's measurement on GitHub's Mac, macOS 27).
+    static func postingElement(for window: NSWindow?) -> NSObject? {
+        window ?? NSApp?.keyWindow ?? NSApp?.mainWindow ?? NSApp
+    }
+    #endif
+
+    /// The app's poster. It requests the announcement from `window`, or from
+    /// what stands in for it (`postingElement(for:)`).
     static func postThroughAccessibility(_ announcement: VoiceOverAnnouncement, from window: PlatformWindow?) {
         #if os(macOS)
-        guard let target = window ?? NSApp?.keyWindow ?? NSApp?.mainWindow else { return }
+        guard let target = postingElement(for: window) else { return }
         NSAccessibility.post(
             element: target,
             notification: .announcementRequested,
